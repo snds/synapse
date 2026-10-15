@@ -1,0 +1,18 @@
+# Build output
+/target/
+node_modules/
+dist/
+*.log
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local-only test material: real workspace snapshots never enter git
+/corpus/local/
+*.snapshot.json
+
+# Generated readable copies of the plan
+/docs/plan/*.html

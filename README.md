@@ -1,0 +1,36 @@
+# Synapse
+
+_Codename. The public name will change after a trademark check (decisions D37 and D43)._
+
+A desktop app and tray service for Mac and Windows that makes an AI workspace visible and manageable.
+
+- **Plain files.** It reads and writes the same files agents and Obsidian use.
+- **No agent needed.** It runs its checks on its own. A connected agent adds judgment.
+- **Create and import.** It builds new workspaces and brings in existing ones, with measured results.
+- **Personas.** It keeps each persona's accounts and tools apart.
+
+**Status:** Stage 0 (model and map). No app code yet. See [docs/stage-0/STAGE-0.md](docs/stage-0/STAGE-0.md).
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `docs/plan/` | The plan set. Start with [00-big-picture.md](docs/plan/00-big-picture.md). The decision log is [decisions.md](docs/plan/decisions.md). |
+| `docs/plan/access/` | The Personas & access module: logins, devices, Vaultwarden |
+| `docs/stage-0/` | Stage 0 tracker and its outputs |
+| `scripts/build-plan-html.py` | Builds one readable HTML page from `docs/plan/`. Edit the markdown, never the HTML. |
+| `corpus/` | Test workspaces for measurement. Sean's workspace snapshot is **never** stored here. See [corpus/README.md](corpus/README.md). |
+
+## Conduct
+
+- **Context profile:** `personal-solo`. Direct commits to `main` are fine.
+- **Identity:** commits use the personal `snds` identity, applied by the remote URL.
+- **No employer content:** no employer names, org names or tokens anywhere in this repo. Use placeholders.
+
+## Project baton
+
+The live handoff (current focus, next action, open decisions) lives in Sean's workspace at `07-projects/26-synapse/SESSION-STATE.md`.
+
+## License
+
+Not decided. The repo is private. See [docs/plan/08-commercial-path.md](docs/plan/08-commercial-path.md).

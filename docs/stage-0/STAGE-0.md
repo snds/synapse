@@ -1,0 +1,56 @@
+# Stage 0: Model and map
+
+**Goal:** settle exactly what a workspace is, and see Sean's workspace through that lens, before writing app code. Defined in [the roadmap](../plan/07-roadmap.md#stage-0-model-and-map).
+
+**Started:** 2026-10-14 (Claude Opus 5.5 · Claude Code · Work MBP).
+
+**Exit:**
+
+- Sean approves model v1 and the domain map.
+- Baselines are recorded.
+- The spikes are answered.
+
+## Status
+
+| # | Deliverable | Status | Evidence or next step |
+|---|---|---|---|
+| 1 | **Repo** with the plans moved to `docs/` | Done | This repo. The plan is in `docs/plan/`. The workspace keeps the baton at `07-projects/26-synapse/SESSION-STATE.md`. |
+| 2 | **T1 sandbox snapshot** of the workspace at a pinned commit | Done | Commit `4e2b6cf`, 2,161 files (1,303 markdown), read-only, local only. See [corpus/README.md](../../corpus/README.md). |
+| 3 | **Agent Skills check** | Answered; validator run pending | The spec allows only text values in `metadata`, so lists can't go there (D51 proposes comma-separated text). Still to do: run the official `skills-ref` validator on a sample of skills, which needs Sean's OK to install it. |
+| 4 | **Standards check** for `AGENTS.md`, MCP and `llms.txt` | Next | Record current versions and anything the model must follow |
+| 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Next, first in line | Draft in `docs/model/` and `schemas/`. Includes the Fact, View, Persona, Tool, Surface and Sealed note types. |
+| 6 | **Facts model and values model** | Next, part of 5 | Stable IDs, fact homes, views, slots, tracked mentions, live versus pinned. Standard storage forms and the region-detection order. |
+| 7 | **Surface catalog schema** | Next | Merge the workspace's `surfaces.json` with `wsx scan` detection. Verify each app's locations on Mac and Windows. |
+| 8 | **Measurement v0** | Next | Coverage, edge fidelity, and a routing oracle: today's `skill-loadset.py` answers for every trigger phrase, saved as the expected results |
+| 9 | **Scan protocol, then the first deep scan** of T1 | After 5 and 8 | A findings report in a fixed schema, a coverage ledger, and a proposed domain and area map for Sean's review |
+| 10 | **Name ledger as the first fact** | After 5 | The codename's home in a brand file, every appearance tracked |
+| 11 | **Refined diagrams** for Create and Import | After 9 | Update `docs/plan/04-generator-and-importer.md` with what the scan teaches |
+| 12 | **Spikes** | Not started | See below |
+
+## Spikes
+
+| Spike | Question | Needs |
+|---|---|---|
+| Editor round trip | Can CodeMirror 6 open and save T1 files without changing a byte? | Node (installed) |
+| Index speed | Can the index read all of T1 in under 3 seconds? | Rust (installed) |
+| 3D graph | Is the 3D graph smooth at 2,000 nodes on the Windows PC? | **Sean's Windows PC** |
+| File watcher with Obsidian Linter | Do they fight over the same file? | Obsidian on the Work MBP |
+| Tool manifests | Write `tool.json` for five existing tools | — |
+| Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? | **Sean's Windows PC** for Hello |
+| Passkey recovery (PRF) | Does it work on Mac, Windows, Bitwarden-stored passkeys and a YubiKey? | **Sean's Windows PC, Vaultwarden, a YubiKey**, and a domain for the passkey file |
+| Sealed-note format | Is `age` (through the Rust `rage` library) workable for sealed notes? | Rust (installed) |
+
+## Order of work
+
+1. Model v1 draft (item 5, with 6 inside it).
+2. Measurement v0, including the routing oracle (item 8).
+3. Scan protocol, then the first deep scan (item 9).
+4. Sean reviews the model and the domain map.
+5. Spikes, in parallel where they don't need Sean's hardware.
+
+## Needs from Sean
+
+- OK to install the official `skills-ref` validator (item 3).
+- Time on the Windows PC for the Hello and 3D graph spikes.
+- A YubiKey, if you want that recovery option tested.
+- A domain for the passkey file, for example a subdomain of snds.design.
