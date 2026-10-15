@@ -13,7 +13,7 @@
 - **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 - **The app shell reads the real index (D85, 2026-10-15).** See the track below.
 - **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4.
-- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, and eight of the eleven Rust checks. Details under item 5. Next: `links.resolve` and `values.standard-form`, then `names.ledger` with item 7.
+- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, nine of the eleven Rust checks, and every rule of today's link and integrity validators. Details under item 5. Next: `values.standard-form`, then `names.ledger` with item 7.
 
 ## Parallel track: the app shell (D85)
 
@@ -194,6 +194,8 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - `skills.description-length`
   - `chain.acyclic`: cycles over prerequisites and hubs, walked as `build-registry.py` walks them
   - `frontmatter.portable` (D74): YAML 1.1 retyped values, unquoted versions and wikilinks, tabs and duplicate keys, ported from `standards-lint.py`
+  - `links.resolve`: wikilinks, Related targets and skill-edge names
+  - Ported from `validate-integrity.py` and `validate-links.py` (model §12's second table): `links.reciprocal`, `lifecycle.superseded`, `quality.scaffold`, `quality.stub-marker`, `skills.thin-description`, `skills.foundation-link`
 - **Before migration (D88, proposed),** each rule that exists only in model v1 is one grouped "migration pending" issue with a count. Real defects keep their full severity.
 - **`sy check <workspace> --layout <file> [--json] [--all]`** exits 1 when it finds a critical or high issue.
 - **On the T1 snapshot,** the counts match what's known:
@@ -207,9 +209,16 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - Identical hit totals and file lists for every frontmatter rule: 677 bare dates, 1,415 inline lists, 7 unquoted versions, 3 unquoted wikilinks
   - It reports exactly those 10 files. Breaking the version rule on purpose fails the test.
   - The live workspace has none: the fix-backs cleared them.
+- **The link and integrity rules match today's tools:**
+  - On the live workspace, both Python tools and `sy check` find nothing.
+  - [`scripts/integrity-parity.py`](../../scripts/integrity-parity.py) clones a workspace and plants every kind of defect, then runs both. Result: 39 of 39 findings identical, covering 27 dangling links, 5 missing reciprocals, 2 superseded, and one each of scaffold, stub marker, thin description, name versus folder, and foundation link.
+  - Links resolve against git's tracked files when the workspace is a git repository, as the Python tools do. Scanning stays within the index (D86).
+- **Known differences, explained (for E1):**
+  - Links inside a nested repository's files aren't checked. The Python tool checks the ones git tracks, but D86 makes those files a separate project.
+  - A file tracked despite a `.gitignore` rule isn't indexed, so its own links aren't checked. The live workspace has one.
+  - `skills.spec` reads the parsed `name`. `validate-integrity.py` reads the raw text after `name:`, so it would also flag a quoted name.
 - **On the live workspace:** 52 high (the D53 descriptions), 1 medium (the nested repository) and 5 info. Refreshing and checking takes about 0.2 s.
 - **Still to build:**
-  - `links.resolve`, including the dangling edges `build-registry.py` reports
   - `values.standard-form`
   - `names.ledger`, with item 7
 

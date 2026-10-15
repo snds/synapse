@@ -443,6 +443,20 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | `tokens.budget` | Session floor and worst-case load stay under budget | error | `workspace-harness.py` |
 | `coverage.accounted` | Every file is typed or excluded with a reason | error | — (new) |
 
+**Ported from today's validators (Stage 1, item 5),** so `sy check` finds everything they find (exit test E1). Severities follow the tools: their errors are `error`, their warnings `warning`.
+
+| Id | What it checks | Severity | Today |
+|---|---|---|---|
+| `coverage.should-move` | A nested repository inside the workspace (D86) belongs in Projects (D62) | warning | — (new) |
+| `links.reciprocal` | Typed `## Related` relations in skills are mutual (`foundation` ↔ `applies-in`, `hub` ↔ `spoke`, `peer`, `governed-by` ↔ `governs`) | error | `validate-links.py` |
+| `lifecycle.superseded` | A file marked `superseded_by` lives under `_archive/`, and its target exists | error (target: warning) | `validate-integrity.py` |
+| `quality.scaffold` | Authored files hold no unfilled template tokens | error | `validate-integrity.py` |
+| `quality.stub-marker` | Authored files hold no line that is only a TODO, TBD, FIXME, PLACEHOLDER or XXX | warning | `validate-integrity.py` |
+| `skills.thin-description` | Skill descriptions are 40 characters or longer | warning | `validate-integrity.py` |
+| `skills.foundation-link` | A design or engineering spoke's Related block reaches a foundation or hub | warning | `validate-links.py` |
+
+`links.resolve` also covers the Related block's targets (`validate-links.py`) and the skill names in hub, prerequisites, `governed_by` and `related` (`build-registry.py`).
+
 ## 13. Migrating today's workspace (v2 → v3 frontmatter)
 
 | Type | Change | Files |

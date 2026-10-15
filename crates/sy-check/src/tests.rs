@@ -263,3 +263,48 @@ fn flow_style_is_found_outside_block_scalars() {
     assert!(!uses_flow_style("description: |-\n  {not a map}\n"));
     assert!(!uses_flow_style("title: a [bracket] later\n"));
 }
+
+#[test]
+fn links_and_integrity_without_git() {
+    let ws = workspace();
+    let r = ws.path();
+    write(
+        r,
+        "08-knowledge/topic/note.md",
+        "---\ntitle: Note\n---\nSee [[other]] and [[gone]].\n```\n[[fenced]]\n```\n",
+    );
+    write(
+        r,
+        "08-knowledge/topic/other.md",
+        "---\nsuperseded_by: \"[[nowhere]]\"\n---\nOld.\n",
+    );
+    write(r, "02-shared-references/ref.md", "# Ref\n\nTODO\n");
+    let report = report(r);
+    assert!(snapshot_has_no_git(r));
+    let dangling = find(&report, "links.resolve", "08-knowledge/topic/note.md");
+    assert_eq!(dangling.len(), 1, "{dangling:?}");
+    assert!(dangling[0].summary.contains("[[gone]]"));
+    let superseded = find(
+        &report,
+        "lifecycle.superseded",
+        "08-knowledge/topic/other.md",
+    );
+    assert_eq!(
+        superseded.len(),
+        2,
+        "live, and the target is missing: {superseded:?}"
+    );
+    assert_eq!(
+        find(
+            &report,
+            "quality.stub-marker",
+            "02-shared-references/ref.md"
+        )
+        .len(),
+        1
+    );
+}
+
+fn snapshot_has_no_git(root: &Path) -> bool {
+    !root.join(".git").exists()
+}

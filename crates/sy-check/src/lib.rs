@@ -12,6 +12,7 @@
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, items 5 and 6.
 
+mod integrity;
 pub mod portable;
 mod skills;
 
@@ -114,6 +115,31 @@ pub struct Snapshot {
     pub nested_repos: Vec<String>,
     pub root: std::path::PathBuf,
     pub migrated: bool,
+    /// Git's tracked files, when the workspace is a git repository and git runs. Links resolve
+    /// against these, as today's validators do: they include files the index doesn't read
+    /// (inside a nested repository, D86, or tracked despite a `.gitignore` rule).
+    pub tracked: Option<Vec<String>>,
+}
+
+/// `git ls-files`: the tracked paths, or none when this isn't a repository or git can't run.
+fn git_tracked(root: &std::path::Path) -> Option<Vec<String>> {
+    if !root.join(".git").exists() {
+        return None;
+    }
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    Some(
+        out.stdout
+            .split(|b| *b == 0)
+            .filter(|p| !p.is_empty())
+            .map(|p| String::from_utf8_lossy(p).into_owned())
+            .collect(),
+    )
 }
 
 impl Snapshot {
@@ -127,6 +153,7 @@ impl Snapshot {
             files: index.files().map_err(|e| e.to_string())?,
             edges: index.edges().map_err(|e| e.to_string())?,
             nested_repos: index.nested_repos().map_err(|e| e.to_string())?,
+            tracked: git_tracked(&root),
             root,
             migrated,
         })
@@ -149,6 +176,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     identity(snap, &mut issues);
     skills::check(snap, &mut issues);
     portable::check(snap, &mut issues);
+    integrity::check(snap, &mut issues);
     issues.sort_by(|a, b| (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes)));
     CheckReport {
         issues,
