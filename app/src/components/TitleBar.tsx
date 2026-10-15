@@ -3,10 +3,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IN_APP } from "@/lib/engine";
 
 /**
- * Synapse's title bar (D87), on the pattern Fontface proved. On macOS the window has no separate
- * title bar (src-tauri/tauri.macos.conf.json): the close, minimize and zoom buttons sit in the
- * rail's top row, and the app's 52px top row (rail, page header, inspector header) is the title
- * bar. Drag it to move the window; double-click it to zoom. Windows keeps its native frame and
+ * Synapse's title bar, on the pattern Fontface proved. It moves into Unicron with the rest of the
+ * interface (D89). On macOS the window has no separate title bar (src-tauri/tauri.macos.conf.json):
+ * the close, minimize and zoom buttons sit in the rail's top row, and the app's 52px top row (rail,
+ * page header, inspector header) is the title bar. Drag it to move the window; double-click it to zoom. Windows keeps its native frame and
  * the plain layout, and so does a plain browser.
  *
  * Not yet here: Fontface makes the double-click follow macOS's "Double-click a window's title bar

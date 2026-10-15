@@ -5,7 +5,7 @@
 //! frontmatter's text rather than its values (inline lists). Issues use the finding schema's
 //! shape (`schemas/v1/finding.schema.json`), so Health shows one kind of issue (D84).
 //!
-//! **Before migration (D88, proposed):** a workspace without a `workspace.json` still uses
+//! **Before migration (D88):** a workspace without a `workspace.json` still uses
 //! today's (v2) frontmatter. Rules that exist only in model v1 (an ID on every node, v3 skill
 //! fields, the v3 schemas) are reported as one "migration pending" issue each, with a count,
 //! instead of one error per file. Real defects keep their full severity either way.

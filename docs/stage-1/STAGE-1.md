@@ -21,7 +21,7 @@
 
 - **The Tauri 2 wrapper,** with Fontface's title-bar handling.
 - **TanStack Router** for the places, deep links and filters.
-- **Synapse's own components (D87).** It starts from shadcn and grows on its own, with no shared registry. It gets its own title bar, following Fontface's macOS pattern.
+- **Components from the shared Unicron design system (D89, replacing D87).** The shell's current components, a copy of Fontface's shadcn set, stay until Unicron is ready; then the interface moves onto it. The title bar follows Fontface's macOS pattern.
 - **Generated types.** TypeScript types are generated from `sy-model`'s Rust types, so the screens use the engine's real shapes, not fixtures.
 
 The screens fill in as each engine item lands: Home and Health with the index and checks, routing with the router.
@@ -197,7 +197,7 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - `links.resolve`: wikilinks, Related targets and skill-edge names
   - `values.standard-form`: date fields (`created`, `updated`, `as_of`, `date`, `*_date`) hold a date or an offset date-time, and locale fields a BCP 47 tag. Money, numbers and durations wait until the schemas mark their fields.
   - Ported from `validate-integrity.py` and `validate-links.py` (model §12's second table): `links.reciprocal`, `lifecycle.superseded`, `quality.scaffold`, `quality.stub-marker`, `skills.thin-description`, `skills.foundation-link`
-- **Before migration (D88, proposed),** each rule that exists only in model v1 is one grouped "migration pending" issue with a count. Real defects keep their full severity.
+- **Before migration (D88),** each rule that exists only in model v1 is one grouped "migration pending" issue with a count. Real defects keep their full severity.
 - **`sy check <workspace> --layout <file> [--json] [--all]`** exits 1 when it finds a critical or high issue.
 - **On the T1 snapshot,** the counts match what's known:
   - 52 descriptions over 1,024 characters (D53)
