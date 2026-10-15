@@ -23,6 +23,16 @@ Static files for passkeys and app logins (decisions D75 and D76). They are hoste
 3. **Zero Trust → Access → Applications.** If any application covers `*.snds-server.com` or `id.snds-server.com`, add an application for `id.snds-server.com` with a **Bypass** policy that includes Everyone. If none does, there's nothing to do.
 4. **Check:** `https://id.snds-server.com/` shows the notice page with no login screen.
 
+## Status
+
+**Live since 2026-10-15.** It's a Pages project with the custom domain, plus an Access application for this host with a **Bypass** policy (`Bypass - public files`, include Everyone). The Bypass policy keeps a future wildcard Access app from gating it. An Access app with no policy blocks everyone, which was briefly the case during setup.
+
+Checked from outside the account:
+
+- `/` returns 200 with no redirect.
+- The `X-Robots-Tag: noindex` header is applied.
+- `/.well-known/apple-app-site-association` returns a plain 404 with no login. That file comes with the passkey spike.
+
 ## Checking what Apple sees (passkey spike)
 
 Apple fetches the association file through its own servers and caches it. This address shows Apple's cached copy:

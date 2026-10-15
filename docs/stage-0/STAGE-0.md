@@ -52,4 +52,4 @@
 
 - Time on the Windows PC for the Hello and 3D graph spikes, and one surface probe run (item 7).
 - A YubiKey, if you want that recovery option tested.
-- The identity host `id.snds-server.com` (D75): a Cloudflare Pages project with that custom domain, outside Zero Trust Access. Steps in [site/id/README.md](../../site/id/README.md).
+- ~~The identity host~~ **Done 2026-10-15.** `id.snds-server.com` (D75) is live on Cloudflare Pages with an Access Bypass policy. Checked from outside: 200 with no redirect, `noindex` header applied, and `/.well-known/` returns a plain 404 with no login. See [site/id/README.md](../../site/id/README.md).
