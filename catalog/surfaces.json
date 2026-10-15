@@ -154,6 +154,17 @@
     {
      "level": "project",
      "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Read only when no CLAUDE.md exists in the folder or above it. With a CLAUDE.md, keep an @AGENTS.md import line in it."
+    },
+    {
+     "level": "project",
+     "os": "any",
      "path": ".claude/skills/",
      "accepts": [
       "skills"
@@ -228,8 +239,10 @@
    "sources": [
     "workspace surfaces.json",
     "wsx scan",
-    "vendor docs"
-   ]
+    "vendor docs",
+    "https://code.claude.com/docs/en/memory"
+   ],
+   "notes": "Claude Code does not read AGENTS.override.md, AGENTS.local.md or anything under .agents/."
   },
   {
    "id": "claude-desktop",
@@ -565,6 +578,17 @@
     {
      "level": "user",
      "os": "any",
+     "path": "~/.codex/AGENTS.override.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "never",
+     "note": "Read before AGENTS.md when present. Synapse never writes it: it is the person's own override."
+    },
+    {
+     "level": "user",
+     "os": "any",
      "path": "~/.codex/AGENTS.md",
      "accepts": [
       "rules"
@@ -572,7 +596,7 @@
      "format": "markdown",
      "writable": "file",
      "limit_bytes": 32768,
-     "note": "Shares one 32 KiB instruction window with project files",
+     "note": "Codex joins one file per folder from the root to the working folder, up to project_doc_max_bytes (default 32 KiB) in all",
      "verified": {
       "macos": true
      }
@@ -629,6 +653,17 @@
      ],
      "format": "markdown",
      "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.override.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "never",
+     "note": "Read before AGENTS.md in the same folder. Synapse never writes it."
     }
    ],
    "precedence": [
@@ -662,7 +697,8 @@
    "sources": [
     "workspace surfaces.json",
     "wsx scan",
-    "vendor docs"
+    "vendor docs",
+    "https://agents.md/"
    ],
    "notes": "The CLI, IDE extension and app share ~/.codex. A CLI installed through a Node version manager may not be on PATH, so the folder counts as detection."
   },

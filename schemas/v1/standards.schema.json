@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:standards",
+  "title": "Standards register (catalog/standards.json)",
+  "description": "The outside standards Synapse reads and writes, with the version last checked and where it was checked. One source for these facts: docs cite this file, and a later check warns when a recheck is due.",
+  "type": "object",
+  "required": [
+    "model_version",
+    "standards"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "model_version": {
+      "type": "string"
+    },
+    "updated": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "description": {
+      "type": "string"
+    },
+    "standards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "status",
+          "checked",
+          "sources",
+          "recheck"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "agent-formats",
+              "files",
+              "values",
+              "security",
+              "libraries"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "description": "The current version as the source states it, as text"
+          },
+          "version_date": {
+            "type": "string",
+            "description": "ISO date, or a short note when there is none"
+          },
+          "status": {
+            "type": "string"
+          },
+          "governance": {
+            "type": "string"
+          },
+          "checked": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+          },
+          "recheck": {
+            "enum": [
+              "monthly",
+              "quarterly",
+              "yearly",
+              "on-release"
+            ]
+          },
+          "synapse_uses": {
+            "type": "string",
+            "description": "What Synapse relies on it for"
+          },
+          "watch": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pending changes worth rechecking for"
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      }
+    }
+  }
+}

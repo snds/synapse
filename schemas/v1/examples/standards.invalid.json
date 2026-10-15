@@ -1,0 +1,14 @@
+{
+ "model_version": "1.0",
+ "standards": [
+  {
+   "id": "mcp",
+   "name": "Model Context Protocol",
+   "version": "2026-07-28",
+   "status": "current",
+   "checked": "2026-10-14",
+   "recheck": "sometimes",
+   "sources": []
+  }
+ ]
+}

@@ -17,7 +17,7 @@
 | 1 | **Repo** with the plans moved to `docs/` | Done | This repo. The plan is in `docs/plan/`. The workspace keeps the baton at `07-projects/26-synapse/SESSION-STATE.md`. |
 | 2 | **T1 sandbox snapshot** of the workspace at a pinned commit | Done | Commit `4e2b6cf`, 2,161 files (1,303 markdown), read-only, local only. See [corpus/README.md](../../corpus/README.md). |
 | 3 | **Agent Skills check** | Done (D52, D53 approved) | Validator run on all 308 skills: 0 pass today, 256 pass in the D51 layout, and the other 52 fail only on description length. `aliases` conflicts with Obsidian (D52), and long descriptions are a fix-back (D53). See [skills-ref-check.md](skills-ref-check.md). |
-| 4 | **Standards check** for `AGENTS.md`, MCP and `llms.txt` | Next | Record current versions and anything the model must follow |
+| 4 | **Standards check** for `AGENTS.md`, MCP and `llms.txt` | Done (D69–D74 proposed) | 29 standards and libraries checked against primary sources, in one register ([`catalog/standards.json`](../../catalog/standards.json)) with recheck dates. MCP's 2026-07-28 revision, native passkeys, Vaultwarden's missing PRF, unlock and post-quantum `age` change the plan. `scripts/standards-lint.py` checks a workspace deterministically. [standards-check-v1.md](standards-check-v1.md). |
 | 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Done (D54–D62 approved) | [docs/model/model-v1.md](../model/model-v1.md), 20 schemas in `schemas/v1/`, 24 examples. `scripts/check-schemas.py` passes. Proposed decisions D54–D62. |
 | 6 | **Facts model and values model** | Draft done (inside 5) | Model v1 §2 (IDs), §6 (values), §7 (facts, markers, grammar), §8 (locale) |
 | 7 | **Surface catalog schema** | Done on Mac (Windows pending Sean's PC) | [`catalog/surfaces.json`](../../catalog/surfaces.json): 39 surfaces, 90 read locations, every workspace surface mapped. The probe ([`scripts/surface-probe.py`](../../scripts/surface-probe.py)) checks existence only, never opens configs, and is idempotent. 11 locations are verified on macOS. Windows waits for the PC spikes. [surface-catalog-v1.md](surface-catalog-v1.md). |
@@ -36,9 +36,9 @@
 | 3D graph | Is the 3D graph smooth at 2,000 nodes on the Windows PC? | **Sean's Windows PC** |
 | File watcher with Obsidian Linter | Do they fight over the same file? | Obsidian on the Work MBP |
 | Tool manifests | Write `tool.json` for five existing tools | — |
-| Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? | **Sean's Windows PC** for Hello |
-| Passkey recovery (PRF) | Does it work on Mac, Windows, Bitwarden-stored passkeys and a YubiKey? | **Sean's Windows PC, Vaultwarden, his YubiKey** (FIDO2 model to confirm), and `id.snds.design` for the passkey file |
-| Sealed-note format | Is `age` (through the Rust `rage` library) workable for sealed notes? | Rust (installed) |
+| Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? Mac: keychain items that require Touch ID. Windows: compare a Hello passkey with PRF, the Hello signature and the new key-exchange call (D72). | **Sean's Windows PC** for Hello; a signed Mac build |
+| Passkey recovery (PRF) | Does native PRF give the same key on Mac and Windows, from a platform passkey and a YubiKey? (D70, D71) | **Apple Developer Program** (signed app with an associated domain), **Sean's Windows PC**, **his YubiKey** (firmware 5.2 or later; 5.8+ for one-touch setup), and `id.snds.design` for the association file |
+| Sealed-note format | Is `age` (through the Rust `rage` library) workable for sealed notes, with a PRF key as a custom recipient? Post-quantum waits for rage 0.13 (D73). | Rust (installed) |
 
 ## Order of work
 

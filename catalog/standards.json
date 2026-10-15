@@ -1,0 +1,476 @@
+{
+ "model_version": "1.0",
+ "updated": "2026-10-14",
+ "description": "Standards register v1, from the Stage 0 standards check. See docs/stage-0/standards-check-v1.md.",
+ "standards": [
+  {
+   "id": "agents-md",
+   "name": "AGENTS.md",
+   "group": "agent-formats",
+   "version": "unversioned",
+   "version_date": "no spec date; charter 2025-12-08",
+   "status": "stable convention, no formal spec",
+   "governance": "Agentic AI Foundation (Linux Foundation)",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "The canonical rules file every surface gets",
+   "watch": [
+    "size guidance or versioning under the new TSC",
+    "merge rules are per tool"
+   ],
+   "sources": [
+    "https://agents.md/",
+    "https://github.com/agentsmd/agents.md"
+   ]
+  },
+  {
+   "id": "agent-skills",
+   "name": "Agent Skills (SKILL.md)",
+   "group": "agent-formats",
+   "version": "unversioned spec, last edited 2026-08-03; skills-ref 0.1.1",
+   "version_date": "2026-08-03",
+   "status": "stable core; allowed-tools experimental",
+   "governance": "agentskills GitHub project (from Anthropic)",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Skill files and their frontmatter (D51, D52, D53)",
+   "watch": [
+    "new top-level fields",
+    ".agents/skills cross-client folder adoption"
+   ],
+   "sources": [
+    "https://agentskills.io/specification",
+    "https://github.com/agentskills/agentskills",
+    "https://pypi.org/project/skills-ref/"
+   ]
+  },
+  {
+   "id": "llms-txt",
+   "name": "llms.txt",
+   "group": "agent-formats",
+   "version": "proposal v2",
+   "version_date": "2026-08-10",
+   "status": "community proposal",
+   "governance": "Answer.AI",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "The workspace's machine entry point",
+   "sources": [
+    "https://llmstxt.org/",
+    "https://github.com/AnswerDotAI/llms-txt"
+   ]
+  },
+  {
+   "id": "mcp",
+   "name": "Model Context Protocol",
+   "group": "agent-formats",
+   "version": "2026-07-28",
+   "version_date": "2026-07-28",
+   "status": "current; 2025-11-25 and 2025-06-18 still in use",
+   "governance": "Agentic AI Foundation; MCP Steering Group",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "The MCP bridge and gateway",
+   "watch": [
+    "SEP-2633 standard client config file (mcp.json)",
+    "Registry v1",
+    "Roots, Sampling and Logging removal (not before 2027-07-28)"
+   ],
+   "sources": [
+    "https://modelcontextprotocol.io/specification/latest",
+    "https://modelcontextprotocol.io/specification/2026-07-28/changelog"
+   ]
+  },
+  {
+   "id": "mcp-registry",
+   "name": "MCP Registry server.json",
+   "group": "agent-formats",
+   "version": "schema 2025-12-11; API v0.1",
+   "version_date": "2025-12-11",
+   "status": "preview",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Finding and describing MCP servers",
+   "sources": [
+    "https://github.com/modelcontextprotocol/registry",
+    "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
+   ]
+  },
+  {
+   "id": "commonmark",
+   "name": "CommonMark",
+   "group": "files",
+   "version": "0.31.2",
+   "version_date": "2024-01-28",
+   "status": "current, pre-1.0",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Markdown parsing and the readability promise",
+   "watch": [
+    "0.32 or 1.0; BOM handling on main"
+   ],
+   "sources": [
+    "https://spec.commonmark.org/0.31.2/"
+   ]
+  },
+  {
+   "id": "gfm",
+   "name": "GitHub Flavored Markdown",
+   "group": "files",
+   "version": "0.29-gfm",
+   "version_date": "2019-04-06",
+   "status": "frozen; GitHub renders more (alerts, footnotes, math, mermaid)",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "How files render on GitHub",
+   "sources": [
+    "https://github.github.com/gfm/",
+    "https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax"
+   ]
+  },
+  {
+   "id": "yaml",
+   "name": "YAML",
+   "group": "files",
+   "version": "1.2.2",
+   "version_date": "2021-10-01",
+   "status": "current; 1.3 is a draft only",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Frontmatter",
+   "sources": [
+    "https://yaml.org/spec/1.2.2/"
+   ]
+  },
+  {
+   "id": "obsidian-properties",
+   "name": "Obsidian properties and Bases",
+   "group": "files",
+   "version": "Obsidian 1.14.4",
+   "version_date": "2026-10-05",
+   "status": "properties stable; Bases evolving, no format version",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Frontmatter Obsidian edits, and .base files",
+   "watch": [
+    "a versioned .base schema",
+    "whether editing a property rewrites flow lists"
+   ],
+   "sources": [
+    "https://obsidian.md/help/properties",
+    "https://obsidian.md/help/bases/syntax",
+    "https://obsidian.md/changelog/"
+   ]
+  },
+  {
+   "id": "json-schema",
+   "name": "JSON Schema",
+   "group": "files",
+   "version": "2020-12",
+   "version_date": "2022-06-16",
+   "status": "latest published dialect; stable v1 not released",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Every Synapse schema",
+   "watch": [
+    "the v1/2026 stable release",
+    "the IETF draft"
+   ],
+   "sources": [
+    "https://json-schema.org/specification",
+    "https://datatracker.ietf.org/doc/draft-ietf-jsonschema-json-schema/"
+   ]
+  },
+  {
+   "id": "iso-8601",
+   "name": "ISO 8601 (RFC 3339 profile)",
+   "group": "values",
+   "version": "8601-1:2019 + Amd 1:2022",
+   "version_date": "2022",
+   "status": "current; edition 2 in committee",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Dates, times and durations in files",
+   "sources": [
+    "https://www.iso.org/standard/70907.html",
+    "https://www.rfc-editor.org/rfc/rfc3339"
+   ]
+  },
+  {
+   "id": "rfc-9557",
+   "name": "RFC 9557 time zone suffixes",
+   "group": "values",
+   "version": "RFC 9557",
+   "version_date": "2024-04",
+   "status": "proposed standard",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Meaning of Z; optional zone names",
+   "sources": [
+    "https://www.rfc-editor.org/info/rfc9557"
+   ]
+  },
+  {
+   "id": "iso-4217",
+   "name": "ISO 4217 currency codes",
+   "group": "values",
+   "version": "Amendment 180",
+   "version_date": "2025-09-22",
+   "status": "current; list republished 2026-09-17",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Money values and minor units",
+   "sources": [
+    "https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html"
+   ]
+  },
+  {
+   "id": "bcp-47",
+   "name": "BCP 47 language tags",
+   "group": "values",
+   "version": "RFC 5646 + RFC 4647; registry 2026-09-17",
+   "version_date": "2009-09",
+   "status": "current",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Locale and language values",
+   "sources": [
+    "https://www.rfc-editor.org/info/bcp47",
+    "https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry"
+   ]
+  },
+  {
+   "id": "semver",
+   "name": "Semantic Versioning",
+   "group": "values",
+   "version": "2.0.0",
+   "version_date": "2013",
+   "status": "current",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Version values",
+   "sources": [
+    "https://semver.org/"
+   ]
+  },
+  {
+   "id": "cldr",
+   "name": "Unicode CLDR",
+   "group": "values",
+   "version": "48.2 (49 due 2026-10-21)",
+   "version_date": "2026-03-17",
+   "status": "current",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "Display formatting by region",
+   "sources": [
+    "https://cldr.unicode.org/index/downloads"
+   ]
+  },
+  {
+   "id": "unicode",
+   "name": "Unicode",
+   "group": "values",
+   "version": "18.0.0",
+   "version_date": "2026-09-16",
+   "status": "current",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Text handling; NFC for names and links",
+   "sources": [
+    "https://www.unicode.org/versions/Unicode18.0.0/"
+   ]
+  },
+  {
+   "id": "webauthn",
+   "name": "WebAuthn Level 3 (with PRF)",
+   "group": "security",
+   "version": "W3C Recommendation 2026-08-25",
+   "version_date": "2026-08-25",
+   "status": "Recommendation",
+   "governance": "W3C",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "Passkeys and PRF keys for recovery and linking",
+   "watch": [
+    "Level 4"
+   ],
+   "sources": [
+    "https://www.w3.org/TR/webauthn-3/"
+   ]
+  },
+  {
+   "id": "ctap",
+   "name": "FIDO CTAP",
+   "group": "security",
+   "version": "2.3",
+   "version_date": "2026-02-26",
+   "status": "Proposed Standard; 2.3.1 draft",
+   "governance": "FIDO Alliance",
+   "checked": "2026-10-14",
+   "recheck": "yearly",
+   "synapse_uses": "hmac-secret and hmac-secret-mc on hardware keys",
+   "sources": [
+    "https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html"
+   ]
+  },
+  {
+   "id": "windows-webauthn-api",
+   "name": "Windows WebAuthn API (webauthn.dll)",
+   "group": "security",
+   "version": "API version 9",
+   "version_date": "2026-06-18",
+   "status": "shipping",
+   "governance": "Microsoft",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "Passkeys, PRF and YubiKeys on Windows",
+   "sources": [
+    "https://github.com/microsoft/webauthn"
+   ]
+  },
+  {
+   "id": "age",
+   "name": "age file format",
+   "group": "security",
+   "version": "C2SP age v1.1.0",
+   "version_date": "2025-12-22",
+   "status": "stable; adds post-quantum recipients",
+   "governance": "C2SP",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "Sealed notes, backups and the sealed-facts store",
+   "watch": [
+    "rage 0.13: post-quantum recipients in the Rust crate"
+   ],
+   "sources": [
+    "https://c2sp.org/age",
+    "https://github.com/str4d/rage/releases"
+   ]
+  },
+  {
+   "id": "oauth-2-1",
+   "name": "OAuth 2.1",
+   "group": "security",
+   "version": "draft-ietf-oauth-v2-1-16",
+   "version_date": "2026-09-03",
+   "status": "Internet-Draft",
+   "governance": "IETF OAuth WG",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Logins to HTTP MCP servers and trackers",
+   "sources": [
+    "https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/",
+    "https://www.rfc-editor.org/rfc/rfc9700"
+   ]
+  },
+  {
+   "id": "oauth-cimd",
+   "name": "OAuth Client ID Metadata Document",
+   "group": "security",
+   "version": "draft-ietf-oauth-client-id-metadata-document-02",
+   "version_date": "2026-07-06",
+   "status": "WG draft",
+   "governance": "IETF OAuth WG",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Synapse's client identity for MCP logins",
+   "sources": [
+    "https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/"
+   ]
+  },
+  {
+   "id": "tauri",
+   "name": "Tauri",
+   "group": "libraries",
+   "version": "2.12.4",
+   "version_date": "2026-10-14",
+   "status": "stable 2.x; 3.0 in alpha",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "App shell",
+   "watch": [
+    "3.0 stable",
+    "secure-storage plugin (plugins-workspace PR 2900)"
+   ],
+   "sources": [
+    "https://crates.io/crates/tauri",
+    "https://v2.tauri.app/release/"
+   ]
+  },
+  {
+   "id": "rmcp",
+   "name": "rmcp (official Rust MCP SDK)",
+   "group": "libraries",
+   "version": "3.5.1",
+   "version_date": "2026-10-05",
+   "status": "implements MCP 2026-07-28",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "MCP bridge and gateway",
+   "sources": [
+    "https://crates.io/crates/rmcp",
+    "https://github.com/modelcontextprotocol/rust-sdk"
+   ]
+  },
+  {
+   "id": "rust-yaml",
+   "name": "Rust YAML libraries",
+   "group": "libraries",
+   "version": "serde-saphyr 2.0.0; saphyr 0.2.1",
+   "version_date": "2026-10-13",
+   "status": "serde_yaml archived; serde_yml unsound (RUSTSEC-2025-0068)",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "Reading and writing frontmatter",
+   "sources": [
+    "https://crates.io/crates/serde-saphyr",
+    "https://github.com/saphyr-rs/saphyr",
+    "https://rustsec.org/advisories/RUSTSEC-2025-0068"
+   ]
+  },
+  {
+   "id": "rust-jsonschema",
+   "name": "jsonschema (Rust crate)",
+   "group": "libraries",
+   "version": "0.58.6",
+   "version_date": "2026-10-06",
+   "status": "0.x, breaking minor releases",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "Checking schemas in Rust",
+   "sources": [
+    "https://crates.io/crates/jsonschema"
+   ]
+  },
+  {
+   "id": "icu4x",
+   "name": "ICU4X",
+   "group": "libraries",
+   "version": "2.3.1",
+   "version_date": "2026-08-20",
+   "status": "stable; currency formatting experimental",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "Display formatting by region",
+   "sources": [
+    "https://github.com/unicode-org/icu4x/releases"
+   ]
+  },
+  {
+   "id": "keyring-core",
+   "name": "keyring-core and platform stores",
+   "group": "libraries",
+   "version": "keyring-core 1.0.1",
+   "version_date": "2026-10-13",
+   "status": "stable",
+   "checked": "2026-10-14",
+   "recheck": "quarterly",
+   "synapse_uses": "OS secure storage",
+   "sources": [
+    "https://crates.io/crates/keyring-core",
+    "https://crates.io/crates/apple-native-keyring-store"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "model_version": "1.0",
+ "updated": "2026-10-14",
+ "standards": [
+  {
+   "id": "mcp",
+   "name": "Model Context Protocol",
+   "group": "agent-formats",
+   "version": "2026-07-28",
+   "version_date": "2026-07-28",
+   "status": "current; 2025-11-25 and 2025-06-18 still in use",
+   "governance": "Agentic AI Foundation; MCP Steering Group",
+   "checked": "2026-10-14",
+   "recheck": "on-release",
+   "synapse_uses": "The MCP bridge and gateway",
+   "watch": [
+    "SEP-2633 standard client config file (mcp.json)",
+    "Registry v1",
+    "Roots, Sampling and Logging removal (not before 2027-07-28)"
+   ],
+   "sources": [
+    "https://modelcontextprotocol.io/specification/latest",
+    "https://modelcontextprotocol.io/specification/2026-07-28/changelog"
+   ]
+  }
+ ]
+}

@@ -93,7 +93,7 @@ Callers are never trusted. Synapse's own helper programs are trusted code, but t
 - **Credential Manager is weaker.** Any program running as you can read its entries. So Synapse doesn't rely on it.
 - **Encrypted vault file instead.** Synapse encrypts its secrets with its own vault keys and stores them in that file.
 - **Vault keys protected by a non-exportable TPM key.**
-- **Employer class key unlocks through Windows Hello.** This uses a Hello signature, a technique password-manager plugins already use. Phase 0 tests it.
+- **Employer class key unlocks through Windows Hello.** This uses a Hello signature, a technique password-manager plugins already use. Phase 0 tests it. The standards check found that Hello signatures are randomized, so this relies on undocumented behavior. A Hello passkey with PRF is now a documented alternative, and the spike compares both (D72, proposed).
 - **Data stays local.** It lives in `%LOCALAPPDATA%`, never in a roaming profile.
 
 **Both:**
