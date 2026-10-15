@@ -1,6 +1,6 @@
 # Workspace model v1
 
-**Status:** draft for Sean's review (Stage 0, item 5). **Date:** 2026-10-14.
+**Status:** v1, approved by Sean 2026-10-14 (Stage 0, item 5). **Date:** 2026-10-14.
 
 **TL;DR:** This document is the exact definition of a workspace: every kind of thing in it, which file it lives in, which fields it carries, how things connect, and the checks that keep it healthy.
 
@@ -416,7 +416,7 @@ Measured on the T1 snapshot with [`scripts/model-fit.py`](../../scripts/model-fi
 - **Schemas have stable identifiers:** `urn:sy:schema:v1:<name>`.
 - **A new major version** ships with a migration script and a diff preview. Minor versions only add optional fields.
 
-## 15. Decisions this model proposes
+## 15. Decisions this model made (approved 2026-10-14)
 
 | Id | Proposal |
 |---|---|

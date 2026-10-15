@@ -10,6 +10,6 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
 | [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
 
-**Status:** v1 draft, 2026-10-14. Proposed decisions D54–D62 are listed at the end of the model and in the [decision log](../plan/decisions.md).
+**Status:** v1, approved by Sean on 2026-10-14. Decisions D54–D62 are listed at the end of the model and in the [decision log](../plan/decisions.md).
 
 **How it relates to the plan:** [plan/01-workspace-model.md](../plan/01-workspace-model.md) explains the ideas. `model-v1.md` is the precise version that the engine, importer and generator are built against.

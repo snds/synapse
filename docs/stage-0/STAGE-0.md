@@ -18,7 +18,7 @@
 | 2 | **T1 sandbox snapshot** of the workspace at a pinned commit | Done | Commit `4e2b6cf`, 2,161 files (1,303 markdown), read-only, local only. See [corpus/README.md](../../corpus/README.md). |
 | 3 | **Agent Skills check** | Done (D52, D53 approved) | Validator run on all 308 skills: 0 pass today, 256 pass in the D51 layout, and the other 52 fail only on description length. `aliases` conflicts with Obsidian (D52), and long descriptions are a fix-back (D53). See [skills-ref-check.md](skills-ref-check.md). |
 | 4 | **Standards check** for `AGENTS.md`, MCP and `llms.txt` | Next | Record current versions and anything the model must follow |
-| 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Draft done; Sean's review | [docs/model/model-v1.md](../model/model-v1.md), 20 schemas in `schemas/v1/`, 24 examples. `scripts/check-schemas.py` passes. Proposed decisions D54–D62. |
+| 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Done (D54–D62 approved) | [docs/model/model-v1.md](../model/model-v1.md), 20 schemas in `schemas/v1/`, 24 examples. `scripts/check-schemas.py` passes. Proposed decisions D54–D62. |
 | 6 | **Facts model and values model** | Draft done (inside 5) | Model v1 §2 (IDs), §6 (values), §7 (facts, markers, grammar), §8 (locale) |
 | 7 | **Surface catalog schema** | Next | Merge the workspace's `surfaces.json` with `wsx scan` detection. Verify each app's locations on Mac and Windows. |
 | 8 | **Measurement v0** | Coverage and fit done; routing oracle next | 100% of T1 typed. Fit after mechanical migration: skills 296/348, memory 43/47, knowledge 119/126. See [model-fit-v0.md](model-fit-v0.md). Next: the routing oracle. |
