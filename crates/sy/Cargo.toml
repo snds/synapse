@@ -11,3 +11,4 @@ workspace = true
 
 [dependencies]
 sy-model = { path = "../sy-model" }
+sy-index = { path = "../sy-index" }

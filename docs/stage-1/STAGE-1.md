@@ -2,7 +2,15 @@
 
 **Goal:** an engine that understands your workspace as well as today's scripts do, then better. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-1-core-engine-and-cli). Size: 6–8 focused weeks.
 
-**Status:** started 2026-10-15. **Item 1 done:** Cargo workspace (`4f1eebb`), and the first CI run is green on Linux checks plus macOS and Windows tests. **Item 2 done** (2026-10-15): offline schema validation (all 25 schemas; every example and data file agrees with `check-schemas.py`), the ID generator, standard value forms, node types and edges, the layout classifier (matches Python on 323 committed samples and all 2,161 T1 files), and TypeScript types generated into `app/src/generated` (CI fails if they go stale). The app-shell track (D85) can start. Item 3 (parser and index) is next. Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
+**Status:** started 2026-10-15. **Item 1 done:** Cargo workspace (`4f1eebb`), and the first CI run is green on Linux checks plus macOS and Windows tests. **Item 2 done** (2026-10-15): offline schema validation (all 25 schemas; every example and data file agrees with `check-schemas.py`), the ID generator, standard value forms, node types and edges, the layout classifier (matches Python on 323 committed samples and all 2,161 T1 files), and TypeScript types generated into `app/src/generated` (CI fails if they go stale). **Item 3 done** (2026-10-15): `sy-index` walks the workspace (respecting `.gitignore`), classifies every file by the layout map, parses frontmatter, links, typed edges, titles and IDs, and stores them in SQLite with FTS5, in the app's data folder.
+- **Updates are incremental:** files are re-read only when their size or modified time changes, then confirmed by hash. Moves are found by ID, and deletions are removed.
+- **Invalid YAML is recorded as an issue,** never a crash.
+- **Nested repositories are boundaries (D86, proposed).**
+- **Measured:**
+  - T1: a full index in 0.83–0.94 s (E3 target: under 3 s), and a no-change refresh in about 0.1 s. 100% of 2,161 files are accounted for, matching Stage 0's counts.
+  - The live workspace: 1,900 files, 100% accounted for, a no-change refresh in 0.13 s. One nested repository is recorded and not indexed.
+  - A one-file update stays under 100 ms in tests (E4).
+- **`sy index` works.** Next: the app shell on the real index (D85), then item 4 (router). Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 
 ## Parallel track: the app shell (D85)
 

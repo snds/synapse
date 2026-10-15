@@ -1,0 +1,505 @@
+//! The SQLite index: files and their classes, identities, titles, frontmatter, edges and text,
+//! with FTS5 full-text search. It is a cache in the app's data folder, rebuilt from files at any
+//! time and never written inside the workspace (architecture §1).
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::time::{Instant, UNIX_EPOCH};
+
+use rayon::prelude::*;
+use rusqlite::{Connection, OptionalExtension, params};
+use sy_model::layout::{Class, Layout};
+
+use crate::parse::{self, Frontmatter};
+
+/// Bumped when the table layout changes; an older index is dropped and rebuilt (it's a cache).
+const SCHEMA_VERSION: &str = "2";
+
+#[derive(Debug)]
+pub enum Error {
+    Io(std::io::Error),
+    Sql(rusqlite::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Io(e) => write!(f, "file error: {e}"),
+            Error::Sql(e) => write!(f, "index error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Error::Io(e)
+    }
+}
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        Error::Sql(e)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// What one refresh or update did.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// Files seen on disk (refresh) or asked about (update).
+    pub seen: usize,
+    /// Files read and parsed because they were new or changed.
+    pub parsed: usize,
+    pub unchanged: usize,
+    pub removed: usize,
+    /// (old path, new path) pairs recognized by permanent ID.
+    pub moved: Vec<(String, String)>,
+    pub millis: u128,
+}
+
+/// The "100% accounted for" numbers (model v1, `coverage.accounted`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Coverage {
+    pub files: usize,
+    pub typed: usize,
+    pub excluded: usize,
+    pub unknown: usize,
+    pub markdown_with_frontmatter: usize,
+    pub frontmatter_invalid: usize,
+    pub edges: usize,
+    pub links: usize,
+    /// Folders with their own `.git` inside the workspace: separate projects, never walked into.
+    pub nested_repos: usize,
+}
+
+/// One indexed file: its layout class (`typed`, `excluded` or `unknown`), node type, permanent ID
+/// and title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeInfo {
+    pub class: String,
+    pub node_type: Option<String>,
+    pub id: Option<String>,
+    pub title: Option<String>,
+}
+
+pub struct Index {
+    conn: Connection,
+    root: PathBuf,
+    layout: Layout,
+}
+
+struct Stat {
+    rel: String,
+    size: i64,
+    mtime: i64,
+}
+
+struct Row {
+    stat: Stat,
+    hash: Vec<u8>,
+    class: &'static str,
+    node_type: Option<String>,
+    subtype: Option<String>,
+    reason: Option<String>,
+    /// The bytes match what the index already has (only the modified time changed).
+    same: bool,
+    parsed: Option<parse::Parsed>,
+}
+
+impl Index {
+    /// Where the index for `root` lives: the app's local data folder, keyed by the workspace's
+    /// canonical path. macOS: ~/Library/Application Support/design.snds.sy/index/;
+    /// Windows: %LOCALAPPDATA%\snds\sy\data\index\ (D37 identifiers, never the brand).
+    pub fn default_path(root: &Path) -> Option<PathBuf> {
+        let dirs = directories::ProjectDirs::from("design", "snds", "sy")?;
+        let canonical = root.canonicalize().ok()?;
+        let key = blake3::hash(canonical.to_string_lossy().as_bytes()).to_hex();
+        Some(
+            dirs.data_local_dir()
+                .join("index")
+                .join(format!("{}.sqlite", &key[..16])),
+        )
+    }
+
+    pub fn open(db: &Path, root: &Path, layout: Layout) -> Result<Self> {
+        if let Some(dir) = db.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        Self::setup(Connection::open(db)?, root, layout)
+    }
+
+    pub fn open_in_memory(root: &Path, layout: Layout) -> Result<Self> {
+        Self::setup(Connection::open_in_memory()?, root, layout)
+    }
+
+    fn setup(conn: Connection, root: &Path, layout: Layout) -> Result<Self> {
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")?;
+        let version: Option<String> = conn
+            .query_row("SELECT value FROM meta WHERE key='schema'", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if version.as_deref() != Some(SCHEMA_VERSION) {
+            conn.execute_batch(
+                "DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS boundaries;
+                 CREATE TABLE files(
+                   rowid INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, class TEXT NOT NULL,
+                   node_type TEXT, subtype TEXT, reason TEXT, size INTEGER, mtime INTEGER, hash BLOB,
+                   id TEXT, title TEXT, fm_status TEXT, fm_error TEXT, frontmatter TEXT, binary INTEGER);
+                 CREATE INDEX files_id ON files(id);
+                 CREATE TABLE edges(file INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, origin TEXT NOT NULL);
+                 CREATE INDEX edges_file ON edges(file);
+                 CREATE INDEX edges_target ON edges(target);
+                 CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
+                 CREATE TABLE boundaries(path TEXT PRIMARY KEY, reason TEXT NOT NULL);",
+            )?;
+            conn.execute(
+                "INSERT OR REPLACE INTO meta VALUES ('schema', ?1)",
+                [SCHEMA_VERSION],
+            )?;
+        }
+        Ok(Self {
+            conn,
+            root: root.to_path_buf(),
+            layout,
+        })
+    }
+
+    /// Brings the index up to date with the whole workspace. Only new or changed files (by size
+    /// and modified time, then content hash) are read and parsed.
+    pub fn refresh(&mut self) -> Result<Report> {
+        let start = Instant::now();
+        let (stats, nested) = self.walk();
+        self.conn.execute("DELETE FROM boundaries", [])?;
+        for path in &nested {
+            self.conn.execute(
+                "INSERT INTO boundaries VALUES (?1, 'nested repository: a separate project')",
+                [path],
+            )?;
+        }
+        let known = self.known()?;
+        let seen: HashSet<&str> = stats.iter().map(|s| s.rel.as_str()).collect();
+        let removed: Vec<String> = known
+            .keys()
+            .filter(|k| !seen.contains(k.as_str()))
+            .cloned()
+            .collect();
+        let (changed, unchanged): (Vec<Stat>, Vec<Stat>) = stats.into_iter().partition(|s| {
+            known
+                .get(&s.rel)
+                .is_none_or(|k| k.size != s.size || k.mtime != s.mtime)
+        });
+        let mut report = self.apply(changed, &removed, &known)?;
+        report.seen += unchanged.len();
+        report.unchanged += unchanged.len();
+        report.millis = start.elapsed().as_millis();
+        Ok(report)
+    }
+
+    /// Updates just these workspace-relative paths (`/` separators), for the file watcher.
+    /// A path that no longer exists is removed.
+    pub fn update_paths(&mut self, rels: &[&str]) -> Result<Report> {
+        let start = Instant::now();
+        let known = self.known()?;
+        let mut changed = Vec::new();
+        let mut removed = Vec::new();
+        for rel in rels {
+            match std::fs::metadata(self.root.join(rel)) {
+                Ok(m) if m.is_file() => changed.push(stat(rel.to_string(), &m)),
+                _ if known.contains_key(*rel) => removed.push(rel.to_string()),
+                _ => {}
+            }
+        }
+        let mut report = self.apply(changed, &removed, &known)?;
+        report.millis = start.elapsed().as_millis();
+        Ok(report)
+    }
+
+    pub fn coverage(&self) -> Result<Coverage> {
+        let count = |sql: &str| -> Result<usize> {
+            Ok(self.conn.query_row(sql, [], |r| r.get::<_, i64>(0))? as usize)
+        };
+        Ok(Coverage {
+            files: count("SELECT count(*) FROM files")?,
+            typed: count("SELECT count(*) FROM files WHERE class='typed'")?,
+            excluded: count("SELECT count(*) FROM files WHERE class='excluded'")?,
+            unknown: count("SELECT count(*) FROM files WHERE class='unknown'")?,
+            markdown_with_frontmatter: count(
+                "SELECT count(*) FROM files WHERE fm_status IN ('ok','invalid')",
+            )?,
+            frontmatter_invalid: count("SELECT count(*) FROM files WHERE fm_status='invalid'")?,
+            edges: count("SELECT count(*) FROM edges WHERE kind NOT IN ('link','embed')")?,
+            links: count("SELECT count(*) FROM edges WHERE kind IN ('link','embed')")?,
+            nested_repos: count("SELECT count(*) FROM boundaries")?,
+        })
+    }
+
+    /// Nested repositories found by the last refresh: folders with their own `.git`, which belong in
+    /// the Projects folder (model v1, D62) and are never walked into.
+    pub fn nested_repos(&self) -> Result<Vec<String>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT path FROM boundaries ORDER BY path")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Full-text search over titles and text: (path, title), best first.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<(String, Option<String>)>> {
+        let mut st = self.conn.prepare(
+            "SELECT f.path, f.title FROM fts JOIN files f ON f.rowid = fts.rowid WHERE fts MATCH ?1 ORDER BY rank LIMIT ?2",
+        )?;
+        let rows = st.query_map(params![query, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Files whose frontmatter no YAML reader accepts: (path, message).
+    pub fn invalid_frontmatter(&self) -> Result<Vec<(String, String)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT path, fm_error FROM files WHERE fm_status='invalid' ORDER BY path")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// What the index holds for one path.
+    pub fn node(&self, rel: &str) -> Result<Option<NodeInfo>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT class, node_type, id, title FROM files WHERE path = ?1",
+                [rel],
+                |r| {
+                    Ok(NodeInfo {
+                        class: r.get(0)?,
+                        node_type: r.get(1)?,
+                        id: r.get(2)?,
+                        title: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Every file to index, plus the nested repositories met on the way. A folder holding its own
+    /// `.git` is a separate project: it is recorded once and never walked into, so its code and
+    /// files stay out of this workspace's index.
+    fn walk(&self) -> (Vec<Stat>, Vec<String>) {
+        let root = self.root.clone();
+        let nested = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let found = nested.clone();
+        let walker = ignore::WalkBuilder::new(&self.root)
+            .hidden(false)
+            .filter_entry(move |e| {
+                if e.file_name() == ".git" {
+                    return false;
+                }
+                let is_dir = e.file_type().is_some_and(|t| t.is_dir());
+                if is_dir && e.depth() > 0 && e.path().join(".git").exists() {
+                    if let Some(rel) = relative(&root, e.path()) {
+                        found.lock().unwrap().push(rel);
+                    }
+                    return false;
+                }
+                true
+            })
+            .build();
+        let stats = walker
+            .flatten()
+            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+            .filter_map(|e| {
+                let rel = relative(&self.root, e.path())?;
+                e.metadata().ok().map(|m| stat(rel, &m))
+            })
+            .collect();
+        let nested = std::mem::take(&mut *nested.lock().unwrap());
+        (stats, nested)
+    }
+
+    fn known(&self) -> Result<HashMap<String, Known>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT path, size, mtime, hash, id FROM files")?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                Known {
+                    size: r.get(1)?,
+                    mtime: r.get(2)?,
+                    hash: r.get(3)?,
+                    id: r.get(4)?,
+                },
+            ))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    fn apply(
+        &mut self,
+        changed: Vec<Stat>,
+        removed: &[String],
+        known: &HashMap<String, Known>,
+    ) -> Result<Report> {
+        let root = self.root.clone();
+        let layout = &self.layout;
+        // Read, hash, classify and parse in parallel. A file whose bytes didn't change (only its
+        // modified time did) is recorded without re-parsing.
+        let rows: Vec<Option<Row>> = changed
+            .into_par_iter()
+            .map(|s| {
+                let bytes = std::fs::read(root.join(&s.rel)).ok()?;
+                let hash = blake3::hash(&bytes).as_bytes().to_vec();
+                let same = known
+                    .get(&s.rel)
+                    .is_some_and(|k| k.hash.as_deref() == Some(hash.as_slice()));
+                let (class, node_type, subtype, reason) = match layout.classify(&s.rel) {
+                    Class::Typed { node_type, subtype } => {
+                        ("typed", Some(node_type), subtype.map(str::to_owned), None)
+                    }
+                    Class::Excluded { reason } => ("excluded", None, None, Some(reason.to_owned())),
+                    Class::Unknown => ("unknown", None, None, None),
+                };
+                let parsed =
+                    (!same && class != "excluded").then(|| parse::parse(&s.rel, &bytes, node_type));
+                Some(Row {
+                    stat: s,
+                    hash,
+                    class,
+                    node_type: node_type.map(|t| t.as_str().to_owned()),
+                    subtype,
+                    reason,
+                    same,
+                    parsed,
+                })
+            })
+            .collect();
+        let rows: Vec<Row> = rows.into_iter().flatten().collect();
+
+        // Moves: a removed file's permanent ID showing up at a new path.
+        let removed_ids: HashMap<&str, &str> = removed
+            .iter()
+            .filter_map(|p| {
+                known
+                    .get(p)
+                    .and_then(|k| k.id.as_deref())
+                    .map(|id| (id, p.as_str()))
+            })
+            .collect();
+        let mut moved = Vec::new();
+        for r in &rows {
+            if !known.contains_key(&r.stat.rel)
+                && let Some(id) = r.parsed.as_ref().and_then(|p| p.id.as_deref())
+                && let Some(old) = removed_ids.get(id)
+            {
+                moved.push((old.to_string(), r.stat.rel.clone()));
+            }
+        }
+
+        let mut report = Report {
+            seen: rows.len() + removed.len(),
+            removed: removed.len(),
+            moved,
+            ..Default::default()
+        };
+        let tx = self.conn.transaction()?;
+        for p in removed {
+            if let Some(rowid) = tx
+                .query_row("SELECT rowid FROM files WHERE path=?1", [p], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .optional()?
+            {
+                tx.execute("DELETE FROM edges WHERE file=?1", [rowid])?;
+                tx.execute("DELETE FROM fts WHERE rowid=?1", [rowid])?;
+                tx.execute("DELETE FROM files WHERE rowid=?1", [rowid])?;
+            }
+        }
+        for r in rows {
+            let Some(p) = r.parsed else {
+                // Unchanged bytes (or an excluded file): refresh the stat and class only.
+                tx.execute(
+                    "INSERT INTO files(path, class, node_type, subtype, reason, size, mtime, hash) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+                     ON CONFLICT(path) DO UPDATE SET class=?2, node_type=?3, subtype=?4, reason=?5, size=?6, mtime=?7, hash=?8",
+                    params![r.stat.rel, r.class, r.node_type, r.subtype, r.reason, r.stat.size, r.stat.mtime, r.hash],
+                )?;
+                if r.same {
+                    report.unchanged += 1
+                } else {
+                    report.parsed += 1
+                }
+                continue;
+            };
+            let (fm_status, fm_error, fm_json) = match &p.frontmatter {
+                Frontmatter::None => (None, None, None),
+                Frontmatter::Ok(v) => (Some("ok"), None, Some(v.to_string())),
+                Frontmatter::Invalid(e) => (Some("invalid"), Some(e.clone()), None),
+            };
+            let rowid: i64 = tx.query_row(
+                "INSERT INTO files(path, class, node_type, subtype, reason, size, mtime, hash, id, title, fm_status, fm_error, frontmatter, binary)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+                 ON CONFLICT(path) DO UPDATE SET class=?2, node_type=?3, subtype=?4, reason=?5, size=?6, mtime=?7, hash=?8,
+                   id=?9, title=?10, fm_status=?11, fm_error=?12, frontmatter=?13, binary=?14
+                 RETURNING rowid",
+                params![r.stat.rel, r.class, r.node_type, r.subtype, r.reason, r.stat.size, r.stat.mtime, r.hash,
+                        p.id, p.title, fm_status, fm_error, fm_json, p.binary],
+                |row| row.get(0),
+            )?;
+            tx.execute("DELETE FROM edges WHERE file=?1", [rowid])?;
+            tx.execute("DELETE FROM fts WHERE rowid=?1", [rowid])?;
+            for l in &p.links {
+                tx.execute(
+                    "INSERT INTO edges VALUES (?1,?2,?3,'body')",
+                    params![rowid, l.kind, l.target],
+                )?;
+            }
+            for e in &p.edges {
+                tx.execute(
+                    "INSERT INTO edges VALUES (?1,?2,?3,?4)",
+                    params![rowid, e.kind.as_str(), e.target, e.origin],
+                )?;
+            }
+            if let Some(text) = &p.text {
+                tx.execute(
+                    "INSERT INTO fts(rowid, title, body) VALUES (?1,?2,?3)",
+                    params![rowid, p.title, text],
+                )?;
+            }
+            report.parsed += 1;
+        }
+        tx.commit()?;
+        Ok(report)
+    }
+}
+
+struct Known {
+    size: i64,
+    mtime: i64,
+    hash: Option<Vec<u8>>,
+    id: Option<String>,
+}
+
+fn stat(rel: String, m: &std::fs::Metadata) -> Stat {
+    let mtime = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as i64);
+    Stat {
+        rel,
+        size: m.len() as i64,
+        mtime,
+    }
+}
+
+/// Workspace-relative path with `/` separators on every OS, or None for a path outside the root.
+fn relative(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(root).ok()?;
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
+}

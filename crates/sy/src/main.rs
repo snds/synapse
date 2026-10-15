@@ -6,8 +6,11 @@ use std::process::ExitCode;
 const USAGE: &str = "\
 Usage: sy <command>
 
-Commands (planned for Stage 1, not built yet):
-  index                 rebuild the index from files
+Commands:
+  index <workspace> --layout <file> [--db <file>] [--json]
+                        bring the index up to date (only changed files are read)
+
+Planned for Stage 1, not built yet:
   check [--fix]         run every check and list issues
   route \"<request>\"     the ordered load set for a request
   tool run <id> [run]   run a workspace tool from its manifest
@@ -21,6 +24,7 @@ Options:
 /// Runs the command line and returns (exit code, text for stdout or stderr).
 fn run(args: &[String]) -> (u8, String) {
     match args.first().map(String::as_str) {
+        Some("index") => index(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -35,6 +39,118 @@ fn run(args: &[String]) -> (u8, String) {
             format!("sy: '{other}' isn't available yet. Run 'sy --help' for the plan."),
         ),
     }
+}
+
+/// The value after `--name`, if given.
+fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str)
+}
+
+/// `sy index <workspace> --layout <file> [--db <file>] [--json]`. The index lives in the app's data
+/// folder unless --db names another file. The layout comes from --layout until workspaces carry a
+/// workspace.json.
+fn index(args: &[String]) -> (u8, String) {
+    let Some(root) = args.first().filter(|a| !a.starts_with("--")) else {
+        return (
+            2,
+            "sy index: name the workspace folder. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let Some(layout_file) = flag(args, "--layout") else {
+        return (
+            2,
+            "sy index: --layout <file> is required until workspaces carry a workspace.json"
+                .to_owned(),
+        );
+    };
+    let layout = match std::fs::read_to_string(layout_file)
+        .map_err(|e| e.to_string())
+        .and_then(|t| sy_model::layout::Layout::from_json(&t))
+    {
+        Ok(l) => l,
+        Err(e) => {
+            return (
+                2,
+                format!("sy index: can't read the layout {layout_file}: {e}"),
+            );
+        }
+    };
+    let db = match flag(args, "--db") {
+        Some(p) => std::path::PathBuf::from(p),
+        None => match sy_index::Index::default_path(root) {
+            Some(p) => p,
+            None => {
+                return (
+                    2,
+                    format!("sy index: can't find the folder {}", root.display()),
+                );
+            }
+        },
+    };
+    let result = sy_index::Index::open(&db, root, layout).and_then(|mut ix| {
+        let report = ix.refresh()?;
+        let coverage = ix.coverage()?;
+        let invalid = ix.invalid_frontmatter()?;
+        let nested = ix.nested_repos()?;
+        Ok((report, coverage, invalid, nested))
+    });
+    let (r, c, invalid, nested) = match result {
+        Ok(x) => x,
+        Err(e) => return (1, format!("sy index: {e}")),
+    };
+    if args.iter().any(|a| a == "--json") {
+        let json = format!(
+            "{{\"db\":{:?},\"seen\":{},\"parsed\":{},\"unchanged\":{},\"removed\":{},\"moved\":{},\"millis\":{},\"files\":{},\"typed\":{},\"excluded\":{},\"unknown\":{},\"frontmatter\":{},\"frontmatter_invalid\":{},\"edges\":{},\"links\":{},\"nested_repos\":{}}}",
+            db.display().to_string(),
+            r.seen,
+            r.parsed,
+            r.unchanged,
+            r.removed,
+            r.moved.len(),
+            r.millis,
+            c.files,
+            c.typed,
+            c.excluded,
+            c.unknown,
+            c.markdown_with_frontmatter,
+            c.frontmatter_invalid,
+            c.edges,
+            c.links,
+            c.nested_repos
+        );
+        return (0, json);
+    }
+    let mut out = format!(
+        "Indexed {} files in {} ms: {} read, {} unchanged, {} removed, {} moved.\n\
+         Coverage: {} typed, {} excluded, {} unknown ({:.1}% accounted for).\n\
+         Frontmatter: {} files, {} invalid. Edges: {}. Links: {}.\nIndex: {}",
+        r.seen,
+        r.millis,
+        r.parsed,
+        r.unchanged,
+        r.removed,
+        r.moved.len(),
+        c.typed,
+        c.excluded,
+        c.unknown,
+        100.0 * (c.typed + c.excluded) as f64 / c.files.max(1) as f64,
+        c.markdown_with_frontmatter,
+        c.frontmatter_invalid,
+        c.edges,
+        c.links,
+        db.display()
+    );
+    for (path, why) in invalid {
+        out.push_str(&format!("\n  invalid frontmatter: {path}: {why}"));
+    }
+    for path in nested {
+        out.push_str(&format!("\n  nested repository, not indexed (a separate project; it belongs in Projects): {path}"));
+    }
+    (0, out)
 }
 
 fn main() -> ExitCode {
@@ -69,6 +185,12 @@ mod tests {
     #[test]
     fn no_arguments_prints_help() {
         assert_eq!(run(&[]).0, 0);
+    }
+
+    #[test]
+    fn index_needs_a_folder_and_a_layout() {
+        assert_eq!(run(&args(&["index"])).0, 2);
+        assert_eq!(run(&args(&["index", "."])).0, 2);
     }
 
     #[test]
