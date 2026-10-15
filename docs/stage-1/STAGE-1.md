@@ -18,7 +18,7 @@
 
 - **The Tauri 2 wrapper,** with Fontface's title-bar handling.
 - **TanStack Router** for the places, deep links and filters.
-- **The shared shadcn registry (D83),** seeded from Fontface. It carries the dialog's title-bar piece, or makes it optional.
+- **Synapse's own components (D87).** It starts from shadcn and grows on its own, with no shared registry. It gets its own title bar, following Fontface's macOS pattern.
 - **Generated types.** TypeScript types are generated from `sy-model`'s Rust types, so the screens use the engine's real shapes, not fixtures.
 
 The screens fill in as each engine item lands: Home and Health with the index and checks, routing with the router.
