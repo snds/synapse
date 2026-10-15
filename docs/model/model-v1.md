@@ -278,6 +278,8 @@ view-open   = "<!-- sy:view " view-id *( " " key "=" value ) " -->"
 view-close  = "<!-- /sy:view -->"
 slot-open   = "<!-- sy:fact " node-id "." field *( " " key "=" value ) " -->"
 slot-close  = "<!-- /sy:fact -->"
+sealed-open = "<!-- sy:sealed " node-id "." field " -->"   ; text inside is a generic stand-in, never the value
+sealed-close= "<!-- /sy:sealed -->"
 pin-open    = "<!-- sy:pinned -->"          ; optional, marks a frozen region
 pin-close   = "<!-- /sy:pinned -->"
 view-id     = slug
@@ -308,7 +310,32 @@ These are history and are never updated by fact changes:
 - **The app formats for the device's region.** It reads the OS regional-format setting first, then the OS language, then the time zone as a hint, then ISO forms. It never makes location lookups.
 - **Triggers may be language-tagged:** `triggers` plus optional `triggers.<bcp47>` keys, for example `triggers.de`.
 
-## 9. Sealed notes
+## 9. Sealed notes and sealed facts
+
+### 9.1 Sealed facts (D64)
+
+**A sealed fact is a specific value that must not sit in plain files:** an internal hostname, a design-file key, a private repo name, an employer product detail. The file keeps the intent and a generic stand-in in plain words. The real value lives in a **persona store**.
+
+```markdown
+The parent design system owns shared component defects. In the employer's setup, fixes land in
+<!-- sy:sealed n-4k2m9c7d.ds_package -->[the employer's design-system package]<!-- /sy:sealed --> first.
+```
+
+**The file reads correctly without Synapse** and never exposes the value. Anyone reading it, in Obsidian, on GitHub or in another persona's session, sees the stand-in.
+
+**The persona store:**
+
+- **Encrypted** with the persona's key, in the `age` format.
+- **Lives outside git,** only on devices allowed that persona. The employer store is on the Work MBP only (D15).
+- **Moves between allowed devices** only through device linking (QR code plus safety phrase) and passkey-protected key sharing (D47). Never in a file.
+
+**Resolving a slot:** in a session for that persona, on an allowed device and after a presence check, Synapse's agent bridge shows the agent the real value. Everywhere else the stand-in stays.
+
+**Write guard:** the store's values also act as a local deny list. Synapse checks every write and import against it, so a sealed value can't be pasted back into a plain file. The comparison happens locally, and the values are never logged.
+
+**Obfuscation is not allowed as a substitute.** Renaming, encoding or hashing a short identifier doesn't protect it. Only the encrypted store counts.
+
+### 9.2 Sealed notes
 
 A sealed note has a readable frontmatter and header, and an encrypted body.
 

@@ -283,6 +283,8 @@ A slot can also be **detached** into plain text on purpose. These are the same c
 - **Fixing:** an accepted fix can turn the mention into a slot.
 - **Why it matters:** this is how an existing workspace moves over gradually, and how copies written by agents get caught.
 
+**Sealed facts (D64).** Some values must not sit in plain files at all, such as employer hostnames or private repo names. A sealed slot keeps a generic stand-in in the file. The real value lives in an encrypted persona store outside git, and only that persona's sessions see it. See [model v1 §9](../model/model-v1.md#9-sealed-notes-and-sealed-facts).
+
 **Never automatic:**
 
 - rewriting prose

@@ -146,7 +146,11 @@ Agents need plain files, so the working copy stays readable. Encryption protects
    - **Agents get a sealed note only through Synapse's bridge.** First comes a prompt naming the agent ("Claude Code wants to read Health notes. Allow once?"), then Touch ID or Hello. The persona must allow it.
    - This is the one deliberate exception to [readable without Synapse](01-workspace-model.md#readable-without-synapse), so it is opt-in per note.
 
-**Whatever an agent reads goes to its AI provider.** Persona walls and sealed notes are how you control what can reach a model at all.
+4. **Sealed facts (D64)** for specific sensitive values inside otherwise useful notes: hostnames, file keys, private repo names, employer product details.
+   - The note keeps its intent and a generic stand-in, and the value lives in an encrypted persona store outside git.
+   - Agents see the value only in that persona's sessions, on allowed devices. Details are in [model v1 §9](../model/model-v1.md#9-sealed-notes-and-sealed-facts).
+
+**Whatever an agent reads goes to its AI provider.** Persona walls, sealed notes and sealed facts are how you control what can reach a model at all.
 
 ### Commercial accounts (later)
 

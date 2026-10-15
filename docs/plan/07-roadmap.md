@@ -175,6 +175,7 @@ This is a long project. That is why every stage has to be useful on its own. Sta
 - The access module's phases: Watch → Broker → Gateway ([access/06-phases](access/06-phases.md)).
 - Personas and app instances in the model, including duplicate installs.
 - Persona-aware placement: each app install gets only its persona's rules and tools.
+- Sealed facts (D64): the encrypted persona store, sealed slots and the write guard.
 - The Integrations screen.
 
 **Exit:** as in the access phases, plus a duplicate-install setup (two Claude desktop apps, one per persona) routed correctly.
@@ -228,6 +229,7 @@ Only after the go decision. Adds hosted sign-in (SSO and passkeys) for commercia
 | Measurement | Corpus, scorecards, gates | From Stage 0. Gates tighten each stage. |
 | Security | Threat review and scenarios | Start of every stage |
 | Vaultwarden | Deploy, back up, trial, cut over ([access/05-vaultwarden](access/05-vaultwarden.md)) | Any time. Independent of code. |
+| Sensitive-data cleanup (D65) | Generalize the files that hold employer or private specifics (56 found by the first scan), move the specifics into the persona store as sealed facts, then decide on history rewriting and repo visibility | **After Stage 3,** once the round trip shows a stable, idempotent workspace. Sean's decision, 2026-10-14. |
 | Fix-back | Scanner findings proposed to your workspace. First candidates: make `project-context.md` Active Projects and the project registry generated views of the batons. | From Stage 0's first scan |
 
 ## What you'll be asked for
