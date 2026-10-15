@@ -2,7 +2,7 @@
 
 **Goal:** an engine that understands your workspace as well as today's scripts do, then better. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-1-core-engine-and-cli). Size: 6–8 focused weeks.
 
-**Status:** planned 2026-10-15. Not started. Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
+**Status:** started 2026-10-15. **Item 1 done:** Cargo workspace (`4f1eebb`), and the first CI run is green on Linux checks plus macOS and Windows tests. Item 2 (model types) is next. Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 
 ## Parallel track: the app shell (D85)
 
