@@ -1,0 +1,21 @@
+{
+  "id": "f-t1-v1-0001",
+  "scan": "t1-4e2b6cf-v1",
+  "category": "routing-gap",
+  "severity": "medium",
+  "confidence": "high",
+  "nodes": [
+    "03-skills/lead-product-manager/SKILL.md"
+  ],
+  "evidence": [
+    {
+      "path": "corpus/routing/edge-cases.jsonl",
+      "quote": "plan the next sprint for the team"
+    }
+  ],
+  "summary": "A common product request routes to no skill.",
+  "proposed_fix": "Add 'sprint planning' and 'plan the next sprint' to the product hub's triggers.",
+  "fix_kind": "new-trigger",
+  "source": "agent",
+  "pass": "p4"
+}

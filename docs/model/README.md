@@ -4,7 +4,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 
 | File | What |
 |---|---|
-| [model-v1.md](model-v1.md) | The contract. Draft for Sean's review. |
+| [model-v1.md](model-v1.md) | The contract (v1, approved 2026-10-14). |
 | [`../../schemas/v1/`](../../schemas/v1/) | JSON Schemas (draft 2020-12), one per type, with ids `urn:sy:schema:v1:<name>`. Examples are in `examples/`. |
 | [dialects/snds-workspace.layout.json](dialects/snds-workspace.layout.json) | The layout map for Sean's numbered-folder workspace. It reaches 100% coverage on the T1 snapshot. |
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |

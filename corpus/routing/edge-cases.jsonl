@@ -1,0 +1,31 @@
+{"id": "worked-example", "utterance": "dark-mode palette for this dashboard", "note": "AGENTS.md worked example"}
+{"id": "a11y-audit", "utterance": "audit this screen for accessibility issues"}
+{"id": "figma-components", "utterance": "build the component set in Figma with variants"}
+{"id": "security-review", "utterance": "review this pull request for security problems"}
+{"id": "ux-onboarding", "utterance": "design an onboarding flow for new users"}
+{"id": "rust-cli", "utterance": "set up a Rust CLI with good error handling"}
+{"id": "data-viz", "utterance": "chart monthly revenue as a data visualization"}
+{"id": "sprint", "utterance": "plan the next sprint for the team"}
+{"id": "ci-fix", "utterance": "fix the failing CI build"}
+{"id": "color-tokens", "utterance": "create a color token system for light and dark themes"}
+{"id": "session-end", "utterance": "end of session, wrap up for today"}
+{"id": "new-project", "utterance": "start a new project for a recipe app"}
+{"id": "optimize", "utterance": "optimize the workspace and find stale notes"}
+{"id": "graph-health", "utterance": "check the graph for orphans and stale notes"}
+{"id": "motion", "utterance": "make a motion spec for this button hover state"}
+{"id": "type-pairing", "utterance": "typeface pairing for an editorial website"}
+{"id": "3d-lighting", "utterance": "3D lighting setup for a product render"}
+{"id": "shader", "utterance": "explain this shader code and its lighting model"}
+{"id": "career", "utterance": "write a cover letter for a senior design job"}
+{"id": "passkeys", "utterance": "set up authentication with passkeys and SSO"}
+{"id": "csv-outliers", "utterance": "analyze this CSV for outliers and trends"}
+{"id": "prd", "utterance": "write a product requirements doc for the import feature"}
+{"id": "qa-page", "utterance": "QA this page against the design spec"}
+{"id": "icons", "utterance": "make the icons consistent in stroke weight and grid"}
+{"id": "reconcile", "utterance": "reconcile sessions from both machines"}
+{"id": "deck", "utterance": "turn these notes into a slide deck"}
+{"id": "react-leak", "utterance": "help me debug a memory leak in the React app"}
+{"id": "handoff", "utterance": "write a design handoff for engineering"}
+{"id": "neg-weather", "utterance": "what is the weather like today", "note": "negative: should route nothing"}
+{"id": "neg-thanks", "utterance": "thanks, that is everything for now", "note": "negative: should route nothing"}
+{"id": "neg-short", "utterance": "ok", "note": "negative: too short to route"}

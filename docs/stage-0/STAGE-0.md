@@ -21,7 +21,7 @@
 | 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Done (D54–D62 approved) | [docs/model/model-v1.md](../model/model-v1.md), 20 schemas in `schemas/v1/`, 24 examples. `scripts/check-schemas.py` passes. Proposed decisions D54–D62. |
 | 6 | **Facts model and values model** | Draft done (inside 5) | Model v1 §2 (IDs), §6 (values), §7 (facts, markers, grammar), §8 (locale) |
 | 7 | **Surface catalog schema** | Next | Merge the workspace's `surfaces.json` with `wsx scan` detection. Verify each app's locations on Mac and Windows. |
-| 8 | **Measurement v0** | Coverage and fit done; routing oracle next | 100% of T1 typed. Fit after mechanical migration: skills 296/348, memory 43/47, knowledge 119/126. See [model-fit-v0.md](model-fit-v0.md). Next: the routing oracle. |
+| 8 | **Measurement v0** | Done | Coverage 100% and fit ([model-fit-v0.md](model-fit-v0.md)). Routing oracle: 5,488 requests with today's answers, 119/119 workspace cases passing, 9 routing gaps found ([routing-oracle-v0.md](routing-oracle-v0.md)). |
 | 9 | **Scan protocol, then the first deep scan** of T1 | After 5 and 8 | A findings report in a fixed schema, a coverage ledger, and a proposed domain and area map for Sean's review |
 | 10 | **Name ledger as the first fact** | After 5 | The codename's home in a brand file, every appearance tracked |
 | 11 | **Refined diagrams** for Create and Import | After 9 | Update `docs/plan/04-generator-and-importer.md` with what the scan teaches |
@@ -43,7 +43,7 @@
 ## Order of work
 
 1. ~~Model v1 draft (item 5, with 6 inside it).~~ Done, in review.
-2. Measurement v0: ~~coverage and fit~~ done. The routing oracle is next (item 8).
+2. ~~Measurement v0: coverage, fit and the routing oracle (item 8).~~ Done.
 3. Scan protocol, then the first deep scan (item 9).
 4. Sean reviews the model and the domain map.
 5. Spikes, in parallel where they don't need Sean's hardware.

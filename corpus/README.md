@@ -10,3 +10,5 @@ Test workspaces for scoring Create, Import and the scanner. The sets are defined
 | **T4: Other formats** | `corpus/t4/` (to be added) | Yes |
 
 **Current T1 snapshot:** commit `4e2b6cf` of the workspace, taken 2026-10-15 00:42 UTC. 2,161 files, 1,303 of them markdown. It's an export of tracked files only (`git archive`), with no `.git` folder and no git hooks, and it's read-only.
+
+**Routing oracle (T1-derived, local only):** `~/Projects/synapse-sandbox/routing-oracle-t1@4e2b6cf.jsonl`, built by `scripts/build-routing-oracle.py`. It holds Sean's trigger phrases, so it is never committed. The generic edge cases it uses live in `corpus/routing/edge-cases.jsonl` and are committed.
