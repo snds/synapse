@@ -12,7 +12,8 @@
   - A one-file update stays under 100 ms in tests (E4).
 - **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 - **The app shell reads the real index (D85, 2026-10-15).** See the track below.
-- **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4. Next: item 5 (built-in checks).
+- **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4.
+- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, and seven of the eleven Rust checks. Details under item 5. Next: `links.resolve`, `frontmatter.portable` and `values.standard-form`, then `names.ledger` with item 7.
 
 ## Parallel track: the app shell (D85)
 
@@ -179,6 +180,33 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
 
   Today's tools stay the source of truth for these, and are run by item 6.
 - **Gate:** E1 parity, measured by item 10.
+
+**Progress (2026-10-15):**
+
+- **`sy-check` runs over the index:**
+  - Its issues use the finding schema's shape: severity, category, files, summary, fix and fix kind, plus a count.
+  - Health shows the same issues (D84). The app's `overview` command now runs the checks.
+- **Built so far:**
+  - `coverage.accounted`, with `coverage.should-move` for nested repositories (D86)
+  - `structure.schema`: unreadable frontmatter, and frontmatter against its node type's schema
+  - `identity.present` and `identity.unique`
+  - `skills.spec`: the official validator's rules (`skills-ref` 0.1.0), plus the `aliases` exception (D52)
+  - `skills.description-length`
+  - `chain.acyclic`: cycles over prerequisites and hubs, walked as `build-registry.py` walks them
+- **Before migration (D88, proposed),** each rule that exists only in model v1 is one grouped "migration pending" issue with a count. Real defects keep their full severity.
+- **`sy check <workspace> --layout <file> [--json] [--all]`** exits 1 when it finds a critical or high issue.
+- **On the T1 snapshot,** the counts match what's known:
+  - 52 descriptions over 1,024 characters (D53)
+  - 308 skills with inline lists, the same 308 the official validator rejects
+  - 5 unreadable frontmatter blocks, one of them a template
+  - No cycles and no duplicate IDs
+  - Migration pending: 1,016 nodes without an ID, 344 skills with top-level custom fields, 932 files not yet on the v3 schemas
+- **On the live workspace:** 52 high (the D53 descriptions), 1 medium (the nested repository) and 5 info. Refreshing and checking takes about 0.2 s.
+- **Still to build:**
+  - `links.resolve`, including the dangling edges `build-registry.py` reports
+  - `frontmatter.portable`, as a port of `standards-lint.py` with parity on its T1 output
+  - `values.standard-form`
+  - `names.ledger`, with item 7
 
 ### 6. Tool runner (in `sy-check` for now)
 

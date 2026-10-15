@@ -1,8 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import type { IndexIssue } from "@/generated/IndexIssue";
+import type { Issue } from "@/generated/Issue";
 import type { Overview } from "@/generated/Overview";
-import { sampleOverview, type Proposal, type Severity } from "@/mock/data";
+import type { Severity } from "@/generated/Severity";
+import { sampleOverview, type Proposal } from "@/mock/data";
 
 /**
  * The interface's one door to the engine (D81, D85). Inside the app, every read is a Tauri command
@@ -14,20 +15,22 @@ export const IN_APP = typeof window !== "undefined" && "__TAURI_INTERNALS__" in 
 export type Source = "engine" | "sample";
 
 /**
- * An issue as Health lists it: the engine's issue plus a stable id for the address bar. Agent
- * proposals (D84) arrive with agent jobs; until then only the sample data carries one.
+ * An issue as Health lists it: what the checks found, plus a stable id for the address bar.
+ * Agent proposals (D84) arrive with agent jobs; until then only the sample data carries one.
  */
-export type HealthIssue = IndexIssue & { id: string; severity: Severity; proposal?: Proposal };
+export type HealthIssue = Issue & { id: string; proposal?: Proposal };
 
 export type OverviewData = Omit<Overview, "issues"> & { issues: HealthIssue[]; source: Source };
 
-const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
-const asSeverity = (s: string): Severity => (SEVERITY_ORDER as string[]).includes(s) ? (s as Severity) : "info";
-
-function withIds(o: Overview & { issues: (IndexIssue & { proposal?: Proposal })[] }, source: Source): OverviewData {
-  const issues = o.issues
-    .map((i) => ({ ...i, severity: asSeverity(i.severity), id: `${i.check}:${i.path}` }))
-    .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.path.localeCompare(b.path));
+/** The checks already sort issues, most severe first. This adds ids: check and first file, numbered when they repeat. */
+function withIds(o: Overview & { issues: (Issue & { proposal?: Proposal })[] }, source: Source): OverviewData {
+  const seen = new Map<string, number>();
+  const issues = o.issues.map((i) => {
+    const base = `${i.check}:${i.nodes[0] ?? ""}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return { ...i, id: n ? `${base}:${n}` : base };
+  });
   return { ...o, issues, source };
 }
 
@@ -43,4 +46,10 @@ export function severityCounts(issues: HealthIssue[]): Record<Severity, number> 
   const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const i of issues) counts[i.severity] += 1;
   return counts;
+}
+
+/** Where an issue is: one file, or the first of several. */
+export function issuePlace(i: Issue): string {
+  const first = i.nodes[0] ?? "";
+  return i.count > 1 ? `${first} and ${(i.count - 1).toLocaleString()} more` : first;
 }

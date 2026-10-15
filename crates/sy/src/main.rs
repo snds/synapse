@@ -11,9 +11,11 @@ Commands:
                         bring the index up to date (only changed files are read)
   route <workspace> \"<request>\" [--json]
                         the skills a request loads (foundations first), and its hints
+  check <workspace> --layout <file> [--db <file>] [--json] [--all]
+                        run the built-in checks; exits 1 on critical or high issues
 
 Planned for Stage 1, not built yet:
-  check [--fix]         run every check and list issues
+  check --fix           propose fixes for what the checks found
   tool run <id> [run]   run a workspace tool from its manifest
   facts impact <fact>   what a change to a fact would touch
   propose / apply       write through reviewed proposals
@@ -27,6 +29,7 @@ fn run(args: &[String]) -> (u8, String) {
     match args.first().map(String::as_str) {
         Some("index") => index(&args[1..]),
         Some("route") => route(&args[1..]),
+        Some("check") => check(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -54,52 +57,61 @@ fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 /// `sy index <workspace> --layout <file> [--db <file>] [--json]`. The index lives in the app's data
 /// folder unless --db names another file. The layout comes from --layout until workspaces carry a
 /// workspace.json.
-fn index(args: &[String]) -> (u8, String) {
+/// Opens the index for `<workspace> --layout <file> [--db <file>]`, as `index` and `check` take
+/// them. The error is (exit code, message), prefixed with the command's name.
+fn open_index(
+    cmd: &str,
+    args: &[String],
+) -> Result<(sy_index::Index, std::path::PathBuf), (u8, String)> {
     let Some(root) = args.first().filter(|a| !a.starts_with("--")) else {
-        return (
+        return Err((
             2,
-            "sy index: name the workspace folder. Run 'sy --help'.".to_owned(),
-        );
+            format!("sy {cmd}: name the workspace folder. Run 'sy --help'."),
+        ));
     };
     let root = std::path::Path::new(root);
     let Some(layout_file) = flag(args, "--layout") else {
-        return (
+        return Err((
             2,
-            "sy index: --layout <file> is required until workspaces carry a workspace.json"
-                .to_owned(),
-        );
+            format!(
+                "sy {cmd}: --layout <file> is required until workspaces carry a workspace.json"
+            ),
+        ));
     };
-    let layout = match std::fs::read_to_string(layout_file)
+    let layout = std::fs::read_to_string(layout_file)
         .map_err(|e| e.to_string())
         .and_then(|t| sy_model::layout::Layout::from_json(&t))
-    {
-        Ok(l) => l,
-        Err(e) => {
-            return (
+        .map_err(|e| {
+            (
                 2,
-                format!("sy index: can't read the layout {layout_file}: {e}"),
-            );
-        }
-    };
+                format!("sy {cmd}: can't read the layout {layout_file}: {e}"),
+            )
+        })?;
     let db = match flag(args, "--db") {
         Some(p) => std::path::PathBuf::from(p),
-        None => match sy_index::Index::default_path(root) {
-            Some(p) => p,
-            None => {
-                return (
-                    2,
-                    format!("sy index: can't find the folder {}", root.display()),
-                );
-            }
-        },
+        None => sy_index::Index::default_path(root).ok_or_else(|| {
+            (
+                2,
+                format!("sy {cmd}: can't find the folder {}", root.display()),
+            )
+        })?,
     };
-    let result = sy_index::Index::open(&db, root, layout).and_then(|mut ix| {
+    let ix = sy_index::Index::open(&db, root, layout).map_err(|e| (1, format!("sy {cmd}: {e}")))?;
+    Ok((ix, db))
+}
+
+fn index(args: &[String]) -> (u8, String) {
+    let (mut ix, db) = match open_index("index", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let result = (|| -> sy_index::index::Result<_> {
         let report = ix.refresh()?;
         let coverage = ix.coverage()?;
         let invalid = ix.invalid_frontmatter()?;
         let nested = ix.nested_repos()?;
         Ok((report, coverage, invalid, nested))
-    });
+    })();
     let (r, c, invalid, nested) = match result {
         Ok(x) => x,
         Err(e) => return (1, format!("sy index: {e}")),
@@ -151,6 +163,88 @@ fn index(args: &[String]) -> (u8, String) {
     }
     for path in nested {
         out.push_str(&format!("\n  nested repository, not indexed (a separate project; it belongs in Projects): {path}"));
+    }
+    (0, out)
+}
+
+/// `sy check <workspace> --layout <file> [--db <file>] [--json] [--all]`: refreshes the index,
+/// then runs the built-in checks. Exits 1 when a critical or high issue is found.
+fn check(args: &[String]) -> (u8, String) {
+    let (mut ix, _) = match open_index("check", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    if let Err(e) = ix.refresh() {
+        return (1, format!("sy check: {e}"));
+    }
+    let report = match sy_check::run(&ix) {
+        Ok(r) => r,
+        Err(e) => return (1, format!("sy check: {e}")),
+    };
+    let blocking = report
+        .issues
+        .iter()
+        .any(|i| i.severity <= sy_check::Severity::High);
+    let code = u8::from(blocking);
+    if args.iter().any(|a| a == "--json") {
+        let json = match serde_json::to_string_pretty(&report) {
+            Ok(json) => json,
+            Err(e) => return (1, format!("sy check: {e}")),
+        };
+        if code != 0 {
+            println!("{json}");
+            return (code, "sy check: found critical or high issues".to_owned());
+        }
+        return (0, json);
+    }
+    let mut counts = std::collections::BTreeMap::new();
+    for i in &report.issues {
+        *counts.entry(i.severity).or_insert(0usize) += 1;
+    }
+    let summary: Vec<String> = counts
+        .iter()
+        .map(|(s, n)| format!("{n} {s:?}").to_lowercase())
+        .collect();
+    let mut out = format!(
+        "Checked {} files: {}.{}",
+        report.files,
+        if summary.is_empty() {
+            "no issues".to_owned()
+        } else {
+            summary.join(", ")
+        },
+        if report.migrated {
+            ""
+        } else {
+            " Not migrated yet: model v1 rules are grouped as \"migration pending\" (D88)."
+        }
+    );
+    let all = args.iter().any(|a| a == "--all");
+    let limit = if all { usize::MAX } else { 40 };
+    for i in report.issues.iter().take(limit) {
+        let place = match i.nodes.as_slice() {
+            [one] => one.clone(),
+            many => format!(
+                "{} files, e.g. {}",
+                i.count,
+                many.first().cloned().unwrap_or_default()
+            ),
+        };
+        out.push_str(&format!(
+            "\n  {:?} {} {place}: {}",
+            i.severity, i.check, i.summary
+        ));
+    }
+    if report.issues.len() > limit {
+        out.push_str(&format!(
+            "\n  … {} more (--all shows every issue)",
+            report.issues.len() - limit
+        ));
+    }
+    // A failing check exits 1, with the report on stdout so it can still be read or piped.
+    if code != 0 {
+        println!("{out}");
+        return (code, "sy check: found critical or high issues".to_owned());
     }
     (0, out)
 }
@@ -275,6 +369,12 @@ mod tests {
             out.contains("Loads no skills") && out.contains("warning"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn check_needs_a_folder_and_a_layout() {
+        assert_eq!(run(&args(&["check"])).0, 2);
+        assert_eq!(run(&args(&["check", "."])).0, 2);
     }
 
     #[test]

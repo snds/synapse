@@ -12,5 +12,6 @@ workspace = true
 [dependencies]
 sy-model = { path = "../sy-model" }
 sy-index = { path = "../sy-index" }
-sy-route = { version = "0.1.0", path = "../sy-route" }
+sy-route = { path = "../sy-route" }
 serde_json = "1.0.154"
+sy-check = { path = "../sy-check" }

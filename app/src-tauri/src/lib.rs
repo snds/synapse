@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
+use sy_check::Issue;
 use sy_index::{Coverage, Index, Report};
 use sy_model::layout::Layout;
 use tauri::Manager;
@@ -45,28 +46,17 @@ fn settings() -> Result<Settings, String> {
     Ok(Settings { workspace, layout })
 }
 
-/// An issue the index found, in the shape Health lists (one issue system, D84).
-#[derive(Debug, Serialize, ts_rs::TS)]
-#[ts(export)]
-pub struct IndexIssue {
-    /// critical, high, medium, low or info
-    pub severity: String,
-    /// The model v1 check that names it, such as structure.schema.
-    pub check: String,
-    pub title: String,
-    pub path: String,
-    pub detail: String,
-    pub fix: String,
-}
-
-/// Everything Home and Health need from one index refresh.
+/// Everything Home and Health need from one index refresh and one run of the checks.
 #[derive(Debug, Serialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Overview {
     pub workspace: String,
     pub report: Report,
     pub coverage: Coverage,
-    pub issues: Vec<IndexIssue>,
+    /// What the built-in checks found, most severe first (one issue system, D84).
+    pub issues: Vec<Issue>,
+    /// False until the workspace declares a model version; v3 rules are grouped until then (D88).
+    pub migrated: bool,
 }
 
 fn overview_for(settings: &Settings, db: Option<PathBuf>) -> Result<Overview, String> {
@@ -77,48 +67,19 @@ fn overview_for(settings: &Settings, db: Option<PathBuf>) -> Result<Overview, St
     let mut ix = Index::open(&db, &settings.workspace, layout).map_err(|e| e.to_string())?;
     let report = ix.refresh().map_err(|e| e.to_string())?;
     let coverage = ix.coverage().map_err(|e| e.to_string())?;
-    let mut issues = Vec::new();
-    for (path, why) in ix.invalid_frontmatter().map_err(|e| e.to_string())? {
-        let template = path.contains("/templates/");
-        issues.push(IndexIssue {
-            severity: if template { "info" } else { "high" }.to_owned(),
-            check: "structure.schema".to_owned(),
-            title: if template {
-                "A template's frontmatter isn't valid YAML until it's filled"
-            } else {
-                "Frontmatter no YAML reader accepts"
-            }
-            .to_owned(),
-            detail: why,
-            fix: if template {
-                "Expected for templates: they hold placeholders.".to_owned()
-            } else {
-                "Quote the value the message points at.".to_owned()
-            },
-            path,
-        });
-    }
-    for path in ix.nested_repos().map_err(|e| e.to_string())? {
-        issues.push(IndexIssue {
-            severity: "medium".to_owned(),
-            check: "coverage.should-move".to_owned(),
-            title: "A separate project inside the workspace".to_owned(),
-            detail: "This folder has its own git repository, so it's skipped by the index (D86)."
-                .to_owned(),
-            fix: "Move it to the Projects folder (D62).".to_owned(),
-            path,
-        });
-    }
+    let checks = sy_check::run(&ix)?;
     Ok(Overview {
         workspace: settings.workspace.display().to_string(),
         report,
         coverage,
-        issues,
+        issues: checks.issues,
+        migrated: checks.migrated,
     })
 }
 
-/// Refreshes the index and returns what Home and Health show. Runs off the main thread; a full
-/// index of a 2,000-file workspace takes about a second, an unchanged one about 0.1 s.
+/// Refreshes the index, runs the checks and returns what Home and Health show. Runs off the main
+/// thread; a full index of a 2,000-file workspace takes about a second, and an unchanged one with
+/// its checks about 0.2 s.
 #[tauri::command]
 async fn overview() -> Result<Overview, String> {
     let result = tauri::async_runtime::spawn_blocking(|| overview_for(&settings()?, None))
@@ -182,7 +143,16 @@ mod tests {
         assert_eq!(o.coverage.files, 2);
         assert_eq!(o.coverage.nested_repos, 1);
         let checks: Vec<&str> = o.issues.iter().map(|i| i.check.as_str()).collect();
-        assert_eq!(checks, ["structure.schema", "coverage.should-move"]);
+        // Most severe first. AGENTS.md has no ID yet: before migration that's one grouped item (D88).
+        assert_eq!(
+            checks,
+            [
+                "structure.schema",
+                "coverage.should-move",
+                "identity.present"
+            ]
+        );
+        assert!(!o.migrated);
         let _ = std::fs::remove_dir_all(&ws);
         let _ = std::fs::remove_file(&db);
     }

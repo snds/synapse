@@ -2,10 +2,11 @@
 // where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
 // no engine at all. Each place it appears is marked "Sample".
 
-import type { IndexIssue } from "@/generated/IndexIssue";
+import type { Issue } from "@/generated/Issue";
 import type { Overview } from "@/generated/Overview";
+import type { Severity } from "@/generated/Severity";
 
-export type Severity = "critical" | "high" | "medium" | "low" | "info";
+export type { Severity };
 export type Health = "ok" | "warning" | "critical";
 
 export type Project = {
@@ -78,37 +79,33 @@ export const projects: Project[] = [
 ];
 
 /** What the engine's `overview` command returns, for a browser with no engine behind it. */
-export const sampleOverview: Overview & { issues: (IndexIssue & { proposal?: Proposal })[] } = {
+export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal })[] } = {
   workspace: "~/Projects/workspace",
   report: { seen: 1900, parsed: 0, unchanged: 1900, removed: 0, moved: [], millis: 195 },
   coverage: {
     files: 1900, typed: 1899, excluded: 1, unknown: 0,
     markdown_with_frontmatter: 1003, frontmatter_invalid: 1, edges: 2005, links: 4493, nested_repos: 1,
   },
+  migrated: false,
   issues: [
     {
-      severity: "critical", check: "walls.persona-content", path: "08-knowledge",
-      title: "Employer specifics in personal files",
-      detail: "56 files: hostnames, file keys and product plans sit in skills, knowledge and batons in a public repo.",
+      check: "walls.persona-content", severity: "critical", category: "wall-leak",
+      nodes: ["08-knowledge/example-a.md", "03-skills/example-b/SKILL.md"], count: 56,
+      summary: "Employer specifics in personal files: hostnames, file keys and product plans in a public repo.",
       fix: "Deferred until after Stage 3 (D65). Sealed facts move them into the encrypted persona store.",
+      fix_kind: "move",
     },
     {
-      severity: "high", check: "reach.routed", path: "03-skills",
-      title: "Skills with no triggers",
-      detail: "56 of 78 engineering, data and product skills have no triggers. Several keep their phrases in description prose, which the router doesn't read.",
-      fix: "Move the phrases into metadata.triggers.",
+      check: "skills.description-length", severity: "high", category: "description-length",
+      nodes: ["03-skills/example-c/SKILL.md"], count: 1,
+      summary: "The description is 1364 characters; the Agent Skills spec allows 1024.",
+      fix: "Shorten it, moving routing detail into `metadata.triggers` (D53).", fix_kind: "edit",
     },
     {
-      severity: "high", check: "facts.drift", path: "08-knowledge/design",
-      title: "Two contrast rules with no winner",
-      detail: "One color entry says APCA first; another says WCAG first. Nothing says which one wins.",
-      fix: "Record one decision, and mark the other entry as refuted by it.",
-    },
-    {
-      severity: "medium", check: "frontmatter.portable", path: "07-projects/18-bootstrap-generator/SPEC.md",
-      title: "Version values that YAML reads as numbers",
-      detail: "An unquoted 1.10 reads as the number 1.1 in every YAML reader.",
-      fix: "Quote the value.",
+      check: "frontmatter.portable", severity: "medium", category: "frontmatter",
+      nodes: ["07-projects/18-bootstrap-generator/SPEC.md"], count: 1,
+      summary: "An unquoted version: YAML reads 0.2 as a number.",
+      fix: "Quote the value.", fix_kind: "mechanical",
       proposal: { file: "07-projects/18-bootstrap-generator/SPEC.md", lines: [
         { kind: "context", text: "title: wsx bootstrap generator" },
         { kind: "remove", text: "version: 0.2" },
@@ -117,16 +114,17 @@ export const sampleOverview: Overview & { issues: (IndexIssue & { proposal?: Pro
       ] },
     },
     {
-      severity: "medium", check: "coverage.should-move", path: "07-projects/03-example",
-      title: "A separate project inside the workspace",
-      detail: "This folder has its own git repository, so it's skipped by the index (D86).",
-      fix: "Move it to the Projects folder (D62).",
+      check: "coverage.should-move", severity: "medium", category: "should-move",
+      nodes: ["07-projects/03-example"], count: 1,
+      summary: "A separate project inside the workspace: it has its own git repository, so it isn't indexed (D86).",
+      fix: "Move it to the Projects folder (D62).", fix_kind: "move",
     },
     {
-      severity: "low", check: "skills.description-length", path: "03-skills",
-      title: "Descriptions over 1,024 characters",
-      detail: "52 skills. The Agent Skills spec caps descriptions at 1,024 characters.",
-      fix: "Shorten them, moving routing detail into metadata.triggers (D53).",
+      check: "identity.present", severity: "info", category: "frontmatter",
+      nodes: ["00-bootstrap/README.md", "01-frameworks/00-README.md"], count: 1016,
+      summary: "Migration pending: 1016 nodes have no permanent ID yet.",
+      fix: "The migration (model §13) adds a permanent ID to each node; the writer checks for collisions.",
+      fix_kind: "mechanical",
     },
   ],
 };

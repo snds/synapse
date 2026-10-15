@@ -289,6 +289,81 @@ impl Index {
             .optional()?)
     }
 
+    /// The workspace folder this index describes.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Every indexed file, by path, as the checks read it.
+    pub fn files(&self) -> Result<Vec<FileRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT path, class, node_type, subtype, id, title, fm_status, fm_error, frontmatter
+             FROM files ORDER BY path",
+        )?;
+        let rows = st.query_map([], |r| {
+            let fm: Option<String> = r.get(8)?;
+            Ok(FileRow {
+                path: r.get(0)?,
+                class: r.get(1)?,
+                node_type: r.get(2)?,
+                subtype: r.get(3)?,
+                id: r.get(4)?,
+                title: r.get(5)?,
+                fm_status: r.get(6)?,
+                fm_error: r.get(7)?,
+                frontmatter: fm.and_then(|t| serde_json::from_str(&t).ok()),
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Every edge and link, by source path, in the order the file declares them.
+    pub fn edges(&self) -> Result<Vec<EdgeRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT f.path, e.kind, e.target, e.origin FROM edges e JOIN files f ON f.rowid = e.file
+             ORDER BY f.path, e.rowid",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(EdgeRow {
+                source: r.get(0)?,
+                kind: r.get(1)?,
+                target: r.get(2)?,
+                origin: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+}
+
+/// One indexed file, as the checks read it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileRow {
+    pub path: String,
+    /// `typed`, `excluded` or `unknown`.
+    pub class: String,
+    pub node_type: Option<String>,
+    pub subtype: Option<String>,
+    pub id: Option<String>,
+    pub title: Option<String>,
+    /// `ok`, `invalid`, or none when the file has no frontmatter.
+    pub fm_status: Option<String>,
+    pub fm_error: Option<String>,
+    /// The parsed frontmatter, when it parsed.
+    pub frontmatter: Option<serde_json::Value>,
+}
+
+/// One edge from a file's frontmatter, or a link in its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EdgeRow {
+    pub source: String,
+    /// An edge kind (`hub`, `prerequisite`…), or `link` and `embed` for links in the text.
+    pub kind: String,
+    pub target: String,
+    /// The field or link that declared it.
+    pub origin: String,
+}
+
+impl Index {
     /// Every file to index, plus the nested repositories met on the way. A folder holding its own
     /// `.git` is a separate project: it is recorded once and never walked into, so its code and
     /// files stay out of this workspace's index.

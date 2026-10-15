@@ -6,4 +6,4 @@
 pub mod index;
 pub mod parse;
 
-pub use index::{Coverage, Index, NodeInfo, Report};
+pub use index::{Coverage, EdgeRow, FileRow, Index, NodeInfo, Report};

@@ -57,12 +57,20 @@ export function IssueInspector({ issue }: { issue: HealthIssue }) {
     <div className="flex flex-col gap-5 p-4">
       <div className="flex flex-col gap-2">
         <SeverityBadge severity={issue.severity} className="self-start" />
-        <p className="text-base font-semibold leading-snug">{issue.title}</p>
+        <p className="text-base font-semibold leading-snug">{issue.summary}</p>
         <p className="font-mono text-[11px] text-muted-foreground">{issue.check}</p>
-        <p className="selectable break-all font-mono text-xs">{issue.path}</p>
       </div>
       <dl className="flex flex-col gap-4">
-        <Field label="What's wrong">{issue.detail}</Field>
+        <Field label={issue.count === 1 ? "File" : `Files (${issue.count.toLocaleString()})`}>
+          <ul className="selectable flex flex-col gap-0.5 font-mono text-xs break-all">
+            {issue.nodes.map((n) => <li key={n}>{n}</li>)}
+          </ul>
+          {issue.count > issue.nodes.length && (
+            <span className="mt-1 block text-xs text-muted-foreground">
+              and {(issue.count - issue.nodes.length).toLocaleString()} more
+            </span>
+          )}
+        </Field>
         <Field label="Fix">{issue.fix}</Field>
       </dl>
       {diff ? (

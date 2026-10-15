@@ -21,6 +21,7 @@ ts-rs = "12"
 directories = "6"
 sy-model = { path = "../../crates/sy-model" }
 sy-index = { path = "../../crates/sy-index" }
+sy-check = { path = "../../crates/sy-check" }
 
 [lints]
 workspace = true

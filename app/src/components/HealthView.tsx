@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { IssueInspector } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { SEVERITIES, SeverityBadge } from "@/components/Status";
-import { overviewQuery, severityCounts } from "@/lib/engine";
+import { issuePlace, overviewQuery, severityCounts } from "@/lib/engine";
 
 function Notice({ icon, children }: { icon: string; children: React.ReactNode }) {
   return (
@@ -19,8 +19,8 @@ function Notice({ icon, children }: { icon: string; children: React.ReactNode })
 
 /**
  * One issue list for the whole workspace (D84). Each row names the check that found it and where.
- * Today the index finds two kinds: frontmatter no YAML reader accepts, and separate projects
- * inside the workspace (D86). The checks engine (Stage 1) adds the rest.
+ * The issues come from the built-in checks (`sy-check`). Before migration, rules that only
+ * model v1 has are one grouped item each (D88).
  */
 export function HealthView() {
   const { issue, severity } = useSearch({ from: "/health" });
@@ -80,9 +80,9 @@ export function HealthView() {
               >
                 <SeverityBadge severity={i.severity} />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{i.title}</span>
+                  <span className="block truncate text-sm font-medium">{i.summary}</span>
                   <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                    {i.check} · {i.path}
+                    {i.check} · {issuePlace(i)}
                   </span>
                 </span>
               </button>
