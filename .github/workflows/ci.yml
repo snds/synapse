@@ -28,6 +28,10 @@ jobs:
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Generated TypeScript types are current (D85)
+        run: |
+          cargo test -p sy-model export_bindings
+          git diff --exit-code -- app/src/generated
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

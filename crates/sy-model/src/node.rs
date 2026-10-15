@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 macro_rules! names {
     ($(#[$m:meta])* $vis:vis enum $name:ident { $($variant:ident = $text:literal),+ $(,)? }) => {
         $(#[$m])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
+        #[ts(export)]
         $vis enum $name { $(#[serde(rename = $text)] $variant),+ }
 
         impl $name {
@@ -104,8 +105,9 @@ names! {
 }
 
 /// How an edge behaves when loading and checking (§5, D67).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "kebab-case")]
+#[ts(export)]
 pub enum Strength {
     /// Load the target first: part of the load chain.
     Hard,
@@ -145,7 +147,8 @@ impl EdgeKind {
 
 /// A directed edge. `origin` names the field or link that declared it, so every edge can be
 /// traced back to the text that made it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Edge {
     pub source: String,
     pub target: String,
