@@ -16,7 +16,7 @@
 |---|---|---|---|
 | 1 | **Repo** with the plans moved to `docs/` | Done | This repo. The plan is in `docs/plan/`. The workspace keeps the baton at `07-projects/26-synapse/SESSION-STATE.md`. |
 | 2 | **T1 sandbox snapshot** of the workspace at a pinned commit | Done | Commit `4e2b6cf`, 2,161 files (1,303 markdown), read-only, local only. See [corpus/README.md](../../corpus/README.md). |
-| 3 | **Agent Skills check** | Answered; validator run pending | The spec allows only text values in `metadata`, so lists can't go there (D51 proposes comma-separated text). Still to do: run the official `skills-ref` validator on a sample of skills, which needs Sean's OK to install it. |
+| 3 | **Agent Skills check** | Done (decisions pending) | Validator run on all 308 skills: 0 pass today, 256 pass in the D51 layout, and the other 52 fail only on description length. `aliases` conflicts with Obsidian (D52), and long descriptions are a fix-back (D53). See [skills-ref-check.md](skills-ref-check.md). |
 | 4 | **Standards check** for `AGENTS.md`, MCP and `llms.txt` | Next | Record current versions and anything the model must follow |
 | 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Next, first in line | Draft in `docs/model/` and `schemas/`. Includes the Fact, View, Persona, Tool, Surface and Sealed note types. |
 | 6 | **Facts model and values model** | Next, part of 5 | Stable IDs, fact homes, views, slots, tracked mentions, live versus pinned. Standard storage forms and the region-detection order. |
@@ -37,7 +37,7 @@
 | File watcher with Obsidian Linter | Do they fight over the same file? | Obsidian on the Work MBP |
 | Tool manifests | Write `tool.json` for five existing tools | — |
 | Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? | **Sean's Windows PC** for Hello |
-| Passkey recovery (PRF) | Does it work on Mac, Windows, Bitwarden-stored passkeys and a YubiKey? | **Sean's Windows PC, Vaultwarden, a YubiKey**, and a domain for the passkey file |
+| Passkey recovery (PRF) | Does it work on Mac, Windows, Bitwarden-stored passkeys and a YubiKey? | **Sean's Windows PC, Vaultwarden, his YubiKey** (FIDO2 model to confirm), and `id.snds.design` for the passkey file |
 | Sealed-note format | Is `age` (through the Rust `rage` library) workable for sealed notes? | Rust (installed) |
 
 ## Order of work
@@ -50,7 +50,6 @@
 
 ## Needs from Sean
 
-- OK to install the official `skills-ref` validator (item 3).
 - Time on the Windows PC for the Hello and 3D graph spikes.
 - A YubiKey, if you want that recovery option tested.
 - A domain for the passkey file, for example a subdomain of snds.design.
