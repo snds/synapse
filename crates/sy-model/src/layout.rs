@@ -215,7 +215,7 @@ mod tests {
     }
 
     /// Every file in the local T1 snapshot. Runs only where the snapshot exists:
-    /// SY_T1_LAYOUT=~/Projects/synapse-sandbox/t1-layout-expected.jsonl cargo test -- --ignored
+    /// SY_T1_LAYOUT=<path to t1-layout-expected.jsonl> cargo test -- --ignored
     #[test]
     #[ignore = "needs the local T1 snapshot"]
     fn matches_python_on_t1() {
