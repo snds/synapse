@@ -293,8 +293,8 @@
    "path": "scripts/name-ledger.py",
    "kinds": {
     "former_mention": 2,
-    "mention": 5,
-    "path": 6
+    "mention": 8,
+    "path": 8
    }
   },
   {
@@ -302,6 +302,51 @@
    "path": "scripts/surface-probe.py",
    "kinds": {
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/age-sealed/RESULT.md",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/age-sealed/src/main.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/editor-roundtrip/RESULT.md",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/index-speed/RESULT.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/watch-guard/RESULT.md",
+   "kinds": {
+    "mention": 16,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/watch-guard/src/main.rs",
+   "kinds": {
+    "mention": 14
    }
   },
   {

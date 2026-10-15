@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+members = ["index-speed", "age-sealed", "watch-guard"]
+
+[workspace.package]
+edition = "2024"
+publish = false

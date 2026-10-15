@@ -258,7 +258,7 @@ def strip_frontmatter(text):
 
 
 BRAND = json.loads((Path(__file__).resolve().parent.parent / "brand" / "brand.json").read_text())["name"]
-PLAN_VERSION = "v2.13"
+PLAN_VERSION = "v2.14"
 
 
 def build(plan_dir, out_path):

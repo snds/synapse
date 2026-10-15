@@ -141,47 +141,65 @@ def classify_json(rel, text, terms, brand_file):
     return hits, [], idents
 
 
-def code_spans(line, comment_marks):
-    """Return (string ranges, comment start) for one line of code, tracking quotes."""
-    strings, quote, start, i = [], None, 0, 0
-    while i < len(line):
-        c = line[i]
-        if quote:
-            if c == "\\":
-                i += 2
-                continue
-            if c == quote:
-                strings.append((start, i))
-                quote = None
-        elif c in "\"'":
-            quote, start = c, i
-        elif any(line.startswith(m, i) for m in comment_marks):
-            return strings, i
-        i += 1
-    if quote:
-        strings.append((start, len(line)))
-    return strings, len(line)
+C_LIKE = {".js", ".ts", ".tsx", ".rs"}
+RUST_RAW = re.compile(r'r(#*)"')
+
+
+def code_spans(text, suffix):
+    """String and comment ranges for a whole file. Strings may span lines, so the scan never resets
+    at a line break. Rust treats ' as a char or lifetime, not a string; raw strings are handled."""
+    line_comment = "//" if suffix in C_LIKE else "#"
+    if suffix == ".rs":
+        quotes = ['"']
+    elif suffix in C_LIKE:
+        quotes = ['"', "'", "`"]
+    else:
+        quotes = ['"""', "'''", '"', "'"]
+    spans, i, n = [], 0, len(text)
+    while i < n:
+        if text.startswith(line_comment, i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+        elif suffix in C_LIKE and text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+        elif suffix == ".rs" and (m := RUST_RAW.match(text, i)) and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+            close = '"' + m.group(1)
+            j = text.find(close, m.end())
+            j = n if j < 0 else j + len(close)
+        elif (q := next((q for q in quotes if text.startswith(q, i)), None)):
+            j = i + len(q)
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text.startswith(q, j):
+                    j += len(q)
+                    break
+                if len(q) == 1 and suffix == ".py" and text[j] == "\n":
+                    break  # a one-quote Python string ends at the line
+                j += 1
+        else:
+            i += 1
+            continue
+        spans.append((i, j))
+        i = j
+    return spans
 
 
 def classify_code(rel, text, terms):
     """Comments, docstrings and strings may hold the name; bare code may not."""
     hits, idents = collections.Counter(), []
-    marks = ("//",) if Path(rel).suffix in {".js", ".ts", ".tsx", ".rs"} else ("#",)
-    in_doc = False
+    spans = code_spans(text, Path(rel).suffix)
     words = [("", terms["current"])] + [("former_", f) for f in terms["former"]]
-    for n, line in enumerate(text.splitlines(), 1):
-        triple = line.count('"""') + line.count("\'\'\'")
-        doc_line = in_doc or triple > 0
-        if triple % 2 == 1:
-            in_doc = not in_doc
-        strings, comment_at = code_spans(line, marks)
-        for pre, w in words:
-            for m in term_rx(w).finditer(line):
-                inside = doc_line or m.start() >= comment_at or any(a < m.start() < b for a, b in strings)
-                if inside:
-                    hits[pre + ("mention" if m.group(0) == w else "path")] += 1
-                else:
-                    idents.append(f"line {n}: {line.strip()[:70]}")
+    for pre, w in words:
+        for m in term_rx(w).finditer(text):
+            if any(a <= m.start() < b for a, b in spans):
+                hits[pre + ("mention" if m.group(0) == w else "path")] += 1
+            else:
+                n = text.count("\n", 0, m.start()) + 1
+                line = text.splitlines()[n - 1] if text.splitlines() else ""
+                idents.append(f"line {n}: {line.strip()[:70]}")
     return hits, [], idents
 
 
@@ -365,6 +383,9 @@ def self_test(args):
               ("JSON title is a mention, repo is a path", h["mention"] == 1 and h["path"] == 1)]
     h, d, i = classify_code("x.py", 'synapse_mode = 1\nOUT = "~/Projects/synapse"  # Synapse output\n', terms)
     cases += [("Code identifier is caught", len(i) == 1), ("Strings and comments are allowed", h["path"] == 1 and h["mention"] == 1)]
+    rs = 'let note = format!(\n    "first line\\n\\\n     sealed by Synapse, open it in Synapse\\n"\n);\nlet synapse_mode = 1; // Synapse comment\nfn f<\'a>(x: &\'a str) {}\n'
+    h3, _, i3 = classify_code("x.rs", rs, terms)
+    cases += [("A string spanning lines is text, not code (Rust)", h3["mention"] == 3 and len(i3) == 1 and "synapse_mode" in i3[0])]
     md = "# <!-- sy:fact n-v1jhd2e8.name -->Synapsis<!-- /sy:fact -->\n| D37 | Synapse |\n## History\n- Synapse began\n## Next\nSynapse at `~/Projects/synapse`, was Switchyard.\n"
     h, d, i = classify_md("docs/plan/decisions.md", md, terms, fact, False)
     h2, d2, _ = classify_md("x.md", "Example: `<!-- sy:fact n-v1jhd2e8.name -->Old<!-- /sy:fact -->`\n", terms, fact, False)

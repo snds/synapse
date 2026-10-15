@@ -1,0 +1,24 @@
+{
+ "id": "n-66gxefyc",
+ "name": "skill-loadset",
+ "description": "Computes the AGENTS.md load set for a request (matched skills, ordered load paths, suggestions, close-out command) without reading the skill registry.",
+ "language": "python",
+ "entry": "skill-loadset.py",
+ "runtime": "python>=3.10",
+ "safety": "read-only",
+ "network": false,
+ "run": {
+  "default": [
+   "{prompt}"
+  ],
+  "json": [
+   "--json",
+   "{prompt}"
+  ],
+  "self-test": [
+   "--self-test"
+  ]
+ },
+ "output": "json",
+ "timeout_s": 10
+}

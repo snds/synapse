@@ -16,3 +16,5 @@ Thumbs.db
 
 # Generated readable copies of the plan
 /docs/plan/*.html
+target/
+spikes/age-sealed/out/

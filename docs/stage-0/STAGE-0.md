@@ -23,22 +23,27 @@
 | 7 | **Surface catalog schema** | Done on Mac (Windows pending Sean's PC) | [`catalog/surfaces.json`](../../catalog/surfaces.json): 39 surfaces, 90 read locations, every workspace surface mapped. The probe ([`scripts/surface-probe.py`](../../scripts/surface-probe.py)) checks existence only, never opens configs, and is idempotent. 11 locations are verified on macOS. Windows waits for the PC spikes. [surface-catalog-v1.md](surface-catalog-v1.md). |
 | 8 | **Measurement v0** | Done | Coverage 100% and fit ([model-fit-v0.md](model-fit-v0.md)). Routing oracle: 5,488 requests with today's answers, 119/119 workspace cases passing, 9 routing gaps found ([routing-oracle-v0.md](routing-oracle-v0.md)). |
 | 9 | **Scan protocol, then the first deep scan** of T1 | Done | 730/730 files covered, 639 findings (16 pre-pass false positives retracted), 0 schema problems. [scan-v1-report.md](scan-v1-report.md). Domain and area map for Sean: [domain-map-proposal-v1.md](domain-map-proposal-v1.md). |
-| 10 | **Name ledger as the first fact** | Done | The name's home is [`brand/brand.json`](../../brand/brand.json) (fact `n-v1jhd2e8.name`). [`brand/name-ledger.json`](../../brand/name-ledger.json) lists 43 files across the repo and vault. [`scripts/name-ledger.py`](../../scripts/name-ledger.py) fails on new appearances, identifiers and slot drift, previews a rename, and passes its 9-case self-test. 0 identifiers carry the name. [name-ledger-v1.md](name-ledger-v1.md). |
+| 10 | **Name ledger as the first fact** | Done | The name's home is [`brand/brand.json`](../../brand/brand.json) (fact `n-v1jhd2e8.name`). [`brand/name-ledger.json`](../../brand/name-ledger.json) lists 43 files across the repo and vault. [`scripts/name-ledger.py`](../../scripts/name-ledger.py) fails on new appearances, identifiers and slot drift, previews a rename, and passes its 10-case self-test. 0 identifiers carry the name. [name-ledger-v1.md](name-ledger-v1.md). |
 | 11 | **Refined diagrams** for Create and Import | Done | [Create and import](../plan/04-generator-and-importer.md): Import is now 11 stages as run (snapshot, baseline, pre-pass, parallel passes, assemble, sanitize gate, synthesize). It has two feedback loops, the lessons table, and Create defaults learned from the scan. Measurement metric 20 (scan cost). |
-| 12 | **Spikes** | Not started | See below |
+| 12 | **Spikes** | 5 of 8 done (all on this Mac) | Editor round trip, index speed, watcher vs Linter, tool manifests and sealed notes pass. The three left need the Windows PC or the Apple Developer membership. See below. |
 
 ## Spikes
 
-| Spike | Question | Needs |
-|---|---|---|
-| Editor round trip | Can CodeMirror 6 open and save T1 files without changing a byte? | Node (installed) |
-| Index speed | Can the index read all of T1 in under 3 seconds? | Rust (installed) |
-| 3D graph | Is the 3D graph smooth at 2,000 nodes on the Windows PC? | **Sean's Windows PC** |
-| File watcher with Obsidian Linter | Do they fight over the same file? | Obsidian on the Work MBP |
-| Tool manifests | Write `tool.json` for five existing tools | — |
-| Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? Mac: keychain items that require Touch ID. Windows: compare a Hello passkey with PRF, the Hello signature and the new key-exchange call (D72). | **Sean's Windows PC** for Hello; a signed Mac build |
-| Passkey recovery (PRF) | Does native PRF give the same key on Mac and Windows, from a platform passkey and a YubiKey? (D70, D71) | **Apple Developer Program** (signed app with an associated domain), **Sean's Windows PC**, **his YubiKey** (firmware 5.2 or later; 5.8+ for one-touch setup), and `id.snds-server.com` for the association file (D75, D76) |
-| Sealed-note format | Is `age` (through the Rust `rage` library) workable for sealed notes, with a PRF key as a custom recipient? Post-quantum waits for rage 0.13 (D73). | Rust (installed) |
+| Spike | Question | Needs | Result |
+|---|---|---|---|
+| Editor round trip | Can CodeMirror 6 open and save T1 files without changing a byte? | Node (installed) | **Pass, with five rules.** 1,983 T1 files and 14 edge cases are byte-identical. Without the rules, every CRLF file is rewritten. [Result](../../spikes/editor-roundtrip/RESULT.md) |
+| Index speed | Can the index read all of T1 in under 3 seconds? | Rust (installed) | **Pass: 0.37 s in memory, 0.60 s on disk** for 2,161 files. Found 5 invalid frontmatter blocks. [Result](../../spikes/index-speed/RESULT.md) |
+| 3D graph | Is the 3D graph smooth at 2,000 nodes on the Windows PC? | **Sean's Windows PC** | Waiting |
+| File watcher with Obsidian Linter | Do they fight over the same file? | Obsidian on the Work MBP | **No, with your settings:** the Linter runs only on manual save. 9/9 checks in 6/6 runs, with six rules for the build. [Result](../../spikes/watch-guard/RESULT.md) |
+| Tool manifests | Write `tool.json` for five existing tools | — | **Done: all 5 validate.** Safety, network and output vary by run, which the schema can't say (D78 proposed). [Result](../../spikes/tool-manifests/RESULT.md) |
+| Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? Mac: keychain items that require Touch ID. Windows: compare a Hello passkey with PRF, the Hello signature and the new key-exchange call (D72). | **Sean's Windows PC** for Hello; a signed Mac build | Waiting (Apple Developer membership being fixed) |
+| Passkey recovery (PRF) | Does native PRF give the same key on Mac and Windows, from a platform passkey and a YubiKey? (D70, D71) | **Apple Developer Program** (signed app with an associated domain), **Sean's Windows PC**, **his YubiKey** (firmware 5.2 or later; 5.8+ for one-touch setup), and `id.snds-server.com` for the association file (D75, D76) | Waiting. The identity host is live. |
+| Sealed-note format | Is `age` (through the Rust `age` crate) workable for sealed notes, with a PRF key as one recipient? Post-quantum waits for the crate's 0.13 (D73). | Rust (installed) | **Pass: 12/12.** Three keys each open the note alone, it works both ways with Go `age`, and the printed recovery command works. A passkey becomes a standard `age` key through HKDF. D77 proposed. [Result](../../spikes/age-sealed/RESULT.md) |
+
+**Fix-backs found by the spikes** (for the workspace, with Sean's approval):
+
+- **Four frontmatter blocks that no YAML reader accepts:** one project note title and three memory notes. Quote the values. A fifth is a template, so it's expected.
+- **Optional: tool manifests for the five tools,** once D78 settles the run format.
 
 ## Order of work
 

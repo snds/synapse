@@ -1,0 +1,36 @@
+{
+ "id": "n-r1azxevm",
+ "name": "workspace-harness",
+ "description": "One report card for quality (runs the enforcement chain), connections (graph checks) and token cost (traversal budgets). Writes a stamp file only with --stamp.",
+ "language": "python",
+ "entry": "workspace-harness.py",
+ "runtime": "python>=3.10",
+ "safety": "writes-workspace",
+ "network": false,
+ "implements": [
+  "tokens.budget"
+ ],
+ "run": {
+  "full": [],
+  "quality": [
+   "--quality"
+  ],
+  "connections": [
+   "--connections"
+  ],
+  "tokens": [
+   "--tokens"
+  ],
+  "json": [
+   "--json"
+  ],
+  "stamp": [
+   "--stamp"
+  ],
+  "self-test": [
+   "--self-test"
+  ]
+ },
+ "output": "text-report",
+ "timeout_s": 600
+}

@@ -22,7 +22,7 @@
 
 The former name, Switchyard, is counted in the same classes under `former_`.
 
-**Code is read with care.** In code files the name may appear in comments, docstrings and strings, but not in bare code. A small scanner tracks quotes and comments character by character, so `OUT = "~/Projects/synapse"  # Synapse output` counts as one path and one mention, not as an identifier.
+**Code is read with care.** In code files the name may appear in comments, docstrings and strings, but not in bare code. A scanner tracks quotes and comments across the whole file, so a string spanning several lines stays a string. It also knows that Rust's `'` marks a character or lifetime, not a string. So `OUT = "~/Projects/synapse"  # Synapse output` counts as one path and one mention, not as an identifier. The first version read one line at a time and wrongly flagged a multi-line Rust string, which the spikes caught.
 
 **Generated pages read the name from the home.** The plan page builder now takes its title and heading from `brand/brand.json`, so a rename changes the next build with no code edit.
 
@@ -36,7 +36,7 @@ The former name, Switchyard, is counted in the same classes under `former_`.
 
 It warns about ledger entries with no appearances left. When counts change, it says so as information only, so everyday edits don't break it. `--write` refreshes the list after review.
 
-**Its self-test** (`--self-test`) proves 9 cases. A JSON key, a non-text field and a code variable must be flagged as identifiers. A drifted slot must be caught, while a slot shown inside code is only text. Decision rows and History must count as pinned. Prose, paths, routes and the former name must be told apart.
+**Its self-test** (`--self-test`) proves 10 cases. A JSON key, a non-text field and a code variable must be flagged as identifiers. A drifted slot must be caught, while a slot shown inside code is only text. Decision rows and History must count as pinned. Prose, paths, routes and the former name must be told apart.
 
 **End-to-end test, done once by hand:**
 

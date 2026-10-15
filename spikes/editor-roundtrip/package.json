@@ -1,0 +1,9 @@
+{
+  "name": "editor-roundtrip-spike",
+  "private": true,
+  "type": "module",
+  "description": "Stage 0 spike: does CodeMirror 6 open and save workspace files without changing a byte?",
+  "dependencies": {
+    "@codemirror/state": "^6.7.6"
+  }
+}
