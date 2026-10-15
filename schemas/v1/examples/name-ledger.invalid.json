@@ -1,0 +1,13 @@
+{
+ "fact": "Example App",
+ "updated": "2026-10-15",
+ "files": [
+  {
+   "root": "elsewhere",
+   "path": "README.md",
+   "kinds": {
+    "mention": -1
+   }
+  }
+ ]
+}

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Render the Synapse plan set (plan/*.md) into one self-contained HTML page.
+"""Render the plan set (docs/plan/*.md) into one self-contained HTML page.
+
+The app's name comes from brand/brand.json (the name fact), never from this file.
 
 Usage: python3 build-plan-html.py <plan_dir> <out_html>
 
@@ -8,7 +10,9 @@ nested lists, task boxes, pipe tables, fenced code, mermaid fences, horizontal
 rules, inline code, bold, italics and links. Links between plan files become
 in-page anchors. Edit the markdown and re-run; never edit the HTML by hand.
 """
+import datetime
 import html
+import json
 import os
 import re
 import sys
@@ -31,6 +35,7 @@ ORDER = [
     ("../stage-0/domain-map-proposal-v1.md", "Domain map proposal", "S2", "Stage 0"),
     ("../stage-0/surface-catalog-v1.md", "Surface catalog", "S3", "Stage 0"),
     ("../stage-0/standards-check-v1.md", "Standards check", "S4", "Stage 0"),
+    ("../stage-0/name-ledger-v1.md", "Name ledger", "S5", "Stage 0"),
     ("access/00-overview.md", "Overview", "A0", "Personas & access module"),
     ("access/01-systems.md", "Systems", "A1", "Personas & access module"),
     ("access/02-integrations.md", "Integrations", "A2", "Personas & access module"),
@@ -252,13 +257,17 @@ def strip_frontmatter(text):
     return text
 
 
+BRAND = json.loads((Path(__file__).resolve().parent.parent / "brand" / "brand.json").read_text())["name"]
+PLAN_VERSION = "v2.12"
+
+
 def build(plan_dir, out_path):
     sections, groups = [], {}
     for path, short, num, group in ORDER:
         src = strip_frontmatter((plan_dir / path).read_text(encoding="utf-8"))
         lines = src.splitlines()
         title = next((l[2:].strip() for l in lines if l.startswith("# ")), short)
-        title = re.sub(r"^(Synapse|Personas & access)\s+—\s+", "", title)
+        title = re.sub(r"^(" + re.escape(BRAND) + r"|Personas & access)\s+—\s+", "", title)
         did = doc_id(path)
         groups.setdefault(group, []).append(
             f'<li><a href="#{did}"><span class="num">{num}</span>{html.escape(short)}</a></li>'
@@ -273,11 +282,13 @@ def build(plan_dir, out_path):
     nav = "".join(
         f'<h2>{html.escape(g)}</h2><ol>{"".join(items)}</ol>' for g, items in groups.items()
     )
-    page = TEMPLATE.replace("{{NAV}}", nav).replace("{{SECTIONS}}", "".join(sections))
+    page = (TEMPLATE.replace("{{BRAND}}", html.escape(BRAND)).replace("{{VERSION}}", PLAN_VERSION)
+            .replace("{{DATE}}", datetime.date.today().isoformat())
+            .replace("{{NAV}}", nav).replace("{{SECTIONS}}", "".join(sections)))
     out_path.write_text(page, encoding="utf-8")
 
 
-TEMPLATE = """<title>Synapse Plan</title>
+TEMPLATE = """<title>{{BRAND}} Plan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@87,600;87,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
@@ -376,8 +387,8 @@ footer { grid-column: 2; padding-top: 22px; font-family: var(--mono); font-size:
 
 <div class="page">
   <header class="masthead">
-    <div class="meta"><span>Plan set v2.11</span><span class="status">Draft for review</span><span>2026-10-14</span><span>Sean Sands</span></div>
-    <h1>Synapse</h1>
+    <div class="meta"><span>Plan set {{VERSION}}</span><span class="status">Draft for review</span><span>{{DATE}}</span><span>Sean Sands</span></div>
+    <h1>{{BRAND}}</h1>
     <p class="lede">A desktop app and tray service for Mac and Windows that makes an AI workspace visible and manageable. It reads and writes the same plain files agents and Obsidian use. It runs its checks without an agent, creates and imports workspaces with measured results, and keeps each persona's accounts and tools apart.</p>
     <ul class="facts">
       <li><b>Platforms</b>macOS and Windows</li>
@@ -391,7 +402,7 @@ footer { grid-column: 2; padding-top: 22px; font-family: var(--mono); font-size:
     {{NAV}}
   </nav>
   <main>{{SECTIONS}}</main>
-  <footer>Generated from docs/plan/ in the synapse repo by scripts/build-plan-html.py. Edit the markdown, then rebuild.</footer>
+  <footer>Generated from docs/plan/ by scripts/build-plan-html.py. Edit the markdown, then rebuild.</footer>
 </div>
 """
 

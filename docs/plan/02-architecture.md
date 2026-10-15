@@ -251,12 +251,14 @@ Many agent tools use their own folders in your home directory instead (`~/.claud
 | Region formatting | ICU4X (Unicode CLDR data) in Rust, the `Intl` API in the interface | Standard rules for dates, numbers and money. Used for display only. |
 | File watching | `notify` crate | Native file events on each OS |
 | git | git CLI first, `gitoxide` where speed matters | Matches what you run by hand |
-| MCP | `rmcp`, the official Rust SDK, for both server (bridge) and client (gateway) | Tracks the spec |
-| Schemas | JSON Schema, checked in Rust | The same schemas agents and other tools can read |
+| MCP | `rmcp` 3.5+, the official Rust SDK, for both server (bridge) and client (gateway) | Speaks both protocol eras: 2026-07-28 first, the older handshake as a fallback (D69) |
+| Schemas | JSON Schema 2020-12, checked in Rust with format checks on and no network fetches | The same schemas agents and other tools can read |
+| Frontmatter and Markdown | `serde-saphyr` for YAML plus a lossless editor; a CommonMark 0.31.2 parser with GitHub's extensions | Files read the same in Python, Rust, JavaScript, Obsidian and GitHub (D74) |
 | Workspace tools | Run as they are (Python today) through `tool.json` | Nothing is rewritten just to fit |
 | Access | As specified in [access/01-systems](access/01-systems.md#technology-choices) | — |
-| Unlock | LocalAuthentication with the Secure Enclave (Mac), Windows Hello with the TPM (Windows) | Native Touch ID and Hello, with password or PIN fallback |
-| Encryption format | `age`, through the Rust `rage` library, for sealed notes and backups | An open format, so data is never locked to Synapse |
+| Unlock | Synapse's own native code: keychain items that require the current Touch ID set (Mac), a Windows Hello passkey with PRF through `webauthn.dll` (Windows) | Native Touch ID and Hello, with password or PIN fallback. Tauri's biometric plugin guards no keys and has no Windows support (D72). |
+| Passkeys | AuthenticationServices (Mac) and `webauthn.dll` (Windows), never the web view | The web view can't reach passkeys, and one passkey must give the same key everywhere (D70) |
+| Encryption format | `age`, through the Rust `age` crate (rage), for sealed notes and backups. X25519 keys now, the post-quantum hybrid once the crate supports it. | An open format, so data is never locked to Synapse (D73) |
 
 ## Performance targets
 

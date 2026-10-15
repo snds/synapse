@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:brand",
+  "title": "Brand file (brand/brand.json)",
+  "description": "The home of the app's name as a fact (<id>.name), its former names, its names per locale, and the neutral identifiers that never change with it (D37, D43).",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "name",
+    "name_status",
+    "identifiers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/id"
+    },
+    "type": {
+      "const": "data"
+    },
+    "title": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name_status": {
+      "enum": [
+        "codename",
+        "public"
+      ]
+    },
+    "trademark_check": {
+      "enum": [
+        "not done",
+        "in progress",
+        "cleared",
+        "blocked"
+      ]
+    },
+    "former_names": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "until"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "until": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^D[0-9]+$"
+          }
+        }
+      }
+    },
+    "localized": {
+      "type": "object",
+      "description": "The name per BCP 47 language tag, where it differs or must be fixed",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "identifiers": {
+      "type": "object",
+      "description": "Neutral identifiers. They never contain the name, so a rename never moves keychain items, data folders or URL schemes.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

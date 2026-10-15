@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:name-ledger",
+  "title": "Name ledger (brand/name-ledger.json)",
+  "description": "Every place the app's name (or a former name) appears, classified, so a rename is a reviewed fact change (D37, D43). The file list is written by scripts/name-ledger.py --write; unrelated, pinned_paths and external are kept by hand.",
+  "type": "object",
+  "required": [
+    "fact",
+    "updated",
+    "files"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "kinds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mention": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "route": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "path": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pinned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "former_mention": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "former_path": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "former_pinned": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "properties": {
+    "fact": {
+      "type": "string",
+      "pattern": "^n-[0-9a-hjkmnp-tv-z]{8}\\.name$"
+    },
+    "updated": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "pinned_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Glob patterns whose every appearance is history (sessions, archives). Files there need no entry."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "root",
+          "path",
+          "kinds"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "root": {
+            "enum": [
+              "repo",
+              "vault"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "kinds": {
+            "$ref": "#/$defs/kinds"
+          }
+        }
+      }
+    },
+    "unrelated": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "root",
+          "path",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "root": {
+            "enum": [
+              "repo",
+              "vault"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "external": {
+      "type": "array",
+      "description": "Places outside the scanned files: hosted repos, local folders, published pages",
+      "items": {
+        "type": "object",
+        "required": [
+          "what",
+          "value",
+          "on_rename"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "on_rename": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

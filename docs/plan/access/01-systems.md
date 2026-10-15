@@ -158,11 +158,11 @@ The daemon, CLI and app talk over the socket or pipe using length-prefixed JSON-
 | Core language | Rust | Precise control of secret memory (wipe after use, no copies left by a garbage collector). Small, fast binaries for the credential helper. Builds natively for Mac and Windows. |
 | App shell | Tauri 2 | Tray, notifications, autostart, single instance and signed updates on both OSes. Same stack as Fontface. |
 | UI | React 19 + TypeScript + Vite | Same as Fontface, so components and tooling carry over |
-| MCP | `rmcp`, the official Rust MCP SDK | Tracks the spec, including OAuth |
+| MCP | `rmcp` 3.5+, the official Rust MCP SDK | Both protocol eras, and the 2026-07-28 auth rules (D69) |
 | HTTP and TLS | `reqwest` + `rustls` | No OpenSSL dependency |
-| OAuth | `oauth2` crate | Device flow, PKCE, refresh |
-| Mac security | `security-framework` + small Swift helpers if needed | Keychain access groups, Secure Enclave, Touch ID |
-| Windows security | `windows` crate | DPAPI, CNG with the TPM, Windows Hello, named pipe access lists |
+| OAuth | `oauth2` crate | Device flow, PKCE, refresh. Loopback redirects, and a client metadata document on `id.snds.design` for MCP logins (D69). |
+| Mac security | `security-framework` + small Swift helpers if needed | Keychain access groups, Secure Enclave, Touch ID-bound keychain items, AuthenticationServices for passkeys (D70, D72) |
+| Windows security | `windows` crate | DPAPI, CNG with the TPM, Windows Hello, `webauthn.dll` for passkeys and PRF (D70, D72), named pipe access lists |
 | Crypto | RustCrypto (`chacha20poly1305`, `p256`, `ed25519-dalek`), `zeroize`, `secrecy` | Audited, pure-Rust building blocks with memory wiping |
 | Storage | SQLite (`rusqlite`) | One file, reliable |
 | Logging | `tracing` with a redaction layer | Secret types can't be printed |

@@ -74,7 +74,7 @@
               "on-release"
             ]
           },
-          "synapse_uses": {
+          "used_for": {
             "type": "string",
             "description": "What Synapse relies on it for"
           },

@@ -1,0 +1,29 @@
+{
+ "id": "n-v1jhd2e8",
+ "type": "data",
+ "title": "Brand",
+ "name": "Synapse",
+ "name_status": "codename",
+ "trademark_check": "not done",
+ "former_names": [
+  {
+   "name": "Switchyard",
+   "until": "2026-10-14",
+   "decision": "D37"
+  }
+ ],
+ "localized": {
+  "en": "Synapse"
+ },
+ "identifiers": {
+  "prefix": "sy",
+  "marker_prefix": "sy:",
+  "cli": "sy",
+  "access_process": "sy-access",
+  "credential_helper": "git-credential-sy",
+  "secret_scheme": "sy://",
+  "mac_bundle_id": "design.snds.sy",
+  "windows_data_folder": "%LOCALAPPDATA%\\snds\\sy"
+ },
+ "notes": "The one home of the app's name: fact n-v1jhd2e8.name. Interface text and generated pages read it from here. Every other appearance is listed in brand/name-ledger.json and checked by scripts/name-ledger.py. Identifiers never carry the name (D37)."
+}

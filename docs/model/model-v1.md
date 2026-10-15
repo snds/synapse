@@ -161,6 +161,14 @@ A skill folder may contain further skills in `skills/<name>/SKILL.md`. Example: 
 
 **Lists in note frontmatter** may use YAML block style (`- item`) or inline style (`[a, b]`). Synapse writes block style. Inline style stays valid for notes, unlike skills.
 
+**Synapse writes frontmatter that reads the same in YAML 1.1 and 1.2 readers (D74):**
+
+- Block lists.
+- Wikilinks in quotes, one per list item (`- "[[note]]"`). Unquoted, YAML reads `[[note]]` as a list inside a list.
+- Versions, and any value an old reader would retype (`yes`, `no`, `on`, `off`, `1:30`, `0755`), in quotes.
+- Bare dates (`2026-10-14`) unquoted. That is Obsidian's Date form, and Synapse reads it as text.
+- No anchors, merge keys, tags, tabs or duplicate keys.
+
 ### 4.2 Skills (Agent Skills compliant, D40, D51, D52)
 
 [Schema: `skill.schema.json`](../../schemas/v1/skill.schema.json)
@@ -259,6 +267,8 @@ Domains organize skills. They never wall them off. A skill reaches another domai
 | Version | Semantic version, or the project's own scheme, as text | `"1.4.0"` |
 
 Prose may use any format. Checks only read values inside frontmatter, manifests, views and slots.
+
+**Date-times without an offset** are read as local time on the device that wrote them. Obsidian's "Date & time" property writes them that way (`2026-10-14T09:30:00`). `values.standard-form` warns and offers to add the offset. Synapse's own writes always include one (D74).
 
 ## 7. Facts, views, slots and mentions
 
@@ -410,6 +420,8 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | `facts.view-current` | View contents match their definition | error | — (new) |
 | `facts.drift` | Tracked mentions agree with their source | warning | — (new) |
 | `values.standard-form` | Dates, money and numbers use standard forms | warning | — (new) |
+| `frontmatter.portable` | Values that YAML 1.1 and 1.2 read differently, unquoted wikilinks, tabs, duplicate keys (D74) | warning | `scripts/standards-lint.py` (new) |
+| `names.ledger` | Every appearance of the app's name is in the name ledger, and no identifier carries it (D37, D43) | error | `scripts/name-ledger.py` (new) |
 | `freshness.stale` | Knowledge and memory older than their freshness rule | warning | `vault-health.py` |
 | `walls.persona-content` | No employer content in personal areas | error | `wall_guard.py`, `check-secrets.py` |
 | `secrets.none` | No tokens or keys in any file | error | `check-secrets.py` |
@@ -472,3 +484,4 @@ Measured on the T1 snapshot with [`scripts/model-fit.py`](../../scripts/model-fi
 | D60 | Supporting types (context, template, adapter, nav, note, skill-resource, asset, data, app-config, code, archive) complete the 100%-accounted rule. |
 | D61 | Relation types are the workspace's own: `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies`. |
 | D62 | Project code found inside the workspace is typed `code` and reported as a should-move finding, never silently ignored. |
+| D74 | (Approved 2026-10-15.) Frontmatter Synapse writes reads the same in YAML 1.1 and 1.2. Date-times without an offset are read as local time, with a fix offered. |

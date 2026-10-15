@@ -1,0 +1,21 @@
+{
+ "id": "n-v1jhd2e8",
+ "type": "data",
+ "title": "Brand",
+ "name_status": "codename",
+ "trademark_check": "not done",
+ "former_names": [
+  {
+   "name": "Old Example",
+   "until": "2026-10-14",
+   "decision": "D37"
+  }
+ ],
+ "localized": {
+  "en": "Example App"
+ },
+ "identifiers": {
+  "cli": 3
+ },
+ "notes": "A sample brand file. The real one is brand/brand.json."
+}

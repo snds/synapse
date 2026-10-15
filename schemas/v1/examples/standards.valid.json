@@ -12,7 +12,7 @@
    "governance": "Agentic AI Foundation; MCP Steering Group",
    "checked": "2026-10-14",
    "recheck": "on-release",
-   "synapse_uses": "The MCP bridge and gateway",
+   "used_for": "The MCP bridge and gateway",
    "watch": [
     "SEP-2633 standard client config file (mcp.json)",
     "Registry v1",

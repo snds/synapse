@@ -1,0 +1,29 @@
+{
+ "id": "n-v1jhd2e8",
+ "type": "data",
+ "title": "Brand",
+ "name": "Example App",
+ "name_status": "codename",
+ "trademark_check": "not done",
+ "former_names": [
+  {
+   "name": "Old Example",
+   "until": "2026-10-14",
+   "decision": "D37"
+  }
+ ],
+ "localized": {
+  "en": "Example App"
+ },
+ "identifiers": {
+  "prefix": "sy",
+  "marker_prefix": "sy:",
+  "cli": "sy",
+  "access_process": "sy-access",
+  "credential_helper": "git-credential-sy",
+  "secret_scheme": "sy://",
+  "mac_bundle_id": "design.snds.sy",
+  "windows_data_folder": "%LOCALAPPDATA%\\snds\\sy"
+ },
+ "notes": "A sample brand file. The real one is brand/brand.json."
+}

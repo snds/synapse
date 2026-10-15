@@ -4,7 +4,7 @@
 
 ## The short version
 
-**Five findings change the plan.** Each has a proposed decision (D69–D74) at the end.
+**Five findings change the plan.** Each has a decision (D69–D74, approved by Sean on 2026-10-15) at the end.
 
 1. **MCP changed shape in July 2026.** The 2026-07-28 revision drops the connection handshake: every request now carries its own version. The workspace's MCP server only speaks the older versions. Synapse's gateway must speak both eras (D69).
 2. **Passkeys and PRF can't run inside the app's web view.** On a Mac, the page inside a Tauri app isn't allowed to use passkeys. So Synapse calls the operating system directly: Apple's AuthenticationServices on Mac and Microsoft's `webauthn.dll` on Windows. On Mac that needs an **Apple Developer Program membership** and a file on a domain we control (D70).
@@ -166,7 +166,7 @@
 | JSON Schema | All 7 workspace schemas declare 2020-12 | Current |
 | MCP | The workspace MCP server speaks 2024-11-05 to 2025-06-18. The generator's template speaks only 2024-11-05. | Works with clients that fall back to the old handshake. Doesn't speak 2025-11-25 or 2026-07-28. |
 
-## Proposed decisions
+## Decisions (approved by Sean 2026-10-15)
 
 | # | Proposal | Why |
 |---|---|---|
@@ -177,7 +177,7 @@
 | D73 | **`age` with today's X25519 keys now, post-quantum keys later.** The hybrid recipient is added once the Rust crate supports it, by re-encrypting the small store at that point. | The format already allows it. Shipping a Go plugin isn't worth it now. |
 | D74 | **Write once, read the same everywhere.** Synapse-written frontmatter follows the table above. Markdown is CommonMark 0.31.2 plus GitHub tables, task lists and the five GitHub alerts. Obsidian-only syntax is allowed but counted in the readability score. Offset-less date-times are read as local time, with a fix offered. Rust uses `serde-saphyr` plus a lossless editor. | The same file is read by Python, Rust, JavaScript, Obsidian and GitHub |
 
-D51 can now be approved on evidence: the 2026-08-03 spec edit says the same thing.
+D51 was approved the same day, on this evidence: the 2026-08-03 spec edit says the same thing.
 
 ## Workspace fix-backs (with Sean's approval, like other fix-backs)
 

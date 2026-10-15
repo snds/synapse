@@ -72,8 +72,8 @@ These are kept apart on purpose. Signing in to a service proves who you are. It 
 
 - **Fallbacks:** your device password, or a Windows Hello PIN, which works without a camera or fingerprint reader.
 - **Desktops without built-in biometrics** can use a Touch ID keyboard or a Hello PIN.
-- **On Mac:** Apple's LocalAuthentication, with keys in the Secure Enclave.
-- **On Windows:** Windows Hello, with keys in the TPM.
+- **On Mac:** keychain items that require the current Touch ID set, with keys in the Secure Enclave. Synapse's own native code does this, because Tauri's plugin can't (D72).
+- **On Windows:** a Windows Hello passkey with PRF, with keys in the TPM. The Stage 0 spike compares it with two other Hello routes (D72).
 
 **Three layers lock separately:**
 
@@ -113,13 +113,13 @@ This is the same exchange as the access module's enrollment ([access/03-how-it-w
 | Order | Method | Notes |
 |---|---|---|
 | 1 | **Another linked device** | Fastest. Link the new device from it. |
-| 2 | **A recovery passkey** | The passkey's PRF feature turns it into a strong secret key that unlocks the recovery backup. It can't be guessed offline. Store it in Bitwarden (on your Vaultwarden), on a hardware key like a YubiKey, or use your phone's passkey over QR and Bluetooth. |
+| 2 | **A recovery passkey** | The passkey's PRF feature turns it into a strong secret key that unlocks the recovery backup. It can't be guessed offline. Keep it on a YubiKey (firmware 5.2 or later) first, or in iCloud Keychain or Google Password Manager, or use your phone's passkey over QR and Bluetooth. Bitwarden and Vaultwarden are tested again once Vaultwarden supports PRF (D71). |
 | 3 | **The printed recovery key** | The last resort. Also saved in Vaultwarden. |
 | 4 | **A recovery passphrase** | Only where passkeys aren't supported yet. Six or more random words, slowed down with Argon2id so guessing is expensive. |
 
 - **Passkeys need a domain** to vouch for the app, even with no login server. For personal use that's a domain you own, such as snds.design. A product uses its own.
-- **PRF support is new and uneven,** especially on Windows. Stage 0 tests it on your Mac, your Windows PC, Bitwarden-stored passkeys and a YubiKey.
-- **Standards check (2026-10-14):** Vaultwarden doesn't support PRF yet, and Bitwarden as a passkey store is inconsistent. So a YubiKey (firmware 5.2 or later) comes first. Passkey calls run natively, which needs the Apple Developer Program on Mac. Proposed in D70 and D71 ([standards check](../stage-0/standards-check-v1.md#security)).
+- **PRF support is new and uneven,** especially on Windows. Stage 0 tests it natively on your Mac and your Windows PC, with a platform passkey and your YubiKey.
+- **Standards check (2026-10-14):** Vaultwarden doesn't support PRF yet, and Bitwarden as a passkey store is inconsistent. So a YubiKey (firmware 5.2 or later) comes first. Passkey calls run natively, which needs the Apple Developer Program on Mac. Decided in D70 and D71 ([standards check](../stage-0/standards-check-v1.md#security)).
 - **If every method is lost,** your existing devices keep working, but no new device can join. You would start a new fleet.
 
 ### What syncs, and what doesn't

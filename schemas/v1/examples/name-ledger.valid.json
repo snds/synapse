@@ -1,0 +1,31 @@
+{
+ "fact": "n-v1jhd2e8.name",
+ "updated": "2026-10-15",
+ "pinned_paths": [
+  "_archive/*"
+ ],
+ "files": [
+  {
+   "root": "repo",
+   "path": "README.md",
+   "kinds": {
+    "slot": 1,
+    "path": 1
+   }
+  }
+ ],
+ "unrelated": [
+  {
+   "root": "vault",
+   "path": "03-skills/ds-bi-platforms/SKILL.md",
+   "reason": "Azure Synapse, a Microsoft analytics product"
+  }
+ ],
+ "external": [
+  {
+   "what": "GitHub repository (private)",
+   "value": "snds/synapse",
+   "on_rename": "Rename in GitHub settings."
+  }
+ ]
+}

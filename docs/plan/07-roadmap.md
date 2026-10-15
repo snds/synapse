@@ -78,7 +78,7 @@ This is a long project. That is why every stage has to be useful on its own. Sta
 - **Values model:** standard storage forms and the region-detection order.
 - **Agent Skills check:** confirm whether `metadata` may hold lists, then settle the skill frontmatter migration.
 - **Surface catalog schema:** merge `surfaces.json` and `wsx scan`'s detection into one shared catalog, verified for each app on Mac and Windows.
-- **Unlock and recovery spikes:** Touch ID and Windows Hello unlock from the Tauri app, passkey PRF on Mac, Windows, Bitwarden-stored passkeys and a YubiKey, the domain file passkeys need, and the `age` format for sealed notes.
+- **Unlock and recovery spikes:** Touch ID and Windows Hello unlock from the Tauri app, native passkey PRF on Mac and Windows with a platform passkey and a YubiKey (D70, D71), the domain file passkeys need, and the `age` format for sealed notes.
 - **Standards check:** current Agent Skills, `AGENTS.md` and MCP specs, and the frontmatter placement decision.
 - **A sandbox snapshot** of your workspace at a pinned commit.
 - **The first deep scan.** An agent session follows a written scan protocol, the manual version of the future scan job, on that snapshot. It produces a findings report, a coverage ledger and a **proposed domain and area map** for your review.

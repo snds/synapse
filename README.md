@@ -1,4 +1,4 @@
-# Synapse
+# <!-- sy:fact n-v1jhd2e8.name -->Synapse<!-- /sy:fact -->
 
 _Codename. The public name will change after a trademark check (decisions D37 and D43)._
 
