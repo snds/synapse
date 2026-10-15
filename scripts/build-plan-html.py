@@ -36,6 +36,7 @@ ORDER = [
     ("../stage-0/surface-catalog-v1.md", "Surface catalog", "S3", "Stage 0"),
     ("../stage-0/standards-check-v1.md", "Standards check", "S4", "Stage 0"),
     ("../stage-0/name-ledger-v1.md", "Name ledger", "S5", "Stage 0"),
+    ("../stage-1/STAGE-1.md", "Stage 1 plan", "P1", "Stage 1"),
     ("access/00-overview.md", "Overview", "A0", "Personas & access module"),
     ("access/01-systems.md", "Systems", "A1", "Personas & access module"),
     ("access/02-integrations.md", "Integrations", "A2", "Personas & access module"),
@@ -258,7 +259,7 @@ def strip_frontmatter(text):
 
 
 BRAND = json.loads((Path(__file__).resolve().parent.parent / "brand" / "brand.json").read_text())["name"]
-PLAN_VERSION = "v2.14"
+PLAN_VERSION = "v2.15"
 
 
 def build(plan_dir, out_path):

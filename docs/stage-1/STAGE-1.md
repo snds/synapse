@@ -1,0 +1,202 @@
+# Stage 1: Core engine and CLI
+
+**Goal:** an engine that understands your workspace as well as today's scripts do, then better. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-1-core-engine-and-cli). Size: 6–8 focused weeks.
+
+**Status:** planned 2026-10-15. Not started. Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
+
+## Exit tests
+
+The stage is done when all of these pass on the pinned snapshot and on Windows CI:
+
+| # | Test | Measure | Target |
+|---|---|---|---|
+| E1 | **Validator parity** | Issues today's validators find on the snapshot that `sy check` also finds | 100%. Every difference is explained. |
+| E2 | **Routing equivalence** | `sy route` against the routing oracle (5,488 requests) | 100% identical load sets |
+| E3 | **Full index** | Time to index the snapshot from nothing | under 3 s (the spike did 0.6 s) |
+| E4 | **One-file update** | Time from a file change to an updated index | under 100 ms |
+| E5 | **Load-set answer** | Time for `sy route` once the index is warm | under 50 ms |
+| E6 | **Byte safety** | Files the writer touches that change outside the intended edit | 0, on the snapshot and the edge-case corpus |
+| E7 | **Name ledger in the engine** | `sy check` reproduces `scripts/name-ledger.py` | identical results |
+| E8 | **Windows** | The whole test suite on Windows CI | passes |
+
+Plus the usual "done means": security review updated, clean uninstall (the index is a rebuildable cache), and docs that match the build. Signed releases start in Stage 2, with the app.
+
+## What Stage 0 already settled
+
+| From | Settled | Used by |
+|---|---|---|
+| [Model v1](../model/model-v1.md) and 25 schemas | Node types, edges, IDs, values, facts, checks, tools | Every crate |
+| [Index spike](../../spikes/index-speed/RESULT.md) | `ignore` + `rayon` + `serde-saphyr` + `pulldown-cmark` + SQLite FTS5 is fast enough: 0.6 s for all of T1 | 2, 3 |
+| [Editor spike](../../spikes/editor-roundtrip/RESULT.md) | Five byte-safety rules: own line ending, save via `sliceDoc`, no lossy decoding, no silent normalizing, skip unchanged writes | 8, and the app in Stage 2 |
+| [Watcher spike](../../spikes/watch-guard/RESULT.md) | Six writer rules: atomic write, compare and swap, quiet period, Linter-clean output, skip unchanged, watch the editor's settings | 8 |
+| [Tool manifests](../../spikes/tool-manifests/RESULT.md) and D78 | Per-run safety, network, output and parameters | 6 |
+| [Standards check](../stage-0/standards-check-v1.md), D74 | Portable YAML, CommonMark plus GitHub's extensions, JSON Schema 2020-12 offline | 2, 5, 8 |
+| [Routing oracle](../stage-0/routing-oracle-v0.md) | 5,488 requests with today's answers | 4 |
+| [Name ledger](../stage-0/name-ledger-v1.md) | The first fact, and its classifier | 7 |
+
+## Work items
+
+| # | Item | Crate | Depends on | Size (days) |
+|---|---|---|---|---|
+| 1 | **Scaffold and CI** | all | — | 2 |
+| 2 | **Model types** | `sy-model` | 1 | 4 |
+| 3 | **Parser and index** | `sy-index` | 2 | 7 |
+| 4 | **Router** | `sy-route` | 3 | 5 |
+| 5 | **Built-in checks** | `sy-check` | 3 | 8 |
+| 6 | **Tool runner** | `sy-check` | 2 | 4 |
+| 7 | **Facts engine** | `sy-index` + `sy-write` | 3, 8 | 6 |
+| 8 | **Writer and proposals** | `sy-write` | 2 | 6 |
+| 9 | **The `sy` CLI** | `sy` | 4–8 | 3 |
+| 10 | **Corpus, parity harness and scorecards** | `corpus/`, `scripts/` | 3 | 4 |
+| 11 | **Security review (stage start)** | docs | — | 1 |
+| | **Total** | | | **50 days, about 7 weeks of building with agent help** |
+
+```mermaid
+flowchart LR
+  I1["1 Scaffold + CI"] --> I2["2 Model types"]
+  I2 --> I3["3 Parser + index"]
+  I2 --> I6["6 Tool runner"]
+  I2 --> I8["8 Writer"]
+  I3 --> I4["4 Router"]
+  I3 --> I5["5 Checks"]
+  I3 --> I10["10 Parity harness"]
+  I3 --> I7["7 Facts"]
+  I8 --> I7
+  I4 --> I9["9 sy CLI"]
+  I5 --> I9
+  I6 --> I9
+  I7 --> I9
+```
+
+_Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs exist._
+
+### 1. Scaffold and CI
+
+- **A Cargo workspace under `crates/`,** as the architecture lays out. Pin the toolchain in `rust-toolchain.toml`.
+- **GitHub Actions on macOS and Windows from the first commit:**
+  - `cargo test`
+  - `check-schemas.py`
+  - the name ledger (repo only)
+  - the spikes' synthetic tests
+- **Windows CI catches path, line-ending and file-event differences** long before the PC spikes.
+- **CI never sees the T1 snapshot.** It runs on the committed synthetic corpus only.
+
+### 2. Model types (`sy-model`)
+
+- **Rust types for every node type and edge in model v1,** with generic fields kept so nothing is lost.
+- **The layout-map loader** for dialects such as `snds-workspace.layout.json`.
+- **IDs (D59):** a generator, a validator and a collision check.
+- **Value forms (§6):** typed parsing of dates, money, numbers, locales and versions.
+- **Schema validation with the `jsonschema` crate** (pinned exactly). The repo's schemas are embedded, and `$ref` never fetches from the network.
+- **Test:** every schema example loads and validates the same way `check-schemas.py` says.
+
+### 3. Parser and index (`sy-index`)
+
+- **The spike's pipeline becomes a library:** walk, read, parse, classify by the layout map, and extract links and edges.
+- **Coverage:** every file is typed or excluded with a reason (`coverage.accounted`).
+- **IDs are read, never written here.** A file without an ID is reported, and the writer adds IDs through a proposal.
+- **Moves:** a known ID at a new path, with the old path gone, is a move.
+- **Storage:**
+  - SQLite in the app's data folder (`~/Library/Application Support/design.snds.sy`, `%LOCALAPPDATA%\snds\sy`), never in the workspace.
+  - Tables: nodes, edges, facts, mentions, check results, runs.
+  - Full-text search with FTS5.
+- **Updates are incremental,** keyed by modified time and hash. This is what E4 measures.
+- **Invalid YAML is an issue, never a crash.** The index spike found 4 such files in the workspace, and they are now fixed.
+
+### 4. Router (`sy-route`)
+
+- **A port of `skill-loadset.py` and Layer 0 routing:** trigger routes, knowledge hints, load chains, suggestions and lenses.
+- **Inputs:** the registry or skill frontmatter, read once and kept in memory.
+- **Gate:** E2 (100% on the oracle) and E5 (under 50 ms). The 9 known routing gaps stay gaps. Fixing them is fix-back work, not router work.
+
+### 5. Built-in checks (`sy-check`)
+
+- **Model §12 checks, written in Rust:**
+  - `structure.schema`, `identity.present` and `identity.unique`
+  - `links.resolve`, `chain.acyclic`
+  - `skills.spec` and `skills.description-length`
+  - `values.standard-form` and `frontmatter.portable`
+  - `coverage.accounted`
+  - `names.ledger`, together with item 7
+- **The rest are wrapped through tool manifests:**
+  - `walls.persona-content`
+  - `secrets.none`
+  - `generated.untouched`
+  - `tokens.budget`
+  - `freshness.stale`
+
+  Today's tools stay the source of truth for these, and are run by item 6.
+- **Gate:** E1 parity, measured by item 10.
+
+### 6. Tool runner (in `sy-check` for now)
+
+- **It reads `tool.json` (D78), fills `{params}`, applies each run's timeout, and collects JSON, a text report or an exit code as check results.**
+- **Safety is enforced:**
+  - Read-only runs go ahead freely.
+  - A run that writes needs `--allow-write`.
+  - Network use is shown.
+- **Manifests for the wrapped tools** come first: about 10–15 of the validators. The five from the spike are already written.
+- **The manifest-honesty check** compares each manifest's claims with network and write signals in its script.
+- **Trust:** the runner executes only tools from the person's own workspaces. A tool inside an imported or third-party workspace never runs before review. That's a Stage 3 rule, decided here.
+
+### 7. Facts engine
+
+- **Fact homes:**
+  - frontmatter fields
+  - baton bullets (D57)
+  - JSON fields such as `brand.json`
+- **Views** come from `views.json` definitions, and **slots** from inline markers.
+- **Tracked mentions** are found by the index.
+- **Impact review:** for a changed fact, list every view, slot and mention, with what will happen to each, exactly as `name-ledger.py --rename` does today.
+- **Drift check:** slots and views that disagree with their home.
+- **Updates go through the writer as proposals.**
+- **Gate:** E7. The name ledger's results come out of the engine.
+
+### 8. Writer and proposals (`sy-write`)
+
+- **The only path that changes files.** Every change is a proposal with a diff, applied or rejected as a whole.
+- **Byte safety:** the editor rules (line endings, BOM, no normalizing) and the watcher rules (atomic write, compare and swap, quiet period, skip unchanged).
+- **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules, which are read from its settings.
+- **Frontmatter edits change only the lines they must (D79, proposed):** the keys that change, rewritten in D74 form, with every other byte left alone. That's exactly how the 14 fix-backs were applied safely. A full YAML round-trip library would reformat whole blocks.
+- **Gate:** E6.
+
+### 9. The `sy` CLI
+
+The commands, each with `--json` for agents:
+
+- `sy index`
+- `sy check [--fix]`
+- `sy route "<request>"`, whose output matches `skill-loadset.py`'s format
+- `sy tool run <id> [run]`
+- `sy facts impact <fact> <new value>`
+- `sy propose …` and `sy apply <proposal>`
+
+### 10. Corpus, parity harness and scorecards
+
+- **Refresh the pinned snapshot** to the workspace commit that includes the fix-backs: T1b.
+- **The parity harness:**
+  1. Run today's validators on the snapshot.
+  2. Normalize their issues to finding form.
+  3. Diff them against `sy check`.
+- **Scorecards** report E1–E8 on every run. The committed synthetic corpus grows from the spikes' edge cases.
+
+### 11. Security review (stage start)
+
+Stage 1 threats to cover:
+
+- **Path escapes** in the writer: `..`, absolute paths, symlinks. The workspace MCP server's guards are the starting point.
+- **Resource attacks:** YAML alias bombs, huge files and pathological regexes in triggers.
+- **The tool runner's trust boundary** (item 6).
+- **Index privacy:** the index caches workspace text, so it lives in the app's data folder with user-only permissions.
+
+## Proposed decisions
+
+| # | Proposal | Why |
+|---|---|---|
+| D79 | The writer edits frontmatter line by line: only changed keys are rewritten (in D74 form), and every other byte is kept, including comments and key order. A full YAML round-trip library isn't used for writes. Reads still use `serde-saphyr`. | Lossless by construction. The 14 fix-backs were applied this way with zero collateral changes. YAML editing libraries in Rust are pre-1.0. |
+| D80 | The tool runner lives in the core library (`sy-check`) in Stage 1, and the tray service schedules it in Stage 2. Tools from imported or third-party workspaces never run before review. | The CLI and CI need the runner before the app exists. Running unreviewed scripts would be code execution from data. |
+
+## What you'll be asked for
+
+- **Approve D79 and D80.**
+- **Nothing else until the end of the stage.** Then you look at the scorecard, and try `sy check` and `sy route` on the live workspace.

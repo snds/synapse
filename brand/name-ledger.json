@@ -399,6 +399,13 @@
     "path": 8,
     "pinned": 4
    }
+  },
+  {
+   "root": "vault",
+   "path": "09-tools/workspace_mcp.py",
+   "kinds": {
+    "mention": 1
+   }
   }
  ],
  "unrelated": [

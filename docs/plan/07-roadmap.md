@@ -103,7 +103,7 @@ This is a long project. That is why every stage has to be useful on its own. Sta
 
 ## Stage 1: Core engine and CLI
 
-**Goal:** an engine that understands your workspace as well as today's scripts do, then better.
+**Goal:** an engine that understands your workspace as well as today's scripts do, then better. The work breakdown is in [Stage 1 plan](../stage-1/STAGE-1.md).
 
 **Deliverables:**
 
