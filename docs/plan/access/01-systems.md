@@ -160,7 +160,7 @@ The daemon, CLI and app talk over the socket or pipe using length-prefixed JSON-
 | UI | React 19 + TypeScript + Vite | Same as Fontface, so components and tooling carry over |
 | MCP | `rmcp` 3.5+, the official Rust MCP SDK | Both protocol eras, and the 2026-07-28 auth rules (D69) |
 | HTTP and TLS | `reqwest` + `rustls` | No OpenSSL dependency |
-| OAuth | `oauth2` crate | Device flow, PKCE, refresh. Loopback redirects, and a client metadata document on `id.snds.design` for MCP logins (D69). |
+| OAuth | `oauth2` crate | Device flow, PKCE, refresh. Loopback redirects, and a client metadata document on `id.snds-server.com` for MCP logins (D69, D75). |
 | Mac security | `security-framework` + small Swift helpers if needed | Keychain access groups, Secure Enclave, Touch ID-bound keychain items, AuthenticationServices for passkeys (D70, D72) |
 | Windows security | `windows` crate | DPAPI, CNG with the TPM, Windows Hello, `webauthn.dll` for passkeys and PRF (D70, D72), named pipe access lists |
 | Crypto | RustCrypto (`chacha20poly1305`, `p256`, `ed25519-dalek`), `zeroize`, `secrecy` | Audited, pure-Rust building blocks with memory wiping |

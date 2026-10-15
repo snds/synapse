@@ -117,7 +117,7 @@ This is the same exchange as the access module's enrollment ([access/03-how-it-w
 | 3 | **The printed recovery key** | The last resort. Also saved in Vaultwarden. |
 | 4 | **A recovery passphrase** | Only where passkeys aren't supported yet. Six or more random words, slowed down with Argon2id so guessing is expensive. |
 
-- **Passkeys need a domain** to vouch for the app, even with no login server. For personal use that's a domain you own, such as snds.design. A product uses its own.
+- **Passkeys need a domain** to vouch for the app, even with no login server. For personal use that's `id.snds-server.com`, on Sean's own Cloudflare domain, served as static files outside Zero Trust (D75, D76). A product uses its own.
 - **PRF support is new and uneven,** especially on Windows. Stage 0 tests it natively on your Mac and your Windows PC, with a platform passkey and your YubiKey.
 - **Standards check (2026-10-14):** Vaultwarden doesn't support PRF yet, and Bitwarden as a passkey store is inconsistent. So a YubiKey (firmware 5.2 or later) comes first. Passkey calls run natively, which needs the Apple Developer Program on Mac. Decided in D70 and D71 ([standards check](../stage-0/standards-check-v1.md#security)).
 - **If every method is lost,** your existing devices keep working, but no new device can join. You would start a new fleet.

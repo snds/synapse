@@ -37,7 +37,7 @@
 | File watcher with Obsidian Linter | Do they fight over the same file? | Obsidian on the Work MBP |
 | Tool manifests | Write `tool.json` for five existing tools | — |
 | Touch ID and Windows Hello unlock | Can a Tauri app unlock keys with each? Mac: keychain items that require Touch ID. Windows: compare a Hello passkey with PRF, the Hello signature and the new key-exchange call (D72). | **Sean's Windows PC** for Hello; a signed Mac build |
-| Passkey recovery (PRF) | Does native PRF give the same key on Mac and Windows, from a platform passkey and a YubiKey? (D70, D71) | **Apple Developer Program** (signed app with an associated domain), **Sean's Windows PC**, **his YubiKey** (firmware 5.2 or later; 5.8+ for one-touch setup), and `id.snds.design` for the association file |
+| Passkey recovery (PRF) | Does native PRF give the same key on Mac and Windows, from a platform passkey and a YubiKey? (D70, D71) | **Apple Developer Program** (signed app with an associated domain), **Sean's Windows PC**, **his YubiKey** (firmware 5.2 or later; 5.8+ for one-touch setup), and `id.snds-server.com` for the association file (D75, D76) |
 | Sealed-note format | Is `age` (through the Rust `rage` library) workable for sealed notes, with a PRF key as a custom recipient? Post-quantum waits for rage 0.13 (D73). | Rust (installed) |
 
 ## Order of work
@@ -52,4 +52,4 @@
 
 - Time on the Windows PC for the Hello and 3D graph spikes, and one surface probe run (item 7).
 - A YubiKey, if you want that recovery option tested.
-- A domain for the passkey file, for example a subdomain of snds.design.
+- The identity host `id.snds-server.com` (D75): a Cloudflare Pages project with that custom domain, outside Zero Trust Access. Steps in [site/id/README.md](../../site/id/README.md).

@@ -104,7 +104,7 @@
 - **Mac:** native PRF for platform passkeys from macOS 15, and for security keys from macOS 26.4.
   - It needs a `webcredentials` associated domain.
   - It needs a signed app, which needs the Apple Developer Program.
-  - It needs an `apple-app-site-association` file served from the domain (`id.snds.design`).
+  - It needs an `apple-app-site-association` file served from the domain (`id.snds-server.com`, D75).
 - **Windows:** `webauthn.dll` is the only route that works without admin rights. PRF on Windows Hello passkeys is **reported** to work since the February 2026 update, but Microsoft hasn't documented it. The spike confirms it.
 - **Always keep a fallback that doesn't use PRF:** the printed recovery key.
 
@@ -170,8 +170,8 @@
 
 | # | Proposal | Why |
 |---|---|---|
-| D69 | **The MCP gateway and bridge speak both eras.** They are built on `rmcp` 3.5+. For each server they try `server/discover` first, then fall back to `initialize`, and remember which one worked. Roots, Sampling, Logging and HTTP+SSE are never used. HTTP logins follow the 2026-07-28 auth rules, with a Client ID Metadata Document hosted on `id.snds.design` and a loopback redirect. | Clients and servers will mix eras for at least a year |
-| D70 | **Passkeys and PRF run natively, never in the web view:** AuthenticationServices on Mac, `webauthn.dll` on Windows. PRF inputs are always hashed with the WebAuthn prefix. The key always comes from a sign-in. Requires the Apple Developer Program and an `apple-app-site-association` file on `id.snds.design`. | The web view can't reach passkeys. Matching keys across platforms depends on the hashing. |
+| D69 | **The MCP gateway and bridge speak both eras.** They are built on `rmcp` 3.5+. For each server they try `server/discover` first, then fall back to `initialize`, and remember which one worked. Roots, Sampling, Logging and HTTP+SSE are never used. HTTP logins follow the 2026-07-28 auth rules, with a Client ID Metadata Document hosted on the identity host (`id.snds-server.com` since D75) and a loopback redirect. | Clients and servers will mix eras for at least a year |
+| D70 | **Passkeys and PRF run natively, never in the web view:** AuthenticationServices on Mac, `webauthn.dll` on Windows. PRF inputs are always hashed with the WebAuthn prefix. The key always comes from a sign-in. Requires the Apple Developer Program and an `apple-app-site-association` file on the identity host (`id.snds-server.com` since D75). | The web view can't reach passkeys. Matching keys across platforms depends on the hashing. |
 | D71 | **Recovery passkey homes:** a YubiKey (firmware 5.2+) first, then iCloud Keychain or Google Password Manager. Bitwarden and Vaultwarden are tested again when Vaultwarden supports PRF. | Vaultwarden can't do it yet. Bitwarden is inconsistent. |
 | D72 | **Unlock is Synapse's own native code.** Mac: data-protection keychain items that require the current Touch ID set. Windows: a Hello passkey with PRF first, with the Hello signature and the new key-exchange call as alternatives the spike compares. No Stronghold. The Tauri biometric plugin isn't used to protect keys. | The plugin guards nothing and skips Windows. The signature technique is undocumented. |
 | D73 | **`age` with today's X25519 keys now, post-quantum keys later.** The hybrid recipient is added once the Rust crate supports it, by re-encrypting the small store at that point. | The format already allows it. Shipping a Go plugin isn't worth it now. |
@@ -190,7 +190,7 @@ D51 was approved the same day, on this evidence: the 2026-08-03 spec edit says t
 ## What this changes in Stage 0
 
 - **The passkey spike needs the Apple Developer Program on the Mac side,** for a signed app with an associated domain. The Windows side needs nothing extra.
-- **`id.snds.design` now hosts three files:** the passkey association file, the PRF recovery page, and the MCP client metadata document.
+- **The identity host (`id.snds-server.com`, D75) hosts three files:** the passkey association file, the PRF recovery page, and the MCP client metadata document.
 - **The Windows Hello spike compares three routes:** Hello passkey with PRF, Hello signature, and the new key-exchange call.
 - **The YubiKey spike:** read the firmware version first. 5.2 or later is required, and 5.8 or later gives one-touch setup.
 

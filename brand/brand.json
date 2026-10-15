@@ -23,7 +23,8 @@
   "credential_helper": "git-credential-sy",
   "secret_scheme": "sy://",
   "mac_bundle_id": "design.snds.sy",
-  "windows_data_folder": "%LOCALAPPDATA%\\snds\\sy"
+  "windows_data_folder": "%LOCALAPPDATA%\\snds\\sy",
+  "identity_host": "id.snds-server.com"
  },
  "notes": "The one home of the app's name: fact n-v1jhd2e8.name. Interface text and generated pages read it from here. Every other appearance is listed in brand/name-ledger.json and checked by scripts/name-ledger.py. Identifiers never carry the name (D37)."
 }
