@@ -15,6 +15,7 @@
 mod integrity;
 pub mod portable;
 mod skills;
+mod values;
 
 use std::collections::BTreeMap;
 
@@ -177,6 +178,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     skills::check(snap, &mut issues);
     portable::check(snap, &mut issues);
     integrity::check(snap, &mut issues);
+    values::check(snap, &mut issues);
     issues.sort_by(|a, b| (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes)));
     CheckReport {
         issues,
@@ -189,8 +191,15 @@ fn is_markdown(path: &str) -> bool {
     path.ends_with(".md")
 }
 
-fn is_template(f: &FileRow) -> bool {
-    f.node_type.as_deref() == Some("template") || f.path.contains("/templates/")
+/// A template holds placeholders until it's filled, so value and identity rules don't apply.
+/// The same names `validate-integrity.py` treats as templates, plus the layout's `template` type.
+pub(crate) fn is_template(f: &FileRow) -> bool {
+    let name = f.path.rsplit('/').next().unwrap_or(&f.path);
+    f.node_type.as_deref() == Some("template")
+        || f.path.contains("templates/")
+        || name.starts_with("_template")
+        || name.ends_with("-template.md")
+        || name == "_ADAPTER-TEMPLATE.md"
 }
 
 /// `coverage.accounted`: every file is typed or excluded with a reason. Nested repositories are
