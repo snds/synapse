@@ -106,9 +106,3 @@
   body { -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
   input, textarea, .selectable { user-select: text; -webkit-user-select: text; }
 }
-
-/* Stopgap until Emphasis Engine's shadcn export lifts dark-mode `accent` above `card` and
-   `popover`: today all three are the same color (#1c2028), so hover and selection highlights
-   vanish on cards and menus. shadcn's own dark theme keeps accent about two steps lighter.
-   Remove when the engine's export is fixed. */
-.dark { --accent: var(--neutral-surface-4); }
