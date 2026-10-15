@@ -1,5 +1,9 @@
-// Fixture data for the UI prototype. Personal projects only; scan findings are stated generically.
-// Stage 1's engine replaces all of this with live data over Tauri commands (D81).
+// Sample data. Personal projects only; scan findings are stated generically. The app shows it
+// where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
+// no engine at all. Each place it appears is marked "Sample".
+
+import type { IndexIssue } from "@/generated/IndexIssue";
+import type { Overview } from "@/generated/Overview";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 export type Health = "ok" | "warning" | "critical";
@@ -16,17 +20,8 @@ export type Project = {
   agent: string;
 };
 
-export type Issue = {
-  id: string;
-  severity: Severity;
-  check: string;
-  title: string;
-  nodes: number;
-  domain: string;
-  detail: string;
-  fix: string;
-  diff?: { file: string; lines: { kind: "context" | "remove" | "add"; text: string }[] };
-};
+/** An agent's proposed fix, shown as a diff with Accept and Reject (D84). */
+export type Proposal = { file: string; lines: { kind: "context" | "remove" | "add"; text: string }[] };
 
 export const lastSession = {
   date: "2026-10-15",
@@ -82,58 +77,59 @@ export const projects: Project[] = [
   },
 ];
 
-export const healthSummary = { critical: 8, high: 85, medium: 260, low: 287, info: 15, files: 730, lastRun: "Deep scan · 2026-10-14" };
-
-export const issues: Issue[] = [
-  {
-    id: "i1", severity: "critical", check: "walls.persona-content", domain: "Workspace",
-    title: "Employer specifics in personal files", nodes: 56,
-    detail: "Hostnames, file keys and product plans sit in skills, knowledge and batons in a public repo.",
-    fix: "Deferred until after Stage 3 (D65). Sealed facts move them into the encrypted persona store.",
+/** What the engine's `overview` command returns, for a browser with no engine behind it. */
+export const sampleOverview: Overview & { issues: (IndexIssue & { proposal?: Proposal })[] } = {
+  workspace: "~/Projects/workspace",
+  report: { seen: 1900, parsed: 0, unchanged: 1900, removed: 0, moved: [], millis: 195 },
+  coverage: {
+    files: 1900, typed: 1899, excluded: 1, unknown: 0,
+    markdown_with_frontmatter: 1003, frontmatter_invalid: 1, edges: 2005, links: 4493, nested_repos: 1,
   },
-  {
-    id: "i2", severity: "high", check: "reach.routed", domain: "Engineering",
-    title: "Skills with no triggers", nodes: 56,
-    detail: "56 of 78 engineering, data and product skills have no triggers. Several keep their phrases in description prose, which the router doesn't read.",
-    fix: "Move the phrases into metadata.triggers.",
-  },
-  {
-    id: "i3", severity: "high", check: "facts.drift", domain: "Design",
-    title: "Two contrast rules with no winner", nodes: 2,
-    detail: "One color entry says APCA first; another says WCAG first. Nothing says which one wins.",
-    fix: "Record one decision, and mark the other entry as refuted by it.",
-  },
-  {
-    id: "i4", severity: "high", check: "skills.spec", domain: "Data",
-    title: "A statistics spoke misreads a p-value", nodes: 1,
-    detail: "It describes p = 0.03 as \"97% confident the effect is real\".",
-    fix: "Replace the sentence with the correct reading.",
-  },
-  {
-    id: "i5", severity: "medium", check: "frontmatter.portable", domain: "Workspace",
-    title: "Version values that YAML reads as numbers", nodes: 7,
-    detail: "An unquoted 1.10 reads as the number 1.1 in every YAML reader.",
-    fix: "Quote the value.",
-    diff: { file: "07-projects/18-bootstrap-generator/SPEC.md", lines: [
-      { kind: "context", text: "title: wsx bootstrap generator" },
-      { kind: "remove", text: "version: 0.2" },
-      { kind: "add", text: "version: \"0.2\"" },
-      { kind: "context", text: "status: active" },
-    ] },
-  },
-  {
-    id: "i6", severity: "medium", check: "tokens.budget", domain: "Imaging",
-    title: "One request loads 14 skills", nodes: 14,
-    detail: "A sky-rendering request loads about 23k tokens, of which 4 or 5 skills are needed.",
-    fix: "Turn cross-domain prerequisites into on-demand uses edges (D67).",
-  },
-  {
-    id: "i7", severity: "low", check: "skills.description-length", domain: "Workspace",
-    title: "Descriptions over 1,024 characters", nodes: 52,
-    detail: "The Agent Skills spec caps descriptions at 1,024 characters.",
-    fix: "Shorten them, moving routing detail into metadata.triggers (D53).",
-  },
-];
+  issues: [
+    {
+      severity: "critical", check: "walls.persona-content", path: "08-knowledge",
+      title: "Employer specifics in personal files",
+      detail: "56 files: hostnames, file keys and product plans sit in skills, knowledge and batons in a public repo.",
+      fix: "Deferred until after Stage 3 (D65). Sealed facts move them into the encrypted persona store.",
+    },
+    {
+      severity: "high", check: "reach.routed", path: "03-skills",
+      title: "Skills with no triggers",
+      detail: "56 of 78 engineering, data and product skills have no triggers. Several keep their phrases in description prose, which the router doesn't read.",
+      fix: "Move the phrases into metadata.triggers.",
+    },
+    {
+      severity: "high", check: "facts.drift", path: "08-knowledge/design",
+      title: "Two contrast rules with no winner",
+      detail: "One color entry says APCA first; another says WCAG first. Nothing says which one wins.",
+      fix: "Record one decision, and mark the other entry as refuted by it.",
+    },
+    {
+      severity: "medium", check: "frontmatter.portable", path: "07-projects/18-bootstrap-generator/SPEC.md",
+      title: "Version values that YAML reads as numbers",
+      detail: "An unquoted 1.10 reads as the number 1.1 in every YAML reader.",
+      fix: "Quote the value.",
+      proposal: { file: "07-projects/18-bootstrap-generator/SPEC.md", lines: [
+        { kind: "context", text: "title: wsx bootstrap generator" },
+        { kind: "remove", text: "version: 0.2" },
+        { kind: "add", text: "version: \"0.2\"" },
+        { kind: "context", text: "status: active" },
+      ] },
+    },
+    {
+      severity: "medium", check: "coverage.should-move", path: "07-projects/03-example",
+      title: "A separate project inside the workspace",
+      detail: "This folder has its own git repository, so it's skipped by the index (D86).",
+      fix: "Move it to the Projects folder (D62).",
+    },
+    {
+      severity: "low", check: "skills.description-length", path: "03-skills",
+      title: "Descriptions over 1,024 characters",
+      detail: "52 skills. The Agent Skills spec caps descriptions at 1,024 characters.",
+      fix: "Shorten them, moving routing detail into metadata.triggers (D53).",
+    },
+  ],
+};
 
 export const recentJobs = [
   { icon: "radar", name: "Deep scan", detail: "730 files · 639 findings · 35 min", when: "Oct 14" },

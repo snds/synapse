@@ -46,7 +46,8 @@ impl From<rusqlite::Error> for Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// What one refresh or update did.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Report {
     /// Files seen on disk (refresh) or asked about (update).
     pub seen: usize,
@@ -56,11 +57,14 @@ pub struct Report {
     pub removed: usize,
     /// (old path, new path) pairs recognized by permanent ID.
     pub moved: Vec<(String, String)>,
-    pub millis: u128,
+    /// Sent as a plain JSON number, so TypeScript gets `number`, not `bigint`.
+    #[ts(type = "number")]
+    pub millis: u64,
 }
 
 /// The "100% accounted for" numbers (model v1, `coverage.accounted`).
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Coverage {
     pub files: usize,
     pub typed: usize,
@@ -76,7 +80,8 @@ pub struct Coverage {
 
 /// One indexed file: its layout class (`typed`, `excluded` or `unknown`), node type, permanent ID
 /// and title.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
 pub struct NodeInfo {
     pub class: String,
     pub node_type: Option<String>,
@@ -195,7 +200,7 @@ impl Index {
         let mut report = self.apply(changed, &removed, &known)?;
         report.seen += unchanged.len();
         report.unchanged += unchanged.len();
-        report.millis = start.elapsed().as_millis();
+        report.millis = start.elapsed().as_millis() as u64;
         Ok(report)
     }
 
@@ -214,7 +219,7 @@ impl Index {
             }
         }
         let mut report = self.apply(changed, &removed, &known)?;
-        report.millis = start.elapsed().as_millis();
+        report.millis = start.elapsed().as_millis() as u64;
         Ok(report)
     }
 

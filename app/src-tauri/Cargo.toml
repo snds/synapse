@@ -1,0 +1,26 @@
+[package]
+name = "sy-app"
+description = "The desktop app: Tauri 2 around app/ and the engine crates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sy_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = "12"
+directories = "6"
+sy-model = { path = "../../crates/sy-model" }
+sy-index = { path = "../../crates/sy-index" }
+
+[lints]
+workspace = true

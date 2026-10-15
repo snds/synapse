@@ -1,5 +1,7 @@
 # Stage 1 CI (docs/stage-1/STAGE-1.md, item 1). Quick checks run once on Linux. Tests run on
 # macOS and Windows, where Synapse ships; on a private repo those minutes cost 10x and 2x.
+# The desktop app crate (sy-app) is linted and tested on Linux only: its logic is the engine's,
+# which macOS and Windows already test, and Tauri's build would add minutes there.
 name: CI
 
 on:
@@ -24,14 +26,21 @@ jobs:
       - name: Rust toolchain (pinned in rust-toolchain.toml)
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - name: Tauri's system libraries (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Generated TypeScript types are current (D85)
         run: |
-          cargo test -p sy-model export_bindings
-          git diff --exit-code -- app/src/generated
+          cargo test --workspace export_bindings
+          git status --porcelain -- app/src/generated
+          test -z "$(git status --porcelain -- app/src/generated)"
+      - name: Desktop app crate
+        run: cargo test -p sy-app
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -74,4 +83,4 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude sy-app

@@ -27,7 +27,7 @@
    "path": "app/README.md",
    "kinds": {
     "mention": 3,
-    "path": 1
+    "path": 2
    }
   },
   {
@@ -305,7 +305,7 @@
    "root": "repo",
    "path": "docs/stage-1/STAGE-1.md",
    "kinds": {
-    "mention": 1
+    "mention": 2
    }
   },
   {

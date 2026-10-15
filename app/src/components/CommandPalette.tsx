@@ -1,29 +1,37 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { PLACES, type Place } from "@/components/Rail";
+import { PLACES, useGoTo } from "@/components/Rail";
+import { overviewQuery } from "@/lib/engine";
 
 type Command = { id: string; label: string; icon: string; hint?: string; run: () => void };
 
 /** Every action reachable from the keyboard (D84). Opens with ⌘K or Ctrl+K. */
-export function CommandPalette({ open, onOpenChange, onPlace, onTheme }: {
+export function CommandPalette({ open, onOpenChange, onTheme }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPlace: (p: Place) => void;
   onTheme: (t: "light" | "dark" | "system") => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const commands = useMemo<Command[]>(() => [
-    ...PLACES.flatMap((g) => g.items.map((p) => ({ id: p.id, label: `Go to ${p.label}`, icon: p.icon, hint: g.group, run: () => onPlace(p.id) }))),
-    { id: "settings", label: "Go to Settings", icon: "settings", run: () => onPlace("settings") },
-    { id: "checks", label: "Run checks now", icon: "fact_check", hint: "Health", run: () => onPlace("health") },
-    { id: "route", label: "What will this request load?", icon: "alt_route", hint: "Domains & skills", run: () => onPlace("skills") },
-    { id: "light", label: "Theme: light", icon: "light_mode", run: () => onTheme("light") },
-    { id: "dark", label: "Theme: dark", icon: "dark_mode", run: () => onTheme("dark") },
-    { id: "system", label: "Theme: match the system", icon: "contrast", run: () => onTheme("system") },
-  ], [onPlace, onTheme]);
+  const input = useRef<HTMLInputElement>(null);
+  const goTo = useGoTo();
+  const queries = useQueryClient();
+  const commands = useMemo<Command[]>(() => {
+    const refresh = () => void queries.refetchQueries({ queryKey: overviewQuery.queryKey });
+    return [
+      ...PLACES.flatMap((g) => g.items.map((p) => ({ id: p.id, label: `Go to ${p.label}`, icon: p.icon, hint: g.group, run: () => goTo(p.id) }))),
+      { id: "settings", label: "Go to Settings", icon: "settings", run: () => goTo("settings") },
+      { id: "refresh", label: "Refresh the index", icon: "refresh", hint: "Engine", run: refresh },
+      { id: "checks", label: "Run checks now", icon: "fact_check", hint: "Health", run: () => { refresh(); goTo("health"); } },
+      { id: "route", label: "What will this request load?", icon: "alt_route", hint: "Domains & skills", run: () => goTo("skills") },
+      { id: "light", label: "Theme: light", icon: "light_mode", run: () => onTheme("light") },
+      { id: "dark", label: "Theme: dark", icon: "dark_mode", run: () => onTheme("dark") },
+      { id: "system", label: "Theme: match the system", icon: "contrast", run: () => onTheme("system") },
+    ];
+  }, [goTo, onTheme, queries]);
   const shown = commands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()));
 
   useEffect(() => { setActive(0); }, [query, open]);
@@ -37,12 +45,14 @@ export function CommandPalette({ open, onOpenChange, onPlace, onTheme }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false}>
+      {/* Base UI moves focus itself, so autoFocus lands a moment late and early keystrokes are
+          lost. Naming the input as the dialog's first focus puts it there at once. */}
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false} initialFocus={input}>
         <DialogTitle className="sr-only">Commands</DialogTitle>
         <div className="flex items-center gap-2 border-b px-3">
           <Icon name="search" size={18} className="text-muted-foreground" />
           <input
-            autoFocus
+            ref={input}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {

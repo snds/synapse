@@ -1,18 +1,23 @@
+import { useCallback } from "react";
 import brand from "@brand/brand.json";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/icon";
+import { dragRegion, useTitleBar } from "@/components/TitleBar";
+import { overviewQuery, severityCounts } from "@/lib/engine";
 import { cn } from "@/lib/utils";
 
 export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "projects"
   | "personas" | "integrations" | "apps" | "agents" | "create" | "import" | "plugins" | "settings";
 
-export const PLACES: { group: string; items: { id: Place; label: string; icon: string; count?: number }[] }[] = [
+export const PLACES: { group: string; items: { id: Place; label: string; icon: string }[] }[] = [
   { group: "Workspace", items: [
     { id: "home", label: "Home", icon: "home" },
     { id: "library", label: "Library", icon: "folder_open" },
     { id: "graph", label: "Graph", icon: "hub" },
     { id: "skills", label: "Domains & skills", icon: "category" },
-    { id: "health", label: "Health", icon: "monitor_heart", count: 93 },
+    { id: "health", label: "Health", icon: "monitor_heart" },
     { id: "projects", label: "Projects", icon: "view_kanban" },
   ] },
   { group: "Connect", items: [
@@ -28,11 +33,50 @@ export const PLACES: { group: string; items: { id: Place; label: string; icon: s
   ] },
 ];
 
-export function Rail({ place, onPlace }: { place: Place; onPlace: (p: Place) => void }) {
+const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings"];
+export const isPlace = (s: string): s is Place => (ALL as string[]).includes(s);
+export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) => i.id === p)?.label ?? "Settings";
+
+/** The place the address shows: "/" is Home, "/health" is Health, "/<place>" the rest. */
+export function usePlace(): Place {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const name = path.replace(/^\//, "") || "home";
+  return isPlace(name) ? name : "home";
+}
+
+/** Goes to a place, for code that isn't a link (the command palette). */
+export function useGoTo() {
+  const navigate = useNavigate();
+  return useCallback(
+    (p: Place) =>
+      p === "home" ? navigate({ to: "/" })
+      : p === "health" ? navigate({ to: "/health" })
+      : navigate({ to: "/$place", params: { place: p } }),
+    [navigate],
+  );
+}
+
+function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentProps<"a">, "href">) {
+  if (place === "home") return <Link to="/" {...props} />;
+  if (place === "health") return <Link to="/health" {...props} />;
+  return <Link to="/$place" params={{ place }} {...props} />;
+}
+
+const itemClass = (current: boolean) =>
+  cn(
+    "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+    current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/60",
+  );
+
+export function Rail({ place }: { place: Place }) {
+  const titleBar = useTitleBar();
+  const overview = useQuery(overviewQuery);
+  const counts = overview.data ? severityCounts(overview.data.issues) : undefined;
+  const urgent = counts ? counts.critical + counts.high : 0;
   return (
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-      {/* The 52px top row: on macOS the window buttons sit here, and the row moves the window. */}
-      <div className="flex h-13 shrink-0 items-center gap-2 px-4">
+      {/* The 52px top row: on macOS the window buttons sit at its left, and the row moves the window. */}
+      <div className={cn("flex h-13 shrink-0 items-center gap-2 px-4 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
         <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
           <Icon name="hub" size={16} filled />
         </span>
@@ -45,26 +89,16 @@ export function Rail({ place, onPlace }: { place: Place; onPlace: (p: Place) => 
             <ul className="flex flex-col gap-px">
               {g.items.map((it) => (
                 <li key={it.id}>
-                  <button
-                    type="button"
-                    onClick={() => onPlace(it.id)}
-                    aria-current={place === it.id ? "page" : undefined}
-                    className={cn(
-                      "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-                      place === it.id
-                        ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                        : "hover:bg-sidebar-accent/60",
-                    )}
-                  >
+                  <PlaceLink place={it.id} aria-current={place === it.id ? "page" : undefined} className={itemClass(place === it.id)}>
                     <Icon name={it.icon} size={18} filled={place === it.id} />
                     <span className="flex-1 truncate">{it.label}</span>
-                    {it.count !== undefined && (
+                    {it.id === "health" && urgent > 0 && (
                       <span className="rounded-full bg-warning-surface px-1.5 text-[11px] font-medium tabular-nums text-warning-text">
-                        {it.count}
-                        <span className="sr-only"> high-severity issues</span>
+                        {urgent}
+                        <span className="sr-only"> critical or high-severity issues</span>
                       </span>
                     )}
-                  </button>
+                  </PlaceLink>
                 </li>
               ))}
             </ul>
@@ -72,18 +106,10 @@ export function Rail({ place, onPlace }: { place: Place; onPlace: (p: Place) => 
         ))}
       </div>
       <div className="border-t p-2">
-        <button
-          type="button"
-          onClick={() => onPlace("settings")}
-          aria-current={place === "settings" ? "page" : undefined}
-          className={cn(
-            "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-            place === "settings" ? "bg-sidebar-accent font-medium" : "hover:bg-sidebar-accent/60",
-          )}
-        >
+        <PlaceLink place="settings" aria-current={place === "settings" ? "page" : undefined} className={itemClass(place === "settings")}>
           <Icon name="settings" size={18} filled={place === "settings"} />
           Settings
-        </button>
+        </PlaceLink>
       </div>
     </nav>
   );

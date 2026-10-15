@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { HealthLabel, SeverityBadge } from "@/components/Status";
 import { cn } from "@/lib/utils";
-import type { Issue, Project } from "@/mock/data";
+import type { HealthIssue } from "@/lib/engine";
+import type { Project } from "@/mock/data";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -50,27 +51,27 @@ export function ProjectInspector({ project }: { project: Project }) {
 }
 
 /** An agent's proposed fix always looks the same: the diff, then Accept or Reject (D84). */
-export function IssueInspector({ issue }: { issue: Issue }) {
+export function IssueInspector({ issue }: { issue: HealthIssue }) {
+  const diff = issue.proposal;
   return (
     <div className="flex flex-col gap-5 p-4">
       <div className="flex flex-col gap-2">
         <SeverityBadge severity={issue.severity} className="self-start" />
         <p className="text-base font-semibold leading-snug">{issue.title}</p>
-        <p className="font-mono text-[11px] text-muted-foreground">
-          {issue.check} · {issue.nodes} {issue.nodes === 1 ? "node" : "nodes"} · {issue.domain}
-        </p>
+        <p className="font-mono text-[11px] text-muted-foreground">{issue.check}</p>
+        <p className="selectable break-all font-mono text-xs">{issue.path}</p>
       </div>
       <dl className="flex flex-col gap-4">
         <Field label="What's wrong">{issue.detail}</Field>
         <Field label="Fix">{issue.fix}</Field>
       </dl>
-      {issue.diff ? (
+      {diff ? (
         <div className="flex flex-col gap-2">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Proposed change</p>
           <div className="overflow-hidden rounded-md border">
-            <p className="truncate border-b bg-muted px-3 py-1.5 font-mono text-[11px] text-muted-foreground">{issue.diff.file}</p>
+            <p className="truncate border-b bg-muted px-3 py-1.5 font-mono text-[11px] text-muted-foreground">{diff.file}</p>
             <pre className="selectable overflow-x-auto py-1 font-mono text-xs leading-5">
-              {issue.diff.lines.map((l, n) => (
+              {diff.lines.map((l, n) => (
                 <div
                   key={n}
                   className={cn(
@@ -89,7 +90,7 @@ export function IssueInspector({ issue }: { issue: Issue }) {
             </pre>
           </div>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => toast.success("Applied 7 changes. Undo is in History.")}>
+            <Button size="sm" onClick={() => toast.success("Applied the change. Undo is in History.")}>
               <Icon name="check" size={16} /> Accept
             </Button>
             <Button size="sm" variant="outline" onClick={() => toast("Proposal rejected")}>

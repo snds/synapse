@@ -2,7 +2,7 @@
 # The spikes/ folder is a separate workspace of throwaway experiments.
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "app/src-tauri"]
 exclude = ["spikes"]
 
 [workspace.package]

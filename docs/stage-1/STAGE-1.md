@@ -5,12 +5,13 @@
 **Status:** started 2026-10-15. **Item 1 done:** Cargo workspace (`4f1eebb`), and the first CI run is green on Linux checks plus macOS and Windows tests. **Item 2 done** (2026-10-15): offline schema validation (all 25 schemas; every example and data file agrees with `check-schemas.py`), the ID generator, standard value forms, node types and edges, the layout classifier (matches Python on 323 committed samples and all 2,161 T1 files), and TypeScript types generated into `app/src/generated` (CI fails if they go stale). **Item 3 done** (2026-10-15): `sy-index` walks the workspace (respecting `.gitignore`), classifies every file by the layout map, parses frontmatter, links, typed edges, titles and IDs, and stores them in SQLite with FTS5, in the app's data folder.
 - **Updates are incremental:** files are re-read only when their size or modified time changes, then confirmed by hash. Moves are found by ID, and deletions are removed.
 - **Invalid YAML is recorded as an issue,** never a crash.
-- **Nested repositories are boundaries (D86, proposed).**
+- **Nested repositories are boundaries (D86).**
 - **Measured:**
   - T1: a full index in 0.83–0.94 s (E3 target: under 3 s), and a no-change refresh in about 0.1 s. 100% of 2,161 files are accounted for, matching Stage 0's counts.
   - The live workspace: 1,900 files, 100% accounted for, a no-change refresh in 0.13 s. One nested repository is recorded and not indexed.
   - A one-file update stays under 100 ms in tests (E4).
-- **`sy index` works.** Next: the app shell on the real index (D85), then item 4 (router). Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
+- **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
+- **The app shell reads the real index (D85, 2026-10-15).** See the track below. Next: item 4 (router).
 
 ## Parallel track: the app shell (D85)
 
@@ -22,6 +23,18 @@
 - **Generated types.** TypeScript types are generated from `sy-model`'s Rust types, so the screens use the engine's real shapes, not fixtures.
 
 The screens fill in as each engine item lands: Home and Health with the index and checks, routing with the router.
+
+**Shell done (2026-10-15):**
+
+- **`app/src-tauri` (crate `sy-app`)** wraps the interface. The bundle's visible name comes from the brand file at build time (`npm run tauri`), and the window title at startup (D37).
+- **One engine command, `overview`.** It refreshes the index off the main thread and returns the report, the coverage and the issues the index finds. Its TypeScript types are generated, like `sy-model`'s and `sy-index`'s.
+- **Routes:** Home (`#/`) and Health (`#/health`) keep their selection and filter in the address. The places not built yet each have an address and say so.
+- **Data:** one cached query, refreshed on request or after 30 s. In a plain browser the same shapes come from sample data. Every section the engine doesn't feed yet is marked "Sample".
+- **Synapse's own title bar,** on Fontface's macOS pattern: the 52px top row moves the window, the window buttons sit in the rail's top row, and full screen is handled.
+- **Checked:**
+  - In a browser: routes, filters, selection surviving a reload, typing straight into the palette, and no console errors.
+  - In the bundled app: the interface reached the engine and got the live workspace back (1,900 files and 2 issues in 220 ms), matching `sy index`.
+- **Not yet:** a double-click on the title bar always zooms. Fontface follows the macOS setting, but reading it takes an `unsafe` call, which this repo forbids.
 
 ## Exit tests
 
