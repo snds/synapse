@@ -189,7 +189,7 @@ Stage 1 threats to cover:
 - **The tool runner's trust boundary** (item 6).
 - **Index privacy:** the index caches workspace text, so it lives in the app's data folder with user-only permissions.
 
-## Proposed decisions
+## Decisions (approved by Sean 2026-10-15)
 
 | # | Proposal | Why |
 |---|---|---|
@@ -198,5 +198,5 @@ Stage 1 threats to cover:
 
 ## What you'll be asked for
 
-- **Approve D79 and D80.**
+- ~~Approve D79 and D80.~~ Approved 2026-10-15.
 - **Nothing else until the end of the stage.** Then you look at the scorecard, and try `sy check` and `sy route` on the live workspace.
