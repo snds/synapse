@@ -1,0 +1,2331 @@
+{
+ "model_version": "1.0",
+ "updated": "2026-10-14",
+ "description": "Synapse surface catalog v1: merged from the workspace's surfaces.json (markers), wsx scan (detection) and vendor documentation (read locations). Every location starts unverified; scripts/surface-probe.py marks a location verified only after it is found on a real install.",
+ "surfaces": [
+  {
+   "id": "claude-code",
+   "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+   "vendor": "Anthropic",
+   "kind": "cli",
+   "coverage": "full",
+   "family": "claude",
+   "detect": [
+    {
+     "os": "any",
+     "command": "claude"
+    },
+    {
+     "os": "any",
+     "path": "~/.claude"
+    },
+    {
+     "os": "any",
+     "extension": "anthropic.claude-code"
+    },
+    {
+     "os": "macos",
+     "path": "~/.local/bin/claude"
+    },
+    {
+     "os": "linux",
+     "path": "~/.local/bin/claude"
+    },
+    {
+     "os": "windows",
+     "exe": "%USERPROFILE%\\.local\\bin\\claude.exe"
+    }
+   ],
+   "reads": [
+    {
+     "level": "managed",
+     "os": "macos",
+     "path": "/Library/Application Support/ClaudeCode/managed-settings.json",
+     "accepts": [
+      "settings",
+      "hooks",
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "never",
+     "note": "Admin-managed. Never touched."
+    },
+    {
+     "level": "managed",
+     "os": "windows",
+     "path": "C:\\Program Files\\ClaudeCode\\managed-settings.json",
+     "accepts": [
+      "settings",
+      "hooks",
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "never",
+     "note": "Admin-managed. Never touched."
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.claude/CLAUDE.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "User-level instructions for every project",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.claude/skills/",
+     "accepts": [
+      "skills"
+     ],
+     "format": "skill-folder",
+     "writable": "file",
+     "note": "One folder per skill with SKILL.md",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.claude/commands/",
+     "accepts": [
+      "commands"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.claude/agents/",
+     "accepts": [
+      "agents"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.claude/settings.json",
+     "accepts": [
+      "settings",
+      "hooks"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "hooks",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.claude.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "note": "User-scope MCP servers. Holds other app state: merge only.",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "CLAUDE.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".claude/skills/",
+     "accepts": [
+      "skills"
+     ],
+     "format": "skill-folder",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".claude/settings.json",
+     "accepts": [
+      "settings",
+      "hooks"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "hooks"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "value_prefix": "claude-code",
+      "verified": false
+     }
+    ],
+    "ancestry": [
+     {
+      "comm": "claude",
+      "match": "exact",
+      "verified": false
+     },
+     {
+      "comm": "Claude",
+      "match": "exact",
+      "verified": false
+     },
+     {
+      "comm": "Claude Helper",
+      "match": "prefix",
+      "verified": false
+     }
+    ],
+    "payload_keys_any": [
+     {
+      "key": "transcript_path",
+      "verified": false,
+      "contains": "/.claude/projects/"
+     }
+    ]
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "claude-desktop",
+   "label": "Claude desktop app (chat)",
+   "aliases": [
+    "claude-chat-desktop"
+   ],
+   "vendor": "Anthropic",
+   "kind": "desktop",
+   "coverage": "mcp-only",
+   "family": "claude",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Claude.app"
+    },
+    {
+     "os": "windows",
+     "exe": "%LOCALAPPDATA%\\AnthropicClaude\\claude.exe"
+    },
+    {
+     "os": "macos",
+     "path": "~/Library/Application Support/Claude"
+    },
+    {
+     "os": "windows",
+     "path": "%APPDATA%\\Claude"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "macos",
+     "path": "~/Library/Application Support/Claude/claude_desktop_config.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "windows",
+     "path": "%APPDATA%\\Claude\\claude_desktop_config.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Settings → Profile and Projects",
+     "accepts": [
+      "rules"
+     ],
+     "format": "app-ui",
+     "writable": "guided",
+     "note": "Preferences and project knowledge are set in the app"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Settings → Capabilities → Skills",
+     "accepts": [
+      "skills"
+     ],
+     "format": "app-ui",
+     "writable": "guided",
+     "note": "Skills are uploaded in the app"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [],
+    "ancestry": [
+     {
+      "comm": "Claude",
+      "match": "exact",
+      "verified": false
+     },
+     {
+      "comm": "Claude Helper",
+      "match": "prefix",
+      "verified": false
+     }
+    ],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "Two installs (one per persona) are separate instances. Each has its own config folder only if the app supports profiles; otherwise use separate OS user accounts."
+  },
+  {
+   "id": "cursor",
+   "label": "Cursor (editor and agent)",
+   "vendor": "Anysphere",
+   "kind": "ide",
+   "coverage": "full",
+   "family": "cursor",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Cursor.app"
+    },
+    {
+     "os": "any",
+     "command": "cursor"
+    },
+    {
+     "os": "any",
+     "path": "~/.cursor"
+    },
+    {
+     "os": "windows",
+     "exe": "%LOCALAPPDATA%\\Programs\\cursor\\Cursor.exe"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Settings → Rules",
+     "accepts": [
+      "rules"
+     ],
+     "format": "app-ui",
+     "writable": "guided",
+     "note": "User rules live in app settings, not a file"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.cursor/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.cursor/hooks.json",
+     "accepts": [
+      "hooks"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "hooks",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".cursor/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "mdc",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".cursor/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".cursor/hooks.json",
+     "accepts": [
+      "hooks"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "hooks"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "avoid": [
+    ".cursorrules"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "CURSOR_AGENT",
+      "value": "1",
+      "verified": true
+     }
+    ],
+    "ancestry": [
+     {
+      "comm": "Cursor Helper",
+      "match": "prefix",
+      "verified": false
+     }
+    ],
+    "payload_keys_any": [
+     {
+      "key": "cursor_version",
+      "verified": true
+     }
+    ]
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "cursor-cli",
+   "label": "Cursor CLI agent",
+   "vendor": "Anysphere",
+   "kind": "cli",
+   "coverage": "full",
+   "family": "cursor",
+   "detect": [
+    {
+     "os": "any",
+     "command": "cursor-agent"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.cursor/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".cursor/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "mdc",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "avoid": [
+    ".cursorrules"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "codex",
+   "label": "Codex CLI and desktop",
+   "vendor": "OpenAI",
+   "kind": "cli",
+   "coverage": "full",
+   "family": "codex",
+   "detect": [
+    {
+     "os": "any",
+     "command": "codex"
+    },
+    {
+     "os": "any",
+     "path": "~/.codex"
+    },
+    {
+     "os": "any",
+     "extension": "openai.chatgpt"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.codex/AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "limit_bytes": 32768,
+     "note": "Shares one 32 KiB instruction window with project files",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.codex/config.toml",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "toml",
+     "writable": "merge",
+     "key": "mcp_servers",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.codex/hooks.json",
+     "accepts": [
+      "hooks"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "hooks",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.codex/skills/",
+     "accepts": [
+      "skills"
+     ],
+     "format": "skill-folder",
+     "writable": "file",
+     "note": "Agent Skills folder; confirm on install",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "CODEX_THREAD_ID",
+      "value": null,
+      "verified": false
+     }
+    ],
+    "ancestry": [
+     {
+      "comm": "codex",
+      "match": "exact",
+      "verified": false
+     }
+    ],
+    "payload_keys_any": [
+     {
+      "key": "thread_id",
+      "verified": false
+     }
+    ]
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "The CLI, IDE extension and app share ~/.codex. A CLI installed through a Node version manager may not be on PATH, so the folder counts as detection."
+  },
+  {
+   "id": "gemini-cli",
+   "label": "Gemini CLI",
+   "vendor": "Google",
+   "kind": "cli",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "any",
+     "command": "gemini"
+    },
+    {
+     "os": "any",
+     "path": "~/.gemini"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.gemini/GEMINI.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.gemini/settings.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "note": "context.fileName can point Gemini at AGENTS.md"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "GEMINI.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".gemini/settings.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "GEMINI_CLI",
+      "value": null,
+      "verified": false
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "copilot-vscode",
+   "label": "GitHub Copilot in VS Code",
+   "vendor": "GitHub",
+   "kind": "ide-extension",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "any",
+     "extension": "github.copilot"
+    },
+    {
+     "os": "any",
+     "extension": "github.copilot-chat"
+    },
+    {
+     "os": "macos",
+     "app": "Visual Studio Code.app"
+    },
+    {
+     "os": "any",
+     "command": "code"
+    },
+    {
+     "os": "windows",
+     "exe": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "macos",
+     "path": "~/Library/Application Support/Code/User/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "servers",
+     "verified": {
+      "macos": true
+     }
+    },
+    {
+     "level": "user",
+     "os": "windows",
+     "path": "%APPDATA%\\Code\\User\\mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "servers"
+    },
+    {
+     "level": "user",
+     "os": "macos",
+     "path": "~/Library/Application Support/Code/User/prompts/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "User-level *.instructions.md; confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".github/copilot-instructions.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".github/instructions/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".vscode/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "servers"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [],
+    "ancestry": [],
+    "payload_keys_any": [
+     {
+      "key": "hookEventName",
+      "verified": false
+     }
+    ]
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "The user mcp.json belongs to VS Code itself, so a VS Code install is enough to verify it. Copilot's own instruction files are confirmed separately."
+  },
+  {
+   "id": "copilot-cli",
+   "label": "GitHub Copilot CLI",
+   "vendor": "GitHub",
+   "kind": "cli",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "any",
+     "command": "copilot"
+    },
+    {
+     "os": "any",
+     "path": "~/.copilot"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.copilot/mcp-config.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".github/copilot-instructions.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "COPILOT_MODEL",
+      "value": null,
+      "verified": false
+     },
+     {
+      "name": "COPILOT_ALLOW_ALL",
+      "value": null,
+      "verified": false
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "windsurf",
+   "label": "Windsurf",
+   "vendor": "Cognition",
+   "kind": "ide",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Windsurf.app"
+    },
+    {
+     "os": "any",
+     "command": "windsurf"
+    },
+    {
+     "os": "any",
+     "path": "~/.codeium/windsurf"
+    },
+    {
+     "os": "windows",
+     "exe": "%LOCALAPPDATA%\\Programs\\Windsurf\\Windsurf.exe"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.codeium/windsurf/memories/global_rules.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.codeium/windsurf/mcp_config.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".windsurf/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "limit_bytes": 12000,
+     "note": "Per-file character limit; long contracts need a pointer file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "avoid": [
+    ".windsurfrules"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "zed",
+   "label": "Zed",
+   "vendor": "Zed Industries",
+   "kind": "ide",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Zed.app"
+    },
+    {
+     "os": "any",
+     "command": "zed"
+    },
+    {
+     "os": "macos",
+     "path": "~/.config/zed"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "macos",
+     "path": "~/.config/zed/settings.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "context_servers"
+    },
+    {
+     "level": "user",
+     "os": "linux",
+     "path": "~/.config/zed/settings.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "context_servers"
+    },
+    {
+     "level": "user",
+     "os": "windows",
+     "path": "%APPDATA%\\Zed\\settings.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "context_servers",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".rules",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "aider",
+   "label": "Aider",
+   "vendor": "Aider",
+   "kind": "cli",
+   "coverage": "rules-only",
+   "detect": [
+    {
+     "os": "any",
+     "command": "aider"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.aider.conf.yml",
+     "accepts": [
+      "settings"
+     ],
+     "format": "yaml",
+     "writable": "merge",
+     "key": "read"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".aider.conf.yml",
+     "accepts": [
+      "settings"
+     ],
+     "format": "yaml",
+     "writable": "merge",
+     "key": "read",
+     "note": "read: lists AGENTS.md and other context files"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "CONVENTIONS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "warp",
+   "label": "Warp terminal agent",
+   "vendor": "Warp",
+   "kind": "cli",
+   "coverage": "rules-only",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Warp.app"
+    },
+    {
+     "os": "any",
+     "command": "warp"
+    }
+   ],
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": "WARP.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Settings → AI → Rules and MCP",
+     "accepts": [
+      "rules",
+      "mcp"
+     ],
+     "format": "app-ui",
+     "writable": "guided"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "amazon-q",
+   "label": "Amazon Q Developer",
+   "vendor": "AWS",
+   "kind": "cli",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "any",
+     "command": "q"
+    },
+    {
+     "os": "any",
+     "path": "~/.aws/amazonq"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.aws/amazonq/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".amazonq/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "continue",
+   "label": "Continue",
+   "vendor": "Continue",
+   "kind": "ide-extension",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "any",
+     "extension": "continue.continue"
+    },
+    {
+     "os": "any",
+     "path": "~/.continue"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.continue/config.yaml",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "yaml",
+     "writable": "merge",
+     "key": "mcpServers"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".continue/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "cline",
+   "label": "Cline",
+   "vendor": "Cline",
+   "kind": "ide-extension",
+   "coverage": "mcp-only",
+   "detect": [
+    {
+     "os": "any",
+     "extension": "saoudrizwan.claude-dev"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "macos",
+     "path": "~/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "note": "Confirm on install"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "avoid": [
+    ".clinerules"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "A .clinerules file can hide AGENTS.md (first match wins), so Synapse never creates one."
+  },
+  {
+   "id": "roo",
+   "label": "Roo Code",
+   "vendor": "Roo",
+   "kind": "ide-extension",
+   "coverage": "full",
+   "detect": [
+    {
+     "os": "any",
+     "extension": "rooveterinaryinc.roo-cline"
+    }
+   ],
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".roo/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".roo/mcp.json",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcpServers",
+     "note": "Confirm on install"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "cody",
+   "label": "Sourcegraph Cody",
+   "vendor": "Sourcegraph",
+   "kind": "ide-extension",
+   "coverage": "guided",
+   "detect": [
+    {
+     "os": "any",
+     "extension": "sourcegraph.cody-ai"
+    },
+    {
+     "os": "any",
+     "command": "cody"
+    }
+   ],
+   "test_signal": "[workspace: LOADED",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "chatgpt-desktop",
+   "label": "ChatGPT desktop app",
+   "vendor": "OpenAI",
+   "kind": "desktop-chat",
+   "coverage": "guided",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "ChatGPT.app"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Settings → Personalization and Projects",
+     "accepts": [
+      "rules"
+     ],
+     "format": "app-ui",
+     "writable": "guided"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Settings → Connectors",
+     "accepts": [
+      "mcp"
+     ],
+     "format": "app-ui",
+     "writable": "guided"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "perplexity-desktop",
+   "label": "Perplexity desktop app",
+   "vendor": "Perplexity",
+   "kind": "desktop-chat",
+   "coverage": "guided",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Perplexity.app"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Spaces → instructions",
+     "accepts": [
+      "rules"
+     ],
+     "format": "app-ui",
+     "writable": "guided"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "copilot-app",
+   "label": "Microsoft Copilot app",
+   "vendor": "Microsoft",
+   "kind": "desktop-chat",
+   "coverage": "guided",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Copilot.app"
+    },
+    {
+     "os": "macos",
+     "app": "Microsoft Copilot.app"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "msty",
+   "label": "Msty",
+   "vendor": "Msty",
+   "kind": "desktop-chat",
+   "coverage": "guided",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Msty.app"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "cherry-studio",
+   "label": "Cherry Studio",
+   "vendor": "Cherry",
+   "kind": "desktop-chat",
+   "coverage": "guided",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Cherry Studio.app"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "web-chat",
+   "label": "Web chat (claude.ai, chatgpt.com, perplexity.ai, gemini.google.com)",
+   "aliases": [
+    "claude-chat"
+   ],
+   "vendor": "various",
+   "kind": "web",
+   "coverage": "guided",
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "Project knowledge, custom instructions or a pasted context pack",
+     "accepts": [
+      "rules"
+     ],
+     "format": "app-ui",
+     "writable": "guided"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "No local files. Synapse produces an upload or paste bundle with steps."
+  },
+  {
+   "id": "claude-code-cloud",
+   "label": "Claude Code on the web",
+   "vendor": "Anthropic",
+   "kind": "cloud",
+   "coverage": "repo-only",
+   "family": "claude",
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": "CLAUDE.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "cursor-cloud",
+   "label": "Cursor background agents",
+   "vendor": "Anysphere",
+   "kind": "cloud",
+   "coverage": "repo-only",
+   "family": "cursor",
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".cursor/rules/",
+     "accepts": [
+      "rules"
+     ],
+     "format": "mdc",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "codex-cloud",
+   "label": "Codex cloud",
+   "vendor": "OpenAI",
+   "kind": "cloud",
+   "coverage": "repo-only",
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "copilot-cloud-agent",
+   "label": "Copilot coding agent",
+   "vendor": "GitHub",
+   "kind": "cloud",
+   "coverage": "repo-only",
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".github/copilot-instructions.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "claude-in-chrome",
+   "label": "Claude in Chrome",
+   "vendor": "Anthropic",
+   "kind": "browser",
+   "coverage": "guided",
+   "family": "claude",
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "mcp-clients",
+   "label": "Other MCP clients",
+   "vendor": "various",
+   "kind": "mcp-client",
+   "coverage": "guided",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "Each client's MCP config differs; Synapse offers the gateway entry to paste."
+  },
+  {
+   "id": "ollama",
+   "label": "Ollama",
+   "vendor": "Ollama",
+   "kind": "local-llm",
+   "coverage": "inventory",
+   "detect": [
+    {
+     "os": "any",
+     "command": "ollama"
+    },
+    {
+     "os": "any",
+     "endpoint": "http://localhost:11434/api/tags"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ],
+   "notes": "No instruction files. Reached through a host app or the MCP gateway."
+  },
+  {
+   "id": "lm-studio",
+   "label": "LM Studio",
+   "vendor": "LM Studio",
+   "kind": "local-llm",
+   "coverage": "inventory",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "LM Studio.app"
+    },
+    {
+     "os": "any",
+     "endpoint": "http://localhost:1234/v1/models"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "jan",
+   "label": "Jan",
+   "vendor": "Jan",
+   "kind": "local-llm",
+   "coverage": "inventory",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Jan.app"
+    },
+    {
+     "os": "any",
+     "endpoint": "http://localhost:1337/v1/models"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "gpt4all",
+   "label": "GPT4All",
+   "vendor": "Nomic",
+   "kind": "local-llm",
+   "coverage": "inventory",
+   "detect": [
+    {
+     "os": "any",
+     "endpoint": "http://localhost:4891/v1/models"
+    }
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "grok-build",
+   "label": "Grok Build",
+   "vendor": "xAI",
+   "kind": "cli",
+   "coverage": "rules-only",
+   "detect": [
+    {
+     "os": "any",
+     "command": "grok"
+    }
+   ],
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "vendor docs"
+   ],
+   "notes": "New tool. Its user-level and MCP locations are not yet documented, so only the project AGENTS.md is listed."
+  },
+  {
+   "id": "opencode",
+   "label": "OpenCode",
+   "vendor": "SST",
+   "kind": "cli",
+   "coverage": "full",
+   "aliases": [
+    "other-local-agents"
+   ],
+   "detect": [
+    {
+     "os": "any",
+     "command": "opencode"
+    },
+    {
+     "os": "any",
+     "path": "~/.config/opencode"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.config/opencode/AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.config/opencode/opencode.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcp",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "opencode.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "mcp",
+     "note": "Confirm on install"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "goose",
+   "label": "Goose",
+   "vendor": "Block",
+   "kind": "cli",
+   "coverage": "full",
+   "aliases": [
+    "other-local-agents"
+   ],
+   "detect": [
+    {
+     "os": "any",
+     "command": "goose"
+    },
+    {
+     "os": "any",
+     "path": "~/.config/goose"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.config/goose/.goosehints",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.config/goose/config.yaml",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "yaml",
+     "writable": "merge",
+     "key": "extensions",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".goosehints",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "amp",
+   "label": "Amp",
+   "vendor": "Sourcegraph",
+   "kind": "cli",
+   "coverage": "full",
+   "aliases": [
+    "other-local-agents"
+   ],
+   "detect": [
+    {
+     "os": "any",
+     "command": "amp"
+    },
+    {
+     "os": "any",
+     "path": "~/.config/amp"
+    }
+   ],
+   "reads": [
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.config/amp/AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "user",
+     "os": "any",
+     "path": "~/.config/amp/settings.json",
+     "accepts": [
+      "mcp",
+      "settings"
+     ],
+     "format": "json",
+     "writable": "merge",
+     "key": "amp.mcpServers",
+     "note": "Confirm on install"
+    },
+    {
+     "level": "project",
+     "os": "any",
+     "path": "AGENTS.md",
+     "accepts": [
+      "rules"
+     ],
+     "format": "markdown",
+     "writable": "file"
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "test_signal": "[workspace: LOADED",
+   "markers": {
+    "env": [
+     {
+      "name": "AI_AGENT",
+      "value": null,
+      "verified": false,
+      "value_not_prefixes": [
+       "claude-code"
+      ]
+     }
+    ],
+    "ancestry": [],
+    "payload_keys_any": []
+   },
+   "sources": [
+    "workspace surfaces.json",
+    "vendor docs"
+   ]
+  },
+  {
+   "id": "human",
+   "label": "A person at a plain terminal or git app",
+   "kind": "human",
+   "coverage": "repo-only",
+   "vendor": "none",
+   "sources": [
+    "workspace surfaces.json"
+   ],
+   "notes": "No agent reads anything. Git hooks in the repo carry the checks."
+  },
+  {
+   "id": "obsidian",
+   "label": "Obsidian",
+   "vendor": "Obsidian",
+   "kind": "human",
+   "coverage": "inventory",
+   "detect": [
+    {
+     "os": "macos",
+     "app": "Obsidian.app"
+    }
+   ],
+   "reads": [
+    {
+     "level": "project",
+     "os": "any",
+     "path": ".obsidian/",
+     "accepts": [
+      "settings"
+     ],
+     "format": "json",
+     "writable": "never",
+     "note": "The vault's own app config. Synapse coexists and never writes it."
+    }
+   ],
+   "precedence": [
+    "managed",
+    "user",
+    "project"
+   ],
+   "sources": [
+    "workspace surfaces.json",
+    "wsx scan",
+    "vendor docs"
+   ]
+  }
+ ]
+}

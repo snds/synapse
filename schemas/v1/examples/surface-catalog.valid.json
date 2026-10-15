@@ -4,11 +4,17 @@
     {
       "id": "codex",
       "label": "Codex CLI",
+      "vendor": "OpenAI",
       "kind": "cli",
+      "coverage": "full",
       "detect": [
         {
-          "os": "macos",
+          "os": "any",
           "command": "codex"
+        },
+        {
+          "os": "any",
+          "path": "~/.codex"
         }
       ],
       "reads": [
@@ -22,7 +28,20 @@
           "format": "markdown",
           "writable": "file",
           "limit_bytes": 32768,
-          "verified": true
+          "verified": {
+            "macos": true
+          }
+        },
+        {
+          "level": "user",
+          "os": "any",
+          "path": "~/.codex/config.toml",
+          "accepts": [
+            "mcp"
+          ],
+          "format": "toml",
+          "writable": "merge",
+          "key": "mcp_servers"
         }
       ],
       "precedence": [
@@ -30,13 +49,7 @@
         "user",
         "project"
       ],
-      "test_signal": "[workspace: LOADED",
-      "instances": [
-        {
-          "id": "codex",
-          "persona": "personal"
-        }
-      ]
+      "test_signal": "[workspace: LOADED"
     }
   ]
 }

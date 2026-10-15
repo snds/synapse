@@ -1,15 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sy:schema:v1:surface-catalog",
-  "title": "Surface catalog (surfaces.json, model v1 shape)",
+  "title": "Surface catalog (catalog/surfaces.json)",
+  "description": "Where each agent app reads rules, skills, MCP servers and hooks, per OS and level, how to detect it, and how far Synapse can reach it. Shared by Synapse's Surface installer and wsx. Paths use ~ for the home folder and %VAR% for Windows environment variables; project paths are relative to the project root.",
   "type": "object",
   "required": [
     "model_version",
     "surfaces"
   ],
-  "additionalProperties": true,
+  "additionalProperties": false,
   "properties": {
     "model_version": {
+      "type": "string"
+    },
+    "updated": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "description": {
       "type": "string"
     },
     "surfaces": {
@@ -19,14 +26,26 @@
         "required": [
           "id",
           "label",
-          "kind"
+          "kind",
+          "coverage"
         ],
-        "additionalProperties": true,
+        "additionalProperties": false,
         "properties": {
           "id": {
             "$ref": "urn:sy:schema:v1:common#/$defs/slug"
           },
           "label": {
+            "type": "string"
+          },
+          "aliases": {
+            "description": "Other ids this surface goes by, such as the id in a workspace's own surface list. Import maps them to this entry.",
+            "type": "array",
+            "items": {
+              "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+            },
+            "uniqueItems": true
+          },
+          "vendor": {
             "type": "string"
           },
           "family": {
@@ -37,19 +56,43 @@
               "cli",
               "desktop",
               "ide",
+              "ide-extension",
+              "desktop-chat",
               "web",
               "cloud",
+              "browser",
               "mcp-client",
+              "local-llm",
               "human"
             ]
+          },
+          "coverage": {
+            "enum": [
+              "full",
+              "mcp-only",
+              "rules-only",
+              "repo-only",
+              "guided",
+              "inventory"
+            ],
+            "description": "full: rules, skills or MCP all placed as files; mcp-only: only MCP config is a file; rules-only: only instruction files; repo-only: reads files committed to the repo (cloud agents); guided: settings screens or uploads, Synapse gives steps; inventory: detected and listed only"
           },
           "detect": {
             "type": "array",
             "items": {
               "type": "object",
+              "required": [
+                "os"
+              ],
+              "additionalProperties": false,
               "properties": {
                 "os": {
-                  "type": "string"
+                  "enum": [
+                    "macos",
+                    "windows",
+                    "linux",
+                    "any"
+                  ]
                 },
                 "app": {
                   "type": "string"
@@ -59,9 +102,19 @@
                 },
                 "path": {
                   "type": "string"
+                },
+                "exe": {
+                  "type": "string"
+                },
+                "extension": {
+                  "type": "string",
+                  "description": "VS Code-family extension id, publisher.name"
+                },
+                "endpoint": {
+                  "type": "string",
+                  "description": "Local HTTP endpoint (local model servers)"
                 }
-              },
-              "additionalProperties": false
+              }
             }
           },
           "reads": {
@@ -70,9 +123,11 @@
               "type": "object",
               "required": [
                 "level",
+                "os",
                 "path",
                 "accepts",
-                "format"
+                "format",
+                "writable"
               ],
               "additionalProperties": false,
               "properties": {
@@ -96,6 +151,7 @@
                 },
                 "accepts": {
                   "type": "array",
+                  "minItems": 1,
                   "items": {
                     "enum": [
                       "rules",
@@ -103,7 +159,8 @@
                       "mcp",
                       "commands",
                       "hooks",
-                      "agents"
+                      "agents",
+                      "settings"
                     ]
                   }
                 },
@@ -114,24 +171,55 @@
                     "json",
                     "toml",
                     "yaml",
-                    "skill-folder"
+                    "skill-folder",
+                    "app-ui"
                   ]
                 },
                 "writable": {
                   "enum": [
                     "file",
-                    "guided"
-                  ]
+                    "merge",
+                    "guided",
+                    "never"
+                  ],
+                  "description": "file: Synapse writes a whole generated file; merge: Synapse merges entries into the user's file; guided: no file, Synapse shows steps; never: admin-managed, untouched"
+                },
+                "key": {
+                  "type": "string",
+                  "description": "For merge targets: the key or table entries go under, e.g. mcpServers"
                 },
                 "limit_bytes": {
                   "type": "integer",
                   "minimum": 1
                 },
+                "note": {
+                  "type": "string"
+                },
                 "verified": {
-                  "type": "boolean"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "macos": {
+                      "type": "boolean"
+                    },
+                    "windows": {
+                      "type": "boolean"
+                    },
+                    "linux": {
+                      "type": "boolean"
+                    }
+                  },
+                  "description": "Confirmed against a real install on that OS. Machine details (versions, which device) stay local."
                 }
               }
             }
+          },
+          "avoid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files Synapse must never create, e.g. legacy rule files that shadow AGENTS.md"
           },
           "precedence": {
             "type": "array",
@@ -146,30 +234,19 @@
           "test_signal": {
             "type": "string"
           },
-          "instances": {
+          "markers": {
+            "type": "object",
+            "description": "How a running process can tell it is inside this surface (environment variables, parent processes). Carried over from the workspace's surfaces.json.",
+            "additionalProperties": true
+          },
+          "sources": {
             "type": "array",
             "items": {
-              "type": "object",
-              "required": [
-                "id"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9-]+(@[a-z0-9-]+)?$"
-                },
-                "persona": {
-                  "$ref": "urn:sy:schema:v1:common#/$defs/slug"
-                },
-                "path": {
-                  "type": "string"
-                },
-                "account": {
-                  "type": "string"
-                }
-              }
+              "type": "string"
             }
+          },
+          "notes": {
+            "type": "string"
           }
         }
       }

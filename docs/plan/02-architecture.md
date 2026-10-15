@@ -181,7 +181,7 @@ The hub from the access module. It passes encrypted policy and device lists betw
 
 Each app then gets them in the format and location it reads.
 
-**The surface catalog** is one shared file, used by both Synapse and `wsx`. It starts from your `surfaces.json` (22 surfaces) and `SURFACES.md`. For each app on each OS it holds:
+**The surface catalog** is one shared file, used by both Synapse and `wsx`. It starts from your `surfaces.json` (22 surfaces) and `SURFACES.md`. Version 1 is [`catalog/surfaces.json`](../../catalog/surfaces.json): 39 surfaces, 90 read locations, 11 verified on macOS ([surface-catalog-v1.md](../stage-0/surface-catalog-v1.md)). For each app on each OS it holds:
 
 | Field | Example |
 |---|---|

@@ -3,6 +3,7 @@
 
 1. Every schema is itself a valid JSON Schema (draft 2020-12).
 2. Every examples/<schema>.valid*.json passes, and every <schema>.invalid*.json fails.
+3. Every committed data file in DATA passes its schema.
 
 Usage: python3 scripts/check-schemas.py   (needs the jsonschema package)
 Exit 0 when everything behaves as expected.
@@ -15,6 +16,8 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parent.parent / "schemas" / "v1"
+# Committed data files and the schema each must pass.
+DATA = {"catalog/surfaces.json": "surface-catalog"}
 
 
 def load_registry():
@@ -41,6 +44,10 @@ def main():
         detail = "" if ok else (" | " + "; ".join(e.message[:90] for e in errors[:2]) if errors else " | unexpectedly valid")
         print(f"{'ok ' if ok else 'BAD'} {ex.name}{'' if expect_valid else '  (rejected as expected: ' + errors[0].message[:70] + ')' if ok else ''}{detail}")
     print("all examples behave as expected" if not failures else f"{failures} example(s) misbehaved")
+    for rel, name in DATA.items():
+        errors = list(Draft202012Validator(schemas[name], registry=registry).iter_errors(json.loads((ROOT.parent.parent / rel).read_text())))
+        failures += bool(errors)
+        print(f"{'ok ' if not errors else 'BAD'} {rel}" + ("" if not errors else " | " + "; ".join(e.message[:90] for e in errors[:2])))
     return 1 if failures else 0
 
 

@@ -20,7 +20,7 @@
 | 4 | **Standards check** for `AGENTS.md`, MCP and `llms.txt` | Next | Record current versions and anything the model must follow |
 | 5 | **Workspace model v1:** spec plus JSON Schemas for every node type | Done (D54–D62 approved) | [docs/model/model-v1.md](../model/model-v1.md), 20 schemas in `schemas/v1/`, 24 examples. `scripts/check-schemas.py` passes. Proposed decisions D54–D62. |
 | 6 | **Facts model and values model** | Draft done (inside 5) | Model v1 §2 (IDs), §6 (values), §7 (facts, markers, grammar), §8 (locale) |
-| 7 | **Surface catalog schema** | Next | Merge the workspace's `surfaces.json` with `wsx scan` detection. Verify each app's locations on Mac and Windows. |
+| 7 | **Surface catalog schema** | Done on Mac (Windows pending Sean's PC) | [`catalog/surfaces.json`](../../catalog/surfaces.json): 39 surfaces, 90 read locations, every workspace surface mapped. The probe ([`scripts/surface-probe.py`](../../scripts/surface-probe.py)) checks existence only, never opens configs, and is idempotent. 11 locations are verified on macOS. Windows waits for the PC spikes. [surface-catalog-v1.md](surface-catalog-v1.md). |
 | 8 | **Measurement v0** | Done | Coverage 100% and fit ([model-fit-v0.md](model-fit-v0.md)). Routing oracle: 5,488 requests with today's answers, 119/119 workspace cases passing, 9 routing gaps found ([routing-oracle-v0.md](routing-oracle-v0.md)). |
 | 9 | **Scan protocol, then the first deep scan** of T1 | Done | 730/730 files covered, 639 findings (16 pre-pass false positives retracted), 0 schema problems. [scan-v1-report.md](scan-v1-report.md). Domain and area map for Sean: [domain-map-proposal-v1.md](domain-map-proposal-v1.md). |
 | 10 | **Name ledger as the first fact** | After 5 | The codename's home in a brand file, every appearance tracked |
@@ -50,6 +50,6 @@
 
 ## Needs from Sean
 
-- Time on the Windows PC for the Hello and 3D graph spikes.
+- Time on the Windows PC for the Hello and 3D graph spikes, and one surface probe run (item 7).
 - A YubiKey, if you want that recovery option tested.
 - A domain for the passkey file, for example a subdomain of snds.design.
