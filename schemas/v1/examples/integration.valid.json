@@ -1,0 +1,9 @@
+{
+  "id": "n-1a3c5e7g",
+  "name": "linear-personal",
+  "kind": "mcp",
+  "persona": "personal",
+  "provider": "linear",
+  "identity": "linear-personal",
+  "endpoint": "https://mcp.linear.app/mcp"
+}

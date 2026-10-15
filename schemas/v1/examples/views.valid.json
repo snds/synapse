@@ -1,0 +1,17 @@
+{
+  "views": [
+    {
+      "id": "projects-active",
+      "source": {
+        "type": "project",
+        "where": {
+          "status": "Active"
+        }
+      },
+      "sort": [
+        "-updated"
+      ],
+      "template": "- **{title}:** {baton.current_focus} Next: {baton.next_action}"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "n-8c1v5t3w",
+  "name": "validate-links",
+  "language": "python",
+  "entry": "09-tools/validate-links.py",
+  "runtime": "python>=3.11",
+  "safety": "read-only",
+  "network": false,
+  "implements": [
+    "links.resolve"
+  ],
+  "run": {
+    "check": []
+  },
+  "output": "text-report"
+}

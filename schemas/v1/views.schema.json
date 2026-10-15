@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:views",
+  "title": "View definitions (views.json)",
+  "type": "object",
+  "required": [
+    "views"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "views": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "template"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "where": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "array"
+                  ]
+                }
+              }
+            }
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^-?[a-z_.]+$"
+            }
+          },
+          "template": {
+            "type": "string",
+            "description": "One line per node, with {field} placeholders, e.g. '- **{title}:** {baton.current_focus} Next: {baton.next_action}'"
+          },
+          "format": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

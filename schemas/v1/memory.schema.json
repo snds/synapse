@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:memory",
+  "title": "Memory entry",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:sy:schema:v1:note"
+    }
+  ],
+  "required": [
+    "id",
+    "type",
+    "description",
+    "created"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "memory",
+        "decision",
+        "fact",
+        "feedback",
+        "reference"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 400
+    }
+  },
+  "additionalProperties": true
+}

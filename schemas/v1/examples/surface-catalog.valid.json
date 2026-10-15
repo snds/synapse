@@ -1,0 +1,42 @@
+{
+  "model_version": "1.0",
+  "surfaces": [
+    {
+      "id": "codex",
+      "label": "Codex CLI",
+      "kind": "cli",
+      "detect": [
+        {
+          "os": "macos",
+          "command": "codex"
+        }
+      ],
+      "reads": [
+        {
+          "level": "user",
+          "os": "any",
+          "path": "~/.codex/AGENTS.md",
+          "accepts": [
+            "rules"
+          ],
+          "format": "markdown",
+          "writable": "file",
+          "limit_bytes": 32768,
+          "verified": true
+        }
+      ],
+      "precedence": [
+        "managed",
+        "user",
+        "project"
+      ],
+      "test_signal": "[workspace: LOADED",
+      "instances": [
+        {
+          "id": "codex",
+          "persona": "personal"
+        }
+      ]
+    }
+  ]
+}

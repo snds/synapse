@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:note",
+  "title": "Markdown note frontmatter (common fields)",
+  "type": "object",
+  "description": "Common frontmatter for every markdown node except skills. Type-specific schemas extend it. Unknown fields are allowed and reported, not rejected.",
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/id"
+    },
+    "type": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "aliases": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "tags": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "persona": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "status": {
+      "type": "string"
+    },
+    "created": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "updated": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "as_of": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "as-of": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "confidence": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/confidence"
+    },
+    "relations": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/relations"
+    },
+    "sealed": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/sealed"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,15 @@
+# Workspace model
+
+The exact definition of a workspace: node types, files, fields, edges, values, facts and checks.
+
+| File | What |
+|---|---|
+| [model-v1.md](model-v1.md) | The contract. Draft for Sean's review. |
+| [`../../schemas/v1/`](../../schemas/v1/) | JSON Schemas (draft 2020-12), one per type, with ids `urn:sy:schema:v1:<name>`. Examples are in `examples/`. |
+| [dialects/snds-workspace.layout.json](dialects/snds-workspace.layout.json) | The layout map for Sean's numbered-folder workspace. It reaches 100% coverage on the T1 snapshot. |
+| [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
+| [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
+
+**Status:** v1 draft, 2026-10-14. Proposed decisions D54–D62 are listed at the end of the model and in the [decision log](../plan/decisions.md).
+
+**How it relates to the plan:** [plan/01-workspace-model.md](../plan/01-workspace-model.md) explains the ideas. `model-v1.md` is the precise version that the engine, importer and generator are built against.

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:session",
+  "title": "Session fragment (parsed)",
+  "type": "object",
+  "required": [
+    "session_id",
+    "date"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "date": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "agent": {
+      "type": "string"
+    },
+    "surface": {
+      "type": "string"
+    },
+    "machine": {
+      "type": "string"
+    },
+    "projects": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    }
+  }
+}

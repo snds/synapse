@@ -1,0 +1,11 @@
+{
+  "surface_instance": "codex",
+  "path": "~/.codex/AGENTS.md",
+  "level": "user",
+  "mode": "pointer",
+  "fingerprint": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "written_at": "2026-10-14T16:15:00-07:00",
+  "content": [
+    "rules"
+  ]
+}

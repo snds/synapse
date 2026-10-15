@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:integration",
+  "title": "Integration",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "kind",
+    "persona"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/id"
+    },
+    "name": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "kind": {
+      "enum": [
+        "mcp",
+        "cli",
+        "api"
+      ]
+    },
+    "persona": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "identity": {
+      "type": "string",
+      "description": "Identity id from the access policy. Never a secret."
+    },
+    "endpoint": {
+      "type": "string"
+    },
+    "capability": {
+      "type": "string"
+    }
+  }
+}

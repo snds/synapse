@@ -1,0 +1,18 @@
+{
+  "model_version": "1.0",
+  "id": "n-0w1x2y3z",
+  "name": "Sean's workspace",
+  "layout": [
+    {
+      "match": "03-skills/*/SKILL.md",
+      "type": "skill"
+    }
+  ],
+  "exclude": [
+    {
+      "match": ".git/**",
+      "reason": "git internals"
+    }
+  ],
+  "default_persona": "personal"
+}

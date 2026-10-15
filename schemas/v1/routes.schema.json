@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:routes",
+  "title": "Routes (routes.json)",
+  "type": "object",
+  "required": [
+    "model_version",
+    "routes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/id"
+    },
+    "model_version": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "targets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "trigger": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lang": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/bcp47"
+          },
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "kind"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+                },
+                "kind": {
+                  "enum": [
+                    "skill",
+                    "framework",
+                    "knowledge",
+                    "reference",
+                    "tool"
+                  ]
+                },
+                "when": {
+                  "enum": [
+                    "before",
+                    "after"
+                  ],
+                  "default": "before"
+                }
+              }
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

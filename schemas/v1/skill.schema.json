@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:skill",
+  "title": "Skill (SKILL.md frontmatter, Agent Skills compliant)",
+  "description": "Top level is limited to the Agent Skills fields plus aliases (D52, workspace only; removed on export). metadata holds text values only (spec).",
+  "type": "object",
+  "required": [
+    "name",
+    "description"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/skillName"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "license": {
+      "type": "string"
+    },
+    "compatibility": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "allowed-tools": {
+      "type": "string"
+    },
+    "aliases": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/id"
+        },
+        "tier": {
+          "enum": [
+            "foundation",
+            "hub",
+            "spoke",
+            "cross-cutting"
+          ]
+        },
+        "domain": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+        },
+        "area": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+        },
+        "hub": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/skillName"
+        },
+        "project": {
+          "type": "string"
+        },
+        "rigor_role": {
+          "type": "string"
+        },
+        "spec_version": {
+          "type": "string"
+        },
+        "triggers": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "prerequisites": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "related": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "governed_by": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "governs": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "defers_to": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "surfaces": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "requires": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        }
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "required": [
+        "id",
+        "tier"
+      ]
+    }
+  }
+}

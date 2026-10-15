@@ -1,0 +1,12 @@
+{
+  "name": "lead-ui-designer",
+  "description": "Lead UI designer lens.",
+  "metadata": {
+    "id": "n-4q8w2c7h",
+    "tier": "hub",
+    "triggers": [
+      "ui design",
+      "color"
+    ]
+  }
+}

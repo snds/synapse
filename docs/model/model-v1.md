@@ -1,0 +1,431 @@
+# Workspace model v1
+
+**Status:** draft for Sean's review (Stage 0, item 5). **Date:** 2026-10-14.
+
+**TL;DR:** This document is the exact definition of a workspace: every kind of thing in it, which file it lives in, which fields it carries, how things connect, and the checks that keep it healthy.
+
+- **Machine-readable schemas** sit beside it in [`schemas/v1/`](../../schemas/v1/).
+- **It was written against the T1 snapshot** of Sean's workspace (commit `4e2b6cf`), so every rule says how today's files fit.
+- **The plan's [workspace model overview](../plan/01-workspace-model.md)** explains the ideas. This document is the contract.
+
+## 0. How to read this
+
+**Rule words:**
+
+- **must:** breaking it is an error, and checks fail.
+- **should:** breaking it is a warning.
+- **may:** optional.
+
+**Scope:** markdown and JSON files in a workspace folder tracked by git. App state (the index, install records, secrets) lives outside the workspace and is covered only where it touches files.
+
+**Four rules outrank everything here:**
+
+1. **Files are the source of truth.** Any index is a cache.
+2. **Readable without Synapse.** Every file reads correctly with the app uninstalled.
+3. **Standards first.** Stay inside the Agent Skills spec and plain Markdown (CommonMark). Synapse adds conventions, never syntax.
+4. **One home per fact.** Values other files repeat have exactly one source.
+
+## 1. The workspace root and its manifest
+
+**The root** is the nearest folder that contains `AGENTS.md`.
+
+**`workspace.json`** at the root is the model's manifest ([schema](../../schemas/v1/workspace.schema.json)). It holds:
+
+| Field | Meaning |
+|---|---|
+| `model_version` | This model's version, `"1.0"` |
+| `id` | The workspace's permanent ID (see §2) |
+| `name` | Display name |
+| `layout` | The layout map: ordered rules that say which files are which type (§3) |
+| `personas` | Where persona files live, by default `personas/` |
+| `file_locale` | Optional. The locale for values written into views and slots (§8). Default: none, so files use standard forms. |
+| `views` | Where view definitions live, by default `views.json` |
+| `exclude` | Paths the model ignores entirely, such as `.git/` and editor caches |
+
+A workspace without `workspace.json` is still readable. The importer writes one, and a missing manifest is a warning, not an error.
+
+## 2. Identity
+
+**Every node must have a permanent ID.**
+
+- **Format:** `n-` followed by 8 characters from the lowercase Crockford base-32 alphabet (`0-9`, `a-z` without `i`, `l`, `o`, `u`). Example: `n-7f3k9q2m`. Pattern: `^n-[0-9a-hjkmnp-tv-z]{8}$`.
+- **Random, never built from a name.** IDs are unique within a workspace. The writer checks for collisions before saving.
+- **Permanent.** An ID never changes. Renames, renumbering and moves change properties, not identity.
+
+**Where the ID lives:**
+
+| File kind | Location |
+|---|---|
+| Markdown note | Frontmatter `id` |
+| Skill (`SKILL.md`) | `metadata.id` (the Agent Skills spec allows custom fields only there) |
+| JSON manifest | Top-level `"id"` |
+| Script or other code | The `id` in its `tool.json` |
+| Image, PDF or other asset | A sidecar `<file>.meta.json` only if something must reference it by ID. Otherwise, assets are tracked by path. |
+
+**Moves:** when a file with a known ID appears at a new path and the old path is gone, it's a move. The writer updates wikilinks that pointed at the old name after review.
+
+**Files without frontmatter today** (most frameworks, some references) get minimal frontmatter (`id`, `type`, `title`) during migration.
+
+## 3. Node types and the layout map
+
+### 3.1 How a file's type is decided
+
+1. **Layout map first.** `workspace.json` → `layout` is an ordered list of rules: `{ "match": "<glob>", "type": "<type>", "subtype": "<optional>" }`. The first matching rule wins. Globs use `**` for any depth.
+2. **Frontmatter `type` second.** If a note's frontmatter has `type`, it must name the same node type, or one of that type's subtypes (§3.3). A disagreement is a warning, and the layout map wins until it's resolved.
+3. **Nothing matched means unknown.** Unknown files are reported, never dropped. A workspace is 100% accounted for when every file is typed or excluded with a reason.
+
+The layout map is how one model fits many folder styles. Sean's numbered folders are one dialect ([`dialects/snds-workspace.layout.json`](dialects/snds-workspace.layout.json)). A freshly generated workspace is another.
+
+### 3.2 Core node types
+
+Each type has a schema in `schemas/v1/`. "Today" means the T1 snapshot.
+
+| Type | What it is | Schema | Today |
+|---|---|---|---|
+| `workspace` | The root manifest | `workspace.schema.json` | `AGENTS.md`, `workspace-manifest.json` |
+| `persona` | A side of life with its own accounts, apps and walls | `persona.schema.json` | Context profiles, `devices.json` identities |
+| `domain` | A body of knowledge, holding areas | `domain.schema.json` | Only a `domain:` tag (13 values) |
+| `skill` | A capability in Agent Skills format. Tiers: foundation, hub, spoke, cross-cutting. | `skill.schema.json` | 348 `SKILL.md` (308 top-level, 40 in a bundle) |
+| `framework` | An operating model, the highest doctrine | `framework.schema.json` | 18 numbered files, mostly without frontmatter |
+| `knowledge` | Insight from real work, with freshness | `knowledge.schema.json` | 128 entries |
+| `memory` | A decision, fact, feedback or reference outside any project | `memory.schema.json` | 46 entries |
+| `project` | A body of work with a baton | `project.schema.json` (README), `baton.schema.json` | 28 projects |
+| `session` | One session's record | `session.schema.json` | Fragments + log |
+| `route` | Trigger phrases and what they load | `routes.schema.json` | `trigger-routes.json` (314), `knowledge-hints.json` |
+| `tool` | A script or program, with a manifest | `tool.schema.json` | 47 Python scripts, no manifests |
+| `surface` | An agent app, with installs | `surface-catalog.schema.json` | `surfaces.json` (22) |
+| `integration` | A connection to an outside service | `integration.schema.json` | MCP configs |
+| `device` | A machine | `devices.schema.json` | `devices.json` (3) |
+| `view` | A generated block definition | `views.schema.json` | None (project-context and the registry are hand-kept) |
+| `plugin` | An extension | `plugin.schema.json` | None |
+| `reference` | A standard, spec or preference others follow | `note.schema.json` | `02-shared-references`, `04-preferences` |
+
+### 3.3 Subtypes
+
+A subtype narrows a node type. **A subtype name may stand in `type`.** That keeps today's memory files valid unchanged (`type: decision` means a memory of kind decision).
+
+| Node type | Subtypes |
+|---|---|
+| `memory` | `decision`, `fact`, `feedback`, `reference` |
+| `skill` | `foundation`, `hub`, `spoke`, `cross-cutting` (held in `metadata.tier`, not `type`) |
+| `reference` | `standard`, `spec`, `preferences`, `playbook` |
+| `session` | `fragment`, `log`, `log-archive` |
+| `context` | `critical-facts`, `role`, `project-context`, `registry`, `index` |
+
+### 3.4 Supporting types
+
+These complete the "100% accounted for" rule. Most need no schema beyond the generic note.
+
+| Type | What it is | Today |
+|---|---|---|
+| `context` | Workspace-level documents about the person and the state of work | `06-context/*.md` |
+| `template` | A file other files are created from | `00-bootstrap/templates/`, `_session-state-template.md`, memory `_template.md` |
+| `adapter` | A generated file for one agent app. Never hand-edited. | `CLAUDE.md`, `.cursor/rules`, `.claude/skills` wrappers, `copilot/` |
+| `nav` | Human navigation pages (maps of content), regenerated as views | `_HOME.md`, `_SKILLS.md`, `_PROJECTS.md` … |
+| `note` | Any other markdown note, such as project documents | Project docs, lessons |
+| `skill-resource` | A file inside a skill folder other than `SKILL.md` | `references/`, `scripts/` in skills |
+| `asset` | An image, PDF or other binary | Images, PDFs |
+| `data` | A JSON, YAML or CSV file that isn't a manifest the model knows | Token files, fixtures |
+| `app-config` | Configuration for another app, kept in the workspace | `.obsidian/`, `.github/`, `.gitignore`, `.code-workspace` files |
+| `code` | Project source code kept inside the workspace. A should-move finding, because code belongs in the `Projects` folder (workspace rule). | 285 files under `07-projects/` |
+| `archive` | Retired material, read-only | `_archive/` |
+
+### 3.5 Skill bundles
+
+A skill folder may contain further skills in `skills/<name>/SKILL.md`. Example: `design-system-ops` holds 40.
+
+- **A bundled skill's hub defaults to the bundle skill,** unless it declares its own.
+- **Bundled skills are skills in every other way:** same schema, same checks.
+- **The Agent Skills spec has no bundle concept.** Exports flatten bundles into separate skill folders.
+
+## 4. Frontmatter
+
+### 4.1 Common fields (every markdown node except skills)
+
+[Schema: `note.schema.json`](../../schemas/v1/note.schema.json)
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | ID | Must (§2) |
+| `type` | text | Should, unless the layout map makes it obvious |
+| `title` | text | Should |
+| `aliases` | list | May. Obsidian link targets. |
+| `tags` | list | May |
+| `persona` | persona id | May. The persona this note belongs to. Unset means the workspace default. |
+| `status` | text | May. Type-specific values. |
+| `created`, `updated` | date (`YYYY-MM-DD`) | Should |
+| `as_of` | date | May. When the content was last true. Drives freshness. |
+| `confidence` | `low` / `medium` / `high` | May |
+| `relations` | map of typed edges | May (§5) |
+| `sealed` | object | Only on sealed notes (§9) |
+
+**Lists in note frontmatter** may use YAML block style (`- item`) or inline style (`[a, b]`). Synapse writes block style. Inline style stays valid for notes, unlike skills.
+
+### 4.2 Skills (Agent Skills compliant, D40, D51, D52)
+
+[Schema: `skill.schema.json`](../../schemas/v1/skill.schema.json)
+
+**Top level, allowed fields only:** `name`, `description`, `license`, `compatibility`, `allowed-tools`, `metadata`, plus `aliases` (D52: kept inside the workspace for Obsidian, removed on export).
+
+- `name` must equal the folder name: 1–64 characters, lowercase letters, digits and single hyphens.
+- `description` must be 1–1,024 characters (D53 fixes the 52 that are longer).
+- **All lists must be YAML block style.** The official validator rejects inline lists.
+
+**`metadata` (text values only, per the spec):**
+
+| Key | Meaning | Format |
+|---|---|---|
+| `id` | Permanent ID | ID |
+| `tier` | `foundation`, `hub`, `spoke` or `cross-cutting` | text |
+| `domain` | Primary domain id | slug |
+| `area` | Area id within the domain (hubs and spokes) | slug |
+| `hub` | The hub a spoke belongs to | skill name |
+| `triggers` | Routing phrases | comma-separated text |
+| `prerequisites` | Hard load-before edges (0–2) | comma-separated skill names |
+| `related` | Soft links | comma-separated skill names |
+| `governed_by` | Lenses that run after output | comma-separated skill names |
+| `governs` | Inverse of `governed_by`, for lenses | comma-separated skill names |
+| `defers_to` | Skills or frameworks that win on conflict | comma-separated names |
+| `surfaces` | Where the skill applies. Default `*`. | comma-separated surface ids |
+| `requires` | Capability ids this skill needs | comma-separated ids |
+| `rigor_role` | Domain Rigor Stack layer | text |
+| `project` | Set for project-specific skills, which belong to their project rather than a domain area | project id |
+| `spec_version` | Frontmatter contract version | `"3.0"` |
+
+Keys are not prefixed (proposed D54). They are distinctive enough, and prefixes would make every skill harder to read.
+
+### 4.3 Per-type fields
+
+Each type adds a few fields on top of the common ones. The schemas are authoritative. In short:
+
+- **`domain`:** `areas` (list of `{id, hub, title}`), `foundations`, `frameworks`, `knowledge` (path), `triggers`.
+- **`persona`:** `class` (`personal`, `employer` or custom), `conduct` (a conduct rule id), `devices`, `surfaces` (surface instance ids), `integrations`, `thresholds`.
+- **`framework`:** `number`, `governs` (domains or `workspace`), `layer` (`L1` and so on, from the Domain Rigor Stack).
+- **`knowledge`:** `triggers`, `sources`, `related_skills`, `related_projects`, `domain`. Today's `trigger_words` maps to `triggers`.
+- **`memory`:** `description` (one-line summary), `confidence`, `relations`. The kind sits in `type` (§3.3).
+- **`project`:** `status`, `triggers`, `frameworks`, `related_projects`, `persona`, `repo` (path or URL), `conduct` (context profile).
+
+## 5. Edges
+
+An edge has a source, a target, a kind, a strength (hard or soft) and an origin (the field or link that declared it).
+
+| Kind | Declared by | Strength |
+|---|---|---|
+| `hub` | skill `metadata.hub`, or bundle membership | Hard: load the hub first |
+| `prerequisite` | skill `metadata.prerequisites` | Hard |
+| `related` | skill `metadata.related`; knowledge `related_skills`; note `related` | Soft |
+| `governed_by` / `governs` | skill metadata | After-output lens |
+| `defers_to` | skill metadata | Wins on conflict |
+| `belongs_to` | `domain`, `area`, `project`, `persona` fields | Grouping |
+| `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies` | `relations` map, using the workspace's own vocabulary (vault graph conventions). `refutes` marks the target as superseded or wrong. Targets are wikilinks. Plain note names are accepted, and the writer turns them into wikilinks. | Typed relation |
+| `routes_to` | route files | Load hint |
+| `implements` | `tool.json` → `implements` | — |
+| `owns` | persona file | Wall boundary |
+| `generated_from` | adapter header or the install record | Never hand-edit the target |
+| `instance_of` | view and slot markers (§7) | Live |
+| `mentions` | tracked mentions in the index (§7) | Live or pinned |
+| `link` | any `[[wikilink]]` or relative markdown link in a body | Untyped |
+
+**Links must resolve.** A wikilink resolves to a node by alias, file name or path. Path-style links must point at tracked files.
+
+## 6. Values
+
+**Stored standard, shown local** (D42). These forms are required in frontmatter, manifests, views and slots:
+
+| Kind | Form | Pattern or example |
+|---|---|---|
+| Date | ISO 8601 | `2026-10-14` |
+| Date and time | ISO 8601 with offset | `2026-10-14T16:15:00-07:00` |
+| Money | Amount, space, ISO 4217 code | `1250.00 USD` |
+| Number | Dot decimal, no grouping | `1250.5` |
+| Duration | ISO 8601 | `P2W` |
+| Language or locale | BCP 47 | `en-US` |
+| Version | Semantic version, or the project's own scheme, as text | `"1.4.0"` |
+
+Prose may use any format. Checks only read values inside frontmatter, manifests, views and slots.
+
+## 7. Facts, views, slots and mentions
+
+**A fact** is addressed as `<node-id>.<field>`, for example `n-7f3k9q2m.status`. Its home is that field on that node.
+
+**Labeled bullets are fields.** In a baton, a bullet such as `- **Next action**: …` inside the `Live handoff` section is the field `next_action` of that project's baton. Batons stay ordinary readable Markdown and still serve as fact homes. [`baton.schema.json`](../../schemas/v1/baton.schema.json) lists the labels.
+
+### 7.1 Markers (HTML comments only)
+
+The prefix is the neutral `sy:`, not the codename, so a rebrand never touches user files (D55, proposed).
+
+**A view** is a generated block:
+
+```markdown
+<!-- sy:view projects-active -->
+- **Synapse:** Stage 0. Next: model v1 review.
+<!-- /sy:view -->
+```
+
+- The view id refers to a definition in `views.json` ([schema](../../schemas/v1/views.schema.json)): which nodes, which fields, in what order, rendered with what template.
+- Text between the markers is generated. Hand edits there trigger the override-or-reset choice.
+
+**An inline slot** is a single value, used sparingly:
+
+```markdown
+The repo lives at <!-- sy:fact n-7f3k9q2m.repo -->~/Projects/synapse<!-- /sy:fact -->.
+```
+
+**Grammar:**
+
+```text
+view-open   = "<!-- sy:view " view-id *( " " key "=" value ) " -->"
+view-close  = "<!-- /sy:view -->"
+slot-open   = "<!-- sy:fact " node-id "." field *( " " key "=" value ) " -->"
+slot-close  = "<!-- /sy:fact -->"
+pin-open    = "<!-- sy:pinned -->"          ; optional, marks a frozen region
+pin-close   = "<!-- /sy:pinned -->"
+view-id     = slug
+key         = "fmt" / "locale"
+```
+
+- Markers must not nest.
+- Markers must not appear in skill frontmatter.
+- Markers should not appear in skill bodies, which are exported to other apps.
+
+### 7.2 Tracked mentions
+
+A mention is plain text that matches a fact's value, recorded by the index. It is never marked up in the file. Mentions are checked for drift, and any change to them is only ever a proposal.
+
+### 7.3 Pinned by default
+
+These are history and are never updated by fact changes:
+
+- `session` nodes
+- decision-log rows
+- `## History` sections
+- `archive` nodes
+- regions between `sy:pinned` markers
+
+## 8. Locale
+
+- **Files use the standard forms in §6.** If `workspace.json` sets `file_locale`, views and slots render values for that locale.
+- **The app formats for the device's region.** It reads the OS regional-format setting first, then the OS language, then the time zone as a hint, then ISO forms. It never makes location lookups.
+- **Triggers may be language-tagged:** `triggers` plus optional `triggers.<bcp47>` keys, for example `triggers.de`.
+
+## 9. Sealed notes
+
+A sealed note has a readable frontmatter and header, and an encrypted body.
+
+```yaml
+---
+id: n-k2m8v4c9
+type: note
+title: Health notes
+sealed:
+  persona: personal
+  reason: medical
+  format: age
+---
+This note is sealed by Synapse. Open it in Synapse, or with your recovery key and any `age` tool.
+```
+
+The encrypted body follows the header as an ASCII-armored `age` block.
+
+## 10. Routes
+
+[Schema: `routes.schema.json`](../../schemas/v1/routes.schema.json). Today's `trigger-routes.json` maps a phrase to free text ("path — note", sometimes several paths joined by `+`). Model v1 makes each route structured:
+
+```json
+{ "trigger": "audit", "targets": [ { "path": "01-frameworks/06-qa-operating-model.md", "kind": "framework", "when": "before" } ], "note": "pre-output gate" }
+```
+
+`kind` is one of `skill`, `framework`, `knowledge`, `reference` or `tool`. `when` is `before` or `after`. Knowledge hints become routes of kind `knowledge`. The importer parses today's strings, and anything it can't parse becomes a finding.
+
+## 11. Tools
+
+[Schema: `tool.schema.json`](../../schemas/v1/tool.schema.json). Every script the workspace runs should have a `tool.json` in the same folder, named `<script>.tool.json` when several scripts share a folder. Fields:
+
+- `id`, `name`, `language`, `entry`, `runtime`
+- `safety`: `read-only`, `writes-workspace` or `writes-outside`
+- `network`: true or false
+- `implements`: check ids
+- `run`: named argument sets
+- `output`: `json`, `text-report` or `exit-code`
+
+A tool without a manifest is a warning, and can't be scheduled.
+
+## 12. Checks
+
+Every check has an id, a target type, a severity and, where possible, a fix. "Today" names the existing tool that already does it.
+
+| Id | What it checks | Severity | Today |
+|---|---|---|---|
+| `structure.schema` | Frontmatter and manifests match their schema | error | `validate-workspace.py` (partly) |
+| `identity.present` | Every node has an ID | error | — (new) |
+| `identity.unique` | No duplicate IDs | error | — (new) |
+| `links.resolve` | Wikilinks and edges resolve to tracked files | error | `validate-integrity.py`, `validate-links.py` |
+| `reach.routed` | Every hub and foundation is reachable by a route | warning | `wsx reach` |
+| `chain.acyclic` | Load chains have no cycles and load foundations first | error | `build-registry.py` |
+| `skills.spec` | Skills pass the Agent Skills validator, except `aliases` (D52) | error | `skills-ref` (new) |
+| `skills.description-length` | Descriptions are 1,024 characters or fewer | error | `skills-ref` |
+| `facts.view-current` | View contents match their definition | error | — (new) |
+| `facts.drift` | Tracked mentions agree with their source | warning | — (new) |
+| `values.standard-form` | Dates, money and numbers use standard forms | warning | — (new) |
+| `freshness.stale` | Knowledge and memory older than their freshness rule | warning | `vault-health.py` |
+| `walls.persona-content` | No employer content in personal areas | error | `wall_guard.py`, `check-secrets.py` |
+| `secrets.none` | No tokens or keys in any file | error | `check-secrets.py` |
+| `generated.untouched` | Adapters and wrappers aren't hand-edited | error | `closure.py`, `build-local-skill-plugin.py` |
+| `tools.manifest` | Every script has a `tool.json` | warning | — (new) |
+| `tokens.budget` | Session floor and worst-case load stay under budget | error | `workspace-harness.py` |
+| `coverage.accounted` | Every file is typed or excluded with a reason | error | — (new) |
+
+## 13. Migrating today's workspace (v2 → v3 frontmatter)
+
+| Type | Change | Files |
+|---|---|---|
+| Skills | Move custom fields under `metadata`, turn lists into comma text, keep `aliases` as a block list, add `metadata.id`. Then D53 shortens long descriptions. | 348 |
+| Frameworks | Add frontmatter: `id`, `type: framework`, `title`, `number` | 18 |
+| Knowledge | Add `id`. Rename `trigger_words` to `triggers`. Add `domain` from the folder. | 128 |
+| Memory | Add `id`. Nothing else changes, because `type: decision` stays valid. | 46 |
+| Projects | Add `id` and `persona` to each README. Batons unchanged. | 28 |
+| Routes | Restructure into `routes.json` (§10). Knowledge hints merge in. | 2 files |
+| Tools | Add `tool.json` per script | 47+ |
+| Context and nav | Project-context Active Projects and the registry become views. Nav pages become views. | ~10 |
+| Everything else | Add `id` where something references it | as needed |
+
+**Migration details learned from the snapshot:**
+
+- **Bundled skills** with no `tier` get `tier: spoke` and `hub: <bundle>`.
+- **Six wrapper skills** (`ds`, `figma`, `motion`, `qa`, `redesign`, `type`) carry `metadata.hub: true` as a flag meaning "this is a hub". Their `tier: hub` already says so, so the flag is dropped.
+- **Empty values** (an empty list or empty text) are dropped, not written as empty strings.
+
+All of it runs as scripts, with a diff shown first, approved before writing, and undoable through git. No prose is rewritten.
+
+## 16. Fit against today's workspace
+
+Measured on the T1 snapshot with [`scripts/model-fit.py`](../../scripts/model-fit.py). Full report: [docs/stage-0/model-fit-v0.md](../stage-0/model-fit-v0.md).
+
+- **Coverage:** 2,160 of 2,160 files typed (100%), with one file excluded with a reason.
+- **After only the mechanical migration:**
+  - Skills: 296/348 pass.
+  - Memory: 43/47.
+  - Knowledge: 119/126.
+  - Project READMEs: 10/12.
+- **Frameworks** need frontmatter added (17 have none).
+- **Every remaining failure is a known item:** the 52 long skill descriptions (D53), or a real data defect the report lists by file.
+
+## 14. Versioning
+
+- **`workspace.json` → `model_version`** says which model a workspace follows.
+- **Schemas have stable identifiers:** `urn:sy:schema:v1:<name>`.
+- **A new major version** ships with a migration script and a diff preview. Minor versions only add optional fields.
+
+## 15. Decisions this model proposes
+
+| Id | Proposal |
+|---|---|
+| D54 | Skill `metadata` keys stay unprefixed (`tier`, not `sy-tier`), for readability. |
+| D55 | Markers use the neutral prefix `sy:`, not the codename, so a rebrand never rewrites user files. |
+| D56 | A subtype name may stand in `type`, so today's memory files (`type: decision`) stay valid unchanged. |
+| D57 | Labeled bullets in a baton's Live handoff are fact fields. Batons stay plain Markdown. |
+| D58 | Skill bundles (`skills/<name>/SKILL.md` inside a skill) are first-class, and exports flatten them. |
+| D59 | IDs are `n-` plus 8 Crockford base-32 characters. |
+| D60 | Supporting types (context, template, adapter, nav, note, skill-resource, asset, data, app-config, code, archive) complete the 100%-accounted rule. |
+| D61 | Relation types are the workspace's own: `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies`. |
+| D62 | Project code found inside the workspace is typed `code` and reported as a should-move finding, never silently ignored. |

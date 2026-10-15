@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:project",
+  "title": "Project (README.md frontmatter)",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:sy:schema:v1:note"
+    }
+  ],
+  "required": [
+    "id",
+    "type",
+    "title",
+    "status"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "project"
+      ]
+    },
+    "triggers": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "frameworks": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "related_projects": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "conduct": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:knowledge",
+  "title": "Knowledge entry",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:sy:schema:v1:note"
+    }
+  ],
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "knowledge"
+      ]
+    },
+    "domain": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "triggers": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "trigger_words": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "sources": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "related_skills": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "related_projects": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "related": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    }
+  },
+  "additionalProperties": true
+}

@@ -26,6 +26,7 @@ ORDER = [
     ("07-roadmap.md", "Roadmap", "07", "Plan"),
     ("08-commercial-path.md", "Commercial path", "08", "Plan"),
     ("decisions.md", "Decision log", "—", "Plan"),
+    ("../model/model-v1.md", "Model v1 (draft)", "M1", "Stage 0"),
     ("access/00-overview.md", "Overview", "A0", "Personas & access module"),
     ("access/01-systems.md", "Systems", "A1", "Personas & access module"),
     ("access/02-integrations.md", "Integrations", "A2", "Personas & access module"),
@@ -60,6 +61,8 @@ def resolve(href, doc):
         return f"#{doc_id(doc)}-{href[1:]}"
     path, _, frag = href.partition("#")
     target = os.path.normpath(os.path.join(os.path.dirname(doc), path)).replace(os.sep, "/")
+    if target.startswith("../plan/"):
+        target = target[len("../plan/"):]
     if target in IDS:
         return f"#{IDS[target]}-{frag}" if frag else f"#{IDS[target]}"
     return None

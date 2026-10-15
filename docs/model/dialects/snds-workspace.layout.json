@@ -1,0 +1,535 @@
+{
+  "model_version": "1.0",
+  "id": "n-0w1x2y3z",
+  "name": "Sean's workspace (snds dialect)",
+  "default_persona": "personal",
+  "layout": [
+    {
+      "match": ".gitignore",
+      "type": "app-config",
+      "subtype": "git"
+    },
+    {
+      "match": "**/.gitignore",
+      "type": "app-config",
+      "subtype": "git"
+    },
+    {
+      "match": ".gitattributes",
+      "type": "app-config",
+      "subtype": "git"
+    },
+    {
+      "match": ".cursorignore",
+      "type": "app-config",
+      "subtype": "cursor"
+    },
+    {
+      "match": ".obsidian/**",
+      "type": "app-config",
+      "subtype": "obsidian"
+    },
+    {
+      "match": ".github/**",
+      "type": "app-config",
+      "subtype": "ci"
+    },
+    {
+      "match": ".claude/**",
+      "type": "adapter",
+      "note": "generated wrappers and rules for agent apps"
+    },
+    {
+      "match": ".cursor/**",
+      "type": "adapter",
+      "note": "generated wrappers and rules for agent apps"
+    },
+    {
+      "match": ".windsurf/**",
+      "type": "adapter",
+      "note": "generated wrappers and rules for agent apps"
+    },
+    {
+      "match": ".agents/**",
+      "type": "adapter",
+      "note": "generated wrappers and rules for agent apps"
+    },
+    {
+      "match": ".gemini/**",
+      "type": "adapter",
+      "note": "generated wrappers and rules for agent apps"
+    },
+    {
+      "match": "copilot/**",
+      "type": "adapter",
+      "note": "generated wrappers and rules for agent apps"
+    },
+    {
+      "match": "AGENTS.md",
+      "type": "workspace",
+      "subtype": "contract"
+    },
+    {
+      "match": "llms.txt",
+      "type": "workspace",
+      "subtype": "entry"
+    },
+    {
+      "match": "CLAUDE.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "CURSOR.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "GEMINI.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "PERPLEXITY.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "WARP.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "CONVENTIONS.md",
+      "type": "reference"
+    },
+    {
+      "match": "README.md",
+      "type": "reference"
+    },
+    {
+      "match": "_*.md",
+      "type": "nav"
+    },
+    {
+      "match": "_archive/**",
+      "type": "archive"
+    },
+    {
+      "match": "00-bootstrap/setup/*.template",
+      "type": "template"
+    },
+    {
+      "match": "00-bootstrap/patches/**",
+      "type": "data",
+      "subtype": "patch"
+    },
+    {
+      "match": "00-bootstrap/workspaces/*.code-workspace",
+      "type": "app-config",
+      "subtype": "vscode"
+    },
+    {
+      "match": "08-knowledge/**/assets/**",
+      "type": "asset"
+    },
+    {
+      "match": "00-bootstrap/templates/**",
+      "type": "template"
+    },
+    {
+      "match": "00-bootstrap/dist/**",
+      "type": "adapter",
+      "subtype": "beacon"
+    },
+    {
+      "match": "00-bootstrap/doctor/**",
+      "type": "tool"
+    },
+    {
+      "match": "00-bootstrap/**/*.sh",
+      "type": "tool"
+    },
+    {
+      "match": "00-bootstrap/**/*.py",
+      "type": "tool"
+    },
+    {
+      "match": "00-bootstrap/**/*.ps1",
+      "type": "tool"
+    },
+    {
+      "match": "00-bootstrap/**/*.bat",
+      "type": "tool"
+    },
+    {
+      "match": "00-bootstrap/**/*.command",
+      "type": "tool"
+    },
+    {
+      "match": "00-bootstrap/workspace-manifest*.json",
+      "type": "workspace",
+      "subtype": "legacy-manifest"
+    },
+    {
+      "match": "00-bootstrap/**/*.md",
+      "type": "reference",
+      "subtype": "bootstrap"
+    },
+    {
+      "match": "01-frameworks/_session-state-template.md",
+      "type": "template"
+    },
+    {
+      "match": "01-frameworks/[0-9][0-9]-*.md",
+      "type": "framework"
+    },
+    {
+      "match": "01-frameworks/*.md",
+      "type": "reference",
+      "subtype": "framework-support"
+    },
+    {
+      "match": "02-shared-references/trigger-routes.json",
+      "type": "route"
+    },
+    {
+      "match": "02-shared-references/knowledge-hints.json",
+      "type": "route",
+      "subtype": "knowledge"
+    },
+    {
+      "match": "02-shared-references/surfaces.json",
+      "type": "surface"
+    },
+    {
+      "match": "02-shared-references/devices.json",
+      "type": "device"
+    },
+    {
+      "match": "02-shared-references/**/*.md",
+      "type": "reference"
+    },
+    {
+      "match": "03-skills/skills.registry.json",
+      "type": "data",
+      "subtype": "generated-index"
+    },
+    {
+      "match": "03-skills/*/SKILL.md",
+      "type": "skill"
+    },
+    {
+      "match": "03-skills/*/skills/*/SKILL.md",
+      "type": "skill",
+      "subtype": "bundled"
+    },
+    {
+      "match": "03-skills/**/*.md",
+      "type": "skill-resource"
+    },
+    {
+      "match": "03-skills/**",
+      "type": "skill-resource"
+    },
+    {
+      "match": "04-preferences/**",
+      "type": "reference",
+      "subtype": "preferences"
+    },
+    {
+      "match": "06-context/memory/MEMORY.md",
+      "type": "nav",
+      "subtype": "index"
+    },
+    {
+      "match": "06-context/memory/_template.md",
+      "type": "template"
+    },
+    {
+      "match": "06-context/memory/*.md",
+      "type": "memory"
+    },
+    {
+      "match": "06-context/sessions/**",
+      "type": "session",
+      "subtype": "fragment"
+    },
+    {
+      "match": "06-context/session-log*.md",
+      "type": "session",
+      "subtype": "log"
+    },
+    {
+      "match": "06-context/**/*.md",
+      "type": "context"
+    },
+    {
+      "match": "09-tools/fixtures/**",
+      "type": "data",
+      "subtype": "test-fixture"
+    },
+    {
+      "match": "07-projects/**/*.command",
+      "type": "code"
+    },
+    {
+      "match": "07-projects/**/*.bat",
+      "type": "code"
+    },
+    {
+      "match": "07-projects/**/bin/*",
+      "type": "code"
+    },
+    {
+      "match": "07-projects/*/SESSION-STATE.md",
+      "type": "project",
+      "subtype": "baton"
+    },
+    {
+      "match": "07-projects/**/SESSION-STATE.md",
+      "type": "project",
+      "subtype": "baton"
+    },
+    {
+      "match": "07-projects/[0-9][0-9]-*/README.md",
+      "type": "project"
+    },
+    {
+      "match": "07-projects/**/*.md",
+      "type": "note"
+    },
+    {
+      "match": "07-projects/**/*.py",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.ts",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.tsx",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.js",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.jsx",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.mjs",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.rs",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.swift",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.sh",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.ps1",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.html",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "07-projects/**/*.css",
+      "type": "code",
+      "note": "project code kept in the vault"
+    },
+    {
+      "match": "08-knowledge/_INDEX.md",
+      "type": "nav",
+      "subtype": "index"
+    },
+    {
+      "match": "08-knowledge/_README.md",
+      "type": "reference"
+    },
+    {
+      "match": "08-knowledge/*/*.md",
+      "type": "knowledge"
+    },
+    {
+      "match": "08-knowledge/**/*.md",
+      "type": "knowledge"
+    },
+    {
+      "match": "09-tools/**/*.py",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.sh",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.ps1",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.js",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.mjs",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.cjs",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.ts",
+      "type": "tool"
+    },
+    {
+      "match": "09-tools/**/*.md",
+      "type": "reference",
+      "subtype": "tool-docs"
+    },
+    {
+      "match": "**/*.png",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.jpg",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.jpeg",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.gif",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.svg",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.pdf",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.swf",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.webp",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.ico",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.mp4",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.json",
+      "type": "data"
+    },
+    {
+      "match": "**/*.yaml",
+      "type": "data"
+    },
+    {
+      "match": "**/*.yml",
+      "type": "data"
+    },
+    {
+      "match": "**/*.toml",
+      "type": "data"
+    },
+    {
+      "match": "**/*.csv",
+      "type": "data"
+    },
+    {
+      "match": "**/*.txt",
+      "type": "data"
+    },
+    {
+      "match": "**/*.tokens",
+      "type": "data"
+    },
+    {
+      "match": "**/*.lock",
+      "type": "data"
+    },
+    {
+      "match": "**/*.skill",
+      "type": "data"
+    },
+    {
+      "match": "**/*.jsonl",
+      "type": "data"
+    },
+    {
+      "match": "**/*.ini",
+      "type": "data"
+    },
+    {
+      "match": "**/*.stamp",
+      "type": "data"
+    },
+    {
+      "match": "**/*.plist",
+      "type": "data"
+    },
+    {
+      "match": "**/*.inc",
+      "type": "data"
+    },
+    {
+      "match": "**/*.cfg",
+      "type": "data"
+    },
+    {
+      "match": "**/*.conf",
+      "type": "data"
+    }
+  ],
+  "exclude": [
+    {
+      "match": ".git/**",
+      "reason": "git internals"
+    },
+    {
+      "match": "**/__pycache__/**",
+      "reason": "Python cache"
+    },
+    {
+      "match": "**/.DS_Store",
+      "reason": "macOS folder metadata"
+    },
+    {
+      "match": "**/.gitkeep",
+      "reason": "empty-folder placeholder"
+    }
+  ]
+}

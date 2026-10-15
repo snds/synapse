@@ -1,0 +1,20 @@
+{
+  "id": "n-6r3p0x8b",
+  "type": "persona",
+  "class": "employer",
+  "conduct": "branch-pr-review",
+  "devices": [
+    "work-mbp"
+  ],
+  "surfaces": [
+    "claude-desktop@work",
+    "cursor"
+  ],
+  "integrations": [
+    "github-work",
+    "jira-work"
+  ],
+  "thresholds": {
+    "presence_hours_max": 8
+  }
+}

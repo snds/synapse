@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:persona",
+  "title": "Persona (personas/<id>.md frontmatter)",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:sy:schema:v1:note"
+    }
+  ],
+  "required": [
+    "id",
+    "type",
+    "class"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "persona"
+      ]
+    },
+    "class": {
+      "type": "string",
+      "description": "personal, employer, or a custom class"
+    },
+    "conduct": {
+      "type": "string",
+      "description": "Conduct rule id, e.g. direct-commit or branch-pr-review"
+    },
+    "devices": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "surfaces": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+(@[a-z0-9-]+)?$"
+      },
+      "description": "Surface instance ids, e.g. claude-desktop@work"
+    },
+    "integrations": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:surface-catalog",
+  "title": "Surface catalog (surfaces.json, model v1 shape)",
+  "type": "object",
+  "required": [
+    "model_version",
+    "surfaces"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "model_version": {
+      "type": "string"
+    },
+    "surfaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "label": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "cli",
+              "desktop",
+              "ide",
+              "web",
+              "cloud",
+              "mcp-client",
+              "human"
+            ]
+          },
+          "detect": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "os": {
+                  "type": "string"
+                },
+                "app": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "level",
+                "path",
+                "accepts",
+                "format"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "enum": [
+                    "managed",
+                    "user",
+                    "project"
+                  ]
+                },
+                "os": {
+                  "enum": [
+                    "macos",
+                    "windows",
+                    "linux",
+                    "any"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "accepts": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "rules",
+                      "skills",
+                      "mcp",
+                      "commands",
+                      "hooks",
+                      "agents"
+                    ]
+                  }
+                },
+                "format": {
+                  "enum": [
+                    "markdown",
+                    "mdc",
+                    "json",
+                    "toml",
+                    "yaml",
+                    "skill-folder"
+                  ]
+                },
+                "writable": {
+                  "enum": [
+                    "file",
+                    "guided"
+                  ]
+                },
+                "limit_bytes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "verified": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "precedence": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "managed",
+                "user",
+                "project"
+              ]
+            }
+          },
+          "test_signal": {
+            "type": "string"
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+(@[a-z0-9-]+)?$"
+                },
+                "persona": {
+                  "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "account": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

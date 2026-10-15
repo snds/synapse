@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:baton",
+  "title": "Baton (Live handoff fields parsed from SESSION-STATE.md)",
+  "description": "Not frontmatter. Each field is a labeled bullet ('- **Next action**: …') inside the '### 🤝 Live handoff' section. Labels map to these keys.",
+  "type": "object",
+  "required": [
+    "project",
+    "next_action"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "project": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/id"
+    },
+    "last_updated": {
+      "type": "string"
+    },
+    "tldr": {
+      "type": "string",
+      "description": "Label: TL;DR (for future agent)"
+    },
+    "current_focus": {
+      "type": "string"
+    },
+    "working_set": {
+      "type": "string"
+    },
+    "last_action": {
+      "type": "string"
+    },
+    "next_action": {
+      "type": "string"
+    },
+    "open_decisions": {
+      "type": "string"
+    },
+    "blocked_on": {
+      "type": "string"
+    },
+    "in_flight": {
+      "type": "string",
+      "description": "Label: In-flight / do-not-touch"
+    },
+    "agent_thread": {
+      "type": "string"
+    }
+  }
+}

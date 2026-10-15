@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:domain",
+  "title": "Domain (domains/<id>/DOMAIN.md frontmatter)",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:sy:schema:v1:note"
+    }
+  ],
+  "required": [
+    "id",
+    "type",
+    "name",
+    "areas"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "domain"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "areas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "hub"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "hub": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/skillName"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "foundations": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:sy:schema:v1:common#/$defs/skillName"
+      }
+    },
+    "frameworks": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "knowledge": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+    },
+    "triggers": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "model_version": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

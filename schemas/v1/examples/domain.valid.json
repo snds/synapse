@@ -1,0 +1,29 @@
+{
+  "id": "n-2m9d1a5k",
+  "type": "domain",
+  "name": "Design",
+  "summary": "Visual, interaction and system design.",
+  "areas": [
+    {
+      "id": "ui",
+      "hub": "lead-ui-designer"
+    },
+    {
+      "id": "ux",
+      "hub": "lead-ux-designer"
+    }
+  ],
+  "foundations": [
+    "design-foundations",
+    "found-color"
+  ],
+  "frameworks": [
+    "01-aesthetic-lens"
+  ],
+  "knowledge": "08-knowledge/design/",
+  "triggers": [
+    "design",
+    "ui",
+    "ux"
+  ]
+}

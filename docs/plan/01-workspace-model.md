@@ -54,7 +54,7 @@ Stage 0 checks each standard's current version. See the open decision on frontma
 | **Plugin** | An extension | `plugins/<id>/plugin.json` | permissions, contributions | None |
 | **Device** | A machine | `devices.json` | OS, personas | `devices.json` |
 | **Fact** | A value other files repeat, with one home: a field on the node it describes | A frontmatter field on its home node | type, value, live or pinned uses | Copied by hand today |
-| **View** | A generated block built from facts | Between `<!-- synapse:view -->` markers | source query, format | None. `project-context.md` and the registry are hand-kept. |
+| **View** | A generated block built from facts | Between `<!-- sy:view -->` markers | source query, format | None. `project-context.md` and the registry are hand-kept. |
 
 **Folders are not fixed.** A node's type comes from its frontmatter `type` (or `tier` for skills) plus a **layout map** that says where each type lives. Your numbered folders (`00-bootstrap` … `09-tools`) and a fresh generated layout are both valid. This is the "dialect" idea from `wsx consume`, made formal.
 
@@ -68,7 +68,7 @@ Stage 0 checks each standard's current version. See the open decision on frontma
 | `related` | Node → node | Soft: suggest, never auto-load | `related` |
 | `governed_by` / `governs` | Skill ↔ lens | Lens runs **after** output | `governed_by`, `governs` |
 | `defers_to` | Skill → skill or framework | Wins on conflict | `defers_to` |
-| `builds_on`, `relates_to`, `supersedes` | Knowledge or memory → node | Typed relation | `relations` |
+| `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies` | Knowledge or memory → node | Typed relation (the vault's own vocabulary) | `relations` |
 | `routes_to` | Route → node | Load hint | Route files |
 | `implements` | Tool → check | — | `tool.json` |
 | `applies_to` | Check → node type | — | Check declaration |
@@ -82,7 +82,7 @@ Every edge records its source, target, kind, whether it is hard, and where it wa
 
 ## Stable IDs
 
-**Every node gets a permanent ID** when it is created or first imported: a short random code such as `n-7f3k9q`. The ID never changes. It is never built from a name, so a title in any language can't produce a fragile ID.
+**Every node gets a permanent ID** when it is created or first imported: a short random code such as `n-7f3k9q2m`. The ID never changes. It is never built from a name, so a title in any language can't produce a fragile ID.
 
 - **Names, numbers and folders become properties.** Renaming a project, renumbering it (Fontface went from 24 to 25) or moving its folder changes properties, not identity.
 - **Renames outside the app still work.** A file moved in Finder, renamed in Obsidian or moved with `git mv` keeps its ID in its frontmatter. The index sees a move, not a deletion plus a new file.
@@ -145,7 +145,7 @@ _Legend: solid arrows mean "contains." The dotted arrow means a lens checks the 
 ```yaml
 ---
 type: domain
-id: n-2m9d1a
+id: n-2m9d1a5k
 id: design
 name: Design
 summary: Visual, interaction and system design for screens and brands.
@@ -171,7 +171,7 @@ The body below the frontmatter says, in plain words, what the domain covers, wha
 name: lead-ui-designer
 description: Lead UI designer lens for screens, components and visual hierarchy…
 metadata:
-  id: n-4q8w2c
+  id: n-4q8w2c7h
   tier: hub
   domain: design
   area: ui
@@ -186,7 +186,7 @@ metadata:
 
 ```json
 {
-  "id": "n-8c1v5t",
+  "id": "n-8c1v5t3w",
   "name": "validate-links",
   "language": "python",
   "entry": "09-tools/validate-links.py",
@@ -204,7 +204,7 @@ metadata:
 ```yaml
 ---
 type: persona
-id: n-6r3p0x
+id: n-6r3p0x8b
 id: work
 class: employer
 conduct: branch-pr-review        # no self-merge, no push to the default branch
@@ -237,16 +237,16 @@ Each fact has **one home**: a field on the node it describes. A project's status
 Most files have no markers at all. A generated view in raw form:
 
 ```markdown
-<!-- synapse:view projects-active -->
+<!-- sy:view projects-active -->
 - **Synapse:** Planning. Next: Sean reviews the plan.
 - **Fontface:** Phase 1 built. Next: scan fixes.
-<!-- /synapse:view -->
+<!-- /sy:view -->
 ```
 
 An inline slot, used sparingly:
 
 ```markdown
-The repo lives at <!-- synapse:fact n-7f3k9q.repo -->~/Projects/synapse<!-- /synapse:fact -->.
+The repo lives at <!-- sy:fact n-7f3k9q2m.repo -->~/Projects/synapse<!-- /sy:fact -->.
 ```
 
 **Live or pinned.**

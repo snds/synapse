@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:devices",
+  "title": "Devices (devices.json, model v1 shape)",
+  "type": "object",
+  "required": [
+    "devices"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "os"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "label": {
+            "type": "string"
+          },
+          "os": {
+            "enum": [
+              "macos",
+              "windows",
+              "linux"
+            ]
+          },
+          "hostnames": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+          },
+          "personas": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+            }
+          },
+          "projects_root": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

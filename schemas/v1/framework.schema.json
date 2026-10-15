@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:framework",
+  "title": "Framework (frameworks/NN-*.md frontmatter)",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:sy:schema:v1:note"
+    }
+  ],
+  "required": [
+    "id",
+    "type",
+    "title",
+    "number"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "framework"
+      ]
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99
+    },
+    "governs": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/stringList"
+    },
+    "layer": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

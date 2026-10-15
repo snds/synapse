@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:workspace",
+  "title": "Workspace manifest (workspace.json)",
+  "type": "object",
+  "required": [
+    "model_version",
+    "id",
+    "name",
+    "layout"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "model_version": {
+      "const": "1.0"
+    },
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/id"
+    },
+    "name": {
+      "type": "string"
+    },
+    "layout": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "match",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "match": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "subtype": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "exclude": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "match",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "match": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "personas": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+    },
+    "views": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+    },
+    "file_locale": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/bcp47"
+    },
+    "default_persona": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    }
+  }
+}

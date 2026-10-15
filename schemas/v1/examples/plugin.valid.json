@@ -1,0 +1,14 @@
+{
+  "id": "n-2b4d6f8h",
+  "name": "notion-import",
+  "version": "0.1.0",
+  "permissions": [
+    "read-workspace",
+    "propose-changes"
+  ],
+  "contributes": {
+    "importers": [
+      "notion-export"
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:install-record",
+  "title": "Install record (app data, per device; never in the workspace)",
+  "type": "object",
+  "required": [
+    "surface_instance",
+    "path",
+    "level",
+    "fingerprint",
+    "written_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "surface_instance": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "level": {
+      "enum": [
+        "user",
+        "project"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "pointer",
+        "generated-file",
+        "merged-entry",
+        "marked-block"
+      ]
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "backup": {
+      "type": "string"
+    },
+    "written_at": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+    },
+    "content": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "rules",
+          "skills",
+          "mcp",
+          "commands",
+          "hooks"
+        ]
+      }
+    }
+  }
+}

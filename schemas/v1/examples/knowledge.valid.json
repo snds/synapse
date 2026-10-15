@@ -1,0 +1,19 @@
+{
+  "id": "n-3h5j7k9m",
+  "tags": [
+    "design-systems"
+  ],
+  "created": "2026-09-22",
+  "updated": "2026-09-22",
+  "status": "working",
+  "confidence": "high",
+  "domain": "design",
+  "related_skills": [
+    "ds-advisor"
+  ],
+  "relations": {
+    "builds-on": [
+      "[[cds-host-consume-order]]"
+    ]
+  }
+}

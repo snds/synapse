@@ -1,0 +1,12 @@
+{
+  "devices": [
+    {
+      "id": "windows-pc",
+      "label": "Windows PC",
+      "os": "windows",
+      "personas": [
+        "personal"
+      ]
+    }
+  ]
+}

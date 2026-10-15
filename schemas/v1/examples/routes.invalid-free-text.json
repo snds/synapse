@@ -1,0 +1,9 @@
+{
+  "model_version": "1.0",
+  "routes": [
+    {
+      "trigger": "audit",
+      "targets": "01-frameworks/06-qa-operating-model.md — pre-output gate"
+    }
+  ]
+}

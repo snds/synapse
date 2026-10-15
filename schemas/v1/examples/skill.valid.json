@@ -1,0 +1,17 @@
+{
+  "name": "lead-ui-designer",
+  "description": "Lead UI designer lens for screens, components and visual hierarchy. Use for UI design, color, type hierarchy and visual critique.",
+  "aliases": [
+    "lead-ui-designer"
+  ],
+  "metadata": {
+    "id": "n-4q8w2c7h",
+    "tier": "hub",
+    "domain": "design",
+    "area": "ui",
+    "triggers": "ui design, visual design, color palette, type hierarchy",
+    "prerequisites": "design-foundations",
+    "governed_by": "qa, a11y-visual",
+    "spec_version": "3.0"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "n-7f3k9q2m",
+  "type": "project",
+  "title": "Synapse",
+  "status": "Active",
+  "persona": "personal",
+  "triggers": [
+    "synapse"
+  ],
+  "repo": "~/Projects/synapse",
+  "conduct": "personal-solo"
+}

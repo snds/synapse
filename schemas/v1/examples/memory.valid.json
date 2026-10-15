@@ -1,0 +1,12 @@
+{
+  "id": "n-5n7p9q1r",
+  "type": "decision",
+  "description": "Vendor panels are not durable storage.",
+  "created": "2026-09-11",
+  "confidence": "high",
+  "relations": {
+    "builds-on": [
+      "[[decision-externalize-everything-to-workspace]]"
+    ]
+  }
+}
