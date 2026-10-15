@@ -243,7 +243,9 @@ Many agent tools use their own folders in your home directory instead (`~/.claud
 |---|---|---|
 | Engine and service | Rust | Fast parsing, safe concurrency, careful handling of secrets, one codebase for Mac and Windows |
 | App shell | Tauri 2 | Tray, notifications, autostart, signed updates. Same as Fontface. |
-| Interface | React 19 + TypeScript + Vite | Same as Fontface. Shares its component patterns. |
+| Interface | React 19 + TypeScript + Vite, Tailwind v4, shadcn/ui on Base UI (base-nova), Material Symbols Rounded, IBM Plex, Sonner, TanStack Virtual | Same as Fontface and Mailbird (D81) |
+| Navigation and data | TanStack Router (typed routes, deep links, filters in the URL); TanStack Query over Tauri commands, refreshed by the engine's change events; TanStack Table for dense lists; a command palette (shadcn Command) | About 15 places, live data from the engine, keyboard-first (D81) |
+| Theme | Emphasis Engine: shadcn variables, an extension set and DTCG tokens, light and dark solved separately against APCA targets | Contrast by construction; states never cost label contrast (D82) |
 | Markdown editing | CodeMirror 6 | The editor Obsidian is built on, so raw markdown round-trips cleanly |
 | 2D graph | Sigma.js with Graphology (WebGL) | Handles thousands of nodes smoothly |
 | 3D graph | three.js through react-three-fiber, with a 3D force layout | Mature, fast, works on both OSes |

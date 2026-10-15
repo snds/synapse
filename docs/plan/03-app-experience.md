@@ -172,7 +172,14 @@ The details are in [Accounts, linking and encryption](06-security.md#accounts-li
 
 ## Design and accessibility
 
-- **Visual system:** start from Fontface's (shadcn/ui on Base UI, Tailwind v4, Material Symbols Rounded, IBM Plex), so both apps feel related. Confirmed in Stage 2.
+- **Visual system:** Fontface's (shadcn/ui on Base UI, Tailwind v4, Material Symbols Rounded, IBM Plex), so the apps feel related, with the theme from Emphasis Engine (D81, D82). Components are shared through one private shadcn registry (D83).
+- **Feel (D84):** a tool you work in, not a dashboard. Calm, dense and keyboard-first.
+  - Fontface's layout: places, then a list or tree, then the main view, then an inspector.
+  - Home is the session card as a page.
+  - One issue system everywhere.
+  - The graph is one view among many, always with a list version.
+  - Agent proposals always look the same: a diff with Accept and Reject.
+  - Status always has a word or an icon, never color alone.
 - **Keyboard first:** every action reachable without a mouse, with a command palette.
 - **Screen readers:** every graph has a list equivalent with the same information.
 - **Reduced motion:** the 3D graph falls back to 2D, and animations stop.
