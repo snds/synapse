@@ -13,9 +13,51 @@ pub fn is_valid(s: &str) -> bool {
     }
 }
 
+/// A new random ID. Each of the 8 characters takes 5 bits of one random byte; 256 is a multiple
+/// of 32, so every character is equally likely. Randomness comes from the operating system.
+pub fn generate() -> String {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).expect("the operating system's random source is available");
+    let alphabet = ALPHABET.as_bytes();
+    let mut id = String::with_capacity(10);
+    id.push_str("n-");
+    id.extend(bytes.iter().map(|b| alphabet[(b & 31) as usize] as char));
+    id
+}
+
+/// A new ID that collides with none of `existing`. The writer checks the whole workspace before
+/// saving (model v1 §2), and passes every ID it knows here.
+pub fn generate_unique(existing: &std::collections::HashSet<String>) -> String {
+    loop {
+        let id = generate();
+        if !existing.contains(&id) {
+            return id;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn generated_ids_are_valid_and_distinct() {
+        let ids: HashSet<String> = (0..10_000).map(|_| generate()).collect();
+        assert!(ids.iter().all(|id| is_valid(id)));
+        assert!(
+            ids.len() > 9_990,
+            "32^8 is about 10^12, so collisions in 10,000 should be near zero"
+        );
+    }
+
+    #[test]
+    fn unique_ids_avoid_existing_ones() {
+        let existing: HashSet<String> = (0..1_000).map(|_| generate()).collect();
+        for _ in 0..1_000 {
+            assert!(!existing.contains(&generate_unique(&existing)));
+        }
+    }
 
     #[test]
     fn accepts_real_ids() {
