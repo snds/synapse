@@ -115,6 +115,10 @@ def main(ws, layout_file, oracle_file, out_dir, scan_id="t1-4e2b6cf-v1", today="
             names[str(a).lower()].add(rel)
     for s, rel in skill_path.items():
         names[s.lower()].add(rel)
+    for rel in nodes:  # non-markdown targets (e.g. .yaml constitutions) resolve by name too
+        if not rel.endswith(".md"):
+            names[PurePosixPath(rel).stem.lower()].add(rel)
+            names[PurePosixPath(rel).name.lower()].add(rel)
 
     def resolve(target):
         t = target.strip().lower().removesuffix(".md")
@@ -264,7 +268,7 @@ def main(ws, layout_file, oracle_file, out_dir, scan_id="t1-4e2b6cf-v1", today="
         if n["type"] in ("knowledge",) and rel.endswith(".md") and not PurePosixPath(rel).name.startswith("_"):
             if fm is None and not n.get("fm_error"):
                 add("frontmatter", "low", "high", [rel], "Knowledge entry has no frontmatter.", "Add standard knowledge frontmatter.", "mechanical")
-            if rel not in indexed:
+            if rel not in indexed and rel not in route_targets:
                 add("unreachable", "low", "high", [rel], "Knowledge entry is not listed in 08-knowledge/_INDEX.md, so no index trigger can reach it.",
                     "Add it to the index with trigger phrases.", "new-trigger")
             d = (fm or {}).get("updated") or (fm or {}).get("created")

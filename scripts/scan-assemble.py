@@ -42,6 +42,9 @@ def main(scan_dir, scan_id):
     fv, lv = validator("finding"), validator("ledger-entry")
     cats = set(json.loads((SCHEMAS / "finding.schema.json").read_text())["properties"]["category"]["enum"])
     det = [json.loads(l) for l in (d / "findings-deterministic.jsonl").read_text().splitlines() if l.strip()]
+    retracted = {r["id"]: r for r in (json.loads((d / "retractions.json").read_text()) if (d / "retractions.json").exists() else [])}
+    det_retracted = [dict(f, retraction=retracted[f["id"]]["reason"]) for f in det if f["id"] in retracted]
+    det = [f for f in det if f["id"] not in retracted]
     packets = {p.stem: json.loads(p.read_text()) for p in sorted((d / "packets").glob("p*.json"))}
     passes = {p.stem: json.loads(p.read_text()) for p in sorted((d / "passes").glob("p*.json"))}
     coverage, ledger_all, agent_findings, problems, areas = {}, [], [], [], {}
@@ -101,7 +104,7 @@ def main(scan_dir, scan_id):
         else:
             merged[key] = f
     out = list(det)
-    n = len(det)
+    n = len(det) + len(det_retracted)
     for f in merged.values():
         n += 1
         pid = f.pop("_pass")
@@ -111,6 +114,7 @@ def main(scan_dir, scan_id):
         if errs:
             problems.append(f"{nf['id']} ({pid}): {errs[0].message[:100]}")
         out.append(nf)
+    (d / "findings-retracted.jsonl").write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in det_retracted))
     (d / "findings-all.jsonl").write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in out))
     (d / "ledger-all.jsonl").write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in ledger_all))
     (d / "coverage.json").write_text(json.dumps(coverage, indent=1) + "\n")
@@ -120,7 +124,7 @@ def main(scan_dir, scan_id):
     by_src = collections.Counter(f["source"] for f in out)
     summary = {"scan": scan_id, "passes_received": sorted(passes), "passes_complete": [p for p, c in coverage.items() if c.get("complete")],
                "assigned": sum(c["assigned"] for c in coverage.values()), "covered": sum(c.get("covered", 0) for c in coverage.values()),
-               "findings": len(out), "agent_findings_raw": len(agent_findings), "agent_findings_merged": len(merged),
+               "findings": len(out), "retracted": len(det_retracted), "agent_findings_raw": len(agent_findings), "agent_findings_merged": len(merged),
                "by_source": dict(by_src), "by_severity": dict(by_sev), "by_category": dict(by_cat.most_common()), "problems": problems[:40], "problem_count": len(problems)}
     (d / "assembly.json").write_text(json.dumps(summary, indent=1) + "\n")
     print(json.dumps(summary, indent=1))
