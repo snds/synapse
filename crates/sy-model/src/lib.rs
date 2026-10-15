@@ -10,4 +10,5 @@ pub mod id;
 pub mod layout;
 pub mod node;
 pub mod schema;
+pub mod text;
 pub mod values;

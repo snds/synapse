@@ -13,7 +13,7 @@
 - **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 - **The app shell reads the real index (D85, 2026-10-15).** See the track below.
 - **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4.
-- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, and seven of the eleven Rust checks. Details under item 5. Next: `links.resolve`, `frontmatter.portable` and `values.standard-form`, then `names.ledger` with item 7.
+- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, and eight of the eleven Rust checks. Details under item 5. Next: `links.resolve` and `values.standard-form`, then `names.ledger` with item 7.
 
 ## Parallel track: the app shell (D85)
 
@@ -193,6 +193,7 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - `skills.spec`: the official validator's rules (`skills-ref` 0.1.0), plus the `aliases` exception (D52)
   - `skills.description-length`
   - `chain.acyclic`: cycles over prerequisites and hubs, walked as `build-registry.py` walks them
+  - `frontmatter.portable` (D74): YAML 1.1 retyped values, unquoted versions and wikilinks, tabs and duplicate keys, ported from `standards-lint.py`
 - **Before migration (D88, proposed),** each rule that exists only in model v1 is one grouped "migration pending" issue with a count. Real defects keep their full severity.
 - **`sy check <workspace> --layout <file> [--json] [--all]`** exits 1 when it finds a critical or high issue.
 - **On the T1 snapshot,** the counts match what's known:
@@ -201,10 +202,14 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - 5 unreadable frontmatter blocks, one of them a template
   - No cycles and no duplicate IDs
   - Migration pending: 1,016 nodes without an ID, 344 skills with top-level custom fields, 932 files not yet on the v3 schemas
+- **`frontmatter.portable` matches `standards-lint.py` on T1 exactly** (`crates/sy-check/tests/t1_parity.rs`):
+  - 1,013 files with frontmatter
+  - Identical hit totals and file lists for every frontmatter rule: 677 bare dates, 1,415 inline lists, 7 unquoted versions, 3 unquoted wikilinks
+  - It reports exactly those 10 files. Breaking the version rule on purpose fails the test.
+  - The live workspace has none: the fix-backs cleared them.
 - **On the live workspace:** 52 high (the D53 descriptions), 1 medium (the nested repository) and 5 info. Refreshing and checking takes about 0.2 s.
 - **Still to build:**
   - `links.resolve`, including the dangling edges `build-registry.py` reports
-  - `frontmatter.portable`, as a port of `standards-lint.py` with parity on its T1 output
   - `values.standard-form`
   - `names.ledger`, with item 7
 

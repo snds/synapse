@@ -12,6 +12,7 @@
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, items 5 and 6.
 
+pub mod portable;
 mod skills;
 
 use std::collections::BTreeMap;
@@ -147,6 +148,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     schema(snap, schemas, &mut issues);
     identity(snap, &mut issues);
     skills::check(snap, &mut issues);
+    portable::check(snap, &mut issues);
     issues.sort_by(|a, b| (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes)));
     CheckReport {
         issues,
