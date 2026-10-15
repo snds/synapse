@@ -5,7 +5,7 @@
  "language": "python",
  "entry": "workspace-harness.py",
  "runtime": "python>=3.10",
- "safety": "writes-workspace",
+ "safety": "read-only",
  "network": false,
  "implements": [
   "tokens.budget"
@@ -21,15 +21,25 @@
   "tokens": [
    "--tokens"
   ],
-  "json": [
-   "--json"
-  ],
-  "stamp": [
-   "--stamp"
-  ],
-  "self-test": [
-   "--self-test"
-  ]
+  "json": {
+   "args": [
+    "--json"
+   ],
+   "output": "json"
+  },
+  "stamp": {
+   "args": [
+    "--stamp"
+   ],
+   "safety": "writes-workspace",
+   "description": "Also writes the report stamp into the workspace"
+  },
+  "self-test": {
+   "args": [
+    "--self-test"
+   ],
+   "output": "exit-code"
+  }
  },
  "output": "text-report",
  "timeout_s": 600

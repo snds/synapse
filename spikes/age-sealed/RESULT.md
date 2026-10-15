@@ -49,7 +49,7 @@ sed -n '/^-----BEGIN AGE/,/^-----END AGE/p' health-notes.md | age -d -i recovery
 
 **The armored block goes inside a fenced code block** (`` ```age ``). Markdown formatters, including Obsidian Linter and Prettier, then leave its lines alone, and it renders as code on GitHub and in Obsidian. The `sed` command extracts it the same way.
 
-**Both are proposed as D77,** a refinement of model v1 §9.2.
+**Both are in D77,** approved 2026-10-15 and written into model v1 §9.2.
 
 ## Still open
 

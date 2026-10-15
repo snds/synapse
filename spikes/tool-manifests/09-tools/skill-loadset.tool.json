@@ -11,14 +11,26 @@
   "default": [
    "{prompt}"
   ],
-  "json": [
-   "--json",
-   "{prompt}"
-  ],
-  "self-test": [
-   "--self-test"
-  ]
+  "json": {
+   "args": [
+    "--json",
+    "{prompt}"
+   ],
+   "output": "json"
+  },
+  "self-test": {
+   "args": [
+    "--self-test"
+   ],
+   "output": "exit-code"
+  }
  },
- "output": "json",
- "timeout_s": 10
+ "output": "text-report",
+ "timeout_s": 10,
+ "params": {
+  "prompt": {
+   "description": "The request to route",
+   "required": true
+  }
+ }
 }

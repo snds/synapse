@@ -42,7 +42,9 @@ Two definitions also need writing down:
 - **A run that writes only to the OS temporary folder still counts as read-only.**
 - **`implements` may name a check the tool covers in part.** `vault-health` covers typed edges, one part of `links.resolve`.
 
-## Proposed: D78 (additive, so every manifest valid today stays valid)
+## D78 (approved and applied 2026-10-15; additive, so every earlier manifest stays valid)
+
+The five manifests here now use per-run overrides and `params`, and still validate.
 
 - **Each `run` entry may be either a list of arguments (as today) or an object.** The object holds `args`, plus optional `safety`, `network`, `output` and `timeout_s` that override the tool's values for that run.
 - **The tool-level `safety` and `network` become the defaults.** A scheduler runs a tool's read-only runs freely and asks before any run that writes.

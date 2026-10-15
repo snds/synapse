@@ -47,24 +47,96 @@
         "read-only",
         "writes-workspace",
         "writes-outside"
-      ]
+      ],
+      "description": "The tool's default. A run may override it (D78). Writing only to the OS temporary folder counts as read-only."
     },
     "network": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "The tool's default. A run may override it (D78)."
     },
     "implements": {
       "type": "array",
       "items": {
         "type": "string",
         "pattern": "^[a-z]+\\.[a-z0-9-]+$"
-      }
+      },
+      "description": "Check ids this tool implements. A tool may cover part of a check (for example one kind of link)."
     },
     "run": {
+      "description": "Named runs. Each is a list of arguments, or an object whose fields override the tool's defaults for that run (D78). Arguments may use {placeholders} declared in params.",
       "type": "object",
       "additionalProperties": {
-        "type": "array",
-        "items": {
-          "type": "string"
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "args"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": {
+                "type": "string"
+              },
+              "safety": {
+                "enum": [
+                  "read-only",
+                  "writes-workspace",
+                  "writes-outside"
+                ]
+              },
+              "network": {
+                "type": "boolean"
+              },
+              "output": {
+                "enum": [
+                  "json",
+                  "text-report",
+                  "exit-code"
+                ]
+              },
+              "timeout_s": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "params": {
+      "description": "Inputs that runs refer to as {name} (D78).",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "default": {
+            "type": "string"
+          }
         }
       }
     },
@@ -73,7 +145,8 @@
         "json",
         "text-report",
         "exit-code"
-      ]
+      ],
+      "description": "The tool's default. A run may override it (D78)."
     },
     "timeout_s": {
       "type": "integer",

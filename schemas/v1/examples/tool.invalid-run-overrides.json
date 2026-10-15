@@ -1,0 +1,14 @@
+{
+  "id": "n-3w8q2k6t",
+  "name": "workspace-harness",
+  "language": "python",
+  "entry": "09-tools/workspace-harness.py",
+  "safety": "read-only",
+  "network": false,
+  "run": {
+    "stamp": {
+      "safety": "writes-workspace"
+    }
+  },
+  "output": "text-report"
+}

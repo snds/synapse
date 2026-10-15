@@ -375,10 +375,16 @@ sealed:
   reason: medical
   format: age
 ---
-This note is sealed by Synapse. Open it in Synapse, or with your recovery key and any `age` tool.
+This note is sealed by Synapse. Open it in Synapse, or with your recovery key and any `age` tool:
+
+`sed -n '/^-----BEGIN AGE/,/^-----END AGE/p' health-notes.md | age -d -i recovery-key.txt`
 ```
 
-The encrypted body follows the header as an ASCII-armored `age` block.
+The encrypted body follows the header as an ASCII-armored `age` block inside a fenced code block (`` ```age ``), so Markdown formatters leave its lines alone (D77).
+
+- **The recovery command's patterns are anchored to line starts.** The instruction line itself mentions the markers, and an unanchored command would copy it too.
+- **Keys:** a note is sealed to the persona's device key, the printed recovery key and a passkey-derived key. Each opens it alone.
+- **Passkey-derived key:** the passkey's PRF output (32 bytes) goes through HKDF-SHA256 (salt `sy/age-identity/v1`, info `persona:<id>`) and is written as a standard `AGE-SECRET-KEY-1…` identity. One passkey gives each persona its own key, and any `age` tool can use it. Proven in the [sealed-note spike](../../spikes/age-sealed/RESULT.md).
 
 ## 10. Routes
 
@@ -398,8 +404,15 @@ The encrypted body follows the header as an ASCII-armored `age` block.
 - `safety`: `read-only`, `writes-workspace` or `writes-outside`
 - `network`: true or false
 - `implements`: check ids
-- `run`: named argument sets
+- `run`: named runs. Each is a list of arguments, or an object with `args` plus any of `safety`, `network`, `output` and `timeout_s`, which override the tool's defaults for that run (D78).
+- `params`: the inputs runs refer to as `{name}`, each with a description and whether it's required (D78)
 - `output`: `json`, `text-report` or `exit-code`
+
+**Definitions (D78):**
+
+- Writing only to the OS temporary folder counts as `read-only`.
+- `implements` may name a check the tool covers only in part.
+- The tool-level `safety`, `network` and `output` are defaults. A scheduler runs read-only runs freely, and asks before any run that writes.
 
 A tool without a manifest is a warning, and can't be scheduled.
 
@@ -485,3 +498,5 @@ Measured on the T1 snapshot with [`scripts/model-fit.py`](../../scripts/model-fi
 | D61 | Relation types are the workspace's own: `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies`. |
 | D62 | Project code found inside the workspace is typed `code` and reported as a should-move finding, never silently ignored. |
 | D74 | (Approved 2026-10-15.) Frontmatter Synapse writes reads the same in YAML 1.1 and 1.2. Date-times without an offset are read as local time, with a fix offered. |
+| D77 | (Approved 2026-10-15.) Sealed notes keep the armored block in a fenced code block, print an anchored recovery command, and derive passkey keys through HKDF. |
+| D78 | (Approved 2026-10-15.) A tool's runs may override its safety, network, output and timeout, and `params` declares run inputs. |

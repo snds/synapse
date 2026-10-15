@@ -12,9 +12,13 @@
  ],
  "run": {
   "build": [],
-  "check": [
-   "--check"
-  ]
+  "check": {
+   "args": [
+    "--check"
+   ],
+   "safety": "read-only",
+   "description": "Fails when the committed registry has drifted"
+  }
  },
  "output": "exit-code",
  "timeout_s": 30

@@ -13,9 +13,12 @@
  ],
  "run": {
   "default": [],
-  "strict": [
-   "--strict"
-  ]
+  "strict": {
+   "args": [
+    "--strict"
+   ],
+   "output": "exit-code"
+  }
  },
  "output": "text-report",
  "timeout_s": 30

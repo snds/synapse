@@ -14,16 +14,36 @@
    "--via",
    "{via}"
   ],
-  "json": [
-   "--json"
-  ],
-  "check": [
-   "--check"
-  ],
-  "self-test": [
-   "--self-test"
-  ]
+  "json": {
+   "args": [
+    "--json"
+   ],
+   "output": "json"
+  },
+  "check": {
+   "args": [
+    "--check"
+   ],
+   "output": "exit-code"
+  },
+  "self-test": {
+   "args": [
+    "--self-test"
+   ],
+   "network": false,
+   "output": "exit-code"
+  }
  },
  "output": "text-report",
- "timeout_s": 15
+ "timeout_s": 15,
+ "params": {
+  "surface": {
+   "description": "The app this session runs in",
+   "default": ""
+  },
+  "via": {
+   "description": "How the card was triggered",
+   "default": "session-status"
+  }
+ }
 }

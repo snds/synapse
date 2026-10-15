@@ -1,0 +1,29 @@
+{
+  "id": "n-3w8q2k6t",
+  "name": "workspace-harness",
+  "language": "python",
+  "entry": "09-tools/workspace-harness.py",
+  "runtime": "python>=3.10",
+  "safety": "read-only",
+  "network": false,
+  "implements": [
+    "tokens.budget"
+  ],
+  "run": {
+    "full": [],
+    "json": {
+      "args": [
+        "--json"
+      ],
+      "output": "json"
+    },
+    "stamp": {
+      "args": [
+        "--stamp"
+      ],
+      "safety": "writes-workspace"
+    }
+  },
+  "output": "text-report",
+  "timeout_s": 600
+}
