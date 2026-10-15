@@ -1,0 +1,323 @@
+{"path": ".AGENTS/D1/D2", "class": "unknown"}
+{"path": ".CLAUDE/D1/D2", "class": "unknown"}
+{"path": ".CURSOR/D1/D2", "class": "unknown"}
+{"path": ".CURSORIGNORE", "class": "unknown"}
+{"path": ".DS_Store", "class": "excluded", "reason": "macOS folder metadata"}
+{"path": ".GEMINI/D1/D2", "class": "unknown"}
+{"path": ".GIT/D1/D2", "class": "unknown"}
+{"path": ".GITATTRIBUTES", "class": "unknown"}
+{"path": ".GITHUB/D1/D2", "class": "unknown"}
+{"path": ".GITIGNORE", "class": "unknown"}
+{"path": ".OBSIDIAN/D1/D2", "class": "unknown"}
+{"path": ".WINDSURF/D1/D2", "class": "unknown"}
+{"path": ".agents", "class": "unknown"}
+{"path": ".agents/d1/d2", "class": "typed", "type": "adapter"}
+{"path": ".claude", "class": "unknown"}
+{"path": ".claude/d1/d2", "class": "typed", "type": "adapter"}
+{"path": ".cursor", "class": "unknown"}
+{"path": ".cursor/d1/d2", "class": "typed", "type": "adapter"}
+{"path": ".cursorignore", "class": "typed", "type": "app-config", "subtype": "cursor"}
+{"path": ".gemini", "class": "unknown"}
+{"path": ".gemini/d1/d2", "class": "typed", "type": "adapter"}
+{"path": ".git", "class": "unknown"}
+{"path": ".git/d1/d2", "class": "excluded", "reason": "git internals"}
+{"path": ".gitattributes", "class": "typed", "type": "app-config", "subtype": "git"}
+{"path": ".github", "class": "unknown"}
+{"path": ".github/d1/d2", "class": "typed", "type": "app-config", "subtype": "ci"}
+{"path": ".gitignore", "class": "typed", "type": "app-config", "subtype": "git"}
+{"path": ".gitkeep", "class": "excluded", "reason": "empty-folder placeholder"}
+{"path": ".obsidian", "class": "unknown"}
+{"path": ".obsidian/d1/d2", "class": "typed", "type": "app-config", "subtype": "obsidian"}
+{"path": ".windsurf", "class": "unknown"}
+{"path": ".windsurf/d1/d2", "class": "typed", "type": "adapter"}
+{"path": "00-BOOTSTRAP/D1/D2/S.BAT", "class": "unknown"}
+{"path": "00-BOOTSTRAP/D1/D2/S.COMMAND", "class": "unknown"}
+{"path": "00-BOOTSTRAP/D1/D2/S.MD", "class": "unknown"}
+{"path": "00-BOOTSTRAP/D1/D2/S.PS1", "class": "unknown"}
+{"path": "00-BOOTSTRAP/D1/D2/S.PY", "class": "unknown"}
+{"path": "00-BOOTSTRAP/D1/D2/S.SH", "class": "unknown"}
+{"path": "00-BOOTSTRAP/DIST/D1/D2", "class": "unknown"}
+{"path": "00-BOOTSTRAP/DOCTOR/D1/D2", "class": "unknown"}
+{"path": "00-BOOTSTRAP/PATCHES/D1/D2", "class": "unknown"}
+{"path": "00-BOOTSTRAP/SETUP/S.TEMPLATE", "class": "unknown"}
+{"path": "00-BOOTSTRAP/TEMPLATES/D1/D2", "class": "unknown"}
+{"path": "00-BOOTSTRAP/WORKSPACE-MANIFESTS.JSON", "class": "unknown"}
+{"path": "00-BOOTSTRAP/WORKSPACES/S.CODE-WORKSPACE", "class": "unknown"}
+{"path": "00-bootstrap/d1/d2/s.bat", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/d1/d2/s.command", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/d1/d2/s.md", "class": "typed", "type": "reference", "subtype": "bootstrap"}
+{"path": "00-bootstrap/d1/d2/s.ps1", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/d1/d2/s.py", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/d1/d2/s.sh", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/dist", "class": "unknown"}
+{"path": "00-bootstrap/dist/d1/d2", "class": "typed", "type": "adapter", "subtype": "beacon"}
+{"path": "00-bootstrap/doctor", "class": "unknown"}
+{"path": "00-bootstrap/doctor/d1/d2", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/patches", "class": "unknown"}
+{"path": "00-bootstrap/patches/d1/d2", "class": "typed", "type": "data", "subtype": "patch"}
+{"path": "00-bootstrap/s.bat", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/s.command", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/s.md", "class": "typed", "type": "reference", "subtype": "bootstrap"}
+{"path": "00-bootstrap/s.ps1", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/s.py", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/s.sh", "class": "typed", "type": "tool"}
+{"path": "00-bootstrap/setup/s.template", "class": "typed", "type": "template"}
+{"path": "00-bootstrap/templates", "class": "unknown"}
+{"path": "00-bootstrap/templates/d1/d2", "class": "typed", "type": "template"}
+{"path": "00-bootstrap/workspace-manifests.json", "class": "typed", "type": "workspace", "subtype": "legacy-manifest"}
+{"path": "00-bootstrap/workspaces/s.code-workspace", "class": "typed", "type": "app-config", "subtype": "vscode"}
+{"path": "01-FRAMEWORKS/00-S.MD", "class": "unknown"}
+{"path": "01-FRAMEWORKS/S.MD", "class": "unknown"}
+{"path": "01-FRAMEWORKS/_SESSION-STATE-TEMPLATE.MD", "class": "unknown"}
+{"path": "01-frameworks/00-s.md", "class": "typed", "type": "framework"}
+{"path": "01-frameworks/_session-state-template.md", "class": "typed", "type": "template"}
+{"path": "01-frameworks/s.md", "class": "typed", "type": "reference", "subtype": "framework-support"}
+{"path": "02-SHARED-REFERENCES/D1/D2/S.MD", "class": "unknown"}
+{"path": "02-SHARED-REFERENCES/DEVICES.JSON", "class": "unknown"}
+{"path": "02-SHARED-REFERENCES/KNOWLEDGE-HINTS.JSON", "class": "unknown"}
+{"path": "02-SHARED-REFERENCES/SURFACES.JSON", "class": "unknown"}
+{"path": "02-SHARED-REFERENCES/TRIGGER-ROUTES.JSON", "class": "unknown"}
+{"path": "02-shared-references/d1/d2/s.md", "class": "typed", "type": "reference"}
+{"path": "02-shared-references/devices.json", "class": "typed", "type": "device"}
+{"path": "02-shared-references/knowledge-hints.json", "class": "typed", "type": "route", "subtype": "knowledge"}
+{"path": "02-shared-references/s.md", "class": "typed", "type": "reference"}
+{"path": "02-shared-references/surfaces.json", "class": "typed", "type": "surface"}
+{"path": "02-shared-references/trigger-routes.json", "class": "typed", "type": "route"}
+{"path": "03-SKILLS/D1/D2", "class": "unknown"}
+{"path": "03-SKILLS/D1/D2/S.MD", "class": "unknown"}
+{"path": "03-SKILLS/S/SKILL.MD", "class": "unknown"}
+{"path": "03-SKILLS/S/SKILLS/S/SKILL.MD", "class": "unknown"}
+{"path": "03-SKILLS/SKILLS.REGISTRY.JSON", "class": "unknown"}
+{"path": "03-skills", "class": "unknown"}
+{"path": "03-skills/d1/d2", "class": "typed", "type": "skill-resource"}
+{"path": "03-skills/d1/d2/s.md", "class": "typed", "type": "skill-resource"}
+{"path": "03-skills/s.md", "class": "typed", "type": "skill-resource"}
+{"path": "03-skills/s/SKILL.md", "class": "typed", "type": "skill"}
+{"path": "03-skills/s/skills/s/SKILL.md", "class": "typed", "type": "skill", "subtype": "bundled"}
+{"path": "03-skills/skills.registry.json", "class": "typed", "type": "data", "subtype": "generated-index"}
+{"path": "04-PREFERENCES/D1/D2", "class": "unknown"}
+{"path": "04-preferences", "class": "unknown"}
+{"path": "04-preferences/d1/d2", "class": "typed", "type": "reference", "subtype": "preferences"}
+{"path": "06-CONTEXT/D1/D2/S.MD", "class": "unknown"}
+{"path": "06-CONTEXT/MEMORY/MEMORY.MD", "class": "unknown"}
+{"path": "06-CONTEXT/MEMORY/S.MD", "class": "unknown"}
+{"path": "06-CONTEXT/MEMORY/_TEMPLATE.MD", "class": "unknown"}
+{"path": "06-CONTEXT/SESSION-LOGS.MD", "class": "unknown"}
+{"path": "06-CONTEXT/SESSIONS/D1/D2", "class": "unknown"}
+{"path": "06-context/d1/d2/s.md", "class": "typed", "type": "context"}
+{"path": "06-context/memory/MEMORY.md", "class": "typed", "type": "nav", "subtype": "index"}
+{"path": "06-context/memory/_template.md", "class": "typed", "type": "template"}
+{"path": "06-context/memory/s.md", "class": "typed", "type": "memory"}
+{"path": "06-context/s.md", "class": "typed", "type": "context"}
+{"path": "06-context/session-logs.md", "class": "typed", "type": "session", "subtype": "log"}
+{"path": "06-context/sessions", "class": "unknown"}
+{"path": "06-context/sessions/d1/d2", "class": "typed", "type": "session", "subtype": "fragment"}
+{"path": "07-PROJECTS/00-S/README.MD", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/BIN/S", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.BAT", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.COMMAND", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.CSS", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.HTML", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.JS", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.JSX", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.MD", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.MJS", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.PS1", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.PY", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.RS", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.SH", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.SWIFT", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.TS", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/S.TSX", "class": "unknown"}
+{"path": "07-PROJECTS/D1/D2/SESSION-STATE.MD", "class": "unknown"}
+{"path": "07-PROJECTS/S/SESSION-STATE.MD", "class": "unknown"}
+{"path": "07-projects/00-s/README.md", "class": "typed", "type": "project"}
+{"path": "07-projects/SESSION-STATE.md", "class": "typed", "type": "project", "subtype": "baton"}
+{"path": "07-projects/bin/s", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/SESSION-STATE.md", "class": "typed", "type": "project", "subtype": "baton"}
+{"path": "07-projects/d1/d2/bin/s", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.bat", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.command", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.css", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.html", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.js", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.jsx", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.md", "class": "typed", "type": "note"}
+{"path": "07-projects/d1/d2/s.mjs", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.ps1", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.py", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.rs", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.sh", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.swift", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.ts", "class": "typed", "type": "code"}
+{"path": "07-projects/d1/d2/s.tsx", "class": "typed", "type": "code"}
+{"path": "07-projects/s.bat", "class": "typed", "type": "code"}
+{"path": "07-projects/s.command", "class": "typed", "type": "code"}
+{"path": "07-projects/s.css", "class": "typed", "type": "code"}
+{"path": "07-projects/s.html", "class": "typed", "type": "code"}
+{"path": "07-projects/s.js", "class": "typed", "type": "code"}
+{"path": "07-projects/s.jsx", "class": "typed", "type": "code"}
+{"path": "07-projects/s.md", "class": "typed", "type": "note"}
+{"path": "07-projects/s.mjs", "class": "typed", "type": "code"}
+{"path": "07-projects/s.ps1", "class": "typed", "type": "code"}
+{"path": "07-projects/s.py", "class": "typed", "type": "code"}
+{"path": "07-projects/s.rs", "class": "typed", "type": "code"}
+{"path": "07-projects/s.sh", "class": "typed", "type": "code"}
+{"path": "07-projects/s.swift", "class": "typed", "type": "code"}
+{"path": "07-projects/s.ts", "class": "typed", "type": "code"}
+{"path": "07-projects/s.tsx", "class": "typed", "type": "code"}
+{"path": "07-projects/s/SESSION-STATE.md", "class": "typed", "type": "project", "subtype": "baton"}
+{"path": "08-KNOWLEDGE/D1/D2/ASSETS/D1/D2", "class": "unknown"}
+{"path": "08-KNOWLEDGE/D1/D2/S.MD", "class": "unknown"}
+{"path": "08-KNOWLEDGE/S/S.MD", "class": "unknown"}
+{"path": "08-KNOWLEDGE/_INDEX.MD", "class": "unknown"}
+{"path": "08-KNOWLEDGE/_README.MD", "class": "unknown"}
+{"path": "08-knowledge/_INDEX.md", "class": "typed", "type": "nav", "subtype": "index"}
+{"path": "08-knowledge/_README.md", "class": "typed", "type": "reference"}
+{"path": "08-knowledge/assets", "class": "unknown"}
+{"path": "08-knowledge/d1/d2/assets/d1/d2", "class": "typed", "type": "asset"}
+{"path": "08-knowledge/d1/d2/s.md", "class": "typed", "type": "knowledge"}
+{"path": "08-knowledge/s.md", "class": "typed", "type": "knowledge"}
+{"path": "08-knowledge/s/s.md", "class": "typed", "type": "knowledge"}
+{"path": "09-TOOLS/D1/D2/S.CJS", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.JS", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.MD", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.MJS", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.PS1", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.PY", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.SH", "class": "unknown"}
+{"path": "09-TOOLS/D1/D2/S.TS", "class": "unknown"}
+{"path": "09-TOOLS/FIXTURES/D1/D2", "class": "unknown"}
+{"path": "09-tools/d1/d2/s.cjs", "class": "typed", "type": "tool"}
+{"path": "09-tools/d1/d2/s.js", "class": "typed", "type": "tool"}
+{"path": "09-tools/d1/d2/s.md", "class": "typed", "type": "reference", "subtype": "tool-docs"}
+{"path": "09-tools/d1/d2/s.mjs", "class": "typed", "type": "tool"}
+{"path": "09-tools/d1/d2/s.ps1", "class": "typed", "type": "tool"}
+{"path": "09-tools/d1/d2/s.py", "class": "typed", "type": "tool"}
+{"path": "09-tools/d1/d2/s.sh", "class": "typed", "type": "tool"}
+{"path": "09-tools/d1/d2/s.ts", "class": "typed", "type": "tool"}
+{"path": "09-tools/fixtures", "class": "unknown"}
+{"path": "09-tools/fixtures/d1/d2", "class": "typed", "type": "data", "subtype": "test-fixture"}
+{"path": "09-tools/s.cjs", "class": "typed", "type": "tool"}
+{"path": "09-tools/s.js", "class": "typed", "type": "tool"}
+{"path": "09-tools/s.md", "class": "typed", "type": "reference", "subtype": "tool-docs"}
+{"path": "09-tools/s.mjs", "class": "typed", "type": "tool"}
+{"path": "09-tools/s.ps1", "class": "typed", "type": "tool"}
+{"path": "09-tools/s.py", "class": "typed", "type": "tool"}
+{"path": "09-tools/s.sh", "class": "typed", "type": "tool"}
+{"path": "09-tools/s.ts", "class": "typed", "type": "tool"}
+{"path": "AGENTS.MD", "class": "unknown"}
+{"path": "AGENTS.md", "class": "typed", "type": "workspace", "subtype": "contract"}
+{"path": "CLAUDE.MD", "class": "unknown"}
+{"path": "CLAUDE.md", "class": "typed", "type": "adapter", "subtype": "contract-adapter"}
+{"path": "CONVENTIONS.MD", "class": "unknown"}
+{"path": "CONVENTIONS.md", "class": "typed", "type": "reference"}
+{"path": "COPILOT/D1/D2", "class": "unknown"}
+{"path": "CURSOR.MD", "class": "unknown"}
+{"path": "CURSOR.md", "class": "typed", "type": "adapter", "subtype": "contract-adapter"}
+{"path": "D1/D2/.DS_STORE", "class": "unknown"}
+{"path": "D1/D2/.GITIGNORE", "class": "unknown"}
+{"path": "D1/D2/.GITKEEP", "class": "unknown"}
+{"path": "D1/D2/S.CFG", "class": "unknown"}
+{"path": "D1/D2/S.CONF", "class": "unknown"}
+{"path": "D1/D2/S.CSV", "class": "unknown"}
+{"path": "D1/D2/S.GIF", "class": "unknown"}
+{"path": "D1/D2/S.ICO", "class": "unknown"}
+{"path": "D1/D2/S.INC", "class": "unknown"}
+{"path": "D1/D2/S.INI", "class": "unknown"}
+{"path": "D1/D2/S.JPEG", "class": "unknown"}
+{"path": "D1/D2/S.JPG", "class": "unknown"}
+{"path": "D1/D2/S.JSON", "class": "unknown"}
+{"path": "D1/D2/S.JSONL", "class": "unknown"}
+{"path": "D1/D2/S.LOCK", "class": "unknown"}
+{"path": "D1/D2/S.MP4", "class": "unknown"}
+{"path": "D1/D2/S.PDF", "class": "unknown"}
+{"path": "D1/D2/S.PLIST", "class": "unknown"}
+{"path": "D1/D2/S.PNG", "class": "unknown"}
+{"path": "D1/D2/S.SKILL", "class": "unknown"}
+{"path": "D1/D2/S.STAMP", "class": "unknown"}
+{"path": "D1/D2/S.SVG", "class": "unknown"}
+{"path": "D1/D2/S.SWF", "class": "unknown"}
+{"path": "D1/D2/S.TOKENS", "class": "unknown"}
+{"path": "D1/D2/S.TOML", "class": "unknown"}
+{"path": "D1/D2/S.TXT", "class": "unknown"}
+{"path": "D1/D2/S.WEBP", "class": "unknown"}
+{"path": "D1/D2/S.YAML", "class": "unknown"}
+{"path": "D1/D2/S.YML", "class": "unknown"}
+{"path": "D1/D2/__PYCACHE__/D1/D2", "class": "unknown"}
+{"path": "GEMINI.MD", "class": "unknown"}
+{"path": "GEMINI.md", "class": "typed", "type": "adapter", "subtype": "contract-adapter"}
+{"path": "LLMS.TXT", "class": "unknown"}
+{"path": "PERPLEXITY.MD", "class": "unknown"}
+{"path": "PERPLEXITY.md", "class": "typed", "type": "adapter", "subtype": "contract-adapter"}
+{"path": "README.MD", "class": "unknown"}
+{"path": "README.md", "class": "typed", "type": "reference"}
+{"path": "WARP.MD", "class": "unknown"}
+{"path": "WARP.md", "class": "typed", "type": "adapter", "subtype": "contract-adapter"}
+{"path": "Zzz/unknown.bin", "class": "unknown"}
+{"path": "_ARCHIVE/D1/D2", "class": "unknown"}
+{"path": "_S.MD", "class": "unknown"}
+{"path": "__pycache__", "class": "unknown"}
+{"path": "_archive", "class": "unknown"}
+{"path": "_archive/d1/d2", "class": "typed", "type": "archive"}
+{"path": "_s.md", "class": "typed", "type": "nav"}
+{"path": "copilot", "class": "unknown"}
+{"path": "copilot/d1/d2", "class": "typed", "type": "adapter"}
+{"path": "d1/d2/.DS_Store", "class": "excluded", "reason": "macOS folder metadata"}
+{"path": "d1/d2/.gitignore", "class": "typed", "type": "app-config", "subtype": "git"}
+{"path": "d1/d2/.gitkeep", "class": "excluded", "reason": "empty-folder placeholder"}
+{"path": "d1/d2/__pycache__/d1/d2", "class": "excluded", "reason": "Python cache"}
+{"path": "d1/d2/s.cfg", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.conf", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.csv", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.gif", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.ico", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.inc", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.ini", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.jpeg", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.jpg", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.json", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.jsonl", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.lock", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.mp4", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.pdf", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.plist", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.png", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.skill", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.stamp", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.svg", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.swf", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.tokens", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.toml", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.txt", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.webp", "class": "typed", "type": "asset"}
+{"path": "d1/d2/s.yaml", "class": "typed", "type": "data"}
+{"path": "d1/d2/s.yml", "class": "typed", "type": "data"}
+{"path": "llms.txt", "class": "typed", "type": "workspace", "subtype": "entry"}
+{"path": "notes/loose.txt", "class": "typed", "type": "data"}
+{"path": "s.cfg", "class": "typed", "type": "data"}
+{"path": "s.conf", "class": "typed", "type": "data"}
+{"path": "s.csv", "class": "typed", "type": "data"}
+{"path": "s.gif", "class": "typed", "type": "asset"}
+{"path": "s.ico", "class": "typed", "type": "asset"}
+{"path": "s.inc", "class": "typed", "type": "data"}
+{"path": "s.ini", "class": "typed", "type": "data"}
+{"path": "s.jpeg", "class": "typed", "type": "asset"}
+{"path": "s.jpg", "class": "typed", "type": "asset"}
+{"path": "s.json", "class": "typed", "type": "data"}
+{"path": "s.jsonl", "class": "typed", "type": "data"}
+{"path": "s.lock", "class": "typed", "type": "data"}
+{"path": "s.mp4", "class": "typed", "type": "asset"}
+{"path": "s.pdf", "class": "typed", "type": "asset"}
+{"path": "s.plist", "class": "typed", "type": "data"}
+{"path": "s.png", "class": "typed", "type": "asset"}
+{"path": "s.skill", "class": "typed", "type": "data"}
+{"path": "s.stamp", "class": "typed", "type": "data"}
+{"path": "s.svg", "class": "typed", "type": "asset"}
+{"path": "s.swf", "class": "typed", "type": "asset"}
+{"path": "s.tokens", "class": "typed", "type": "data"}
+{"path": "s.toml", "class": "typed", "type": "data"}
+{"path": "s.txt", "class": "typed", "type": "data"}
+{"path": "s.webp", "class": "typed", "type": "asset"}
+{"path": "s.yaml", "class": "typed", "type": "data"}
+{"path": "s.yml", "class": "typed", "type": "data"}

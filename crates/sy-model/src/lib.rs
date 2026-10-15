@@ -7,5 +7,7 @@
 pub const MODEL_VERSION: &str = "1.0";
 
 pub mod id;
+pub mod layout;
+pub mod node;
 pub mod schema;
 pub mod values;
