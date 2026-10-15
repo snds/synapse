@@ -1,4 +1,6 @@
-# Domain and area map: proposal v1 (for Sean's review)
+# Domain and area map v1
+
+**Status: approved by Sean on 2026-10-14** (D68), with cross-domain access per D67. It is applied through the migration plan and fix-back proposals, never by hand.
 
 **From:** the first deep scan. The six skill passes each proposed areas for their domains. This document merges them and settles the questions that cross domains.
 

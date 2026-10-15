@@ -199,7 +199,7 @@ Keys are not prefixed (proposed D54). They are distinctive enough, and prefixes 
 
 Each type adds a few fields on top of the common ones. The schemas are authoritative. In short:
 
-- **`domain`:** `areas` (list of `{id, hub, title}`), `foundations`, `frameworks`, `knowledge` (path), `triggers`.
+- **`domain`:** `areas` (list of `{id, hub, title, shared, uses}`), `foundations`, `frameworks`, `knowledge` (path), `triggers`. A domain may have no areas (foundation-only, like science). In a domain with no lead hub, a foundation may lead an area (D66). `shared: true` marks a shared capability area (D67).
 - **`persona`:** `class` (`personal`, `employer` or custom), `conduct` (a conduct rule id), `devices`, `surfaces` (surface instance ids), `integrations`, `thresholds`.
 - **`framework`:** `number`, `governs` (domains or `workspace`), `layer` (`L1` and so on, from the Domain Rigor Stack).
 - **`knowledge`:** `triggers`, `sources`, `related_skills`, `related_projects`, `domain`. Today's `trigger_words` maps to `triggers`.

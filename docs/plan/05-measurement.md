@@ -33,6 +33,7 @@ updated: 2026-10-14
 | 17 | **Value round trip** | Do formats lose or change data? | Format a standard value for each supported locale, parse it back, compare. Also check that changing only a device's region changes no files. | 100% match; 0 file changes |
 | 18 | **Surface reach** | Does every connected app actually load the rules? | The test signal for each app and install | 100% of file-based apps. Guided ones are tracked. |
 | 19 | **Install safety** | Does connecting or removing harm your own config? | Each app's config compared before install and after uninstall; your own lines checked for changes | Identical after uninstall. 0 of your lines changed. |
+| 20 | **Scan cost** | What does a deep scan cost? | Agent tokens and wall-clock minutes per 1,000 files. Baseline (first scan, 2026-10-14): about 6.1 million agent tokens and 35 minutes for 730 files across 11 parallel passes, which is about 8.4 million tokens per 1,000 files. | Falls each release as rules replace agent work (metric 11) |
 
 ## Test workspaces (the corpus)
 

@@ -11,7 +11,7 @@ updated: 2026-10-14
 **TL;DR:** Two pipelines meet in the middle.
 
 - **Create** (the generator) goes from your answers to a profile, then to a plan.
-- **Import** goes from an existing workspace to an inventory, then a deep scan by an agent, then a plan.
+- **Import** goes from an existing workspace to an inventory, a baseline of how it behaves today, a deep scan by agents and a cross-domain synthesis, then a plan.
 
 Both produce the same thing: a **workspace plan**, which lists every node, connection and file as a reviewable diff. After you approve it, the same writer creates the files and the same checks and scorecard judge the result. Import never writes into the original.
 
@@ -22,23 +22,29 @@ flowchart LR
   subgraph CREATE["Create: the generator"]
     I1["Guided setup or agent interview"] --> P1["Profile: personas, domains, expertise, apps, integrations, preferences"]
     P1 --> R1["Resolver: pick, adapt or write skills for each domain"]
+    R1 --> DEF["Apply learned defaults: triggers, uses links, scoped lenses, sealed facts"]
   end
   subgraph IMPORT["Import: the importer and scanner"]
-    S1[("Source workspace, read-only copy")] --> D1["Detect its dialect and layout"]
-    D1 --> INV["Inventory every file"]
-    INV --> AS["Agentic deep scan: follow every path, find issues"]
-    AS --> MAP["Map to the model, with confidence and proposed fixes"]
+    S1[("Source snapshot: pinned commit, tracked files only, read-only")] --> D1["Discover and inventory: every file typed"]
+    D1 --> BASE["Baseline: record today's routing answers"]
+    BASE --> PRE["Pre-pass: link graph, rule checks, work packets"]
+    PRE --> AS["Deep passes in parallel: every file read, coverage ledgers"]
+    AS --> ASM["Assemble: validate, merge, retract false positives"]
+    ASM --> SAN["Sanitize gate: raw stays local"]
+    SAN --> SYN["Synthesize: cross-domain issues, domain and area map"]
+    ASM -.->|"retractions fix the rules"| PRE
+    SYN -.->|"repeated findings become checks"| PRE
   end
-  R1 --> PLAN["Workspace plan: every node, edge and file, as a diff"]
-  MAP --> PLAN
+  DEF --> PLAN["Workspace plan: every node, edge and file, as a diff"]
+  SYN --> PLAN
   PLAN --> REV{"You approve?"}
   REV -->|"change it"| PLAN
   REV -->|yes| EMIT["Write files and surface adapters into a new folder"]
-  EMIT --> VER["Run every check and score the result"]
+  EMIT --> VER["Run every check, the scan and the scorecard"]
   VER --> REP(["Report: scores, gaps, what to fix next"])
 ```
 
-_Legend: the cylinder is stored data. Rectangles are steps. The diamond is your decision. The rounded box is the end._
+_Legend: the cylinder is stored data. Rectangles are steps. The diamond is your decision. The rounded box is the end. Dotted arrows are feedback loops that improve the next run._
 
 ## The shared middle: the workspace plan
 
@@ -62,6 +68,20 @@ _Legend: the cylinder is stored data. Rectangles are steps. The diamond is your 
 | 8. Plan, review, write, score | The shared middle | `scaffold.py`, `adapters.py`, `bridges.py`, `moc.py` |
 
 **Every generated workspace starts with** permanent IDs, a home for each fact, and views in place of hand-kept lists. Values are stored in standard forms.
+
+### Defaults learned from the first scan
+
+The first deep scan of Sean's workspace showed where real workspaces go wrong ([report](../stage-0/scan-v1-report.md)). Every generated workspace starts out avoiding those problems:
+
+- **Every spoke has triggers,** or is marked as hub-routed and named in its hub's text. Trigger phrases live in `triggers`, never only in the description.
+- **No hard prerequisites across domains.** Capabilities come through on-demand `uses` links and shared capability areas (D67).
+- **Lenses attach only to the domains they serve.**
+- **Project skills carry `metadata.project`,** never a domain hub.
+- **Batons hold no permission grants.** Consent is a dated, scoped decision record.
+- **Sensitive values are sealed facts** from the first write (D64).
+- **One source per doctrine rule.** Superseded notes get a `refutes` edge.
+- **Skills stay inside the Agent Skills spec,** with descriptions of 1,024 characters or fewer and lists as text.
+- **The Create gate:** a generated workspace must pass the same deep scan with no high or critical findings.
 
 **Without an agent,** steps 1–6 are forms, and step 7 picks from a template library. **With an agent,** steps 1–6 can be an interview, and step 7 can write skills at your level for each domain.
 
@@ -101,16 +121,33 @@ The [Surface installer](02-architecture.md#9-surface-installer) places these on 
 
 ### Stages
 
+This is the pipeline as it actually ran on Sean's workspace on 2026-10-14 ([protocol](../stage-0/scan-protocol-v1.md)).
+
 | Stage | Who | What happens | Output |
 |---|---|---|---|
-| A. Discover | Engine | Find the root, detect the dialect (numbered folders, a plain Obsidian vault, a Cursor rules repo, an old `wsx` layout), read the git state | Layout map |
-| B. Inventory | Engine | Parse every file: frontmatter, links, headings, code blocks, manifests. Assign permanent IDs. Classify what the rules can. List everything else as unclassified. Find facts copied by hand into several places. | Inventory with candidate nodes, edges and facts |
-| C. Deep scan | **Agent** | Start at the entry points (`AGENTS.md`, `llms.txt`, routes, MOCs). Follow every edge and link. Read bodies. Judge the whole structure. | Findings in a fixed schema |
-| D. Map | Engine + agent findings | Propose the model: node types, domains and areas, edges, fixes. Each comes with confidence and evidence. | Proposals |
-| E. Review | You | Accept, edit or reject. Bulk-accept high-confidence mechanical fixes. | An approved plan |
-| F. Write | Engine | Create the new workspace in a new folder | New workspace |
-| G. Verify and score | Engine | Every check plus the scorecard against the source | Scorecard |
-| H. Fix back (optional) | You | Send chosen fixes to the original workspace through its own process, for yours a branch and your review | Changes upstream |
+| A. Snapshot | Engine | Export the tracked files at a pinned commit, with no `.git` folder or hooks, read-only | Snapshot + manifest |
+| B. Discover and inventory | Engine | Detect the dialect. Apply the layout map. Type every file. Parse frontmatter, links (including to non-markdown files), relations and routes. Assign permanent IDs. Find facts copied by hand. | Inventory, 100% accounted for |
+| C. Baseline | Engine | Run the source's own routers on a fixed request set, and record the answers and the fingerprints of their inputs. Run twice to prove the answers are stable. | The routing oracle |
+| D. Pre-pass | Engine | Build the link graph. Run rule checks. Compute reachability from the oracle, hub text and lenses. Split the work into packets of about 45–100 files, by domain and hub. | Graph, rule findings, packets |
+| E. Deep passes | **Agents, in parallel** | One pass per packet. Read every file, following links out of the packet when judging. Report findings in a fixed schema with quoted evidence. Keep a coverage ledger. Skill packets also propose areas. | Pass results |
+| F. Assemble | Engine | Check every ledger covers its packet. Validate findings. Map synonyms. Merge duplicates. Record retractions of rule findings the agents disproved. | All findings, coverage report |
+| G. Sanitize gate | Engine | Raw findings stay local. Anything shared is checked against the deny list, and later the sealed-facts store, before it leaves the machine. | A clean summary |
+| H. Synthesize | Agent or main session | Find issues that cross domains. Merge the area proposals into one domain and area map. List the decisions a person must make. | Report + domain map |
+| I. Review | You | Decide the domain map. Accept, edit or reject fix proposals. | Approved decisions |
+| J. Write, verify, score | Engine | Write the new workspace in a new folder. Run every check and the scan. Score against the source and the oracle. | New workspace + scorecard |
+| K. Fix back (optional) | You | Send chosen fixes to the original through its own process, for yours a branch and your review | Changes upstream |
+
+### What the first scan taught
+
+| Lesson | Effect on the pipeline |
+|---|---|
+| Record behavior before changing structure | Stage C (the oracle) gives reachability now and equivalence later. 5,488 requests; two runs byte-identical. |
+| Rules miss what agents see, and agents catch rule mistakes | The loop runs both ways. 16 rule findings were retracted and both rules fixed. Repeated agent findings become new rules: 12 proposed. |
+| Packets of 45–100 files fit one pass | 11 passes covered 730 files with 100% ledgers, in about 35 minutes of wall time and about 6.1 million agent tokens |
+| Agents need a strict contract and still improvise | A fixed output schema, plus synonym mapping in assembly. 24 non-standard fix types were normalized. |
+| Raw findings quote sensitive material | The sanitize gate is mandatory, even for a personal workspace |
+| The most valuable output is structure, not the defect list | The domain and area map, with its decisions, is a first-class Import output (stage H) |
+| Some things deserve their own checks | Code kept inside the vault, permission grants stored in batons, and cross-domain hard prerequisites all become rule checks |
 
 ### What the deep scan looks for
 

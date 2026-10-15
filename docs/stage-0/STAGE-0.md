@@ -24,7 +24,7 @@
 | 8 | **Measurement v0** | Done | Coverage 100% and fit ([model-fit-v0.md](model-fit-v0.md)). Routing oracle: 5,488 requests with today's answers, 119/119 workspace cases passing, 9 routing gaps found ([routing-oracle-v0.md](routing-oracle-v0.md)). |
 | 9 | **Scan protocol, then the first deep scan** of T1 | Done | 730/730 files covered, 639 findings (16 pre-pass false positives retracted), 0 schema problems. [scan-v1-report.md](scan-v1-report.md). Domain and area map for Sean: [domain-map-proposal-v1.md](domain-map-proposal-v1.md). |
 | 10 | **Name ledger as the first fact** | After 5 | The codename's home in a brand file, every appearance tracked |
-| 11 | **Refined diagrams** for Create and Import | After 9 | Update `docs/plan/04-generator-and-importer.md` with what the scan teaches |
+| 11 | **Refined diagrams** for Create and Import | Done | [Create and import](../plan/04-generator-and-importer.md): Import is now 11 stages as run (snapshot, baseline, pre-pass, parallel passes, assemble, sanitize gate, synthesize). It has two feedback loops, the lessons table, and Create defaults learned from the scan. Measurement metric 20 (scan cost). |
 | 12 | **Spikes** | Not started | See below |
 
 ## Spikes
@@ -45,7 +45,7 @@
 1. ~~Model v1 draft (item 5, with 6 inside it).~~ Done, in review.
 2. ~~Measurement v0: coverage, fit and the routing oracle (item 8).~~ Done.
 3. ~~Scan protocol, then the first deep scan (item 9).~~ Done.
-4. Sean reviews the domain map (the model is approved).
+4. ~~Sean reviews the domain map.~~ Approved (D68), with cross-domain access (D67).
 5. Spikes, in parallel where they don't need Sean's hardware.
 
 ## Needs from Sean
