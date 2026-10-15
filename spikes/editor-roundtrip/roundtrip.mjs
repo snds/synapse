@@ -82,3 +82,10 @@ for (const file of walk(root)) {
 const result = { root, ms: Math.round(performance.now() - t0), codemirrorState: "6.7.6", ...stats, examples };
 console.log(JSON.stringify({ ...result, examples: undefined }));
 if (outIdx > 0) fs.writeFileSync(process.argv[outIdx + 1], JSON.stringify(result, null, 1));
+// Path A (CodeMirror's defaults) changes CRLF files by design; it documents the trap. B, C and D are
+// the byte-safety rules, so any change there fails the run.
+const failed = stats.changed.B + stats.changed.C + stats.changed.D;
+if (failed) {
+  console.error(`${failed} file(s) changed under the byte-safety rules`);
+  process.exit(1);
+}

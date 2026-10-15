@@ -1,0 +1,3 @@
+# Edge-case fixtures must keep their exact bytes (CRLF, CR, BOM, invalid UTF-8) on every
+# checkout, including Windows, where git converts line endings by default.
+spikes/editor-roundtrip/fixtures/** -text

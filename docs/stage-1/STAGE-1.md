@@ -4,6 +4,17 @@
 
 **Status:** planned 2026-10-15. Not started. Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 
+## Parallel track: the app shell (D85)
+
+**Engine first, app joins early.** Once item 2 (model types) lands, the Stage 2 app shell starts beside the remaining Stage 1 items. It builds on the [UI prototype](../../app/README.md):
+
+- **The Tauri 2 wrapper,** with Fontface's title-bar handling.
+- **TanStack Router** for the places, deep links and filters.
+- **The shared shadcn registry (D83),** seeded from Fontface. It carries the dialog's title-bar piece, or makes it optional.
+- **Generated types.** TypeScript types are generated from `sy-model`'s Rust types, so the screens use the engine's real shapes, not fixtures.
+
+The screens fill in as each engine item lands: Home and Health with the index and checks, routing with the router.
+
 ## Exit tests
 
 The stage is done when all of these pass on the pinned snapshot and on Windows CI:

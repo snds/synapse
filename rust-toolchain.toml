@@ -1,0 +1,5 @@
+# Pinned so every machine and CI build with the same compiler. Raise it on purpose, never silently.
+[toolchain]
+channel = "1.99.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
