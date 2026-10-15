@@ -13,7 +13,8 @@
 - **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 - **The app shell reads the real index (D85, 2026-10-15).** See the track below.
 - **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4.
-- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, ten of the eleven Rust checks, and every rule of today's link and integrity validators. Details under item 5. Next: `names.ledger`, with item 7.
+- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, ten of the eleven Rust checks, and every rule of today's link and integrity validators. Details under item 5. The last check, `names.ledger`, comes with item 7.
+- **Item 6 done (2026-10-15):** the tool runner, `sy tool list|run`, `sy check --tools`, and manifests for ten of today's tools in the workspace. Details under item 6. Next: the move onto Unicron (D89), then item 7.
 
 ## Parallel track: the app shell (D85)
 
@@ -233,6 +234,35 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
 - **Manifests for the wrapped tools** come first: about 10–15 of the validators. The five from the spike are already written.
 - **The manifest-honesty check** compares each manifest's claims with network and write signals in its script.
 - **Trust:** the runner executes only tools from the person's own workspaces. A tool inside an imported or third-party workspace never runs before review. That's a Stage 3 rule, decided here.
+
+**Done (2026-10-15):**
+
+- **`sy-check/tools`:**
+  - It reads every `*.tool.json` and `tool.json` and validates it against `tool.schema.json`. A broken manifest is a `structure.schema` issue.
+  - It resolves a named run with the run's overrides (D78) and fills `{params}`. A required parameter without a value, or a placeholder the manifest doesn't declare, stops the run.
+  - It runs the script with its language's interpreter, from the workspace root. Output is read on separate threads, and the run stops at its timeout.
+  - It collects the exit code, the text and parsed JSON.
+- **Safety is enforced in the library, not left to callers:**
+  - A run that writes needs `allow_write`.
+  - Nothing runs unless the caller marks the workspace as the person's own (D80).
+  - Network use shows in every plan and result.
+- **`sy tool list` and `sy tool run <workspace> <tool> [<run>] --param name=value [--allow-write]`.** The command line counts the workspaces you name as yours.
+- **`sy check --tools`** also runs each checking tool's `check` run, or its `default`, but only a run that's read-only, offline and needs no input. A failed run becomes an issue under each check the tool implements.
+- **New checks:**
+  - `tools.manifest`: every script has a manifest. It's a model v1 rule, so before migration it's one grouped item (D88).
+  - `tools.manifest-honesty`: a manifest that claims no network or no writes, beside a script with network calls or file writes. When the script uses the temporary folder, it's only a hint.
+- **Manifests for ten of today's tools**, written beside the scripts in the workspace's `09-tools/`:
+  - the spike's five: `build-registry`, `session-status`, `skill-loadset`, `vault-health`, `workspace-harness`. Three of them gained a `check` run.
+  - five more: `validate-integrity`, `validate-links`, `validate-workspace`, `check-secrets` and `build-local-skill-plugin`
+  - Each was written from the script's own arguments, writes and network calls. The descriptions are generic, with no employer names.
+  - The workspace's allow-list now tracks `09-tools/*.tool.json`.
+  - Left out for now: `wall_guard`, a per-action hook rather than a scan; `closure`, which closes sessions; and `token-audit`, which audits a design-token source.
+- **On the live workspace:**
+  - `sy check --tools` runs seven checking tools in about 4 s, and all pass.
+  - Honesty gives one hint: `session-status` writes only in its self-test's temporary folder.
+  - 62 scripts have no manifest yet, shown as one grouped item.
+  - A writing run (`build-registry build`) is refused without `--allow-write`.
+- **Tests** run real scripts: JSON output, a failing check run, a run stopped at a one-second timeout, a missing manifest and a dishonest one.
 
 ### 7. Facts engine
 

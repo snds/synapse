@@ -15,6 +15,7 @@
 mod integrity;
 pub mod portable;
 mod skills;
+pub mod tools;
 mod values;
 
 use std::collections::BTreeMap;
@@ -168,6 +169,40 @@ pub fn run(index: &Index) -> Result<CheckReport, String> {
     Ok(run_on(&snap, &schemas))
 }
 
+/// Runs each checking tool's read-only, offline run (`tools::check_run`) and turns failures into
+/// issues. Writing and networked runs never run here.
+pub fn run_tools(
+    index: &Index,
+    policy: tools::Policy,
+) -> Result<(Vec<Issue>, Vec<tools::RunResult>), String> {
+    let snap = Snapshot::read(index)?;
+    let schemas = Schemas::load()?;
+    let (found, _) = tools::discover(&snap, &schemas);
+    let mut issues = Vec::new();
+    let mut results = Vec::new();
+    for t in &found {
+        let Some(plan) = tools::check_run(t) else {
+            continue;
+        };
+        match tools::execute(&snap.root, &plan, policy) {
+            Ok(r) => {
+                issues.extend(tools::issues_from(t, &r));
+                results.push(r);
+            }
+            Err(why) => issues.push(Issue::one(
+                "tools.run",
+                Severity::Medium,
+                "other",
+                &t.manifest_path,
+                why,
+                "Run it by hand, or fix its manifest.",
+                "edit",
+            )),
+        }
+    }
+    Ok((issues, results))
+}
+
 /// Runs every built-in check over a snapshot.
 pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     let mut issues = Vec::new();
@@ -179,6 +214,10 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     portable::check(snap, &mut issues);
     integrity::check(snap, &mut issues);
     values::check(snap, &mut issues);
+    let (found, broken) = tools::discover(snap, schemas);
+    issues.extend(broken);
+    tools::manifest_coverage(snap, &found, &mut issues);
+    tools::honesty(snap, &found, &mut issues);
     issues.sort_by(|a, b| (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes)));
     CheckReport {
         issues,

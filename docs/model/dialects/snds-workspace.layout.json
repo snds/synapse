@@ -410,6 +410,16 @@
       "subtype": "tool-docs"
     },
     {
+      "match": "**/*.tool.json",
+      "type": "tool",
+      "subtype": "manifest"
+    },
+    {
+      "match": "**/tool.json",
+      "type": "tool",
+      "subtype": "manifest"
+    },
+    {
       "match": "**/*.png",
       "type": "asset"
     },

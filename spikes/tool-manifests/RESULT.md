@@ -59,3 +59,7 @@ A **manifest-honesty check** compares what a manifest claims with signals in the
 - file writes outside the temporary folder
 
 It flags a mismatch, such as a "read-only" manifest beside a script that writes into the workspace without a run that declares it.
+
+## Applied (2026-10-15, Stage 1 item 6)
+
+These five now live beside their scripts in the workspace's `09-tools/`, with five more. Those copies are the ones the runner reads. Three of the five gained a `check` run for `sy check --tools`. The copies here are the spike's record.

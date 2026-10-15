@@ -11,12 +11,18 @@ Commands:
                         bring the index up to date (only changed files are read)
   route <workspace> \"<request>\" [--json]
                         the skills a request loads (foundations first), and its hints
-  check <workspace> --layout <file> [--db <file>] [--json] [--all]
-                        run the built-in checks; exits 1 on critical or high issues
+  check <workspace> --layout <file> [--db <file>] [--json] [--all] [--tools]
+                        run the built-in checks; exits 1 on critical or high issues.
+                        --tools also runs each checking tool's read-only, offline run
+  tool list <workspace> --layout <file> [--json]
+                        the workspace's tools, from their tool.json manifests
+  tool run <workspace> <tool> [<run>] --layout <file> [--param name=value]...
+           [--allow-write] [--json]
+                        run one of them. A run that writes needs --allow-write. Tools
+                        run only from workspaces you name here, which count as yours (D80)
 
 Planned for Stage 1, not built yet:
   check --fix           propose fixes for what the checks found
-  tool run <id> [run]   run a workspace tool from its manifest
   facts impact <fact>   what a change to a fact would touch
   propose / apply       write through reviewed proposals
 
@@ -30,6 +36,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("index") => index(&args[1..]),
         Some("route") => route(&args[1..]),
         Some("check") => check(&args[1..]),
+        Some("tool") => tool(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -177,10 +184,25 @@ fn check(args: &[String]) -> (u8, String) {
     if let Err(e) = ix.refresh() {
         return (1, format!("sy check: {e}"));
     }
-    let report = match sy_check::run(&ix) {
+    let mut report = match sy_check::run(&ix) {
         Ok(r) => r,
         Err(e) => return (1, format!("sy check: {e}")),
     };
+    if args.iter().any(|a| a == "--tools") {
+        let policy = sy_check::tools::Policy {
+            allow_write: false,
+            trusted: true,
+        };
+        match sy_check::run_tools(&ix, policy) {
+            Ok((issues, _)) => {
+                report.issues.extend(issues);
+                report.issues.sort_by(|a, b| {
+                    (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes))
+                });
+            }
+            Err(e) => return (1, format!("sy check: {e}")),
+        }
+    }
     let blocking = report
         .issues
         .iter()
@@ -247,6 +269,183 @@ fn check(args: &[String]) -> (u8, String) {
         return (code, "sy check: found critical or high issues".to_owned());
     }
     (0, out)
+}
+
+/// The arguments that aren't flags or flag values.
+fn positionals<'a>(args: &'a [String], with_value: &[&str]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+        } else if with_value.contains(&a.as_str()) {
+            skip = true;
+        } else if !a.starts_with("--") {
+            out.push(a.as_str());
+        }
+    }
+    out
+}
+
+/// The tools in a refreshed index, with issues for manifests that don't parse.
+fn load_tools(
+    cmd: &str,
+    args: &[String],
+) -> Result<(sy_check::Snapshot, Vec<sy_check::tools::Tool>), (u8, String)> {
+    let (mut ix, _) = open_index(cmd, args)?;
+    ix.refresh().map_err(|e| (1, format!("sy {cmd}: {e}")))?;
+    let snap = sy_check::Snapshot::read(&ix).map_err(|e| (1, format!("sy {cmd}: {e}")))?;
+    let schemas = sy_model::schema::Schemas::load().map_err(|e| (1, format!("sy {cmd}: {e}")))?;
+    let (tools, broken) = sy_check::tools::discover(&snap, &schemas);
+    for b in &broken {
+        eprintln!("warning: {}: {}", b.nodes[0], b.summary);
+    }
+    Ok((snap, tools))
+}
+
+/// `sy tool list|run …`
+fn tool(args: &[String]) -> (u8, String) {
+    match args.first().map(String::as_str) {
+        Some("list") => tool_list(&args[1..]),
+        Some("run") => tool_run(&args[1..]),
+        _ => (
+            2,
+            "sy tool: use 'tool list <workspace> --layout <file>' or 'tool run <workspace> <tool> [<run>] --layout <file>'. Run 'sy --help'.".to_owned(),
+        ),
+    }
+}
+
+fn tool_list(args: &[String]) -> (u8, String) {
+    let (_, tools) = match load_tools("tool list", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let json = args.iter().any(|a| a == "--json");
+    let mut rows = Vec::new();
+    let mut out = format!("{} tools with manifests.", tools.len());
+    for t in &tools {
+        let m = &t.manifest;
+        let runs: Vec<serde_json::Value> = t
+            .runs()
+            .into_iter()
+            .filter_map(|r| {
+                let (safety, network, output, timeout) = t.traits(r)?;
+                Some(serde_json::json!({"run": r, "safety": safety, "network": network, "output": output, "timeout_s": timeout}))
+            })
+            .collect();
+        out.push_str(&format!("\n\n{}  ({})", m.name, t.entry_path));
+        if !m.implements.is_empty() {
+            out.push_str(&format!("\n  implements: {}", m.implements.join(", ")));
+        }
+        for r in &runs {
+            out.push_str(&format!(
+                "\n  {:<15} {}, {}, {}",
+                r["run"].as_str().unwrap_or(""),
+                r["safety"].as_str().unwrap_or(""),
+                if r["network"] == true {
+                    "network"
+                } else {
+                    "offline"
+                },
+                r["output"].as_str().unwrap_or("")
+            ));
+        }
+        rows.push(serde_json::json!({"name": m.name, "manifest": t.manifest_path, "entry": t.entry_path, "implements": m.implements, "runs": runs}));
+    }
+    if json {
+        return (0, serde_json::to_string_pretty(&rows).unwrap_or_default());
+    }
+    (0, out)
+}
+
+fn tool_run(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--layout", "--db", "--param"]);
+    let [_, name, rest @ ..] = pos.as_slice() else {
+        return (
+            2,
+            "sy tool run: name the workspace and the tool. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let run = rest.first().copied();
+    let mut values = std::collections::BTreeMap::new();
+    for (i, a) in args.iter().enumerate() {
+        if a == "--param" {
+            let Some((k, v)) = args.get(i + 1).and_then(|kv| kv.split_once('=')) else {
+                return (2, "sy tool run: --param takes name=value".to_owned());
+            };
+            values.insert(k.to_owned(), v.to_owned());
+        }
+    }
+    let (snap, tools) = match load_tools("tool run", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let Some(t) = tools.iter().find(|t| t.manifest.name == *name) else {
+        let names: Vec<&str> = tools.iter().map(|t| t.manifest.name.as_str()).collect();
+        return (
+            2,
+            format!(
+                "sy tool run: no tool named '{name}'. Tools: {}",
+                names.join(", ")
+            ),
+        );
+    };
+    let plan = match t.plan(run, &values) {
+        Ok(p) => p,
+        Err(e) => return (2, format!("sy tool run: {e}")),
+    };
+    let policy = sy_check::tools::Policy {
+        allow_write: args.iter().any(|a| a == "--allow-write"),
+        trusted: true,
+    };
+    let result = match sy_check::tools::execute(&snap.root, &plan, policy) {
+        Ok(r) => r,
+        Err(e) => return (2, format!("sy tool run: {e}")),
+    };
+    let code = u8::from(!result.passed);
+    let text = if args.iter().any(|a| a == "--json") {
+        serde_json::to_string_pretty(&result).unwrap_or_default()
+    } else {
+        let mut out = format!(
+            "{} {}: {}, {}. {} in {} ms.",
+            plan.tool,
+            plan.run,
+            match plan.safety {
+                sy_check::tools::Safety::ReadOnly => "read-only",
+                sy_check::tools::Safety::WritesWorkspace => "writes the workspace",
+                sy_check::tools::Safety::WritesOutside => "writes outside the workspace",
+            },
+            if plan.network {
+                "uses the network"
+            } else {
+                "offline"
+            },
+            if result.timed_out {
+                format!("Stopped at its {} s timeout", plan.timeout_s)
+            } else {
+                match result.exit_code {
+                    Some(c) => format!("Exit {c}"),
+                    None => "Ended without an exit code".to_owned(),
+                }
+            },
+            result.millis
+        );
+        if !result.stdout.trim().is_empty() {
+            out.push_str(&format!("\n{}", result.stdout.trim_end()));
+        }
+        if !result.passed && !result.stderr.trim().is_empty() {
+            out.push_str(&format!("\n{}", result.stderr.trim_end()));
+        }
+        out
+    };
+    if code != 0 {
+        println!("{text}");
+        return (
+            code,
+            format!("sy tool run: {} {} failed", plan.tool, plan.run),
+        );
+    }
+    (0, text)
 }
 
 /// `sy route <workspace> "<request>" [--json]`: what the request loads, and the Layer 0 hints.
@@ -375,6 +574,12 @@ mod tests {
     fn check_needs_a_folder_and_a_layout() {
         assert_eq!(run(&args(&["check"])).0, 2);
         assert_eq!(run(&args(&["check", "."])).0, 2);
+    }
+
+    #[test]
+    fn tool_needs_a_subcommand_and_names() {
+        assert_eq!(run(&args(&["tool"])).0, 2);
+        assert_eq!(run(&args(&["tool", "run", "."])).0, 2);
     }
 
     #[test]

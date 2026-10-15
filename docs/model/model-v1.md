@@ -448,6 +448,8 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | Id | What it checks | Severity | Today |
 |---|---|---|---|
 | `coverage.should-move` | A nested repository inside the workspace (D86) belongs in Projects (D62) | warning | — (new) |
+| `tools.manifest-honesty` | A manifest's claims (no network, read-only) match the network and write signals in its script | warning | — (new, Stage 1 item 6) |
+| `tools.run` | A tool run that fails, for a tool that implements no check | error | — (new, Stage 1 item 6) |
 | `links.reciprocal` | Typed `## Related` relations in skills are mutual (`foundation` ↔ `applies-in`, `hub` ↔ `spoke`, `peer`, `governed-by` ↔ `governs`) | error | `validate-links.py` |
 | `lifecycle.superseded` | A file marked `superseded_by` lives under `_archive/`, and its target exists | error (target: warning) | `validate-integrity.py` |
 | `quality.scaffold` | Authored files hold no unfilled template tokens | error | `validate-integrity.py` |

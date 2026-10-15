@@ -308,3 +308,90 @@ fn links_and_integrity_without_git() {
 fn snapshot_has_no_git(root: &Path) -> bool {
     !root.join(".git").exists()
 }
+
+/// A real run: a Python script beside its manifest, a timeout, JSON output, and the checks.
+#[test]
+fn tools_run_with_their_manifests() {
+    use crate::tools::{Policy, check_run, discover, execute};
+    let ws = workspace();
+    let r = ws.path();
+    write(
+        r,
+        "09-tools/echo.py",
+        "import json, sys\nprint(json.dumps({'args': sys.argv[1:]}))\nsys.exit(1 if '--fail' in sys.argv else 0)\n",
+    );
+    write(
+        r,
+        "09-tools/echo.tool.json",
+        r#"{
+      "id": "n-0000bbbb", "name": "echo", "language": "python", "entry": "echo.py",
+      "safety": "read-only", "network": false, "output": "json", "timeout_s": 20,
+      "implements": ["links.resolve"],
+      "run": {"default": ["{word}"], "check": ["--fail"], "slow": {"args": ["-c"], "timeout_s": 1}},
+      "params": {"word": {"description": "A word", "default": "hi"}}
+    }"#,
+    );
+    write(r, "09-tools/sleep.py", "import time\ntime.sleep(30)\n");
+    write(
+        r,
+        "09-tools/sleep.tool.json",
+        r#"{"id": "n-0000cccc", "name": "sleep", "language": "python", "entry": "sleep.py",
+      "safety": "read-only", "network": false, "output": "exit-code", "timeout_s": 1}"#,
+    );
+    write(r, "09-tools/orphan.py", "print('no manifest')\n");
+    write(r, "09-tools/net.py", "import urllib.request\n");
+    write(
+        r,
+        "09-tools/net.tool.json",
+        r#"{"id": "n-0000dddd", "name": "net", "language": "python", "entry": "net.py",
+      "safety": "read-only", "network": false, "output": "exit-code"}"#,
+    );
+    let layout = LAYOUT.replace(
+        r#"{"match": "AGENTS.md", "type": "workspace"},"#,
+        r#"{"match": "AGENTS.md", "type": "workspace"}, {"match": "09-tools/*.py", "type": "tool"}, {"match": "09-tools/*.tool.json", "type": "tool", "subtype": "manifest"},"#,
+    );
+    let mut ix = Index::open_in_memory(r, Layout::from_json(&layout).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let snap = Snapshot::read(&ix).unwrap();
+    let schemas = Schemas::load().unwrap();
+    let (tools, broken) = discover(&snap, &schemas);
+    assert!(broken.is_empty(), "{broken:?}");
+    let echo = tools.iter().find(|t| t.manifest.name == "echo").unwrap();
+    let trusted = Policy {
+        allow_write: false,
+        trusted: true,
+    };
+
+    let ok = execute(r, &echo.plan(None, &Default::default()).unwrap(), trusted).unwrap();
+    assert!(ok.passed, "{ok:?}");
+    assert_eq!(ok.json.as_ref().unwrap()["args"], serde_json::json!(["hi"]));
+
+    let failing = check_run(echo).unwrap();
+    assert_eq!(failing.run, "check");
+    let failed = execute(r, &failing, trusted).unwrap();
+    assert_eq!(failed.exit_code, Some(1));
+    let found = crate::tools::issues_from(echo, &failed);
+    assert_eq!(found[0].check, "links.resolve");
+    assert!(found[0].summary.contains("exit 1"), "{}", found[0].summary);
+
+    let sleep = tools.iter().find(|t| t.manifest.name == "sleep").unwrap();
+    let slow = execute(r, &sleep.plan(None, &Default::default()).unwrap(), trusted).unwrap();
+    assert!(
+        slow.timed_out && !slow.passed && slow.millis < 10_000,
+        "{slow:?}"
+    );
+
+    let report = run_on(&snap, &schemas);
+    let coverage = report
+        .issues
+        .iter()
+        .find(|i| i.check == "tools.manifest")
+        .expect("grouped before migration");
+    assert_eq!(coverage.nodes, ["09-tools/orphan.py"]);
+    let dishonest = find(&report, "tools.manifest-honesty", "09-tools/net.tool.json");
+    assert!(
+        dishonest[0].summary.contains("urllib"),
+        "{}",
+        dishonest[0].summary
+    );
+}
