@@ -6,7 +6,11 @@
   "areas": [
     {
       "id": "ui",
-      "hub": "lead-ui-designer"
+      "hub": "lead-ui-designer",
+      "uses": [
+        "vision/computer-vision",
+        "quality/visual-measurement"
+      ]
     },
     {
       "id": "ux",

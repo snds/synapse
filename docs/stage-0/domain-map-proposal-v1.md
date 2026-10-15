@@ -26,6 +26,33 @@
 | 9 | **Security specialists** are tagged cross-cutting | **Re-tier the four sec-* skills to spokes** under `lead-security-architect`. Split `be-security-posture`'s duplicated parts into them. |
 | 10 | **`qa` runs everywhere** | **`qa` is the quality domain's command entry,** and `lead-visual-qa` is the hub. Lenses attach only to the domains they serve, so no more `qa` after backend work. |
 
+## Crossing domains: computer vision and visual review (Sean's condition, D67)
+
+**Domains organize; they never wall off.** Any domain with visual output must reach computer vision easily, and vision must reach the design and imaging knowledge it needs to judge what it sees.
+
+**How the map does it:**
+
+- **Two shared capability areas** (`shared: true`) serve every domain:
+  - **Vision → computer vision**, the engine: detection, segmentation, OCR, comparison, vision-language models.
+  - **Quality → visual measurement**, the method: `visual-prove-engine` turns a capture into a measured verdict.
+- **Visual areas declare `uses` links to both.** These load on demand, not as prerequisites, so routing stays cheap.
+- **Lenses** (`governed_by`) still run the review after the work.
+
+| Area | Uses computer vision for | Through |
+|---|---|---|
+| Design → type | Checking rendered text, glyph and spacing comparison, OCR of specimens | `uses` vision, visual measurement |
+| Design → UI, graphic, icons | Screenshot comparison, contrast and alignment measurement, icon consistency | `uses` visual measurement; lenses after |
+| Design → design engineering | Rendered components against the design, visual regression | `uses` visual measurement, vision |
+| Design → motion | Frame and timing analysis from captures | `uses` visual measurement |
+| Imaging → 3D, realtime photoreal | Render-versus-reference comparison, artifact detection | `uses` vision; `render-qa-toolkit` |
+| Art direction (Legion, for now) | Matching work against reference boards | `uses` vision |
+| Quality → visual review | Every lens that measures instead of guessing | `uses` visual measurement, which uses vision |
+| Accessibility | Contrast, focus visibility and target size from screenshots | `uses` visual measurement |
+
+**And the other way:** vision skills `uses` design foundations (perception, color, typography, hierarchy), imaging foundations (light, optics) and the accessibility rules when a judgment needs them.
+
+**What the scan's trigger fix changes, and what it doesn't:** removing everyday words like "sort" and "tracking" from vision's triggers stops wrong loads. It doesn't remove access. The `uses` links carry that.
+
 ## The map
 
 ### Design
@@ -106,14 +133,14 @@ The four core `sci-*` foundations, plus `sci-astro-*` re-tiered to foundations. 
 
 | Area | Hub | Members | Changes |
 |---|---|---|---|
-| Computer vision | `vision-foundations` (decision 7) | 5 `vis-*` spokes | Everyday words ("sort", "tracking", "segmentation") are removed from triggers |
+| Computer vision (**shared**) | `vision-foundations` (decision 7) | 5 `vis-*` spokes | A shared capability area: every visual domain reaches it through `uses`. Everyday words ("sort", "tracking", "segmentation") are removed from triggers. |
 
 ### Quality
 
 | Area | Hub | Members | Changes |
 |---|---|---|---|
 | Visual review | `lead-visual-qa` | 13 `visual-qa-*` lenses, with two pairs merged | `qa` is the command entry (decision 10) |
-| Visual measurement | `visual-prove-engine` | `visual-qa-toolkit`, `native-visual-eval`, `interactive-capture-eval`, `reference-video-review` | `render-qa-toolkit` sits beside it, owned by realtime photoreal |
+| Visual measurement (**shared**) | `visual-prove-engine` | `visual-qa-toolkit`, `native-visual-eval`, `interactive-capture-eval`, `reference-video-review` | `render-qa-toolkit` sits beside it, owned by realtime photoreal |
 | Assurance | `close-out` | `failure-mode-premortem`, `mission-fit`, `framework-check` | Moved from mixed labels |
 
 ### Accessibility

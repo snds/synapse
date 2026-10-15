@@ -87,6 +87,9 @@
         },
         "requires": {
           "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "uses": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
         }
       },
       "additionalProperties": {

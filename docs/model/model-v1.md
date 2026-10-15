@@ -186,6 +186,7 @@ A skill folder may contain further skills in `skills/<name>/SKILL.md`. Example: 
 | `governed_by` | Lenses that run after output | comma-separated skill names |
 | `governs` | Inverse of `governed_by`, for lenses | comma-separated skill names |
 | `defers_to` | Skills or frameworks that win on conflict | comma-separated names |
+| `uses` | Capabilities this skill calls on when a task needs them, in any domain (D67) | comma-separated skill or area ids |
 | `surfaces` | Where the skill applies. Default `*`. | comma-separated surface ids |
 | `requires` | Capability ids this skill needs | comma-separated ids |
 | `rigor_role` | Domain Rigor Stack layer | text |
@@ -216,6 +217,7 @@ An edge has a source, a target, a kind, a strength (hard or soft) and an origin 
 | `related` | skill `metadata.related`; knowledge `related_skills`; note `related` | Soft |
 | `governed_by` / `governs` | skill metadata | After-output lens |
 | `defers_to` | skill metadata | Wins on conflict |
+| `uses` | skill `metadata.uses`, or a domain's shared capability areas | On demand: loads only when the task needs it, never as part of the load chain, and freely across domains (D67) |
 | `belongs_to` | `domain`, `area`, `project`, `persona` fields | Grouping |
 | `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies` | `relations` map, using the workspace's own vocabulary (vault graph conventions). `refutes` marks the target as superseded or wrong. Targets are wikilinks. Plain note names are accepted, and the writer turns them into wikilinks. | Typed relation |
 | `routes_to` | route files | Load hint |
@@ -227,6 +229,20 @@ An edge has a source, a target, a kind, a strength (hard or soft) and an origin 
 | `link` | any `[[wikilink]]` or relative markdown link in a body | Untyped |
 
 **Links must resolve.** A wikilink resolves to a node by alias, file name or path. Path-style links must point at tracked files.
+
+### 5.1 Crossing domains (D67)
+
+Domains organize skills. They never wall them off. A skill reaches another domain's skills through three kinds of link:
+
+| Link | When it loads | Use it for |
+|---|---|---|
+| `prerequisite` | Always, before the skill | Only what the skill can't work without. Keep it to 0–2, and inside the domain where possible. |
+| `uses` | On demand, when the task needs it | Capabilities from any domain: computer vision for visual review, typography rules for a vision check, rendering knowledge for a 3D comparison |
+| `governed_by` | After the work | Lenses that review the output |
+
+**Shared capability areas** are marked `shared: true` in their domain file. They are written to serve every domain: a clear entry point, no assumptions about the calling domain, and triggers that name the capability, not everyday words. Any skill may `uses` a shared area as a whole, and the router then picks the right member for the task.
+
+**The `uses` edge is two-way by design.** A typography skill uses computer vision to check rendered text, and the vision skill doing that check uses typography and perception foundations to judge it.
 
 ## 6. Values
 

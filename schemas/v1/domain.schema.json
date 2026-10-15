@@ -44,6 +44,18 @@
           },
           "title": {
             "type": "string"
+          },
+          "shared": {
+            "type": "boolean",
+            "default": false,
+            "description": "A shared capability area serves every domain through `uses` edges (D67)."
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shared areas or skills this area calls on demand."
           }
         }
       }
