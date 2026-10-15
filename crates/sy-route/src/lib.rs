@@ -1,11 +1,868 @@
-//! Router: turns a request into an ordered load set (foundations first), suggestions and after-work lenses, matching skill-loadset.py exactly.
+//! The router (Stage 1 item 4): for a request, the skills to load in order (foundations first),
+//! the suggestions and after-work lenses, and the Layer 0 hint lines. It ports the workspace's
+//! `skill-loadset.py` and `prompt_route.py` answer for answer: exit test E2 replays the routing
+//! oracle (5,488 requests) and requires every field to be identical.
+//!
+//! The inputs are read once and kept in memory: the skill registry, the curated trigger routes,
+//! the knowledge hints and the knowledge index's `Triggers:` lists. Not ported: the lexical
+//! fallback, which is full-text search (the index's job), and the hooks' payload handling.
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 4.
 
+pub mod matching;
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::marker::PhantomData;
+use std::path::Path;
+use std::sync::LazyLock;
+
+use matching::{
+    long_words, normalize, python_iter, python_str, spans, split_lines, term_matches,
+    trigger_terms, word_count,
+};
+use regex::Regex;
+use serde::de::{Deserializer, MapAccess, Visitor};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+const REGISTRY: &str = "03-skills/skills.registry.json";
+const ROUTES: &str = "02-shared-references/trigger-routes.json";
+const HINTS: &str = "02-shared-references/knowledge-hints.json";
+const KNOWLEDGE: &str = "08-knowledge";
+
+/// The hint tiers in the order Layer 0 checks them, with how many lines each may add.
+const TIERS: [(&str, usize); 4] = [
+    ("curated trigger", 8),
+    ("knowledge hint", 4),
+    ("registry trigger", 6),
+    ("index trigger", 4),
+];
+/// Curated routes are hand-placed gates: longest-match suppression never removes them.
+const CURATED: usize = 0;
+
+/// Produce and ship language: a match adds the close-out line.
+const PRODUCE_TERMS: [&str; 15] = [
+    "implement this",
+    "in figma",
+    "build in figma",
+    "component set",
+    "library file",
+    "stickersheet",
+    "generate a library",
+    "figma",
+    "open a pr",
+    "pull request",
+    "fix ci",
+    "qa this",
+    "audit this screen",
+    "close-out",
+    "capability mint",
+];
+/// Work verbs: with no Layer 0 match, they make the miss visible.
+const WORK_VERBS: [&str; 12] = [
+    "make",
+    "build",
+    "fix",
+    "add",
+    "create",
+    "generate",
+    "implement",
+    "update",
+    "refactor",
+    "design",
+    "draw",
+    "ship",
+];
+/// Ordinary English with a work verb in it that isn't a request to produce.
+const MAKE_SKIP_PHRASES: [&str; 3] = ["make sure", "make sense", "make up for"];
+
+const FOLLOWTHROUGH_CLOSE_OUT: &str = "- **after produce** → 03-skills/close-out/SKILL.md then 03-skills/self-improve/SKILL.md — run `python3 09-tools/close-out-dispatch.py --from-prompt \"…\" --run`; exit 0 is not verified for SKIP classes. Do not skip because the user did not name those skills.";
+const FOLLOWTHROUGH_LAYER0_MISS: &str = "- **Layer 0 missed** → if this is new work, match 02-shared-references/trigger-routes.json and skill `triggers` before producing. Continuations already in-flight: stay on the baton. Do not announce this miss as the answer. Do not freestyle doctrine. CLI: `python3 09-tools/skill-loadset.py \"…\"` then `python3 09-tools/vault-retrieve.py \"…\"`.";
+
+static HINT_TARGET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\d{2}-[\w./-]+\.md").expect("valid pattern"));
+static INDEX_ENTRY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^-\s+\[\[([^\]]+)\]\]").expect("valid pattern"));
+static INDEX_TRIGGERS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[Tt]riggers:\s*(.+)$").expect("valid pattern"));
+static BACKTICKED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"`([^`]+)`").expect("valid pattern"));
+
+/// What the request loads (AGENTS.md `load_set`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct LoadSet {
+    /// Skills whose triggers the request contains, in registry order.
+    pub matched: Vec<String>,
+    /// Their load chains merged: foundations first, each skill once.
+    pub load: Vec<String>,
+    /// The skill files to read, in load order.
+    pub paths: Vec<String>,
+    /// Related skills, shown and never loaded.
+    pub suggest: Vec<String>,
+    /// Lenses that check the work after it's produced.
+    pub lenses: Vec<String>,
+}
+
+/// One Layer 0 hint: the trigger that matched and what it points to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Hit {
+    pub trigger: String,
+    pub hint: String,
+}
+
+/// The Layer 0 hint lines a hook injects before the work starts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Hints {
+    /// The lines, as `prompt_route.py` writes them, including "dropped" notes.
+    pub lines: Vec<String>,
+    pub hits: Vec<Hit>,
+    /// How many different files the hints point to.
+    pub unique: usize,
+    /// Whether any tier matched at all.
+    pub any_layer0: bool,
+    /// The close-out line after produce language, or a visible miss for unmatched work.
+    pub followthrough: Vec<String>,
+}
+
+/// Everything the router says about one request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Route {
+    pub load_set: LoadSet,
+    pub hints: Hints,
+}
+
+/// A trigger as written, and as compared.
+#[derive(Debug, Clone)]
+struct Term {
+    text: String,
+    norm: String,
+}
+
+impl Term {
+    fn new(text: String) -> Self {
+        let norm = normalize(&text);
+        Term { text, norm }
+    }
+}
+
+#[derive(Debug)]
+struct Skill {
+    name: String,
+    triggers: Vec<Term>,
+    related: Vec<String>,
+    governed_by: Vec<String>,
+    /// Its registry-tier hint: the load chain as file paths.
+    hint: String,
+}
+
+/// A knowledge-index line with a `Triggers:` list, and the file it points to.
+#[derive(Debug)]
+struct IndexEntry {
+    triggers: Vec<Term>,
+    hint: String,
+}
+
+/// The routing inputs of one workspace, read once.
+#[derive(Debug, Default)]
+pub struct Router {
+    skills: Vec<Skill>,
+    by_name: HashMap<String, usize>,
+    chains: HashMap<String, Vec<String>>,
+    curated: Vec<(Term, String)>,
+    knowledge_hints: Vec<(Term, String)>,
+    index: Vec<IndexEntry>,
+    skill_files: HashSet<String>,
+    /// Inputs that couldn't be read. Each is treated as empty, as the Python routers do.
+    pub warnings: Vec<String>,
+}
+
+/// A JSON object in file order. Routing answers depend on it (registry order decides which
+/// skills take a tier's slots), and Python keeps it. A repeated key keeps its first place and
+/// takes the last value, as a Python dict does.
+#[derive(Debug)]
+struct Ordered<V>(Vec<(String, V)>);
+
+impl<V> Default for Ordered<V> {
+    fn default() -> Self {
+        Ordered(Vec::new())
+    }
+}
+
+impl<'de, V: Deserialize<'de>> Deserialize<'de> for Ordered<V> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Entries<V>(PhantomData<V>);
+        impl<'de, V: Deserialize<'de>> Visitor<'de> for Entries<V> {
+            type Value = Ordered<V>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut out: Vec<(String, V)> = Vec::new();
+                let mut at: HashMap<String, usize> = HashMap::new();
+                while let Some((k, v)) = map.next_entry::<String, V>()? {
+                    match at.get(&k) {
+                        Some(&i) => out[i].1 = v,
+                        None => {
+                            at.insert(k.clone(), out.len());
+                            out.push((k, v));
+                        }
+                    }
+                }
+                Ok(Ordered(out))
+            }
+        }
+        d.deserialize_map(Entries(PhantomData))
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct RegistryFile {
+    #[serde(default)]
+    skills: Option<Ordered<Value>>,
+    #[serde(default)]
+    load_chains: Option<Ordered<Value>>,
+}
+
+#[derive(Deserialize, Default)]
+struct RoutesFile {
+    #[serde(default)]
+    routes: Option<Ordered<Value>>,
+    #[serde(default)]
+    templates: Option<HashMap<String, Value>>,
+}
+
+#[derive(Deserialize, Default)]
+struct HintsFile {
+    #[serde(default)]
+    hints: Option<Ordered<Value>>,
+}
+
+/// Reads one JSON input. A missing or unreadable file counts as empty, with a warning.
+fn read_json<T: for<'de> Deserialize<'de> + Default>(
+    root: &Path,
+    rel: &str,
+    warnings: &mut Vec<String>,
+) -> T {
+    let path = root.join(rel);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => {
+            warnings.push(format!("{rel}: {e}"));
+            return T::default();
+        }
+    };
+    serde_json::from_str(&text).unwrap_or_else(|e| {
+        warnings.push(format!("{rel}: {e}"));
+        T::default()
+    })
+}
+
+/// `knowledge_dir.glob("*/<name>.md")`, first in sorted order, as the hint names it. Each folder
+/// is asked for the file directly, as Python 3.13+ does, so the answer follows the file system's
+/// own case rules.
+fn knowledge_target(root: &Path, name: &str) -> String {
+    let dir = root.join(KNOWLEDGE);
+    let mut found: Vec<String> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let sub = e.file_name().to_string_lossy().into_owned();
+            let file = dir.join(&sub).join(format!("{name}.md"));
+            file.symlink_metadata()
+                .is_ok()
+                .then(|| format!("{KNOWLEDGE}/{sub}/{name}.md"))
+        })
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| format!("{KNOWLEDGE} (entry [[{name}]] — see _INDEX.md)"))
+}
+
+fn knowledge_line(path: &str) -> String {
+    format!("knowledge: read `{path}` before proceeding")
+}
+
+impl Router {
+    /// Reads a workspace's routing inputs. Never fails: a missing input routes nothing and is
+    /// listed in `warnings`.
+    pub fn load(root: &Path) -> Router {
+        let mut warnings = Vec::new();
+        let registry: RegistryFile = read_json(root, REGISTRY, &mut warnings);
+        let routes: RoutesFile = read_json(root, ROUTES, &mut warnings);
+        let hints: HintsFile = read_json(root, HINTS, &mut warnings);
+
+        let chains: HashMap<String, Vec<String>> = registry
+            .load_chains
+            .unwrap_or_default()
+            .0
+            .into_iter()
+            .map(|(name, chain)| (name, python_iter(Some(&chain))))
+            .collect();
+        let chain_of = |name: &str| -> Vec<String> {
+            match chains.get(name) {
+                Some(c) if !c.is_empty() => c.clone(),
+                _ => vec![name.to_owned()],
+            }
+        };
+
+        let mut skills = Vec::new();
+        for (name, rec) in registry.skills.unwrap_or_default().0 {
+            let path_hint = chain_of(&name)
+                .iter()
+                .map(|n| format!("03-skills/{n}/SKILL.md"))
+                .collect::<Vec<_>>()
+                .join(" → ");
+            skills.push(Skill {
+                triggers: trigger_terms(rec.get("triggers"))
+                    .into_iter()
+                    .map(Term::new)
+                    .collect(),
+                related: python_iter(rec.get("related")),
+                governed_by: python_iter(rec.get("governed_by")),
+                hint: format!("skill `{name}` (load chain, foundation-first): {path_hint}"),
+                name,
+            });
+        }
+        let by_name = skills
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.name.clone(), i))
+            .collect();
+
+        let templates = routes.templates.unwrap_or_default();
+        let curated = routes
+            .routes
+            .unwrap_or_default()
+            .0
+            .into_iter()
+            .map(|(trigger, hint)| {
+                let hint = python_str(&hint);
+                let hint = match hint.strip_prefix('$').and_then(|k| templates.get(k)) {
+                    Some(t) => python_str(t),
+                    None => hint,
+                };
+                (Term::new(trigger), hint)
+            })
+            .collect();
+        let knowledge_hints = hints
+            .hints
+            .unwrap_or_default()
+            .0
+            .into_iter()
+            .map(|(kw, path)| (Term::new(kw), knowledge_line(&python_str(&path))))
+            .collect();
+
+        let index = match std::fs::read(root.join(KNOWLEDGE).join("_INDEX.md")) {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                let mut entries = Vec::new();
+                for line in split_lines(&text) {
+                    let Some(name) = INDEX_ENTRY.captures(line.trim()).map(|c| c[1].to_owned())
+                    else {
+                        continue;
+                    };
+                    let Some(list) = INDEX_TRIGGERS.captures(line) else {
+                        continue;
+                    };
+                    let triggers = BACKTICKED
+                        .captures_iter(&list[1])
+                        .map(|c| Term::new(c[1].to_owned()))
+                        .collect();
+                    entries.push(IndexEntry {
+                        triggers,
+                        hint: knowledge_line(&knowledge_target(root, &name)),
+                    });
+                }
+                entries
+            }
+            Err(_) => Vec::new(),
+        };
+
+        let skill_files = std::fs::read_dir(root.join("03-skills"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().join("SKILL.md").is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+
+        Router {
+            skills,
+            by_name,
+            chains,
+            curated,
+            knowledge_hints,
+            index,
+            skill_files,
+            warnings,
+        }
+    }
+
+    /// How many skills the registry lists.
+    pub fn skill_count(&self) -> usize {
+        self.skills.len()
+    }
+
+    /// Both answers for one request.
+    pub fn route(&self, utterance: &str) -> Route {
+        Route {
+            load_set: self.load_set(utterance),
+            hints: self.hints(utterance),
+        }
+    }
+
+    fn chain(&self, name: &str) -> Vec<String> {
+        match self.chains.get(name) {
+            Some(c) if !c.is_empty() => c.clone(),
+            _ => vec![name.to_owned()],
+        }
+    }
+
+    /// `skill-loadset.py`'s `load_set()`. No minimum length: a one-word request still loads.
+    pub fn load_set(&self, utterance: &str) -> LoadSet {
+        let lowered = utterance.to_lowercase();
+        let matched: Vec<String> = self
+            .skills
+            .iter()
+            .filter(|s| s.triggers.iter().any(|t| term_matches(&t.norm, &lowered)))
+            .map(|s| s.name.clone())
+            .collect();
+
+        let mut load = Vec::new();
+        let mut in_load = HashSet::new();
+        for name in &matched {
+            for step in self.chain(name) {
+                if in_load.insert(step.clone()) {
+                    load.push(step);
+                }
+            }
+        }
+
+        let mut suggest = Vec::new();
+        let mut suggested = HashSet::new();
+        let mut lenses = Vec::new();
+        let mut lensed = HashSet::new();
+        for name in &load {
+            let Some(skill) = self.by_name.get(name).map(|&i| &self.skills[i]) else {
+                continue;
+            };
+            for rel in &skill.related {
+                if !in_load.contains(rel) && suggested.insert(rel.clone()) {
+                    suggest.push(rel.clone());
+                }
+            }
+            for lens in &skill.governed_by {
+                if lensed.insert(lens.clone()) {
+                    lenses.push(lens.clone());
+                }
+            }
+        }
+
+        let paths = load
+            .iter()
+            .filter(|n| self.skill_files.contains(*n) || self.by_name.contains_key(*n))
+            .map(|n| format!("03-skills/{n}/SKILL.md"))
+            .collect();
+        LoadSet {
+            matched,
+            load,
+            paths,
+            suggest,
+            lenses,
+        }
+    }
+
+    /// Each tier's matches, before suppression and caps: (trigger as written, hint).
+    fn tier_hits(&self, lowered: &str) -> [Vec<(String, String)>; 4] {
+        let pairs = |list: &[(Term, String)]| -> Vec<(String, String)> {
+            list.iter()
+                .filter(|(t, _)| term_matches(&t.norm, lowered))
+                .map(|(t, h)| (t.text.clone(), h.clone()))
+                .collect()
+        };
+        let first_term = |triggers: &[Term]| -> Option<String> {
+            triggers
+                .iter()
+                .find(|t| term_matches(&t.norm, lowered))
+                .map(|t| t.text.clone())
+        };
+        let registry = self
+            .skills
+            .iter()
+            .filter_map(|s| first_term(&s.triggers).map(|t| (t, s.hint.clone())))
+            .collect();
+        let index = self
+            .index
+            .iter()
+            .filter_map(|e| first_term(&e.triggers).map(|t| (t, e.hint.clone())))
+            .collect();
+        [
+            pairs(&self.curated),
+            pairs(&self.knowledge_hints),
+            registry,
+            index,
+        ]
+    }
+
+    /// `prompt_route.py`'s `collect()` and `followthrough_lines()`.
+    pub fn hints(&self, utterance: &str) -> Hints {
+        let raw = utterance.trim();
+        let mut out = Hints::default();
+        if long_words(raw) >= 2 {
+            let lowered = raw.to_lowercase();
+            let tiers = suppress_contained(self.tier_hits(&lowered), &lowered);
+            out.any_layer0 = tiers.iter().any(|hits| !hits.is_empty());
+            let mut seen = HashSet::new();
+            for ((tier, cap), hits) in TIERS.iter().zip(tiers) {
+                let mut emitted = 0;
+                let mut dropped = 0;
+                for (trigger, hint) in hits {
+                    let key = HINT_TARGET
+                        .find(&hint)
+                        .map_or(hint.as_str(), |m| m.as_str())
+                        .to_owned();
+                    if seen.contains(&key) {
+                        continue;
+                    }
+                    if emitted >= *cap {
+                        dropped += 1;
+                        continue;
+                    }
+                    seen.insert(key);
+                    out.lines.push(format!("- **`{trigger}`** → {hint}"));
+                    out.hits.push(Hit { trigger, hint });
+                    emitted += 1;
+                }
+                if dropped > 0 {
+                    out.lines.push(format!(
+                        "- _(+{dropped} more {tier} match(es) dropped — per-tier cap {cap})_"
+                    ));
+                }
+            }
+            out.unique = seen.len();
+        }
+        out.followthrough = followthrough(utterance, out.any_layer0);
+        out
+    }
+}
+
+/// Longest match wins: a one-word trigger whose every occurrence lies inside a matched multiword
+/// trigger is dropped, so "zero vector" doesn't also fire a bare `vector`. Curated routes are
+/// never dropped.
+fn suppress_contained(
+    tiers: [Vec<(String, String)>; 4],
+    lowered: &str,
+) -> [Vec<(String, String)>; 4] {
+    let outer: Vec<(usize, usize)> = tiers
+        .iter()
+        .flatten()
+        .filter(|(t, _)| word_count(t) > 1)
+        .flat_map(|(t, _)| spans(&normalize(t), lowered))
+        .collect();
+    let contained = |term: &str| -> bool {
+        let t = normalize(term);
+        if word_count(&t) != 1 || outer.is_empty() {
+            return false;
+        }
+        let own = spans(&t, lowered);
+        !own.is_empty()
+            && own
+                .iter()
+                .all(|&(s, e)| outer.iter().any(|&(a, b)| a <= s && e <= b))
+    };
+    let mut i = 0;
+    tiers.map(|hits| {
+        let keep_all = i == CURATED;
+        i += 1;
+        if keep_all {
+            hits
+        } else {
+            hits.into_iter().filter(|(t, _)| !contained(t)).collect()
+        }
+    })
+}
+
+/// True when the request asks for work, not "make sure" English.
+fn has_work_verb(lowered: &str) -> bool {
+    if WORK_VERBS
+        .iter()
+        .filter(|v| **v != "make")
+        .any(|v| term_matches(v, lowered))
+    {
+        return true;
+    }
+    if !term_matches("make", lowered) {
+        return false;
+    }
+    let mut stripped = lowered.to_owned();
+    for phrase in MAKE_SKIP_PHRASES {
+        stripped = stripped.replace(phrase, " ");
+    }
+    term_matches("make", &stripped)
+}
+
+/// `followthrough_lines()`: after produce language (or work with a Layer 0 match), the close-out
+/// line; for work with no match, a visible miss.
+fn followthrough(utterance: &str, any_layer0: bool) -> Vec<String> {
+    let lowered = utterance.to_lowercase();
+    let produce = PRODUCE_TERMS.iter().any(|t| term_matches(t, &lowered));
+    let work = has_work_verb(&lowered);
+    if produce || (any_layer0 && work) {
+        vec![FOLLOWTHROUGH_CLOSE_OUT.to_owned()]
+    } else if work && !any_layer0 {
+        vec![FOLLOWTHROUGH_LAYER0_MISS.to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::fs;
+
+    fn write(root: &Path, rel: &str, text: &str) {
+        let p = root.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+
+    /// The Python router's own fixture workspace, plus a knowledge index and load chains.
+    fn fixture() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        write(
+            r,
+            REGISTRY,
+            r#"{
+              "skills": {
+                "fixture-audit": {"triggers": ["audit"], "governed_by": ["qa"]},
+                "fixture-linear-algebra": {"triggers": ["vector"], "related": ["fixture-audit", "geometry"],
+                                           "governed_by": ["qa", "a11y-visual"]},
+                "fixture-broken": {"triggers": "a, b, c"}
+              },
+              "load_chains": {
+                "fixture-audit": ["fixture-audit"],
+                "fixture-linear-algebra": ["math-foundations", "fixture-linear-algebra"]
+              }
+            }"#,
+        );
+        write(
+            r,
+            ROUTES,
+            r#"{
+              "templates": {"gate": "load `03-skills/qa/SKILL.md` before output"},
+              "routes": {
+                "zero vector": "read `08-knowledge/fixture/zero-vector.md`",
+                "harness": "load `03-skills/fixture-harness/SKILL.md`",
+                "quality gate": "$gate"
+              }
+            }"#,
+        );
+        write(
+            r,
+            HINTS,
+            r#"{"hints": {"harness audit": "08-knowledge/fixture/harness-audit.md"}}"#,
+        );
+        write(
+            r,
+            "08-knowledge/_INDEX.md",
+            "# Index\n\n- [[null-space]] — what a matrix sends to zero. Triggers: `null space`, `kernel`\n\
+             - [[orphan]] — no file. Triggers: `orphan entry`\n- [[no-triggers]] — none here\n",
+        );
+        write(r, "08-knowledge/math/null-space.md", "# Null space\n");
+        write(
+            r,
+            "03-skills/fixture-audit/SKILL.md",
+            "---\nname: fixture-audit\n---\n",
+        );
+        dir
+    }
+
+    fn text(router: &Router, utterance: &str) -> String {
+        router.hints(utterance).lines.join("\n")
+    }
+
     #[test]
-    fn builds_on_the_model() {
-        assert_eq!(sy_model::MODEL_VERSION, "1.0");
+    fn longest_match_wins_but_curated_routes_stay() {
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+
+        let t = text(&r, "review the zero vector plan and the harness");
+        assert!(t.contains("zero-vector.md"), "{t}");
+        assert!(
+            !t.contains("fixture-linear-algebra"),
+            "contained `vector` is dropped: {t}"
+        );
+
+        let t = text(&r, "the zero vector is a vector with every component zero");
+        assert!(
+            t.contains("fixture-linear-algebra") && t.contains("zero-vector.md"),
+            "{t}"
+        );
+
+        let t = text(&r, "vector math for the harness");
+        assert!(t.contains("fixture-linear-algebra"), "{t}");
+
+        let t = text(&r, "run the harness audit on this plan");
+        assert!(
+            t.contains("harness-audit.md") && t.contains("fixture-harness"),
+            "{t}"
+        );
+        assert!(
+            !t.contains("fixture-audit"),
+            "registry `audit` is inside `harness audit`: {t}"
+        );
+
+        let t = text(&r, "audit the vector plan");
+        assert!(t.contains("fixture-audit"), "{t}");
+    }
+
+    #[test]
+    fn short_requests_load_skills_but_get_no_hints() {
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        let route = r.route("audit");
+        assert_eq!(route.load_set.matched, ["fixture-audit"]);
+        assert!(route.hints.lines.is_empty() && !route.hints.any_layer0);
+    }
+
+    #[test]
+    fn load_sets_merge_chains_foundations_first() {
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        let ls = r.load_set("audit the vector maths");
+        assert_eq!(ls.matched, ["fixture-audit", "fixture-linear-algebra"]);
+        assert_eq!(
+            ls.load,
+            [
+                "fixture-audit",
+                "math-foundations",
+                "fixture-linear-algebra"
+            ]
+        );
+        assert_eq!(
+            ls.suggest,
+            ["geometry"],
+            "a related skill already loading isn't suggested"
+        );
+        assert_eq!(ls.lenses, ["qa", "a11y-visual"]);
+        assert_eq!(
+            ls.paths,
+            [
+                "03-skills/fixture-audit/SKILL.md",
+                "03-skills/fixture-linear-algebra/SKILL.md"
+            ],
+            "math-foundations has no file and no registry entry"
+        );
+    }
+
+    #[test]
+    fn a_trigger_string_never_matches_letters() {
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        assert!(r.load_set("a b c and more words here").matched.is_empty());
+    }
+
+    #[test]
+    fn knowledge_index_and_templates() {
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        let h = r.hints("what is the kernel of this matrix");
+        assert_eq!(
+            h.hits,
+            [Hit {
+                trigger: "kernel".into(),
+                hint: "knowledge: read `08-knowledge/math/null-space.md` before proceeding".into()
+            }]
+        );
+        let h = r.hints("an orphan entry somewhere");
+        assert_eq!(
+            h.hits[0].hint,
+            "knowledge: read `08-knowledge (entry [[orphan]] — see _INDEX.md)` before proceeding"
+        );
+        let h = r.hints("passes the quality gate today");
+        assert_eq!(h.hits[0].hint, "load `03-skills/qa/SKILL.md` before output");
+    }
+
+    #[test]
+    fn tiers_are_capped_and_targets_counted_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let skills: Vec<String> = (0..8)
+            .map(|i| format!(r#""s{i}": {{"triggers": ["widget"]}}"#))
+            .collect();
+        write(
+            dir.path(),
+            REGISTRY,
+            &format!(r#"{{"skills": {{{}}}}}"#, skills.join(",")),
+        );
+        write(
+            dir.path(),
+            ROUTES,
+            r#"{"routes": {"blue widget": "read `08-knowledge/a/blue.md`", "widget care": "see `08-knowledge/a/blue.md`"}}"#,
+        );
+        let r = Router::load(dir.path());
+        let h = r.hints("blue widget care manual");
+        assert_eq!(h.hits.len(), 1, "two routes to one file make one line");
+        assert_eq!(h.unique, 1);
+        assert_eq!(
+            h.lines.len(),
+            1,
+            "`widget` sits inside both routes: {:?}",
+            h.lines
+        );
+
+        let h = r.hints("the widget manual");
+        assert_eq!(h.hits.len(), 6);
+        assert_eq!(
+            h.lines.last().unwrap(),
+            "- _(+2 more registry trigger match(es) dropped — per-tier cap 6)_"
+        );
+        assert_eq!(h.unique, 6);
+    }
+
+    #[test]
+    fn followthrough_after_work() {
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        assert_eq!(
+            r.hints("build the vector library").followthrough,
+            [FOLLOWTHROUGH_CLOSE_OUT]
+        );
+        assert_eq!(
+            r.hints("build a birdhouse for the garden").followthrough,
+            [FOLLOWTHROUGH_LAYER0_MISS]
+        );
+        assert!(
+            r.hints("make sure the garden looks right")
+                .followthrough
+                .is_empty()
+        );
+        assert_eq!(
+            r.hints("put it in figma").followthrough,
+            [FOLLOWTHROUGH_CLOSE_OUT]
+        );
+        assert!(r.hints("what time is it in tokyo").followthrough.is_empty());
+    }
+
+    #[test]
+    fn a_missing_workspace_routes_nothing_and_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Router::load(dir.path());
+        assert_eq!(r.warnings.len(), 3);
+        assert_eq!(
+            r.route("audit the vector plan").load_set,
+            LoadSet::default()
+        );
     }
 }

@@ -74,3 +74,11 @@ python3 scripts/build-routing-oracle.py <workspace-dir> <out.jsonl> [<summary.js
 ```
 
 It takes about 5 minutes for 5,488 requests. Write `<out.jsonl>` outside the repo when the workspace is Sean's.
+
+## How to replay it against `sy-route`
+
+```text
+SY_ORACLE=<oracle.jsonl> cargo test --release -p sy-route --test oracle -- --ignored --nocapture
+```
+
+The test reads the snapshot the oracle's first line names (`SY_ORACLE_BRAIN` overrides it), checks the snapshot's inputs against the oracle's fingerprints, and compares every field of every request. It prints request IDs only, never phrases. First result (2026-10-15): 5,488 / 5,488 identical, 0.79 ms for the slowest answer. See [Stage 1, item 4](../stage-1/STAGE-1.md).

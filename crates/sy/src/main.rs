@@ -9,10 +9,11 @@ Usage: sy <command>
 Commands:
   index <workspace> --layout <file> [--db <file>] [--json]
                         bring the index up to date (only changed files are read)
+  route <workspace> \"<request>\" [--json]
+                        the skills a request loads (foundations first), and its hints
 
 Planned for Stage 1, not built yet:
   check [--fix]         run every check and list issues
-  route \"<request>\"     the ordered load set for a request
   tool run <id> [run]   run a workspace tool from its manifest
   facts impact <fact>   what a change to a fact would touch
   propose / apply       write through reviewed proposals
@@ -25,6 +26,7 @@ Options:
 fn run(args: &[String]) -> (u8, String) {
     match args.first().map(String::as_str) {
         Some("index") => index(&args[1..]),
+        Some("route") => route(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -153,6 +155,76 @@ fn index(args: &[String]) -> (u8, String) {
     (0, out)
 }
 
+/// `sy route <workspace> "<request>" [--json]`: what the request loads, and the Layer 0 hints.
+fn route(args: &[String]) -> (u8, String) {
+    let positional: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let [root, request] = positional[..] else {
+        return (
+            2,
+            "sy route: name the workspace folder and the request. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let start = std::time::Instant::now();
+    let router = sy_route::Router::load(std::path::Path::new(root));
+    let loaded = start.elapsed();
+    let route = router.route(request);
+    let answered = start.elapsed() - loaded;
+    if args.iter().any(|a| a == "--json") {
+        return match serde_json::to_string_pretty(&route) {
+            Ok(json) => (0, json),
+            Err(e) => (1, format!("sy route: {e}")),
+        };
+    }
+    let mut out = String::new();
+    for w in &router.warnings {
+        out.push_str(&format!("warning: {w}\n"));
+    }
+    let ls = &route.load_set;
+    if ls.load.is_empty() {
+        out.push_str("Loads no skills.\n");
+    } else {
+        out.push_str("Loads, foundations first:\n");
+        for (i, name) in ls.load.iter().enumerate() {
+            let why = if ls.matched.contains(name) {
+                ""
+            } else {
+                " (prerequisite)"
+            };
+            out.push_str(&format!("  {}. {name}{why}\n", i + 1));
+        }
+    }
+    if !ls.suggest.is_empty() {
+        out.push_str(&format!("Related, not loaded: {}\n", ls.suggest.join(", ")));
+    }
+    if !ls.lenses.is_empty() {
+        out.push_str(&format!(
+            "After the work, check with: {}\n",
+            ls.lenses.join(", ")
+        ));
+    }
+    let lines: Vec<&String> = route
+        .hints
+        .lines
+        .iter()
+        .chain(&route.hints.followthrough)
+        .collect();
+    if lines.is_empty() {
+        out.push_str("No hints.\n");
+    } else {
+        out.push_str("Hints:\n");
+        for line in lines {
+            out.push_str(&format!("{line}\n"));
+        }
+    }
+    out.push_str(&format!(
+        "Read {} skills in {:.1} ms; answered in {:.2} ms.",
+        router.skill_count(),
+        loaded.as_secs_f64() * 1000.0,
+        answered.as_secs_f64() * 1000.0
+    ));
+    (0, out)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (code, text) = run(&args);
@@ -191,6 +263,18 @@ mod tests {
     fn index_needs_a_folder_and_a_layout() {
         assert_eq!(run(&args(&["index"])).0, 2);
         assert_eq!(run(&args(&["index", "."])).0, 2);
+    }
+
+    #[test]
+    fn route_needs_a_folder_and_a_request() {
+        assert_eq!(run(&args(&["route"])).0, 2);
+        assert_eq!(run(&args(&["route", "."])).0, 2);
+        let (code, out) = run(&args(&["route", "/nonexistent-workspace", "audit this"]));
+        assert_eq!(code, 0);
+        assert!(
+            out.contains("Loads no skills") && out.contains("warning"),
+            "{out}"
+        );
     }
 
     #[test]

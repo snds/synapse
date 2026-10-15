@@ -11,7 +11,8 @@
   - The live workspace: 1,900 files, 100% accounted for, a no-change refresh in 0.13 s. One nested repository is recorded and not indexed.
   - A one-file update stays under 100 ms in tests (E4).
 - **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
-- **The app shell reads the real index (D85, 2026-10-15).** See the track below. Next: item 4 (router).
+- **The app shell reads the real index (D85, 2026-10-15).** See the track below.
+- **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4. Next: item 5 (built-in checks).
 
 ## Parallel track: the app shell (D85)
 
@@ -140,6 +141,25 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
 - **A port of `skill-loadset.py` and Layer 0 routing:** trigger routes, knowledge hints, load chains, suggestions and lenses.
 - **Inputs:** the registry or skill frontmatter, read once and kept in memory.
 - **Gate:** E2 (100% on the oracle) and E5 (under 50 ms). The 9 known routing gaps stay gaps. Fixing them is fix-back work, not router work.
+
+**Done (2026-10-15):**
+
+- **`sy-route` ports both routers rule for rule:**
+  - whole-word matching, with one-letter triggers ignored
+  - the inputs' own order
+  - the two-long-words rule for hints
+  - longest-match suppression, which never removes curated routes
+  - per-tier caps, and one line per target file
+  - template expansion, knowledge-index `Triggers:` lists, and the close-out or miss follow-through
+- **Inputs are read once** (registry, curated routes, knowledge hints, knowledge index). A missing input routes nothing and is reported as a warning.
+- **Not ported:** the lexical fallback. It's full-text search, which the index already does (FTS5).
+- **`sy route <workspace> "<request>" [--json]`** prints the load set, related skills, lenses and hints. It reproduces the AGENTS.md worked example exactly.
+- **E2: 5,488 / 5,488 identical,** in every field the oracle records: matched skills, load chain, suggestions, lenses, hint lines, hits, unique targets, whether Layer 0 fired, and follow-through. The test (`crates/sy-route/tests/oracle.rs`) first checks the snapshot's inputs against the oracle's fingerprints, and prints request IDs only.
+- **E5: 0.34 ms per answer on average and 0.79 ms at most** (release build), against a 50 ms target. Loading the 308-skill registry takes 14–18 ms.
+- **The test catches breakage.** Setting the registry cap to 1 made exactly the 70 requests with two registry hints fail.
+- **Finding:** the oracle barely exercises the caps. No request has more than two registry hints, and only 2 of 5,488 reach any tier's cap. The unit tests cover the caps and the "dropped" line, and a later oracle should add requests that fill a tier.
+- **A live rebuild of the oracle also matched 100%,** but every routing input was byte-identical to the T1 snapshot, so that run confirms no drift rather than adding coverage.
+- **TypeScript types** for the router's answers (`Route`, `LoadSet`, `Hints`, `Hit`) are generated for the app's "What will this request load?".
 
 ### 5. Built-in checks (`sy-check`)
 
