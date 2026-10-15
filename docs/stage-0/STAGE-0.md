@@ -40,7 +40,7 @@
 | Passkey recovery (PRF) | Does native PRF give the same key on Mac and Windows, from a platform passkey and a YubiKey? (D70, D71) | **Apple Developer Program** (signed app with an associated domain), **Sean's Windows PC**, **his YubiKey** (firmware 5.2 or later; 5.8+ for one-touch setup), and `id.snds-server.com` for the association file (D75, D76) | Waiting. The identity host is live. |
 | Sealed-note format | Is `age` (through the Rust `age` crate) workable for sealed notes, with a PRF key as one recipient? Post-quantum waits for the crate's 0.13 (D73). | Rust (installed) | **Pass: 12/12.** Three keys each open the note alone, it works both ways with Go `age`, and the printed recovery command works. A passkey becomes a standard `age` key through HKDF. D77 proposed. [Result](../../spikes/age-sealed/RESULT.md) |
 
-**Fix-backs found by the spikes** (for the workspace, with Sean's approval):
+**Fix-backs found by the spikes:** approved by Sean and **applied 2026-10-15** (workspace commit `110a7de`), except the optional manifests:
 
 - **Four frontmatter blocks that no YAML reader accepts:** one project note title and three memory notes. Quote the values. A fifth is a template, so it's expected.
 - **Optional: tool manifests for the five tools,** once D78 settles the run format.

@@ -179,7 +179,15 @@
 
 D51 was approved the same day, on this evidence: the 2026-08-03 spec edit says the same thing.
 
-## Workspace fix-backs (with Sean's approval, like other fix-backs)
+## Workspace fix-backs
+
+**Approved 2026-10-15, and items 1–3 applied** (workspace commit `110a7de`, harness PASS):
+
+- The MCP server is dual-era (version 1.1, self-test 45/45).
+- `llms.txt` follows the format.
+- All frontmatter values are quoted.
+
+Item 4 rides with the D51 migration. Item 5 is ongoing.
 
 1. **Quote the 3 frontmatter wikilinks and the 7 version values.** Mechanical.
 2. **`llms.txt`:** move the "How to work here" bullets above the first H2, where free text is allowed, or turn them into links. Keep the H2 sections as link lists.
