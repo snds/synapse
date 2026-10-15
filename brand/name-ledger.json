@@ -17,6 +17,35 @@
   },
   {
    "root": "repo",
+   "path": "app/README.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/scripts/theme.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/index.css",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/mock/data.ts",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "brand/brand.json",
    "kinds": {}
   },
@@ -187,7 +216,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 10
+    "pinned": 12
    }
   },
   {
