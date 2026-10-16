@@ -1,6 +1,8 @@
-//! The `sy` command line (docs/plan/02-architecture.md §5). Stage 1 item 9 adds the commands;
-//! for now it reports its version and the planned commands.
+//! The `sy` command line (docs/plan/02-architecture.md §5, Stage 1 item 9): the engine for scripts,
+//! CI and agents. Every command takes `--json`. Changes are proposals: shown as a diff, saved in the
+//! app's data folder, applied whole, and undone the same way.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -9,11 +11,14 @@ Usage: sy <command>
 Commands:
   index <workspace> --layout <file> [--db <file>] [--json]
                         bring the index up to date (only changed files are read)
-  route <workspace> \"<request>\" [--json]
-                        the skills a request loads (foundations first), and its hints
-  check <workspace> --layout <file> [--db <file>] [--json] [--all] [--tools]
+  route <workspace> \"<request>\" [--json] [--hints]
+                        the skills a request loads (foundations first), in skill-loadset.py's
+                        formats; exits 2 when nothing loads. --hints adds the Layer 0 lines
+  check <workspace> --layout <file> [--db <file>] [--json] [--all] [--tools] [--fix]
                         run the built-in checks; exits 1 on critical or high issues.
-                        --tools also runs each checking tool's read-only, offline run
+                        --tools also runs each checking tool's read-only, offline run.
+                        --fix first applies the mechanical fixes as one proposal (sy undo
+                        puts them back): drifted slots, stale views, retyped frontmatter values
   tool list <workspace> --layout <file> [--json]
                         the workspace's tools, from their tool.json manifests
   tool run <workspace> <tool> [<run>] --layout <file> [--param name=value]...
@@ -26,13 +31,22 @@ Commands:
                         brand/name-ledger.json; --write refreshes it, --rename prints the impact,
                         --apply-slots sets every name slot in the repo through the writer
 
-  facts <workspace> --layout <file> get|impact <node-id>.<field> [--json]
+  facts <workspace> --layout <file> get|impact <node-id>.<field> [<new value>] [--json]
                         a fact's value from its home, or what a change to it would touch:
-                        its slots, the views that show it, and plain-text mentions
+                        its slots, the views that show it, and plain-text mentions. With a new
+                        value, also a saved proposal that changes the home, slots and views
 
-Planned for Stage 1, not built yet:
-  check --fix           propose fixes for what the checks found
-  propose / apply       write through reviewed proposals
+  propose <workspace> --layout <file> [--json] fix
+                                               | set <node-id>.<field> <value>
+                                               | frontmatter <file> <key> <value>
+                        a change as a saved proposal, shown as a diff, not applied
+  apply <workspace> <proposal> [--json]
+                        apply a saved proposal, whole, if no file changed since it was made
+  undo <workspace> [<proposal>] [--json]
+                        put back what an applied proposal wrote (the latest by default)
+  proposals <workspace> [--json]
+                        the saved proposals. They live in the app's data folder beside the
+                        index; --db names another index, and its proposals sit beside it
 
 Options:
   --version   print the version
@@ -47,6 +61,10 @@ fn run(args: &[String]) -> (u8, String) {
         Some("tool") => tool(&args[1..]),
         Some("names") => names(&args[1..]),
         Some("facts") => facts(&args[1..]),
+        Some("propose") => propose(&args[1..]),
+        Some("apply") => apply_saved(&args[1..]),
+        Some("undo") => undo_saved(&args[1..]),
+        Some("proposals") => proposals(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -184,8 +202,112 @@ fn index(args: &[String]) -> (u8, String) {
     (0, out)
 }
 
-/// `sy check <workspace> --layout <file> [--db <file>] [--json] [--all]`: refreshes the index,
-/// then runs the built-in checks. Exits 1 when a critical or high issue is found.
+/// The workspace's saved proposals: in the app's data folder beside the index (`<index>.proposals`),
+/// or beside the file `--db` names.
+fn open_store(
+    cmd: &str,
+    args: &[String],
+) -> Result<(PathBuf, sy_write::store::Store), (u8, String)> {
+    let Some(root) = args.first().filter(|a| !a.starts_with("--")) else {
+        return Err((
+            2,
+            format!("sy {cmd}: name the workspace folder. Run 'sy --help'."),
+        ));
+    };
+    let root = PathBuf::from(root);
+    let db = match flag(args, "--db") {
+        Some(p) => PathBuf::from(p),
+        None => sy_index::Index::default_path(&root).ok_or_else(|| {
+            (
+                2,
+                format!("sy {cmd}: can't find the folder {}", root.display()),
+            )
+        })?,
+    };
+    Ok((
+        root,
+        sy_write::store::Store::at(&db.with_extension("proposals")),
+    ))
+}
+
+/// Now, with this device's offset, for a saved proposal's `created`.
+fn now() -> String {
+    chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+/// The checks' report, with the tools' runs when `--tools` is given.
+fn check_report(ix: &sy_index::Index, args: &[String]) -> Result<sy_check::CheckReport, String> {
+    let mut report = sy_check::run(ix).map_err(|e| e.to_string())?;
+    if args.iter().any(|a| a == "--tools") {
+        let policy = sy_check::tools::Policy {
+            allow_write: false,
+            trusted: true,
+        };
+        let (issues, _) = sy_check::run_tools(ix, policy).map_err(|e| e.to_string())?;
+        report.issues.extend(issues);
+        report.issues.sort_by(|a, b| {
+            (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes))
+        });
+    }
+    Ok(report)
+}
+
+/// What `--fix` did, for the report.
+#[derive(serde::Serialize)]
+struct FixSummary {
+    proposal: Option<String>,
+    files: Vec<String>,
+    fixed: Vec<(String, String)>,
+    left: Vec<sy_check::fixes::Left>,
+}
+
+/// `--fix`: the checks' mechanical fixes as one proposal, saved, shown and applied.
+fn fix(
+    ix: &mut sy_index::Index,
+    args: &[String],
+    report: &sy_check::CheckReport,
+    json: bool,
+) -> Result<FixSummary, (u8, String)> {
+    let err = |e: String| (1, format!("sy check: {e}"));
+    let snap = sy_check::Snapshot::read(ix).map_err(|e| err(e.to_string()))?;
+    let rules = sy_write::linter::Rules::load(&snap.root);
+    let f = sy_check::fixes::fixes(&snap, &report.issues, &rules);
+    let mut summary = FixSummary {
+        proposal: None,
+        files: f.proposal.changes.iter().map(|c| c.path.clone()).collect(),
+        fixed: f.fixed,
+        left: f.left,
+    };
+    if f.proposal.changes.is_empty() {
+        return Ok(summary);
+    }
+    let (_, store) = open_store("check", args)?;
+    let mut saved = store.save(&f.proposal, &now()).map_err(err)?;
+    if !json {
+        print!("{}", f.proposal.diff());
+    }
+    let done =
+        sy_write::apply(&snap.root, &f.proposal, sy_write::proposal::QUIET).map_err(|e| {
+            (
+                1,
+                format!(
+                    "sy check: nothing written: {e}. The fixes are saved as proposal {}.",
+                    saved.id
+                ),
+            )
+        })?;
+    saved.state = sy_write::store::State::Applied;
+    saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+    store.update(&saved).map_err(err)?;
+    summary.proposal = Some(saved.id);
+    ix.refresh().map_err(|e| err(e.to_string()))?;
+    Ok(summary)
+}
+
+/// `sy check <workspace> --layout <file> [--db <file>] [--json] [--all] [--tools] [--fix]`:
+/// refreshes the index, then runs the built-in checks. Exits 1 when a critical or high issue is
+/// found. `--fix` first applies the mechanical fixes as one proposal (undo restores them), then
+/// reports what is left.
 fn check(args: &[String]) -> (u8, String) {
     let (mut ix, _) = match open_index("check", args) {
         Ok(x) => x,
@@ -194,40 +316,66 @@ fn check(args: &[String]) -> (u8, String) {
     if let Err(e) = ix.refresh() {
         return (1, format!("sy check: {e}"));
     }
-    let mut report = match sy_check::run(&ix) {
+    let json = args.iter().any(|a| a == "--json");
+    let mut report = match check_report(&ix, args) {
         Ok(r) => r,
         Err(e) => return (1, format!("sy check: {e}")),
     };
-    if args.iter().any(|a| a == "--tools") {
-        let policy = sy_check::tools::Policy {
-            allow_write: false,
-            trusted: true,
-        };
-        match sy_check::run_tools(&ix, policy) {
-            Ok((issues, _)) => {
-                report.issues.extend(issues);
-                report.issues.sort_by(|a, b| {
-                    (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes))
-                });
-            }
-            Err(e) => return (1, format!("sy check: {e}")),
+    let mut fixed = None;
+    if args.iter().any(|a| a == "--fix") {
+        match fix(&mut ix, args, &report, json) {
+            Ok(summary) => fixed = Some(summary),
+            Err(e) => return e,
         }
+        report = match check_report(&ix, args) {
+            Ok(r) => r,
+            Err(e) => return (1, format!("sy check: {e}")),
+        };
     }
     let blocking = report
         .issues
         .iter()
         .any(|i| i.severity <= sy_check::Severity::High);
     let code = u8::from(blocking);
-    if args.iter().any(|a| a == "--json") {
-        let json = match serde_json::to_string_pretty(&report) {
-            Ok(json) => json,
-            Err(e) => return (1, format!("sy check: {e}")),
+    if json {
+        let value = match &fixed {
+            Some(f) => serde_json::json!({"fix": f, "report": report}),
+            None => serde_json::to_value(&report).unwrap_or_default(),
         };
+        let json = serde_json::to_string_pretty(&value).unwrap_or_default();
         if code != 0 {
             println!("{json}");
             return (code, "sy check: found critical or high issues".to_owned());
         }
         return (0, json);
+    }
+    let mut out = String::new();
+    if let Some(f) = &fixed {
+        let ws = args.first().map_or("<workspace>", String::as_str);
+        out.push_str(&match &f.proposal {
+            Some(id) => format!(
+                "Fixed {} issues in {} files (proposal {id}). Undo: sy undo {ws} {id}\n",
+                f.fixed.len(),
+                f.files.len()
+            ),
+            None => "Nothing to fix automatically.\n".to_owned(),
+        });
+        let mut later = 0;
+        for l in &f.left {
+            if sy_check::fixes::FIXABLE.contains(&l.check.as_str()) {
+                out.push_str(&format!(
+                    "  left for review: {} {}: {}\n",
+                    l.check, l.path, l.why
+                ));
+            } else {
+                later += 1;
+            }
+        }
+        if later > 0 {
+            out.push_str(&format!(
+                "  {later} other issues have mechanical fixes that the migration or a later pass makes.\n"
+            ));
+        }
     }
     let mut counts = std::collections::BTreeMap::new();
     for i in &report.issues {
@@ -237,7 +385,7 @@ fn check(args: &[String]) -> (u8, String) {
         .iter()
         .map(|(s, n)| format!("{n} {s:?}").to_lowercase())
         .collect();
-    let mut out = format!(
+    out.push_str(&format!(
         "Checked {} files: {}.{}",
         report.files,
         if summary.is_empty() {
@@ -250,7 +398,7 @@ fn check(args: &[String]) -> (u8, String) {
         } else {
             " Not migrated yet: model v1 rules are grouped as \"migration pending\" (D88)."
         }
-    );
+    ));
     let all = args.iter().any(|a| a == "--all");
     let limit = if all { usize::MAX } else { 40 };
     for i in report.issues.iter().take(limit) {
@@ -609,7 +757,8 @@ fn names(args: &[String]) -> (u8, String) {
     }
 }
 
-/// `sy facts <workspace> --layout <file> get|impact <node-id>.<field> [--json]`.
+/// `sy facts <workspace> --layout <file> get|impact <node-id>.<field> [<new value>] [--json]`.
+/// With a new value, the impact review comes with a saved proposal that makes the change.
 fn facts(args: &[String]) -> (u8, String) {
     let pos = positionals(args, &["--layout", "--db"]);
     let (Some(verb), Some(fact)) = (pos.get(1), pos.get(2)) else {
@@ -636,44 +785,345 @@ fn facts(args: &[String]) -> (u8, String) {
             Ok(r) => (0, format!("{}\n  home: {} ({})", r.value, r.path, r.home)),
             Err(e) => (1, format!("sy facts: {e}")),
         },
-        "impact" => match sy_check::facts::impact(&snap, node, field) {
-            Ok(i) if json => (0, serde_json::to_string_pretty(&i).unwrap_or_default()),
-            Ok(i) => {
-                let mut out = format!(
-                    "# Impact review: {}\n\nHome: {} ({}) = {:?}\n",
-                    i.fact, i.home.path, i.home.home, i.home.value
+        "impact" => {
+            let result = match pos.get(3) {
+                Some(value) => {
+                    let rules = sy_write::linter::Rules::load(&snap.root);
+                    sy_check::fixes::fact_update(&snap, node, field, value, &rules)
+                        .map(|(i, p)| (i, Some(p)))
+                }
+                None => sy_check::facts::impact(&snap, node, field).map(|i| (i, None)),
+            };
+            let (i, proposal) = match result {
+                Ok(x) => x,
+                Err(e) => return (1, format!("sy facts: {e}")),
+            };
+            let saved = match &proposal {
+                Some(p) => match save_and_show("facts", args, p, json) {
+                    (0, text) => Some(text),
+                    failed => return failed,
+                },
+                None => None,
+            };
+            if json {
+                let proposal: serde_json::Value = saved
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .unwrap_or_default();
+                return (
+                    0,
+                    serde_json::to_string_pretty(
+                        &serde_json::json!({"impact": i, "proposal": proposal}),
+                    )
+                    .unwrap_or_default(),
                 );
-                out.push_str(&format!(
-                    "\n## Slots ({}): updated automatically\n",
-                    i.slots.len()
-                ));
-                for (p, line, text, current) in &i.slots {
-                    out.push_str(&format!(
-                        "- {p}:{line} {:?}{}\n",
-                        text,
-                        if *current { "" } else { " (already drifted)" }
-                    ));
-                }
-                out.push_str(&format!("\n## Views ({}): regenerated\n", i.views.len()));
-                for (p, line, id) in &i.views {
-                    out.push_str(&format!("- {p}:{line} {id}\n"));
-                }
-                out.push_str(&format!(
-                    "\n## Mentions ({}): proposed edits, reviewed file by file\n",
-                    i.mentions.len()
-                ));
-                for (p, n) in &i.mentions {
-                    out.push_str(&format!("- {p} ({n})\n"));
-                }
-                (0, out.trim_end().to_owned())
             }
-            Err(e) => (1, format!("sy facts: {e}")),
-        },
+            let mut out = format!(
+                "# Impact review: {}\n\nHome: {} ({}) = {:?}\n",
+                i.fact, i.home.path, i.home.home, i.home.value
+            );
+            out.push_str(&format!(
+                "\n## Slots ({}): updated with the fact\n",
+                i.slots.len()
+            ));
+            for (p, line, text, current) in &i.slots {
+                out.push_str(&format!(
+                    "- {p}:{line} {:?}{}\n",
+                    text,
+                    if *current { "" } else { " (already drifted)" }
+                ));
+            }
+            out.push_str(&format!("\n## Views ({}): regenerated\n", i.views.len()));
+            for (p, line, id) in &i.views {
+                out.push_str(&format!("- {p}:{line} {id}\n"));
+            }
+            out.push_str(&format!(
+                "\n## Mentions ({}): not changed; review each file\n",
+                i.mentions.len()
+            ));
+            for (p, n) in &i.mentions {
+                out.push_str(&format!("- {p} ({n})\n"));
+            }
+            if let Some(text) = saved {
+                out.push_str(&format!("\n{text}"));
+            }
+            (0, out.trim_end().to_owned())
+        }
         other => (2, format!("sy facts: '{other}' isn't get or impact")),
     }
 }
 
-/// `sy route <workspace> "<request>" [--json]`: what the request loads, and the Layer 0 hints.
+/// A saved proposal, for `--json`: its ID, state, files and diff.
+fn saved_json(s: &sy_write::store::Saved) -> serde_json::Value {
+    let diff = s.proposal().map(|p| p.diff()).unwrap_or_default();
+    let files: Vec<&str> = s.changes.iter().map(|c| c.path.as_str()).collect();
+    serde_json::json!({"id": s.id, "title": s.title, "why": s.why, "created": s.created,
+        "state": s.state, "files": files, "written": s.written, "diff": diff})
+}
+
+/// Saves a proposal and shows it: the diff, its ID and how to apply it.
+fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool) -> (u8, String) {
+    if p.changes.is_empty() {
+        return (
+            0,
+            if json {
+                "null".to_owned()
+            } else {
+                "Nothing to change.".to_owned()
+            },
+        );
+    }
+    let (_, store) = match open_store(cmd, args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let saved = match store.save(p, &now()) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy {cmd}: {e}")),
+    };
+    if json {
+        return (
+            0,
+            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
+        );
+    }
+    let ws = args.first().map_or("<workspace>", String::as_str);
+    (
+        0,
+        format!(
+            "{}\nProposal {}: {} ({} files).\nWhy: {}\nApply it: sy apply {ws} {}",
+            p.diff().trim_end(),
+            saved.id,
+            saved.title,
+            saved.changes.len(),
+            saved.why,
+            saved.id
+        ),
+    )
+}
+
+/// `sy propose <workspace> --layout <file> fix | set <node-id>.<field> <value> |
+/// frontmatter <file> <key> <value>`: a proposal, saved for review, not applied.
+fn propose(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--layout", "--db"]);
+    let json = args.iter().any(|a| a == "--json");
+    let (mut ix, _) = match open_index("propose", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    if let Err(e) = ix.refresh() {
+        return (1, format!("sy propose: {e}"));
+    }
+    let snap = match sy_check::Snapshot::read(&ix) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy propose: {e}")),
+    };
+    let rules = sy_write::linter::Rules::load(&snap.root);
+    let proposal = match pos.get(1..).unwrap_or_default() {
+        ["fix"] => match check_report(&ix, args) {
+            Ok(report) => sy_check::fixes::fixes(&snap, &report.issues, &rules).proposal,
+            Err(e) => return (1, format!("sy propose: {e}")),
+        },
+        ["set", fact, value] => {
+            let Some((node, field)) = fact.split_once('.') else {
+                return (2, format!("sy propose: {fact} isn't <node-id>.<field>"));
+            };
+            match sy_check::fixes::fact_update(&snap, node, field, value, &rules) {
+                Ok((_, p)) => p,
+                Err(e) => return (1, format!("sy propose: {e}")),
+            }
+        }
+        ["frontmatter", file, key, value] => {
+            let value = sy_write::frontmatter::FmValue::Text((*value).to_owned());
+            match sy_write::set_frontmatter(&snap.root, file, key, &value) {
+                Ok(c) => sy_write::Proposal {
+                    title: format!("Set {key} in {file}"),
+                    why: "requested".to_owned(),
+                    changes: vec![c],
+                },
+                Err(e) => return (1, format!("sy propose: {e}")),
+            }
+        }
+        _ => {
+            return (
+                2,
+                "sy propose: use 'propose <workspace> --layout <file> fix', 'set <node-id>.<field> <value>' or 'frontmatter <file> <key> <value>'. Run 'sy --help'.".to_owned(),
+            );
+        }
+    };
+    save_and_show("propose", args, &proposal, json)
+}
+
+/// `sy apply <workspace> <proposal> [--db <file>] [--json]`: applies a saved proposal, all or
+/// nothing, if no file changed since it was made.
+fn apply_saved(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--db"]);
+    let Some(id) = pos.get(1) else {
+        return (
+            2,
+            "sy apply: name the workspace and the proposal. 'sy proposals <workspace>' lists them."
+                .to_owned(),
+        );
+    };
+    let (root, store) = match open_store("apply", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let mut saved = match store.load(id) {
+        Ok(s) => s,
+        Err(e) => return (2, format!("sy apply: {e}")),
+    };
+    if saved.state == sy_write::store::State::Applied {
+        return (2, format!("sy apply: {id} is already applied"));
+    }
+    let proposal = match saved.proposal() {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy apply: {e}")),
+    };
+    let done = match sy_write::apply(&root, &proposal, sy_write::proposal::QUIET) {
+        Ok(d) => d,
+        Err(e) => return (1, format!("sy apply: nothing written: {e}")),
+    };
+    saved.state = sy_write::store::State::Applied;
+    saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+    if let Err(e) = store.update(&saved) {
+        return (
+            1,
+            format!("sy apply: applied, but the record wasn't saved: {e}"),
+        );
+    }
+    if args.iter().any(|a| a == "--json") {
+        return (
+            0,
+            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
+        );
+    }
+    let ws = args.first().map_or("<workspace>", String::as_str);
+    (
+        0,
+        format!(
+            "Applied {id}: {} files written. Undo: sy undo {ws} {id}",
+            saved.written.len()
+        ),
+    )
+}
+
+/// `sy undo <workspace> [<proposal>] [--db <file>] [--json]`: puts back what an applied proposal
+/// wrote (the latest, when none is named), if nothing changed those files since.
+fn undo_saved(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--db"]);
+    let (root, store) = match open_store("undo", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let mut saved = match pos.get(1) {
+        Some(id) => match store.load(id) {
+            Ok(s) => s,
+            Err(e) => return (2, format!("sy undo: {e}")),
+        },
+        None => match store.list().map(|l| {
+            l.into_iter()
+                .rev()
+                .find(|s| s.state == sy_write::store::State::Applied)
+        }) {
+            Ok(Some(s)) => s,
+            Ok(None) => return (2, "sy undo: no applied proposal to undo".to_owned()),
+            Err(e) => return (1, format!("sy undo: {e}")),
+        },
+    };
+    if saved.state != sy_write::store::State::Applied {
+        return (2, format!("sy undo: {} isn't applied", saved.id));
+    }
+    let applied = match saved.applied() {
+        Ok(a) => a,
+        Err(e) => return (1, format!("sy undo: {e}")),
+    };
+    if let Err(e) = sy_write::undo(&root, &applied) {
+        return (1, format!("sy undo: nothing written: {e}"));
+    }
+    saved.state = sy_write::store::State::Undone;
+    if let Err(e) = store.update(&saved) {
+        return (
+            1,
+            format!("sy undo: undone, but the record wasn't saved: {e}"),
+        );
+    }
+    if args.iter().any(|a| a == "--json") {
+        return (
+            0,
+            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
+        );
+    }
+    (
+        0,
+        format!(
+            "Undid {}: {} files put back.",
+            saved.id,
+            saved.written.len()
+        ),
+    )
+}
+
+/// `sy proposals <workspace> [--db <file>] [--json]`: the saved proposals, oldest first.
+fn proposals(args: &[String]) -> (u8, String) {
+    let (_, store) = match open_store("proposals", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let list = match store.list() {
+        Ok(l) => l,
+        Err(e) => return (1, format!("sy proposals: {e}")),
+    };
+    if args.iter().any(|a| a == "--json") {
+        let rows: Vec<serde_json::Value> = list.iter().map(saved_json).collect();
+        return (0, serde_json::to_string_pretty(&rows).unwrap_or_default());
+    }
+    if list.is_empty() {
+        return (0, "No saved proposals.".to_owned());
+    }
+    let rows: Vec<String> = list
+        .iter()
+        .map(|s| {
+            format!(
+                "{:<40} {:<9} {} files  {}",
+                s.id,
+                format!("{:?}", s.state).to_lowercase(),
+                s.changes.len(),
+                s.created
+            )
+        })
+        .collect();
+    (0, rows.join("\n"))
+}
+
+/// Python's `json.dumps` of a string (ensure_ascii): non-ASCII as `\\uXXXX`, surrogate pairs above
+/// the BMP, so `close_out` reads exactly as `skill-loadset.py` writes it.
+fn py_json_str(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 || (c as u32) > 0x7e => {
+                let mut buf = [0u16; 2];
+                for unit in c.encode_utf16(&mut buf) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// `sy route <workspace> "<request>" [--json] [--hints]`: the load set, in `skill-loadset.py`'s
+/// formats (text, or JSON with `--json`), exiting 2 when nothing loads, as it does. `--hints` adds
+/// the Layer 0 hint lines and timings.
 fn route(args: &[String]) -> (u8, String) {
     let positional: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let [root, request] = positional[..] else {
@@ -682,71 +1132,96 @@ fn route(args: &[String]) -> (u8, String) {
             "sy route: name the workspace folder and the request. Run 'sy --help'.".to_owned(),
         );
     };
+    if request.trim().is_empty() {
+        return (2, "sy route: the request is empty".to_owned());
+    }
     let start = std::time::Instant::now();
     let router = sy_route::Router::load(std::path::Path::new(root));
     let loaded = start.elapsed();
     let route = router.route(request);
     let answered = start.elapsed() - loaded;
-    if args.iter().any(|a| a == "--json") {
-        return match serde_json::to_string_pretty(&route) {
-            Ok(json) => (0, json),
-            Err(e) => (1, format!("sy route: {e}")),
-        };
-    }
-    let mut out = String::new();
-    for w in &router.warnings {
-        out.push_str(&format!("warning: {w}\n"));
-    }
     let ls = &route.load_set;
-    if ls.load.is_empty() {
-        out.push_str("Loads no skills.\n");
-    } else {
-        out.push_str("Loads, foundations first:\n");
-        for (i, name) in ls.load.iter().enumerate() {
-            let why = if ls.matched.contains(name) {
-                ""
+    let close_out = format!(
+        "python3 09-tools/close-out-dispatch.py --from-prompt {} --run",
+        py_json_str(request)
+    );
+    let code = if ls.load.is_empty() { 2 } else { 0 };
+    let text = if args.iter().any(|a| a == "--json") {
+        let list = |v: &[String]| -> String {
+            if v.is_empty() {
+                "[]".to_owned()
             } else {
-                " (prerequisite)"
-            };
-            out.push_str(&format!("  {}. {name}{why}\n", i + 1));
-        }
-    }
-    if !ls.suggest.is_empty() {
-        out.push_str(&format!("Related, not loaded: {}\n", ls.suggest.join(", ")));
-    }
-    if !ls.lenses.is_empty() {
-        out.push_str(&format!(
-            "After the work, check with: {}\n",
-            ls.lenses.join(", ")
-        ));
-    }
-    let lines: Vec<&String> = route
-        .hints
-        .lines
-        .iter()
-        .chain(&route.hints.followthrough)
-        .collect();
-    if lines.is_empty() {
-        out.push_str("No hints.\n");
+                let items: Vec<String> = v
+                    .iter()
+                    .map(|x| format!("    {}", py_json_str(x)))
+                    .collect();
+                format!("[\n{}\n  ]", items.join(",\n"))
+            }
+        };
+        format!(
+            "{{\n  \"matched\": {},\n  \"load\": {},\n  \"paths\": {},\n  \"suggest\": {},\n  \"lenses\": {},\n  \"close_out\": {}\n}}",
+            list(&ls.matched),
+            list(&ls.load),
+            list(&ls.paths),
+            list(&ls.suggest),
+            list(&ls.lenses),
+            py_json_str(&close_out)
+        )
     } else {
-        out.push_str("Hints:\n");
-        for line in lines {
-            out.push_str(&format!("{line}\n"));
+        let join = |v: &[String]| {
+            if v.is_empty() {
+                "(none)".to_owned()
+            } else {
+                v.join(", ")
+            }
+        };
+        let mut lines = vec![
+            "# skill-loadset".to_owned(),
+            String::new(),
+            format!("matched: {}", join(&ls.matched)),
+            "load:".to_owned(),
+        ];
+        if ls.paths.is_empty() {
+            lines.push("  (none — try python3 09-tools/vault-retrieve.py \"…\")".to_owned());
+        } else {
+            lines.extend(ls.paths.iter().map(|p| format!("  {p}")));
         }
+        lines.push(format!("suggest: {}", join(&ls.suggest)));
+        lines.push(format!("lenses (after produce): {}", join(&ls.lenses)));
+        lines.push(format!("close_out: {close_out}"));
+        lines.push(String::new());
+        lines.push("Read the load paths foundation-first. Do not ingest skills.registry.json. After producing, run close_out — exit 0 is not verified for SKIP classes.".to_owned());
+        let mut t = lines.join("\n");
+        if args.iter().any(|a| a == "--hints") {
+            t.push_str("\n\n# Layer 0 hints\n");
+            for w in &router.warnings {
+                t.push_str(&format!("warning: {w}\n"));
+            }
+            for line in route.hints.lines.iter().chain(&route.hints.followthrough) {
+                t.push_str(&format!("{line}\n"));
+            }
+            t.push_str(&format!(
+                "Read {} skills in {:.1} ms; answered in {:.2} ms.",
+                router.skill_count(),
+                loaded.as_secs_f64() * 1000.0,
+                answered.as_secs_f64() * 1000.0
+            ));
+        }
+        t
+    };
+    if code != 0 {
+        println!("{text}");
+        return (code, String::new());
     }
-    out.push_str(&format!(
-        "Read {} skills in {:.1} ms; answered in {:.2} ms.",
-        router.skill_count(),
-        loaded.as_secs_f64() * 1000.0,
-        answered.as_secs_f64() * 1000.0
-    ));
-    (0, out)
+    (0, text)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (code, text) = run(&args);
-    if code == 0 {
+    if text.is_empty() {
+        // The command already printed its report.
+    } else if code == 0 {
         println!("{text}");
     } else {
         eprintln!("{text}");
@@ -787,11 +1262,10 @@ mod tests {
     fn route_needs_a_folder_and_a_request() {
         assert_eq!(run(&args(&["route"])).0, 2);
         assert_eq!(run(&args(&["route", "."])).0, 2);
-        let (code, out) = run(&args(&["route", "/nonexistent-workspace", "audit this"]));
-        assert_eq!(code, 0);
-        assert!(
-            out.contains("Loads no skills") && out.contains("warning"),
-            "{out}"
+        // Nothing loads: skill-loadset.py's exit code 2, with its report printed.
+        assert_eq!(
+            run(&args(&["route", "/nonexistent-workspace", "audit this"])).0,
+            2
         );
     }
 
@@ -810,5 +1284,160 @@ mod tests {
     #[test]
     fn unknown_commands_fail_with_code_2() {
         assert_eq!(run(&args(&["frobnicate"])).0, 2);
+    }
+
+    /// Sets a file's modified time a minute back, past the writer's quiet period.
+    fn settle(path: &std::path::Path) {
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    }
+
+    #[test]
+    fn fix_propose_apply_undo_end_to_end() {
+        let ws = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let r = ws.path();
+        let note = r.join("notes/a.md");
+        let brand = r.join("brand/brand.json");
+        std::fs::create_dir_all(r.join("notes")).unwrap();
+        std::fs::create_dir_all(r.join("brand")).unwrap();
+        std::fs::write(&brand, "{\"id\": \"n-22222222\", \"name\": \"Quokka\"}\n").unwrap();
+        let original = "---\r\nid: n-33333333\r\ndraft: yes\r\n---\r\nThe app is <!-- sy:fact n-22222222.name -->Old<!-- /sy:fact -->.\r\n";
+        std::fs::write(&note, original).unwrap();
+        let layout = data.path().join("layout.json");
+        std::fs::write(
+            &layout,
+            r#"{"name": "t", "layout": [{"match": "brand/*.json", "type": "data"}, {"match": "notes/*.md", "type": "context"}], "exclude": []}"#,
+        )
+        .unwrap();
+        let db = data.path().join("ix.sqlite");
+        let (root, layout, db) = (
+            r.to_str().unwrap(),
+            layout.to_str().unwrap(),
+            db.to_str().unwrap(),
+        );
+        let with = |cmd: &[&str]| -> (u8, String) {
+            let mut a = vec![cmd[0], root, "--layout", layout, "--db", db];
+            a.extend(&cmd[1..]);
+            run(&args(&a))
+        };
+        let plain = |cmd: &[&str]| -> (u8, String) {
+            let mut a = vec![cmd[0], root, "--db", db];
+            a.extend(&cmd[1..]);
+            run(&args(&a))
+        };
+        settle(&note);
+        settle(&brand);
+
+        // The slot drifted (CRLF frontmatter isn't read by the portability check).
+        let (code, out) = with(&["check", "--all"]);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("facts.drift notes/a.md"), "{out}");
+
+        let (code, out) = with(&["check", "--fix", "--json"]);
+        assert_eq!(code, 0, "{out}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let id = v["fix"]["proposal"].as_str().unwrap().to_owned();
+        assert!(id.starts_with("001-fix-1-issue"), "{id}");
+        let fixed = std::fs::read_to_string(&note).unwrap();
+        assert_eq!(
+            fixed,
+            original.replace("-->Old<", "-->Quokka<"),
+            "only the slot, CRLF kept"
+        );
+        assert!(
+            !v["report"]["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["check"] == "facts.drift"),
+            "the report after the fix: {out}"
+        );
+
+        let (code, out) = plain(&["undo"]);
+        assert_eq!(
+            (code, out.starts_with(&format!("Undid {id}"))),
+            (0, true),
+            "{out}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&note).unwrap(),
+            original,
+            "byte for byte"
+        );
+        assert_eq!(plain(&["undo", &id]).0, 2, "already undone");
+
+        // A fact update: the review and a saved proposal, applied later.
+        let (code, out) = with(&["facts", "impact", "n-22222222.name", "Wombat"]);
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("## Slots (1)") && out.contains("Proposal 002-set-n-22222222-name"),
+            "{out}"
+        );
+        assert!(
+            std::fs::read_to_string(&brand).unwrap().contains("Quokka"),
+            "not applied yet"
+        );
+        let id = out
+            .lines()
+            .find_map(|l| l.strip_prefix("Proposal "))
+            .and_then(|l| l.split(':').next())
+            .unwrap()
+            .to_owned();
+        settle(&note);
+        let (code, out) = plain(&["apply", &id]);
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(
+            std::fs::read_to_string(&brand).unwrap(),
+            "{\"id\": \"n-22222222\", \"name\": \"Wombat\"}\n"
+        );
+        assert!(
+            std::fs::read_to_string(&note)
+                .unwrap()
+                .contains("-->Wombat<")
+        );
+        assert_eq!(plain(&["apply", &id]).0, 2, "already applied");
+
+        // A file edited after the proposal was made stops it.
+        let (code, out) = with(&[
+            "propose",
+            "--json",
+            "frontmatter",
+            "notes/a.md",
+            "status",
+            "on",
+        ]);
+        assert_eq!(code, 0, "{out}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(
+            v["diff"].as_str().unwrap().contains("+status: \"on\""),
+            "{out}"
+        );
+        let id = v["id"].as_str().unwrap().to_owned();
+        std::fs::write(&note, "edited by hand\n").unwrap();
+        settle(&note);
+        let (code, out) = plain(&["apply", &id]);
+        assert_eq!(code, 1);
+        assert!(out.contains("changed since the proposal was made"), "{out}");
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), "edited by hand\n");
+
+        // Paths outside the workspace are refused.
+        let (code, out) = with(&["propose", "frontmatter", "../escape.md", "a", "b"]);
+        assert_eq!(code, 1);
+        assert!(out.contains("inside the workspace"), "{out}");
+
+        let (code, out) = plain(&["proposals", "--json"]);
+        assert_eq!(code, 0);
+        let states: Vec<String> = serde_json::from_str::<Vec<serde_json::Value>>(&out)
+            .unwrap()
+            .iter()
+            .map(|p| p["state"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(states, ["undone", "applied", "proposed"]);
     }
 }

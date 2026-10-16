@@ -9,6 +9,8 @@
 //! - **Skip unchanged:** a change whose bytes equal the file's isn't written.
 //! - **All or nothing:** every file is checked before any is written, and a failed write puts the
 //!   earlier ones back.
+//! - **Inside the workspace:** a path that is absolute, climbs out with `..`, or leads through a
+//!   symlink is refused (security review, item 11).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -139,12 +141,37 @@ fn recently_changed(path: &Path, quiet: Duration) -> bool {
         .is_some_and(|age| age < quiet)
 }
 
+/// The file a change writes, refused unless it is inside the workspace: a relative path without
+/// `..`, and no symlink on the way (a symlink could lead anywhere).
+pub fn inside(root: &Path, rel: &str) -> Result<PathBuf, Refused> {
+    use std::path::Component;
+    let refuse = |why: &str| {
+        Refused::Io(format!(
+            "{rel}: {why}; the writer only writes inside the workspace"
+        ))
+    };
+    let path = Path::new(rel);
+    if rel.is_empty() || !path.components().all(|c| matches!(c, Component::Normal(_))) {
+        return Err(refuse("not a plain path inside the workspace"));
+    }
+    let mut at = root.to_path_buf();
+    for part in path.components() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(m) if m.file_type().is_symlink() => return Err(refuse("leads through a symlink")),
+            Ok(_) => {}
+            Err(_) => break, // the rest doesn't exist yet
+        }
+    }
+    Ok(root.join(path))
+}
+
 /// Applies a proposal, all or nothing.
 pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applied, Refused> {
     let todo: Vec<(&Change, PathBuf)> = proposal
         .effective()
-        .map(|c| (c, root.join(&c.path)))
-        .collect();
+        .map(|c| inside(root, &c.path).map(|p| (c, p)))
+        .collect::<Result<_, _>>()?;
     for (c, path) in &todo {
         let now = current(path)?.unwrap_or_default();
         if hash(&now) != c.before_hash {
@@ -161,7 +188,9 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
         }
         if let Err(e) = atomic_write(path, &c.after) {
             for w in written.iter().rev() {
-                let _ = atomic_write(&root.join(&w.path), &w.before);
+                if let Ok(p) = inside(root, &w.path) {
+                    let _ = atomic_write(&p, &w.before);
+                }
             }
             return Err(Refused::Io(format!(
                 "{}: {e}; earlier writes were put back",
@@ -280,6 +309,43 @@ mod tests {
             apply(r, &p, Duration::from_secs(60)).unwrap_err(),
             Refused::Busy("a.md".into())
         );
+    }
+
+    #[test]
+    fn paths_stay_inside_the_workspace() {
+        let d = ws();
+        let r = d.path();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("x.md"), "x\n").unwrap();
+        for bad in ["../x.md", "/etc/hosts", "a/../../x.md", ""] {
+            let p = Proposal {
+                title: "t".into(),
+                why: "w".into(),
+                changes: vec![Change::new(bad, vec![], b"pwned\n".to_vec())],
+            };
+            assert!(
+                matches!(apply(r, &p, Duration::ZERO), Err(Refused::Io(e)) if e.contains("inside the workspace")),
+                "{bad}"
+            );
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.path(), r.join("link")).unwrap();
+            let p = Proposal {
+                title: "t".into(),
+                why: "w".into(),
+                changes: vec![Change::new(
+                    "link/x.md",
+                    b"x\n".to_vec(),
+                    b"pwned\n".to_vec(),
+                )],
+            };
+            assert!(apply(r, &p, Duration::ZERO).is_err());
+            assert_eq!(
+                std::fs::read_to_string(outside.path().join("x.md")).unwrap(),
+                "x\n"
+            );
+        }
     }
 
     #[test]

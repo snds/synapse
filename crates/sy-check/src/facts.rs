@@ -77,6 +77,47 @@ pub fn baton_fields(text: &str) -> BTreeMap<String, String> {
     out
 }
 
+/// The byte range of a Live handoff bullet's value (after `**Label**:` and its spaces, to the end
+/// of the line), for an update in place.
+pub fn baton_value_span(text: &str, key: &str) -> Option<(usize, usize)> {
+    let mut inside: Option<usize> = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at;
+        at += line.len();
+        let line = line.trim_end_matches(['\n', '\r']);
+        let level = line.chars().take_while(|&c| c == '#').count();
+        if level > 0 && line[level..].starts_with(' ') {
+            if line.to_lowercase().contains("live handoff") {
+                inside = Some(level);
+                continue;
+            }
+            if inside.is_some_and(|l| level <= l) {
+                inside = None;
+            }
+        }
+        if inside.is_none() {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("- **") else {
+            continue;
+        };
+        let Some((label, value)) = rest.split_once("**") else {
+            continue;
+        };
+        if label_key(label) != key {
+            continue;
+        }
+        let value_at = line.len() - value.len();
+        let after_colon = value.strip_prefix(':').unwrap_or(value);
+        let lead = after_colon.len() - after_colon.trim_start().len();
+        let a = start + value_at + (value.len() - after_colon.len()) + lead;
+        let b = start + line.trim_end().len();
+        return Some((a, b.max(a)));
+    }
+    None
+}
+
 fn as_text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -169,9 +210,19 @@ pub struct ViewSource {
     pub r#where: BTreeMap<String, Value>,
 }
 
+/// Values to render with instead of the ones on disk, keyed by (node ID, field without its
+/// `baton.` prefix): how a view shows a fact's new value before the change is written.
+pub type Overrides = BTreeMap<(String, String), String>;
+
 /// One node's value for a template field: `path`, `id`, `title`, `baton.<field>` (the baton
 /// beside the node), or a frontmatter field.
-fn node_field(snap: &Snapshot, f: &FileRow, field: &str) -> String {
+fn node_field(snap: &Snapshot, f: &FileRow, field: &str, overrides: &Overrides) -> String {
+    if let Some(id) = &f.id {
+        let key = field.strip_prefix("baton.").unwrap_or(field);
+        if let Some(v) = overrides.get(&(id.clone(), key.to_owned())) {
+            return v.clone();
+        }
+    }
     match field {
         "path" => f.path.clone(),
         "id" => f.id.clone().unwrap_or_default(),
@@ -197,9 +248,15 @@ fn node_field(snap: &Snapshot, f: &FileRow, field: &str) -> String {
     }
 }
 
-fn matches_where(f: &FileRow, wanted: &BTreeMap<String, Value>) -> bool {
+fn matches_where(f: &FileRow, wanted: &BTreeMap<String, Value>, overrides: &Overrides) -> bool {
     wanted.iter().all(|(k, want)| {
-        let have = f.frontmatter.as_ref().and_then(|fm| dotted(fm, k));
+        let over =
+            f.id.as_ref()
+                .and_then(|id| overrides.get(&(id.clone(), k.clone())))
+                .map(|v| Value::String(v.clone()));
+        let have = over
+            .as_ref()
+            .or_else(|| f.frontmatter.as_ref().and_then(|fm| dotted(fm, k)));
         match (have, want) {
             (Some(h), Value::Array(options)) => options.contains(h),
             (Some(h), w) => h == w,
@@ -210,12 +267,17 @@ fn matches_where(f: &FileRow, wanted: &BTreeMap<String, Value>) -> bool {
 
 /// A view's lines, rendered from its definition.
 pub fn render(snap: &Snapshot, def: &ViewDef) -> String {
+    render_with(snap, def, &Overrides::new())
+}
+
+/// A view's lines with some values replaced (see [`Overrides`]).
+pub fn render_with(snap: &Snapshot, def: &ViewDef, overrides: &Overrides) -> String {
     let mut nodes: Vec<&FileRow> = snap
         .files
         .iter()
         .filter(|f| {
             f.node_type.as_deref() == Some(def.source.node_type.as_str())
-                && matches_where(f, &def.source.r#where)
+                && matches_where(f, &def.source.r#where, overrides)
         })
         .collect();
     nodes.sort_by(|a, b| {
@@ -223,7 +285,8 @@ pub fn render(snap: &Snapshot, def: &ViewDef) -> String {
             let (desc, field) = key
                 .strip_prefix('-')
                 .map_or((false, key.as_str()), |k| (true, k));
-            let ord = node_field(snap, a, field).cmp(&node_field(snap, b, field));
+            let ord =
+                node_field(snap, a, field, overrides).cmp(&node_field(snap, b, field, overrides));
             let ord = if desc { ord.reverse() } else { ord };
             if ord.is_ne() {
                 return ord;
@@ -237,7 +300,7 @@ pub fn render(snap: &Snapshot, def: &ViewDef) -> String {
         .map(|f| {
             placeholder
                 .replace_all(&def.template, |c: &regex::Captures| {
-                    node_field(snap, f, &c[1])
+                    node_field(snap, f, &c[1], overrides)
                 })
                 .into_owned()
         })
@@ -245,7 +308,17 @@ pub fn render(snap: &Snapshot, def: &ViewDef) -> String {
         .join("\n")
 }
 
-fn load_views(snap: &Snapshot, issues: &mut Vec<Issue>) -> BTreeMap<String, ViewDef> {
+/// A view's body against its rendered lines, whatever line ending the file uses.
+pub fn view_matches(inner: &str, want: &str) -> bool {
+    inner
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .trim_matches('\n')
+        == want
+}
+
+/// The view definitions, with an issue when `views.json` can't be read.
+pub fn load_views(snap: &Snapshot, issues: &mut Vec<Issue>) -> BTreeMap<String, ViewDef> {
     let Ok(text) = std::fs::read_to_string(snap.root.join("views.json")) else {
         return BTreeMap::new();
     };
@@ -317,7 +390,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
                 Kind::View { id } => match views.get(id) {
                     Some(def) => {
                         let want = render(snap, def);
-                        if inner.trim_matches('\n') != want {
+                        if !view_matches(inner, &want) {
                             issues.push(Issue::one("facts.view-current", Severity::High, "contradiction", &f.path,
                                 format!("Line {}: the view {id} differs from what views.json renders (a hand edit, or a source changed).", r.line),
                                 "Regenerate the view, or keep the edit as an override (the writer asks which).", "mechanical"));
@@ -344,6 +417,20 @@ pub struct Impact {
     pub views: Vec<(String, usize, String)>,
     /// (path, occurrences): plain-text mentions of the value, outside slots and views.
     pub mentions: Vec<(String, usize)>,
+}
+
+/// True when a view uses `field`: its template shows it (`{field}`, or `{baton.field}` for a
+/// baton field), or it selects or sorts by it.
+fn uses_field(def: &ViewDef, field: &str) -> bool {
+    let key = field.strip_prefix("baton.").unwrap_or(field);
+    let baton = format!("baton.{key}");
+    def.template.contains(&format!("{{{field}}}"))
+        || def.template.contains(&format!("{{{baton}}}"))
+        || def.source.r#where.contains_key(field)
+        || def
+            .sort
+            .iter()
+            .any(|s| [field, baton.as_str()].contains(&s.trim_start_matches('-')))
 }
 
 /// The impact review for one fact: what a change to it would touch.
@@ -380,7 +467,7 @@ pub fn impact(snap: &Snapshot, node: &str, field: &str) -> Result<Impact, String
                 Kind::View { id } => {
                     if let Some(def) = views.get(id)
                         && Some(def.source.node_type.as_str()) == node_type.as_deref()
-                        && def.template.contains(&format!("{{{field}}}"))
+                        && uses_field(def, field)
                     {
                         out.views.push((f.path.clone(), r.line, id.clone()));
                     }
@@ -419,5 +506,12 @@ mod tests {
             "outside the Live handoff section"
         );
         assert_eq!(label_key("Current focus"), "current_focus");
+        let (a, b) = baton_value_span(t, "next_action").unwrap();
+        assert_eq!(&t[a..b], "ship it.");
+        let crlf = t.replace('\n', "\r\n");
+        let (a, b) = baton_value_span(&crlf, "tldr").unwrap();
+        assert_eq!(&crlf[a..b], "short.");
+        assert!(baton_value_span(t, "machine").is_none());
+        assert!(view_matches("\r\n- a\r\n- b\r\n", "- a\n- b"));
     }
 }

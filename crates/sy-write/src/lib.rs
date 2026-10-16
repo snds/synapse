@@ -7,22 +7,28 @@
 //! - **Applying** (watch-guard spike): compare and swap, a quiet period, atomic writes, unchanged
 //!   files skipped, all or nothing, and undo.
 //! - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules.
+//! - **JSON fields** change in place (`json`), and **saved proposals** wait for review in the
+//!   app's data folder (`store`).
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 8 (E6).
 
 pub mod edits;
 pub mod encoding;
 pub mod frontmatter;
+pub mod json;
 pub mod linter;
 pub mod proposal;
+pub mod store;
 
 use std::path::Path;
 
 pub use proposal::{Applied, Change, Proposal, Refused, apply, undo};
 
-/// Reads a file the writer may change: strict UTF-8, or an error naming why it's read-only.
+/// Reads a file the writer may change: inside the workspace and strict UTF-8, or an error naming
+/// why it's read-only.
 fn read(root: &Path, rel: &str) -> Result<(Vec<u8>, String, encoding::Encoding), String> {
-    let bytes = std::fs::read(root.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
+    let path = proposal::inside(root, rel).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{rel}: {e}"))?;
     let (text, enc) = encoding::decode(&bytes).map_err(|e| format!("{rel}: {e}"))?;
     Ok((bytes, text, enc))
 }

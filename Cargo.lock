@@ -3597,12 +3597,14 @@ name = "sy"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "serde",
  "serde_json",
  "sy-check",
  "sy-index",
  "sy-model",
  "sy-route",
  "sy-write",
+ "tempfile",
 ]
 
 [[package]]
@@ -3629,6 +3631,7 @@ dependencies = [
  "serde_json",
  "sy-index",
  "sy-model",
+ "sy-write",
  "tempfile",
  "ts-rs",
  "unicode-normalization",

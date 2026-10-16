@@ -1,0 +1,266 @@
+//! Saved proposals: made now, reviewed, then applied or undone later (`sy propose`, `sy apply`,
+//! `sy undo`). They hold workspace text, so they live in the app's data folder beside the index,
+//! never in the workspace; on Unix the folder and its files are readable by the user only.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Applied, Change, Proposal};
+
+/// Where a saved proposal stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Proposed,
+    Applied,
+    Undone,
+}
+
+/// One file's change, with its text before and after (the writer only changes UTF-8 files).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedChange {
+    pub path: String,
+    pub before_hash: String,
+    pub after_hash: String,
+    pub before: String,
+    pub after: String,
+}
+
+/// A proposal on disk.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Saved {
+    pub id: String,
+    pub title: String,
+    pub why: String,
+    /// When it was made (RFC 3339, with an offset).
+    pub created: String,
+    pub state: State,
+    /// The files written when it was applied (unchanged files are skipped).
+    #[serde(default)]
+    pub written: Vec<String>,
+    pub changes: Vec<SavedChange>,
+}
+
+impl Saved {
+    /// The proposal, checked against its hashes.
+    pub fn proposal(&self) -> Result<Proposal, String> {
+        let changes = self
+            .changes
+            .iter()
+            .map(|c| {
+                let change = Change::new(&c.path, c.before.clone().into(), c.after.clone().into());
+                if change.before_hash != c.before_hash || change.after_hash != c.after_hash {
+                    return Err(format!(
+                        "proposal {}: {} doesn't match its hashes; it was edited after it was saved",
+                        self.id, c.path
+                    ));
+                }
+                Ok(change)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Proposal {
+            title: self.title.clone(),
+            why: self.why.clone(),
+            changes,
+        })
+    }
+
+    /// What applying wrote, for undo.
+    pub fn applied(&self) -> Result<Applied, String> {
+        let p = self.proposal()?;
+        Ok(Applied {
+            title: p.title,
+            written: p
+                .changes
+                .into_iter()
+                .filter(|c| self.written.contains(&c.path))
+                .collect(),
+        })
+    }
+}
+
+/// A short name for an ID: lowercase letters and digits, joined by dashes.
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= 32 {
+            break;
+        }
+    }
+    out.trim_end_matches('-').to_owned()
+}
+
+/// A folder of saved proposals for one workspace.
+pub struct Store {
+    pub dir: PathBuf,
+}
+
+impl Store {
+    pub fn at(dir: &Path) -> Store {
+        Store {
+            dir: dir.to_path_buf(),
+        }
+    }
+
+    fn file(&self, id: &str) -> Result<PathBuf, String> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Err(format!("{id:?} isn't a proposal ID"));
+        }
+        Ok(self.dir.join(format!("{id}.json")))
+    }
+
+    fn write(&self, saved: &Saved) -> Result<(), String> {
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o700));
+        }
+        let path = self.file(&saved.id)?;
+        let tmp = path.with_extension("json.tmp");
+        let json = serde_json::to_string_pretty(saved).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    }
+
+    /// Saves a new proposal. IDs count up (`001-…`), so the newest sorts last.
+    pub fn save(&self, p: &Proposal, created: &str) -> Result<Saved, String> {
+        let changes = p
+            .effective()
+            .map(|c| {
+                Ok(SavedChange {
+                    path: c.path.clone(),
+                    before_hash: c.before_hash.clone(),
+                    after_hash: c.after_hash.clone(),
+                    before: String::from_utf8(c.before.clone())
+                        .map_err(|_| format!("{} isn't UTF-8", c.path))?,
+                    after: String::from_utf8(c.after.clone())
+                        .map_err(|_| format!("{}'s new text isn't UTF-8", c.path))?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let n = self.list()?.len() + 1;
+        let saved = Saved {
+            id: format!("{n:03}-{}", slug(&p.title)),
+            title: p.title.clone(),
+            why: p.why.clone(),
+            created: created.to_owned(),
+            state: State::Proposed,
+            written: vec![],
+            changes,
+        };
+        self.write(&saved)?;
+        Ok(saved)
+    }
+
+    pub fn load(&self, id: &str) -> Result<Saved, String> {
+        let path = self.file(id)?;
+        let text = std::fs::read_to_string(&path).map_err(|_| format!("no proposal {id}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("proposal {id}: {e}"))
+    }
+
+    /// Saves a proposal's new state.
+    pub fn update(&self, saved: &Saved) -> Result<(), String> {
+        self.write(saved)
+    }
+
+    /// Every saved proposal, oldest first.
+    pub fn list(&self) -> Result<Vec<Saved>, String> {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Ok(vec![]);
+        };
+        let mut ids: Vec<String> = entries
+            .flatten()
+            .filter_map(|e| {
+                e.file_name()
+                    .to_str()
+                    .and_then(|n| n.strip_suffix(".json"))
+                    .map(str::to_owned)
+            })
+            .collect();
+        ids.sort();
+        ids.iter().map(|id| self.load(id)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn save_apply_undo_from_disk() {
+        let ws = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let r = ws.path();
+        std::fs::write(r.join("a.md"), "\u{feff}one\r\n").unwrap();
+        let store = Store::at(&data.path().join("proposals"));
+        let p = Proposal {
+            title: "Set a: TWO!".into(),
+            why: "test".into(),
+            changes: vec![
+                Change::new(
+                    "a.md",
+                    std::fs::read(r.join("a.md")).unwrap(),
+                    "\u{feff}two\r\n".into(),
+                ),
+                Change::new("same.md", vec![], vec![]),
+            ],
+        };
+        let mut saved = store.save(&p, "2026-10-15T19:00:00-07:00").unwrap();
+        assert_eq!(saved.id, "001-set-a-two");
+        assert_eq!(saved.changes.len(), 1, "only changes that change something");
+        assert_eq!(store.save(&p, "x").unwrap().id, "002-set-a-two");
+        let again = store.load("001-set-a-two").unwrap();
+        let done = crate::apply(r, &again.proposal().unwrap(), Duration::ZERO).unwrap();
+        saved.state = State::Applied;
+        saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+        store.update(&saved).unwrap();
+        assert_eq!(
+            std::fs::read(r.join("a.md")).unwrap(),
+            "\u{feff}two\r\n".as_bytes()
+        );
+        let applied = store.load(&saved.id).unwrap().applied().unwrap();
+        crate::undo(r, &applied).unwrap();
+        assert_eq!(
+            std::fs::read(r.join("a.md")).unwrap(),
+            "\u{feff}one\r\n".as_bytes()
+        );
+        assert_eq!(store.list().unwrap().len(), 2);
+        assert!(store.load("../escape").is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(store.dir.join("001-set-a-two.json"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "readable by the user only");
+        }
+    }
+
+    #[test]
+    fn an_edited_saved_proposal_is_refused() {
+        let data = tempfile::tempdir().unwrap();
+        let store = Store::at(data.path());
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![Change::new("a.md", b"one\n".to_vec(), b"two\n".to_vec())],
+        };
+        let mut saved = store.save(&p, "x").unwrap();
+        saved.changes[0].after = "something else\n".into();
+        assert!(saved.proposal().unwrap_err().contains("hashes"));
+    }
+}

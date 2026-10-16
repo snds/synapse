@@ -13,6 +13,7 @@
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, items 5 and 6.
 
 pub mod facts;
+pub mod fixes;
 mod integrity;
 pub mod names;
 pub mod portable;
@@ -62,7 +63,15 @@ pub struct Issue {
 /// Examples a grouped issue lists.
 const EXAMPLES: usize = 5;
 
+/// How a migration-pending issue's summary starts (D88).
+const PENDING: &str = "Migration pending:";
+
 impl Issue {
+    /// True for a D88 group: a model v1 rule the migration fixes everywhere at once.
+    pub fn is_pending(&self) -> bool {
+        self.summary.starts_with(PENDING)
+    }
+
     fn one(
         check: &str,
         severity: Severity,
@@ -84,8 +93,10 @@ impl Issue {
         }
     }
 
-    /// D88: one issue for a v3 rule that the migration fixes everywhere at once.
+    /// D88: one issue for a v3 rule that the migration fixes everywhere at once. Its summary
+    /// starts with "Migration pending:".
     fn pending(check: &str, paths: &[String], summary: String, fix: &str) -> Issue {
+        debug_assert!(summary.starts_with(PENDING), "{summary}");
         Issue {
             check: check.to_owned(),
             severity: Severity::Info,

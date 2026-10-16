@@ -101,15 +101,20 @@ pub fn scalar(s: &str) -> String {
         return s.to_owned(); // Obsidian's Date form stays plain (model §4.1)
     }
     if yaml11 || numberish || special {
-        let escaped = s
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t");
-        format!("\"{escaped}\"")
+        quote(s)
     } else {
         s.to_owned()
     }
+}
+
+/// A double-quoted scalar, read as the same text by every YAML reader.
+pub fn quote(s: &str) -> String {
+    let escaped = s
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\t', "\\t");
+    format!("\"{escaped}\"")
 }
 
 fn render(key: &str, value: &FmValue, ending: &str) -> String {

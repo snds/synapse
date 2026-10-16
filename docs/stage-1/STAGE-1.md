@@ -338,6 +338,23 @@ The commands, each with `--json` for agents:
 - `sy facts impact <fact> <new value>`
 - `sy propose …` and `sy apply <proposal>`
 
+**Done (2026-10-15):**
+
+- **`sy route` matches `skill-loadset.py`** in both formats: the text report and `--json`, byte for byte, including its exit code 2 when nothing loads. 8 requests were compared, among them quotes, backslashes, accents, an emoji, a tab and a newline. `--hints` adds the Layer 0 lines.
+- **`sy check --fix`** applies the checks' mechanical fixes as one proposal that changes each file once. It prints the diff, saves the proposal, applies it, then checks again.
+  - **What it fixes:** a drifted slot takes its home's value, a stale view is regenerated, and a frontmatter value a YAML 1.1 reader would retype is quoted (D74).
+  - **What it leaves, with why:** migration groups (D88), tabs, duplicate keys, lists of wikilinks, and views whose rendered text isn't Linter-clean.
+  - **On a copy of T1:** 10 of 10 `frontmatter.portable` issues fixed in 10 files. Every change only adds quotes around the same text, and nothing else in any file moved. On the live workspace there is nothing to fix: the fix-backs already landed.
+- **`sy facts impact <fact> <new value>`** prints the impact review, plus a saved proposal that changes the home, every slot and every view. Plain-text mentions are listed for review, never edited.
+  - **Homes:** a JSON field changes in place (only the value's bytes), a frontmatter field changes by D79, and a baton bullet changes on its line.
+  - **Views follow:** a view that shows, selects by or sorts by the field is re-rendered with the new value. A paused project leaves an "active projects" view.
+- **Saved proposals:** `sy propose <workspace> fix | set <fact> <value> | frontmatter <file> <key> <value>`, then `sy apply <workspace> <id>`, `sy undo <workspace> [<id>]` and `sy proposals <workspace>`.
+  - They live in the app's data folder beside the index, readable by the user only, never in the workspace.
+  - A saved proposal is checked against its hashes before it's applied. A file edited since the proposal was made stops it, and nothing is written.
+- **The writer refuses paths outside the workspace:** absolute paths, `..` and symlinks (an early piece of item 11).
+- **Every command takes `--json`.**
+- **Tests:** an end-to-end CLI test runs check, fix, undo (byte for byte, CRLF kept), a fact update applied later, an apply stopped by a hand edit, and an escape attempt.
+
 ### 10. Corpus, parity harness and scorecards
 
 - **Refresh the pinned snapshot** to the workspace commit that includes the fix-backs: T1b.

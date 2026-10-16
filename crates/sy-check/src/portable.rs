@@ -152,10 +152,47 @@ pub fn hits(fm: &str) -> BTreeMap<&'static str, usize> {
     hits
 }
 
+/// What quoting fixes in one frontmatter line: the byte range of a value a YAML 1.1 reader
+/// retypes (yes/no/on/off, base 60, octal, an unquoted version) or of an unquoted `[[wikilink]]`.
+/// None for everything else, including a list of wikilinks (`[ [[a]], [[b]] ]`), whose items each
+/// need their own quotes, and the rules quoting can't fix (tabs, duplicate keys).
+pub fn retyped_span(line: &str) -> Option<(usize, usize)> {
+    let (key, v, at) = if let Some(m) = KV.captures(line) {
+        let g = m.get(2)?;
+        (Some(m[1].to_lowercase()), g.as_str(), g.start())
+    } else {
+        let g = ITEM.captures(line)?.get(1)?;
+        (None, g.as_str(), g.start())
+    };
+    let body = v.split(" #").next().unwrap_or(v);
+    let lead = body.len() - body.trim_start().len();
+    let s = body.trim();
+    let span = Some((at + lead, at + lead + s.len()));
+    if NESTED_WIKILINK.is_match(v.trim()) {
+        return None;
+    }
+    if v.trim_start().starts_with("[[") {
+        return span;
+    }
+    if scalar(v).is_none() || s.starts_with('[') {
+        return None;
+    }
+    let retyped = B11.is_match(s)
+        || SEXA.is_match(s)
+        || OCT.is_match(s)
+        || VERSIONISH.is_match(s) && key.is_some_and(|k| k.contains("version"));
+    retyped.then_some(span?)
+}
+
 fn skipped(path: &str) -> bool {
     let mut parts: Vec<&str> = path.split('/').collect();
     parts.pop();
     parts.iter().any(|p| SKIP_DIRS.contains(p))
+}
+
+/// True when `check` reads this file (`standards-lint.py`'s folders).
+pub fn reads(path: &str) -> bool {
+    path.ends_with(".md") && !skipped(path)
 }
 
 pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {

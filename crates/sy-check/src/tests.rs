@@ -397,8 +397,8 @@ fn tools_run_with_their_manifests() {
 }
 
 /// Fact homes, slots, a view and the impact review, end to end.
-#[test]
-fn facts_slots_views_and_impact() {
+/// The facts fixture: a JSON home, a project with a baton beside it, views and slots.
+fn facts_fixture() -> (tempfile::TempDir, String) {
     let ws = workspace();
     let r = ws.path();
     write(
@@ -453,9 +453,19 @@ fn facts_slots_views_and_impact() {
         r#"{"match": "AGENTS.md", "type": "workspace"},"#,
         r#"{"match": "AGENTS.md", "type": "workspace"}, {"match": "07-projects/*/README.md", "type": "project"}, {"match": "**/SESSION-STATE.md", "type": "session"}, {"match": "brand/*.json", "type": "data"}, {"match": "06-context/*.md", "type": "context"},"#,
     );
-    let mut ix = Index::open_in_memory(r, Layout::from_json(&layout).unwrap()).unwrap();
+    (ws, layout)
+}
+
+fn snapshot(root: &Path, layout: &str) -> Snapshot {
+    let mut ix = Index::open_in_memory(root, Layout::from_json(layout).unwrap()).unwrap();
     ix.refresh().unwrap();
-    let snap = Snapshot::read(&ix).unwrap();
+    Snapshot::read(&ix).unwrap()
+}
+
+#[test]
+fn facts_slots_views_and_impact() {
+    let (ws, layout) = facts_fixture();
+    let snap = snapshot(ws.path(), &layout);
 
     let got = crate::facts::resolve(&snap, "n-33333333", "next_action").unwrap();
     assert_eq!(
@@ -530,4 +540,112 @@ fn facts_slots_views_and_impact() {
         2,
         "both views read baton.next_action from projects"
     );
+}
+
+#[test]
+fn fixes_and_fact_updates_are_proposals() {
+    use crate::fixes::{FIXABLE, fact_update, fixes};
+    use std::time::Duration;
+    let (ws, layout) = facts_fixture();
+    let r = ws.path();
+    write(
+        r,
+        "06-context/flags.md",
+        "---\ndraft: yes\nversion: 1.10\n---\nBody\n",
+    );
+    let rules = sy_write::linter::Rules::default();
+    let overview = "06-context/overview.md";
+    let mechanical = |snap: &Snapshot| -> Vec<Issue> {
+        run_on(snap, &Schemas::load().unwrap())
+            .issues
+            .into_iter()
+            .filter(|i| FIXABLE.contains(&i.check.as_str()) && i.fix_kind == "mechanical")
+            .collect()
+    };
+
+    // --fix: the drifted slot, the hand-edited view and the retyped values, each file once.
+    let snap = snapshot(r, &layout);
+    let report = run_on(&snap, &Schemas::load().unwrap());
+    let f = fixes(&snap, &report.issues, &rules);
+    for (check, path) in [
+        ("facts.drift", overview),
+        ("facts.view-current", overview),
+        ("frontmatter.portable", "06-context/flags.md"),
+    ] {
+        assert!(
+            f.fixed.contains(&(check.to_owned(), path.to_owned())),
+            "{check} {path}: {:?}",
+            f.fixed
+        );
+    }
+    assert_eq!(f.proposal.changes.len(), 2, "each file changes once");
+    let diff = f.proposal.diff();
+    assert!(diff.contains("+draft: \"yes\"") && diff.contains("+version: \"1.10\""));
+    assert!(diff.contains("-- **Quokka:** edited by hand"), "{diff}");
+    sy_write::apply(r, &f.proposal, Duration::ZERO).unwrap();
+    let snap = snapshot(r, &layout);
+    assert_eq!(mechanical(&snap), vec![], "nothing mechanical is left");
+    let text = fs::read_to_string(r.join(overview)).unwrap();
+    assert!(text.contains("ancient"), "the pinned slot stays");
+    assert!(
+        text.contains("n-99999999.name -->x<"),
+        "a dangling slot is left"
+    );
+
+    // A baton home: the bullet, the slot and both views.
+    let (imp, p) = fact_update(
+        &snap,
+        "n-33333333",
+        "next_action",
+        "merge the fixer.",
+        &rules,
+    )
+    .unwrap();
+    assert_eq!((imp.slots.len(), imp.views.len()), (1, 2));
+    let paths: Vec<&str> = p.changes.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(paths, [overview, "07-projects/26-quokka/SESSION-STATE.md"]);
+    sy_write::apply(r, &p, Duration::ZERO).unwrap();
+    let snap = snapshot(r, &layout);
+    assert_eq!(
+        crate::facts::resolve(&snap, "n-33333333", "next_action")
+            .unwrap()
+            .value,
+        "merge the fixer."
+    );
+    assert_eq!(
+        mechanical(&snap),
+        vec![],
+        "slots and views agree with the new value"
+    );
+
+    // A JSON home changes only the value's bytes.
+    let (_, p) = fact_update(&snap, "n-22222222", "name", "Wombat", &rules).unwrap();
+    sy_write::apply(r, &p, Duration::ZERO).unwrap();
+    assert_eq!(
+        fs::read_to_string(r.join("brand/brand.json")).unwrap(),
+        r#"{"id": "n-22222222", "name": "Wombat", "status": "draft"}"#
+    );
+    assert!(
+        fs::read_to_string(r.join(overview))
+            .unwrap()
+            .contains("-->Wombat<")
+    );
+
+    // A frontmatter field that a view selects by: the paused project leaves the view.
+    let snap = snapshot(r, &layout);
+    let (imp, p) = fact_update(&snap, "n-44444444", "status", "paused", &rules).unwrap();
+    assert_eq!(imp.views.len(), 2, "the views select by status");
+    sy_write::apply(r, &p, Duration::ZERO).unwrap();
+    let snap = snapshot(r, &layout);
+    assert_eq!(mechanical(&snap), vec![]);
+    let text = fs::read_to_string(r.join(overview)).unwrap();
+    assert!(!text.contains("**Other:**"), "{text}");
+    assert!(
+        fs::read_to_string(r.join("07-projects/27-other/README.md"))
+            .unwrap()
+            .contains("\nstatus: paused\n")
+    );
+
+    assert!(fact_update(&snap, "n-22222222", "name", "two\nlines", &rules).is_err());
+    assert!(fact_update(&snap, "n-22222222", "missing", "x", &rules).is_err());
 }
