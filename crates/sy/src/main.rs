@@ -21,6 +21,10 @@ Commands:
                         run one of them. A run that writes needs --allow-write. Tools
                         run only from workspaces you name here, which count as yours (D80)
 
+  names <repo> [--vault <dir>] [--json] [--write] [--rename <new>]
+                        the name ledger (D37, D43): every place the app's name appears, against
+                        brand/name-ledger.json; --write refreshes it, --rename prints the impact
+
 Planned for Stage 1, not built yet:
   check --fix           propose fixes for what the checks found
   facts impact <fact>   what a change to a fact would touch
@@ -37,6 +41,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("route") => route(&args[1..]),
         Some("check") => check(&args[1..]),
         Some("tool") => tool(&args[1..]),
+        Some("names") => names(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -446,6 +451,129 @@ fn tool_run(args: &[String]) -> (u8, String) {
         );
     }
     (0, text)
+}
+
+/// `sy names <repo> [--vault <dir>] [--json] [--write] [--rename <new>]`: the name ledger, as
+/// `scripts/name-ledger.py` runs it (E7). The repo holds `brand/brand.json` and the ledger.
+fn names(args: &[String]) -> (u8, String) {
+    use sy_check::names;
+    let pos = positionals(args, &["--vault", "--rename"]);
+    let Some(repo) = pos.first() else {
+        return (
+            2,
+            "sy names: name the repo that holds brand/. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let repo = std::path::Path::new(repo);
+    let read = |p: std::path::PathBuf| {
+        std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
+    };
+    let brand: serde_json::Value = match read(repo.join("brand/brand.json"))
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+    {
+        Ok(v) => v,
+        Err(e) => return (2, format!("sy names: {e}")),
+    };
+    let ledger: names::Ledger = match read(repo.join("brand/name-ledger.json")) {
+        Ok(t) => match serde_json::from_str(&t) {
+            Ok(l) => l,
+            Err(e) => return (2, format!("sy names: brand/name-ledger.json: {e}")),
+        },
+        Err(_) => names::Ledger::default(),
+    };
+    let terms = names::Terms {
+        current: brand["name"].as_str().unwrap_or_default().to_owned(),
+        former: brand["former_names"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f["name"].as_str().map(str::to_owned))
+            .collect(),
+    };
+    let fact = format!("{}.name", brand["id"].as_str().unwrap_or_default());
+    let mut roots = vec![("repo", repo.to_path_buf())];
+    if let Some(v) = flag(args, "--vault") {
+        roots.push(("vault", std::path::PathBuf::from(v)));
+    }
+    let mut results = std::collections::BTreeMap::new();
+    for (name, root) in &roots {
+        let Some(files) = sy_check::git_tracked(root) else {
+            return (
+                2,
+                format!(
+                    "sy names: {} isn't a git repository (the ledger scans tracked files)",
+                    root.display()
+                ),
+            );
+        };
+        results.extend(names::scan(
+            name,
+            root,
+            &files,
+            &terms,
+            &fact,
+            &ledger.pinned_paths,
+        ));
+    }
+    if args.iter().any(|a| a == "--json") {
+        let flat: std::collections::BTreeMap<String, &names::FileHits> = results
+            .iter()
+            .map(|((r, p), h)| (format!("{r}:{p}"), h))
+            .collect();
+        return (0, serde_json::to_string_pretty(&flat).unwrap_or_default());
+    }
+    if let Some(new) = flag(args, "--rename") {
+        return (
+            0,
+            names::rename_review(&results, &ledger, &terms, new)
+                .trim_end()
+                .to_owned(),
+        );
+    }
+    if args.iter().any(|a| a == "--write") {
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let out = names::rewrite(&results, &ledger, roots.len() > 1, &today);
+        let path = repo.join("brand/name-ledger.json");
+        return match std::fs::write(&path, names::ledger_json(&out)) {
+            Ok(()) => (
+                0,
+                format!("wrote brand/name-ledger.json: {} files", out.files.len()),
+            ),
+            Err(e) => (1, format!("sy names: {e}")),
+        };
+    }
+    let root_names: Vec<&str> = roots.iter().map(|(n, _)| *n).collect();
+    let v = names::check(&results, &ledger, &root_names, &terms);
+    let mut sorted_roots = root_names.clone();
+    sorted_roots.sort_unstable();
+    let former: Vec<String> = terms.former.iter().map(|f| names::py_str(f)).collect();
+    let mut out = format!(
+        "fact {fact} = {}; former [{}]; scanned {}\n{} files with appearances; totals {}",
+        names::py_str(&terms.current),
+        former.join(", "),
+        sorted_roots.join(", "),
+        v.files,
+        names::py_counts(&v.totals)
+    );
+    for (label, items) in [
+        ("ERROR", &v.errors),
+        ("WARN", &v.warnings),
+        ("INFO", &v.info),
+    ] {
+        for line in items {
+            out.push_str(&format!("\n{label} {line}"));
+        }
+    }
+    if !v.info.is_empty() {
+        out.push_str("\nCounts changed: run --write to refresh the ledger after review.");
+    }
+    if v.errors.is_empty() {
+        out.push_str("\nname ledger: OK");
+        (0, out)
+    } else {
+        println!("{out}");
+        (1, format!("name ledger: {} error(s)", v.errors.len()))
+    }
 }
 
 /// `sy route <workspace> "<request>" [--json]`: what the request loads, and the Layer 0 hints.

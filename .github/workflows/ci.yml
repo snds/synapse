@@ -52,6 +52,8 @@ jobs:
         run: |
           python scripts/name-ledger.py --self-test
           python scripts/name-ledger.py
+      - name: Name ledger from the engine (E7; repo only)
+        run: cargo run -q -p sy -- names .
       - uses: actions/setup-node@v5
         with:
           node-version: "22"

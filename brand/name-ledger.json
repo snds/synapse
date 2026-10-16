@@ -217,7 +217,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 22
+    "pinned": 23
    }
   },
   {
@@ -291,7 +291,8 @@
    "root": "repo",
    "path": "docs/stage-1/STAGE-1.md",
    "kinds": {
-    "mention": 2
+    "mention": 2,
+    "path": 1
    }
   },
   {
@@ -439,9 +440,9 @@
    "kinds": {
     "former_mention": 1,
     "former_pinned": 3,
-    "mention": 7,
-    "path": 8,
-    "pinned": 8
+    "mention": 4,
+    "path": 12,
+    "pinned": 9
    }
   },
   {

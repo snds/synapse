@@ -13,6 +13,7 @@
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, items 5 and 6.
 
 mod integrity;
+pub mod names;
 pub mod portable;
 mod skills;
 pub mod tools;
@@ -124,7 +125,7 @@ pub struct Snapshot {
 }
 
 /// `git ls-files`: the tracked paths, or none when this isn't a repository or git can't run.
-fn git_tracked(root: &std::path::Path) -> Option<Vec<String>> {
+pub fn git_tracked(root: &std::path::Path) -> Option<Vec<String>> {
     if !root.join(".git").exists() {
         return None;
     }

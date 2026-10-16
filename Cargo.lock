@@ -3587,6 +3587,7 @@ dependencies = [
 name = "sy"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "serde_json",
  "sy-check",
  "sy-index",

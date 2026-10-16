@@ -13,8 +13,10 @@
 - **`sy index` works.** Stage 0 is done except three spikes that wait for the Windows PC or the Apple Developer membership. None of those blocks Stage 1.
 - **The app shell reads the real index (D85, 2026-10-15).** See the track below.
 - **Item 4 done (2026-10-15):** `sy-route` and `sy route`. Details under item 4.
-- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, ten of the eleven Rust checks, and every rule of today's link and integrity validators. Details under item 5. The last check, `names.ledger`, comes with item 7.
-- **Item 6 done (2026-10-15):** the tool runner, `sy tool list|run`, `sy check --tools`, and manifests for ten of today's tools in the workspace. Details under item 6. Next: the move onto Unicron (D89), then item 7.
+- **Item 5 in progress (2026-10-15):** the check engine, `sy check`, all eleven Rust checks (the last, `names.ledger`, with item 7), and every rule of today's link and integrity validators. Details under item 5.
+- **Item 6 done (2026-10-15):** the tool runner, `sy tool list|run`, `sy check --tools`, and manifests for ten of today's tools in the workspace. Details under item 6.
+- **The interface moved onto Unicron (D89, D90), merged as snds/synapse#1.**
+- **Item 7 in progress (2026-10-15):** E7 is met; the name ledger runs in the engine (`sy names`). Details under item 7. Next: fact homes, slots and the drift check.
 
 ## Parallel track: the app shell (D85)
 
@@ -221,8 +223,7 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - A file tracked despite a `.gitignore` rule isn't indexed, so its own links aren't checked. The live workspace has one.
   - `skills.spec` reads the parsed `name`. `validate-integrity.py` reads the raw text after `name:`, so it would also flag a quoted name.
 - **On the live workspace:** 52 high (the D53 descriptions), 1 medium (the nested repository) and 5 info. Refreshing and checking takes about 0.2 s.
-- **Still to build:**
-  - `names.ledger`, with item 7
+- **`names.ledger`** is built with item 7: `sy names`, E7.
 
 ### 6. Tool runner (in `sy-check` for now)
 
@@ -276,6 +277,20 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
 - **Drift check:** slots and views that disagree with their home.
 - **Updates go through the writer as proposals.**
 - **Gate:** E7. The name ledger's results come out of the engine.
+
+**Progress (2026-10-15):**
+
+- **E7 met.** `sy-check/names` ports `scripts/name-ledger.py` rule for rule:
+  - The four classifiers: Markdown (fences, inline code, `## History`, `sy:pinned`, decision rows, slots), JSON (keys and non-text fields are identifiers), code (whole-file string and comment spans per language, Rust raw strings) and plain text.
+  - Former names, pinned paths, unrelated files and the ledger comparison.
+- **`sy names <repo> [--vault <dir>] [--json] [--write] [--rename <new>]`** reproduces the script's check, `--write` and `--rename`. CI runs it beside the Python script.
+- **[`scripts/names-parity.py`](../../scripts/names-parity.py) compares the two:**
+  - With the vault: 62 of 62 files identical in classes, counts, slot drift and identifiers.
+  - Repo only: 49 of 49 identical.
+  - The ledger each writes is byte-identical.
+  - The check output and the rename review are identical text.
+  - Breaking the `## History` rule on purpose fails the test, on the project's baton.
+- **Not yet:** `--apply-slots`, which waits for the writer (item 8); general fact homes (frontmatter fields, baton bullets, JSON fields); views; and the drift check for any fact.
 
 ### 8. Writer and proposals (`sy-write`)
 

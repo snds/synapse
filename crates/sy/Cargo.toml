@@ -15,3 +15,4 @@ sy-index = { path = "../sy-index" }
 sy-route = { path = "../sy-route" }
 serde_json = "1.0.154"
 sy-check = { path = "../sy-check" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
