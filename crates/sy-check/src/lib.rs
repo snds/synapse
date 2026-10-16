@@ -63,6 +63,11 @@ pub struct Issue {
 /// Examples a grouped issue lists.
 const EXAMPLES: usize = 5;
 
+/// A count with its words: `1 file doesn't`, `2 files don't`.
+pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// How a migration-pending issue's summary starts (D88).
 const PENDING: &str = "Migration pending:";
 
@@ -378,8 +383,8 @@ fn schema(snap: &Snapshot, schemas: &Schemas, issues: &mut Vec<Issue>) {
             "structure.schema",
             &paths,
             format!(
-                "Migration pending: {} files don't match the model v1 schemas yet ({}).",
-                paths.len(),
+                "Migration pending: {} match the model v1 schemas yet ({}).",
+                counted(paths.len(), "file doesn't", "files don't"),
                 by_type.join(", ")
             ),
             "The v2 → v3 frontmatter migration (model §13) fixes these by script.",
@@ -456,8 +461,8 @@ fn identity(snap: &Snapshot, issues: &mut Vec<Issue>) {
                 "identity.present",
                 &missing,
                 format!(
-                    "Migration pending: {} nodes have no permanent ID yet.",
-                    missing.len()
+                    "Migration pending: {} no permanent ID yet.",
+                    counted(missing.len(), "node has", "nodes have")
                 ),
                 fix,
             ));
@@ -467,8 +472,8 @@ fn identity(snap: &Snapshot, issues: &mut Vec<Issue>) {
                 "identity.present",
                 &malformed,
                 format!(
-                    "Migration pending: {} nodes have an `id` that isn't a model ID.",
-                    malformed.len()
+                    "Migration pending: {} an `id` that isn't a model ID.",
+                    counted(malformed.len(), "node has", "nodes have")
                 ),
                 fix,
             ));

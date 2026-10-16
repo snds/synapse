@@ -364,6 +364,21 @@ The commands, each with `--json` for agents:
   3. Diff them against `sy check`.
 - **Scorecards** report E1–E8 on every run. The committed synthetic corpus grows from the spikes' edge cases.
 
+**Done (2026-10-15):**
+
+- **T1b, the new pinned snapshot:** workspace commit `0f46578`, after the fix-backs. 2,158 files, 1,291 of them Markdown, read-only and local only, like T1. Its routing oracle was rebuilt from today's routers: 5,488 requests, and the workspace's own 119 routing cases all pass. T1 stays for the defects it still holds. See [corpus/README.md](../../corpus/README.md).
+- **The E1 parity harness,** [`scripts/e1-parity.py`](../../scripts/e1-parity.py), runs today's validators and `sy check` on a writable copy, normalizes both to (check, file, detail) and compares them:
+  - **frontmatter:** `standards-lint.py`'s portability rules against `frontmatter.portable`, as found, then again after planting one of each defect.
+  - **integrity:** `validate-integrity.py` and `validate-links.py` against the ported rules, as found, then with planted defects (`integrity-parity.py`).
+  - **tools:** each checking tool's read-only `check` run, run directly, against `sy check --tools`.
+  - **skills-ref:** skipped until the official validator is installed again, which is a download and needs Sean's OK. The Stage 0 run agreed on 308 of 308 skills.
+  - A finding only the validators make fails E1 unless a documented difference explains it: a file inside a nested repository (D86), or a file tracked despite a `.gitignore` rule.
+  - **T1b:** 49 of 49 found, none explained away. **T1:** 68 of 68, including its 10 real portability defects.
+- **The scorecard,** [`scripts/scorecard.py`](../../scripts/scorecard.py), runs E1–E8 on a snapshot and saves JSON and a readable page in the sandbox. `--publish` writes the counts-only page here: [scorecard.md](scorecard.md).
+  - **E4 measures the watcher's path:** `sy index --changed <path>` updates just that file, as the app's file watcher will. It takes about 1 ms. A full re-walk that finds the change takes about 90 ms, and the scorecard reports both.
+- **T3 in CI,** [`corpus/t3/seeded/`](../../corpus/t3/seeded/): a synthetic workspace with one of each defect `sy check` finds, and an answer key. [`scripts/t3-check.py`](../../scripts/t3-check.py) requires 100% recall and 100% precision. It also runs `--fix` on a copy, checks which fixes were made and which were left, and checks that `sy undo` puts every byte back. 19 of 19 found, 0 extra.
+- **Fixed along the way:** a migration group of one now reads "1 script has", not "1 scripts have".
+
 ### 11. Security review (stage start)
 
 Stage 1 threats to cover:
@@ -383,4 +398,5 @@ Stage 1 threats to cover:
 ## What you'll be asked for
 
 - ~~Approve D79 and D80.~~ Approved 2026-10-15.
-- **Nothing else until the end of the stage.** Then you look at the scorecard, and try `sy check` and `sy route` on the live workspace.
+- **Optional:** OK to install the official skills validator (`skills-ref`) into a throwaway environment again, so E1 also covers it. It's a download from `agentskills/agentskills`, as in Stage 0.
+- **At the end of the stage:** look at the [scorecard](scorecard.md), and try `sy check` and `sy route` on the live workspace.

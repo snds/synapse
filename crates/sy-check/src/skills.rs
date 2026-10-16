@@ -252,11 +252,18 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
     let fix = "The v2 → v3 skill migration (model §13) moves custom fields under `metadata` and writes block lists.";
     if !extra_fields.is_empty() {
         issues.push(Issue::pending("skills.spec", &extra_fields,
-            format!("Migration pending: {} skills keep custom fields at the top level, which the Agent Skills spec doesn't allow.", extra_fields.len()), fix));
+            format!("Migration pending: {} custom fields at the top level, which the Agent Skills spec doesn't allow.", crate::counted(extra_fields.len(), "skill keeps", "skills keep")), fix));
     }
     if !inline_lists.is_empty() {
-        issues.push(Issue::pending("skills.spec", &inline_lists,
-            format!("Migration pending: {} skills use inline lists, which the official validator rejects.", inline_lists.len()), fix));
+        issues.push(Issue::pending(
+            "skills.spec",
+            &inline_lists,
+            format!(
+                "Migration pending: {} inline lists, which the official validator rejects.",
+                crate::counted(inline_lists.len(), "skill uses", "skills use")
+            ),
+            fix,
+        ));
     }
     chain(snap, &skills, issues);
 }

@@ -549,7 +549,7 @@ pub(crate) fn manifest_coverage(snap: &Snapshot, tools: &[Tool], issues: &mut Ve
         }
     } else {
         issues.push(Issue::pending("tools.manifest", &missing,
-            format!("Migration pending: {} scripts have no tool.json yet, so they can't be scheduled.", missing.len()),
+            format!("Migration pending: {} no tool.json yet, so they can't be scheduled.", crate::counted(missing.len(), "script has", "scripts have")),
             "The migration (model §13) adds a manifest beside each script; until then, write them for the tools you run."));
     }
 }

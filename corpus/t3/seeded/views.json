@@ -1,0 +1,1 @@
+{"views": [{"id": "projects-active", "source": {"type": "project", "where": {"status": "active"}}, "sort": ["title"], "template": "- **{title}:** {baton.next_action}"}]}

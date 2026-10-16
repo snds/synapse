@@ -9,8 +9,9 @@ const USAGE: &str = "\
 Usage: sy <command>
 
 Commands:
-  index <workspace> --layout <file> [--db <file>] [--json]
-                        bring the index up to date (only changed files are read)
+  index <workspace> --layout <file> [--db <file>] [--json] [--changed <path>]...
+                        bring the index up to date (only changed files are read).
+                        --changed updates just those files, as the app's file watcher does
   route <workspace> \"<request>\" [--json] [--hints]
                         the skills a request loads (foundations first), in skill-loadset.py's
                         formats; exits 2 when nothing loads. --hints adds the Layer 0 lines
@@ -140,8 +141,19 @@ fn index(args: &[String]) -> (u8, String) {
         Ok(x) => x,
         Err(e) => return e,
     };
+    // `--changed <path>` (repeatable): update just those files, as the app's file watcher does.
+    let changed: Vec<&str> = args
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| *a == "--changed")
+        .filter_map(|(i, _)| args.get(i + 1).map(String::as_str))
+        .collect();
     let result = (|| -> sy_index::index::Result<_> {
-        let report = ix.refresh()?;
+        let report = if changed.is_empty() {
+            ix.refresh()?
+        } else {
+            ix.update_paths(&changed)?
+        };
         let coverage = ix.coverage()?;
         let invalid = ix.invalid_frontmatter()?;
         let nested = ix.nested_repos()?;

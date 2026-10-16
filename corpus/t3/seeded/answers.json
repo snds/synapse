@@ -1,0 +1,34 @@
+{
+  "about": "The answer key for the seeded workspace: every defect planted in it, by check, severity and first file. Before migration (D88), model v1 rules are grouped, so those are counts. scripts/t3-check.py compares `sy check` with this key in CI; any miss or extra fails.",
+  "issues": [
+    {"check": "chain.acyclic", "severity": "high", "path": "03-skills/cycle-a/SKILL.md", "planted": "a prerequisite cycle"},
+    {"check": "coverage.accounted", "severity": "high", "path": "stray/data.bin", "planted": "a file no layout rule types"},
+    {"check": "facts.markers", "severity": "high", "path": "06-context/overview.md", "planted": "a view that's never closed"},
+    {"check": "facts.view-current", "severity": "high", "path": "06-context/overview.md", "planted": "a hand-edited view"},
+    {"check": "identity.unique", "severity": "high", "path": "06-context/memory/twin-1.md", "planted": "two notes with one ID"},
+    {"check": "lifecycle.superseded", "severity": "high", "path": "06-context/memory/old.md", "planted": "superseded but still live"},
+    {"check": "links.reciprocal", "severity": "high", "path": "03-skills/uid-spacing/SKILL.md", "planted": "a one-sided peer"},
+    {"check": "links.resolve", "severity": "high", "path": "06-context/memory/dangling.md", "planted": "a link to a missing note"},
+    {"check": "quality.scaffold", "severity": "high", "path": "02-shared-references/scaffold.md", "planted": "an unfilled template token"},
+    {"check": "skills.description-length", "severity": "high", "path": "03-skills/long/SKILL.md", "planted": "a description over 1,024 characters"},
+    {"check": "skills.spec", "severity": "high", "path": "03-skills/misnamed/SKILL.md", "planted": "a name that differs from its folder"},
+    {"check": "structure.schema", "severity": "high", "path": "06-context/memory/unreadable.md", "planted": "frontmatter no YAML reader accepts"},
+    {"check": "facts.drift", "severity": "medium", "path": "06-context/overview.md", "planted": "a slot that disagrees with its home"},
+    {"check": "frontmatter.portable", "severity": "medium", "path": "06-context/memory/flags.md", "planted": "draft: yes"},
+    {"check": "tools.manifest-honesty", "severity": "medium", "path": "09-tools/fetch.tool.json", "planted": "an offline claim beside a script that calls out"},
+    {"check": "values.standard-form", "severity": "medium", "path": "06-context/memory/local-time.md", "planted": "a date-time without an offset"},
+    {"check": "quality.stub-marker", "severity": "low", "path": "02-shared-references/stub.md", "planted": "a TODO line"},
+    {"check": "skills.foundation-link", "severity": "low", "path": "03-skills/uid-spacing/SKILL.md", "planted": "a design spoke that reaches no foundation"},
+    {"check": "skills.thin-description", "severity": "low", "path": "03-skills/thin/SKILL.md", "planted": "a ten-character description"}
+  ],
+  "pending": {
+    "identity.present": 13,
+    "skills.spec": 5,
+    "structure.schema": 13,
+    "tools.manifest": 1
+  },
+  "fix": {
+    "fixed": ["facts.drift", "facts.view-current", "frontmatter.portable"],
+    "left": ["values.standard-form"]
+  }
+}

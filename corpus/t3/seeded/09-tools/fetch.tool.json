@@ -1,0 +1,12 @@
+{
+  "id": "n-5555aaaa",
+  "name": "fetch",
+  "description": "Fetches a page; its manifest says it stays offline, which is the seeded defect.",
+  "language": "python",
+  "entry": "fetch.py",
+  "runtime": "python>=3",
+  "safety": "read-only",
+  "network": false,
+  "output": "text-report",
+  "timeout_s": 10
+}

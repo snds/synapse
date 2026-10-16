@@ -9,6 +9,12 @@ Test workspaces for scoring Create, Import and the scanner. The sets are defined
 | **T3: Seeded breakage** | `corpus/t3/`, with an answer key per copy. Copies based on T1 stay in `corpus/local/`, which is git-ignored. | T2-based copies only |
 | **T4: Other formats** | `corpus/t4/` (to be added) | Yes |
 
-**Current T1 snapshot:** commit `4e2b6cf` of the workspace, taken 2026-10-15 00:42 UTC. 2,161 files, 1,303 of them markdown. It's an export of tracked files only (`git archive`), with no `.git` folder and no git hooks, and it's read-only.
+**Current snapshot, T1b (Stage 1 item 10):** commit `0f46578` of the workspace, taken 2026-10-16 02:14 UTC, after the fix-backs. 2,158 files, 1,291 of them markdown. It lives at `~/Projects/synapse-sandbox/t1b-workspace@0f46578/`, with its manifest beside it.
 
-**Routing oracle (T1-derived, local only):** `~/Projects/synapse-sandbox/routing-oracle-t1@4e2b6cf.jsonl`, built by `scripts/build-routing-oracle.py`. It holds Sean's trigger phrases, so it is never committed. The generic edge cases it uses live in `corpus/routing/edge-cases.jsonl` and are committed.
+**First snapshot, T1:** commit `4e2b6cf`, taken 2026-10-15 00:42 UTC, before the fix-backs. 2,161 files, 1,303 of them markdown. It stays for the checks it still exercises, such as the 10 portability defects the fix-backs cleared.
+
+Both are exports of tracked files only (`git archive`), with no `.git` folder and no git hooks, and both are read-only. A git export leaves out the files of nested repositories, so a link into one dangles in the snapshot even when it resolves in the live workspace.
+
+**Routing oracles (local only):** `~/Projects/synapse-sandbox/routing-oracle-t1b@0f46578.jsonl` for T1b and `routing-oracle-t1@4e2b6cf.jsonl` for T1, built by `scripts/build-routing-oracle.py` (5,488 requests each; about 5 minutes).
+
+**Scorecards (local only):** `python3 scripts/scorecard.py --snapshot <snapshot> --oracle <oracle>` runs exit tests E1–E8 and saves JSON and a readable page in `~/Projects/synapse-sandbox/scorecards/`. `--publish <file.md>` writes the counts-only page into the repo. It holds Sean's trigger phrases, so it is never committed. The generic edge cases it uses live in `corpus/routing/edge-cases.jsonl` and are committed.

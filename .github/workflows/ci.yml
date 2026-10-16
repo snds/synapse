@@ -54,6 +54,10 @@ jobs:
           python scripts/name-ledger.py
       - name: Name ledger from the engine (E7; repo only)
         run: cargo run -q -p sy -- names .
+      - name: Seeded breakage (T3, against its answer key)
+        run: |
+          cargo build -q -p sy
+          python scripts/t3-check.py target/debug/sy
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
