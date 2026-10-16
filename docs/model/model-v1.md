@@ -448,6 +448,7 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | Id | What it checks | Severity | Today |
 |---|---|---|---|
 | `coverage.should-move` | A nested repository inside the workspace (D86) belongs in Projects (D62) | warning | — (new) |
+| `coverage.too-large` | A file over the 16 MB the engine reads is indexed by path and hash only; its frontmatter, links and text aren't read | warning | — (new, Stage 1 item 11) |
 | `tools.manifest-honesty` | A manifest's claims (no network, read-only) match the network and write signals in its script | warning | — (new, Stage 1 item 6) |
 | `tools.run` | A tool run that fails, for a tool that implements no check | error | — (new, Stage 1 item 6) |
 | `facts.markers` | `sy:` markers follow the §7.1 grammar: closed, not nested, valid ids and keys; none in skill bodies (a hint) | error | — (new, Stage 1 item 7) |

@@ -146,8 +146,8 @@ pub fn resolve(snap: &Snapshot, node: &str, field: &str) -> Result<Resolved, Str
         many => return Err(format!("{} nodes share the ID {node}", many.len())),
     };
     if file.path.ends_with(".json") {
-        let text =
-            std::fs::read_to_string(snap.root.join(&file.path)).map_err(|e| e.to_string())?;
+        let text = sy_model::text::read_to_string_capped(snap.root.join(&file.path))
+            .map_err(|e| e.to_string())?;
         let json: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         return dotted(&json, field)
             .map(|v| Resolved {
@@ -174,7 +174,7 @@ pub fn resolve(snap: &Snapshot, node: &str, field: &str) -> Result<Resolved, Str
         format!("{dir}/SESSION-STATE.md")
     };
     for path in [file.path.clone(), beside] {
-        if let Ok(text) = std::fs::read_to_string(snap.root.join(&path))
+        if let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join(&path))
             && let Some(value) = baton_fields(&text).remove(key)
         {
             return Ok(Resolved {
@@ -235,7 +235,7 @@ fn node_field(snap: &Snapshot, f: &FileRow, field: &str, overrides: &Overrides) 
                 } else {
                     format!("{dir}/SESSION-STATE.md")
                 };
-                return std::fs::read_to_string(snap.root.join(baton))
+                return sy_model::text::read_to_string_capped(snap.root.join(baton))
                     .map(|t| baton_fields(&t).remove(key).unwrap_or_default())
                     .unwrap_or_default();
             }
@@ -319,7 +319,7 @@ pub fn view_matches(inner: &str, want: &str) -> bool {
 
 /// The view definitions, with an issue when `views.json` can't be read.
 pub fn load_views(snap: &Snapshot, issues: &mut Vec<Issue>) -> BTreeMap<String, ViewDef> {
-    let Ok(text) = std::fs::read_to_string(snap.root.join("views.json")) else {
+    let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join("views.json")) else {
         return BTreeMap::new();
     };
     match serde_json::from_str::<ViewFile>(&text) {
@@ -343,7 +343,7 @@ pub fn load_views(snap: &Snapshot, issues: &mut Vec<Issue>) -> BTreeMap<String, 
 pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
     let views = load_views(snap, issues);
     for f in snap.files.iter().filter(|f| f.path.ends_with(".md")) {
-        let Ok(text) = std::fs::read_to_string(snap.root.join(&f.path)) else {
+        let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join(&f.path)) else {
             continue;
         };
         if !text.contains("sy:") {
@@ -452,7 +452,7 @@ pub fn impact(snap: &Snapshot, node: &str, field: &str) -> Result<Impact, String
     };
     let value = home.value.trim();
     for f in snap.files.iter().filter(|f| f.path.ends_with(".md")) {
-        let Ok(text) = std::fs::read_to_string(snap.root.join(&f.path)) else {
+        let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join(&f.path)) else {
             continue;
         };
         let (regions, _) = markers::scan(&text);

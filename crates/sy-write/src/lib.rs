@@ -28,7 +28,7 @@ pub use proposal::{Applied, Change, Proposal, Refused, apply, undo};
 /// why it's read-only.
 fn read(root: &Path, rel: &str) -> Result<(Vec<u8>, String, encoding::Encoding), String> {
     let path = proposal::inside(root, rel).map_err(|e| e.to_string())?;
-    let bytes = std::fs::read(path).map_err(|e| format!("{rel}: {e}"))?;
+    let bytes = sy_model::text::read_capped(path).map_err(|e| format!("{rel}: {e}"))?;
     let (text, enc) = encoding::decode(&bytes).map_err(|e| format!("{rel}: {e}"))?;
     Ok((bytes, text, enc))
 }

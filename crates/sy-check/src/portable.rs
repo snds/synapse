@@ -201,7 +201,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         .iter()
         .filter(|f| f.path.ends_with(".md") && !skipped(&f.path))
     {
-        let Ok(bytes) = std::fs::read(snap.root.join(&f.path)) else {
+        let Ok(bytes) = sy_model::text::read_capped(snap.root.join(&f.path)) else {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes);

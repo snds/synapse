@@ -48,6 +48,21 @@ pub struct Parsed {
     pub binary: bool,
 }
 
+impl Parsed {
+    /// A file over the read limit: recorded by path and hash, with nothing read from it.
+    pub fn unread() -> Parsed {
+        Parsed {
+            id: None,
+            title: None,
+            frontmatter: Frontmatter::None,
+            links: vec![],
+            edges: vec![],
+            text: None,
+            binary: false,
+        }
+    }
+}
+
 /// Splits a leading `---` frontmatter block off Markdown text. Handles a byte-order mark and
 /// CRLF line endings. Returns `(yaml, body)`, or `(None, text)` when there's no complete block.
 pub fn split_frontmatter(text: &str) -> (Option<&str>, &str) {

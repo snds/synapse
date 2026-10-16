@@ -232,3 +232,26 @@ fn t1_snapshot() {
     );
     assert_eq!(again.parsed, 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_index_is_readable_by_the_user_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let ws = tempfile::tempdir().unwrap();
+    std::fs::write(ws.path().join("AGENTS.md"), "# A\n").unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let db = data.path().join("new-folder").join("ix.sqlite");
+    let layout = sy_model::layout::Layout::from_json(
+        r#"{"name": "t", "layout": [{"match": "AGENTS.md", "type": "workspace"}], "exclude": []}"#,
+    )
+    .unwrap();
+    let mut ix = sy_index::Index::open(&db, ws.path(), layout).unwrap();
+    ix.refresh().unwrap();
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(db.parent().unwrap()), 0o700);
+    assert_eq!(mode(&db), 0o600);
+    let wal = data.path().join("new-folder").join("ix.sqlite-wal");
+    if wal.exists() {
+        assert_eq!(mode(&wal), 0o600);
+    }
+}

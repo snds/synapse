@@ -149,7 +149,7 @@ pub fn discover(snap: &Snapshot, schemas: &sy_model::schema::Schemas) -> (Vec<To
                 "edit",
             )
         };
-        let text = match std::fs::read_to_string(snap.root.join(&f.path)) {
+        let text = match sy_model::text::read_to_string_capped(snap.root.join(&f.path)) {
             Ok(t) => t,
             Err(e) => {
                 issues.push(bad(format!("Can't read the manifest: {e}")));
@@ -576,7 +576,7 @@ static WRITE_SIGNS: LazyLock<Regex> = LazyLock::new(|| {
 /// script with network calls or file writes.
 pub(crate) fn honesty(snap: &Snapshot, tools: &[Tool], issues: &mut Vec<Issue>) {
     for t in tools {
-        let Ok(text) = std::fs::read_to_string(snap.root.join(&t.entry_path)) else {
+        let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join(&t.entry_path)) else {
             issues.push(Issue::one(
                 "tools.manifest-honesty",
                 Severity::High,

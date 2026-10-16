@@ -192,7 +192,8 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             .map(String::as_str)
             .filter(|k| !ALLOWED.contains(k) && *k != "aliases")
             .collect();
-        let raw = std::fs::read_to_string(snap.root.join(&f.path)).unwrap_or_default();
+        let raw =
+            sy_model::text::read_to_string_capped(snap.root.join(&f.path)).unwrap_or_default();
         let inline = sy_index::parse::split_frontmatter(&raw)
             .0
             .is_some_and(uses_flow_style);

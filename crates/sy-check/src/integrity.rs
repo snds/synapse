@@ -198,7 +198,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         .iter()
         .filter(|f| f.path.ends_with(".md"))
         .filter_map(|f| {
-            let bytes = std::fs::read(snap.root.join(&f.path)).ok()?;
+            let bytes = sy_model::text::read_capped(snap.root.join(&f.path)).ok()?;
             Some((
                 f.path.as_str(),
                 String::from_utf8_lossy(&bytes).into_owned(),
@@ -220,7 +220,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             match texts.get(path) {
                 Some(text) => names.extend(inline_aliases(text)),
                 None => {
-                    if let Ok(bytes) = std::fs::read(snap.root.join(path)) {
+                    if let Ok(bytes) = sy_model::text::read_capped(snap.root.join(path)) {
                         names.extend(inline_aliases(&String::from_utf8_lossy(&bytes)));
                     }
                 }

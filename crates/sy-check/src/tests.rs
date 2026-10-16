@@ -649,3 +649,22 @@ fn fixes_and_fact_updates_are_proposals() {
     assert!(fact_update(&snap, "n-22222222", "name", "two\nlines", &rules).is_err());
     assert!(fact_update(&snap, "n-22222222", "missing", "x", &rules).is_err());
 }
+
+#[test]
+fn files_over_the_read_limit_are_indexed_but_not_read() {
+    let ws = workspace();
+    let r = ws.path();
+    let line = "word word word [[link-from-a-huge-file]]\n";
+    let big = format!(
+        "---\nid: n-77777777\ntype: decision\n---\n{}",
+        line.repeat(sy_model::text::READ_MAX as usize / line.len() + 1)
+    );
+    write(r, "06-context/memory/huge.md", &big);
+    let rep = report(r);
+    let big_issue = find(&rep, "coverage.too-large", "06-context/memory/huge.md");
+    assert_eq!(big_issue.len(), 1, "{:?}", rep.issues);
+    assert!(
+        find(&rep, "links.resolve", "06-context/memory/huge.md").is_empty(),
+        "its links aren't read"
+    );
+}

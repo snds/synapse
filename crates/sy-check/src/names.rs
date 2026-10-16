@@ -487,7 +487,7 @@ pub fn scan(
         {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(root.join(rel)) else {
+        let Ok(text) = sy_model::text::read_to_string_capped(root.join(rel)) else {
             continue;
         };
         let any = std::iter::once(&terms.current)

@@ -47,7 +47,8 @@ struct Working {
 }
 
 fn open(snap: &Snapshot, path: &str) -> Result<Working, String> {
-    let bytes = std::fs::read(snap.root.join(path)).map_err(|e| format!("{path}: {e}"))?;
+    let bytes =
+        sy_model::text::read_capped(snap.root.join(path)).map_err(|e| format!("{path}: {e}"))?;
     let (text, enc) = encoding::decode(&bytes).map_err(|e| format!("{path}: {e}"))?;
     Ok(Working { bytes, enc, text })
 }

@@ -221,10 +221,34 @@ pub fn run_tools(
     Ok((issues, results))
 }
 
+/// `coverage.too-large`: files over the read limit, indexed by path and hash only.
+fn too_large(snap: &Snapshot, issues: &mut Vec<Issue>) {
+    for f in snap
+        .files
+        .iter()
+        .filter(|f| f.class != "excluded" && f.size > sy_model::text::READ_MAX)
+    {
+        issues.push(Issue::one(
+            "coverage.too-large",
+            Severity::Low,
+            "other",
+            &f.path,
+            format!(
+                "This file is {} MB, over the {} MB the engine reads: it's indexed by path, but its frontmatter, links and text aren't read.",
+                f.size >> 20,
+                sy_model::text::READ_MAX >> 20
+            ),
+            "Move large generated files out of the workspace, or exclude them in the layout with a reason.",
+            "edit",
+        ));
+    }
+}
+
 /// Runs every built-in check over a snapshot.
 pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     let mut issues = Vec::new();
     coverage(snap, &mut issues);
+    too_large(snap, &mut issues);
     parse_errors(snap, &mut issues);
     schema(snap, schemas, &mut issues);
     identity(snap, &mut issues);

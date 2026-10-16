@@ -388,6 +388,14 @@ Stage 1 threats to cover:
 - **The tool runner's trust boundary** (item 6).
 - **Index privacy:** the index caches workspace text, so it lives in the app's data folder with user-only permissions.
 
+**Done (2026-10-15):** [security-review.md](security-review.md). All four threats are covered and tested.
+
+- **Path escapes:** the writer refuses absolute paths, `..` and symlinks, for reads and writes, and saved proposals are hash-checked.
+- **Resource attacks:** a YAML alias bomb was already stopped by the reader's budget, and triggers are matched as words, not patterns. **Fixed:** a huge file was read whole. Files over 16 MB are now indexed by path and hash only, with a `coverage.too-large` issue. A 200 MB file went from 4 s and a 97 MB index to 0.12 s and 64 KB.
+- **The tool runner:** your own workspaces only (D80), `--allow-write` for writing runs, no shell, input closed, timeouts.
+- **Index privacy, fixed:** the index and its folder were readable by other users. They're now the user's only (0600 and 0700), like saved proposals.
+- **Left for Stage 2:** stop a timed-out tool's whole process tree, give scheduled tools a minimal environment, and exclude the index from backups.
+
 ## Decisions (approved by Sean 2026-10-15)
 
 | # | Proposal | Why |

@@ -118,21 +118,30 @@ impl Index {
     /// canonical path. macOS: ~/Library/Application Support/design.snds.sy/index/;
     /// Windows: %LOCALAPPDATA%\snds\sy\data\index\ (D37 identifiers, never the brand).
     pub fn default_path(root: &Path) -> Option<PathBuf> {
-        let dirs = directories::ProjectDirs::from("design", "snds", "sy")?;
         let canonical = root.canonicalize().ok()?;
         let key = blake3::hash(canonical.to_string_lossy().as_bytes()).to_hex();
-        Some(
-            dirs.data_local_dir()
-                .join("index")
-                .join(format!("{}.sqlite", &key[..16])),
-        )
+        Some(default_dir()?.join(format!("{}.sqlite", &key[..16])))
     }
 
+    /// Opens (or creates) an index. It caches workspace text, so the file is readable by the user
+    /// only, and so is its folder when the index created it or it's the app's own (item 11).
     pub fn open(db: &Path, root: &Path, layout: Layout) -> Result<Self> {
         if let Some(dir) = db.parent() {
+            let fresh = !dir.exists();
             std::fs::create_dir_all(dir)?;
+            if fresh || default_dir().is_some_and(|d| d == dir) {
+                private(dir, 0o700);
+            }
         }
-        Self::setup(Connection::open(db)?, root, layout)
+        let conn = Connection::open(db)?;
+        private(db, 0o600); // before the WAL files exist, which SQLite creates with its mode
+        let ix = Self::setup(conn, root, layout)?;
+        for suffix in ["-wal", "-shm"] {
+            let mut p = db.as_os_str().to_owned();
+            p.push(suffix);
+            private(Path::new(&p), 0o600);
+        }
+        Ok(ix)
     }
 
     pub fn open_in_memory(root: &Path, layout: Layout) -> Result<Self> {
@@ -297,7 +306,7 @@ impl Index {
     /// Every indexed file, by path, as the checks read it.
     pub fn files(&self) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare(
-            "SELECT path, class, node_type, subtype, id, title, fm_status, fm_error, frontmatter
+            "SELECT path, class, node_type, subtype, id, title, fm_status, fm_error, frontmatter, size
              FROM files ORDER BY path",
         )?;
         let rows = st.query_map([], |r| {
@@ -312,6 +321,7 @@ impl Index {
                 fm_status: r.get(6)?,
                 fm_error: r.get(7)?,
                 frontmatter: fm.and_then(|t| serde_json::from_str(&t).ok()),
+                size: r.get::<_, i64>(9)? as u64,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -350,6 +360,8 @@ pub struct FileRow {
     pub fm_error: Option<String>,
     /// The parsed frontmatter, when it parsed.
     pub frontmatter: Option<serde_json::Value>,
+    /// Bytes. A file over `sy_model::text::READ_MAX` is indexed by path and hash only.
+    pub size: u64,
 }
 
 /// One edge from a file's frontmatter, or a link in its text.
@@ -430,8 +442,21 @@ impl Index {
         let rows: Vec<Option<Row>> = changed
             .into_par_iter()
             .map(|s| {
-                let bytes = std::fs::read(root.join(&s.rel)).ok()?;
-                let hash = blake3::hash(&bytes).as_bytes().to_vec();
+                // A file over the read limit is hashed as a stream and never parsed.
+                let too_large = s.size as u64 > sy_model::text::READ_MAX;
+                let bytes = if too_large {
+                    Vec::new()
+                } else {
+                    std::fs::read(root.join(&s.rel)).ok()?
+                };
+                let hash = if too_large {
+                    let mut h = blake3::Hasher::new();
+                    h.update_reader(std::fs::File::open(root.join(&s.rel)).ok()?)
+                        .ok()?;
+                    h.finalize().as_bytes().to_vec()
+                } else {
+                    blake3::hash(&bytes).as_bytes().to_vec()
+                };
                 let same = known
                     .get(&s.rel)
                     .is_some_and(|k| k.hash.as_deref() == Some(hash.as_slice()));
@@ -442,8 +467,13 @@ impl Index {
                     Class::Excluded { reason } => ("excluded", None, None, Some(reason.to_owned())),
                     Class::Unknown => ("unknown", None, None, None),
                 };
-                let parsed =
-                    (!same && class != "excluded").then(|| parse::parse(&s.rel, &bytes, node_type));
+                let parsed = (!same && class != "excluded").then(|| {
+                    if too_large {
+                        parse::Parsed::unread()
+                    } else {
+                        parse::parse(&s.rel, &bytes, node_type)
+                    }
+                });
                 Some(Row {
                     stat: s,
                     hash,
@@ -559,6 +589,26 @@ struct Known {
     mtime: i64,
     hash: Option<Vec<u8>>,
     id: Option<String>,
+}
+
+/// The app's own folder for indexes.
+fn default_dir() -> Option<PathBuf> {
+    let dirs = directories::ProjectDirs::from("design", "snds", "sy")?;
+    Some(dirs.data_local_dir().join("index"))
+}
+
+/// Narrows a file's or folder's permissions to the user (Unix). On Windows the app's data folder
+/// is already the user's own.
+fn private(path: &Path, mode: u32) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if path.exists() {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (path, mode);
 }
 
 fn stat(rel: String, m: &std::fs::Metadata) -> Stat {
