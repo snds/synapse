@@ -1,11 +1,156 @@
-//! Writer: the only path that changes files. Proposals with diffs, atomic writes, compare-and-swap, and line-targeted frontmatter edits (D79).
+//! The writer (Stage 1 item 8): the only path that changes workspace files. Every change is a
+//! proposal with a diff, applied or rejected as a whole.
 //!
-//! Scope and exit tests: docs/stage-1/STAGE-1.md, item 8.
+//! - **Byte safety** (editor round-trip spike): strict UTF-8, the BOM and each file's own line
+//!   ending kept, nothing normalized; edits replace exact ranges, so no other byte moves.
+//! - **Frontmatter** (D79): only the lines of the keys that change, in D74 form.
+//! - **Applying** (watch-guard spike): compare and swap, a quiet period, atomic writes, unchanged
+//!   files skipped, all or nothing, and undo.
+//! - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules.
+//!
+//! Scope and exit tests: docs/stage-1/STAGE-1.md, item 8 (E6).
+
+pub mod edits;
+pub mod encoding;
+pub mod frontmatter;
+pub mod linter;
+pub mod proposal;
+
+use std::path::Path;
+
+pub use proposal::{Applied, Change, Proposal, Refused, apply, undo};
+
+/// Reads a file the writer may change: strict UTF-8, or an error naming why it's read-only.
+fn read(root: &Path, rel: &str) -> Result<(Vec<u8>, String, encoding::Encoding), String> {
+    let bytes = std::fs::read(root.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
+    let (text, enc) = encoding::decode(&bytes).map_err(|e| format!("{rel}: {e}"))?;
+    Ok((bytes, text, enc))
+}
+
+/// A change that sets one frontmatter key (D79).
+pub fn set_frontmatter(
+    root: &Path,
+    rel: &str,
+    key: &str,
+    value: &frontmatter::FmValue,
+) -> Result<Change, String> {
+    let (bytes, text, enc) = read(root, rel)?;
+    let out = frontmatter::set(&text, key, value, enc.ending).map_err(|e| format!("{rel}: {e}"))?;
+    Ok(Change::new(rel, bytes, encoding::encode(&out, enc)))
+}
+
+/// A change that removes one frontmatter key (D79).
+pub fn remove_frontmatter(root: &Path, rel: &str, key: &str) -> Result<Change, String> {
+    let (bytes, text, enc) = read(root, rel)?;
+    Ok(Change::new(
+        rel,
+        bytes,
+        encoding::encode(&frontmatter::remove(&text, key), enc),
+    ))
+}
+
+/// Changes that set every slot of `<node>.<field>` to `value` in the given files (model §7.1).
+/// Files without such a slot give no change.
+pub fn set_slots(
+    root: &Path,
+    files: &[String],
+    node: &str,
+    field: &str,
+    value: &str,
+) -> Result<Vec<Change>, String> {
+    let mut out = Vec::new();
+    for rel in files {
+        let Ok((bytes, text, enc)) = read(root, rel) else {
+            continue;
+        };
+        if !text.contains("sy:fact") {
+            continue;
+        }
+        let (new, n) =
+            edits::set_slots(&text, node, field, value).map_err(|e| format!("{rel}: {e}"))?;
+        if n > 0 {
+            out.push(Change::new(rel, bytes, encoding::encode(&new, enc)));
+        }
+    }
+    Ok(out)
+}
+
+/// A change that regenerates every `<id>` view in one file. The lines must already be
+/// Linter-clean, so Obsidian's Linter has nothing to change when the file is next saved.
+pub fn set_view(
+    root: &Path,
+    rel: &str,
+    id: &str,
+    lines: &str,
+    rules: &linter::Rules,
+) -> Result<Option<Change>, String> {
+    if !rules.is_clean(lines) {
+        return Err(format!(
+            "the view {id} isn't Linter-clean: the workspace's rules would change it to {:?}",
+            rules.apply(lines)
+        ));
+    }
+    let (bytes, text, enc) = read(root, rel)?;
+    let (new, n) =
+        edits::set_view(&text, id, lines, enc.ending).map_err(|e| format!("{rel}: {e}"))?;
+    Ok((n > 0).then(|| Change::new(rel, bytes, encoding::encode(&new, enc))))
+}
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use frontmatter::FmValue;
+
     #[test]
-    fn builds_on_the_model() {
-        assert_eq!(sy_model::MODEL_VERSION, "1.0");
+    fn a_frontmatter_proposal_end_to_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        let original = b"\xEF\xBB\xBF---\r\ntitle: Note\r\n---\r\nBody\r\n";
+        std::fs::write(r.join("n.md"), original).unwrap();
+        let c = set_frontmatter(r, "n.md", "status", &FmValue::Text("active".into())).unwrap();
+        assert_eq!(
+            c.after,
+            b"\xEF\xBB\xBF---\r\ntitle: Note\r\nstatus: active\r\n---\r\nBody\r\n"
+        );
+        let p = Proposal {
+            title: "Set status".into(),
+            why: "test".into(),
+            changes: vec![c],
+        };
+        let done = apply(r, &p, std::time::Duration::ZERO).unwrap();
+        undo(r, &done).unwrap();
+        assert_eq!(std::fs::read(r.join("n.md")).unwrap(), original);
+    }
+
+    #[test]
+    fn invalid_utf8_is_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("bad.md"), b"---\ntitle: \xFF\n---\n").unwrap();
+        let err =
+            set_frontmatter(dir.path(), "bad.md", "a", &FmValue::Text("b".into())).unwrap_err();
+        assert!(err.contains("UTF-8"), "{err}");
+    }
+
+    #[test]
+    fn views_must_be_linter_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("v.md"),
+            "<!-- sy:view p -->\n<!-- /sy:view -->\n",
+        )
+        .unwrap();
+        let rules = linter::Rules {
+            enabled: vec!["trailing-spaces"],
+            unknown: vec![],
+        };
+        assert!(
+            set_view(dir.path(), "v.md", "p", "- a  ", &rules)
+                .unwrap_err()
+                .contains("Linter-clean")
+        );
+        let c = set_view(dir.path(), "v.md", "p", "- a", &rules)
+            .unwrap()
+            .unwrap();
+        assert_eq!(c.after, b"<!-- sy:view p -->\n- a\n<!-- /sy:view -->\n");
     }
 }

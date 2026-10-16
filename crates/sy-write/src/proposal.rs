@@ -1,0 +1,298 @@
+//! Proposals: every change to the workspace is one, with a diff, applied or rejected as a whole.
+//!
+//! Applying follows the watch-guard spike's rules:
+//! - **Compare and swap:** each file is re-read just before writing; if its hash moved since the
+//!   proposal was made, nothing is written and the proposal must be re-planned.
+//! - **Quiet period:** a file changed in the last few seconds isn't written (unsaved typing in
+//!   Obsidian lands about two seconds after it stops).
+//! - **Atomic writes:** a dot-prefixed temp file in the same folder, then a rename.
+//! - **Skip unchanged:** a change whose bytes equal the file's isn't written.
+//! - **All or nothing:** every file is checked before any is written, and a failed write puts the
+//!   earlier ones back.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use serde::Serialize;
+
+/// The default quiet period after an outside change.
+pub const QUIET: Duration = Duration::from_secs(3);
+
+fn hash(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}
+
+/// One file's change: its bytes when the proposal was made, and after.
+#[derive(Debug, Clone, Serialize)]
+pub struct Change {
+    pub path: String,
+    #[serde(skip)]
+    pub before: Vec<u8>,
+    #[serde(skip)]
+    pub after: Vec<u8>,
+    pub before_hash: String,
+    pub after_hash: String,
+}
+
+impl Change {
+    pub fn new(path: &str, before: Vec<u8>, after: Vec<u8>) -> Change {
+        Change {
+            path: path.to_owned(),
+            before_hash: hash(&before),
+            after_hash: hash(&after),
+            before,
+            after,
+        }
+    }
+
+    /// A unified diff of the change, for review.
+    pub fn diff(&self) -> String {
+        let a = String::from_utf8_lossy(&self.before);
+        let b = String::from_utf8_lossy(&self.after);
+        similar::TextDiff::from_lines(a.as_ref(), b.as_ref())
+            .unified_diff()
+            .context_radius(2)
+            .header(&format!("a/{}", self.path), &format!("b/{}", self.path))
+            .to_string()
+    }
+}
+
+/// A set of changes, reviewed and applied as one.
+#[derive(Debug, Clone, Serialize)]
+pub struct Proposal {
+    pub title: String,
+    /// Why: the check, fact or request it comes from.
+    pub why: String,
+    pub changes: Vec<Change>,
+}
+
+impl Proposal {
+    /// The changes that actually change something.
+    pub fn effective(&self) -> impl Iterator<Item = &Change> {
+        self.changes.iter().filter(|c| c.before != c.after)
+    }
+
+    /// The whole diff.
+    pub fn diff(&self) -> String {
+        self.effective().map(Change::diff).collect()
+    }
+}
+
+/// What applying did: enough to undo it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Applied {
+    pub title: String,
+    pub written: Vec<Change>,
+}
+
+/// Why a proposal wasn't applied. Nothing was written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// The file changed since the proposal was made: re-plan.
+    Moved(String),
+    /// The file changed a moment ago: try again after the quiet period.
+    Busy(String),
+    /// Reading or writing failed (the earlier writes were put back).
+    Io(String),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refused::Moved(p) => write!(f, "{p} changed since the proposal was made; re-plan it"),
+            Refused::Busy(p) => write!(f, "{p} changed a moment ago; try again in a few seconds"),
+            Refused::Io(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+/// Writes atomically: a dot-prefixed temp file beside the target, then a rename.
+fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.sy-tmp"));
+    std::fs::write(&tmp, bytes)?;
+    if let Ok(meta) = std::fs::metadata(path) {
+        let _ = std::fs::set_permissions(&tmp, meta.permissions());
+    }
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+/// The current bytes of a file, or none when it doesn't exist.
+fn current(path: &Path) -> Result<Option<Vec<u8>>, Refused> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Refused::Io(format!("{}: {e}", path.display()))),
+    }
+}
+
+fn recently_changed(path: &Path, quiet: Duration) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .is_some_and(|age| age < quiet)
+}
+
+/// Applies a proposal, all or nothing.
+pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applied, Refused> {
+    let todo: Vec<(&Change, PathBuf)> = proposal
+        .effective()
+        .map(|c| (c, root.join(&c.path)))
+        .collect();
+    for (c, path) in &todo {
+        let now = current(path)?.unwrap_or_default();
+        if hash(&now) != c.before_hash {
+            return Err(Refused::Moved(c.path.clone()));
+        }
+        if !c.before.is_empty() && recently_changed(path, quiet) {
+            return Err(Refused::Busy(c.path.clone()));
+        }
+    }
+    let mut written: Vec<Change> = Vec::new();
+    for (c, path) in &todo {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Err(e) = atomic_write(path, &c.after) {
+            for w in written.iter().rev() {
+                let _ = atomic_write(&root.join(&w.path), &w.before);
+            }
+            return Err(Refused::Io(format!(
+                "{}: {e}; earlier writes were put back",
+                c.path
+            )));
+        }
+        written.push((*c).clone());
+    }
+    Ok(Applied {
+        title: proposal.title.clone(),
+        written,
+    })
+}
+
+/// Undoes an applied proposal, with the same compare-and-swap: a file edited since is left alone
+/// and the undo is refused.
+pub fn undo(root: &Path, applied: &Applied) -> Result<(), Refused> {
+    let reverse = Proposal {
+        title: format!("Undo: {}", applied.title),
+        why: "undo".to_owned(),
+        changes: applied
+            .written
+            .iter()
+            .map(|c| Change::new(&c.path, c.after.clone(), c.before.clone()))
+            .collect(),
+    };
+    apply(root, &reverse, Duration::ZERO).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ws() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("a.md"), "one\n").unwrap();
+        std::fs::write(d.path().join("b.md"), "two\n").unwrap();
+        d
+    }
+
+    fn change(root: &Path, path: &str, after: &str) -> Change {
+        Change::new(
+            path,
+            std::fs::read(root.join(path)).unwrap_or_default(),
+            after.as_bytes().to_vec(),
+        )
+    }
+
+    #[test]
+    fn applies_whole_and_undoes() {
+        let d = ws();
+        let r = d.path();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![
+                change(r, "a.md", "ONE\n"),
+                change(r, "b.md", "two\n"),
+                change(r, "new.md", "fresh\n"),
+            ],
+        };
+        assert!(p.diff().contains("-one\n+ONE"), "{}", p.diff());
+        let done = apply(r, &p, Duration::ZERO).unwrap();
+        assert_eq!(done.written.len(), 2, "the unchanged file isn't written");
+        assert_eq!(std::fs::read_to_string(r.join("a.md")).unwrap(), "ONE\n");
+        assert_eq!(
+            std::fs::read_to_string(r.join("new.md")).unwrap(),
+            "fresh\n"
+        );
+        assert!(
+            std::fs::read_dir(r)
+                .unwrap()
+                .flatten()
+                .all(|e| !e.file_name().to_string_lossy().ends_with(".sy-tmp"))
+        );
+        undo(r, &done).unwrap();
+        assert_eq!(std::fs::read_to_string(r.join("a.md")).unwrap(), "one\n");
+        assert_eq!(
+            std::fs::read(r.join("new.md")).unwrap(),
+            b"",
+            "a created file is emptied on undo"
+        );
+    }
+
+    #[test]
+    fn a_moved_file_stops_everything() {
+        let d = ws();
+        let r = d.path();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![change(r, "a.md", "ONE\n"), change(r, "b.md", "TWO\n")],
+        };
+        std::fs::write(r.join("b.md"), "two, edited by hand\n").unwrap();
+        assert_eq!(
+            apply(r, &p, Duration::ZERO).unwrap_err(),
+            Refused::Moved("b.md".into())
+        );
+        assert_eq!(
+            std::fs::read_to_string(r.join("a.md")).unwrap(),
+            "one\n",
+            "nothing was written"
+        );
+    }
+
+    #[test]
+    fn the_quiet_period_waits_for_typing() {
+        let d = ws();
+        let r = d.path();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![change(r, "a.md", "ONE\n")],
+        };
+        assert_eq!(
+            apply(r, &p, Duration::from_secs(60)).unwrap_err(),
+            Refused::Busy("a.md".into())
+        );
+    }
+
+    #[test]
+    fn undo_refuses_after_a_later_edit() {
+        let d = ws();
+        let r = d.path();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![change(r, "a.md", "ONE\n")],
+        };
+        let done = apply(r, &p, Duration::ZERO).unwrap();
+        std::fs::write(r.join("a.md"), "ONE, then more\n").unwrap();
+        assert!(matches!(undo(r, &done), Err(Refused::Moved(_))));
+    }
+}

@@ -16,7 +16,8 @@
 - **Item 5 in progress (2026-10-15):** the check engine, `sy check`, all eleven Rust checks (the last, `names.ledger`, with item 7), and every rule of today's link and integrity validators. Details under item 5.
 - **Item 6 done (2026-10-15):** the tool runner, `sy tool list|run`, `sy check --tools`, and manifests for ten of today's tools in the workspace. Details under item 6.
 - **The interface moved onto Unicron (D89, D90), merged as snds/synapse#1.**
-- **Item 7 in progress (2026-10-15):** E7 is met; the name ledger runs in the engine (`sy names`), and the general facts engine reads fact homes, slots and views (`sy facts`). Details under item 7. Next: item 8 (the writer), which applies fact updates as proposals.
+- **Item 7 in progress (2026-10-15):** E7 is met; the name ledger runs in the engine (`sy names`), and the general facts engine reads fact homes, slots and views (`sy facts`). Details under item 7.
+- **Item 8 done (2026-10-15):** the writer (`sy-write`); E6 met. Details under item 8. Next: item 9 (the `sy` CLI).
 
 ## Parallel track: the app shell (D85)
 
@@ -306,6 +307,25 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
 - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules, which are read from its settings.
 - **Frontmatter edits change only the lines they must (D79, proposed):** the keys that change, rewritten in D74 form, with every other byte left alone. That's exactly how the 14 fix-backs were applied safely. A full YAML round-trip library would reformat whole blocks.
 - **Gate:** E6.
+
+**Done (2026-10-15):**
+
+- **`sy-write`, the only path that changes files:**
+  - **`encoding`:** strict UTF-8. Invalid files are read-only, never repaired. The BOM is kept, the file's own line ending is used for added lines (CRLF wins a tie), and nothing is normalized.
+  - **`frontmatter` (D79):** set or remove a top-level key. Only that key's lines are rewritten, in D74 form: quoted when a YAML 1.1 reader would retype it, wikilinks quoted, bare dates plain, block lists. Comments, order and every other byte stay.
+  - **`edits`:** exact byte-range replacement, which never splits a character. Slot and view updates (model §7) are built on it, and pinned regions are skipped.
+  - **`proposal`:** changes with a unified diff, applied as a whole.
+    - Every file is compare-and-swapped first, so a file edited since stops everything.
+    - A 3-second quiet period after outside changes.
+    - Atomic writes: a dot-prefixed temp file, then a rename.
+    - Unchanged files are skipped, and earlier writes are put back if a later one fails.
+    - Undo uses the same compare-and-swap.
+  - **`linter`:** reads the workspace's Obsidian Linter settings and applies its enabled rules: trailing spaces, consecutive blank lines, and the space after list markers. Generated view text must be a fixed point. Other enabled rules are listed as not checked.
+- **E6 met** (`crates/sy-write/tests/e6.rs`). Every text file gets a real edit: a frontmatter key, or a one-character insert where there's no frontmatter. The result must equal the original plus exactly that edit, and taking it out must give the original byte for byte.
+  - **The edge-case corpus,** in CI: 14 text files, including CRLF, CR-only, mixed endings, BOM, NFD, emoji, NUL, a 100 KB line and U+2028. The invalid-UTF-8 file is refused. Each also goes through a real apply and undo on disk. Nothing changed outside an edit.
+  - **T1:** 2,112 text files, with 1,032 frontmatter edits and 1,080 text edits, and 24 binary files refused. Nothing changed outside an edit.
+  - Dropping the BOM on purpose fails the test on both BOM fixtures.
+- **`sy names --apply-slots`** now runs through the writer. It prints the proposal's diff, then applies it with compare-and-swap. In a scratch repo it fixed a drifted slot, kept CRLF, and left a slot shown in inline code alone.
 
 ### 9. The `sy` CLI
 

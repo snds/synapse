@@ -21,9 +21,10 @@ Commands:
                         run one of them. A run that writes needs --allow-write. Tools
                         run only from workspaces you name here, which count as yours (D80)
 
-  names <repo> [--vault <dir>] [--json] [--write] [--rename <new>]
+  names <repo> [--vault <dir>] [--json] [--write] [--rename <new>] [--apply-slots]
                         the name ledger (D37, D43): every place the app's name appears, against
-                        brand/name-ledger.json; --write refreshes it, --rename prints the impact
+                        brand/name-ledger.json; --write refreshes it, --rename prints the impact,
+                        --apply-slots sets every name slot in the repo through the writer
 
   facts <workspace> --layout <file> get|impact <node-id>.<field> [--json]
                         a fact's value from its home, or what a change to it would touch:
@@ -525,6 +526,34 @@ fn names(args: &[String]) -> (u8, String) {
             .map(|((r, p), h)| (format!("{r}:{p}"), h))
             .collect();
         return (0, serde_json::to_string_pretty(&flat).unwrap_or_default());
+    }
+    if args.iter().any(|a| a == "--apply-slots") {
+        // As name-ledger.py does: the repo's Markdown slots only, now as one proposal.
+        let Some(files) = sy_check::git_tracked(repo) else {
+            return (2, "sy names: the repo isn't a git repository".to_owned());
+        };
+        let md: Vec<String> = files.into_iter().filter(|f| f.ends_with(".md")).collect();
+        let (node, field) = fact.split_once('.').unwrap_or((fact.as_str(), "name"));
+        let changes = match sy_write::set_slots(repo, &md, node, field, &terms.current) {
+            Ok(c) => c,
+            Err(e) => return (1, format!("sy names: {e}")),
+        };
+        if changes.is_empty() {
+            return (0, "slots updated in 0 file(s)".to_owned());
+        }
+        let proposal = sy_write::Proposal {
+            title: format!("Set every {fact} slot to {:?}", terms.current),
+            why: "name ledger: slot drift".to_owned(),
+            changes,
+        };
+        print!("{}", proposal.diff());
+        return match sy_write::apply(repo, &proposal, sy_write::proposal::QUIET) {
+            Ok(done) => (
+                0,
+                format!("slots updated in {} file(s)", done.written.len()),
+            ),
+            Err(e) => (1, format!("sy names: nothing written: {e}")),
+        };
     }
     if let Some(new) = flag(args, "--rename") {
         return (

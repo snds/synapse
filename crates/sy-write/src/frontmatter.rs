@@ -1,0 +1,213 @@
+//! Frontmatter edits, line by line (D79): only the lines of the keys that change are rewritten, in
+//! D74 form (the same in YAML 1.1 and 1.2 readers); every other byte stays, comments and key order
+//! included. Reads use `serde-saphyr` elsewhere; writes never round-trip YAML.
+
+/// A value to write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FmValue {
+    Text(String),
+    /// A block list (`- item` lines), as D74 asks for.
+    List(Vec<String>),
+}
+
+/// The frontmatter block: byte offsets of its first content line and of its closing `---` line.
+fn block(text: &str) -> Option<(usize, usize)> {
+    let first = text.find('\n')? + 1;
+    if text[..first].trim_end_matches(['\r', '\n']) != "---" {
+        return None;
+    }
+    let mut at = first;
+    while at < text.len() {
+        let end = text[at..].find('\n').map_or(text.len(), |i| at + i + 1);
+        if text[at..end].trim_end_matches(['\r', '\n']) == "---" {
+            return Some((first, at));
+        }
+        at = end;
+    }
+    None
+}
+
+/// Lines of `text[from..to]`, as (start, end) byte offsets including their line ending.
+fn lines(text: &str, from: usize, to: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut at = from;
+    while at < to {
+        let end = text[at..to].find('\n').map_or(to, |i| at + i + 1);
+        out.push((at, end));
+        at = end;
+    }
+    out
+}
+
+/// The byte range of `key`'s lines: the `key:` line and the indented or list lines that follow it,
+/// without trailing blank lines.
+fn key_range(text: &str, key: &str) -> Option<(usize, usize)> {
+    let (start, close) = block(text)?;
+    let ls = lines(text, start, close);
+    let prefix = format!("{key}:");
+    let i = ls.iter().position(|&(a, b)| {
+        let line = &text[a..b];
+        line.starts_with(&prefix)
+            && line[prefix.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| c.is_whitespace())
+    })?;
+    let mut j = i + 1;
+    while j < ls.len() {
+        let line = &text[ls[j].0..ls[j].1];
+        let continues = line.starts_with([' ', '\t'])
+            || line.starts_with("- ")
+            || line.trim().is_empty()
+            || line.trim_end() == "-";
+        if !continues {
+            break;
+        }
+        j += 1;
+    }
+    while j > i + 1 && text[ls[j - 1].0..ls[j - 1].1].trim().is_empty() {
+        j -= 1;
+    }
+    Some((ls[i].0, ls[j - 1].1))
+}
+
+/// A scalar in D74 form: plain when every YAML reader reads it as the same text, otherwise quoted.
+pub fn scalar(s: &str) -> String {
+    let lower = s.to_lowercase();
+    let yaml11 = matches!(
+        lower.as_str(),
+        "y" | "n" | "yes" | "no" | "on" | "off" | "true" | "false" | "null" | "~"
+    );
+    let numberish = s.parse::<f64>().is_ok()
+        || s.split(':').count() > 1
+            && s.split(':')
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+        || s.starts_with('0') && s.len() > 1 && s.chars().all(|c| c.is_ascii_digit());
+    let bare_date = s.len() == 10
+        && s.as_bytes()[4] == b'-'
+        && s.as_bytes()[7] == b'-'
+        && s.chars().filter(|c| c.is_ascii_digit()).count() == 8;
+    let special = s.is_empty()
+        || s.starts_with([
+            ' ', '\t', '[', ']', '{', '}', '>', '|', '*', '&', '!', '%', '@', '`', '\'', '"', '#',
+            ',', '?', '-', ':',
+        ])
+        || s.ends_with([' ', '\t', ':'])
+        || s.contains(": ")
+        || s.contains(" #")
+        || s.contains('\n')
+        || s.contains("[[");
+    if bare_date && !special {
+        return s.to_owned(); // Obsidian's Date form stays plain (model §4.1)
+    }
+    if yaml11 || numberish || special {
+        let escaped = s
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+            .replace('\t', "\\t");
+        format!("\"{escaped}\"")
+    } else {
+        s.to_owned()
+    }
+}
+
+fn render(key: &str, value: &FmValue, ending: &str) -> String {
+    match value {
+        FmValue::Text(s) => format!("{key}: {}{ending}", scalar(s)),
+        FmValue::List(items) if items.is_empty() => format!("{key}: []{ending}"),
+        FmValue::List(items) => {
+            let mut out = format!("{key}:{ending}");
+            for item in items {
+                out.push_str(&format!("  - {}{ending}", scalar(item)));
+            }
+            out
+        }
+    }
+}
+
+/// Sets a top-level key: its lines are replaced, or a new line goes just before the closing
+/// `---`. Errors when the text has no frontmatter block.
+pub fn set(text: &str, key: &str, value: &FmValue, ending: &str) -> Result<String, String> {
+    let (_, close) = block(text).ok_or("no frontmatter block")?;
+    let line = render(key, value, ending);
+    Ok(match key_range(text, key) {
+        Some((a, b)) => format!("{}{}{}", &text[..a], line, &text[b..]),
+        None => format!("{}{}{}", &text[..close], line, &text[close..]),
+    })
+}
+
+/// Removes a top-level key and its lines. Unchanged when the key isn't there.
+pub fn remove(text: &str, key: &str) -> String {
+    match key_range(text, key) {
+        Some((a, b)) => format!("{}{}", &text[..a], &text[b..]),
+        None => text.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOTE: &str =
+        "---\n# kept comment\ntitle: Old\ntags:\n  - a\n  - b\n\nversion: \"1.0\"\n---\nBody\n";
+
+    #[test]
+    fn only_the_key_lines_change() {
+        let out = set(NOTE, "title", &FmValue::Text("New: title".into()), "\n").unwrap();
+        assert_eq!(out, NOTE.replace("title: Old\n", "title: \"New: title\"\n"));
+        let out = set(
+            NOTE,
+            "tags",
+            &FmValue::List(vec!["x".into(), "[[note]]".into()]),
+            "\n",
+        )
+        .unwrap();
+        assert_eq!(
+            out,
+            NOTE.replace("tags:\n  - a\n  - b\n", "tags:\n  - x\n  - \"[[note]]\"\n"),
+            "the blank line after the list stays"
+        );
+        let out = set(NOTE, "status", &FmValue::Text("active".into()), "\n").unwrap();
+        assert_eq!(
+            out,
+            NOTE.replace(
+                "version: \"1.0\"\n---",
+                "version: \"1.0\"\nstatus: active\n---"
+            )
+        );
+        assert_eq!(
+            remove(&out, "status"),
+            NOTE,
+            "set then remove is the original, byte for byte"
+        );
+    }
+
+    #[test]
+    fn crlf_and_missing_blocks() {
+        let crlf = NOTE.replace('\n', "\r\n");
+        let out = set(&crlf, "status", &FmValue::Text("on".into()), "\r\n").unwrap();
+        assert!(out.contains("status: \"on\"\r\n---\r\n"), "{out:?}");
+        assert_eq!(remove(&out, "status"), crlf);
+        assert!(set("No frontmatter\n", "a", &FmValue::Text("b".into()), "\n").is_err());
+    }
+
+    #[test]
+    fn d74_scalars() {
+        for (input, want) in [
+            ("plain words", "plain words"),
+            ("yes", "\"yes\""),
+            ("1.10", "\"1.10\""),
+            ("0755", "\"0755\""),
+            ("1:30", "\"1:30\""),
+            ("2026-10-15", "2026-10-15"),
+            ("[[note]]", "\"[[note]]\""),
+            ("a: b", "\"a: b\""),
+            ("say \"hi\"", "say \"hi\""),
+            ("", "\"\""),
+            ("- item", "\"- item\""),
+        ] {
+            assert_eq!(scalar(input), want, "{input}");
+        }
+    }
+}
