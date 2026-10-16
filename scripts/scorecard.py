@@ -157,7 +157,7 @@ def page(card):
     return f"""# Stage 1 scorecard
 
 **Snapshot:** {card['snapshot']['set']} (workspace commit `{card['snapshot']['commit']}`, {card['snapshot']['files']} files).
-**Synapse:** `{card['synapse']}`. **Run:** {card['run']}. **Result:** {card['passed']} of {len(card['tests'])} exit tests pass.
+**Engine:** `{card['engine']}`. **Run:** {card['run']}. **Result:** {card['passed']} of {len(card['tests'])} exit tests pass.
 
 | # | Test | Target | Measure | Result | Detail |
 |---|---|---|---|---|---|
@@ -214,7 +214,7 @@ def main():
     card = {
         "run": now.isoformat(timespec="seconds"),
         "snapshot": {k: manifest[k] for k in ("set", "commit", "taken", "files")},
-        "synapse": run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip(),
+        "engine": run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip(),
         "passed": sum(t["pass"] for t in tests.values()),
         "tests": tests,
     }
