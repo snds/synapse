@@ -1,28 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
+import { Badge, Button, Icon, Kbd, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, cn } from "@unicron/ui";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { placeLabel, type Place } from "@/components/Rail";
 import { useShell, type Theme } from "@/components/Shell";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery } from "@/lib/engine";
-import { cn } from "@/lib/utils";
 
 /** Marks data the engine doesn't provide yet, so nothing sample passes for real. */
 export function SampleTag() {
   return (
-    <span
-      title="Sample data: the engine doesn't provide this yet"
-      className="rounded-full border px-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
-    >
+    <Badge variant="outline" title="Sample data: the engine doesn't provide this yet">
       Sample
-    </span>
+    </Badge>
   );
 }
 
 /** Re-reads the workspace now, and says what the refresh did. */
-function RefreshButton() {
+function IndexRefresh() {
   const overview = useQuery(overviewQuery);
   const refresh = async () => {
     const r = await overview.refetch();
@@ -34,7 +28,7 @@ function RefreshButton() {
   };
   return (
     <Button variant="ghost" size="icon" aria-label="Refresh the index" disabled={overview.isFetching} onClick={refresh}>
-      <Icon name="refresh" size={18} className={cn(overview.isFetching && "animate-spin")} />
+      <Icon name="refresh" className={cn("size-4.5", overview.isFetching && "animate-spin")} />
     </Button>
   );
 }
@@ -56,19 +50,19 @@ export function Page({ place, inspectorLabel, inspector, children }: {
       <main className="flex min-h-0 min-w-0 flex-col">
         <header className="flex h-13 shrink-0 items-center gap-3 border-b px-6 select-none" {...dragRegion(titleBar)}>
           <h1 className="text-sm font-semibold">{placeLabel(place)}</h1>
-          <span className="flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-            <Icon name="person" size={14} /> Personal
-          </span>
+          <Badge variant="outline">
+            <Icon name="person" data-icon="inline-start" /> Personal
+          </Badge>
           <div className="flex-1" />
-          <RefreshButton />
+          <IndexRefresh />
           <Button variant="outline" size="sm" className="w-56 justify-start text-muted-foreground" onClick={openPalette}>
-            <Icon name="search" size={16} />
+            <Icon className="size-4" name="search" />
             <span className="flex-1 text-left">Search or run a command</span>
-            <kbd className="font-sans text-[11px]">⌘K</kbd>
+            <Kbd>⌘K</Kbd>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Appearance" />}>
-              <Icon name={theme === "dark" ? "dark_mode" : theme === "light" ? "light_mode" : "contrast"} size={18} />
+              <Icon className="size-4.5" name={theme === "dark" ? "dark_mode" : theme === "light" ? "light_mode" : "contrast"} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>

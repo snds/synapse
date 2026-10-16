@@ -1,8 +1,6 @@
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { Button, Icon, cn } from "@unicron/ui";
 import { HealthLabel, SeverityBadge } from "@/components/Status";
-import { cn } from "@/lib/utils";
 import type { HealthIssue } from "@/lib/engine";
 import type { Project } from "@/mock/data";
 
@@ -40,10 +38,10 @@ export function ProjectInspector({ project }: { project: Project }) {
       </dl>
       <div className="flex gap-2">
         <Button size="sm" variant="outline" onClick={() => toast("The baton opens in the Library")}>
-          <Icon name="description" size={16} /> Open baton
+          <Icon className="size-4" name="description" /> Open baton
         </Button>
         <Button size="sm" variant="ghost" onClick={() => toast.success("Next action copied")}>
-          <Icon name="content_copy" size={16} /> Copy next action
+          <Icon className="size-4" name="content_copy" /> Copy next action
         </Button>
       </div>
     </div>
@@ -99,7 +97,7 @@ export function IssueInspector({ issue }: { issue: HealthIssue }) {
           </div>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => toast.success("Applied the change. Undo is in History.")}>
-              <Icon name="check" size={16} /> Accept
+              <Icon className="size-4" name="check" /> Accept
             </Button>
             <Button size="sm" variant="outline" onClick={() => toast("Proposal rejected")}>
               Reject
@@ -108,7 +106,7 @@ export function IssueInspector({ issue }: { issue: HealthIssue }) {
         </div>
       ) : (
         <Button size="sm" variant="outline" className="self-start" onClick={() => toast("An agent job will draft this fix for review")}>
-          <Icon name="smart_toy" size={16} /> Ask an agent to propose a fix
+          <Icon className="size-4" name="smart_toy" /> Ask an agent to propose a fix
         </Button>
       )}
     </div>

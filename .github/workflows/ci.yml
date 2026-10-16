@@ -67,8 +67,14 @@ jobs:
       - name: App type-check and build
         working-directory: app
         run: |
+          # @snds/dsa installs from git, and its prepare step runs pnpm.
+          corepack enable
+          export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
           npm ci --no-audit --no-fund
           npm run build
+      - name: Design-system ratchet (dsa, against Unicron)
+        working-directory: app
+        run: npm run ds:ratchet
 
   test:
     name: Tests (${{ matrix.os }})

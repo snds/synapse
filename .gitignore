@@ -21,3 +21,7 @@ spikes/age-sealed/out/
 
 # Tauri build output
 /app/src-tauri/gen/
+
+# dsa output: reports are regenerated; only the ratchet baseline is tracked.
+/app/.dsa/*
+!/app/.dsa/baseline.json

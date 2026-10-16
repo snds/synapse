@@ -1,19 +1,40 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { Toaster } from "@unicron/ui";
 import { Outlet } from "@tanstack/react-router";
-import { Toaster } from "@/components/ui/sonner";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Rail, usePlace } from "@/components/Rail";
 import { syncWindowTheme } from "@/components/TitleBar";
 
 export type Theme = "light" | "dark" | "system";
 
-function useTheme(): [Theme, (t: Theme) => void] {
-  const [theme, setTheme] = useState<Theme>("system");
+const THEME_KEY = "theme";
+
+/** The saved appearance, if any. Storage can be unavailable (private windows, tests). */
+function savedTheme(): Theme {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === "light" || t === "dark" ? t : "system";
+  } catch {
+    return "system";
+  }
+}
+
+/**
+ * The appearance setting: the `dark` class on <html>, which is all Unicron needs (docs/05), plus
+ * the window buttons (syncWindowTheme) and the toaster. Remembered between launches.
+ */
+function useAppTheme(): [Theme, (t: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>(savedTheme);
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && media.matches));
     apply();
     syncWindowTheme(theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Not remembered this time; the setting still applies.
+    }
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [theme]);
@@ -35,7 +56,7 @@ export function useShell(): ShellState {
  */
 export function Shell() {
   const [palette, setPalette] = useState(false);
-  const [theme, setTheme] = useTheme();
+  const [theme, setTheme] = useAppTheme();
   const place = usePlace();
 
   useEffect(() => {
@@ -58,7 +79,7 @@ export function Shell() {
         <Outlet />
       </div>
       <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} />
-      <Toaster position="bottom-center" />
+      <Toaster position="bottom-center" theme={theme} />
     </ShellContext.Provider>
   );
 }

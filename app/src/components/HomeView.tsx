@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { Button, buttonVariants, Icon, cn } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import { ProjectInspector } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { HealthLabel, SEVERITIES, SeverityBadge } from "@/components/Status";
@@ -46,7 +44,7 @@ function HealthSummary() {
   if (overview.isError) {
     return (
       <div className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger-text">
-        <Icon name="error" size={16} className="mt-0.5" />
+        <Icon name="error" className="size-4 mt-0.5" />
         <span className="flex-1">Couldn't read the workspace: {String(overview.error)}</span>
         <Button size="xs" variant="outline" onClick={() => overview.refetch()}>Try again</Button>
       </div>
@@ -81,7 +79,7 @@ export function HomeView() {
             </p>
             <p className="mt-1.5 text-sm">{lastSession.summary}</p>
             <div className="mt-3 flex items-start gap-2 rounded-md bg-brand-surface px-3 py-2 text-sm text-brand-text">
-              <Icon name="arrow_forward" size={16} className="mt-0.5" />
+              <Icon name="arrow_forward" className="size-4 mt-0.5" />
               <span><span className="font-medium">Next: </span>{lastSession.next}</span>
             </div>
           </div>
@@ -91,7 +89,7 @@ export function HomeView() {
           <ul className="divide-y rounded-lg border bg-card">
             {needsYou.map((n) => (
               <li key={n.text} className="flex items-start gap-3 px-4 py-2.5">
-                <Icon name={n.icon} size={18} className="mt-0.5 text-muted-foreground" />
+                <Icon name={n.icon} className="size-4.5 mt-0.5 text-muted-foreground" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium">{n.text}</p>
                   <p className="text-xs text-muted-foreground">{n.detail}</p>
@@ -130,7 +128,7 @@ export function HomeView() {
           sample={overview.data?.source === "sample"}
           action={
             <Link to="/health" className={buttonVariants({ variant: "ghost", size: "xs" })}>
-              Open Health <Icon name="chevron_right" size={14} />
+              Open Health <Icon className="size-3.5" name="chevron_right" />
             </Link>
           }
         >
@@ -141,7 +139,7 @@ export function HomeView() {
           <ul className="divide-y rounded-lg border bg-card">
             {recentJobs.map((j) => (
               <li key={j.name} className="flex items-center gap-3 px-4 py-2.5">
-                <Icon name={j.icon} size={18} className="text-muted-foreground" />
+                <Icon name={j.icon} className="size-4.5 text-muted-foreground" />
                 <span className="text-sm font-medium">{j.name}</span>
                 <span className="flex-1 truncate text-xs text-muted-foreground">{j.detail}</span>
                 <span className="text-xs text-muted-foreground">{j.when}</span>

@@ -1,3 +1,4 @@
+import type { IconName } from "@unicron/ui";
 // Sample data. Personal projects only; scan findings are stated generically. The app shows it
 // where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
 // no engine at all. Each place it appears is marked "Sample".
@@ -31,7 +32,7 @@ export const lastSession = {
   next: "Stage 1, item 1: scaffold the Cargo workspace with macOS and Windows CI.",
 };
 
-export const needsYou = [
+export const needsYou: { icon: IconName; text: string; detail: string }[] = [
   { icon: "badge", text: "Apple Developer membership", detail: "Waiting on Apple support. Blocks the passkey and Touch ID spikes." },
   { icon: "desktop_windows", text: "Time on the Windows PC", detail: "3D graph, Windows Hello, PRF and the surface probe." },
   { icon: "key", text: "Your YubiKey's firmware version", detail: "5.2 or later works; 5.8 or later gives one-touch setup." },
@@ -129,7 +130,7 @@ export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal
   ],
 };
 
-export const recentJobs = [
+export const recentJobs: { icon: IconName; name: string; detail: string; when: string }[] = [
   { icon: "radar", name: "Deep scan", detail: "730 files · 639 findings · 35 min", when: "Oct 14" },
   { icon: "fact_check", name: "Standards check", detail: "29 standards · 3 research agents", when: "Oct 14" },
   { icon: "alt_route", name: "Routing oracle", detail: "5,488 requests · 119/119 cases", when: "Oct 14" },

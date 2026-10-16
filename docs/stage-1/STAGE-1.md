@@ -22,7 +22,7 @@
 
 - **The Tauri 2 wrapper,** with Fontface's title-bar handling.
 - **TanStack Router** for the places, deep links and filters.
-- **Components from the shared Unicron design system (D89, replacing D87).** The shell's current components, a copy of Fontface's shadcn set, stay until Unicron is ready; then the interface moves onto it. The title bar follows Fontface's macOS pattern.
+- **Components from the shared Unicron design system (D89, D90).** Moved 2026-10-15: `@unicron/ui` and `@unicron/tokens` 0.1.0, Synapse's app-extension layer, and the `dsa` ratchet in CI. Details in [app/README.md](../../app/README.md). The title bar follows Fontface's macOS pattern.
 - **Generated types.** TypeScript types are generated from `sy-model`'s Rust types, so the screens use the engine's real shapes, not fixtures.
 
 The screens fill in as each engine item lands: Home and Health with the index and checks, routing with the router.

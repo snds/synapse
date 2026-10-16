@@ -1,17 +1,16 @@
 import { useCallback } from "react";
+import { Icon, type IconName, cn } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Icon } from "@/components/ui/icon";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery, severityCounts } from "@/lib/engine";
-import { cn } from "@/lib/utils";
 
 export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "projects"
   | "personas" | "integrations" | "apps" | "agents" | "create" | "import" | "plugins" | "settings";
 
-export const PLACES: { group: string; items: { id: Place; label: string; icon: string }[] }[] = [
+export const PLACES: { group: string; items: { id: Place; label: string; icon: IconName }[] }[] = [
   { group: "Workspace", items: [
     { id: "home", label: "Home", icon: "home" },
     { id: "library", label: "Library", icon: "folder_open" },
@@ -78,7 +77,7 @@ export function Rail({ place }: { place: Place }) {
       {/* The 52px top row: on macOS the window buttons sit at its left, and the row moves the window. */}
       <div className={cn("flex h-13 shrink-0 items-center gap-2 px-4 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
         <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <Icon name="hub" size={16} filled />
+          <Icon className="size-4" name="hub" fill />
         </span>
         <span className="text-sm font-semibold">{brand.name}</span>
       </div>
@@ -90,7 +89,7 @@ export function Rail({ place }: { place: Place }) {
               {g.items.map((it) => (
                 <li key={it.id}>
                   <PlaceLink place={it.id} aria-current={place === it.id ? "page" : undefined} className={itemClass(place === it.id)}>
-                    <Icon name={it.icon} size={18} filled={place === it.id} />
+                    <Icon className="size-4.5" name={it.icon} fill={place === it.id} />
                     <span className="flex-1 truncate">{it.label}</span>
                     {it.id === "health" && urgent > 0 && (
                       <span className="rounded-full bg-warning-surface px-1.5 text-[11px] font-medium tabular-nums text-warning-text">
@@ -107,7 +106,7 @@ export function Rail({ place }: { place: Place }) {
       </div>
       <div className="border-t p-2">
         <PlaceLink place="settings" aria-current={place === "settings" ? "page" : undefined} className={itemClass(place === "settings")}>
-          <Icon name="settings" size={18} filled={place === "settings"} />
+          <Icon className="size-4.5" name="settings" fill={place === "settings"} />
           Settings
         </PlaceLink>
       </div>
