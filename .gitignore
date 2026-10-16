@@ -3,6 +3,8 @@
 node_modules/
 dist/
 *.log
+__pycache__/
+*.pyc
 
 # OS and editor
 .DS_Store
