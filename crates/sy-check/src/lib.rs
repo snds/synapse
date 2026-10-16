@@ -12,6 +12,7 @@
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, items 5 and 6.
 
+pub mod facts;
 mod integrity;
 pub mod names;
 pub mod portable;
@@ -215,6 +216,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     portable::check(snap, &mut issues);
     integrity::check(snap, &mut issues);
     values::check(snap, &mut issues);
+    facts::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);

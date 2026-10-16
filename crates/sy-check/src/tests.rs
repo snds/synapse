@@ -395,3 +395,139 @@ fn tools_run_with_their_manifests() {
         dishonest[0].summary
     );
 }
+
+/// Fact homes, slots, a view and the impact review, end to end.
+#[test]
+fn facts_slots_views_and_impact() {
+    let ws = workspace();
+    let r = ws.path();
+    write(
+        r,
+        "brand/brand.json",
+        r#"{"id": "n-22222222", "name": "Quokka", "status": "draft"}"#,
+    );
+    write(
+        r,
+        "07-projects/26-quokka/README.md",
+        "---\nid: n-33333333\ntype: project\ntitle: Quokka\nstatus: active\n---\n# Quokka\n",
+    );
+    write(
+        r,
+        "07-projects/26-quokka/SESSION-STATE.md",
+        "# Quokka\n\n### 🤝 Live handoff\n\n- **Next action**: ship the router.\n",
+    );
+    write(
+        r,
+        "07-projects/27-other/README.md",
+        "---\nid: n-44444444\ntype: project\ntitle: Other\nstatus: active\n---\n",
+    );
+    write(
+        r,
+        "07-projects/27-other/SESSION-STATE.md",
+        "### Live handoff\n- **Next action**: rest.\n",
+    );
+    write(
+        r,
+        "views.json",
+        r#"{"views": [{"id": "projects-active", "source": {"type": "project", "where": {"status": "active"}}, "sort": ["title"], "template": "- **{title}:** {baton.next_action}"}]}"#,
+    );
+    write(
+        r,
+        "06-context/overview.md",
+        concat!(
+            "The app is <!-- sy:fact n-22222222.name -->Quokka<!-- /sy:fact -->, status <!-- sy:fact n-22222222.status -->live<!-- /sy:fact -->.\n",
+            "Next: <!-- sy:fact n-33333333.next_action -->ship the router.<!-- /sy:fact -->\n",
+            "Gone: <!-- sy:fact n-99999999.name -->x<!-- /sy:fact -->\n\n",
+            "<!-- sy:view projects-active -->\n- **Other:** rest.\n- **Quokka:** ship the router.\n<!-- /sy:view -->\n\n",
+            "<!-- sy:view projects-active -->\n- **Quokka:** edited by hand\n<!-- /sy:view -->\n\n",
+            "<!-- sy:pinned -->Old: <!-- sy:fact n-22222222.status -->ancient<!-- /sy:fact --><!-- /sy:pinned -->\n",
+            "Plain mention: Quokka is great.\n",
+        ),
+    );
+    write(
+        r,
+        "06-context/broken.md",
+        "<!-- sy:view nope -->\nnever closed\n",
+    );
+    let layout = LAYOUT.replace(
+        r#"{"match": "AGENTS.md", "type": "workspace"},"#,
+        r#"{"match": "AGENTS.md", "type": "workspace"}, {"match": "07-projects/*/README.md", "type": "project"}, {"match": "**/SESSION-STATE.md", "type": "session"}, {"match": "brand/*.json", "type": "data"}, {"match": "06-context/*.md", "type": "context"},"#,
+    );
+    let mut ix = Index::open_in_memory(r, Layout::from_json(&layout).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let snap = Snapshot::read(&ix).unwrap();
+
+    let got = crate::facts::resolve(&snap, "n-33333333", "next_action").unwrap();
+    assert_eq!(
+        (got.home, got.value.as_str()),
+        ("baton", "ship the router."),
+        "README's own folder baton"
+    );
+    assert_eq!(
+        crate::facts::resolve(&snap, "n-22222222", "name")
+            .unwrap()
+            .home,
+        "json"
+    );
+
+    let report = run_on(&snap, &Schemas::load().unwrap());
+    let on = |check: &str| -> Vec<&Issue> {
+        report
+            .issues
+            .iter()
+            .filter(|i| i.check == check && i.nodes[0] == "06-context/overview.md")
+            .collect()
+    };
+    let drift = on("facts.drift");
+    assert_eq!(
+        drift.len(),
+        2,
+        "status drifted, and n-99999999 doesn't exist: {drift:?}"
+    );
+    assert!(
+        drift
+            .iter()
+            .any(|i| i.summary.contains("\"live\"") && i.summary.contains("\"draft\""))
+    );
+    assert!(
+        drift
+            .iter()
+            .any(|i| i.summary.contains("no node has the ID n-99999999"))
+    );
+    let views = on("facts.view-current");
+    assert_eq!(
+        views.len(),
+        1,
+        "the generated view matches; the hand-edited one doesn't: {views:?}"
+    );
+    assert!(
+        views[0].summary.starts_with("Line 10"),
+        "{}",
+        views[0].summary
+    );
+    let broken = find(&report, "facts.markers", "06-context/broken.md");
+    assert!(
+        broken[0].summary.contains("never closed"),
+        "{}",
+        broken[0].summary
+    );
+
+    let imp = crate::facts::impact(&snap, "n-22222222", "name").unwrap();
+    assert_eq!(imp.slots.len(), 1);
+    // The README's title and heading and the baton's heading mention it too; in the overview, only
+    // the plain sentence counts, not the slot's own text.
+    assert_eq!(
+        imp.mentions,
+        [
+            ("07-projects/26-quokka/README.md".to_owned(), 2),
+            ("06-context/overview.md".to_owned(), 1),
+            ("07-projects/26-quokka/SESSION-STATE.md".to_owned(), 1)
+        ]
+    );
+    let imp = crate::facts::impact(&snap, "n-33333333", "baton.next_action").unwrap();
+    assert_eq!(
+        imp.views.len(),
+        2,
+        "both views read baton.next_action from projects"
+    );
+}

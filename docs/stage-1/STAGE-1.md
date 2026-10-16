@@ -16,7 +16,7 @@
 - **Item 5 in progress (2026-10-15):** the check engine, `sy check`, all eleven Rust checks (the last, `names.ledger`, with item 7), and every rule of today's link and integrity validators. Details under item 5.
 - **Item 6 done (2026-10-15):** the tool runner, `sy tool list|run`, `sy check --tools`, and manifests for ten of today's tools in the workspace. Details under item 6.
 - **The interface moved onto Unicron (D89, D90), merged as snds/synapse#1.**
-- **Item 7 in progress (2026-10-15):** E7 is met; the name ledger runs in the engine (`sy names`). Details under item 7. Next: fact homes, slots and the drift check.
+- **Item 7 in progress (2026-10-15):** E7 is met; the name ledger runs in the engine (`sy names`), and the general facts engine reads fact homes, slots and views (`sy facts`). Details under item 7. Next: item 8 (the writer), which applies fact updates as proposals.
 
 ## Parallel track: the app shell (D85)
 
@@ -290,7 +290,14 @@ _Arrows mean "needs". Items 4, 5, 6 and 8 can run in parallel once their inputs 
   - The ledger each writes is byte-identical.
   - The check output and the rename review are identical text.
   - Breaking the `## History` rule on purpose fails the test, on the project's baton.
-- **Not yet:** `--apply-slots`, which waits for the writer (item 8); general fact homes (frontmatter fields, baton bullets, JSON fields); views; and the drift check for any fact.
+- **The general facts engine (`sy-check/facts`, `sy_model::markers`):**
+  - **Markers:** the model §7.1 grammar for `sy:view`, `sy:fact`, `sy:sealed` and `sy:pinned`. Markers in fenced or inline code are examples, not markers. Nesting, unclosed or unknown markers, bad ids and unknown keys are `facts.markers` errors. Markers in a skill body are a hint, because skills are exported.
+  - **Fact homes:** `<node-id>.<field>` resolves to a JSON node's field, a frontmatter field, or a labeled bullet in the Live handoff section. That's the node's own, or the baton beside it, so a project README's ID reaches its `SESSION-STATE.md` (D57). Only typed files are nodes, so a schema example that copies an ID isn't a home.
+  - **Checks:** `facts.drift` (a slot that differs from its home, or names a fact that doesn't exist) and `facts.view-current` (a view that differs from what `views.json` renders). Pinned regions are skipped.
+  - **Views:** definitions from `views.json`. They select by node type and `where`, sort, and fill `{field}` and `{baton.field}` templates.
+  - **`sy facts <workspace> --layout <file> get|impact <node-id>.<field> [--json]`.** On the Synapse repo, the brand name resolves from `brand/brand.json`, and the impact review finds the README's slot and 28 files that mention it.
+  - **The live workspace** has no markers or views yet; the migration (model §13) adds them.
+- **Not yet:** applying updates (`--apply-slots`, regenerating views, mention edits) waits for the writer, item 8.
 
 ### 8. Writer and proposals (`sy-write`)
 

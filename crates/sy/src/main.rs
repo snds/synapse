@@ -25,9 +25,12 @@ Commands:
                         the name ledger (D37, D43): every place the app's name appears, against
                         brand/name-ledger.json; --write refreshes it, --rename prints the impact
 
+  facts <workspace> --layout <file> get|impact <node-id>.<field> [--json]
+                        a fact's value from its home, or what a change to it would touch:
+                        its slots, the views that show it, and plain-text mentions
+
 Planned for Stage 1, not built yet:
   check --fix           propose fixes for what the checks found
-  facts impact <fact>   what a change to a fact would touch
   propose / apply       write through reviewed proposals
 
 Options:
@@ -42,6 +45,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("check") => check(&args[1..]),
         Some("tool") => tool(&args[1..]),
         Some("names") => names(&args[1..]),
+        Some("facts") => facts(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -573,6 +577,70 @@ fn names(args: &[String]) -> (u8, String) {
     } else {
         println!("{out}");
         (1, format!("name ledger: {} error(s)", v.errors.len()))
+    }
+}
+
+/// `sy facts <workspace> --layout <file> get|impact <node-id>.<field> [--json]`.
+fn facts(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--layout", "--db"]);
+    let (Some(verb), Some(fact)) = (pos.get(1), pos.get(2)) else {
+        return (2, "sy facts: use 'facts <workspace> --layout <file> get|impact <node-id>.<field>'. Run 'sy --help'.".to_owned());
+    };
+    let Some((node, field)) = fact.split_once('.') else {
+        return (2, format!("sy facts: {fact} isn't <node-id>.<field>"));
+    };
+    let (mut ix, _) = match open_index("facts", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    if let Err(e) = ix.refresh() {
+        return (1, format!("sy facts: {e}"));
+    }
+    let snap = match sy_check::Snapshot::read(&ix) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy facts: {e}")),
+    };
+    let json = args.iter().any(|a| a == "--json");
+    match *verb {
+        "get" => match sy_check::facts::resolve(&snap, node, field) {
+            Ok(r) if json => (0, serde_json::to_string_pretty(&r).unwrap_or_default()),
+            Ok(r) => (0, format!("{}\n  home: {} ({})", r.value, r.path, r.home)),
+            Err(e) => (1, format!("sy facts: {e}")),
+        },
+        "impact" => match sy_check::facts::impact(&snap, node, field) {
+            Ok(i) if json => (0, serde_json::to_string_pretty(&i).unwrap_or_default()),
+            Ok(i) => {
+                let mut out = format!(
+                    "# Impact review: {}\n\nHome: {} ({}) = {:?}\n",
+                    i.fact, i.home.path, i.home.home, i.home.value
+                );
+                out.push_str(&format!(
+                    "\n## Slots ({}): updated automatically\n",
+                    i.slots.len()
+                ));
+                for (p, line, text, current) in &i.slots {
+                    out.push_str(&format!(
+                        "- {p}:{line} {:?}{}\n",
+                        text,
+                        if *current { "" } else { " (already drifted)" }
+                    ));
+                }
+                out.push_str(&format!("\n## Views ({}): regenerated\n", i.views.len()));
+                for (p, line, id) in &i.views {
+                    out.push_str(&format!("- {p}:{line} {id}\n"));
+                }
+                out.push_str(&format!(
+                    "\n## Mentions ({}): proposed edits, reviewed file by file\n",
+                    i.mentions.len()
+                ));
+                for (p, n) in &i.mentions {
+                    out.push_str(&format!("- {p} ({n})\n"));
+                }
+                (0, out.trim_end().to_owned())
+            }
+            Err(e) => (1, format!("sy facts: {e}")),
+        },
+        other => (2, format!("sy facts: '{other}' isn't get or impact")),
     }
 }
 
