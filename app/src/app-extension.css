@@ -1,0 +1,81 @@
+/*
+ * This app's extension layer on Unicron (D89, D90). Loaded after "@unicron/ui/styles".
+ *
+ * Unicron's rules: roles only this app has live here; alias Unicron's tiers (--g-*, --*), swap only
+ * in .dark, expose to Tailwind through this file's own @theme inline block. Never edit the core.
+ *
+ * Measured with WCAG 2 contrast in sRGB; every value is inside the sRGB gamut for every hue, so no
+ * browser clipping changes the result:
+ *   status text on its own surface, on background, card, sidebar and accent:
+ *   at least 5.6:1 light, 8.0:1 dark.
+ */
+
+/* ---- Status roles: Health's severities, the project health labels, Home's "next" callout. ---- */
+/* One hue per status, from Unicron's hue angles; lightness and chroma are this app's knobs. */
+:root {
+  --status-surface-l: 0.93;
+  --status-surface-c: 0.035;
+  --status-text-l: 0.46;
+  --status-text-c: 0.09;
+  /* Neutral stays grey: a whisper of chroma, like Unicron's own neutral ramp. */
+  --status-neutral-surface-c: 0.012;
+  --status-neutral-text-c: 0.02;
+
+  --danger-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-red));
+  --danger-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-red));
+  --warning-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-orange));
+  --warning-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-orange));
+  --caution-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-yellow));
+  --caution-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-yellow));
+  --info-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-blue));
+  --info-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-blue));
+  --success-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-green));
+  --success-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-green));
+  --neutral-surface: oklch(var(--status-surface-l) var(--status-neutral-surface-c) var(--g-hue-gray));
+  --neutral-text: oklch(var(--status-text-l) var(--status-neutral-text-c) var(--g-hue-gray));
+  /* The app's own accent, for the one callout that carries the brand. */
+  --brand-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-purple));
+  --brand-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-purple));
+}
+
+.dark {
+  --status-surface-l: 0.26;
+  --status-surface-c: 0.05;
+  --status-text-l: 0.8;
+  --status-text-c: 0.1;
+}
+
+/* ---- Accessibility corrections to two core roles (proposed upstream to Unicron). ---- */
+/*
+ * Light mode only; Unicron's dark values already pass.
+ * - Muted text: neutral.500 measures 4.39:1 on the sidebar and 4.06:1 on accent and muted, under
+ *   WCAG's 4.5:1 for text. neutral.600 measures 6.67:1 or more.
+ * - Focus ring: drawn at 50% (ring-ring/50, outline-ring/50), neutral.400 measures 1.54:1 against
+ *   card, under the 3:1 a focus indicator needs. neutral.900 at 50% measures 3.39:1 or more.
+ */
+:root:not(.dark) {
+  --muted-foreground: var(--g-neutral-600);
+  --ring: var(--g-neutral-900);
+}
+
+/* Dark: neutral.500 at 50% measures 1.88:1 on card; neutral.200 at 50% measures 4.07:1 or more. */
+.dark {
+  --ring: var(--g-neutral-200);
+}
+
+@theme inline {
+  --color-danger-surface: var(--danger-surface);
+  --color-danger-text: var(--danger-text);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-text: var(--warning-text);
+  --color-caution-surface: var(--caution-surface);
+  --color-caution-text: var(--caution-text);
+  --color-info-surface: var(--info-surface);
+  --color-info-text: var(--info-text);
+  --color-success-surface: var(--success-surface);
+  --color-success-text: var(--success-text);
+  --color-neutral-surface: var(--neutral-surface);
+  --color-neutral-text: var(--neutral-text);
+  --color-brand-surface: var(--brand-surface);
+  --color-brand-text: var(--brand-text);
+}

@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, DialogContent, DialogTitle, Icon, type IconName, cn } from "@unicron/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import { PLACES, useGoTo } from "@/components/Rail";
 import { overviewQuery } from "@/lib/engine";
 
-type Command = { id: string; label: string; icon: string; hint?: string; run: () => void };
+type Command = { id: string; label: string; icon: IconName; hint?: string; run: () => void };
 
 /** Every action reachable from the keyboard (D84). Opens with ⌘K or Ctrl+K. */
 export function CommandPalette({ open, onOpenChange, onTheme }: {
@@ -50,7 +48,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false} initialFocus={input}>
         <DialogTitle className="sr-only">Commands</DialogTitle>
         <div className="flex items-center gap-2 border-b px-3">
-          <Icon name="search" size={18} className="text-muted-foreground" />
+          <Icon name="search" className="size-4.5 text-muted-foreground" />
           <input
             ref={input}
             value={query}
@@ -80,7 +78,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
               onClick={() => run(c)}
               className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-sm", n === active && "bg-accent text-accent-foreground")}
             >
-              <Icon name={c.icon} size={18} className="text-muted-foreground" />
+              <Icon name={c.icon} className="size-4.5 text-muted-foreground" />
               <span className="flex-1">{c.label}</span>
               {c.hint && <span className="text-xs text-muted-foreground">{c.hint}</span>}
             </li>

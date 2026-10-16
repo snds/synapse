@@ -172,7 +172,7 @@ The details are in [Accounts, linking and encryption](06-security.md#accounts-li
 
 ## Design and accessibility
 
-- **Visual system:** the same basis as Fontface (shadcn/ui on Base UI, Tailwind v4, Material Symbols Rounded, IBM Plex), with the theme from Emphasis Engine (D81, D82). Its components come from Unicron, the shared design system for Synapse, Mailbird and Lockdown, with Mailbird's stack as the base (D89, replacing D87). Until Unicron is ready, the interface keeps the shadcn components it started with.
+- **Visual system:** Unicron, the shared design system for Synapse, Mailbird and Lockdown (D89, D90): shadcn/ui on Base UI, Tailwind v4, Material Symbols Rounded, Inter, and Unicron's three-tier tokens. Synapse adds only its own roles (statuses, and later graph node kinds, tray surfaces and persona wall colours) in its app-extension layer. The Emphasis Engine theme (D82) is retired for Synapse.
 - **Feel (D84):** a tool you work in, not a dashboard. Calm, dense and keyboard-first.
   - Fontface's layout: places, then a list or tree, then the main view, then an inspector.
   - Home is the session card as a page.
