@@ -46,29 +46,21 @@
   --status-text-c: 0.08;
 }
 
-/* ---- Accessibility corrections to core roles (proposed upstream to Unicron, snds/unicron#6). ---- */
-/*
- * Light mode:
- * - Muted text: neutral.500 measures 4.39:1 on the sidebar and 4.06:1 on accent and muted, under
- *   WCAG's 4.5:1 for text. neutral.600 measures 6.67:1 or more.
- * - Focus ring: drawn at 50% (ring-ring/50, outline-ring/50), neutral.400 measures 1.54:1 against
- *   card, under the 3:1 a focus indicator needs. neutral.900 at 50% measures 3.39:1 or more.
- */
-:root:not(.dark) {
-  --muted-foreground: var(--g-neutral-600);
-  --ring: var(--g-neutral-900);
+/* ---- Desktop title bar (Unicron docs/05 §9): popups start below the app's own title bar. ---- */
+html[data-own-title-bar] {
+  --c-dialog-titlebar-inset: 3.25rem; /* h-13, the 52px top row */
 }
 
+/* ---- One correction to a core role, stricter than Unicron 0.3 (reported upstream). ---- */
 /*
- * Dark mode:
- * - Focus ring: neutral.500 at 50% measures 1.88:1 on card; neutral.200 at 50% measures 4.07:1 or more.
- * - Muted text: neutral.400 passes WCAG (7.7:1) but reads at Lc 49-52 by APCA, under Bronze's Lc 75
- *   for the 11-14px text it's used at. neutral.300 still misses on accent and muted (Lc 74: the
- *   shortcut badges, selected rows). neutral.200 measures Lc 86 or more on every surface, and
- *   foreground stays clearly brighter (neutral.25, Lc 105), the same kind of gap as light mode's.
+ * Unicron 0.3 fixed snds/unicron#6: light muted text, both focus rings and the pressed toggle now
+ * pass, and the app's overrides for them are gone. Dark muted text moved to neutral.300, which reads
+ * Lc 74 on --muted and --accent: one under the Lc 75 that APCA Bronze (and Unicron's own contrast
+ * doc) asks for text under 16px. The 12px Kbd on --muted and the secondary text on selected rows sit
+ * there (20 elements on 14 screens). neutral.200 reads Lc 86 or more on every surface, and foreground
+ * stays clearly brighter (neutral.25, Lc 105). Drop this once Unicron's dark muted text clears Lc 75.
  */
 .dark {
-  --ring: var(--g-neutral-200);
   --muted-foreground: var(--g-neutral-200);
 }
 

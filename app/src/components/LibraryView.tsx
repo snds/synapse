@@ -7,6 +7,7 @@ import {
   Spinner, Tabs, TabsList, TabsTrigger, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { Editor, type EditorHandle } from "@/components/Editor";
+import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ImpactReview } from "@/components/ImpactReview";
 import { Page, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
@@ -473,7 +474,7 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
   const [choices, setChoices] = useState<Choice[]>(() => conflicts.map(() => "mine"));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent beforeContent={<TitleBarDragStrip />}>
         <DialogHeader>
           <DialogTitle>The file changed on disk while you edited it</DialogTitle>
           <DialogDescription>

@@ -5,6 +5,7 @@ import {
   AdaptiveSheetContent, Button, Icon, Input, Sheet, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Spinner,
 } from "@unicron/ui";
 import { Diff } from "@/components/Diff";
+import { TitleBarDragStrip } from "@/components/TitleBar";
 import { type Impact, type SavedProposal, api, parseDiff } from "@/lib/engine";
 
 type Plan = { impact: Impact; proposal: SavedProposal; diff: string };
@@ -130,7 +131,7 @@ export function ImpactReview({ fact, open, onOpenChange }: { fact: string; open:
   const unchanged = value.trim() === "" || value === current;
   return (
     <Sheet open={open} onOpenChange={close}>
-      <AdaptiveSheetContent wide>
+      <AdaptiveSheetContent wide beforeContent={<TitleBarDragStrip />}>
         <SheetHeader>
           <SheetTitle>Change a fact everywhere</SheetTitle>
           <SheetDescription>

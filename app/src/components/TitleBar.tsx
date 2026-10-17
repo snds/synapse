@@ -9,10 +9,11 @@ import { IN_APP } from "@/lib/engine";
  * page header, inspector header) is the title bar. Drag it to move the window; double-click it to
  * zoom. Windows keeps its native frame and the plain layout, and so does a plain browser.
  *
+ * While a dialog, sheet or the palette is open, its backdrop would cover the top row. Each one
+ * passes TitleBarDragStrip as Unicron's `beforeContent` (snds/unicron#7, ui 0.5), so the window
+ * still moves; popups keep clear of it through --c-dialog-titlebar-inset (app-extension.css).
+ *
  * Not yet here:
- * - While a dialog is open, its backdrop covers the top row, so the window can't be dragged.
- *   Fontface puts a drag strip inside its own dialog; Unicron's dialog has no slot for one. A
- *   title-bar-aware dialog is a candidate to propose upstream for desktop apps.
  * - Fontface makes the double-click follow macOS's "Double-click a window's title bar
  * to" setting. Reading that setting takes an `unsafe` Core Foundation call, which this repo's
  * lints forbid, so the double-click always zooms (Tauri's default) for now.
@@ -68,6 +69,17 @@ export function useTitleBar(): boolean {
  * control with NO_DRAG. Adds nothing when `on` is false.
  */
 export const dragRegion = (on: boolean) => (on ? { "data-tauri-drag-region": "deep" } : {});
+
+/**
+ * The drag strip over a dialog's backdrop, while the app's own row is the title bar. Pass it as
+ * `beforeContent` to DialogContent, SheetContent and AdaptiveSheetContent. A press on it doesn't
+ * dismiss the dialog. Null on the web, on Windows and in full screen.
+ */
+export function TitleBarDragStrip() {
+  const own = useTitleBar();
+  if (!own) return null;
+  return <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-13" data-tauri-drag-region="deep" />;
+}
 
 /** For controls Tauri doesn't recognize as clickable, so pressing them never moves the window. */
 export const NO_DRAG = { "data-tauri-drag-region": "false" } as const;

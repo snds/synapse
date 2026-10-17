@@ -140,8 +140,8 @@ export function HealthView() {
           {(["all", ...SEVERITIES] as const).map((s) => (
             // Pressed uses the primary fill: Unicron's muted fill is about 1.1:1 against the background,
             // under the 3:1 a state needs (WCAG 1.4.11). Proposed upstream as a toggle fix.
-            <ToggleGroupItem key={s} value={s} className="capitalize data-pressed:bg-primary data-pressed:text-primary-foreground">
-              {s}
+            <ToggleGroupItem key={s} value={s}>
+              {s[0].toUpperCase() + s.slice(1)}
               <span className="tabular-nums">{s === "all" ? all.length : counts[s]}</span>
             </ToggleGroupItem>
           ))}

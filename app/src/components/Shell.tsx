@@ -3,7 +3,7 @@ import { Toaster } from "@unicron/ui";
 import { Outlet } from "@tanstack/react-router";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Rail, usePlace } from "@/components/Rail";
-import { syncWindowTheme } from "@/components/TitleBar";
+import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -58,6 +58,12 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   const [theme, setTheme] = useAppTheme();
   const place = usePlace();
+  const ownTitleBar = useTitleBar();
+
+  // Popups keep clear of the title bar only while the app's own row is it (app-extension.css).
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-own-title-bar", ownTitleBar);
+  }, [ownTitleBar]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TitleBarDragStrip } from "@/components/TitleBar";
 import { Dialog, DialogContent, DialogTitle, Icon, type IconName, cn } from "@unicron/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { PLACES, useGoTo } from "@/components/Rail";
@@ -45,7 +46,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Base UI moves focus itself, so autoFocus lands a moment late and early keystrokes are
           lost. Naming the input as the dialog's first focus puts it there at once. */}
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false} initialFocus={input}>
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false} initialFocus={input} beforeContent={<TitleBarDragStrip />}>
         <DialogTitle className="sr-only">Commands</DialogTitle>
         <div className="flex items-center gap-2 border-b px-3">
           <span className="flex text-sm"><Icon name="search" tone="muted" /></span>
