@@ -4,7 +4,7 @@
 //!   `result` or an `error`, and events (notifications, with no `id`) that the service pushes.
 //! - **`hello` comes first,** naming the API version the client speaks. Anything else before it is
 //!   refused.
-//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, and for
+//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, `agent_apps`, and for
 //!   proposals (item 5): `proposals`, `proposal`, `apply`, `undo`, `dismiss`, `release`.
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
 //!   waiting) and `contested` (a file was set aside), to clients that subscribed.
@@ -217,6 +217,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "subscribe" => {
             session.subscribed = true;
             Ok(json!(true))
+        }
+        "agent_apps" => {
+            let catalog = sy_surface::catalog().map_err(failed)?;
+            let endpoints = req.params.get("endpoints").and_then(Value::as_bool) == Some(true);
+            let apps = sy_surface::probe(&catalog, &sy_surface::Env::here(endpoints));
+            serde_json::to_value(apps).map_err(failed)
         }
         "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" => {
             proposals(shared, &req.method, &req.params)

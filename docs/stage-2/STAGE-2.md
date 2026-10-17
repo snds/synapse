@@ -8,6 +8,7 @@
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
 - **Item 4, built on Mac and Linux (2026-10-16):** the local API and the app as its client. The Windows pipe comes with `sy-os`. Details under item 4.
 - **Item 5, the service side is done (2026-10-16):** fixes drafted when files change, the proposal methods, and the guard against fighting other writers. Notifications wait for packaging. Details under item 5.
+- **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -303,6 +304,18 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **Detection from the surface catalog,** on Mac and Windows: what's installed, what each app reads, and what's missing.
 - **Nothing is written.** Writes are the Surface installer's job in Stage 3.
 - **Gate:** S8.
+
+**Detection done (2026-10-16):**
+
+- **`sy-surface`** ports `scripts/surface-probe.py` rule for rule:
+  - app bundles in `/Applications`, with their version from `Info.plist`;
+  - commands on PATH (Windows' `PATHEXT` included);
+  - paths with `~`, `$NAME`, `${NAME}` and, on Windows, `%NAME%` expanded;
+  - editor extensions in VS Code, VS Code Insiders, Cursor and Windsurf;
+  - localhost endpoints, only when asked.
+- **Each place an app reads is checked for existence, size or entry count, and its size limit.** Files are never opened. Project locations are per workspace, so they're left to the Agent apps screen.
+- **`sy surfaces [--endpoints] [--json]`** and the API's `agent_apps` method. The catalog ships inside the program.
+- **[`scripts/surface-parity.py`](../../scripts/surface-parity.py) on this Mac:** 39 apps (10 found here), 59 detection rules and 34 read locations compared with the Python probe, 0 differences. It prints counts only, because which apps are installed is a machine detail.
 
 ### 14. Unlock and lock
 

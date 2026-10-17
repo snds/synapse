@@ -20,6 +20,7 @@ sy-check = { path = "../sy-check" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-route = { path = "../sy-route" }
+sy-surface = { path = "../sy-surface" }
 sy-write = { path = "../sy-write" }
 tao = "0.37"
 tray-icon = "0.25"

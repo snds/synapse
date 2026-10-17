@@ -45,6 +45,10 @@ Commands:
                         apply a saved proposal, whole, if no file changed since it was made
   undo <workspace> [<proposal>] [--json]
                         put back what an applied proposal wrote (the latest by default)
+  surfaces [--endpoints] [--json]
+                        the agent apps installed here, from the surface catalog, and which of
+                        the places each one reads exist. Read-only: files are never opened.
+                        --endpoints also tries local model ports on this computer
   proposals <workspace> [--json]
                         the saved proposals. They live in the app's data folder beside the
                         index; --db names another index, and its proposals sit beside it
@@ -66,6 +70,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("apply") => apply_saved(&args[1..]),
         Some("undo") => undo_saved(&args[1..]),
         Some("proposals") => proposals(&args[1..]),
+        Some("surfaces") => surfaces(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1107,6 +1112,44 @@ fn proposals(args: &[String]) -> (u8, String) {
         })
         .collect();
     (0, rows.join("\n"))
+}
+
+/// `sy surfaces [--endpoints] [--json]`: the agent apps on this computer (Stage 2 item 13).
+fn surfaces(args: &[String]) -> (u8, String) {
+    let catalog = match sy_surface::catalog() {
+        Ok(c) => c,
+        Err(e) => return (1, format!("sy surfaces: {e}")),
+    };
+    let env = sy_surface::Env::here(args.iter().any(|a| a == "--endpoints"));
+    let apps = sy_surface::probe(&catalog, &env);
+    if args.iter().any(|a| a == "--json") {
+        return (0, serde_json::to_string_pretty(&apps).unwrap_or_default());
+    }
+    let found: Vec<&sy_surface::AgentApp> = apps.iter().filter(|a| a.detected).collect();
+    let mut out = format!(
+        "{} of {} agent apps found on this computer ({}).",
+        found.len(),
+        apps.len(),
+        sy_surface::OS
+    );
+    for a in found {
+        let here = a.locations.iter().filter(|l| l.exists).count();
+        let version = a
+            .detect
+            .iter()
+            .find_map(|d| d.version.clone())
+            .map(|v| format!(" {v}"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "\n  {}{version}: {here} of {} places it reads exist",
+            a.label,
+            a.locations.len()
+        ));
+        for l in a.locations.iter().filter(|l| l.over_limit) {
+            out.push_str(&format!("\n    over its size limit: {}", l.path));
+        }
+    }
+    (0, out)
 }
 
 /// Python's `json.dumps` of a string (ensure_ascii): non-ASCII as `\\uXXXX`, surrogate pairs above

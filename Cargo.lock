@@ -3719,6 +3719,7 @@ dependencies = [
  "sy-index",
  "sy-model",
  "sy-route",
+ "sy-surface",
  "sy-write",
  "tempfile",
 ]
@@ -3815,10 +3816,23 @@ dependencies = [
  "sy-model",
  "sy-os",
  "sy-route",
+ "sy-surface",
  "sy-write",
  "tao",
  "tempfile",
  "tray-icon",
+ "ts-rs",
+]
+
+[[package]]
+name = "sy-surface"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "plist",
+ "serde",
+ "serde_json",
+ "tempfile",
  "ts-rs",
 ]
 
