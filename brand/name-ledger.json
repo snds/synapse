@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-10-16",
+ "updated": "2026-10-17",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -432,7 +432,7 @@
    "kinds": {
     "former_mention": 1,
     "former_pinned": 3,
-    "mention": 4,
+    "mention": 5,
     "path": 12,
     "pinned": 10
    }
@@ -449,7 +449,7 @@
    "root": "vault",
    "path": "07-projects/28-lockdown/SESSION-STATE.md",
    "kinds": {
-    "mention": 1
+    "mention": 3
    }
   },
   {
@@ -464,7 +464,7 @@
    "root": "vault",
    "path": "07-projects/29-unicron/SESSION-STATE.md",
    "kinds": {
-    "mention": 7
+    "mention": 11
    }
   },
   {
