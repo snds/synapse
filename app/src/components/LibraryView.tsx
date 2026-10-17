@@ -7,12 +7,13 @@ import {
   Spinner, Tabs, TabsList, TabsTrigger, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { Editor, type EditorHandle } from "@/components/Editor";
+import { ImpactReview } from "@/components/ImpactReview";
 import { Page, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import type { Chunk } from "@/generated/Chunk";
 import type { Saved } from "@/generated/Saved";
 import {
-  type Choice, type Folder, buildTree, frontmatterBlock, linkName, mixedEndings, outline, resolveLink, resolveMerge,
+  type Choice, type Folder, buildTree, factSlots, frontmatterBlock, linkName, mixedEndings, outline, resolveLink, resolveMerge,
 } from "@/lib/doc";
 import {
   type Entry, type Field, type FileAnswer, type Impact, type Opened,
@@ -644,6 +645,36 @@ function Properties({ answer, editor, text }: {
           <Icon name="code" /> Edit the frontmatter as text
         </Button>
       </div>
+      <FactsInText text={text} editor={editor} />
+    </div>
+  );
+}
+
+/** The fact slots in the text, each with where it's used and a way to change it everywhere. */
+function FactsInText({ text, editor }: { text: string; editor: React.RefObject<EditorHandle | null> }) {
+  const slots = useMemo(() => factSlots(text), [text]);
+  const [open, setOpen] = useState<string | null>(null);
+  if (slots.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Facts in this file ({slots.length})</p>
+      <ul className="flex flex-col gap-2">
+        {slots.map((s, n) => (
+          <li key={n} className="flex flex-col gap-1">
+            <div className="flex items-center gap-1">
+              <button type="button" className="min-w-0 truncate text-left font-mono text-xs text-primary underline-offset-2 hover:underline" onClick={() => editor.current?.focusAt(s.from)}>
+                {s.fact}
+              </button>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">= {s.value}</span>
+              <div className="flex-1" />
+              <Button size="xs" variant="ghost" aria-expanded={open === `${n}`} onClick={() => setOpen(open === `${n}` ? null : `${n}`)}>
+                Where it's used
+              </Button>
+            </div>
+            {open === `${n}` && <WhereUsed fact={s.fact} />}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -712,6 +743,7 @@ function FormField({ field, value, nodeId, onSet }: {
 
 /** Where a fact is used: its home, the slots that copy it, the views that show it, and plain mentions. */
 function WhereUsed({ fact }: { fact: string }) {
+  const [changing, setChanging] = useState(false);
   const impact = useQuery({
     queryKey: ["impact", fact],
     queryFn: () => api<{ impact: Impact }>("impact", { fact }),
@@ -728,6 +760,11 @@ function WhereUsed({ fact }: { fact: string }) {
       <ul className="selectable flex flex-col font-mono text-[11px] text-muted-foreground">
         {[...i.slots.map((s) => `${s[0]}:${s[1]}`), ...i.views.map((v) => `${v[0]}:${v[1]} (${v[2]})`), ...i.mentions.map((m) => `${m[0]} (${m[1]}×)`)].slice(0, 12).map((l) => <li key={l} className="truncate">{l}</li>)}
       </ul>
+      {i.history.length > 0 && <p className="text-muted-foreground">{i.history.length} history {i.history.length === 1 ? "file keeps" : "files keep"} the old value</p>}
+      <div>
+        <Button size="xs" variant="outline" onClick={() => setChanging(true)}>Change it everywhere…</Button>
+      </div>
+      <ImpactReview fact={fact} open={changing} onOpenChange={setChanging} />
     </div>
   );
 }

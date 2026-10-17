@@ -102,6 +102,15 @@ const livePreview = ViewPlugin.fromClass(
         for (let pos = from; pos <= to; ) {
           const line = state.doc.lineAt(pos);
           if (line.from >= fmEnd && !active.has(line.number)) {
+            // Fact slots read as their value, marked as a fact; the markers show when editing the line.
+            for (const m of line.text.matchAll(SLOT)) {
+              const start = line.from + (m.index ?? 0);
+              const open = m[0].indexOf("-->") + 3;
+              const close = m[0].lastIndexOf("<!--");
+              out.push(Decoration.replace({}).range(start, start + open));
+              if (close > open) out.push(Decoration.mark({ class: "cm-fact", attributes: { title: `Fact ${m[1]}` } }).range(start + open, start + close));
+              out.push(Decoration.replace({}).range(start + close, start + m[0].length));
+            }
             for (const m of line.text.matchAll(WIKILINK)) {
               const start = line.from + (m.index ?? 0);
               const bar = m[1].indexOf("|");
@@ -119,6 +128,7 @@ const livePreview = ViewPlugin.fromClass(
 );
 
 const WIKILINK = /\[\[([^\]\n]+)\]\]/g;
+const SLOT = /<!-- sy:fact (\S+?)(?: [^>]*)? -->.*?<!-- \/sy:fact -->/g;
 
 /** `[[wikilinks]]` look like links; ⌘-click (Ctrl-click) opens one. */
 function wikilinks(open: (target: string) => void) {
@@ -192,6 +202,7 @@ const theme = EditorView.theme({
     color: "var(--muted-foreground)", textDecoration: "none",
   },
   ".cm-codeblock": { fontFamily: "var(--font-mono)", fontSize: "13px", backgroundColor: "var(--muted)" },
+  ".cm-fact": { textDecoration: "underline", textDecorationStyle: "dashed", textDecorationColor: "var(--muted-foreground)", textUnderlineOffset: "3px" },
   ".cm-wikilink": { color: "var(--primary)", textDecoration: "underline", textDecorationStyle: "dotted" },
   ".cm-specialChar": { color: "var(--danger-text)" },
   ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: "8px" },

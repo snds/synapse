@@ -134,6 +134,20 @@ export function sampleApi(method: string, params: unknown): unknown {
     case "apply":
     case "dismiss":
       return { ...sampleProposals[0], state: method === "apply" ? "applied" : "dismissed" };
+    case "impact": {
+      const impact = {
+        fact: String(p.fact),
+        home: { path: "brand/brand.json", home: "json", value: "Quokka" },
+        slots: [["06-context/overview.md", 3, "Quokka", true], ["03-skills/uid-color-for-ui/SKILL.md", 12, "Quokka", true]],
+        views: [["06-context/overview.md", 9, "projects-active"]],
+        mentions: [["07-projects/26-quokka/README.md", 2]],
+        history: [["06-context/session-log.md", 4]],
+      };
+      const proposal = p.value === undefined ? null : { ...sampleProposals[0], id: "005-set-name", title: `Set ${String(p.fact)}`, files: ["brand/brand.json", "06-context/overview.md"], state: "proposed" };
+      return { impact, proposal };
+    }
+    case "undo":
+      return { ...sampleProposals[0], state: "undone" };
     case "files":
       return Object.keys(sampleFiles).map((path) => ({
         path, title: null, node_type: path.endsWith("SKILL.md") ? "skill" : "note", class: "typed", size: sampleFiles[path].length,
@@ -214,7 +228,7 @@ metadata:
 ---
 # Color for UI
 
-Pick **roles** before values. See [[found-color]] and [[lead-ui-designer]].
+Pick **roles** before values for <!-- sy:fact n-22222222.name -->Quokka<!-- /sy:fact -->. See [[found-color]] and [[lead-ui-designer]].
 
 ## Contrast
 

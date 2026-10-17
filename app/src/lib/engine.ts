@@ -106,6 +106,8 @@ export type Impact = {
   slots: [string, number, string, boolean][];
   views: [string, number, string][];
   mentions: [string, number][];
+  /** Mentions in history (session logs, archives, decisions, `## History`, pinned), left alone. */
+  history: [string, number][];
 };
 
 export const filesQuery = queryOptions({ queryKey: ["files"], queryFn: () => api<Entry[]>("files"), staleTime: 30_000 });

@@ -620,3 +620,125 @@ fn s3_the_edge_cases_round_trip() {
         "14 round trip, the invalid one is read-only"
     );
 }
+
+/// S5, fact consistency (metric 14): after an impact review is applied through the API, no slot or
+/// view disagrees with its home.
+#[test]
+fn s5_an_applied_review_leaves_no_drift() {
+    use serde_json::{Value, json};
+    use sy_service::api::{Session, Shared, handle_line};
+    use sy_write::store::Store;
+
+    const FACTS_LAYOUT: &str = r#"{"name": "t", "layout": [
+        {"match": "brand/*.json", "type": "data"},
+        {"match": "07-projects/*/README.md", "type": "project"},
+        {"match": "**/SESSION-STATE.md", "type": "project", "subtype": "baton"},
+        {"match": "**/*.md", "type": "note"}], "exclude": []}"#;
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(
+        r,
+        "brand/brand.json",
+        "{\"id\": \"n-22222222\", \"name\": \"Quokka\"}\n",
+    );
+    write(
+        r,
+        "07-projects/26-quokka/README.md",
+        "---\nid: n-33333333\ntype: project\ntitle: Quokka\nstatus: active\n---\n# Quokka\n",
+    );
+    write(
+        r,
+        "07-projects/26-quokka/SESSION-STATE.md",
+        "# Quokka\n\n### Live handoff\n\n- **Next action**: ship the router.\n",
+    );
+    write(
+        r,
+        "views.json",
+        r#"{"views": [{"id": "projects-active", "source": {"type": "project", "where": {"status": "active"}}, "sort": ["title"], "template": "- **{title}:** {baton.next_action}"}]}"#,
+    );
+    write(
+        r,
+        "notes/overview.md",
+        concat!(
+            "The app is <!-- sy:fact n-22222222.name -->Quokka<!-- /sy:fact -->.\n",
+            "Next: <!-- sy:fact n-33333333.next_action -->ship the router.<!-- /sy:fact -->\n\n",
+            "<!-- sy:view projects-active -->\n- **Quokka:** ship the router.\n<!-- /sy:view -->\n",
+        ),
+    );
+    let then = SystemTime::now() - Duration::from_secs(60);
+    for f in [
+        "brand/brand.json",
+        "07-projects/26-quokka/README.md",
+        "07-projects/26-quokka/SESSION-STATE.md",
+        "notes/overview.md",
+    ] {
+        std::fs::File::options()
+            .write(true)
+            .open(r.join(f))
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    }
+    let mut ix = Index::open_in_memory(r, Layout::from_json(FACTS_LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let store = Store::at(data.path());
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), store);
+    let mut s = Session::default();
+    let mut call = |method: &str, params: Value| -> Value {
+        let line = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        serde_json::from_str(&handle_line(&shared, &mut s, &line.to_string()).unwrap()).unwrap()
+    };
+    call("hello", json!({"api": 1}));
+    let drift = |shared: &Shared| -> Vec<String> {
+        let mut ix = shared.index.lock().unwrap();
+        ix.refresh().unwrap();
+        sy_check::run(&ix)
+            .unwrap()
+            .issues
+            .into_iter()
+            .filter(|i| i.check == "facts.drift" || i.check == "facts.view-current")
+            .map(|i| i.summary)
+            .collect()
+    };
+    assert!(
+        drift(&shared).is_empty(),
+        "consistent before: {:?}",
+        drift(&shared)
+    );
+
+    for (fact, value) in [
+        ("n-22222222.name", "Wombat"),
+        ("n-33333333.next_action", "ship the editor."),
+    ] {
+        let review = call("impact", json!({"fact": fact}))["result"].clone();
+        assert!(review["proposal"].is_null(), "a review alone saves nothing");
+        let saved = call("impact", json!({"fact": fact, "value": value}))["result"].clone();
+        let id = saved["proposal"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{saved}"))
+            .to_owned();
+        let applied = call("apply", json!({"id": id}));
+        assert_eq!(applied["result"]["state"], "applied", "{applied}");
+        let left = drift(&shared);
+        assert!(left.is_empty(), "{fact}: {left:?}");
+        // The next review starts from files older than the quiet period, as if time passed.
+        for entry in [
+            "brand/brand.json",
+            "07-projects/26-quokka/SESSION-STATE.md",
+            "notes/overview.md",
+        ] {
+            std::fs::File::options()
+                .write(true)
+                .open(r.join(entry))
+                .unwrap()
+                .set_modified(then)
+                .unwrap();
+        }
+    }
+    let overview = std::fs::read_to_string(r.join("notes/overview.md")).unwrap();
+    assert!(
+        overview.contains("-->Wombat<") && overview.contains("- **Quokka:** ship the editor."),
+        "{overview}"
+    );
+}

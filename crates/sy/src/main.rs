@@ -862,6 +862,15 @@ fn facts(args: &[String]) -> (u8, String) {
             for (p, n) in &i.mentions {
                 out.push_str(&format!("- {p} ({n})\n"));
             }
+            if !i.history.is_empty() {
+                out.push_str(&format!(
+                    "\n## History ({}): left alone (model §7.3)\n",
+                    i.history.len()
+                ));
+                for (p, n) in &i.history {
+                    out.push_str(&format!("- {p} ({n})\n"));
+                }
+            }
             if let Some(text) = saved {
                 out.push_str(&format!("\n{text}"));
             }

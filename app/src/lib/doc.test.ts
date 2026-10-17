@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { buildTree, docState, linkName, minimalChange, mixedEndings, outline, readBack, resolveLink, resolveMerge } from "./doc.ts";
+import { buildTree, docState, factSlots, linkName, minimalChange, mixedEndings, outline, readBack, resolveLink, resolveMerge } from "./doc.ts";
 
 const FIXTURES = new URL("../../../spikes/editor-roundtrip/fixtures/", import.meta.url);
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -126,4 +126,13 @@ test("endings, links, the tree and merges", () => {
   ];
   assert.equal(resolveMerge(chunks, ["theirs"]), "a\ntheirs\nc\n");
   assert.equal(resolveMerge(chunks, ["both"]), "a\nmine\ntheirs\nc\n");
+});
+
+test("fact slots in the text", () => {
+  const text = "The app is <!-- sy:fact n-22222222.name -->Quokka<!-- /sy:fact -->, due <!-- sy:fact n-1.due fmt=long -->1 May<!-- /sy:fact -->.";
+  assert.deepEqual(
+    factSlots(text).map((s) => [s.fact, s.value]),
+    [["n-22222222.name", "Quokka"], ["n-1.due", "1 May"]],
+  );
+  assert.ok(text.slice(factSlots(text)[0].from).startsWith("<!-- sy:fact n-22222222.name"));
 });

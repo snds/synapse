@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **Item 11, the impact review is built (2026-10-16):** a fact's new value, what updates with it, the mentions to check and the history left alone; Accept applies it as one proposal, with undo. S5 passes: no drift after applying. Details under item 11.
 - **Item 9, the Library is built (2026-10-16):** the file tree, a CodeMirror 6 editor with live preview, saving through the writer with a three-way merge, frontmatter as a form, outline, links and checks. S3 passes: 14 of 14 edge cases and 23,237 live files unchanged. Details under item 9.
 - **Item 13's screen and Settings, done (2026-10-16):** Agent apps from the service's detection; Settings with region and formats, starting at login, and security. Details under item 13.
 - **Items 6–8, done in the interface too (2026-10-16):** Home and Projects from the batons, Health with waiting fixes and its trend, and Domains & skills with the load simulator. Item 11's engine side is done; its screen comes with the Library. Details under item 6.
@@ -343,6 +344,14 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 
 - **The review as a screen:** a fact's new value, then the slots and views that update, the mentions found, and the history entries left alone. Accept applies it as one proposal.
 - **Gate:** S5, fact consistency.
+
+**Built (2026-10-16):**
+
+- **History is left alone (model §7.3):** the review now lists mentions in history apart from the live ones: session and archive nodes, decision memories, `## History` sections and `sy:pinned` regions. Fact changes never touch them. `sy facts impact` prints them too. (Markers don't nest, so a slot can't sit inside `sy:pinned`; history is the plain text there.)
+- **The screen:** a sheet, opened from the Library wherever a fact shows: a form field's "Where it's used", or the "Facts in this file" list read from the text's slots. It shows the current value and its reach, then the new value's review: the diff, what updates (home, slots, views), the mentions to check by hand, and the history left alone. Accept applies it as one proposal through the writer, with Undo in the notice; Back or closing dismisses the saved proposal.
+- **Live preview shows fact slots as their value,** marked as a fact, with the markers back on the line being edited.
+- **S5, fact consistency:** through the service's API, a JSON home with its slot, and a baton home with its slot and a view, are each reviewed, saved and applied. Afterwards the checks find no slot or view that disagrees with its home: 0.
+- **Checked in the browser on sample data:** the reach, the review and Accept.
 
 ### 12. Region and formats
 

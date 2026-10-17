@@ -143,3 +143,14 @@ export function minimalChange(before: string, after: string, ending: string): { 
 export function toPosition(text: string, offset: number, ending: string): number {
   return ending.length === 1 ? offset : offset - text.slice(0, offset).split(ending).length + 1;
 }
+
+export type FactSlot = { fact: string; value: string; from: number };
+
+/** The fact slots in a text (`<!-- sy:fact <node>.<field> -->value<!-- /sy:fact -->`), in order. */
+export function factSlots(text: string): FactSlot[] {
+  const out: FactSlot[] = [];
+  for (const m of text.matchAll(/<!-- sy:fact (\S+?)(?: [^>]*)? -->([\s\S]*?)<!-- \/sy:fact -->/g)) {
+    out.push({ fact: m[1], value: m[2], from: m.index ?? 0 });
+  }
+  return out;
+}

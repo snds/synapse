@@ -480,8 +480,15 @@ fn facts_fixture() -> (tempfile::TempDir, String) {
             "<!-- sy:view projects-active -->\n- **Other:** rest.\n- **Quokka:** ship the router.\n<!-- /sy:view -->\n\n",
             "<!-- sy:view projects-active -->\n- **Quokka:** edited by hand\n<!-- /sy:view -->\n\n",
             "<!-- sy:pinned -->Old: <!-- sy:fact n-22222222.status -->ancient<!-- /sy:fact --><!-- /sy:pinned -->\n",
+            "<!-- sy:pinned -->Quokka was once Wallaby.<!-- /sy:pinned -->\n",
             "Plain mention: Quokka is great.\n",
+            "## History\n\nQuokka began as a sketch.\n\n## Next\n\nMore later.\n",
         ),
+    );
+    write(
+        r,
+        "06-context/sessions/a.md",
+        "Renamed the app to Quokka.\n",
     );
     write(
         r,
@@ -490,7 +497,7 @@ fn facts_fixture() -> (tempfile::TempDir, String) {
     );
     let layout = LAYOUT.replace(
         r#"{"match": "AGENTS.md", "type": "workspace"},"#,
-        r#"{"match": "AGENTS.md", "type": "workspace"}, {"match": "07-projects/*/README.md", "type": "project"}, {"match": "**/SESSION-STATE.md", "type": "session"}, {"match": "brand/*.json", "type": "data"}, {"match": "06-context/*.md", "type": "context"},"#,
+        r#"{"match": "AGENTS.md", "type": "workspace"}, {"match": "07-projects/*/README.md", "type": "project"}, {"match": "**/SESSION-STATE.md", "type": "project", "subtype": "baton"}, {"match": "06-context/sessions/**", "type": "session", "subtype": "fragment"}, {"match": "brand/*.json", "type": "data"}, {"match": "06-context/*.md", "type": "context"},"#,
     );
     (ws, layout)
 }
@@ -571,6 +578,14 @@ fn facts_slots_views_and_impact() {
             ("07-projects/26-quokka/README.md".to_owned(), 2),
             ("06-context/overview.md".to_owned(), 1),
             ("07-projects/26-quokka/SESSION-STATE.md".to_owned(), 1)
+        ]
+    );
+    // History is left alone (model §7.3): a session log, a `## History` section, a pinned region.
+    assert_eq!(
+        imp.history,
+        [
+            ("06-context/overview.md".to_owned(), 2),
+            ("06-context/sessions/a.md".to_owned(), 1)
         ]
     );
     let imp = crate::facts::impact(&snap, "n-33333333", "baton.next_action").unwrap();

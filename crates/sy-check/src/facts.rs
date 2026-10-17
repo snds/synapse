@@ -417,6 +417,30 @@ pub struct Impact {
     pub views: Vec<(String, usize, String)>,
     /// (path, occurrences): plain-text mentions of the value, outside slots and views.
     pub mentions: Vec<(String, usize)>,
+    /// (path, occurrences): mentions in history, which fact changes never update (model §7.3):
+    /// session and archive nodes, decision memories, `## History` sections and `sy:pinned`
+    /// regions.
+    pub history: Vec<(String, usize)>,
+}
+
+/// Splits text into what's live and its `## History` sections: from a `## History` heading to the
+/// next heading of level 1 or 2.
+fn history_sections(text: &str) -> (String, String) {
+    let (mut live, mut past) = (String::new(), String::new());
+    let mut in_history = false;
+    for line in text.split_inclusive('\n') {
+        let heading = line.trim_end();
+        if heading.starts_with("# ") || heading.starts_with("## ") {
+            in_history =
+                heading.starts_with("## ") && heading[3..].trim().eq_ignore_ascii_case("history");
+        }
+        if in_history {
+            past.push_str(line);
+        } else {
+            live.push_str(line);
+        }
+    }
+    (live, past)
 }
 
 /// True when a view uses `field`: its template shows it (`{field}`, or `{baton.field}` for a
@@ -449,6 +473,7 @@ pub fn impact(snap: &Snapshot, node: &str, field: &str) -> Result<Impact, String
         slots: vec![],
         views: vec![],
         mentions: vec![],
+        history: vec![],
     };
     let value = home.value.trim();
     for f in snap.files.iter().filter(|f| f.path.ends_with(".md")) {
@@ -457,6 +482,7 @@ pub fn impact(snap: &Snapshot, node: &str, field: &str) -> Result<Impact, String
         };
         let (regions, _) = markers::scan(&text);
         let mut outside = text.clone();
+        let mut pinned = String::new();
         for r in regions.iter().rev() {
             match &r.kind {
                 Kind::Fact { node: n, field: fl } if n == node && fl == field => {
@@ -464,6 +490,7 @@ pub fn impact(snap: &Snapshot, node: &str, field: &str) -> Result<Impact, String
                     out.slots
                         .push((f.path.clone(), r.line, inner.clone(), inner == home.value));
                 }
+                Kind::Pinned => pinned.push_str(&text[r.inner.0..r.inner.1]),
                 Kind::View { id } => {
                     if let Some(def) = views.get(id)
                         && Some(def.source.node_type.as_str()) == node_type.as_deref()
@@ -477,15 +504,28 @@ pub fn impact(snap: &Snapshot, node: &str, field: &str) -> Result<Impact, String
             outside.replace_range(r.whole.0..r.whole.1, "");
         }
         if value.chars().count() >= 3 && f.path != home.path {
-            let n = outside.matches(value).count();
+            let whole_node = matches!(f.node_type.as_deref(), Some("session" | "archive"))
+                || f.subtype.as_deref() == Some("decision");
+            let (live, past) = if whole_node {
+                (String::new(), outside)
+            } else {
+                history_sections(&outside)
+            };
+            let n = live.matches(value).count();
             if n > 0 {
                 out.mentions.push((f.path.clone(), n));
+            }
+            let h = past.matches(value).count() + pinned.matches(value).count();
+            if h > 0 {
+                out.history.push((f.path.clone(), h));
             }
         }
     }
     out.slots.sort();
     out.views.sort();
     out.mentions
+        .sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    out.history
         .sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     Ok(out)
 }
