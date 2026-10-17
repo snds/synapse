@@ -39,14 +39,6 @@
   },
   {
    "root": "repo",
-   "path": "app/src/mock/data.ts",
-   "kinds": {
-    "mention": 1,
-    "path": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "brand/brand.json",
    "kinds": {}
   },
@@ -441,7 +433,7 @@
     "former_mention": 1,
     "former_pinned": 3,
     "mention": 4,
-    "path": 11,
+    "path": 12,
     "pinned": 10
    }
   },
@@ -457,7 +449,7 @@
    "root": "vault",
    "path": "07-projects/28-lockdown/SESSION-STATE.md",
    "kinds": {
-    "mention": 2
+    "mention": 1
    }
   },
   {

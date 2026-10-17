@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **Item 17, the scorecard runs (2026-10-16):** `scripts/scorecard.py --stage 2`. On T1b: 9 of 13 pass, 4 wait for something outside the code (Obsidian on Sean's Mac, an accessibility checker, the Windows PC, packaging). Details under item 17.
 - **Item 10, the graph is built (2026-10-16):** Sigma.js over every typed file, laid out by domain, area and hub; filters; edge kinds by color and pattern, in words for the selection; and a list version. Live: 1,914 nodes and 5,050 edges, read in 12 ms and laid out in 13 ms. Details under item 10.
 - **Item 11, the impact review is built (2026-10-16):** a fact's new value, what updates with it, the mentions to check and the history left alone; Accept applies it as one proposal, with undo. S5 passes: no drift after applying. Details under item 11.
 - **Item 9, the Library is built (2026-10-16):** the file tree, a CodeMirror 6 editor with live preview, saving through the writer with a three-way merge, frontmatter as a form, outline, links and checks. S3 passes: 14 of 14 edge cases and 23,237 live files unchanged. Details under item 9.
@@ -457,6 +458,26 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 ### 17. Stage 2 scorecard
 
 - **S2–S14 join `scripts/scorecard.py`.** The automated ones run on every scorecard run; S1 and S11 are recorded from Sean's use and the Windows PC.
+
+**Built (2026-10-16):** `python3 scripts/scorecard.py --stage 2 --snapshot <dir>` runs each automated test and says what the rest wait for. A test that waits isn't counted as a pass or a failure; the run fails only on a failure. First run, on T1b (engine `756b489`):
+
+| # | Result | Measure |
+|---|---|---|
+| S2 | waiting | the fight guard is tested; the replay with Obsidian and its Linter waits for Sean's Mac |
+| S3 | pass | 0 bytes changed: 14 edge cases in the service; 1,980 T1b files and the edge cases in the editor |
+| S4 | pass | 121 ms from a save to the index |
+| S5 | pass | 0 out of date after applying reviews through the API |
+| S6 | pass | 100%: a renamed file keeps its ID |
+| S7 | pass | 100% identical over 12 locales and 4 time zones |
+| S8 | pass | 0 writes; 39 apps, 10 found here, 0 differences from the Python probe |
+| S9 | pass | 82 MB, 0.0% CPU, idle for 20 s |
+| S10 | waiting | an accessibility checker in the app's tests |
+| S11 | waiting | CI's Windows job passes; the Windows PC waits for PC time |
+| S12 | waiting | packaging and the uninstaller (item 16) |
+| S13 | pass | hello first, the socket's modes, the peer's user; not yet tried from a second account |
+| S14 | pass | with a test key; Touch ID and Hello wait for signing |
+
+S1 (daily use) is Sean's own tally over two weeks.
 
 ## Decisions (2026-10-16)
 

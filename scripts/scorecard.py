@@ -10,8 +10,26 @@
   E7  name ledger             scripts/names-parity.py, with a git copy of the snapshot as the vault
   E8  Windows                 the Windows job of the latest CI run on main
 
+With --stage 2, the Stage 2 exit tests (docs/stage-2/STAGE-2.md, item 17) instead. Each
+automated one runs; the rest say what they wait for:
+
+  S2  Obsidian round trip     the fight guard's test; the replay with Obsidian waits for Sean's Mac
+  S3  editor round trip       the service's edge cases, and the editor over the snapshot
+  S4  notice time             the service test that times a save to the index
+  S5  fact consistency        the service test that applies impact reviews through the API
+  S6  identity survival       the service test that renames a file
+  S7  value round trip        the app's format tests
+  S8  agent apps detection    scripts/surface-parity.py
+  S9  resident cost           the running service's memory and CPU while idle
+  S10 accessibility           waits for automated checks on every screen
+  S11 Windows parity          the Windows job of the latest CI run, and the Windows PC
+  S12 clean uninstall         waits for packaging (item 16)
+  S13 only you reach it       the API test (hello first, the socket's folder and file modes)
+  S14 locked means locked     the lock test with a test key; the real providers wait for signing
+
 Usage: python3 scripts/scorecard.py --snapshot <dir> --oracle <oracle.jsonl>
                                    [--layout <file>] [--out <dir>] [--publish <file.md>]
+       python3 scripts/scorecard.py --stage 2 --snapshot <dir> [--out <dir>] [--publish <file.md>]
 Saves the scorecard as JSON and a readable page in --out (default: the sandbox's scorecards
 folder, beside the snapshot). Prints and publishes counts and timings only: the snapshot's paths
 can name private projects. Exits 1 when a test fails.
@@ -154,13 +172,165 @@ def e8():
             + ("" if same else f" (this checkout is {head[:7]})")}
 
 
+def cargo_test(test_name, *, crate="sy-service", target="service"):
+    """Runs one test; its result and its printed lines."""
+    out = run(["cargo", "test", "-q", "--release", "-p", crate, "--test", target, "--", test_name,
+               "--exact", "--nocapture"], timeout=900)
+    return out.returncode == 0, out.stdout + out.stderr
+
+
+def waiting(why):
+    return {"pass": None, "measure": "waiting", "detail": why}
+
+
+def s2():
+    ok, _ = cargo_test("conformance_drafts_fixes_and_never_fights")
+    return {"pass": None, "measure": "fight guard tested" if ok else "fight guard FAILS",
+            "detail": "A file whose fix is undone twice in a minute is set aside and the service asks. "
+                      "The replay with Obsidian and its Linter running waits for Sean's Mac."} if ok else \
+        {"pass": False, "measure": "fight guard fails", "detail": "conformance_drafts_fixes_and_never_fights"}
+
+
+def s3(snapshot):
+    ok, _ = cargo_test("s3_the_edge_cases_round_trip")
+    out = run(["node", "--test", "--test-name-pattern=S3", "src/lib/doc.test.ts"], cwd=REPO / "app",
+              env={"S3_ROOT": str(snapshot)}, timeout=900)
+    m = re.search(r"S3 editor: (\d+) files, (\d+) changed, (\d+) read-only", out.stdout)
+    if not m:
+        return {"pass": False, "measure": "no result", "detail": (out.stdout + out.stderr).strip()[-300:]}
+    return {"pass": ok and out.returncode == 0 and m[2] == "0", "measure": f"{m[2]} bytes changed",
+            "detail": f"the service: 14 edge cases {'unchanged' if ok else 'CHANGED'}; the editor: {m[1]} "
+                      f"snapshot files and the edge cases, {m[3]} read-only (not UTF-8)"}
+
+
+def s4():
+    ok, text = cargo_test("a_saved_file_is_indexed_within_a_second")
+    m = re.search(r"S4: indexed (\d+) ms after the save", text)
+    if not m:
+        return {"pass": False, "measure": "no result", "detail": text.strip()[-300:]}
+    ms = int(m[1])
+    return {"pass": ok and ms < 1000, "measure": f"{ms} ms", "detail": "a new file, from the save to the index"}
+
+
+def from_test(name, measure, detail):
+    ok, text = cargo_test(name)
+    return {"pass": ok, "measure": measure if ok else "fails", "detail": detail if ok else text.strip()[-300:]}
+
+
+def s7():
+    out = run(["node", "--test", "src/lib/format.test.ts"], cwd=REPO / "app", timeout=300)
+    m = re.search(r"# pass (\d+)", out.stdout) or re.search(r"pass (\d+)", out.stdout)
+    return {"pass": out.returncode == 0, "measure": "100% identical" if out.returncode == 0 else "differs",
+            "detail": f"{m[1] if m else '?'} format tests over 12 locales and 4 time zones; changing the region "
+                      "writes only the app's settings, never the workspace"}
+
+
+def s8():
+    out = run([sys.executable, str(REPO / "scripts" / "surface-parity.py"), str(SY)], timeout=300)
+    last = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else out.stderr.strip()[-200:]
+    return {"pass": out.returncode == 0, "measure": "0 writes" if out.returncode == 0 else "differs",
+            "detail": f"{last}; detection only reads. The Windows PC's run waits for PC time."}
+
+
+def cpu_seconds(text):
+    parts = [float(x) for x in text.strip().replace("-", ":").split(":")]
+    total = 0.0
+    for x in parts:
+        total = total * 60 + x
+    return total
+
+
+def s9():
+    if sys.platform == "win32":
+        return waiting("measured on the Mac; the Windows PC's run waits for PC time")
+    exe = REPO / "target" / "release" / "sy-service"
+    build = run(["cargo", "build", "-q", "--release", "-p", "sy-service"], timeout=900)
+    if build.returncode:
+        return {"pass": False, "measure": "no build", "detail": build.stderr.strip()[-300:]}
+    running = run(["pgrep", "-x", "sy-service"]).stdout.split()
+    started = None
+    if running:
+        pid = running[0]
+    else:
+        started = subprocess.Popen([str(exe)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        pid = str(started.pid)
+        time.sleep(20)  # the first index and checks
+    try:
+        def sample():
+            out = run(["ps", "-o", "rss=,time=", "-p", pid]).stdout.split()
+            return int(out[0]), cpu_seconds(out[1])
+        rss0, cpu0 = sample()
+        t0 = time.time()
+        time.sleep(20)
+        rss1, cpu1 = sample()
+        pct = (cpu1 - cpu0) / (time.time() - t0) * 100
+    except (IndexError, ValueError):
+        return {"pass": False, "measure": "the service stopped", "detail": "it exited before it could be measured"}
+    finally:
+        if started:
+            started.terminate()
+    mb = max(rss0, rss1) / 1024
+    return {"pass": mb < 100 and pct < 1, "measure": f"{mb:.0f} MB, {pct:.1f}% CPU",
+            "detail": ("the running copy" if not started else "a copy started for this run") +
+                      ", idle for 20 s, on the workspace in its settings"}
+
+
+def s11():
+    w = e8()
+    return {"pass": None if w["pass"] else False, "measure": f"CI: {w['measure']}",
+            "detail": w["detail"] + ". Every test on the Windows PC waits for PC time (item 15)."}
+
+
+def stage2(snapshot):
+    return {
+        "S2": s2(),
+        "S3": s3(snapshot),
+        "S4": s4(),
+        "S5": from_test("s5_an_applied_review_leaves_no_drift", "0 out of date",
+                        "a JSON home with its slot, and a baton home with its slot and a view, applied through the API"),
+        "S6": from_test("a_rename_keeps_its_id_and_a_burst_is_one_walk", "100%",
+                        "a renamed file keeps its ID; moves in Finder, Obsidian and git are the same rename to the watcher"),
+        "S7": s7(),
+        "S8": s8(),
+        "S9": s9(),
+        "S10": waiting("the graph's list version and keyboard paths are built; automated checks on every screen "
+                       "need an accessibility checker in the app's tests"),
+        "S11": s11(),
+        "S12": waiting("packaging and the uninstaller come with release (item 16)"),
+        "S13": from_test("the_local_api_answers_only_after_hello_and_pushes_events", "refused",
+                         "hello first; the socket 0600 in a 0700 folder and the peer's user checked; the Windows pipe "
+                         "admits only this user (CI). Not yet tried from a second account."),
+        "S14": from_test("locked_means_locked", "0 readable (test key)",
+                         "while locked, proposals stay sealed and the API refuses content; Touch ID and Hello "
+                         "wait for signing"),
+    }
+
+
+STAGE2 = {
+    "S2": ("Obsidian round trip", "0 files; stops and asks"),
+    "S3": ("Editor round trip", "0 bytes changed"),
+    "S4": ("Notice time", "under 1 s"),
+    "S5": ("Fact consistency", "0"),
+    "S6": ("Identity survival", "100%"),
+    "S7": ("Value round trip", "100% identical; 0 files"),
+    "S8": ("Agent apps detection", "all verified found; 0 writes"),
+    "S9": ("Resident cost", "under 100 MB; under 1% CPU"),
+    "S10": ("Accessibility", "0 serious issues"),
+    "S11": ("Windows parity", "passes"),
+    "S12": ("Clean uninstall", "0"),
+    "S13": ("Only you reach the service", "all refused"),
+    "S14": ("Locked means locked", "0"),
+}
+
+
 def page(card):
-    rows = "\n".join(f"| {k} | {v['name']} | {v['target']} | {v['measure']} | {'pass' if v['pass'] else '**FAIL**'} | {v['detail']} |"
+    word = lambda v: "waiting" if v["pass"] is None else "pass" if v["pass"] else "**FAIL**"
+    rows = "\n".join(f"| {k} | {v['name']} | {v['target']} | {v['measure']} | {word(v)} | {v['detail']} |"
                      for k, v in card["tests"].items())
-    return f"""# Stage 1 scorecard
+    return f"""# Stage {card.get('stage', 1)} scorecard
 
 **Snapshot:** {card['snapshot']['set']} (workspace commit `{card['snapshot']['commit']}`, {card['snapshot']['files']} files).
-**Engine:** `{card['engine']}`. **Run:** {card['run']}. **Result:** {card['passed']} of {len(card['tests'])} exit tests pass.
+**Engine:** `{card['engine']}`. **Run:** {card['run']}. **Result:** {card['passed']} of {len(card['tests'])} exit tests pass{f", {card['waiting']} wait for something outside the code" if card.get('waiting') else ""}.
 
 | # | Test | Target | Measure | Result | Detail |
 |---|---|---|---|---|---|
@@ -185,12 +355,13 @@ TARGETS = {
 def main():
     argv = sys.argv[1:]
     opts = {}
-    for flag in ("--snapshot", "--oracle", "--layout", "--out", "--publish"):
+    for flag in ("--snapshot", "--oracle", "--layout", "--out", "--publish", "--stage"):
         if flag in argv:
             i = argv.index(flag)
             opts[flag] = argv[i + 1]
             del argv[i:i + 2]
-    if argv or "--snapshot" not in opts or "--oracle" not in opts:
+    stage = opts.get("--stage", "1")
+    if argv or "--snapshot" not in opts or stage not in ("1", "2") or (stage == "1" and "--oracle" not in opts):
         sys.exit(__doc__)
     snapshot = Path(opts["--snapshot"]).resolve()
     layout = Path(opts.get("--layout", LAYOUT)).resolve()
@@ -200,7 +371,12 @@ def main():
     if build.returncode:
         sys.exit(build.stderr)
     results = {}
-    with tempfile.TemporaryDirectory(prefix="sy-score-") as tmp:
+    targets = TARGETS
+    if stage == "2":
+        results = stage2(snapshot)
+        targets = STAGE2
+    else:
+      with tempfile.TemporaryDirectory(prefix="sy-score-") as tmp:
         tmp = Path(tmp)
         results["E1"] = e1(snapshot, layout, tmp)
         results["E2"], results["E5"] = oracle(snapshot, Path(opts["--oracle"]).resolve())
@@ -209,26 +385,30 @@ def main():
         results["E7"] = e7(snapshot, tmp)
         results["E8"] = e8()
     tests = {}
-    for key in sorted(results):
-        name, target = TARGETS[key]
+    for key in sorted(results, key=lambda k: (k[0], int(k[1:]))):
+        name, target = targets[key]
         tests[key] = {"name": name, "target": target, **results[key]}
-        print(f"{key} {name:26} {'pass' if results[key]['pass'] else 'FAIL':5} {results[key]['measure']}")
+        r = results[key]["pass"]
+        print(f"{key:3} {name:26} {'wait' if r is None else 'pass' if r else 'FAIL':5} {results[key]['measure']}")
     now = datetime.now(timezone.utc).astimezone()
     card = {
         "run": now.isoformat(timespec="seconds"),
         "snapshot": {k: manifest[k] for k in ("set", "commit", "taken", "files")},
         "engine": run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip(),
-        "passed": sum(t["pass"] for t in tests.values()),
+        "stage": int(stage),
+        "passed": sum(t["pass"] is True for t in tests.values()),
+        "waiting": sum(t["pass"] is None for t in tests.values()),
         "tests": tests,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{now:%Y-%m-%dT%H%M}-{manifest['set']}@{manifest['commit']}"
+    stem = f"{now:%Y-%m-%dT%H%M}-{'stage2-' if stage == '2' else ''}{manifest['set']}@{manifest['commit']}"
     (out_dir / f"{stem}.json").write_text(json.dumps(card, indent=2) + "\n")
     (out_dir / f"{stem}.md").write_text(page(card))
-    print(f"{card['passed']} of {len(tests)} pass. Saved {out_dir / stem}.json and .md")
+    print(f"{card['passed']} of {len(tests)} pass, {card['waiting']} waiting. Saved {out_dir / stem}.json and .md")
     if "--publish" in opts:
         Path(opts["--publish"]).write_text(page(card))
-    return 0 if card["passed"] == len(tests) else 1
+    failed = sum(t["pass"] is False for t in tests.values())
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
