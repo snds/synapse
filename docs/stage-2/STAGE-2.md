@@ -1,17 +1,18 @@
 # Stage 2: App and tray
 
-**Goal:** see and manage the workspace without asking an agent. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-2-app-and-tray). Size: 8–10 focused weeks; this plan sizes it at about 10.
+**Goal:** see and manage the workspace without asking an agent. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-2-app-and-tray). Size: 8–10 focused weeks in the roadmap; this plan sizes it at about 12, because Sean chose a separate service process and the key-guarding unlock now (D91, D93).
 
-**Status:** planned 2026-10-16, on Sean's go. Decisions D91–D95 are proposed below. Work starts with the items that hold under any outcome of them.
+**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D94 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, and signing later. D95–D97 are proposed.
 
-- **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): nine threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
-- **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The app wires it in with item 3. Details under item 2.
+- **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): ten threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
+- **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
 
 **TL;DR:**
 
-- **A resident app:** a tray or menu-bar icon that is always on. It watches the workspace, checks each change, and offers fixes as diffs you accept or reject.
+- **A service that is always on:** its own program, with the tray or menu-bar icon. It watches the workspace, checks each change, and offers fixes as diffs you accept or reject (D91).
+- **The app is its window:** it talks to the service through a local API that only you can reach (D96).
 - **Six screens:** Home, Projects, Health, Domains & skills (with the load simulator), Library (with an editor), and the 2D graph.
-- **Plus:** the impact review, region and formats, a read-only Agent apps screen, and an app lock with Touch ID or Windows Hello.
+- **Plus:** the impact review, region and formats, a read-only Agent apps screen, and an unlock with Touch ID or Windows Hello that guards a real key (D93).
 - **Done when:**
   - you check status in the app for two weeks instead of asking an agent;
   - Obsidian edits round-trip with no corruption;
@@ -23,12 +24,13 @@
 |---|---|---|
 | The index, checks, router, facts engine and writer, with E1–E8 passing | `crates/`, [Stage 1 scorecard](../stage-1/scorecard.md) | Every item |
 | Targeted index updates (`update_paths`), as a file watcher needs | `sy-index` | 2 |
-| Mechanical fixes as proposals, saved, applied whole and undone | `sy-check/fixes`, `sy-write` | 4, 6 |
-| Impact review for a fact, with a proposal for a new value | `sy-check/fixes::fact_update` | 8, 10 |
-| The app shell: Tauri 2, routes, one engine command (`overview`), live Home and Health, the title bar, generated types | `app/` ([app/README.md](../../app/README.md)) | 3–13 |
-| Unicron 0.1.0, the shared design system, and the `dsa` ratchet in CI (D89, D90) | `app/` | 5–13 |
-| The surface catalog: 39 agent apps, 11 verified on macOS | `catalog/surfaces.json` | 12 |
-| The editor and watch-guard spikes' rules (byte safety, quiet period, compare and swap, Linter-clean output) | `spikes/` | 4, 8 |
+| Mechanical fixes as proposals, saved, applied whole and undone | `sy-check/fixes`, `sy-write` | 5, 7 |
+| Impact review for a fact, with a proposal for a new value | `sy-check/fixes::fact_update` | 9, 11 |
+| The app shell: Tauri 2, routes, one engine command (`overview`), live Home and Health, the title bar, generated types | `app/` ([app/README.md](../../app/README.md)) | 4–14 |
+| Unicron 0.1.0, the shared design system, and the `dsa` ratchet in CI (D89, D90) | `app/` | 6–14 |
+| The surface catalog: 39 agent apps, 11 verified on macOS | `catalog/surfaces.json` | 13 |
+| The editor and watch-guard spikes' rules (byte safety, quiet period, compare and swap, Linter-clean output) | `spikes/` | 5, 9 |
+| `age` encryption (D73) and the unlock design (D72) | [06-security.md](../plan/06-security.md#unlocking-on-desktops) | 14 |
 | The Stage 1 security review's three carry-overs | [security-review.md](../stage-1/security-review.md) | 1, 2 |
 
 ## Exit tests
@@ -45,57 +47,60 @@ The stage is done when these pass on Sean's Mac and on Windows.
 | S6 | **Identity survival** (metric 16) | Files moved in Finder, Obsidian or git that keep their ID in the index | 100% |
 | S7 | **Value round trip** (metric 17) | Standard values shown in each supported region and read back; files changed by changing the region | 100% identical; 0 files |
 | S8 | **Agent apps detection** | The catalog's verified apps found on Sean's Mac and the Windows PC; files written | all verified found; 0 writes |
-| S9 | **Resident cost** | The app with its window closed: memory, and CPU while idle | under 100 MB; under 1% CPU (starting gates) |
+| S9 | **Resident cost** | The service with no window open: memory, and CPU while idle | under 100 MB; under 1% CPU (starting gates) |
 | S10 | **Accessibility** | Every action by keyboard; automated accessibility checks on every screen; a list version of the graph | 0 serious issues |
 | S11 | **Windows parity** | Every test above on the Windows PC, plus the whole suite in CI | passes |
 | S12 | **Clean uninstall** | After uninstalling: autostart entries and files left outside the app's data folder | 0 |
+| S13 | **Only you reach the service** | Connections to the local API from another user, or from another computer | all refused |
+| S14 | **Locked means locked** (X8) | After the idle timeout, a screen lock or sleep: saved proposals and undo records readable without Touch ID, Hello or the device password | 0 |
 
-Plus the usual "done means": the security review updated, docs that match the build, and a **signed release**. Signing waits on D94 and, for the Mac, on the Apple Developer membership.
+Plus the usual "done means": the security review updated, docs that match the build, and a **signed release**. Sean decides signing at item 16 (D94). The Mac's release, and its unlock, need an Apple team.
 
 ## Work items
 
 | # | Item | Where | Depends on | Size (days) |
 |---|---|---|---|---|
 | 1 | **Stage start:** security review, the Stage 1 carry-overs, Unicron 0.2, Sean's UI feedback | docs, `app/` | — | 2 |
-| 2 | **Service core:** watcher, live index, change events, scheduler | `sy-service` (new) | — | 6 |
-| 3 | **The resident app:** tray, window lifecycle, autostart, one instance | `app/src-tauri` | 2, D91 | 4 |
-| 4 | **Conformance and notifications** | `sy-service`, `app/` | 2, 3 | 4 |
-| 5 | **Home and Projects** | `app/` | 2 | 3 |
-| 6 | **Health:** fixes as diffs, tool runs, history | `app/` | 2 | 2 |
-| 7 | **Domains & skills** with the load simulator | `app/` | — | 4 |
-| 8 | **Library:** tree, editor, frontmatter form, where-is-this-used | `app/` | 2 | 5 |
-| 9 | **The 2D graph,** with its list version | `app/` | — | 3 |
-| 10 | **Impact review** | `app/` | 8 | 2 |
-| 11 | **Region and formats** | `sy-model`, `app/` | — | 2 |
-| 12 | **Agent apps,** read-only | `sy-surface` (new), `app/` | — | 2 |
-| 13 | **App lock** and Settings → Security | `sy-os` (new), `app/` | 3, D92, D93 | 3 |
-| 14 | **Windows parity** on the Windows PC | all | 3–13 | 3 |
-| 15 | **Release:** signed builds, updater, uninstall | CI | 3, D94 | 2 |
-| 16 | **Stage 2 scorecard** | `scripts/` | 2–13 | 2 |
-| | **Total** | | | **49 days, about 10 weeks** |
+| 2 | **Service core:** watcher, live index, change events, scheduler | `sy-service` (library) | — | 6 |
+| 3 | **The service program:** resident from login, tray icon and menu, one copy | `sy-service` (program) | 2 | 5 |
+| 4 | **The local API,** and the app as its client | `sy-service`, `sy-os`, `app/` | 3, D96 | 5 |
+| 5 | **Conformance and notifications** | `sy-service`, `app/` | 3, 4 | 4 |
+| 6 | **Home and Projects** | `app/` | 4 | 3 |
+| 7 | **Health:** fixes as diffs, tool runs, history | `app/` | 4 | 2 |
+| 8 | **Domains & skills** with the load simulator | `app/` | — | 4 |
+| 9 | **Library:** tree, editor, frontmatter form, where-is-this-used | `app/` | 4 | 5 |
+| 10 | **The 2D graph,** with its list version | `app/` | — | 3 |
+| 11 | **Impact review** | `app/` | 9 | 2 |
+| 12 | **Region and formats** | `sy-model`, `app/` | — | 2 |
+| 13 | **Agent apps,** read-only | `sy-surface` (new), `app/` | — | 2 |
+| 14 | **Unlock and lock:** the device data key, Touch ID and Hello, Settings → Security | `sy-os` (new), `sy-service`, `app/` | 3, 4, D93, D97 | 7 |
+| 15 | **Windows parity** on the Windows PC | all | 3–14 | 3 |
+| 16 | **Release:** signed builds, updater, uninstall | CI | 3, D94 | 2 |
+| 17 | **Stage 2 scorecard** | `scripts/` | 2–14 | 2 |
+| | **Total** | | | **59 days, about 12 weeks** |
 
 ```mermaid
 flowchart LR
   I1["1 Stage start"] --> I2["2 Service core"]
-  I2 --> I3["3 Resident app"]
-  I2 --> I5["5 Home, Projects"]
-  I2 --> I6["6 Health"]
-  I2 --> I8["8 Library"]
-  I3 --> I4["4 Conformance"]
-  I2 --> I4
-  I8 --> I10["10 Impact review"]
-  I3 --> I13["13 App lock"]
-  I3 --> I15["15 Release"]
-  I7["7 Domains & skills"]
-  I9["9 Graph"]
-  I11["11 Region"]
-  I12["12 Agent apps"]
-  I13 --> I14["14 Windows parity"]
-  I4 --> I14
-  I14 --> I16["16 Scorecard"]
+  I2 --> I3["3 Service program"]
+  I3 --> I4["4 Local API"]
+  I4 --> I5["5 Conformance"]
+  I4 --> I6["6 Home, Projects"]
+  I4 --> I7["7 Health"]
+  I4 --> I9["9 Library"]
+  I9 --> I11["11 Impact review"]
+  I4 --> I14["14 Unlock"]
+  I3 --> I16["16 Release"]
+  I8["8 Domains & skills"]
+  I10["10 Graph"]
+  I12["12 Region"]
+  I13["13 Agent apps"]
+  I14 --> I15["15 Windows parity"]
+  I5 --> I15
+  I15 --> I17["17 Scorecard"]
 ```
 
-_Arrows mean "needs". Items 7, 9, 11 and 12 need only what Stage 1 built, so they can run any time._
+_Arrows mean "needs". Items 8, 10, 12 and 13 need only what Stage 1 built, so they can run any time._
 
 ### 1. Stage start
 
@@ -117,7 +122,7 @@ _Arrows mean "needs". Items 7, 9, 11 and 12 need only what Stage 1 built, so the
 
 ### 2. Service core (`sy-service`)
 
-A library with no Tauri dependency, so it can run inside the app (D91) or, later, as its own process.
+A library with no Tauri dependency. The service program (item 3) runs it.
 
 - **The file watcher:** native events through the `notify` crate, gathered over a short window.
   - Each changed path goes to `update_paths`, so only those files are read.
@@ -154,29 +159,46 @@ A library with no Tauri dependency, so it can run inside the app (D91) or, later
   - A burst of 600 new files is indexed, and a deleted folder's files are removed.
   - A changed tool pauses its schedule, and approving it again resumes it.
 
-### 3. The resident app
+### 3. The service program
 
-- **Tray or menu-bar icon,** following the [app plan](../plan/03-app-experience.md#the-tray):
-  - Icon states: green, amber, red, grey when locked, and outline when the service isn't running.
+The always-on part, as [architecture §2](../plan/02-architecture.md#2-tray-service-sy-service) describes (D91).
+
+- **Its own program,** running as you from login, never as an administrator:
+  - **Mac:** a helper app inside the app's bundle, with its own bundle ID and no Dock icon, started by a launch agent.
+  - **Windows:** a program started by a logon task.
+  - Autostart is on by default, and Settings turns it off.
+- **It owns the tray or menu-bar icon** ([app plan](../plan/03-app-experience.md#the-tray)), through the `tray-icon` and `muda` crates that Tauri itself uses:
+  - Icon states: green, amber, red, grey when locked, and outline when it can't reach the workspace.
   - Menu: the workspace in focus, the issue count, the last session's next action, Run checks now, Lock and Open.
-- **Closing the window keeps the service running** and releases the web view (D91).
-- **Starts at login,** as you: a launch agent on the Mac, a logon task on Windows. It's on by default, and Settings turns it off.
-- **One instance.** A second launch brings the first one forward.
+- **It runs item 2's watcher, scheduler and tool runner.** It holds the index; the window doesn't.
+- **One copy.** The local API's socket or pipe doubles as the lock: a second copy finds the first one and exits.
 - **Clean uninstall (S12).** The autostart entry goes with the app. The data folder is a cache you can delete.
 - **Gate:** S9, resident cost.
 
-### 4. Conformance and notifications
+### 4. The local API, and the app as its client
+
+How the app, and later the CLI and the agent bridge, talk to the service (D96).
+
+- **Only you can reach it:**
+  - **Mac:** a Unix socket in the app's data folder, which only you can open. Each connection's peer credentials must be your own user.
+  - **Windows:** a named pipe whose access list names only you, and which refuses connections from other computers. Each client process must run as you; that check lives in `sy-os` (D92).
+- **Messages:** one JSON message per line, in JSON-RPC 2.0's shape. A versioned `hello` comes first.
+  - Requests and answers: overview, route, check, fixes, proposals, apply, undo.
+  - Events the service pushes: changes (`Change`, from item 2), issues and lock state.
+- **The app becomes a client.** Its Tauri commands forward to the API. If the service isn't running, the app starts it. Closing the window leaves the service alone.
+- **Gate:** S13, only you reach the service.
+
+### 5. Conformance and notifications
 
 The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-and-conformance):
 
-- A changed model file is checked at once.
-- If a mechanical fix exists, it's drafted as a proposal.
-- **A notification carries one action,** such as "Review fix," which opens the diff with Accept and Reject.
-- **The app never fights another writer.** When it and a plugin keep changing the same file back and forth, it stops and asks.
+- **A changed model file is checked at once.** If a mechanical fix exists, the service drafts it as a proposal.
+- **Notifications come from the service,** with the app's identity. Each carries one action, such as "Review fix," which opens the diff in the app with Accept and Reject.
+- **It never fights another writer.** When the service and a plugin keep changing the same file back and forth, it stops and asks.
 - **Settings → Notifications:** which events notify. Hiding the details on a locked screen is on by default.
 - **Gate:** S2.
 
-### 5. Home and Projects
+### 6. Home and Projects
 
 - **Home is the session card as a page** (D84): the last session, pending items, every project's next action, and a health summary.
 - **Projects is a board of batons:** focus, next action, open decisions and blocked on.
@@ -184,19 +206,19 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
   - Pending items and session history sit beside them.
 - **Everything marked "Sample" today becomes real.**
 
-### 6. Health
+### 7. Health
 
 - **One issue list,** with each fix shown as a diff, then Accept or Reject. Fixes go through the writer, so `sy undo` and the app's own undo both work.
 - **Buttons for the workspace's own tools** (doctor, harness, nightly rebuild), through the tool runner, with their results as issues.
 - **History and trends:** issue counts per run, kept in the index.
 
-### 7. Domains & skills
+### 8. Domains & skills
 
 - **Domains, then areas, hubs and spokes,** plus foundations, lenses and frameworks.
 - **A skill page shows the document beside its contract:** triggers, edges, what governs it and its check status.
 - **The load simulator:** type a request and see the ordered load set, the suggestions, the lenses that run after the work, and the token cost. It's the router behind `sy route`, which matches `skill-loadset.py` exactly (E2).
 
-### 8. Library
+### 9. Library
 
 - **A file tree in the workspace's own layout.**
 - **An editor (CodeMirror 6, which Obsidian uses), with live preview.** It follows the editor spike's five rules:
@@ -211,69 +233,83 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **A where-is-this-used panel for any fact:** its home, slots, views and plain-text mentions.
 - **Gate:** S3, editor round trip.
 
-### 9. The 2D graph
+### 10. The 2D graph
 
 - **Sigma.js with Graphology** (WebGL), as the architecture settled.
 - **Layout:** domains are regions and areas are clusters, with spokes around their hub. Filters by type, domain, freshness and issues.
 - **Edge colors by kind,** always with a label or pattern as well, never color alone.
 - **Every graph has a list version** with the same information (S10).
 
-### 10. Impact review
+### 11. Impact review
 
 - **The review as a screen:** a fact's new value, then the slots and views that update, the mentions found, and the history entries left alone. Accept applies it as one proposal.
 - **Gate:** S5, fact consistency.
 
-### 11. Region and formats
+### 12. Region and formats
 
 - **Detected from the OS's own settings on first run,** with no prompts and no location lookups (W11).
 - **Changeable per device.** Files keep the standard forms; only the display changes.
 - **Gate:** S7, value round trip.
 
-### 12. Agent apps, read-only
+### 13. Agent apps, read-only
 
 - **Detection from the surface catalog,** on Mac and Windows: what's installed, what each app reads, and what's missing.
 - **Nothing is written.** Writes are the Surface installer's job in Stage 3.
 - **Gate:** S8.
 
-### 13. App lock and Settings → Security
+### 14. Unlock and lock
 
-- **A lock on the window (D93):** Touch ID or the Mac's password, and Windows Hello or its PIN.
+D72's unlock, built now (D93), so Stage 4's access process inherits a tested one.
+
+- **The device data key:** an `age` X25519 identity (D73), held by the system's security hardware where it can be:
+  - **Mac:** a data-protection keychain item that requires the current Touch ID set, with the device password as fallback.
+  - **Windows:** a Windows Hello passkey with PRF; its output is the key. Its PIN works without a camera or fingerprint reader.
+  - The native calls live in `sy-os`, the one crate allowed `unsafe` (D92).
+- **What it guards in Stage 2 (D97):** saved proposals and undo records, encrypted to the key. Writing needs only the public half, so the service saves them while locked. Reading them needs an unlock.
+- **The service holds the key in memory only while unlocked.** Locking drops it.
+- **While locked,** the window shows only the lock. Background work goes on where it needs no key: indexing, checks and notifications without details ([security plan](../plan/06-security.md#unlocking-on-desktops)).
 - **Settings → Security:**
   - lock after idle time (15 minutes by default; 1 minute to 8 hours);
-  - lock when the screen locks or the computer sleeps;
-  - hide notification details.
-- **The native calls live in `sy-os`,** the one crate allowed `unsafe` (D92).
-- **Gate:** scenario X8.
+  - lock when the screen locks, the computer sleeps or the user switches;
+  - hide notification details while locked;
+  - Lock now, from the tray menu and with `sy lock`.
+- **Blocked in part:**
+  - **Mac:** keychain items bound to Touch ID need an App ID entitlement, so the app must be signed with an Apple team. A free development team (signing in to Xcode with an Apple ID) may be enough on Sean's own machines; that's tried first. The membership is still stuck with Apple support.
+  - **Windows:** waits for D72's Hello spike on the Windows PC, which compares PRF with the other Hello routes.
+- **Gate:** S14 and scenario X8.
 
-### 14. Windows parity
+### 15. Windows parity
 
 - **Every exit test on the Windows PC.** Tell Sean before starting.
-- **CI builds the Windows app,** not only the engine.
+- **CI builds the Windows app and service,** not only the engine.
 
-### 15. Release
+### 16. Release
 
-- **Signed builds** for both systems (D94).
-- **The Tauri updater,** with its signing key kept outside the repo.
+- **Signed builds** for both systems. Sean decides how at this item (D94).
+- **The Tauri updater** for the app, and the service updated with it, with its signing key kept outside the repo.
 - **Uninstall checked** on both systems (S12).
 
-### 16. Stage 2 scorecard
+### 17. Stage 2 scorecard
 
-- **S2–S12 join `scripts/scorecard.py`.** The automated ones run on every scorecard run; S1 and S11 are recorded from Sean's use and the Windows PC.
+- **S2–S14 join `scripts/scorecard.py`.** The automated ones run on every scorecard run; S1 and S11 are recorded from Sean's use and the Windows PC.
 
-## Decisions (proposed 2026-10-16)
+## Decisions (2026-10-16)
 
-| # | Proposal | Why | Alternatives |
+| # | Decision | Why | Alternatives |
 |---|---|---|---|
-| D91 | **The tray service runs inside the app's process in Stage 2.** One program stays resident in the menu bar or system tray. Closing the window keeps the tray, watcher and scheduler running and releases the web view. The service's code is its own crate (`sy-service`) with no Tauri dependency, so it can move into a separate process later. That happens when something outside the app needs a running service: the agent bridge (Stage 5) or the CLI. The access process stays separate (Stage 4). | Architecture §2's separate process needs a local API with caller checks, two programs to sign, and a launch agent of its own. In Stage 2 nothing outside the app talks to the service. On the Mac, notifications must come from an app bundle. The secrets boundary, the reason for a separate process, arrives with the access process. | A separate service process now, as architecture §2 describes |
-| D92 | **One crate, `sy-os`, may use `unsafe`** to call the operating system: Touch ID and Windows Hello, the title bar's double-click setting, and Windows job objects. Each `unsafe` block is small and says why it's sound, and the security review reads every one. Every other crate keeps `unsafe` forbidden. It uses maintained bindings: the `objc2` crates and Microsoft's `windows` crate. | Stage 2's operating-system features have no safe API. The current rule already blocked the title bar fix. | `unsafe` allowed per crate as needed; or no Touch ID or Hello until a safe crate exists |
-| D93 | **Stage 2's app lock is a lock on the window.** Touch ID (with the password as fallback) through LocalAuthentication on the Mac; Windows Hello through `UserConsentVerifier` on Windows. It guards no keys yet, because nothing secret exists until Stage 4. D72's keychain items and Hello passkeys arrive with the access process. | Scenario X8 needs a lock now. Building key protection before there are keys is premature. | Build D72's key-guarding unlock in Stage 2 |
-| D94 | **Releases are signed on both systems.** Mac: Developer ID and notarization, which waits for the Apple Developer membership (blocked). Windows: Microsoft's Artifact Signing: about $9.99 a month, open to individuals in the US and Canada, and billed from the moment the account exists. Check its current terms before signing up. Until both exist, builds are marked unsigned and stay on Sean's machines. The updater's own signing key lives outside the repo, in Sean's secret store. | "Done means" requires a signed release. Artifact Signing is the cheapest trusted route on Windows. | A commercial OV certificate for Windows (about $150–300 a year) |
-| D95 | **The access module's optional Watch phase moves to Stage 4.** | Stage 2 is already about 10 weeks. Watch needs the access process's design. | Build Watch in Stage 2, as the roadmap allows |
+| D91 | **Sean's choice:** the tray service is a separate process from Stage 2, as architecture §2 describes. It's its own program in `sy-service`, running as you from login: a helper app in the app's bundle started by a launch agent on the Mac, a logon task on Windows. It owns the tray icon and menu, the watcher, the scheduler, the tool runner and notifications, and it holds the index. The desktop app is its window, a client of the local API (D96). The access process stays separate again (Stage 4). | The always-on parts stay small and keep running with no window open, and the web view is never resident. The CLI and the agent bridge (Stage 5) will use the same API. | The service inside the app's process, until something outside needs it (proposed first) |
+| D92 | **Approved by Sean:** one crate, `sy-os`, may use `unsafe` to call the operating system: Touch ID and Windows Hello, the named pipe's access list and client check, the title bar's double-click setting, and Windows job objects. Each `unsafe` block is small and says why it's sound, and the security review reads every one. Every other crate keeps `unsafe` forbidden. It uses maintained bindings: the `objc2` crates and Microsoft's `windows` crate. | These operating-system features have no safe API. The old rule already blocked the title bar fix. | `unsafe` allowed per crate as needed; or none of these features |
+| D93 | **Sean's choice:** Stage 2 builds D72's key-guarding unlock. A device data key, an `age` X25519 identity (D73), is held in a data-protection keychain item that requires the current Touch ID set on the Mac, and behind a Windows Hello passkey with PRF on Windows. The service keeps it in memory only while unlocked. Stage 4's access process builds on the same unlock. | Stage 4 inherits a tested unlock, and the lock guards real data from the start (D97). | A lock on the window only, with no keys until Stage 4 (proposed first) |
+| D94 | **Sean: decide later,** at item 16. On the table: Mac Developer ID and notarization, once the Apple Developer membership is sorted; Windows through Microsoft's Artifact Signing (about $9.99 a month, open to individuals in the US, billed from the moment the account exists), or a commercial certificate (about $150–300 a year). The updater's signing key lives outside the repo. | "Done means" requires a signed release. | — |
+| D95 | **Proposed:** the access module's optional Watch phase moves to Stage 4. | Stage 2 is already about 12 weeks. Watch needs the access process's design. | Build Watch in Stage 2, as the roadmap allows |
+| D96 | **Proposed:** the local API is one JSON message per line, in JSON-RPC 2.0's shape, over a Unix socket in the app's data folder on the Mac and a named pipe on Windows. Every connection must come from the same user on the same computer: the socket's peer credentials, and the pipe's access list, client check and refusal of remote clients. A versioned `hello` comes first, and the service pushes change, issue and lock events. | One API for the app, the CLI and the agent bridge. MCP uses JSON-RPC 2.0, so the bridge reuses its shapes. Plain lines are easy to test and inspect. | A local HTTP server (a port any local program can reach); gRPC |
+| D97 | **Proposed:** in Stage 2 the device data key guards saved proposals and undo records, encrypted with `age`. Writing needs only the public half, so the service saves them while locked; reading needs an unlock. The index stays readable while locked, because checks and notifications keep running then (the security plan); it stays user-only and out of backups. | They hold workspace text and are read rarely. Encrypting the index would stop search and checks while locked. | Encrypt the index too (SQLCipher) |
 
 ## What you'll be asked for
 
-- **Approve D91–D95.** Items 2, 5–12 and 16 don't wait for them.
+- **Approve D95–D97.** Items 2, 3 and 8–13 don't wait for them.
 - **Your UI feedback,** before the screens are rebuilt (item 1).
-- **Windows PC time** for item 14. You'll be told before it starts.
-- **The Apple Developer membership,** for a signed Mac release (D94).
+- **An Apple team for the Mac unlock (item 14):** first, try signing in to Xcode with your Apple ID for a free development team. Otherwise the membership, still with Apple support.
+- **Windows PC time** for D72's Hello spike (item 14) and item 15. You'll be told before it starts.
+- **How to sign releases,** at item 16 (D94).
 - **At the end:** two weeks of using the app daily (S1), and say what's missing.
