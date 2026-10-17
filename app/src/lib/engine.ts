@@ -1,5 +1,6 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { Issue } from "@/generated/Issue";
 import type { Overview } from "@/generated/Overview";
 import type { Severity } from "@/generated/Severity";
@@ -39,8 +40,21 @@ export async function fetchOverview(): Promise<OverviewData> {
   return withIds(await invoke<Overview>("overview"), "engine");
 }
 
-/** Refreshes the index at most every 30 s while the screen is in use; "Refresh" forces it. */
+/**
+ * The service keeps the index current and pushes what changed (D91, D96), so the screens refresh on
+ * its events. The 30 s staleness is only a fallback.
+ */
 export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: fetchOverview, staleTime: 30_000 });
+
+/** Refreshes the screens when the service reports a change or a new status. Inside the app only. */
+export function followEngine(queries: QueryClient): void {
+  if (!IN_APP) return;
+  void listen<{ kind: string }>("sy:event", (e) => {
+    if (e.payload.kind === "change" || e.payload.kind === "status") {
+      void queries.invalidateQueries({ queryKey: ["overview"] });
+    }
+  });
+}
 
 export function severityCounts(issues: HealthIssue[]): Record<Severity, number> {
   const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };

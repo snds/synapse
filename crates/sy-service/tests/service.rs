@@ -140,3 +140,68 @@ fn a_schedule_pauses_when_its_tool_changes() {
         "approved again"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn the_local_api_answers_only_after_hello_and_pushes_events() {
+    use std::os::unix::fs::PermissionsExt;
+    use sy_service::api::Shared;
+    use sy_service::server::{self, Client};
+
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    write(ws.path(), "a.md", "# A\n");
+    let mut ix = Index::open_in_memory(ws.path(), Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Arc::new(Shared::new(Arc::new(Mutex::new(ix))));
+    let path = server::socket_path(data.path());
+    let api = server::start(shared, &path).unwrap();
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        mode(path.parent().unwrap()),
+        0o700,
+        "only you can open the folder"
+    );
+    assert_eq!(mode(&path), 0o600, "or the socket");
+
+    let mut client = Client::connect(&path, "test").unwrap();
+    let overview = client.call("overview", serde_json::Value::Null).unwrap();
+    assert_eq!(overview["coverage"]["files"], 1, "{overview}");
+    let route = client
+        .call("route", serde_json::json!({"request": "anything"}))
+        .unwrap();
+    assert!(route.get("load_set").is_some(), "{route}");
+    assert!(client.call("frobnicate", serde_json::Value::Null).is_err());
+
+    // A second client subscribes; an event reaches it.
+    let (tx, rx) = channel();
+    let listener = Client::connect(&path, "events").unwrap();
+    std::thread::spawn(move || {
+        let _ = listener.events(|kind, data| {
+            let _ = tx.send((kind.to_owned(), data.clone()));
+        });
+    });
+    // Wait for the subscription to land before pushing.
+    let start = Instant::now();
+    loop {
+        api.broadcast("status", serde_json::json!({"words": "No issues"}));
+        if let Ok((kind, data)) = rx.recv_timeout(Duration::from_millis(100)) {
+            assert_eq!(
+                (kind.as_str(), data["words"].as_str()),
+                ("status", Some("No issues"))
+            );
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "no event arrived");
+    }
+
+    // Raw: a request before hello is refused.
+    use std::io::{BufRead, BufReader, Write};
+    let mut raw = std::os::unix::net::UnixStream::connect(&path).unwrap();
+    writeln!(raw, r#"{{"jsonrpc":"2.0","id":1,"method":"overview"}}"#).unwrap();
+    let mut line = String::new();
+    BufReader::new(raw.try_clone().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert!(line.contains("say hello first"), "{line}");
+}

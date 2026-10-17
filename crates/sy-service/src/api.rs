@@ -1,0 +1,327 @@
+//! The local API (D96): how the app, and later the CLI and the agent bridge, talk to the service.
+//!
+//! - **One JSON message per line,** in JSON-RPC 2.0's shape: requests with an `id`, answers with a
+//!   `result` or an `error`, and events (notifications, with no `id`) that the service pushes.
+//! - **`hello` comes first,** naming the API version the client speaks. Anything else before it is
+//!   refused.
+//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`.
+//! - **Events:** `change` (a [`Change`](crate::live::Change)) and `status`, to clients that
+//!   subscribed.
+//!
+//! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
+
+use std::sync::{Arc, Mutex};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sy_check::{CheckReport, Issue};
+use sy_index::{Coverage, Index, Report};
+
+use crate::status::Status;
+
+/// The API version this service speaks.
+pub const VERSION: u32 = 1;
+
+/// A request: `{"jsonrpc": "2.0", "id": …, "method": …, "params": …}`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Request {
+    #[serde(default)]
+    pub jsonrpc: String,
+    pub id: Option<Value>,
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+}
+
+/// A JSON-RPC error.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RpcError {
+    pub code: i64,
+    pub message: String,
+}
+
+impl RpcError {
+    pub const PARSE: i64 = -32700;
+    pub const INVALID: i64 = -32600;
+    pub const NO_METHOD: i64 = -32601;
+    pub const BAD_PARAMS: i64 = -32602;
+    pub const FAILED: i64 = -32000;
+
+    fn new(code: i64, message: impl Into<String>) -> RpcError {
+        RpcError {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+/// An answer, as one line of JSON.
+pub fn answer(id: &Value, result: Result<Value, RpcError>) -> String {
+    let body = match result {
+        Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
+        Err(e) => json!({"jsonrpc": "2.0", "id": id, "error": e}),
+    };
+    body.to_string()
+}
+
+/// An event, as one line of JSON.
+pub fn event(kind: &str, data: Value) -> String {
+    json!({"jsonrpc": "2.0", "method": "event", "params": {"kind": kind, "data": data}}).to_string()
+}
+
+/// Everything Home and Health need: the index's coverage and the checks' issues (D84).
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Overview {
+    pub workspace: String,
+    pub report: Report,
+    pub coverage: Coverage,
+    /// What the built-in checks found, most severe first (one issue system, D84).
+    pub issues: Vec<Issue>,
+    /// False until the workspace declares a model version; v3 rules are grouped until then (D88).
+    pub migrated: bool,
+}
+
+/// What the service shares with every connection.
+pub struct Shared {
+    pub index: Arc<Mutex<Index>>,
+    pub status: Mutex<Option<Status>>,
+    /// The report of the index's latest update.
+    pub last_report: Mutex<Report>,
+    /// The checks' latest run, kept by the service's checker, so `overview` answers at once.
+    pub checks: Mutex<Option<CheckReport>>,
+    /// The router, loaded on the first `route` and dropped when files change.
+    pub router: Mutex<Option<sy_route::Router>>,
+}
+
+impl Shared {
+    pub fn new(index: Arc<Mutex<Index>>) -> Shared {
+        Shared {
+            index,
+            status: Mutex::new(None),
+            last_report: Mutex::new(Report::default()),
+            checks: Mutex::new(None),
+            router: Mutex::new(None),
+        }
+    }
+
+    /// After the index changes: the router reloads on its next use. The checker replaces the
+    /// checks' report when it has run again.
+    pub fn changed(&self) {
+        if let Ok(mut r) = self.router.lock() {
+            *r = None;
+        }
+    }
+}
+
+/// A status as the API sends it, in answers and events.
+pub fn status_json(status: Option<&Status>) -> Value {
+    match status {
+        Some(s) => json!({"level": format!("{:?}", s.level), "words": s.words}),
+        None => json!({"level": "Checking", "words": "Checking…"}),
+    }
+}
+
+fn failed(e: impl ToString) -> RpcError {
+    RpcError::new(RpcError::FAILED, e.to_string())
+}
+
+/// One connection's state: whether it has said hello, and whether it wants events.
+#[derive(Debug, Default)]
+pub struct Session {
+    pub greeted: bool,
+    pub subscribed: bool,
+}
+
+/// Answers one request.
+pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result<Value, RpcError> {
+    if req.jsonrpc != "2.0" {
+        return Err(RpcError::new(RpcError::INVALID, "jsonrpc must be \"2.0\""));
+    }
+    if req.method == "hello" {
+        let api = req.params.get("api").and_then(Value::as_u64);
+        if api != Some(u64::from(VERSION)) {
+            return Err(RpcError::new(
+                RpcError::BAD_PARAMS,
+                format!("this service speaks API version {VERSION}"),
+            ));
+        }
+        session.greeted = true;
+        return Ok(json!({"api": VERSION, "service": env!("CARGO_PKG_VERSION")}));
+    }
+    if !session.greeted {
+        return Err(RpcError::new(RpcError::INVALID, "say hello first"));
+    }
+    match req.method.as_str() {
+        "status" => {
+            let status = shared.status.lock().map_err(failed)?;
+            Ok(status_json(status.as_ref()))
+        }
+        "overview" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let cached = shared.checks.lock().map_err(failed)?.clone();
+            let checks = match cached {
+                Some(c) => c,
+                None => sy_check::run(&ix).map_err(failed)?,
+            };
+            let overview = Overview {
+                workspace: ix.root().display().to_string(),
+                report: shared.last_report.lock().map_err(failed)?.clone(),
+                coverage: ix.coverage().map_err(failed)?,
+                issues: checks.issues,
+                migrated: checks.migrated,
+            };
+            serde_json::to_value(overview).map_err(failed)
+        }
+        "route" => {
+            let request = req
+                .params
+                .get("request")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "route needs a request"))?;
+            let mut router = shared.router.lock().map_err(failed)?;
+            if router.is_none() {
+                let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+                *router = Some(sy_route::Router::load(&root));
+            }
+            let route = router.as_ref().map(|r| r.route(request));
+            serde_json::to_value(route).map_err(failed)
+        }
+        "subscribe" => {
+            session.subscribed = true;
+            Ok(json!(true))
+        }
+        other => Err(RpcError::new(
+            RpcError::NO_METHOD,
+            format!("no method {other}"),
+        )),
+    }
+}
+
+/// Reads one line as a request and answers it. Notifications from a client (no `id`) get no answer.
+pub fn handle_line(shared: &Shared, session: &mut Session, line: &str) -> Option<String> {
+    match serde_json::from_str::<Request>(line) {
+        Ok(req) => {
+            let result = dispatch(shared, session, &req);
+            req.id.as_ref().map(|id| answer(id, result))
+        }
+        Err(e) => Some(answer(
+            &Value::Null,
+            Err(RpcError::new(RpcError::PARSE, e.to_string())),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shared() -> (tempfile::TempDir, Shared) {
+        let ws = tempfile::tempdir().unwrap();
+        std::fs::write(ws.path().join("AGENTS.md"), "# A\n").unwrap();
+        let layout = sy_model::layout::Layout::from_json(
+            r#"{"name": "t", "layout": [{"match": "AGENTS.md", "type": "workspace"}], "exclude": []}"#,
+        )
+        .unwrap();
+        let mut ix = Index::open_in_memory(ws.path(), layout).unwrap();
+        ix.refresh().unwrap();
+        (ws, Shared::new(Arc::new(Mutex::new(ix))))
+    }
+
+    fn call(shared: &Shared, session: &mut Session, line: &str) -> Value {
+        serde_json::from_str(&handle_line(shared, session, line).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn overview_reports_coverage_and_issues() {
+        let ws = tempfile::tempdir().unwrap();
+        let r = ws.path();
+        std::fs::create_dir_all(r.join("06-context/memory")).unwrap();
+        std::fs::create_dir_all(r.join("07-projects/other/.git")).unwrap();
+        std::fs::write(r.join("AGENTS.md"), "# Contract\n").unwrap();
+        std::fs::write(
+            r.join("06-context/memory/bad.md"),
+            "---\ndescription: @x\n---\n",
+        )
+        .unwrap();
+        let layout = sy_model::layout::Layout::from_json(crate::settings::DEFAULT_LAYOUT).unwrap();
+        let mut ix = Index::open_in_memory(r, layout).unwrap();
+        ix.refresh().unwrap();
+        let shared = Shared::new(Arc::new(Mutex::new(ix)));
+        let mut s = Session::default();
+        call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api":1}}"#,
+        );
+        let o = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":2,"method":"overview"}"#,
+        );
+        let o = &o["result"];
+        assert_eq!(
+            (
+                o["coverage"]["files"].as_u64(),
+                o["coverage"]["nested_repos"].as_u64()
+            ),
+            (Some(2), Some(1))
+        );
+        let checks: Vec<&str> = o["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["check"].as_str().unwrap())
+            .collect();
+        // Most severe first. AGENTS.md has no ID yet: before migration that's one grouped item (D88).
+        assert_eq!(
+            checks,
+            [
+                "structure.schema",
+                "coverage.should-move",
+                "identity.present"
+            ]
+        );
+        assert_eq!(o["migrated"], false);
+    }
+
+    #[test]
+    fn hello_first_then_methods() {
+        let (_ws, shared) = shared();
+        let mut s = Session::default();
+        let early = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":1,"method":"status"}"#,
+        );
+        assert_eq!(early["error"]["code"], RpcError::INVALID);
+        let wrong = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":2,"method":"hello","params":{"api":9}}"#,
+        );
+        assert_eq!(wrong["error"]["code"], RpcError::BAD_PARAMS);
+        let hi = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":3,"method":"hello","params":{"api":1}}"#,
+        );
+        assert_eq!(hi["result"]["api"], 1);
+        let o = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":4,"method":"overview"}"#,
+        );
+        assert_eq!(o["result"]["coverage"]["files"], 1, "{o}");
+        assert_eq!(o["id"], 4);
+        let none = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":5,"method":"frobnicate"}"#,
+        );
+        assert_eq!(none["error"]["code"], RpcError::NO_METHOD);
+        let bad = call(&shared, &mut s, "not json");
+        assert_eq!(bad["error"]["code"], RpcError::PARSE);
+        assert!(handle_line(&shared, &mut s, r#"{"jsonrpc":"2.0","method":"status"}"#).is_none());
+    }
+}

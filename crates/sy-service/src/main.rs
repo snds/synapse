@@ -15,9 +15,10 @@ use std::time::Duration;
 
 use sy_index::Index;
 use sy_model::layout::Layout;
+use sy_service::api::{Shared, status_json};
 use sy_service::settings::{Settings, data_dir};
 use sy_service::status::{Level, Status};
-use sy_service::{Service, autostart, icon, watch};
+use sy_service::{Service, autostart, icon, server, watch};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
@@ -47,15 +48,18 @@ fn open_index(settings: &Settings) -> Result<Index, String> {
     Ok(ix)
 }
 
-/// The status after running the checks.
-fn check(ix: &Mutex<Index>) -> Status {
+/// The checks' report, and the status it gives.
+fn check(ix: &Mutex<Index>) -> (Option<sy_check::CheckReport>, Status) {
     match ix
         .lock()
         .map_err(|e| e.to_string())
         .and_then(|ix| sy_check::run(&ix))
     {
-        Ok(report) => Status::of(&report),
-        Err(e) => Status::unreachable(&e),
+        Ok(report) => {
+            let status = Status::of(&report);
+            (Some(report), status)
+        }
+        Err(e) => (None, Status::unreachable(&e)),
     }
 }
 
@@ -88,11 +92,23 @@ fn next_action(ix: &Mutex<Index>) -> Option<String> {
 }
 
 /// The checks run on their own thread: requests that arrive together become one run.
-fn checker(ix: Arc<Mutex<Index>>, requests: Receiver<()>, send: impl Fn(Note) + Send + 'static) {
+fn checker(
+    ix: Arc<Mutex<Index>>,
+    shared: Option<Arc<Shared>>,
+    requests: Receiver<()>,
+    send: impl Fn(Note) + Send + 'static,
+) {
     std::thread::spawn(move || {
         while requests.recv().is_ok() {
             while requests.recv_timeout(Duration::from_millis(300)).is_ok() {}
-            send(Note::Status(check(&ix)));
+            let (report, status) = check(&ix);
+            // Kept for the API, so `overview` answers without running the checks again.
+            if let Some(shared) = &shared
+                && let Ok(mut slot) = shared.checks.lock()
+            {
+                *slot = report;
+            }
+            send(Note::Status(status));
             send(Note::NextAction(next_action(&ix)));
         }
     });
@@ -132,6 +148,7 @@ fn run() -> Result<(), String> {
         .map_or_else(|| "workspace".into(), |n| n.to_string_lossy().into_owned());
 
     let event_loop = EventLoopBuilder::<Note>::with_user_event().build();
+    let api_path = server::socket_path(&data);
     #[cfg(target_os = "macos")]
     let event_loop = {
         use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
@@ -139,13 +156,14 @@ fn run() -> Result<(), String> {
         event_loop.set_activation_policy(ActivationPolicy::Accessory); // no Dock icon
         event_loop
     };
-    tray_loop(event_loop, settings, name)
+    tray_loop(event_loop, settings, name, &api_path)
 }
 
 fn tray_loop(
     event_loop: tao::event_loop::EventLoop<Note>,
     settings: Settings,
     name: String,
+    api_path: &Path,
 ) -> Result<(), String> {
     let proxy = event_loop.create_proxy();
     let menu_proxy = proxy.clone();
@@ -153,22 +171,44 @@ fn tray_loop(
         let _ = menu_proxy.send_event(Note::Menu(e.id));
     }));
 
-    // The index, the watcher and the checker. A workspace that can't be read leaves the tray
-    // showing so, rather than quitting.
+    // The index, the local API, the watcher and the checker. A workspace that can't be read
+    // leaves the tray showing so, rather than quitting.
     let (ask, requests) = channel::<()>();
     let mut service = None;
     let mut first = None;
     match open_index(&settings) {
         Ok(ix) => {
             let ix = Arc::new(Mutex::new(ix));
-            let note = proxy.clone();
-            checker(ix.clone(), requests, move |n| {
+            let shared = Arc::new(Shared::new(ix.clone()));
+            let api = server::start(shared.clone(), api_path)
+                .map_err(|e| eprintln!("sy-service: no local API: {e}"))
+                .ok()
+                .map(Arc::new);
+            let (note, api2, shared2) = (proxy.clone(), api.clone(), shared.clone());
+            checker(ix.clone(), Some(shared.clone()), requests, move |n| {
+                if let Note::Status(s) = &n {
+                    if let Ok(mut slot) = shared2.status.lock() {
+                        *slot = Some(s.clone());
+                    }
+                    if let Some(api) = &api2 {
+                        api.broadcast("status", status_json(Some(s)));
+                    }
+                }
                 let _ = note.send_event(n);
             });
             let again = ask.clone();
             service = Service::start(ix, watch::Timing::default(), move |change| {
-                if let Err(e) = change {
-                    eprintln!("sy-service: {e}");
+                match change {
+                    Ok(c) => {
+                        if let Ok(mut r) = shared.last_report.lock() {
+                            *r = c.report.clone();
+                        }
+                        shared.changed();
+                        if let (Some(api), Ok(data)) = (&api, serde_json::to_value(&c)) {
+                            api.broadcast("change", data);
+                        }
+                    }
+                    Err(e) => eprintln!("sy-service: {e}"),
                 }
                 let _ = again.send(());
             })
@@ -250,7 +290,7 @@ fn tray_loop(
 fn once() -> Result<String, String> {
     let settings = Settings::load()?;
     let ix = Mutex::new(open_index(&settings)?);
-    let status = check(&ix);
+    let (_, status) = check(&ix);
     let next = next_action(&ix).unwrap_or_default();
     Ok(format!("{:?}: {}\n{next}", status.level, status.words))
 }

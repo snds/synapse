@@ -6,6 +6,7 @@
 
 - **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): ten threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
+- **Item 4, built on Mac and Linux (2026-10-16):** the local API and the app as its client. The Windows pipe comes with `sy-os`. Details under item 4.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -206,6 +207,22 @@ How the app, and later the CLI and the agent bridge, talk to the service (D96).
   - Events the service pushes: changes (`Change`, from item 2), issues and lock state.
 - **The app becomes a client.** Its Tauri commands forward to the API. If the service isn't running, the app starts it. Closing the window leaves the service alone.
 - **Gate:** S13, only you reach the service.
+
+**Done on Mac and Linux (2026-10-16):**
+
+- **`api`:** JSON-RPC 2.0, one message per line. `hello` first, with version 1 (anything else before it is refused). Then `status`, `overview`, `route` and `subscribe`. Events: `change` and `status`.
+- **`server`:** a Unix socket at `<data>/run/service.sock`. The folder is 0700 and the socket 0600, and each connection's peer credentials must be your user (`getpeereid` on the Mac, `SO_PEERCRED` on Linux, through `nix`). A connection that fails the check is closed before anything is read.
+  - Each connection has one writer, fed by a channel, so answers and events never interleave.
+  - `Client` connects, says hello, calls methods, and follows events.
+- **The service serves it.** After each change it updates the last report, drops the cached router, and pushes `change`. After each check run it keeps the report and pushes `status`.
+- **The app is a client.** Its `overview` command forwards to the service. When the service isn't running, the app starts it from beside its own executable. A thread relays the service's events to the window as `sy:event`, and the screens refresh on them. The app no longer opens the index or depends on the engine crates.
+- **Measured on this Mac, with the live workspace and the real service:**
+  - The socket is 0600, in a 0700 folder.
+  - A request before `hello` is refused.
+  - `overview` answers in about 1.5 ms (it was 626 ms before the checks' report was kept).
+  - `route` answers in 0.5 ms once the router is loaded (14 ms for the first load, 560 ms before caching). It gives the same load set as `sy route`.
+- **Tests:** the protocol (hello first, errors, notifications get no answer); `overview`'s coverage and issue order; and over a real socket the folder and socket modes, calls, refused methods, and an event reaching a subscriber.
+- **Not yet:** the Windows named pipe, with its access list and client check in `sy-os` (D92).
 
 ### 5. Conformance and notifications
 

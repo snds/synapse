@@ -4,7 +4,7 @@ import type { Issue } from "./Issue";
 import type { Report } from "./Report";
 
 /**
- * Everything Home and Health need from one index refresh and one run of the checks.
+ * Everything Home and Health need: the index's coverage and the checks' issues (D84).
  */
 export type Overview = { workspace: string, report: Report, coverage: Coverage, 
 /**

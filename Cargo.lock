@@ -2361,6 +2361,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -3726,15 +3727,10 @@ dependencies = [
 name = "sy-app"
 version = "0.1.0"
 dependencies = [
- "serde",
  "serde_json",
- "sy-check",
- "sy-index",
- "sy-model",
  "sy-service",
  "tauri",
  "tauri-build",
- "ts-rs",
 ]
 
 [[package]]
@@ -3802,12 +3798,14 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "directories",
+ "nix",
  "notify",
  "serde",
  "serde_json",
  "sy-check",
  "sy-index",
  "sy-model",
+ "sy-route",
  "tao",
  "tempfile",
  "tray-icon",

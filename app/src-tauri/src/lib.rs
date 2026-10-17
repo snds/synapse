@@ -1,70 +1,89 @@
-//! The desktop app's Rust side: commands the interface calls, backed by the engine crates.
-//! Everything shown comes from the index (D85), never from a second copy of the logic.
+//! The desktop app's Rust side: the window's commands, forwarded to the service through the local
+//! API (D91, D96). The service holds the index and runs the checks; the app holds no index of its
+//! own, and no secrets.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-use serde::Serialize;
-use sy_check::Issue;
-use sy_index::{Coverage, Index, Report};
-use sy_model::layout::Layout;
-use tauri::Manager;
+use serde_json::{Value, json};
+use sy_service::server::{self, Client};
+use sy_service::settings::data_dir;
+use tauri::{Emitter, Manager};
 
 /// The app's visible name, from the brand file at build time (D37).
 const BRAND: &str = include_str!("../../../brand/brand.json");
-use sy_service::settings::Settings;
 
-/// Everything Home and Health need from one index refresh and one run of the checks.
-#[derive(Debug, Serialize, ts_rs::TS)]
-#[ts(export)]
-pub struct Overview {
-    pub workspace: String,
-    pub report: Report,
-    pub coverage: Coverage,
-    /// What the built-in checks found, most severe first (one issue system, D84).
-    pub issues: Vec<Issue>,
-    /// False until the workspace declares a model version; v3 rules are grouped until then (D88).
-    pub migrated: bool,
+/// The service program: beside the app's own executable, where packaging puts it and where
+/// `cargo build` puts it in development.
+fn service_exe() -> Option<PathBuf> {
+    let name = if cfg!(windows) {
+        "sy-service.exe"
+    } else {
+        "sy-service"
+    };
+    Some(std::env::current_exe().ok()?.parent()?.join(name))
 }
 
-fn overview_for(settings: &Settings, db: Option<PathBuf>) -> Result<Overview, String> {
-    let layout = Layout::from_json(&settings.layout)?;
-    let db = db
-        .or_else(|| Index::default_path(&settings.workspace))
-        .ok_or_else(|| format!("can't find the folder {}", settings.workspace.display()))?;
-    let mut ix = Index::open(&db, &settings.workspace, layout).map_err(|e| e.to_string())?;
-    let report = ix.refresh().map_err(|e| e.to_string())?;
-    let coverage = ix.coverage().map_err(|e| e.to_string())?;
-    let checks = sy_check::run(&ix)?;
-    Ok(Overview {
-        workspace: settings.workspace.display().to_string(),
-        report,
-        coverage,
-        issues: checks.issues,
-        migrated: checks.migrated,
-    })
+/// A client of the service, starting the service first if it isn't running.
+fn connect(client: &str) -> Result<Client, String> {
+    let path = server::socket_path(&data_dir().ok_or("no data folder")?);
+    if let Ok(c) = Client::connect(&path, client) {
+        return Ok(c);
+    }
+    let exe = service_exe()
+        .filter(|p| p.exists())
+        .ok_or("the service isn't running, and its program isn't beside the app")?;
+    std::process::Command::new(&exe)
+        .spawn()
+        .map_err(|e| format!("can't start the service: {e}"))?;
+    let start = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(100));
+        match Client::connect(&path, client) {
+            Ok(c) => return Ok(c),
+            Err(e) if start.elapsed() > Duration::from_secs(15) => {
+                return Err(format!("the service didn't start: {e}"));
+            }
+            Err(_) => {}
+        }
+    }
 }
 
-/// Refreshes the index, runs the checks and returns what Home and Health show. Runs off the main
-/// thread; a full index of a 2,000-file workspace takes about a second, and an unchanged one with
-/// its checks about 0.2 s.
+/// What Home and Health show: the service's index and checks (`overview`).
 #[tauri::command]
-async fn overview() -> Result<Overview, String> {
-    let result = tauri::async_runtime::spawn_blocking(|| overview_for(&Settings::load()?, None))
-        .await
-        .map_err(|e| e.to_string())?;
-    // Debug builds say what each call returned, so a run shows the interface reached the engine.
+async fn overview() -> Result<Value, String> {
+    let result =
+        tauri::async_runtime::spawn_blocking(|| connect("app")?.call("overview", Value::Null))
+            .await
+            .map_err(|e| e.to_string())?;
+    // Debug builds say what each call returned, so a run shows the window reached the service.
     #[cfg(debug_assertions)]
     match &result {
         Ok(o) => eprintln!(
-            "overview: {} files, {} issues, {} re-read in {} ms",
-            o.coverage.files,
-            o.issues.len(),
-            o.report.parsed,
-            o.report.millis
+            "overview: {} files, {} issues",
+            o["coverage"]["files"],
+            o["issues"].as_array().map_or(0, Vec::len)
         ),
         Err(e) => eprintln!("overview failed: {e}"),
     }
     result
+}
+
+/// Relays the service's events to the window as `sy:event`, reconnecting if the service restarts.
+fn relay_events(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            match connect("app-events") {
+                Ok(c) => {
+                    let _ = c.events(|kind, data| {
+                        let _ = app.emit("sy:event", json!({"kind": kind, "data": data}));
+                    });
+                }
+                Err(e) => eprintln!("events: {e}"),
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -77,6 +96,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
             }
+            relay_events(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -88,39 +108,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overview_reports_coverage_and_issues() {
-        let ws = std::env::temp_dir().join(format!("sy-app-test-{}", std::process::id()));
-        std::fs::create_dir_all(ws.join("06-context/memory")).unwrap();
-        std::fs::create_dir_all(ws.join("07-projects/other/.git")).unwrap();
-        std::fs::write(ws.join("AGENTS.md"), "# Contract\n").unwrap();
-        std::fs::write(
-            ws.join("06-context/memory/bad.md"),
-            "---\ndescription: @x\n---\n",
-        )
-        .unwrap();
-        let db = ws.with_extension("sqlite");
-        let o = overview_for(
-            &Settings {
-                workspace: ws.clone(),
-                layout: sy_service::settings::DEFAULT_LAYOUT.to_owned(),
-            },
-            Some(db.clone()),
-        )
-        .unwrap();
-        assert_eq!(o.coverage.files, 2);
-        assert_eq!(o.coverage.nested_repos, 1);
-        let checks: Vec<&str> = o.issues.iter().map(|i| i.check.as_str()).collect();
-        // Most severe first. AGENTS.md has no ID yet: before migration that's one grouped item (D88).
+    fn the_service_sits_beside_the_app() {
+        let exe = service_exe().unwrap();
         assert_eq!(
-            checks,
-            [
-                "structure.schema",
-                "coverage.should-move",
-                "identity.present"
-            ]
+            exe.parent(),
+            std::env::current_exe().unwrap().parent(),
+            "{exe:?}"
         );
-        assert!(!o.migrated);
-        let _ = std::fs::remove_dir_all(&ws);
-        let _ = std::fs::remove_file(&db);
+        assert!(exe.file_stem().is_some_and(|s| s == "sy-service"));
     }
 }
