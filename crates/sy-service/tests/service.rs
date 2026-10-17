@@ -141,10 +141,8 @@ fn a_schedule_pauses_when_its_tool_changes() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn the_local_api_answers_only_after_hello_and_pushes_events() {
-    use std::os::unix::fs::PermissionsExt;
     use sy_service::api::Shared;
     use sy_service::server::{self, Client};
 
@@ -156,13 +154,17 @@ fn the_local_api_answers_only_after_hello_and_pushes_events() {
     let shared = Arc::new(Shared::new(Arc::new(Mutex::new(ix))));
     let path = server::socket_path(data.path());
     let api = server::start(shared, &path).unwrap();
-    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(
-        mode(path.parent().unwrap()),
-        0o700,
-        "only you can open the folder"
-    );
-    assert_eq!(mode(&path), 0o600, "or the socket");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(
+            mode(path.parent().unwrap()),
+            0o700,
+            "only you can open the folder"
+        );
+        assert_eq!(mode(&path), 0o600, "or the socket");
+    }
 
     let mut client = Client::connect(&path, "test").unwrap();
     let overview = client.call("overview", serde_json::Value::Null).unwrap();
@@ -196,12 +198,15 @@ fn the_local_api_answers_only_after_hello_and_pushes_events() {
     }
 
     // Raw: a request before hello is refused.
-    use std::io::{BufRead, BufReader, Write};
-    let mut raw = std::os::unix::net::UnixStream::connect(&path).unwrap();
-    writeln!(raw, r#"{{"jsonrpc":"2.0","id":1,"method":"overview"}}"#).unwrap();
-    let mut line = String::new();
-    BufReader::new(raw.try_clone().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    assert!(line.contains("say hello first"), "{line}");
+    #[cfg(unix)]
+    {
+        use std::io::{BufRead, BufReader, Write};
+        let mut raw = std::os::unix::net::UnixStream::connect(&path).unwrap();
+        writeln!(raw, r#"{{"jsonrpc":"2.0","id":1,"method":"overview"}}"#).unwrap();
+        let mut line = String::new();
+        BufReader::new(raw.try_clone().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert!(line.contains("say hello first"), "{line}");
+    }
 }

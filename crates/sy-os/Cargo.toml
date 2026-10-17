@@ -1,0 +1,28 @@
+[package]
+name = "sy-os"
+description = "The one crate allowed unsafe code: calls into the operating system with no safe API (D92)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Not the workspace's lints: this is the one crate where `unsafe` is allowed (D92). Every unsafe
+# block must say why it's sound, and an unsafe function's body still marks each unsafe operation.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+] }

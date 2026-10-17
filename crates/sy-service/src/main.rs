@@ -121,7 +121,7 @@ fn open_app() {
         .args(["-b", "design.snds.sy"])
         .status();
     #[cfg(not(target_os = "macos"))]
-    eprintln!("sy-service: opening the app from the tray comes with item 4");
+    eprintln!("sy-service: opening the app from the tray comes with packaging (item 16)");
 }
 
 /// Exactly one copy runs: the first holds a lock on a file in the data folder.

@@ -1,14 +1,16 @@
-//! The local API's transport (D96): who may connect, and how lines move.
+//! The local API's transport (D96, threat T10): who may connect, and how lines move.
 //!
 //! - **Mac and Linux:** a Unix socket in a folder only you can open (0700), the socket itself
-//!   0600, and each connection's peer credentials must be your own user. Anything else is closed
-//!   before a byte is read.
-//! - **Windows:** a named pipe whose access list names only you and which refuses remote clients,
-//!   with each client process checked; its calls live in `sy-os` (D92).
-//! - **Each connection has one writer,** fed by a channel, so answers and pushed events never
-//!   interleave inside a line.
+//!   0600, and each connection's peer credentials must be your own user. A connection that fails
+//!   is closed before a byte is read.
+//! - **Windows:** a named pipe (`sy_os::pipe`, D92) whose access list names only you, which
+//!   refuses remote clients, and whose first instance claims the name; each client process must
+//!   run as you.
+//! - **Request, then answer.** A connection answers each request before reading the next. Once it
+//!   subscribes, it stops reading and only receives events. (A synchronous Windows pipe runs one
+//!   read or write at a time, so a connection never reads and writes at once.)
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -17,12 +19,12 @@ use serde_json::{Value, json};
 
 use crate::api::{self, Session, Shared};
 
-/// Where the socket lives, under the app's data folder.
+/// Where the socket lives, under the app's data folder. On Windows the pipe's name comes from it.
 pub fn socket_path(data: &Path) -> PathBuf {
     data.join("run").join("service.sock")
 }
 
-/// The running API. Dropping it leaves the listener thread to end with the program.
+/// The running API.
 pub struct Server {
     pub path: PathBuf,
     subscribers: Arc<Mutex<Vec<Sender<String>>>>,
@@ -38,55 +40,53 @@ impl Server {
     }
 }
 
-/// Serves one connection: reads requests, answers them, and registers it for events once it
-/// subscribes.
-fn connection<S: std::io::Read + Write + Send + 'static>(
+/// Serves one connection: request, then answer, until it subscribes; then events only.
+fn connection(
     shared: Arc<Shared>,
     subscribers: Arc<Mutex<Vec<Sender<String>>>>,
-    read: S,
-    mut write: S,
+    read: impl Read,
+    mut write: impl Write,
 ) {
-    let (tx, rx) = channel::<String>();
-    std::thread::spawn(move || {
-        for line in rx {
-            if writeln!(write, "{line}")
-                .and_then(|()| write.flush())
-                .is_err()
-            {
-                break;
-            }
-        }
-    });
     let mut session = Session::default();
-    for line in BufReader::new(read).lines() {
-        let Ok(line) = line else { break };
+    let mut lines = BufReader::new(read).lines();
+    while let Some(Ok(line)) = lines.next() {
         if line.trim().is_empty() {
             continue;
         }
-        let was = session.subscribed;
         if let Some(answer) = api::handle_line(&shared, &mut session, &line)
-            && tx.send(answer).is_err()
+            && writeln!(write, "{answer}")
+                .and_then(|()| write.flush())
+                .is_err()
         {
-            break;
+            return;
         }
-        if session.subscribed
-            && !was
-            && let Ok(mut subs) = subscribers.lock()
-        {
-            subs.push(tx.clone());
+        if session.subscribed {
+            let (tx, rx) = channel::<String>();
+            if let Ok(mut subs) = subscribers.lock() {
+                subs.push(tx);
+            }
+            for event in rx {
+                if writeln!(write, "{event}")
+                    .and_then(|()| write.flush())
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            return;
         }
     }
 }
 
 #[cfg(unix)]
-mod unix {
+mod transport {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::{UnixListener, UnixStream};
 
     use super::*;
 
     /// The connecting process runs as this user.
-    pub fn same_user(stream: &UnixStream) -> bool {
+    fn same_user(stream: &UnixStream) -> bool {
         let me = nix::unistd::Uid::current();
         #[cfg(any(
             target_os = "macos",
@@ -135,51 +135,115 @@ mod unix {
         })
     }
 
-    pub fn connect(path: &Path) -> Result<(UnixStream, UnixStream), String> {
+    pub type Stream = UnixStream;
+
+    pub fn connect(path: &Path) -> Result<(Stream, Stream), String> {
         let s = UnixStream::connect(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let w = s.try_clone().map_err(|e| e.to_string())?;
         Ok((s, w))
     }
 }
 
+#[cfg(windows)]
+mod transport {
+    use std::fs::File;
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    /// The pipe's name: one per user, from the data folder's path.
+    pub fn pipe_name(path: &Path) -> String {
+        let key = blake3::hash(path.as_os_str().as_encoded_bytes()).to_hex();
+        format!(r"\\.\pipe\design.snds.sy-{}", &key[..16])
+    }
+
+    pub fn start(shared: Arc<Shared>, path: &Path) -> Result<Server, String> {
+        let name = pipe_name(path);
+        // The first instance claims the name, so nothing else can pose as the service.
+        let mut pipe = sy_os::pipe::create(&name, true).map_err(|e| format!("{name}: {e}"))?;
+        let subscribers: Arc<Mutex<Vec<Sender<String>>>> = Arc::default();
+        let subs = subscribers.clone();
+        std::thread::spawn(move || {
+            loop {
+                let checked = sy_os::pipe::accept(&pipe);
+                // Another instance is ready before this one is served.
+                let next = match sy_os::pipe::create(&name, false) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        eprintln!("sy-service: {name}: {e}");
+                        return;
+                    }
+                };
+                let served = std::mem::replace(&mut pipe, next);
+                if matches!(checked, Ok(true))
+                    && let Ok(write) = served.try_clone()
+                {
+                    let (shared, subs) = (shared.clone(), subs.clone());
+                    std::thread::spawn(move || connection(shared, subs, served, write));
+                }
+            }
+        });
+        Ok(Server {
+            path: path.to_path_buf(),
+            subscribers,
+        })
+    }
+
+    pub type Stream = File;
+
+    /// Opens the pipe, waiting briefly while every instance is busy or the service is starting.
+    pub fn connect(path: &Path) -> Result<(Stream, Stream), String> {
+        let name = pipe_name(path);
+        let start = Instant::now();
+        loop {
+            match std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&name)
+            {
+                Ok(f) => {
+                    let w = f.try_clone().map_err(|e| e.to_string())?;
+                    return Ok((f, w));
+                }
+                // 231: all instances are busy.
+                Err(e)
+                    if e.raw_os_error() == Some(231)
+                        && start.elapsed() < Duration::from_secs(2) =>
+                {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => return Err(format!("{name}: {e}")),
+            }
+        }
+    }
+}
+
 /// Starts serving the API at `path`.
 pub fn start(shared: Arc<Shared>, path: &Path) -> Result<Server, String> {
-    #[cfg(unix)]
-    return unix::start(shared, path);
-    #[cfg(not(unix))]
-    {
-        let _ = (shared, path);
-        Err("the local API's named pipe comes with sy-os (Stage 2 item 4)".into())
-    }
+    transport::start(shared, path)
 }
 
 /// A client of the API: the app, the CLI, tests.
 pub struct Client {
-    reader: BufReader<Box<dyn std::io::Read + Send>>,
-    writer: Box<dyn Write + Send>,
+    reader: BufReader<transport::Stream>,
+    writer: transport::Stream,
     next: u64,
 }
 
 impl Client {
     /// Connects and says hello.
     pub fn connect(path: &Path, client: &str) -> Result<Client, String> {
-        #[cfg(unix)]
-        let (r, w) = unix::connect(path)?;
-        #[cfg(not(unix))]
-        let (r, w): (std::fs::File, std::fs::File) = {
-            let _ = path;
-            return Err("the local API's named pipe comes with sy-os (Stage 2 item 4)".into());
-        };
+        let (r, w) = transport::connect(path)?;
         let mut c = Client {
-            reader: BufReader::new(Box::new(r)),
-            writer: Box::new(w),
+            reader: BufReader::new(r),
+            writer: w,
             next: 0,
         };
         c.call("hello", json!({"api": api::VERSION, "client": client}))?;
         Ok(c)
     }
 
-    /// One request, and its answer. Events that arrive meanwhile are skipped.
+    /// One request, and its answer.
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         self.next += 1;
         let id = self.next;
@@ -204,6 +268,7 @@ impl Client {
     }
 
     /// Subscribes, then hands each event (kind, data) to `on_event` until the connection closes.
+    /// The connection carries only events from then on.
     pub fn events(mut self, mut on_event: impl FnMut(&str, &Value)) -> Result<(), String> {
         self.call("subscribe", Value::Null)?;
         loop {
