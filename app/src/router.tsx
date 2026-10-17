@@ -68,12 +68,23 @@ const library = createRoute({
   component: lazyRouteComponent(() => import("@/components/LibraryView"), "LibraryView"),
 });
 
+const graph = createRoute({
+  getParentRoute: () => root,
+  path: "/graph",
+  validateSearch: (s: Record<string, unknown>): { node?: string; view?: "list" } => ({
+    node: str(s.node),
+    view: s.view === "list" ? "list" : undefined,
+  }),
+  // Sigma and its WebGL programs load when the graph first opens.
+  component: lazyRouteComponent(() => import("@/components/GraphView"), "GraphView"),
+});
+
 const settings = createRoute({ getParentRoute: () => root, path: "/settings", component: SettingsView });
 
 /** The places that aren't built yet. */
 const place = createRoute({ getParentRoute: () => root, path: "/$place", component: PlaceView });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, library, projects, skills, apps, settings, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, apps, settings, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {

@@ -228,6 +228,129 @@ pub fn backlinks(ix: &Index, rel: &str) -> Result<Vec<Backlink>, String> {
     Ok(out)
 }
 
+/// One node of the graph (item 10): a typed file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GraphNode {
+    /// The file's path, which is also its key in the graph.
+    pub path: String,
+    pub label: String,
+    pub node_type: Option<String>,
+    pub tier: Option<String>,
+    /// The domain from the frontmatter; else none, and the graph uses the top folder.
+    pub domain: Option<String>,
+    pub area: Option<String>,
+    /// The hub's path, for a spoke.
+    pub hub: Option<String>,
+    /// When the file last changed, in seconds since 1970.
+    #[ts(type = "number")]
+    pub modified: u64,
+    /// The checks' issues that name this file.
+    pub issues: usize,
+}
+
+/// One edge: a link in the text, or a relation in the frontmatter, between two typed files.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GraphEdge {
+    pub source: String,
+    pub target: String,
+    /// `link`, `embed`, or a frontmatter edge kind such as `hub` or `prerequisite`.
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Graph {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    /// Edges whose target names no typed file (dangling links are the checks' business).
+    pub unresolved: usize,
+}
+
+/// The workspace as a graph: typed files, and the links and relations between them, each target
+/// resolved to a file by the names a link can use.
+pub fn graph(ix: &Index, issues: &[sy_check::Issue]) -> Result<Graph, String> {
+    let root = ix.root().to_path_buf();
+    let files: Vec<_> = ix
+        .files()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|f| f.class == "typed")
+        .collect();
+    // Every name a file answers to; the first file to claim a name keeps it.
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    for f in &files {
+        for n in names_of(&f.path, f.id.as_deref()) {
+            names.entry(n).or_insert_with(|| f.path.clone());
+        }
+    }
+    let resolve = |source: &str, target: &str| -> Option<String> {
+        let t = target.trim_start_matches("./");
+        if let Some(p) = names.get(t) {
+            return Some(p.clone());
+        }
+        let dir = source.rsplit_once('/').map_or("", |(d, _)| d);
+        let p = normalize(&format!("{dir}/{t}"))?;
+        names
+            .get(&p)
+            .or_else(|| names.get(&format!("{p}.md")))
+            .cloned()
+    };
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for i in issues {
+        for n in &i.nodes {
+            *counts.entry(n.as_str()).or_default() += 1;
+        }
+    }
+    let nodes = files
+        .iter()
+        .map(|f| {
+            let fm = f.frontmatter.clone().unwrap_or(Value::Null);
+            let modified = std::fs::metadata(root.join(&f.path))
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
+            GraphNode {
+                path: f.path.clone(),
+                label: text(fm.get("name"))
+                    .or_else(|| f.title.clone())
+                    .unwrap_or_else(|| f.path.rsplit('/').next().unwrap_or(&f.path).to_owned()),
+                node_type: f.node_type.clone(),
+                tier: text(field(&fm, "tier")),
+                domain: text(field(&fm, "domain")),
+                area: text(field(&fm, "area")),
+                hub: text(field(&fm, "hub")).and_then(|h| resolve(&f.path, &h)),
+                modified,
+                issues: counts.get(f.path.as_str()).copied().unwrap_or(0),
+            }
+        })
+        .collect();
+    let mut unresolved = 0;
+    let mut edges: Vec<GraphEdge> = Vec::new();
+    for e in ix.edges().map_err(|e| e.to_string())? {
+        match resolve(&e.source, &e.target) {
+            Some(target) if target != e.source && names.contains_key(&e.source) => {
+                edges.push(GraphEdge {
+                    source: e.source,
+                    target,
+                    kind: e.kind,
+                });
+            }
+            Some(_) => {}
+            None => unresolved += 1,
+        }
+    }
+    edges.sort();
+    edges.dedup();
+    Ok(Graph {
+        nodes,
+        edges,
+        unresolved,
+    })
+}
+
 /// `workspace-harness.py`'s estimate without `tiktoken`: bytes / 4, rounded as Python rounds
 /// (an exact half goes to the even number).
 pub fn est_tokens(bytes: usize) -> usize {
@@ -310,6 +433,10 @@ mod tests {
             "notes/m.md",
             "See [the skill](../03-skills/good/SKILL.md).\n",
         );
+        write(
+            "07-projects/01-a/plan.md",
+            "Uses [the skill](../../03-skills/good/SKILL.md) and [[nowhere]].\n",
+        );
         let layout = sy_model::layout::Layout::from_json(crate::settings::DEFAULT_LAYOUT).unwrap();
         let mut ix = Index::open_in_memory(r, layout).unwrap();
         ix.refresh().unwrap();
@@ -324,6 +451,39 @@ mod tests {
         assert!(has("notes/m.md", "link"), "a relative link");
         assert!(back.iter().all(|b| b.source != "03-skills/good/SKILL.md"));
         assert!(backlinks(&ix, "notes/n.md").unwrap().is_empty());
+        let g = graph(&ix, &[]).unwrap();
+        let has = |a: &str, b: &str, k: &str| {
+            g.edges
+                .iter()
+                .any(|e| e.source == a && e.target == b && e.kind == k)
+        };
+        assert!(
+            has("03-skills/v1/SKILL.md", "03-skills/good/SKILL.md", "hub"),
+            "{:?}",
+            g.edges
+        );
+        assert!(
+            has(
+                "07-projects/01-a/plan.md",
+                "03-skills/good/SKILL.md",
+                "link"
+            ),
+            "a relative link, from a typed file"
+        );
+        assert!(
+            g.edges.iter().all(|e| !e.source.starts_with("notes/")),
+            "untyped files aren't nodes"
+        );
+        assert!(g.unresolved >= 1, "[[nowhere]] names no file");
+        let v1 = g
+            .nodes
+            .iter()
+            .find(|n| n.path == "03-skills/v1/SKILL.md")
+            .unwrap();
+        assert_eq!(
+            (v1.label.as_str(), v1.tier.as_deref(), v1.hub.as_deref()),
+            ("v1", Some("spoke"), Some("03-skills/good/SKILL.md"))
+        );
         let e = entries(&ix).unwrap();
         assert!(e.iter().any(|f| f.path == "03-skills/good/SKILL.md"));
         let s = skills(&ix).unwrap();

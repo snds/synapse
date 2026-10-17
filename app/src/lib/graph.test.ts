@@ -1,0 +1,92 @@
+// The graph's layout, filters and edge styles (Stage 2 item 10). Run with `npm test`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { GraphNode } from "../generated/GraphNode";
+import { describeEdges, edgeStyle, layout, oklchToHex, regionOf, visible } from "./graph.ts";
+
+function node(path: string, extra: Partial<GraphNode> = {}): GraphNode {
+  return { path, label: path.split("/").pop()!, node_type: "note", tier: null, domain: null, area: null, hub: null, modified: 0, issues: 0, ...extra };
+}
+
+/** Three regions; one with two areas, hubs with spokes, and loose files. */
+function sample(): GraphNode[] {
+  const nodes: GraphNode[] = [];
+  for (const area of ["color", "type"]) {
+    const hub = `03-skills/${area}-hub/SKILL.md`;
+    nodes.push(node(hub, { node_type: "skill", domain: "design", area, tier: "hub" }));
+    for (let k = 0; k < 12; k++) nodes.push(node(`03-skills/${area}-${k}/SKILL.md`, { node_type: "skill", domain: "design", area, hub }));
+  }
+  for (let k = 0; k < 80; k++) nodes.push(node(`06-context/memory/m${k}.md`));
+  for (let k = 0; k < 20; k++) nodes.push(node(`08-knowledge/k${k}.md`, { node_type: "knowledge" }));
+  return nodes;
+}
+
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test("layout: every node placed, none on top of another, the same every time", () => {
+  const nodes = sample();
+  const at = layout(nodes);
+  assert.equal(at.size, nodes.length);
+  const pts = [...at.values()];
+  let min = Infinity;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) min = Math.min(min, dist(pts[i], pts[j]));
+  assert.ok(min > 0.5, `closest pair ${min}`);
+  assert.deepEqual([...layout(nodes)], [...at], "deterministic");
+});
+
+test("layout: spokes ring their hub, and regions keep apart", () => {
+  const nodes = sample();
+  const at = layout(nodes);
+  const hub = at.get("03-skills/color-hub/SKILL.md")!;
+  const ring = nodes.filter((n) => n.hub === "03-skills/color-hub/SKILL.md").map((n) => dist(at.get(n.path)!, hub));
+  assert.ok(Math.max(...ring) - Math.min(...ring) < 1e-9, "one ring");
+  // The closest two nodes of different regions are further apart than nodes within one.
+  const byRegion = new Map<string, { x: number; y: number }[]>();
+  for (const n of nodes) byRegion.set(regionOf(n), [...(byRegion.get(regionOf(n)) ?? []), at.get(n.path)!]);
+  const regions = [...byRegion.values()];
+  let across = Infinity;
+  for (let i = 0; i < regions.length; i++)
+    for (let j = i + 1; j < regions.length; j++)
+      for (const a of regions[i]) for (const b of regions[j]) across = Math.min(across, dist(a, b));
+  assert.ok(across >= 2, `regions ${across} apart`);
+});
+
+test("layout: chains and cycles of hubs still place every node", () => {
+  const hub = (path: string, h: string | null) => node(path, { domain: "d", hub: h });
+  const nodes = [
+    hub("a/root.md", null),
+    hub("a/mid.md", "a/root.md"),
+    hub("a/leaf.md", "a/mid.md"),
+    hub("a/x.md", "a/y.md"),
+    hub("a/y.md", "a/x.md"),
+    hub("a/self.md", "a/self.md"),
+    hub("a/elsewhere.md", "b/missing.md"),
+  ];
+  const at = layout(nodes);
+  assert.equal(at.size, nodes.length, [...at.keys()].join(", "));
+  const root = at.get("a/root.md")!;
+  assert.ok(Math.abs(dist(at.get("a/mid.md")!, root) - dist(at.get("a/leaf.md")!, root)) < 1e-9, "a chain shares the root's ring");
+});
+
+test("regions, filters and edge styles", () => {
+  assert.equal(regionOf(node("06-context/a.md")), "06-context");
+  assert.equal(regionOf(node("AGENTS.md")), "(root)");
+  assert.equal(regionOf(node("x/y.md", { domain: "design" })), "design");
+  const n = node("08-knowledge/k.md", { node_type: "knowledge", modified: 1000, issues: 2 });
+  const now = 1000 + 3 * 86400;
+  assert.ok(visible(n, { types: [] }, now));
+  assert.ok(!visible(n, { types: ["skill"] }, now));
+  assert.ok(visible(n, { types: [], days: 7, issues: true, region: "08-knowledge", query: "K.MD" }, now));
+  assert.ok(!visible(n, { types: [], days: 1 }, now));
+  assert.equal(edgeStyle("hub").arrow, true);
+  assert.equal(edgeStyle("link").arrow, false);
+  assert.equal(edgeStyle("some_new-kind").words, "some new kind");
+  const d = describeEdges("a", [{ source: "a", target: "b", kind: "hub" }, { source: "c", target: "a", kind: "link" }], (p) => p.toUpperCase());
+  assert.deepEqual(d, { out: ["is a spoke of B"], in: ["C links to this"] });
+});
+
+test("OKLCH to hex", () => {
+  assert.equal(oklchToHex(1, 0, 0), "#ffffff");
+  assert.equal(oklchToHex(0, 0, 0), "#000000");
+  assert.equal(oklchToHex(0.6279554, 0.2576833, 29.2338851), "#ff0000");
+});

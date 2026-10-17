@@ -52,6 +52,7 @@ export function useGoTo() {
       : p === "health" ? navigate({ to: "/health" })
       : p === "projects" ? navigate({ to: "/projects" })
       : p === "library" ? navigate({ to: "/library" })
+      : p === "graph" ? navigate({ to: "/graph" })
       : p === "skills" ? navigate({ to: "/skills" })
       : p === "apps" ? navigate({ to: "/apps" })
       : p === "settings" ? navigate({ to: "/settings" })

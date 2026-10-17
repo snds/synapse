@@ -742,3 +742,32 @@ fn s5_an_applied_review_leaves_no_drift() {
         "{overview}"
     );
 }
+
+/// The graph over a real workspace, when SY_LIVE_ROOT names one: counts and time only.
+#[test]
+#[ignore = "needs SY_LIVE_ROOT"]
+fn live_graph_size() {
+    let Ok(root) = std::env::var("SY_LIVE_ROOT") else {
+        return;
+    };
+    let layout = Layout::from_json(sy_service::settings::DEFAULT_LAYOUT).unwrap();
+    let mut ix = Index::open_in_memory(Path::new(&root), layout).unwrap();
+    ix.refresh().unwrap();
+    let t = Instant::now();
+    let g = sy_service::views::graph(&ix, &[]).unwrap();
+    let mut kinds = std::collections::BTreeMap::<&str, usize>::new();
+    for e in &g.edges {
+        *kinds.entry(e.kind.as_str()).or_default() += 1;
+    }
+    eprintln!(
+        "graph: {} nodes, {} edges, {} unresolved, {} ms; kinds {kinds:?}",
+        g.nodes.len(),
+        g.edges.len(),
+        g.unresolved,
+        t.elapsed().as_millis()
+    );
+    // For timing the app's layout on real data; the file stays on this machine.
+    if let Ok(out) = std::env::var("SY_GRAPH_OUT") {
+        std::fs::write(out, serde_json::to_string(&g).unwrap()).unwrap();
+    }
+}

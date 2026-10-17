@@ -14,6 +14,7 @@
 //! - **The Library (item 9):** `files` (the tree), `file` (a file to edit, with its issues and its
 //!   frontmatter form), `save` (through the writer, with compare and swap and a merge when the
 //!   file moved), `frontmatter` (one key's lines changed in the editor's text) and `backlinks`.
+//! - **The graph (item 10):** `graph`, typed files and the links and relations between them.
 //! - **The lock (item 14):** `lock_state`, `lock`, `unlock` and `activity`. While locked, every
 //!   method that shows or changes workspace content is refused, and events go out without their
 //!   details.
@@ -366,6 +367,17 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" => {
             proposals(shared, &req.method, &req.params)
+        }
+        "graph" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let issues = shared
+                .checks
+                .lock()
+                .map_err(failed)?
+                .as_ref()
+                .map(|c| c.issues.clone())
+                .unwrap_or_default();
+            serde_json::to_value(crate::views::graph(&ix, &issues).map_err(failed)?).map_err(failed)
         }
         "files" => {
             let ix = shared.index.lock().map_err(failed)?;

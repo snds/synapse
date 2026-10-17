@@ -146,6 +146,8 @@ export function sampleApi(method: string, params: unknown): unknown {
       const proposal = p.value === undefined ? null : { ...sampleProposals[0], id: "005-set-name", title: `Set ${String(p.fact)}`, files: ["brand/brand.json", "06-context/overview.md"], state: "proposed" };
       return { impact, proposal };
     }
+    case "graph":
+      return sampleGraph();
     case "undo":
       return { ...sampleProposals[0], state: "undone" };
     case "files":
@@ -213,6 +215,36 @@ export function sampleApi(method: string, params: unknown): unknown {
     default:
       throw new Error(`${method} has no sample answer`);
   }
+}
+
+/** A small workspace-shaped graph: two skill areas with hubs and spokes, memories and knowledge. */
+function sampleGraph() {
+  const day = 86400;
+  const now = Math.floor(Date.parse("2026-10-16T12:00:00Z") / 1000);
+  const nodes: { path: string; label: string; node_type: string; tier: string | null; domain: string | null; area: string | null; hub: string | null; modified: number; issues: number }[] = [];
+  const edges: { source: string; target: string; kind: string }[] = [];
+  for (const [area, hub, spokes] of [["color", "lead-ui-designer", ["uid-color-for-ui", "found-color", "dark-mode", "palette", "contrast"]], ["type", "typography-hub", ["type-scale", "font-pairing", "line-length"]]] as const) {
+    const hubPath = `03-skills/${hub}/SKILL.md`;
+    nodes.push({ path: hubPath, label: hub, node_type: "skill", tier: "hub", domain: "design", area, hub: null, modified: now - 2 * day, issues: 0 });
+    spokes.forEach((s, i) => {
+      const path = `03-skills/${s}/SKILL.md`;
+      nodes.push({ path, label: s, node_type: "skill", tier: "spoke", domain: "design", area, hub: hubPath, modified: now - i * 20 * day, issues: i === 1 ? 1 : 0 });
+      edges.push({ source: path, target: hubPath, kind: "hub" });
+      if (i > 0) edges.push({ source: path, target: `03-skills/${spokes[i - 1]}/SKILL.md`, kind: "related" });
+    });
+  }
+  edges.push({ source: "03-skills/uid-color-for-ui/SKILL.md", target: "03-skills/found-color/SKILL.md", kind: "prerequisite" });
+  for (let k = 0; k < 14; k++) {
+    const path = `06-context/memory/decision-${k}.md`;
+    nodes.push({ path, label: `decision-${k}`, node_type: "memory", tier: null, domain: null, area: null, hub: null, modified: now - k * 9 * day, issues: k === 3 ? 2 : 0 });
+    edges.push({ source: path, target: "03-skills/lead-ui-designer/SKILL.md", kind: "link" });
+  }
+  for (let k = 0; k < 8; k++) {
+    const path = `08-knowledge/note-${k}.md`;
+    nodes.push({ path, label: `note-${k}`, node_type: "knowledge", tier: null, domain: null, area: null, hub: null, modified: now - k * 30 * day, issues: 0 });
+    edges.push({ source: path, target: `06-context/memory/decision-${k}.md`, kind: k % 2 ? "builds-on" : "link" });
+  }
+  return { nodes, edges, unresolved: 3 };
 }
 
 /** A few files for the Library in a plain browser. Saving changes them here only. */

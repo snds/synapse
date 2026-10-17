@@ -27,8 +27,11 @@
     "@tauri-apps/api": "^2.12.4",
     "@unicron/tokens": "https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.1.0/unicron-tokens-0.1.0.tgz",
     "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.1.0/unicron-ui-0.1.0.tgz",
+    "graphology": "^0.26.0",
+    "graphology-types": "^0.24.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "sigma": "^3.0.3",
     "sonner": "^2.0.8"
   },
   "devDependencies": {

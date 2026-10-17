@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **Item 10, the graph is built (2026-10-16):** Sigma.js over every typed file, laid out by domain, area and hub; filters; edge kinds by color and pattern, in words for the selection; and a list version. Live: 1,914 nodes and 5,050 edges, read in 12 ms and laid out in 13 ms. Details under item 10.
 - **Item 11, the impact review is built (2026-10-16):** a fact's new value, what updates with it, the mentions to check and the history left alone; Accept applies it as one proposal, with undo. S5 passes: no drift after applying. Details under item 11.
 - **Item 9, the Library is built (2026-10-16):** the file tree, a CodeMirror 6 editor with live preview, saving through the writer with a three-way merge, frontmatter as a form, outline, links and checks. S3 passes: 14 of 14 edge cases and 23,237 live files unchanged. Details under item 9.
 - **Item 13's screen and Settings, done (2026-10-16):** Agent apps from the service's detection; Settings with region and formats, starting at login, and security. Details under item 13.
@@ -339,6 +340,19 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **Layout:** domains are regions and areas are clusters, with spokes around their hub. Filters by type, domain, freshness and issues.
 - **Edge colors by kind,** always with a label or pattern as well, never color alone.
 - **Every graph has a list version** with the same information (S10).
+
+**Built (2026-10-16):**
+
+- **The engine:** `graph`, typed files as nodes (label, type, tier, domain, area, hub, when changed, issues) and the links and frontmatter relations between them. Each target is resolved to a file by the names a link can use: path, base name, skill folder or ID, or a relative path. Targets that name no typed file are counted, not drawn (dangling links are the checks' business).
+- **Sigma 3, not 4:** npm now serves Sigma 4, whose style system is new and state-based. The graph uses Sigma 3, the mature API (reducers, arrow and line programs). The graph is one component, so moving to 4 later is a contained change.
+- **Layout (`app/src/lib/graph.ts`, tested in Node):** each region (the domain, or else the top folder) is a disc; each area is a cluster inside it; each hub sits with its spokes in a ring, a chain of hubs sharing the root's ring; the rest share a sunflower. Discs are packed without overlap, largest first. The same input always gives the same picture.
+- **Filters:** types, region, changed within a week, a month or 90 days, and only files with issues. Filters and the selection change what's drawn, never the layout. Find selects the first match; in the list it filters.
+- **Edges never rest on color alone:** relations are arrows and links are plain thin lines; a selected node's relations carry their kind as a label; the legend shows each kind's color, pattern and words; the inspector and the list say every edge in words. Colors come from Unicron's hue angles, converted from OKLCH for WebGL.
+- **Selecting a node** highlights it and its neighbors, fades the rest, moves the camera there, and shows its type, region, hub, issues, and each edge in words; each is a way to move along it, and one button opens the file in the Library.
+- **The list version (S10):** the same nodes with type, region, links out and in, and issues, with the same filters, by keyboard. The canvas tells screen readers the list has the same information.
+- **Live numbers:** 1,914 nodes, 5,050 edges (397 targets unresolved), 33 regions; read in 12 ms; laid out in 13 ms. The layout first missed 8 nodes in hub chains and cycles; fixed and tested.
+- **Loaded on demand (D81):** the graph is a 182 KB chunk that loads when it first opens.
+- **Checked in the browser on sample data:** dark and light themes, selecting by find, the highlighted neighborhood with relation labels, and the list.
 
 ### 11. Impact review
 
