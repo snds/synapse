@@ -4,6 +4,9 @@
 
 **Status:** planned 2026-10-16, on Sean's go. Decisions D91–D95 are proposed below. Work starts with the items that hold under any outcome of them.
 
+- **Item 1, in progress:** the Stage 1 carry-overs are done (2026-10-16). The Stage 2 security review, Unicron 0.2 and Sean's UI feedback are next.
+- **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The app wires it in with item 3. Details under item 2.
+
 **TL;DR:**
 
 - **A resident app:** a tray or menu-bar icon that is always on. It watches the workspace, checks each change, and offers fixes as diffs you accept or reject.
@@ -126,6 +129,30 @@ A library with no Tauri dependency, so it can run inside the app (D91) or, later
   - Each run gets a minimal environment, and its whole process tree is stopped at its timeout.
   - When a scheduled tool's file changes, its schedule pauses until you review it (scenario X2).
 - **Gate:** S4, notice time under 1 s.
+
+**Done (2026-10-16):**
+
+- **The Stage 1 carry-overs** (item 1):
+  - **Process tree:** a timed-out tool now stops with everything it started. On Unix it runs as its own process group; on Windows, `taskkill /T` stops the tree.
+    - Before, a child that kept the output open made the runner wait for it.
+    - The test's tool starts such a child. The old code hung for 30 s; the fix takes 1.6 s.
+  - **Minimal environment:** `Policy.minimal_env` keeps only the path, home, language and temporary-folder variables, so a token in the environment never reaches a scheduled tool.
+  - **Backups:** the app's index folder is excluded from Time Machine, once (`tmutil addexclusion`). Checked on this Mac with `tmutil isexcluded`.
+- **Targeted updates follow the walk's rules.** A file named by the watcher is read only if a full walk would read it:
+  - a plain path;
+  - outside `.git` and nested repositories (D86);
+  - not ignored, with the ignore rules taken from the walker itself, folder by folder.
+  - Before, `update_paths` would have indexed an ignored file, or one inside a nested repository.
+- **`sy-service`:**
+  - **`watch`:** native events through `notify` 8. Batches close after 100 ms of quiet, or 1 s after their first event. `.git` and the writer's temporary files are left out, and canonical paths are handled (macOS reports `/private/var`).
+  - **`live`:** a batch becomes a targeted update. It becomes a full walk when it's over 500 paths, when the system dropped events, or when a path is a folder or unknown (a moved or deleted folder reports only itself). `Change` is the event the app will receive; its TypeScript type is generated.
+  - **`schedule`:** due, waiting or paused. Runs are unattended: the person's own workspace, a minimal environment, and writes only when the schedule allows them. Approving fingerprints the manifest and the script; when either changes, the schedule pauses until it's approved again (scenario X2).
+  - **`Service::start`** joins the watcher to a shared index.
+- **Tests against the real file system:**
+  - **S4:** a saved file is indexed 124 ms after the save on this Mac.
+  - **S6:** a renamed file keeps its ID.
+  - A burst of 600 new files is indexed, and a deleted folder's files are removed.
+  - A changed tool pauses its schedule, and approving it again resumes it.
 
 ### 3. The resident app
 

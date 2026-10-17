@@ -255,3 +255,60 @@ fn the_index_is_readable_by_the_user_only() {
         assert_eq!(mode(&wal), 0o600);
     }
 }
+
+#[test]
+fn a_targeted_update_follows_the_walk_rules() {
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    let write = |rel: &str, text: &str| {
+        let p = r.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    write("AGENTS.md", "# A\n");
+    // Ignore files apply inside a git repository, as the walker reads them.
+    std::fs::create_dir(r.join(".git")).unwrap();
+    write(".gitignore", "ignored/\n*.tmp\n");
+    write("notes/.gitignore", "local.md\n");
+    write("nested/.git/HEAD", "ref: refs/heads/main\n");
+    let layout = sy_model::layout::Layout::from_json(
+        r#"{"name": "t", "layout": [{"match": "**", "type": "note"}], "exclude": []}"#,
+    )
+    .unwrap();
+    let mut ix = sy_index::Index::open_in_memory(r, layout).unwrap();
+    ix.refresh().unwrap();
+    for rel in [
+        "notes/a.md",
+        "notes/local.md",
+        "ignored/b.md",
+        "c.tmp",
+        "nested/d.md",
+    ] {
+        write(rel, "x\n");
+    }
+    let rels = [
+        "notes/a.md",
+        "notes/local.md",
+        "ignored/b.md",
+        "c.tmp",
+        "nested/d.md",
+        "../outside.md",
+        "/etc/hosts",
+    ];
+    let report = ix.update_paths(&rels).unwrap();
+    assert_eq!(report.parsed, 1, "only notes/a.md is read: {report:?}");
+    let files: Vec<String> = ix.files().unwrap().into_iter().map(|f| f.path).collect();
+    assert!(files.contains(&"notes/a.md".to_owned()));
+    for not in ["notes/local.md", "ignored/b.md", "c.tmp", "nested/d.md"] {
+        assert!(
+            !files.contains(&not.to_owned()),
+            "{not} follows the walk rules"
+        );
+    }
+    // And the full walk agrees.
+    let walked: Vec<String> = {
+        ix.refresh().unwrap();
+        ix.files().unwrap().into_iter().map(|f| f.path).collect()
+    };
+    assert_eq!(files, walked);
+}

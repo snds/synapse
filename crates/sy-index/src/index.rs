@@ -225,7 +225,9 @@ impl Index {
         let mut removed = Vec::new();
         for rel in rels {
             match std::fs::metadata(self.root.join(rel)) {
-                Ok(m) if m.is_file() => changed.push(stat(rel.to_string(), &m)),
+                Ok(m) if m.is_file() && self.walkable(rel) => {
+                    changed.push(stat(rel.to_string(), &m));
+                }
                 _ if known.contains_key(*rel) => removed.push(rel.to_string()),
                 _ => {}
             }
@@ -233,6 +235,45 @@ impl Index {
         let mut report = self.apply(changed, &removed, &known)?;
         report.millis = start.elapsed().as_millis() as u64;
         Ok(report)
+    }
+
+    /// True when the index holds this file.
+    pub fn contains(&self, rel: &str) -> Result<bool> {
+        let n: i64 =
+            self.conn
+                .query_row("SELECT count(*) FROM files WHERE path = ?1", [rel], |r| {
+                    r.get(0)
+                })?;
+        Ok(n > 0)
+    }
+
+    /// True when a full walk would read this path: a plain relative path, outside `.git` and
+    /// nested repositories (D86), and not ignored. Each folder on the way, and then the file, must
+    /// be one the walker yields from its parent, so the ignore rules come from the walker itself
+    /// and a targeted update never disagrees with a full walk.
+    pub fn walkable(&self, rel: &str) -> bool {
+        use std::path::Component;
+        let path = Path::new(rel);
+        if rel.is_empty() || !path.components().all(|c| matches!(c, Component::Normal(_))) {
+            return false;
+        }
+        let mut dir = self.root.clone();
+        let parts: Vec<_> = path.components().collect();
+        for (i, part) in parts.iter().enumerate() {
+            let next = dir.join(part);
+            let yielded = ignore::WalkBuilder::new(&dir)
+                .hidden(false)
+                .max_depth(Some(1))
+                .build()
+                .flatten()
+                .any(|e| e.depth() == 1 && e.path() == next);
+            let last = i + 1 == parts.len();
+            if !yielded || part.as_os_str() == ".git" || (!last && next.join(".git").exists()) {
+                return false;
+            }
+            dir = next;
+        }
+        true
     }
 
     pub fn coverage(&self) -> Result<Coverage> {
