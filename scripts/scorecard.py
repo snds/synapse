@@ -42,8 +42,11 @@ def run(cmd, env=None, cwd=None, timeout=None):
 
 def e1(snapshot, layout, tmp):
     out_json = tmp / "e1.json"
+    # The official skills validator, when it's installed beside the snapshots (corpus/README.md).
+    validator = snapshot.parent / "skills-ref-venv" / "bin" / "skills-ref"
+    extra = ["--skills-ref", str(validator)] if validator.exists() else []
     out = run([sys.executable, str(REPO / "scripts" / "e1-parity.py"), str(snapshot), str(SY), str(layout),
-               "--json", str(out_json), "--evidence", str(tmp / "e1-evidence.json")])
+               "--json", str(out_json), "--evidence", str(tmp / "e1-evidence.json"), *extra])
     if not out_json.exists():
         return {"pass": False, "measure": "no result", "detail": out.stderr.strip()[-300:]}
     r = json.loads(out_json.read_text())

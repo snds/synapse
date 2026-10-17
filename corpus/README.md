@@ -17,4 +17,6 @@ Both are exports of tracked files only (`git archive`), with no `.git` folder an
 
 **Routing oracles (local only):** `~/Projects/synapse-sandbox/routing-oracle-t1b@0f46578.jsonl` for T1b and `routing-oracle-t1@4e2b6cf.jsonl` for T1, built by `scripts/build-routing-oracle.py` (5,488 requests each; about 5 minutes).
 
+**The official skills validator (local only):** `skills-ref` 0.1.0, from `agentskills/agentskills` at `69ef37e`, installed in `~/Projects/synapse-sandbox/skills-ref-venv/` (Sean approved the install, 2026-10-16). E1 and the scorecard use it when it's there.
+
 **Scorecards (local only):** `python3 scripts/scorecard.py --snapshot <snapshot> --oracle <oracle>` runs exit tests E1–E8 and saves JSON and a readable page in `~/Projects/synapse-sandbox/scorecards/`. `--publish <file.md>` writes the counts-only page into the repo. It holds Sean's trigger phrases, so it is never committed. The generic edge cases it uses live in `corpus/routing/edge-cases.jsonl` and are committed.

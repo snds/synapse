@@ -371,9 +371,14 @@ The commands, each with `--json` for agents:
   - **frontmatter:** `standards-lint.py`'s portability rules against `frontmatter.portable`, as found, then again after planting one of each defect.
   - **integrity:** `validate-integrity.py` and `validate-links.py` against the ported rules, as found, then with planted defects (`integrity-parity.py`).
   - **tools:** each checking tool's read-only `check` run, run directly, against `sy check --tools`.
-  - **skills-ref:** skipped until the official validator is installed again, which is a download and needs Sean's OK. The Stage 0 run agreed on 308 of 308 skills.
-  - A finding only the validators make fails E1 unless a documented difference explains it: a file inside a nested repository (D86), or a file tracked despite a `.gitignore` rule.
-  - **T1b:** 49 of 49 found, none explained away. **T1:** 68 of 68, including its 10 real portability defects.
+  - **skills-ref,** the official skills validator, reinstalled with Sean's OK (2026-10-16). It's compared file by file with `sy`'s skill rules, in three stages:
+    - as found;
+    - converted to the D51 layout, because the validator stops at the first fatal problem (the Stage 0 method);
+    - with one of each name, description and compatibility defect planted.
+    - Before migration `sy` groups the skill rules (D88), so a `workspace.json` with a model version turns on per-file reporting for the comparison.
+  - A finding only the validators make fails E1 unless a documented difference explains it: a file inside a nested repository (D86), a file tracked despite a `.gitignore` rule, or `aliases` at a skill's top level (D52).
+  - **T1b:** 510 of 510 found, none explained away. **T1:** 529 of 529, including its 10 real portability defects.
+  - **The validator on 348 skills:** 344 fail as found. 52 fail in the D51 layout, all on description length (D53), the same 52 `sy` reports. Every rule kind matches when planted.
 - **The scorecard,** [`scripts/scorecard.py`](../../scripts/scorecard.py), runs E1–E8 on a snapshot and saves JSON and a readable page in the sandbox. `--publish` writes the counts-only page here: [scorecard.md](scorecard.md).
   - **E4 measures the watcher's path:** `sy index --changed <path>` updates just that file, as the app's file watcher will. It takes about 1 ms. A full re-walk that finds the change takes about 90 ms, and the scorecard reports both.
 - **T3 in CI,** [`corpus/t3/seeded/`](../../corpus/t3/seeded/): a synthetic workspace with one of each defect `sy check` finds, and an answer key. [`scripts/t3-check.py`](../../scripts/t3-check.py) requires 100% recall and 100% precision. It also runs `--fix` on a copy, checks which fixes were made and which were left, and checks that `sy undo` puts every byte back. 19 of 19 found, 0 extra.
@@ -406,5 +411,5 @@ Stage 1 threats to cover:
 ## What you'll be asked for
 
 - ~~Approve D79 and D80.~~ Approved 2026-10-15.
-- **Optional:** OK to install the official skills validator (`skills-ref`) into a throwaway environment again, so E1 also covers it. It's a download from `agentskills/agentskills`, as in Stage 0.
+- ~~OK to reinstall `skills-ref` for E1.~~ Approved 2026-10-16; E1 covers it.
 - **At the end of the stage:** look at the [scorecard](scorecard.md), and try `sy check` and `sy route` on the live workspace.

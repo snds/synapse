@@ -10,25 +10,35 @@ Parts:
                defect: yes/no, base 60, octal, an unquoted version and wikilink, a tab, a
                duplicate key
   tools        each checking tool's read-only `check` run, run directly, vs `sy check --tools`
-  skills-ref   the official skills validator. Skipped unless `skills-ref` is on PATH: installing
-               it is a download, which needs Sean's OK (the Stage 0 run agreed on 308 of 308).
+  skills-ref (as found)   the official skills validator (`skills-ref`, Stage 0 item 3) against
+               `sy check`'s skill rules, file by file. A `workspace.json` with a model version turns
+               on per-file reporting, since before migration those rules are grouped (D88).
+  skills-ref (D51 layout) the same on copies converted to the D51 layout (custom fields under
+               `metadata` as text, no `aliases`), because the validator stops at the first fatal
+               problem. This is the Stage 0 method.
+  skills-ref (planted)    the D51 copy again, after planting one of each name, description and
+               compatibility defect the validator knows.
+               Both are skipped when the validator isn't found: --skills-ref, or `skills-ref` on PATH.
 
 A finding only the validators make is a miss, unless a documented difference explains it
-(STAGE-1.md item 5): a file inside a nested repository (D86), or a file tracked despite a
-.gitignore rule, which the index doesn't read.
+(STAGE-1.md item 5): a file inside a nested repository (D86), a file tracked despite a
+.gitignore rule, which the index doesn't read, or `aliases` at a skill's top level (D52).
 
 Usage: python3 scripts/e1-parity.py <workspace-or-snapshot> <sy-binary> <layout.json>
-                                    [--evidence FILE] [--json FILE]
+                                    [--skills-ref EXE] [--evidence FILE] [--json FILE]
 Prints counts only: a snapshot's paths can name private projects. --evidence writes every
 difference, with paths, to a local file; --json writes the counts for the scorecard.
 Exits 1 when a validator finding is missed and not explained.
 """
 import importlib.util
 import json
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -50,9 +60,9 @@ def run(cmd, cwd=None, timeout=None):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 
-def working_copy(src, tmp):
+def working_copy(src, tmp, name="ws"):
     """A writable git copy: a clone of a repository, or a committed copy of a snapshot."""
-    ws = tmp / "ws"
+    ws = tmp / name
     if (src / ".git").exists():
         out = run(["git", "clone", "-q", "--local", str(src), str(ws)])
         if out.returncode:
@@ -160,23 +170,136 @@ def tools_part(ws, report):
     return py, sy, ran
 
 
-def skills_ref_part(ws):
-    exe = shutil.which("skills-ref")
-    if not exe:
-        return None
-    py = set()
-    for d in sorted((ws / "03-skills").iterdir()):
-        if (d / "SKILL.md").exists():
-            out = run([exe, "validate", str(d)])
-            if out.returncode:
-                text = out.stdout + out.stderr
-                kind = "description-length" if "1024" in text else "spec"
-                py.add((f"skills.{kind}", f"03-skills/{d.name}/SKILL.md", ""))
-    return py
+# The validator's messages and sy's, by the rule they report: (text in the message, check, kind).
+SKILL_RULES = [
+    ("Invalid YAML", "skills.spec", "yaml"),
+    ("Inline lists", "skills.spec", "yaml"),
+    ("no YAML reader accepts", "skills.spec", "yaml"),
+    ("must be a YAML mapping", "skills.spec", "not-mapping"),
+    ("must start with YAML frontmatter", "skills.spec", "no-frontmatter"),
+    ("Description exceeds", "skills.description-length", ""),
+    ("The description is", "skills.description-length", ""),
+    ("must match skill name", "skills.spec", "name-dir"),
+    ("must be lowercase", "skills.spec", "name-case"),
+    ("start or end with a hyphen", "skills.spec", "name-hyphen-end"),
+    ("consecutive hyphens", "skills.spec", "name-hyphens"),
+    ("invalid characters", "skills.spec", "name-chars"),
+    ("Missing required field in frontmatter: name", "skills.spec", "missing-name"),
+    ("Missing required field in frontmatter: description", "skills.spec", "missing-description"),
+    ("'name' must be a non-empty", "skills.spec", "empty-name"),
+    ("'description' must be a non-empty", "skills.spec", "empty-description"),
+    ("ompatibility", "skills.spec", "compatibility"),
+]
+
+
+def skill_keys(path, msg):
+    """The (check, file, kind) keys one message reports. Unknown wording is kept, so it shows."""
+    keys = set()
+    if "Skill name" in msg and "exceeds" in msg:
+        keys.add(("skills.spec", path, "name-length"))
+    if "Unexpected" in msg:
+        # The fields it names, before the sentence that lists the allowed ones.
+        listed = re.split(r"[:.]", msg.split("fields", 1)[1], maxsplit=2)[1] if ":" in msg else ""
+        names = {f.strip(" '\"[]") for f in listed.split(",")} - {"", "aliases"}
+        return {("skills.spec", path, "fields" if names else "aliases-only")}
+    for text, check, kind in SKILL_RULES:
+        if text in msg:
+            keys.add((check, path, kind))
+    return keys or {("skills.spec", path, "other: " + msg[:80])}
+
+
+def as_text(v):
+    if isinstance(v, str):
+        return v
+    if isinstance(v, list):
+        return ", ".join(as_text(x) for x in v)
+    return "" if v is None else json.dumps(v, ensure_ascii=False)
+
+
+def to_d51(text, fm):
+    """The D51 layout (Stage 0 item 3): the spec's own fields at the top, every custom field under
+    `metadata` as text, lists as comma-separated text, and no `aliases`."""
+    t = text.lstrip("﻿")
+    nl = "\r\n" if t.startswith("---\r\n") else "\n"
+    lines = t.split(nl)
+    close = next(i for i in range(1, len(lines)) if lines[i].rstrip() == "---")
+    body = nl.join(lines[close + 1:])
+    allowed = ("name", "description", "license", "compatibility", "allowed-tools")
+    out = ["---"] + [f"{k}: {json.dumps(as_text(fm[k]), ensure_ascii=False)}" for k in allowed if k in fm]
+    meta = {k: as_text(v) for k, v in (fm.get("metadata") or {}).items()} if isinstance(fm.get("metadata"), dict) else {}
+    meta.update({k: as_text(v) for k, v in fm.items() if k not in allowed and k not in ("metadata", "aliases")})
+    if meta:
+        out.append("metadata:")
+        out += [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in meta.items()]
+    return nl.join(out + ["---", body])
+
+
+# One of each defect the validator knows, as a change to a D51 frontmatter block.
+SKILL_PLANTS = [
+    lambda t: re.sub(r'(?m)^name: ".*"$', 'name: "Upper-Case"', t, count=1),
+    lambda t: re.sub(r'(?m)^name: ".*"$', 'name: "double--hyphen"', t, count=1),
+    lambda t: re.sub(r'(?m)^name: ".*"$', 'name: "-leading"', t, count=1),
+    lambda t: re.sub(r'(?m)^name: ".*"$', 'name: "bad_char"', t, count=1),
+    lambda t: re.sub(r'(?m)^name: ".*"$', 'name: "' + "a" * 70 + '"', t, count=1),
+    lambda t: re.sub(r'(?m)^name: ".*"$', 'name: "another-folder"', t, count=1),
+    lambda t: re.sub(r'(?m)^description: .*\n', "", t, count=1),
+    lambda t: re.sub(r'(?m)^description: .*$', 'description: ""', t, count=1),
+    lambda t: t.replace("\n---\n", '\ncompatibility: "' + "x" * 600 + '"\n---\n', 1),
+]
+
+
+def skills_ref_stage(src, sy, layout, tmp, exe, d51, plant=False):
+    """One validator stage: the validator and `sy check` (per file, as if migrated) on one copy."""
+    name = "skills-planted" if plant else "skills-d51" if d51 else "skills-found"
+    ws = working_copy(src, tmp, name)
+    (ws / "workspace.json").write_text('{"model_version": "1.0"}\n')
+    db = tmp / f"{name}.sqlite"
+    out = run([sy, "index", str(ws), "--layout", layout, "--db", str(db)])
+    if out.returncode:
+        sys.exit(f"sy index: {out.stderr.strip()}")
+    con = sqlite3.connect(db)
+    skills = {p: json.loads(fm) if fm else None for p, fm in
+              con.execute("SELECT path, frontmatter FROM files WHERE node_type = 'skill'")}
+    con.close()
+    if d51:
+        for path, fm in skills.items():
+            if isinstance(fm, dict):
+                f = ws / path
+                try:
+                    f.write_text(to_d51(f.read_text(encoding="utf-8"), fm), encoding="utf-8")
+                except StopIteration:
+                    pass  # no closing `---`: left as it is
+    if plant:
+        chosen = sorted(p for p, fm in skills.items() if isinstance(fm, dict))
+        for path, change in zip(chosen[::max(1, len(chosen) // len(SKILL_PLANTS))], SKILL_PLANTS):
+            f = ws / path
+            f.write_text(change(f.read_text(encoding="utf-8")), encoding="utf-8")
+    report = sy_check(ws, sy, layout, str(db))
+
+    def validate(path):
+        res = run([exe, "validate", str((ws / path).parent)])
+        if res.returncode == 0:
+            return set()
+        msgs = [l[4:] for l in (res.stdout + res.stderr).splitlines() if l.startswith("  - ")]
+        return set().union(*(skill_keys(path, m) for m in msgs)) if msgs else {("skills.spec", path, "other: no message")}
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        py = set().union(set(), *pool.map(validate, sorted(skills)))
+    rs = set()
+    for i in report["issues"]:
+        path = i["nodes"][0]
+        if path not in skills or i["check"] not in ("skills.spec", "skills.description-length", "structure.schema"):
+            continue
+        if i["check"] == "structure.schema" and "no YAML reader accepts" not in i["summary"]:
+            continue  # the model's own schemas, not the validator's rules
+        rs |= skill_keys(path, i["summary"])
+    return py, rs, len(skills)
 
 
 def explain(key, nested, ignored):
     path = key[1]
+    if key[2] == "aliases-only":
+        return "`aliases` stays at a skill's top level inside the workspace (D52)"
     if any(path == n or path.startswith(n.rstrip("/") + "/") for n in nested):
         return "inside a nested repository, a separate project (D86)"
     if path in ignored:
@@ -200,7 +323,7 @@ def compare(name, py, sy, nested, ignored, evidence):
 def main():
     argv = sys.argv[1:]
     opts = {}
-    for flag in ("--evidence", "--json"):
+    for flag in ("--evidence", "--json", "--skills-ref"):
         if flag in argv:
             i = argv.index(flag)
             opts[flag] = argv[i + 1]
@@ -223,13 +346,15 @@ def main():
         parts["frontmatter"] = compare("frontmatter", py, rs, nested, ignored, evidence)
         py, rs, ran = tools_part(ws, report)
         parts["tools"] = compare("tools", py, rs, nested, ignored, evidence) | {"runs": ran}
-        py = skills_ref_part(ws)
-        if py is None:
-            parts["skills-ref"] = {"skipped": "skills-ref isn't installed; installing it needs Sean's OK"}
-        else:
-            rs = {(i["check"], n, "") for i in report["issues"]
-                  if i["check"] in ("skills.spec", "skills.description-length") for n in i["nodes"]}
-            parts["skills-ref"] = compare("skills-ref", py, rs, nested, ignored, evidence)
+        exe = opts.get("--skills-ref") or shutil.which("skills-ref")
+        for d51, plant, label in ((False, False, "skills-ref (as found)"),
+                                  (True, False, "skills-ref (D51 layout)"),
+                                  (True, True, "skills-ref (planted)")):
+            if not exe:
+                parts[label] = {"skipped": "skills-ref isn't installed"}
+                continue
+            py, rs, n = skills_ref_stage(src, sy, layout, tmp, exe, d51, plant)
+            parts[label] = compare(label, py, rs, nested, ignored, evidence) | {"skills": n}
         py = integrity.python_findings(ws)
         rs = integrity.sy_findings(ws, sy, layout, str(tmp / "b.sqlite"))
         parts["integrity"] = compare("integrity", py, rs, nested, ignored, evidence)
@@ -249,11 +374,12 @@ def main():
               "pass": total["missed"] == 0}
     for name, p in parts.items():
         if "skipped" in p:
-            print(f"  {name:20} skipped: {p['skipped']}")
+            print(f"  {name:24} skipped: {p['skipped']}")
         else:
-            print(f"  {name:20} validators {p['validators']:4}  sy {p['sy']:4}  shared {p['shared']:4}"
+            print(f"  {name:24} validators {p['validators']:4}  sy {p['sy']:4}  shared {p['shared']:4}"
                   f"  explained {p['explained']:3}  missed {p['missed']:3}  only sy {p['only_sy']:3}"
-                  + (f"  ({p['runs']} tool runs)" if "runs" in p else ""))
+                  + (f"  ({p['runs']} tool runs)" if "runs" in p else "")
+                  + (f"  ({p['skills']} skills)" if "skills" in p else ""))
     print(f"E1: {found} of {total['validators']} validator findings found or explained "
           f"({result['found_pct']}%), {total['missed']} missed. {'PASS' if result['pass'] else 'FAIL'}")
     if "--evidence" in opts:
