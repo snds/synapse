@@ -9,6 +9,7 @@
 - **Item 4, built on Mac and Linux (2026-10-16):** the local API and the app as its client. The Windows pipe comes with `sy-os`. Details under item 4.
 - **Item 5, the service side is done (2026-10-16):** fixes drafted when files change, the proposal methods, and the guard against fighting other writers. Notifications wait for packaging. Details under item 5.
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
+- **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -298,6 +299,14 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **Detected from the OS's own settings on first run,** with no prompts and no location lookups (W11).
 - **Changeable per device.** Files keep the standard forms; only the display changes.
 - **Gate:** S7, value round trip.
+
+**Detection and formats done (2026-10-16):**
+
+- **`sy_service::region`:** the locale and time zone come from the system's own settings: the Mac's `AppleLocale` (a separately chosen region, such as US English with UK formats, wins), Windows' `LocaleName`, or the locale variables elsewhere. The time zone comes from `TZ` or `/etc/localtime`. There are no prompts and no location lookups.
+  - `region` in `settings.json` overrides it per device, if it's a well-formed BCP 47 tag. Otherwise the system's, else `en-US`.
+  - The API's `region` method says which it is and where it came from. This Mac: `en-US`, America/Los_Angeles, from the system.
+- **`app/src/lib/format.ts`:** dates, date-times and plain decimals shown in the locale and read back. Date-times are read by walking the locale's own pattern, so the zone is found wherever it sits (Chinese puts it between the date and the time). Numbers keep every digit: no rounding through floats. Every locale gets the Gregorian calendar in its own digits and order; Persian and Saudi Arabic default to other calendars, which are out of scope for now.
+- **S7, value round trip** (`npm test`, in CI): 12 locales, among them Arabic and Persian digits; 4 dates, 3 date-times in 4 time zones (same instant back), and 8 numbers (same digits back). All pass. Changing the region changes no file by construction: the region only reaches the display.
 
 ### 13. Agent apps, read-only
 

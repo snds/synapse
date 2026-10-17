@@ -60,7 +60,8 @@ jobs:
           python scripts/t3-check.py target/debug/sy
       - uses: actions/setup-node@v5
         with:
-          node-version: "22"
+          # 24 runs TypeScript tests directly (the app's format tests).
+          node-version: "24"
           cache: npm
           cache-dependency-path: |
             app/package-lock.json
@@ -78,6 +79,9 @@ jobs:
           export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
           npm ci --no-audit --no-fund
           npm run build
+      - name: App tests (value round trip, S7)
+        working-directory: app
+        run: npm test
       - name: Design-system ratchet (dsa, against Unicron)
         working-directory: app
         run: npm run ds:ratchet

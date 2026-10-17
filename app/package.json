@@ -10,7 +10,8 @@
     "tauri": "node scripts/tauri.mjs",
     "ds:scan": "dsa scan",
     "ds:patterns": "dsa patterns",
-    "ds:ratchet": "dsa ratchet"
+    "ds:ratchet": "dsa ratchet",
+    "test": "node --test src/lib/*.test.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.3",

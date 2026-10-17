@@ -4,7 +4,7 @@
 //!   `result` or an `error`, and events (notifications, with no `id`) that the service pushes.
 //! - **`hello` comes first,** naming the API version the client speaks. Anything else before it is
 //!   refused.
-//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, `agent_apps`, and for
+//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, `agent_apps`, `region`, and for
 //!   proposals (item 5): `proposals`, `proposal`, `apply`, `undo`, `dismiss`, `release`.
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
 //!   waiting) and `contested` (a file was set aside), to clients that subscribed.
@@ -217,6 +217,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "subscribe" => {
             session.subscribed = true;
             Ok(json!(true))
+        }
+        "region" => {
+            let setting = crate::settings::Settings::load()
+                .ok()
+                .and_then(|s| s.region);
+            serde_json::to_value(crate::region::effective(setting.as_deref())).map_err(failed)
         }
         "agent_apps" => {
             let catalog = sy_surface::catalog().map_err(failed)?;

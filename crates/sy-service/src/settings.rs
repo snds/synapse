@@ -22,6 +22,8 @@ pub struct Settings {
     pub workspace: PathBuf,
     /// The layout map's JSON.
     pub layout: String,
+    /// A BCP 47 tag that overrides the system's region on this device (item 12).
+    pub region: Option<String>,
 }
 
 impl Settings {
@@ -45,6 +47,14 @@ impl Settings {
                 .map_err(|e| format!("can't read the layout {path}: {e}"))?,
             None => DEFAULT_LAYOUT.to_owned(),
         };
-        Ok(Settings { workspace, layout })
+        let region = saved
+            .get("region")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
+        Ok(Settings {
+            workspace,
+            layout,
+            region,
+        })
     }
 }

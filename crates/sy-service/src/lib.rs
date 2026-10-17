@@ -7,6 +7,7 @@
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
+//! - [`region`]: which locale and time zone show values on this device.
 //! - [`settings`], [`status`], [`icon`] and [`autostart`]: what the service program (`main.rs`)
 //!   shares with the app, shows in the tray, and needs to start at login.
 
@@ -15,6 +16,7 @@ pub mod autostart;
 pub mod conform;
 pub mod icon;
 pub mod live;
+pub mod region;
 pub mod schedule;
 pub mod server;
 pub mod settings;

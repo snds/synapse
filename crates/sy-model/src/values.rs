@@ -184,7 +184,7 @@ fn is_duration(s: &str) -> bool {
 
 /// Well formed and in canonical case (BCP 47 / RFC 5646): language, optional title-case script,
 /// optional uppercase or numeric region, then variants, extensions and private use, all lowercase.
-fn is_locale(s: &str) -> bool {
+pub fn is_locale(s: &str) -> bool {
     let lower = |p: &str, n: std::ops::RangeInclusive<usize>| {
         n.contains(&p.len())
             && p.bytes()
