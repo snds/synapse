@@ -107,13 +107,14 @@ export function SkillsView() {
         {domains.map((d) => (
           <section key={d} aria-label={d}>
             <h2 className="pb-1.5 text-[13px] font-semibold capitalize">{d}</h2>
-            <ul className="divide-y rounded-lg border bg-card" role="listbox" aria-label={`${d} skills`}>
+            <ul className="divide-y rounded-lg border bg-card" aria-label={`${d} skills`}>
               {[...(groups.get(d) ?? [])]
                 .sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.name.localeCompare(b.name))
                 .map((s) => (
-                  <li key={s.path} role="option" aria-selected={selected?.path === s.path}>
+                  <li key={s.path}>
                     <button
                       type="button"
+                      aria-current={selected?.path === s.path ? "true" : undefined}
                       onClick={() => navigate({ search: (prev) => ({ ...prev, skill: s.path }), replace: true })}
                       className={cn(
                         "grid w-full grid-cols-[220px_1fr_auto] items-center gap-3 px-4 py-2 text-left outline-none focus-visible:bg-accent",

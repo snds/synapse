@@ -132,11 +132,12 @@ export function HomeView() {
         </Section>
 
         <Section title="Projects" sample={sample} action={<span className="text-xs text-muted-foreground tabular-nums">{list.length} batons</span>}>
-          <ul className="divide-y rounded-lg border bg-card" role="listbox" aria-label="Projects">
+          <ul className="divide-y rounded-lg border bg-card" aria-label="Projects">
             {list.map((p) => (
-              <li key={p.path} role="option" aria-selected={selected?.path === p.path}>
+              <li key={p.path}>
                 <button
                   type="button"
+                  aria-current={selected?.path === p.path ? "true" : undefined}
                   onClick={() => navigate({ search: { project: p.path }, replace: true })}
                   className={cn(
                     "grid w-full grid-cols-[180px_1fr_auto] items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",

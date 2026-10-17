@@ -21,7 +21,7 @@ automated one runs; the rest say what they wait for:
   S7  value round trip        the app's format tests
   S8  agent apps detection    scripts/surface-parity.py
   S9  resident cost           the running service's memory and CPU while idle
-  S10 accessibility           waits for automated checks on every screen
+  S10 accessibility           axe-core on every screen; the keyboard walk-through waits for a person
   S11 Windows parity          the Windows job of the latest CI run, and the Windows PC
   S12 clean uninstall         waits for packaging (item 16)
   S13 only you reach it       the API test (hello first, the socket's folder and file modes)
@@ -275,6 +275,22 @@ def s9():
                       ", idle for 20 s, on the workspace in its settings"}
 
 
+def s10():
+    build = run(["npx", "vite", "build"], cwd=REPO / "app", timeout=600)
+    if build.returncode:
+        return {"pass": False, "measure": "no build", "detail": build.stderr.strip()[-300:]}
+    out = run(["node", "scripts/a11y.mjs"], cwd=REPO / "app", timeout=900)
+    m = re.search(r"S10 axe-core: (\d+) screens × (\d+) themes; (\d+) findings, (\d+) serious", out.stdout)
+    if not m:
+        return {"pass": False, "measure": "no result", "detail": (out.stdout + out.stderr).strip()[-300:]}
+    if m[4] != "0":
+        return {"pass": False, "measure": f"{m[4]} serious", "detail": out.stdout.strip()[-300:]}
+    # A clean automated run is necessary, not sufficient: rules find about a third of real problems.
+    return {"pass": None, "measure": f"axe: {m[4]} serious",
+            "detail": f"axe-core, WCAG 2.2 A and AA, on {m[1]} screens in {m[2]} themes: {m[3]} findings; the graph "
+                      "has a list version. Every action by keyboard, and a screen-reader pass, wait for a person."}
+
+
 def s11():
     w = e8()
     return {"pass": None if w["pass"] else False, "measure": f"CI: {w['measure']}",
@@ -293,8 +309,7 @@ def stage2(snapshot):
         "S7": s7(),
         "S8": s8(),
         "S9": s9(),
-        "S10": waiting("the graph's list version and keyboard paths are built; automated checks on every screen "
-                       "need an accessibility checker in the app's tests"),
+        "S10": s10(),
         "S11": s11(),
         "S12": waiting("packaging and the uninstaller come with release (item 16)"),
         "S13": from_test("the_local_api_answers_only_after_hello_and_pushes_events", "refused",

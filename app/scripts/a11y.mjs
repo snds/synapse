@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+// Exit test S10's automated half (docs/stage-2/STAGE-2.md): axe-core on every screen, in light
+// and dark, in a headless Chrome driven over its DevTools protocol. No browser is downloaded: it
+// uses the Chrome or Chromium already on the machine (GitHub's runners have one).
+//
+// The app runs on its sample data (a plain browser has no engine), so every screen renders the
+// same components it does in the app. The gate is WCAG 2.2 A and AA: a serious or critical
+// violation fails the run. Best-practice findings are listed but don't fail it.
+//
+// A clean run means no violation a machine can detect, never "accessible": automated rules find
+// roughly a third of real problems. Keyboard paths and screen-reader use still need people.
+//
+// Usage: node scripts/a11y.mjs [--url <served app>] [--out <results.json>]
+//   Without --url it builds the app if needed and serves dist/ with `vite preview`.
+//   CHROME=<path> picks the browser.
+
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const opt = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+
+/** Every screen, and the states that open over one. */
+const SCREENS = [
+  { name: "Home", route: "/" },
+  { name: "Health: issues", route: "/health" },
+  { name: "Health: waiting fixes", route: "/health?tab=fixes" },
+  { name: "Library", route: "/library" },
+  { name: "Library: a file open", route: "/library?file=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
+  { name: "Graph", route: "/graph" },
+  { name: "Graph: a node selected", route: "/graph?node=03-skills%2Flead-ui-designer%2FSKILL.md" },
+  { name: "Graph: the list", route: "/graph?view=list" },
+  { name: "Projects", route: "/projects" },
+  { name: "Domains & skills", route: "/skills" },
+  { name: "Agent apps", route: "/apps" },
+  { name: "Settings", route: "/settings" },
+  { name: "A place not built yet", route: "/personas" },
+  {
+    name: "Command palette",
+    route: "/",
+    open: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }))`,
+  },
+];
+const THEMES = ["light", "dark"];
+const GATE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+
+function findChrome() {
+  if (process.env.CHROME) return process.env.CHROME;
+  const mac = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  ];
+  for (const p of mac) if (fs.existsSync(p)) return p;
+  for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
+    const r = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  }
+  return null;
+}
+
+/** Waits for a line matching `re` on a stream; resolves with the match. */
+function waitFor(stream, re, ms) {
+  return new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error(`timed out waiting for ${re}`)), ms);
+    stream.on("data", (d) => {
+      buf += d.toString();
+      const m = re.exec(buf);
+      if (m) {
+        clearTimeout(timer);
+        resolve(m);
+      }
+    });
+  });
+}
+
+async function serve() {
+  if (!fs.existsSync(path.join(APP, "dist", "index.html"))) {
+    const b = spawnSync("npx", ["vite", "build"], { cwd: APP, stdio: "inherit" });
+    if (b.status) throw new Error("the app didn't build");
+  }
+  const port = 4300 + Math.floor(Math.random() * 500);
+  const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: APP });
+  await waitFor(server.stdout, /Local:\s+(http:\/\/\S+)/, 30_000);
+  return { url: `http://localhost:${port}`, stop: () => server.kill() };
+}
+
+/** A minimal DevTools protocol client over Node's built-in WebSocket. */
+async function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = reject;
+  });
+  let next = 1;
+  const pending = new Map();
+  const listeners = [];
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(`${msg.error.message}`));
+      else resolve(msg.result);
+    } else if (msg.method) {
+      for (const l of listeners) l(msg);
+    }
+  };
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      const id = next++;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  const once = (method, sessionId) =>
+    new Promise((resolve) => {
+      const l = (msg) => {
+        if (msg.method === method && msg.sessionId === sessionId) {
+          listeners.splice(listeners.indexOf(l), 1);
+          resolve(msg.params);
+        }
+      };
+      listeners.push(l);
+    });
+  return { send, once, close: () => ws.close() };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const chromePath = findChrome();
+  if (!chromePath) {
+    console.error("S10: no Chrome or Chromium found; set CHROME=<path>. Nothing was checked.");
+    return 2;
+  }
+  const served = opt("--url") ? { url: opt("--url"), stop: () => {} } : await serve();
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "sy-a11y-"));
+  const chrome = spawn(chromePath, [
+    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+    "--no-first-run", "--no-default-browser-check", "--window-size=1280,800",
+    // WebGL in software, for the graph, where there's no GPU (CI).
+    "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank",
+  ]);
+  const findings = [];
+  const screens = [];
+  try {
+    const [, wsUrl] = await waitFor(chrome.stderr, /DevTools listening on (ws:\/\/\S+)/, 30_000);
+    const cdp = await connect(wsUrl);
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    const page = (method, params) => cdp.send(method, params, sessionId);
+    await page("Page.enable");
+    await page("Runtime.enable");
+    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
+    const evaluate = async (expression) => {
+      const r = await page("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      return r.result.value;
+    };
+    for (const theme of THEMES) {
+      await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+      for (const screen of SCREENS) {
+        // A new document per screen, so each starts clean. (A query string before the hash would
+        // reach the router as part of the route's own parameters.)
+        let loaded = cdp.once("Page.loadEventFired", sessionId);
+        await page("Page.navigate", { url: "about:blank" });
+        await loaded;
+        loaded = cdp.once("Page.loadEventFired", sessionId);
+        await page("Page.navigate", { url: `${served.url}/#${screen.route}` });
+        await loaded;
+        // Let lazy screens load and sample data render.
+        for (let i = 0; i < 40; i++) {
+          const busy = await evaluate(`!document.querySelector("main") || !!document.querySelector("[data-slot=spinner], .animate-spin")`);
+          if (!busy) break;
+          await sleep(100);
+        }
+        if (screen.open) {
+          await evaluate(screen.open);
+          await sleep(400);
+        }
+        await sleep(300);
+        if (!(await evaluate(`typeof window.axe === "object"`))) await evaluate(axe);
+        const result = await evaluate(`axe.run(document, { resultTypes: ["violations"] }).then((r) => r.violations.map((v) => ({
+          rule: v.id, impact: v.impact, tags: v.tags, help: v.help, url: v.helpUrl,
+          nodes: v.nodes.map((n) => ({ target: n.target.join(" "), summary: n.failureSummary })),
+        })))`);
+        screens.push({ screen: screen.name, theme, violations: result.length });
+        for (const v of result) {
+          const gate = v.tags.some((t) => GATE_TAGS.includes(t));
+          findings.push({
+            id: `${v.rule}@${screen.name}/${theme}`,
+            severity: v.impact,
+            rule: v.rule,
+            selector: v.nodes[0]?.target ?? "",
+            message: v.help,
+            wcag: v.tags.filter((t) => /^wcag\d/.test(t)),
+            gate,
+            screen: screen.name,
+            theme,
+            nodes: v.nodes.length,
+            examples: v.nodes.slice(0, 3),
+            url: v.url,
+          });
+        }
+      }
+    }
+    cdp.close();
+  } finally {
+    chrome.kill();
+    served.stop();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+
+  const serious = findings.filter((f) => f.gate && (f.severity === "serious" || f.severity === "critical"));
+  const byRule = new Map();
+  for (const f of findings) {
+    const key = `${f.rule} (${f.severity}${f.gate ? "" : ", best practice"})`;
+    byRule.set(key, [...(byRule.get(key) ?? []), f]);
+  }
+  console.log(`S10 axe-core: ${SCREENS.length} screens × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA)`);
+  for (const [rule, list] of [...byRule].sort()) {
+    const where = [...new Set(list.map((f) => `${f.screen}/${f.theme}`))];
+    console.log(`  ${rule}: ${list.reduce((a, f) => a + f.nodes, 0)} elements on ${where.length} screen states, e.g. ${list[0].selector} (${where.slice(0, 3).join("; ")})`);
+  }
+  const out = opt("--out");
+  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings }, null, 2));
+  return serious.length ? 1 : 0;
+}
+
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(`S10: ${e.message}`);
+    process.exit(2);
+  },
+);

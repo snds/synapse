@@ -41,11 +41,12 @@ function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: strin
       </Notice>
     );
   return (
-    <ul className="min-h-0 flex-1 divide-y overflow-y-auto" role="listbox" aria-label="Fixes">
+    <ul className="min-h-0 flex-1 divide-y overflow-y-auto" aria-label="Fixes">
       {list.map((p) => (
-        <li key={p.id} role="option" aria-selected={selected === p.id}>
+        <li key={p.id}>
           <button
             type="button"
+            aria-current={selected === p.id ? "true" : undefined}
             onClick={() => onSelect(p.id)}
             className={cn(
               "grid w-full grid-cols-[96px_minmax(0,1fr)] items-center gap-3 px-6 py-3 text-left outline-none focus-visible:bg-accent",
@@ -161,11 +162,12 @@ export function HealthView() {
           <EmptyDescription>The index found nothing at this level.</EmptyDescription>
         </Notice>
       ) : (
-        <ul className="min-h-0 flex-1 divide-y overflow-y-auto" role="listbox" aria-label="Issues">
+        <ul className="min-h-0 flex-1 divide-y overflow-y-auto" aria-label="Issues">
           {rows.map((i) => (
-            <li key={i.id} role="option" aria-selected={selected?.id === i.id}>
+            <li key={i.id}>
               <button
                 type="button"
+                aria-current={selected?.id === i.id ? "true" : undefined}
                 onClick={() => navigate({ search: (prev) => ({ ...prev, issue: i.id }), replace: true })}
                 className={cn(
                   "grid w-full grid-cols-[96px_minmax(0,1fr)] items-center gap-3 px-6 py-3 text-left outline-none focus-visible:bg-accent",

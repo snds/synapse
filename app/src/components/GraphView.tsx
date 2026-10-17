@@ -6,7 +6,7 @@ import Sigma from "sigma";
 import { EdgeArrowProgram, EdgeLineProgram } from "sigma/rendering";
 import {
   Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator,
-  DropdownMenuTrigger, Empty, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
+  DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
   Spinner, Switch, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { changedOn } from "@/components/Inspector";
@@ -186,6 +186,8 @@ function GraphCanvas({ data, types, filters, selected, onSelect }: {
   const state = useRef({ filters, selected, onSelect });
   state.current = { filters, selected, onSelect };
   const { theme } = useShell();
+  const [unavailable, setUnavailable] = useState(false);
+  const navigate = useNavigate({ from: "/graph" });
 
   useEffect(() => {
     const dark = document.documentElement.classList.contains("dark");
@@ -221,7 +223,15 @@ function GraphCanvas({ data, types, filters, selected, onSelect }: {
     let near = state.current.selected && g.hasNode(state.current.selected) ? neighbors(state.current.selected) : null;
     const now = Date.now() / 1000;
     const byPath = new Map(data.nodes.map((n) => [n.path, n]));
-    const s = new Sigma(g, host.current!, {
+    // Without WebGL (some virtual machines, a disabled GPU) Sigma can't draw: say so, and offer the list.
+    const probe = document.createElement("canvas");
+    if (!probe.getContext("webgl2") && !probe.getContext("webgl")) {
+      setUnavailable(true);
+      return;
+    }
+    let s: Sigma;
+    try {
+      s = new Sigma(g, host.current!, {
       renderEdgeLabels: true,
       defaultEdgeType: "line",
       edgeProgramClasses: { arrow: EdgeArrowProgram, line: EdgeLineProgram },
@@ -286,6 +296,10 @@ function GraphCanvas({ data, types, filters, selected, onSelect }: {
         return out;
       },
     });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
     s.on("clickNode", ({ node }) => state.current.onSelect(node));
     s.on("clickStage", () => state.current.onSelect(undefined));
     s.on("enterNode", () => { if (host.current) host.current.style.cursor = "pointer"; });
@@ -317,6 +331,20 @@ function GraphCanvas({ data, types, filters, selected, onSelect }: {
     }
   }, [selected, filters]);
 
+  if (unavailable) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon"><Icon name="hub" /></EmptyMedia>
+          <EmptyTitle>This computer can't draw the graph</EmptyTitle>
+          <EmptyDescription>WebGL isn't available here. The list has the same files and links.</EmptyDescription>
+        </EmptyHeader>
+        <Button size="sm" variant="outline" onClick={() => void navigate({ search: (prev) => ({ ...prev, view: "list" }), replace: true })}>
+          Show the list
+        </Button>
+      </Empty>
+    );
+  }
   return (
     <div
       ref={host}

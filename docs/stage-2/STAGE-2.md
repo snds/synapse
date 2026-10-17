@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **S10's automated half runs (2026-10-16):** axe-core on all 14 screens in light and dark, in CI too: 0 findings after two fixes. The keyboard walk-through waits for a person. Details under item 17.
 - **Item 17, the scorecard runs (2026-10-16):** `scripts/scorecard.py --stage 2`. On T1b: 9 of 13 pass, 4 wait for something outside the code (Obsidian on Sean's Mac, an accessibility checker, the Windows PC, packaging). Details under item 17.
 - **Item 10, the graph is built (2026-10-16):** Sigma.js over every typed file, laid out by domain, area and hub; filters; edge kinds by color and pattern, in words for the selection; and a list version. Live: 1,914 nodes and 5,050 edges, read in 12 ms and laid out in 13 ms. Details under item 10.
 - **Item 11, the impact review is built (2026-10-16):** a fact's new value, what updates with it, the mentions to check and the history left alone; Accept applies it as one proposal, with undo. S5 passes: no drift after applying. Details under item 11.
@@ -472,13 +473,24 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 | S7 | pass | 100% identical over 12 locales and 4 time zones |
 | S8 | pass | 0 writes; 39 apps, 10 found here, 0 differences from the Python probe |
 | S9 | pass | 82 MB, 0.0% CPU, idle for 20 s |
-| S10 | waiting | an accessibility checker in the app's tests |
+| S10 | waiting | axe-core: 0 findings on 14 screens in 2 themes; the keyboard walk-through waits for a person |
 | S11 | waiting | CI's Windows job passes; the Windows PC waits for PC time |
 | S12 | waiting | packaging and the uninstaller (item 16) |
 | S13 | pass | hello first, the socket's modes, the peer's user; not yet tried from a second account |
 | S14 | pass | with a test key; Touch ID and Hello wait for signing |
 
 S1 (daily use) is Sean's own tally over two weeks.
+
+**S10's automated half (2026-10-16, axe-core 4.14 with Sean's OK):**
+
+- **`npm run a11y`** (`app/scripts/a11y.mjs`) runs axe-core on 14 screen states in light and dark: every place, a file open in the Library, a node selected and the list in the graph, waiting fixes in Health, and the command palette. It drives the Chrome already on the machine over its DevTools protocol, so no browser is downloaded; GitHub's Linux runner has one, and CI runs it after the build. The gate is WCAG 2.2 A and AA: a serious or critical finding fails.
+- **First run: 14 serious findings, two kinds, both fixed:**
+  - `nested-interactive` on six screens: lists marked as listboxes whose rows held buttons. A list that drives a detail panel is now a plain list whose selected row's button says `aria-current`.
+  - `scrollable-region-focusable` on the Library: the editor's text is in the tab order, and now says so.
+- **Also fixed:** the graph used to take the whole page down where WebGL isn't available. It now says so and offers the list. CI draws it with WebGL in software.
+- **Now: 0 findings on all 28 screen states,** color contrast included.
+- **Not a pass yet:** automated rules find about a third of real problems. The scorecard keeps S10 waiting until a person has done every action by keyboard and a screen-reader pass.
+- **A testing trap found on the way:** a query string before the `#` (a cache-buster) is read by the router as part of a route's own parameters. The app never has one; the checks no longer use one.
 
 ## Decisions (2026-10-16)
 

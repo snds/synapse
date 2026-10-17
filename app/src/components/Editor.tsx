@@ -254,7 +254,9 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
       ]),
       EditorState.readOnly.of(readOnly),
       EditorView.editable.of(!readOnly),
-      EditorView.contentAttributes.of({ "aria-label": `Editing ${path}`, spellcheck: "true" }),
+      // tabindex: the editable text is in the tab order already; saying so lets checkers see the
+      // scrolling area is reachable by keyboard.
+      EditorView.contentAttributes.of({ "aria-label": `Editing ${path}`, spellcheck: "true", tabindex: "0" }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) calls.current.onChange();
       }),

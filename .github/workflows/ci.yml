@@ -88,6 +88,10 @@ jobs:
           export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
           npm ci --no-audit --no-fund
           npm run build
+      - name: Accessibility (S10's automated half, axe-core on every screen)
+        working-directory: app
+        # The runner's Chrome, headless; WebGL in software for the graph.
+        run: npm run a11y
       - name: App tests (value round trip, S7)
         working-directory: app
         run: npm test

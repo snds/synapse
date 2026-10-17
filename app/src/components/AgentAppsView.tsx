@@ -65,9 +65,10 @@ export function AgentAppsView() {
   const missing = list.filter((a) => !a.detected);
   const selected = list.find((a) => a.id === app) ?? found[0];
   const row = (a: AgentApp) => (
-    <li key={a.id} role="option" aria-selected={selected?.id === a.id}>
+    <li key={a.id}>
       <button
         type="button"
+        aria-current={selected?.id === a.id ? "true" : undefined}
         onClick={() => navigate({ search: { app: a.id }, replace: true })}
         className={cn(
           "grid w-full grid-cols-[1fr_auto] items-center gap-3 px-4 py-2 text-left outline-none focus-visible:bg-accent",
@@ -94,13 +95,13 @@ export function AgentAppsView() {
       <div className="flex flex-col gap-5 p-6">
         <section aria-label="Found here">
           <h2 className="pb-1.5 text-[13px] font-semibold">Found here</h2>
-          <ul className="divide-y rounded-lg border bg-card" role="listbox" aria-label="Apps found here">{found.map(row)}</ul>
+          <ul className="divide-y rounded-lg border bg-card" aria-label="Apps found here">{found.map(row)}</ul>
         </section>
         <section aria-label="Not found here">
           <h2 className="flex items-center gap-2 pb-1.5 text-[13px] font-semibold">
             Not found here <Badge variant="outline">{missing.length}</Badge>
           </h2>
-          <ul className="divide-y rounded-lg border bg-card" role="listbox" aria-label="Apps not found here">{missing.map(row)}</ul>
+          <ul className="divide-y rounded-lg border bg-card" aria-label="Apps not found here">{missing.map(row)}</ul>
         </section>
       </div>
     </Page>

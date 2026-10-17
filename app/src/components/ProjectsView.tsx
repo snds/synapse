@@ -34,13 +34,14 @@ export function ProjectsView() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3 p-6" role="listbox" aria-label="Projects">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3 p-6" aria-label="Projects">
           {list.map((p) => {
             const stale = now - p.modified > STALE_DAYS * 86400;
             return (
-              <li key={p.path} role="option" aria-selected={selected?.path === p.path}>
+              <li key={p.path}>
                 <button
                   type="button"
+                  aria-current={selected?.path === p.path ? "true" : undefined}
                   onClick={() => navigate({ search: { project: p.path }, replace: true })}
                   className={cn(
                     "flex h-full w-full flex-col gap-2 rounded-lg border bg-card p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
