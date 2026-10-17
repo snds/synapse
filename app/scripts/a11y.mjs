@@ -223,9 +223,16 @@ async function main() {
     }
     cdp.close();
   } finally {
+    // Chrome writes to its profile while it shuts down: wait for it, then clean up, best effort.
+    const exited = chrome.exitCode !== null ? Promise.resolve() : new Promise((r) => chrome.once("exit", r));
     chrome.kill();
+    await Promise.race([exited, sleep(5000)]);
     served.stop();
-    fs.rmSync(profile, { recursive: true, force: true });
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // A leftover temporary folder isn't a failed check.
+    }
   }
 
   const serious = findings.filter((f) => f.gate && (f.severity === "serious" || f.severity === "critical"));
