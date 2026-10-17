@@ -134,10 +134,100 @@ export function sampleApi(method: string, params: unknown): unknown {
     case "apply":
     case "dismiss":
       return { ...sampleProposals[0], state: method === "apply" ? "applied" : "dismissed" };
+    case "files":
+      return Object.keys(sampleFiles).map((path) => ({
+        path, title: null, node_type: path.endsWith("SKILL.md") ? "skill" : "note", class: "typed", size: sampleFiles[path].length,
+      }));
+    case "file": {
+      const path = String(p.path);
+      const text = sampleFiles[path];
+      if (text === undefined) return { file: null, readonly: `${path}: not found`, node: null, issues: [], form: null };
+      const skill = path.endsWith("SKILL.md");
+      return {
+        file: { path, text, ending: "\n", bom: false, hash: `sample-${text.length}` },
+        readonly: null,
+        node: { type: skill ? "skill" : "note", id: skill ? "s-ui-color" : null, title: null, class: "typed", frontmatter: null, fm_error: null },
+        issues: skill ? [sampleOverview.issues[1]] : [],
+        form: skill ? [
+          { key: "name", kind: "text", options: [], required: true, description: null },
+          { key: "description", kind: "long", options: [], required: true, description: null },
+          { key: "metadata.tier", kind: "choice", options: ["foundation", "hub", "spoke", "cross-cutting"], required: true, description: null },
+          { key: "metadata.triggers", kind: "commas", options: [], required: false, description: "Comma-separated text, used where the Agent Skills spec allows only text values." },
+        ] : null,
+      };
+    }
+    case "save": {
+      // A sample of the merge: text with "CONFLICT" in it acts as if the disk changed the same line.
+      const text = String(p.text);
+      if (text.includes("CONFLICT")) {
+        const base = String(p.base_text ?? "");
+        const theirs = base.replace("Pick **roles**", "Pick **semantic roles**");
+        const lines = (t: string) => t.split(/(?<=\n)/);
+        const [b, m, th] = [lines(base), lines(text), lines(theirs)];
+        const chunks = b.map((line, i) =>
+          m[i] === line && th[i] === line ? { kind: "same", text: line }
+          : m[i] === line ? { kind: "same", text: th[i] }
+          : th[i] === line ? { kind: "same", text: m[i] }
+          : { kind: "conflict", base: line, mine: m[i] ?? "", theirs: th[i] ?? "" },
+        );
+        return { outcome: "moved", current: { path: p.path, text: theirs, ending: "\n", bom: false, hash: "sample-theirs" }, merge: { chunks } };
+      }
+      sampleFiles[String(p.path)] = text;
+      return { outcome: "written", hash: `sample-${text.length}` };
+    }
+    case "frontmatter": {
+      const text = String(p.text);
+      if (p.key === undefined) {
+        // A rough reading of simple `key: value` lines, enough for the sample form.
+        const values: Record<string, unknown> = {};
+        let parent: string | null = null;
+        for (const line of text.split("\n").slice(1)) {
+          if (line === "---") break;
+          const m = /^(\s*)([\w-]+):\s*(.*)$/.exec(line);
+          if (!m) continue;
+          if (m[1] && parent) (values[parent] as Record<string, unknown>)[m[2]] = m[3];
+          else if (m[3] === "") { parent = m[2]; values[parent] = {}; }
+          else { parent = null; values[m[2]] = m[3]; }
+        }
+        return { values, error: null };
+      }
+      const key = String(p.key).split(".").pop()!;
+      return { text: text.replace(new RegExp(`^(\\s*${key}:).*$`, "m"), `$1 ${String(p.value ?? "")}`) };
+    }
+    case "backlinks":
+      return [{ source: "03-skills/lead-ui-designer/SKILL.md", kind: "link", origin: "body" }];
     default:
       throw new Error(`${method} has no sample answer`);
   }
 }
+
+/** A few files for the Library in a plain browser. Saving changes them here only. */
+const sampleFiles: Record<string, string> = {
+  "03-skills/uid-color-for-ui/SKILL.md": `---
+name: uid-color-for-ui
+description: Color for interfaces, from roles to contrast.
+metadata:
+  id: s-ui-color
+  tier: spoke
+  hub: lead-ui-designer
+  triggers: dark mode, palette, contrast
+---
+# Color for UI
+
+Pick **roles** before values. See [[found-color]] and [[lead-ui-designer]].
+
+## Contrast
+
+Text needs *at least* 4.5:1 against its surface. Check with \`a11y-visual\`.
+
+\`\`\`
+# not a heading, just code
+\`\`\`
+`,
+  "03-skills/found-color/SKILL.md": "---\nname: found-color\ndescription: Color foundations.\nmetadata:\n  id: s-found-color\n  tier: foundation\n---\n# Color foundations\n",
+  "03-skills/lead-ui-designer/SKILL.md": "---\nname: lead-ui-designer\ndescription: The UI design hub.\nmetadata:\n  id: s-lead-ui\n  tier: hub\n---\n# Lead UI designer\n\nSpokes: [[uid-color-for-ui]].\n",
+  "06-context/CRITICAL_FACTS.md": "# Critical facts\n\nThe workspace is the source of truth.\n",
+};
 
 /** What the engine's `overview` command returns, for a browser with no engine behind it. */
 export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal })[] } = {

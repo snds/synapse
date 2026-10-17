@@ -1,4 +1,4 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router";
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
 import { AgentAppsView } from "@/components/AgentAppsView";
@@ -60,12 +60,20 @@ const apps = createRoute({
   component: AgentAppsView,
 });
 
+const library = createRoute({
+  getParentRoute: () => root,
+  path: "/library",
+  validateSearch: (s: Record<string, unknown>): { file?: string } => ({ file: str(s.file) }),
+  // The editor (CodeMirror) loads when the Library first opens, not with the app.
+  component: lazyRouteComponent(() => import("@/components/LibraryView"), "LibraryView"),
+});
+
 const settings = createRoute({ getParentRoute: () => root, path: "/settings", component: SettingsView });
 
 /** The places that aren't built yet. */
 const place = createRoute({ getParentRoute: () => root, path: "/$place", component: PlaceView });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, projects, skills, apps, settings, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, library, projects, skills, apps, settings, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {

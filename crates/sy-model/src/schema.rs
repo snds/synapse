@@ -77,6 +77,122 @@ impl Schemas {
     }
 }
 
+/// One field of a frontmatter form, built from a node type's schema (Stage 2 item 9).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Field {
+    /// The key, with its parent for a nested one: `metadata.tier`.
+    pub key: String,
+    /// `text`, `long`, `choice`, `list` (a YAML list), `commas` (comma-separated text), `flag`,
+    /// `number` or `date`.
+    pub kind: String,
+    /// The allowed values, for `choice`.
+    pub options: Vec<String>,
+    pub required: bool,
+    pub description: Option<String>,
+}
+
+fn source(name: &str) -> Option<Value> {
+    EMBEDDED
+        .iter()
+        .find(|(n, _)| *n == name)
+        .and_then(|(_, t)| serde_json::from_str(t).ok())
+}
+
+/// Follows a `$ref` into the embedded set: `urn:sy:schema:v1:<name>#/$defs/<def>`.
+fn follow(v: &Value, depth: usize) -> (Value, Option<String>) {
+    let Some(r) = v.get("$ref").and_then(Value::as_str) else {
+        return (v.clone(), None);
+    };
+    let Some((doc, pointer)) = r
+        .strip_prefix("urn:sy:schema:v1:")
+        .and_then(|r| r.split_once('#'))
+    else {
+        return (v.clone(), None);
+    };
+    let def = pointer.rsplit('/').next().map(str::to_owned);
+    match source(doc).and_then(|s| s.pointer(pointer).cloned()) {
+        Some(target) if depth < 4 => (follow(&target, depth + 1).0, def),
+        _ => (v.clone(), def),
+    }
+}
+
+fn kind(key: &str, v: &Value, def: Option<&str>) -> Option<(String, Vec<String>)> {
+    if let Some(options) = v.get("enum").and_then(Value::as_array) {
+        let options = options
+            .iter()
+            .filter_map(|o| o.as_str().map(str::to_owned))
+            .collect();
+        return Some(("choice".to_owned(), options));
+    }
+    let k = match (v.get("type").and_then(Value::as_str), def) {
+        (_, Some("commaList")) => "commas",
+        (_, Some("isoDate")) => "date",
+        (Some("boolean"), _) => "flag",
+        (Some("integer" | "number"), _) => "number",
+        (Some("array"), _)
+            if v.pointer("/items/type").and_then(Value::as_str) == Some("string") =>
+        {
+            "list"
+        }
+        (Some("string"), _)
+            if key == "description"
+                || v.get("maxLength")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|m| m > 200) =>
+        {
+            "long"
+        }
+        (Some("string"), _) => "text",
+        _ => return None,
+    };
+    Some((k.to_owned(), Vec::new()))
+}
+
+/// The form for a node type's frontmatter: every field the schema describes simply, top-level
+/// first, then one level of nesting (`metadata`). Fields it can't describe simply are left to
+/// plain-text editing.
+pub fn form(name: &str) -> Option<Vec<Field>> {
+    let schema = source(name)?;
+    let mut out = Vec::new();
+    let walk = |obj: &Value, prefix: &str, out: &mut Vec<Field>| {
+        let required: Vec<&str> = obj
+            .get("required")
+            .and_then(Value::as_array)
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let Some(props) = obj.get("properties").and_then(Value::as_object) else {
+            return Vec::new();
+        };
+        let mut nested = Vec::new();
+        for (key, raw) in props {
+            let (v, def) = follow(raw, 0);
+            if v.get("type").and_then(Value::as_str) == Some("object") && prefix.is_empty() {
+                nested.push((key.clone(), v));
+                continue;
+            }
+            if let Some((kind, options)) = kind(key, &v, def.as_deref()) {
+                out.push(Field {
+                    key: format!("{prefix}{key}"),
+                    kind,
+                    options,
+                    required: required.contains(&key.as_str()),
+                    description: v
+                        .get("description")
+                        .or_else(|| raw.get("description"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                });
+            }
+        }
+        nested
+    };
+    for (key, v) in walk(&schema, "", &mut out) {
+        walk(&v, &format!("{key}."), &mut out);
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +200,33 @@ mod tests {
 
     fn repo() -> &'static Path {
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+    }
+
+    #[test]
+    fn the_skill_form() {
+        let f = form("skill").unwrap();
+        let get = |k: &str| {
+            f.iter()
+                .find(|x| x.key == k)
+                .unwrap_or_else(|| panic!("{k}"))
+        };
+        assert_eq!(
+            (get("name").kind.as_str(), get("name").required),
+            ("text", true)
+        );
+        assert_eq!(get("description").kind, "long");
+        assert_eq!(get("aliases").kind, "list");
+        let tier = get("metadata.tier");
+        assert_eq!((tier.kind.as_str(), tier.required), ("choice", true));
+        assert_eq!(
+            tier.options,
+            ["foundation", "hub", "spoke", "cross-cutting"]
+        );
+        assert_eq!(get("metadata.triggers").kind, "commas");
+        assert!(form("no-such-schema").is_none());
+        for name in Schemas::load().unwrap().names() {
+            form(name).unwrap();
+        }
     }
 
     #[test]

@@ -1,0 +1,281 @@
+import { useEffect, useImperativeHandle, useRef } from "react";
+import { autocompletion, completionKeymap, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { EditorState, type Range } from "@codemirror/state";
+import {
+  Decoration, type DecorationSet, EditorView, MatchDecorator, ViewPlugin, type ViewUpdate,
+  drawSelection, dropCursor, highlightSpecialChars, keymap,
+} from "@codemirror/view";
+import { tags as t } from "@lezer/highlight";
+import { docState, frontmatterBlock, minimalChange, readBack, toPosition } from "@/lib/doc";
+
+/** What the Library asks of the editor. */
+export type EditorHandle = {
+  /** The document's exact text (rule 2: sliceDoc, never toString). */
+  text(): string;
+  /** Changes the document to `after` with the smallest change, so the cursor and undo stay sensible. */
+  replace(after: string): void;
+  /** Moves the cursor to a string offset in the exact text, and scrolls there. */
+  focusAt(offset: number): void;
+};
+
+/** Headings by size, emphasis as emphasis, links as links: the look of live preview. */
+const look = HighlightStyle.define([
+  { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
+  { tag: t.heading2, fontSize: "1.35em", fontWeight: "700" },
+  { tag: t.heading3, fontSize: "1.15em", fontWeight: "600" },
+  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "600" },
+  { tag: t.strong, fontWeight: "700" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: t.link, color: "var(--primary)", textDecoration: "underline" },
+  { tag: t.url, color: "var(--muted-foreground)" },
+  { tag: t.monospace, fontFamily: "var(--font-mono)", fontSize: "0.9em" },
+  { tag: [t.processingInstruction, t.meta, t.contentSeparator, t.quote], color: "var(--muted-foreground)" },
+]);
+
+/** Marks that live preview hides on lines the cursor isn't on. */
+const HIDDEN = new Set(["HeaderMark", "EmphasisMark", "CodeMark", "StrikethroughMark", "LinkMark", "URL"]);
+
+/**
+ * Live preview, the way Obsidian does it: markup is hidden except on the lines being edited, so
+ * the text reads as a document and every character stays exactly where it is. The frontmatter and
+ * fenced code get their own line styles. Nothing here changes the text.
+ */
+const livePreview = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.selectionSet || u.viewportChanged) this.decorations = this.build(u.view);
+    }
+    build(view: EditorView): DecorationSet {
+      const { state } = view;
+      const out: Range<Decoration>[] = [];
+      const active = new Set<number>();
+      for (const r of state.selection.ranges) {
+        for (let l = state.doc.lineAt(r.from).number; l <= state.doc.lineAt(r.to).number; l++) active.add(l);
+      }
+      // The frontmatter block: its lines styled as data, and nothing in it treated as Markdown.
+      const head = state.sliceDoc(0, Math.min(state.doc.length, 20_000));
+      const fmEnd = toPosition(head, frontmatterBlock(head).length, state.lineBreak);
+      for (let pos = 0; pos < fmEnd; ) {
+        const line = state.doc.lineAt(pos);
+        out.push(Decoration.line({ class: "cm-frontmatter" }).range(line.from));
+        pos = line.to + 1;
+      }
+      for (const { from, to } of view.visibleRanges) {
+        syntaxTree(state).iterate({
+          from,
+          to,
+          enter: (n) => {
+            if (n.from < fmEnd) return;
+            if (n.name === "FencedCode") {
+              for (let pos = n.from; pos <= n.to; ) {
+                const line = state.doc.lineAt(pos);
+                out.push(Decoration.line({ class: "cm-codeblock" }).range(line.from));
+                pos = line.to + 1;
+              }
+              return;
+            }
+            if (!HIDDEN.has(n.name) || active.has(state.doc.lineAt(n.from).number)) return;
+            const parentNode = n.node.parent;
+            const parent = parentNode?.name ?? "";
+            if (n.name === "CodeMark" && parent !== "InlineCode") return;
+            if ((n.name === "LinkMark" || n.name === "URL") && parent !== "Link") return;
+            // `[[name]]` parses as a link inside brackets; wikilinks are handled below.
+            if (parent === "Link" && parentNode && state.sliceDoc(parentNode.from - 1, parentNode.from) === "[") return;
+            if (n.name === "HeaderMark" && !parent.startsWith("ATXHeading")) return;
+            let end = n.to;
+            if (n.name === "HeaderMark" && state.sliceDoc(end, end + 1) === " ") end++;
+            if (end > n.from) out.push(Decoration.replace({}).range(n.from, end));
+          },
+        });
+      }
+      // Wikilinks off the edited lines show their name only: `[[target|alias]]` reads as "alias".
+      for (const { from, to } of view.visibleRanges) {
+        for (let pos = from; pos <= to; ) {
+          const line = state.doc.lineAt(pos);
+          if (line.from >= fmEnd && !active.has(line.number)) {
+            for (const m of line.text.matchAll(WIKILINK)) {
+              const start = line.from + (m.index ?? 0);
+              const bar = m[1].indexOf("|");
+              out.push(Decoration.replace({}).range(start, start + 2 + (bar >= 0 ? bar + 1 : 0)));
+              out.push(Decoration.replace({}).range(start + m[0].length - 2, start + m[0].length));
+            }
+          }
+          pos = line.to + 1;
+        }
+      }
+      return Decoration.set(out, true);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+const WIKILINK = /\[\[([^\]\n]+)\]\]/g;
+
+/** `[[wikilinks]]` look like links; ⌘-click (Ctrl-click) opens one. */
+function wikilinks(open: (target: string) => void) {
+  const matcher = new MatchDecorator({ regexp: WIKILINK, decoration: Decoration.mark({ class: "cm-wikilink", attributes: { title: "⌘-click to open" } }) });
+  const plugin = ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = matcher.createDeco(view);
+      }
+      update(u: ViewUpdate) {
+        this.decorations = matcher.updateDeco(u, this.decorations);
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
+  const click = EditorView.domEventHandlers({
+    mousedown(e, view) {
+      if (!(e.metaKey || e.ctrlKey)) return false;
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (pos === null) return false;
+      const line = view.state.doc.lineAt(pos);
+      for (const m of line.text.matchAll(WIKILINK)) {
+        const from = line.from + (m.index ?? 0);
+        if (pos >= from && pos <= from + m[0].length) {
+          e.preventDefault();
+          open(m[1]);
+          return true;
+        }
+      }
+      return false;
+    },
+  });
+  return [plugin, click];
+}
+
+/** Completes `[[` with the names files can be linked by. */
+function linkCompletion(names: () => { name: string; detail: string }[]) {
+  return (ctx: CompletionContext): CompletionResult | null => {
+    const m = ctx.matchBefore(/\[\[[^\]\n|#]*$/);
+    if (!m) return null;
+    return {
+      from: m.from + 2,
+      validFor: /^[^\]\n|#]*$/,
+      options: names().map((n) => ({
+        label: n.name,
+        detail: n.detail,
+        apply: (view: EditorView, _c: unknown, from: number, to: number) => {
+          const closed = view.state.sliceDoc(to, to + 2) === "]]";
+          view.dispatch({
+            changes: { from, to: closed ? to + 2 : to, insert: `${n.name}]]` },
+            selection: { anchor: from + n.name.length + 2 },
+          });
+        },
+      })),
+    };
+  };
+}
+
+const theme = EditorView.theme({
+  "&": { height: "100%", fontSize: "15px", color: "var(--foreground)", backgroundColor: "var(--background)" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-sans)", lineHeight: "1.65" },
+  ".cm-content": { maxWidth: "46rem", margin: "0 auto", padding: "28px 24px 40vh", caretColor: "var(--foreground)" },
+  ".cm-cursor": { borderLeftColor: "var(--foreground)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
+    backgroundColor: "color-mix(in oklab, var(--primary) 22%, transparent)",
+  },
+  ".cm-frontmatter, .cm-frontmatter *": {
+    fontFamily: "var(--font-mono)", fontSize: "12.5px", fontWeight: "400", fontStyle: "normal",
+    color: "var(--muted-foreground)", textDecoration: "none",
+  },
+  ".cm-codeblock": { fontFamily: "var(--font-mono)", fontSize: "13px", backgroundColor: "var(--muted)" },
+  ".cm-wikilink": { color: "var(--primary)", textDecoration: "underline", textDecorationStyle: "dotted" },
+  ".cm-specialChar": { color: "var(--danger-text)" },
+  ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: "8px" },
+  ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--foreground)" },
+  ".cm-completionDetail": { color: "var(--muted-foreground)", marginLeft: "8px", fontStyle: "normal" },
+});
+
+/**
+ * The Library's editor: CodeMirror 6 with the editor spike's rules. The document keeps the file's
+ * own line ending, the text read back is exact, and a read-only file can't be changed.
+ */
+export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames }: {
+  ref: React.Ref<EditorHandle>;
+  path: string;
+  text: string;
+  ending: string;
+  readOnly: boolean;
+  onChange: () => void;
+  onSave: () => void;
+  onOpenLink: (target: string) => void;
+  linkNames: () => { name: string; detail: string }[];
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  // The callbacks change on every render; the editor reads the latest through refs.
+  const calls = useRef({ onChange, onSave, onOpenLink, linkNames });
+  calls.current = { onChange, onSave, onOpenLink, linkNames };
+
+  useEffect(() => {
+    const state = docState(text, ending, [
+      history(),
+      drawSelection(),
+      dropCursor(),
+      highlightSpecialChars(),
+      highlightSelectionMatches(),
+      EditorView.lineWrapping,
+      markdown({ base: markdownLanguage }),
+      syntaxHighlighting(look),
+      livePreview,
+      wikilinks((target) => calls.current.onOpenLink(target)),
+      autocompletion({ override: [linkCompletion(() => calls.current.linkNames())] }),
+      keymap.of([
+        { key: "Mod-s", run: () => (calls.current.onSave(), true), preventDefault: true },
+        ...completionKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+        indentWithTab,
+      ]),
+      EditorState.readOnly.of(readOnly),
+      EditorView.editable.of(!readOnly),
+      EditorView.contentAttributes.of({ "aria-label": `Editing ${path}`, spellcheck: "true" }),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) calls.current.onChange();
+      }),
+      theme,
+    ]);
+    const v = new EditorView({ state, parent: host.current! });
+    view.current = v;
+    return () => {
+      v.destroy();
+      view.current = null;
+    };
+    // A new document is a new editor: the path, the text it opened with, or its writability.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, ending, readOnly, text]);
+
+  useImperativeHandle(ref, () => ({
+    text: () => (view.current ? readBack(view.current.state) : text),
+    replace(after: string) {
+      const v = view.current;
+      if (!v) return;
+      const before = readBack(v.state);
+      if (before === after) return;
+      v.dispatch({ changes: minimalChange(before, after, v.state.lineBreak) });
+    },
+    focusAt(offset: number) {
+      const v = view.current;
+      if (!v) return;
+      const pos = Math.min(toPosition(readBack(v.state), offset, v.state.lineBreak), v.state.doc.length);
+      v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 24 }) });
+      v.focus();
+    },
+  }), [text]);
+
+  return <div ref={host} className="selectable h-full min-h-0" />;
+}

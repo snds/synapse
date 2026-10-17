@@ -122,6 +122,112 @@ pub fn skills(ix: &Index) -> Result<Vec<Skill>, String> {
         .collect())
 }
 
+/// One file, as the Library's tree lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Entry {
+    pub path: String,
+    pub title: Option<String>,
+    pub node_type: Option<String>,
+    /// `typed`, `excluded` or `unknown`.
+    pub class: String,
+    #[ts(type = "number")]
+    pub size: u64,
+}
+
+/// Every indexed file, by path.
+pub fn entries(ix: &Index) -> Result<Vec<Entry>, String> {
+    Ok(ix
+        .files()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|f| Entry {
+            path: f.path,
+            title: f.title,
+            node_type: f.node_type,
+            class: f.class,
+            size: f.size,
+        })
+        .collect())
+}
+
+/// A file that links to another, or names it in a frontmatter field.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Backlink {
+    pub source: String,
+    /// `link`, `embed`, or a frontmatter edge kind such as `hub`.
+    pub kind: String,
+    /// The field or link that declares it.
+    pub origin: String,
+}
+
+/// `a/b/../c` → `a/c`; None when it climbs out of the workspace.
+fn normalize(path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p => parts.push(p),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// The names a link can use for a file: its path with or without `.md`, its base name, its
+/// skill folder for a `SKILL.md`, and its node ID.
+fn names_of(rel: &str, id: Option<&str>) -> Vec<String> {
+    let file = rel.rsplit('/').next().unwrap_or(rel);
+    let mut names = vec![rel.to_owned(), file.to_owned()];
+    if let Some(stem) = file.strip_suffix(".md") {
+        names.push(stem.to_owned());
+        names.push(rel.trim_end_matches(".md").to_owned());
+    }
+    if file == "SKILL.md"
+        && let Some(folder) = rel.rsplit('/').nth(1)
+    {
+        names.push(folder.to_owned());
+    }
+    names.extend(id.map(str::to_owned));
+    names
+}
+
+/// Every file that links to `rel` or names it in a field, by source.
+pub fn backlinks(ix: &Index, rel: &str) -> Result<Vec<Backlink>, String> {
+    let files = ix.files().map_err(|e| e.to_string())?;
+    let id = files
+        .iter()
+        .find(|f| f.path == rel)
+        .and_then(|f| f.id.clone());
+    let names = names_of(rel, id.as_deref());
+    let mut out: Vec<Backlink> = ix
+        .edges()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|e| e.source != rel)
+        .filter(|e| {
+            let t = e.target.trim_start_matches("./");
+            if names.iter().any(|n| n == t) {
+                return true;
+            }
+            // A relative Markdown link, from the source's folder.
+            let dir = e.source.rsplit_once('/').map_or("", |(d, _)| d);
+            normalize(&format!("{dir}/{t}")).is_some_and(|p| p == rel || format!("{p}.md") == rel)
+        })
+        .map(|e| Backlink {
+            source: e.source,
+            kind: e.kind,
+            origin: e.origin,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
 /// `workspace-harness.py`'s estimate without `tiktoken`: bytes / 4, rounded as Python rounds
 /// (an exact half goes to the even number).
 pub fn est_tokens(bytes: usize) -> usize {
@@ -199,6 +305,11 @@ mod tests {
             "03-skills/v1/SKILL.md",
             "---\nname: v1\ndescription: Newer.\nmetadata:\n  tier: spoke\n  hub: good\n---\n",
         );
+        write("notes/n.md", "See [[good]] and [[elsewhere]].\n");
+        write(
+            "notes/m.md",
+            "See [the skill](../03-skills/good/SKILL.md).\n",
+        );
         let layout = sy_model::layout::Layout::from_json(crate::settings::DEFAULT_LAYOUT).unwrap();
         let mut ix = Index::open_in_memory(r, layout).unwrap();
         ix.refresh().unwrap();
@@ -206,6 +317,15 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].title, "Alpha");
         assert_eq!(p[0].fields["next_action"], "ship it.");
+        let back = backlinks(&ix, "03-skills/good/SKILL.md").unwrap();
+        let has = |src: &str, kind: &str| back.iter().any(|b| b.source == src && b.kind == kind);
+        assert!(has("03-skills/v1/SKILL.md", "hub"), "{back:?}");
+        assert!(has("notes/n.md", "link"), "a wikilink");
+        assert!(has("notes/m.md", "link"), "a relative link");
+        assert!(back.iter().all(|b| b.source != "03-skills/good/SKILL.md"));
+        assert!(backlinks(&ix, "notes/n.md").unwrap().is_empty());
+        let e = entries(&ix).unwrap();
+        assert!(e.iter().any(|f| f.path == "03-skills/good/SKILL.md"));
         let s = skills(&ix).unwrap();
         let good = s.iter().find(|k| k.name == "good").unwrap();
         assert_eq!((good.tier.as_deref(), good.triggers), (Some("hub"), 2));

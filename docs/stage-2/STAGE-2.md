@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **Item 9, the Library is built (2026-10-16):** the file tree, a CodeMirror 6 editor with live preview, saving through the writer with a three-way merge, frontmatter as a form, outline, links and checks. S3 passes: 14 of 14 edge cases and 23,237 live files unchanged. Details under item 9.
 - **Item 13's screen and Settings, done (2026-10-16):** Agent apps from the service's detection; Settings with region and formats, starting at login, and security. Details under item 13.
 - **Items 6–8, done in the interface too (2026-10-16):** Home and Projects from the batons, Health with waiting fixes and its trend, and Domains & skills with the load simulator. Item 11's engine side is done; its screen comes with the Library. Details under item 6.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
@@ -268,7 +269,7 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 
 **The screens (2026-10-16):**
 
-- **One door to the service:** the app's `api` command forwards a call to the local API only for methods on its allow-list (threat T2); anything else is refused, and that's tested. In a plain browser, the same calls answer from sample data, marked "Sample".
+- **One door to the service:** the app's `api` command forwards a call to the local API only for methods on its allow-list (threat T2; 27 methods since the Library); anything else is refused, and that's tested. In a plain browser, the same calls answer from sample data, marked "Sample".
 - **Home:**
   - "Last session" is the newest baton's last action and next action.
   - "Needs you" gathers waiting fixes, blockers and open decisions from every baton.
@@ -309,6 +310,27 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **Backlinks, an outline, wikilink completion,** and a conformance badge per file.
 - **A where-is-this-used panel for any fact:** its home, slots, views and plain-text mentions.
 - **Gate:** S3, editor round trip.
+
+**Built (2026-10-16):**
+
+- **The engine (`sy-write`):**
+  - `editor`: open and save by the five rules. Saving goes through `apply`, compare and swap against the hash the editor opened. A save that changes nothing writes nothing. A file changed meanwhile comes back with its current text and a merge, never overwritten. A file another app changed a moment ago is "busy", and the editor tries again.
+  - `merge`: a three-way merge by lines, each line keeping its own ending. A region one side changed takes that side; both sides' same change is taken once; different changes are a conflict to choose.
+  - `frontmatter::set_in` and `remove_in`: a nested key such as `metadata.tier` changes on its own line. Set then remove gives the original bytes back.
+- **The model (`sy-model`):** `schema::form` builds a form from a node type's schema: text, long text, a choice, a list, comma-separated text, a date. Flags, numbers and nested objects stay plain text.
+- **The service:** `files`, `file` (the text or why it's read-only, the node, its issues and its form), `save`, `frontmatter` (one key changed in the editor's text, or the text's values) and `backlinks`. All are refused while locked. A file whose last change was the Library's own save needs no quiet period before the next one.
+- **The screen:**
+  - A file tree in the workspace's layout, with a filter, and a dot on files with issues.
+  - The editor: live preview (markup hidden except on the lines being edited), wikilinks that ⌘-click open, and `[[` completion. Frontmatter and code have their own styles. A file with mixed line endings shows a quiet notice.
+  - Saving: after a pause in typing and on ⌘S. The status says what happened. A file changed on disk opens the merge: keep yours, the disk's or both, per place.
+  - The inspector: Properties (the form, other fields as text, and "Where it's used" for a fact: its home, slots, views and mentions), Outline, Links (linked from, and links out with any not found) and Checks (issues and any waiting fix).
+  - CodeMirror loads when the Library first opens, so the app's first load stays at 675 KB.
+- **S3, editor round trip:**
+  - The service: the 14 decodable edge cases open and save with no byte changed; the invalid file opens read-only.
+  - The editor: the same edge cases through `docState` and `readBack`, plus an edit and its undo. Over the live workspace, 23,237 text files: 0 changed.
+  - Run it: `npm test` in `app`, and with `S3_ROOT=<folder>` for a whole folder (counts only).
+- **Checked in the browser on sample data:** a form change rewrote only the `tier` line and saved; the merge kept the disk's wording and saved; `[[lead` completed and closed the link; the outline skipped a `#` inside code.
+- **Left for later:** the where-is-this-used panel for facts inside `sy:fact` slots in the text (the form's fields have it now).
 
 ### 10. The 2D graph
 

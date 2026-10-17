@@ -11,6 +11,9 @@
 //! - **For the screens (items 6–11):** `projects`, `skills`, `simulate` (a route with its token
 //!   cost), `history` (issue counts per check run) and `impact` (a fact's impact review, and with
 //!   a new value, a saved proposal).
+//! - **The Library (item 9):** `files` (the tree), `file` (a file to edit, with its issues and its
+//!   frontmatter form), `save` (through the writer, with compare and swap and a merge when the
+//!   file moved), `frontmatter` (one key's lines changed in the editor's text) and `backlinks`.
 //! - **The lock (item 14):** `lock_state`, `lock`, `unlock` and `activity`. While locked, every
 //!   method that shows or changes workspace content is refused, and events go out without their
 //!   details.
@@ -108,6 +111,9 @@ pub struct Shared {
     pub store: Option<Store>,
     pub conformance: Mutex<Conformance>,
     pub lock: Mutex<Lock>,
+    /// The hash each file had after the Library's last save of it: a file whose latest change was
+    /// that save needs no quiet period before the next one.
+    pub own_saves: Mutex<std::collections::BTreeMap<String, String>>,
 }
 
 impl Shared {
@@ -121,6 +127,7 @@ impl Shared {
             store: None,
             conformance: Mutex::new(Conformance::default()),
             lock: Mutex::new(Lock::unavailable()),
+            own_saves: Mutex::new(std::collections::BTreeMap::new()),
         }
     }
 
@@ -360,6 +367,19 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" => {
             proposals(shared, &req.method, &req.params)
         }
+        "files" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            serde_json::to_value(crate::views::entries(&ix).map_err(failed)?).map_err(failed)
+        }
+        "file" => file(shared, param(&req.params, "path")?),
+        "save" => save(shared, &req.params),
+        "frontmatter" => frontmatter(&req.params),
+        "backlinks" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let path = param(&req.params, "path")?;
+            serde_json::to_value(crate::views::backlinks(&ix, path).map_err(failed)?)
+                .map_err(failed)
+        }
         other => Err(RpcError::new(
             RpcError::NO_METHOD,
             format!("no method {other}"),
@@ -393,6 +413,125 @@ fn impact(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
     let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let saved = store.save(&proposal, &created).map_err(failed)?;
     Ok(json!({"impact": review, "proposal": saved_json(&saved, false)}))
+}
+
+/// `file {path}`: a file to edit, or why it's read-only; its node, the checks' issues for it, and
+/// the form for its frontmatter when its node type has a schema.
+fn file(shared: &Shared, path: &str) -> Result<Value, RpcError> {
+    let ix = shared.index.lock().map_err(failed)?;
+    let row = ix
+        .files()
+        .map_err(failed)?
+        .into_iter()
+        .find(|f| f.path == path);
+    let (opened, readonly) = match sy_write::editor::open(ix.root(), path) {
+        Ok(o) => (Some(o), None),
+        Err(e) => (None, Some(e)),
+    };
+    let issues: Vec<Issue> = shared
+        .checks
+        .lock()
+        .map_err(failed)?
+        .as_ref()
+        .map(|c| {
+            c.issues
+                .iter()
+                .filter(|i| i.nodes.iter().any(|n| n == path))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let form = row
+        .as_ref()
+        .and_then(sy_check::schema_for)
+        .and_then(sy_model::schema::form);
+    Ok(json!({
+        "file": opened,
+        "readonly": readonly,
+        "node": row.as_ref().map(|f| json!({
+            "type": f.node_type, "id": f.id, "title": f.title, "class": f.class,
+            "frontmatter": f.frontmatter, "fm_error": f.fm_error,
+        })),
+        "issues": issues,
+        "form": form,
+    }))
+}
+
+/// `save {path, base, base_text?, text}`: the editor's text over the file it opened at `base`.
+fn save(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
+    let path = param(params, "path")?;
+    let base = param(params, "base")?;
+    let text = param(params, "text")?;
+    let base_text = params.get("base_text").and_then(Value::as_str);
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let mut own = shared.own_saves.lock().map_err(failed)?;
+    // The quiet period guards against typing elsewhere that hasn't landed yet. When the file's
+    // latest change was this editor's own save, there's nothing to wait for.
+    let quiet = if own.get(path).is_some_and(|h| h == base) {
+        std::time::Duration::ZERO
+    } else {
+        sy_write::proposal::QUIET
+    };
+    let saved =
+        sy_write::editor::save(&root, path, base, base_text, text, quiet).map_err(failed)?;
+    if let sy_write::editor::Saved::Written { hash } = &saved {
+        own.insert(path.to_owned(), hash.clone());
+    }
+    drop(own);
+    if let Ok(mut lock) = shared.lock.lock() {
+        lock.activity(std::time::Instant::now());
+    }
+    serde_json::to_value(saved).map_err(failed)
+}
+
+/// `frontmatter {text, key, value, ending}`: the editor's text with one key's lines changed (D79).
+/// `metadata.tier` sets a nested key; a null value removes the key. Nothing is written: the editor
+/// takes the text and saves it as usual. Without a key: the text's frontmatter values, for the
+/// form, read from the editor's text rather than the last saved file.
+fn frontmatter(params: &Value) -> Result<Value, RpcError> {
+    use sy_write::frontmatter::{FmValue, remove, remove_in, set, set_in};
+    let text = param(params, "text")?;
+    let Some(key) = params.get("key").and_then(Value::as_str) else {
+        // No key: the text's frontmatter values, read as the index reads them.
+        return Ok(match sy_index::parse::frontmatter_of(text) {
+            sy_index::parse::Frontmatter::None => json!({"values": null, "error": null}),
+            sy_index::parse::Frontmatter::Ok(v) => json!({"values": v, "error": null}),
+            sy_index::parse::Frontmatter::Invalid(e) => json!({"values": null, "error": e}),
+        });
+    };
+    let ending = params.get("ending").and_then(Value::as_str).unwrap_or("\n");
+    if !matches!(ending, "\n" | "\r\n" | "\r") {
+        return Err(RpcError::new(
+            RpcError::BAD_PARAMS,
+            "ending must be a line ending",
+        ));
+    }
+    let bad = |e: String| RpcError::new(RpcError::BAD_PARAMS, e);
+    let value = params.get("value").unwrap_or(&Value::Null);
+    let out = match (key.split_once('.'), value) {
+        (Some((parent, child)), Value::Null) => remove_in(text, parent, child).map_err(bad)?,
+        (Some((parent, child)), Value::String(v)) => {
+            set_in(text, parent, child, v, ending).map_err(bad)?
+        }
+        (None, Value::Null) => remove(text, key),
+        (None, Value::String(v)) => {
+            set(text, key, &FmValue::Text(v.clone()), ending).map_err(bad)?
+        }
+        (None, Value::Array(items)) => {
+            let items = items
+                .iter()
+                .map(|i| i.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| bad("a list holds text only".to_owned()))?;
+            set(text, key, &FmValue::List(items), ending).map_err(bad)?
+        }
+        _ => {
+            return Err(bad(format!(
+                "{key}: a value is text, a list of text, or null"
+            )));
+        }
+    };
+    Ok(json!({"text": out}))
 }
 
 /// A sealed proposal opened with the device's data key, which only an unlocked service holds.

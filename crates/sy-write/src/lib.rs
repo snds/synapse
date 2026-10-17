@@ -9,14 +9,18 @@
 //! - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules.
 //! - **JSON fields** change in place (`json`), and **saved proposals** wait for review in the
 //!   app's data folder (`store`).
+//! - **The Library's editor** opens and saves files by the same rules (`editor`), with a
+//!   three-way merge when a file changed meanwhile (`merge`).
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 8 (E6).
 
+pub mod editor;
 pub mod edits;
 pub mod encoding;
 pub mod frontmatter;
 pub mod json;
 pub mod linter;
+pub mod merge;
 pub mod proposal;
 pub mod store;
 

@@ -458,3 +458,165 @@ fn locked_means_locked() {
             .contains("draft: \"yes\"")
     );
 }
+
+#[test]
+fn the_library_opens_saves_and_merges() {
+    use serde_json::{Value, json};
+    use sy_service::api::{RpcError, Session, Shared, handle_line};
+    use sy_service::lock::{Lock, UncheckedKey};
+
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "notes/a.md", "---\r\ntitle: A\r\n---\r\none\r\ntwo\r\n");
+    write(r, "notes/b.md", "See [[a]].\n");
+    // Older than the quiet period, as a file nobody is typing in.
+    let then = SystemTime::now() - Duration::from_secs(60);
+    for f in ["notes/a.md", "notes/b.md"] {
+        std::fs::File::options()
+            .write(true)
+            .open(r.join(f))
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    }
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let key = UncheckedKey(age::x25519::Identity::generate());
+    let shared = Shared::new(Arc::new(Mutex::new(ix))).with_lock(Lock::new(
+        Some(Box::new(key)),
+        sy_service::lock::IDLE_DEFAULT,
+        Instant::now(),
+    ));
+    let mut s = Session::default();
+    let mut call = |method: &str, params: Value| -> Value {
+        let line = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        serde_json::from_str(&handle_line(&shared, &mut s, &line.to_string()).unwrap()).unwrap()
+    };
+    call("hello", json!({"api": 1}));
+    assert_eq!(
+        call("file", json!({"path": "notes/a.md"}))["error"]["code"],
+        RpcError::LOCKED,
+        "locked: no file content"
+    );
+    call("unlock", Value::Null);
+
+    let files = call("files", Value::Null)["result"].clone();
+    assert!(
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["path"] == "notes/a.md")
+    );
+    let opened = call("file", json!({"path": "notes/a.md"}))["result"].clone();
+    let file = &opened["file"];
+    assert_eq!(file["ending"], "\r\n");
+    let (text, base) = (
+        file["text"].as_str().unwrap().to_owned(),
+        file["hash"].as_str().unwrap().to_owned(),
+    );
+    assert_eq!(
+        call("backlinks", json!({"path": "notes/a.md"}))["result"][0]["source"],
+        "notes/b.md"
+    );
+
+    // Unchanged: nothing is written.
+    let same = call(
+        "save",
+        json!({"path": "notes/a.md", "base": base, "text": text}),
+    );
+    assert_eq!(same["result"]["outcome"], "unchanged", "{same}");
+
+    let values = call("frontmatter", json!({"text": text}))["result"].clone();
+    assert_eq!(values["values"]["title"], "A");
+    // A frontmatter field through the form, then a save. The second save follows at once: the
+    // file's latest change was this editor's own save, so there's no quiet period to wait out.
+    let edited = call(
+        "frontmatter",
+        json!({"text": text, "key": "title", "value": "A: new", "ending": "\r\n"}),
+    )["result"]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let saved = call(
+        "save",
+        json!({"path": "notes/a.md", "base": base, "text": edited}),
+    );
+    assert_eq!(saved["result"]["outcome"], "written", "{saved}");
+    let base2 = saved["result"]["hash"].as_str().unwrap().to_owned();
+    let again = edited.replace("two", "TWO");
+    let saved = call(
+        "save",
+        json!({"path": "notes/a.md", "base": base2, "text": again}),
+    );
+    assert_eq!(saved["result"]["outcome"], "written", "{saved}");
+    assert_eq!(
+        std::fs::read(r.join("notes/a.md")).unwrap(),
+        b"---\r\ntitle: \"A: new\"\r\n---\r\none\r\nTWO\r\n"
+    );
+
+    // Changed on disk meanwhile: nothing written, and a merge comes back.
+    let base3 = saved["result"]["hash"].as_str().unwrap().to_owned();
+    std::fs::write(r.join("notes/a.md"), format!("{again}three\r\n")).unwrap();
+    let mine = again.replace("one", "ONE");
+    let moved = call(
+        "save",
+        json!({"path": "notes/a.md", "base": base3, "base_text": again, "text": mine}),
+    );
+    assert_eq!(moved["result"]["outcome"], "moved", "{moved}");
+    let chunks = moved["result"]["merge"]["chunks"].as_array().unwrap();
+    assert!(chunks.iter().all(|c| c["kind"] == "same"), "{moved}");
+    assert!(
+        std::fs::read_to_string(r.join("notes/a.md"))
+            .unwrap()
+            .contains("one\r\n"),
+        "not overwritten"
+    );
+}
+
+/// S3's engine half: every editor edge case opens and saves back with no byte changed, and the
+/// file that isn't UTF-8 opens read-only.
+#[test]
+fn s3_the_edge_cases_round_trip() {
+    use serde_json::{Value, json};
+    use sy_service::api::{Session, Shared, handle_line};
+
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spikes/editor-roundtrip/fixtures");
+    let mut ix = Index::open_in_memory(&fixtures, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::new(Arc::new(Mutex::new(ix)));
+    let mut s = Session::default();
+    let mut call = |method: &str, params: Value| -> Value {
+        let line = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        serde_json::from_str(&handle_line(&shared, &mut s, &line.to_string()).unwrap()).unwrap()
+    };
+    call("hello", json!({"api": 1}));
+    let (mut same, mut readonly) = (0, 0);
+    for entry in std::fs::read_dir(&fixtures).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        let before = std::fs::read(fixtures.join(&name)).unwrap();
+        let opened = call("file", json!({"path": name}))["result"].clone();
+        if opened["readonly"].is_string() {
+            readonly += 1;
+            continue;
+        }
+        let f = &opened["file"];
+        let saved = call(
+            "save",
+            json!({"path": name, "base": f["hash"], "text": f["text"]}),
+        );
+        assert_eq!(saved["result"]["outcome"], "unchanged", "{name}: {saved}");
+        assert_eq!(
+            std::fs::read(fixtures.join(&name)).unwrap(),
+            before,
+            "{name}"
+        );
+        same += 1;
+    }
+    assert_eq!(
+        (same, readonly),
+        (14, 1),
+        "14 round trip, the invalid one is read-only"
+    );
+}

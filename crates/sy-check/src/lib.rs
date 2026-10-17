@@ -349,7 +349,7 @@ fn parse_errors(snap: &Snapshot, issues: &mut Vec<Issue>) {
 }
 
 /// The model v1 schema a markdown file's frontmatter follows, by node type.
-fn schema_for(f: &FileRow) -> Option<&'static str> {
+pub fn schema_for(f: &FileRow) -> Option<&'static str> {
     if !is_markdown(&f.path) || is_template(f) {
         return None;
     }

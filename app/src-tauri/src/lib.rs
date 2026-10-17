@@ -50,7 +50,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 22] = [
+const ALLOWED: [&str; 27] = [
     "overview",
     "projects",
     "skills",
@@ -73,6 +73,11 @@ const ALLOWED: [&str; 22] = [
     "settings",
     "set_region",
     "autostart",
+    "files",
+    "file",
+    "save",
+    "frontmatter",
+    "backlinks",
 ];
 
 /// One call to the service's local API, for a method on the list.

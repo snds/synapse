@@ -4653,6 +4653,7 @@ dependencies = [
  "similar",
  "sy-model",
  "tempfile",
+ "ts-rs",
 ]
 
 [[package]]

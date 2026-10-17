@@ -83,6 +83,28 @@ pub fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
     (None, text)
 }
 
+/// A text's frontmatter, read the way the index reads it.
+pub fn frontmatter_of(text: &str) -> Frontmatter {
+    let (yaml, _) = split_frontmatter(text);
+    match yaml {
+        None => Frontmatter::None,
+        Some(y) if y.trim().is_empty() => Frontmatter::Ok(Value::Object(Default::default())),
+        Some(y) => match serde_saphyr::from_str::<Value>(y) {
+            Ok(Value::Null) => Frontmatter::Ok(Value::Object(Default::default())),
+            Ok(v) => Frontmatter::Ok(v),
+            Err(e) => Frontmatter::Invalid(
+                e.to_string()
+                    .lines()
+                    .next()
+                    .unwrap_or("invalid YAML")
+                    .chars()
+                    .take(200)
+                    .collect(),
+            ),
+        },
+    }
+}
+
 /// Parses one file. `node_type` comes from the layout map and decides which fields are edges.
 pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
     let Ok(text) = std::str::from_utf8(bytes) else {
@@ -128,24 +150,8 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
         };
     }
 
-    let (yaml, body) = split_frontmatter(text);
-    let frontmatter = match yaml {
-        None => Frontmatter::None,
-        Some(y) if y.trim().is_empty() => Frontmatter::Ok(Value::Object(Default::default())),
-        Some(y) => match serde_saphyr::from_str::<Value>(y) {
-            Ok(Value::Null) => Frontmatter::Ok(Value::Object(Default::default())),
-            Ok(v) => Frontmatter::Ok(v),
-            Err(e) => Frontmatter::Invalid(
-                e.to_string()
-                    .lines()
-                    .next()
-                    .unwrap_or("invalid YAML")
-                    .chars()
-                    .take(200)
-                    .collect(),
-            ),
-        },
-    };
+    let (_, body) = split_frontmatter(text);
+    let frontmatter = frontmatter_of(text);
     let fm = match &frontmatter {
         Frontmatter::Ok(v) => Some(v),
         _ => None,

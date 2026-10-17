@@ -150,6 +150,132 @@ pub fn remove(text: &str, key: &str) -> String {
     }
 }
 
+/// Where a nested key is: its lines (none when it isn't set), the children's indent, and the end
+/// of the parent mapping.
+struct Child {
+    lines: Option<(usize, usize)>,
+    indent: String,
+    end: usize,
+}
+
+/// The lines of `parent`'s child `key`, and the children's indent. None when `parent` isn't there.
+fn child_range(text: &str, parent: &str, key: &str) -> Result<Option<Child>, String> {
+    let Some((a, b)) = key_range(text, parent) else {
+        return Ok(None);
+    };
+    let first_end = text[a..b].find('\n').map_or(b, |i| a + i + 1);
+    let inline = text[a..first_end].trim_end()[parent.len() + 1..].trim();
+    if !inline.is_empty() && !inline.starts_with('#') {
+        return Err(format!(
+            "`{parent}` is written on one line; edit it as text"
+        ));
+    }
+    let ls = lines(text, first_end, b);
+    let indent: String = ls
+        .iter()
+        .map(|&(x, y)| &text[x..y])
+        .find(|l| !l.trim().is_empty())
+        .map_or("  ".to_owned(), |l| {
+            l.chars().take_while(|c| *c == ' ' || *c == '\t').collect()
+        });
+    let prefix = format!("{indent}{key}:");
+    let Some(i) = ls.iter().position(|&(x, y)| {
+        let line = &text[x..y];
+        line.starts_with(&prefix)
+            && line[prefix.len()..]
+                .chars()
+                .next()
+                .is_none_or(char::is_whitespace)
+    }) else {
+        return Ok(Some(Child {
+            lines: None,
+            indent,
+            end: b,
+        }));
+    };
+    let deeper = |l: &str| {
+        !l.trim().is_empty()
+            && l.chars().take_while(|c| *c == ' ' || *c == '\t').count() > indent.len()
+    };
+    let mut j = i + 1;
+    while j < ls.len() && deeper(&text[ls[j].0..ls[j].1]) {
+        j += 1;
+    }
+    Ok(Some(Child {
+        lines: Some((ls[i].0, ls[j - 1].1)),
+        indent,
+        end: b,
+    }))
+}
+
+/// Sets `key` under the mapping `parent` (`metadata.tier`) to a text value: only that line
+/// changes, a new key goes after the mapping's last line, and a missing mapping is added before
+/// the closing `---`. Agent Skills metadata holds text only, so this writes scalars only.
+pub fn set_in(
+    text: &str,
+    parent: &str,
+    key: &str,
+    value: &str,
+    ending: &str,
+) -> Result<String, String> {
+    let (_, close) = block(text).ok_or("no frontmatter block")?;
+    Ok(match child_range(text, parent, key)? {
+        Some(Child {
+            lines: Some((a, b)),
+            indent,
+            ..
+        }) => {
+            format!(
+                "{}{indent}{key}: {}{ending}{}",
+                &text[..a],
+                scalar(value),
+                &text[b..]
+            )
+        }
+        Some(Child {
+            lines: None,
+            indent,
+            end,
+        }) => {
+            // After the mapping's last line; give it an ending if it was the file's last line.
+            let gap = if text[..end].ends_with('\n') {
+                ""
+            } else {
+                ending
+            };
+            format!(
+                "{}{gap}{indent}{key}: {}{ending}{}",
+                &text[..end],
+                scalar(value),
+                &text[end..]
+            )
+        }
+        None => format!(
+            "{}{parent}:{ending}  {key}: {}{ending}{}",
+            &text[..close],
+            scalar(value),
+            &text[close..]
+        ),
+    })
+}
+
+/// Removes `key` under `parent`, and `parent` too when nothing is left in it.
+pub fn remove_in(text: &str, parent: &str, key: &str) -> Result<String, String> {
+    let Some(Child {
+        lines: Some((a, b)),
+        ..
+    }) = child_range(text, parent, key)?
+    else {
+        return Ok(text.to_owned());
+    };
+    let out = format!("{}{}", &text[..a], &text[b..]);
+    let empty = key_range(&out, parent).is_some_and(|(x, y)| {
+        let body = &out[x..y];
+        body.lines().skip(1).all(|l| l.trim().is_empty())
+    });
+    Ok(if empty { remove(&out, parent) } else { out })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +321,31 @@ mod tests {
         assert!(out.contains("status: \"on\"\r\n---\r\n"), "{out:?}");
         assert_eq!(remove(&out, "status"), crlf);
         assert!(set("No frontmatter\n", "a", &FmValue::Text("b".into()), "\n").is_err());
+    }
+
+    #[test]
+    fn nested_keys_change_one_line() {
+        let skill = "---\nname: a\nmetadata:\n  id: s-a\n  tier: hub\n  # kept\n\nlicense: MIT\n---\nBody\n";
+        let out = set_in(skill, "metadata", "tier", "spoke", "\n").unwrap();
+        assert_eq!(out, skill.replace("tier: hub", "tier: spoke"));
+        let out = set_in(skill, "metadata", "domain", "design", "\n").unwrap();
+        assert_eq!(
+            out,
+            skill.replace("  # kept\n", "  # kept\n  domain: design\n")
+        );
+        assert_eq!(remove_in(&out, "metadata", "domain").unwrap(), skill);
+        let bare = "---\nname: a\n---\n";
+        let out = set_in(bare, "metadata", "tier", "hub", "\n").unwrap();
+        assert_eq!(out, "---\nname: a\nmetadata:\n  tier: hub\n---\n");
+        assert_eq!(
+            remove_in(&out, "metadata", "tier").unwrap(),
+            bare,
+            "set then remove"
+        );
+        assert!(set_in("---\nmetadata: {a: b}\n---\n", "metadata", "a", "c", "\n").is_err());
+        let crlf = skill.replace('\n', "\r\n");
+        let out = set_in(&crlf, "metadata", "tier", "spoke", "\r\n").unwrap();
+        assert_eq!(out, crlf.replace("tier: hub", "tier: spoke"));
     }
 
     #[test]

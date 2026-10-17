@@ -1,7 +1,11 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Backlink } from "@/generated/Backlink";
+import type { Entry } from "@/generated/Entry";
+import type { Field } from "@/generated/Field";
 import type { Issue } from "@/generated/Issue";
+import type { Opened } from "@/generated/Opened";
 import type { Overview } from "@/generated/Overview";
 import type { Project } from "@/generated/Project";
 import type { Route } from "@/generated/Route";
@@ -10,7 +14,7 @@ import type { Severity } from "@/generated/Severity";
 import type { Skill } from "@/generated/Skill";
 import { sampleApi, type Proposal } from "@/mock/data";
 
-export type { Project, Run, Skill };
+export type { Backlink, Entry, Field, Opened, Project, Run, Skill };
 
 /**
  * The interface's one door to the engine (D81, D85). Inside the app, every read is a Tauri command
@@ -86,6 +90,30 @@ export const proposalQuery = (id: string) =>
 export const simulateQuery = (request: string) =>
   queryOptions({ queryKey: ["simulate", request], queryFn: () => api<Simulation>("simulate", { request }), staleTime: 60_000 });
 
+/** A file for the Library's editor: its text, or why it's read-only; its node, issues and form. */
+export type FileAnswer = {
+  file: Opened | null;
+  readonly: string | null;
+  node: { type: string | null; id: string | null; title: string | null; class: string; frontmatter: Record<string, unknown> | null; fm_error: string | null } | null;
+  issues: Issue[];
+  form: Field[] | null;
+};
+
+/** A fact's impact review: its home, the slots that copy it, the views that show it, and mentions. */
+export type Impact = {
+  fact: string;
+  home: { path: string; home: string; value: string };
+  slots: [string, number, string, boolean][];
+  views: [string, number, string][];
+  mentions: [string, number][];
+};
+
+export const filesQuery = queryOptions({ queryKey: ["files"], queryFn: () => api<Entry[]>("files"), staleTime: 30_000 });
+export const fileQuery = (path: string) =>
+  queryOptions({ queryKey: ["file", path], queryFn: () => api<FileAnswer>("file", { path }), staleTime: Infinity });
+export const backlinksQuery = (path: string) =>
+  queryOptions({ queryKey: ["backlinks", path], queryFn: () => api<Backlink[]>("backlinks", { path }), staleTime: 30_000 });
+
 /** One line of a unified diff, for the diff view. */
 export type DiffLine = { kind: "file" | "hunk" | "context" | "add" | "remove"; text: string };
 
@@ -108,7 +136,7 @@ export function followEngine(queries: QueryClient): void {
   void listen<{ kind: string }>("sy:event", (e) => {
     const kind = e.payload.kind;
     if (kind === "change" || kind === "status") {
-      for (const key of ["overview", "projects", "skills", "history"]) void queries.invalidateQueries({ queryKey: [key] });
+      for (const key of ["overview", "projects", "skills", "history", "files", "file", "backlinks"]) void queries.invalidateQueries({ queryKey: [key] });
     }
     if (kind === "proposal" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
   });
