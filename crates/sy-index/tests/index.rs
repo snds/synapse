@@ -312,3 +312,26 @@ fn a_targeted_update_follows_the_walk_rules() {
     };
     assert_eq!(files, walked);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_is_never_read_as_a_file() {
+    let ws = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("secret.md"), "outside the workspace\n").unwrap();
+    std::fs::write(ws.path().join("AGENTS.md"), "# A\n").unwrap();
+    std::os::unix::fs::symlink(outside.path().join("secret.md"), ws.path().join("link.md"))
+        .unwrap();
+    let layout = sy_model::layout::Layout::from_json(
+        r#"{"name": "t", "layout": [{"match": "**", "type": "note"}], "exclude": []}"#,
+    )
+    .unwrap();
+    let mut ix = sy_index::Index::open_in_memory(ws.path(), layout).unwrap();
+    ix.refresh().unwrap();
+    assert!(!ix.contains("link.md").unwrap(), "the walk skips it");
+    ix.update_paths(&["link.md"]).unwrap();
+    assert!(
+        !ix.contains("link.md").unwrap(),
+        "and so does a targeted update"
+    );
+}

@@ -224,7 +224,8 @@ impl Index {
         let mut changed = Vec::new();
         let mut removed = Vec::new();
         for rel in rels {
-            match std::fs::metadata(self.root.join(rel)) {
+            // Not following symlinks, as the walk doesn't: a link is never read as a file.
+            match std::fs::symlink_metadata(self.root.join(rel)) {
                 Ok(m) if m.is_file() && self.walkable(rel) => {
                     changed.push(stat(rel.to_string(), &m));
                 }

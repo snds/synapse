@@ -4,7 +4,7 @@
 
 **Status:** planned 2026-10-16, on Sean's go. Decisions D91–D95 are proposed below. Work starts with the items that hold under any outcome of them.
 
-- **Item 1, in progress:** the Stage 1 carry-overs are done (2026-10-16). The Stage 2 security review, Unicron 0.2 and Sean's UI feedback are next.
+- **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): nine threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The app wires it in with item 3. Details under item 2.
 
 **TL;DR:**
