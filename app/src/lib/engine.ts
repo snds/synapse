@@ -3,8 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Issue } from "@/generated/Issue";
 import type { Overview } from "@/generated/Overview";
+import type { Project } from "@/generated/Project";
+import type { Route } from "@/generated/Route";
+import type { Run } from "@/generated/Run";
 import type { Severity } from "@/generated/Severity";
-import { sampleOverview, type Proposal } from "@/mock/data";
+import type { Skill } from "@/generated/Skill";
+import { sampleApi, type Proposal } from "@/mock/data";
+
+export type { Project, Run, Skill };
 
 /**
  * The interface's one door to the engine (D81, D85). Inside the app, every read is a Tauri command
@@ -35,9 +41,19 @@ function withIds(o: Overview & { issues: (Issue & { proposal?: Proposal })[] }, 
   return { ...o, issues, source };
 }
 
+/**
+ * One call to the service's local API (D96), through the app's allow-listed `api` command. In a
+ * plain browser the same call answers from sample data.
+ */
+export async function api<T>(method: string, params: unknown = null): Promise<T> {
+  if (!IN_APP) return sampleApi(method, params) as T;
+  return invoke<T>("api", { method, params });
+}
+
+export const SOURCE: Source = IN_APP ? "engine" : "sample";
+
 export async function fetchOverview(): Promise<OverviewData> {
-  if (!IN_APP) return withIds(sampleOverview, "sample");
-  return withIds(await invoke<Overview>("overview"), "engine");
+  return withIds(await api<Overview>("overview"), SOURCE);
 }
 
 /**
@@ -46,13 +62,55 @@ export async function fetchOverview(): Promise<OverviewData> {
  */
 export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: fetchOverview, staleTime: 30_000 });
 
-/** Refreshes the screens when the service reports a change or a new status. Inside the app only. */
+/** A saved proposal, as the service lists it; `diff` when one is asked for. */
+export type SavedProposal = {
+  id: string;
+  title: string;
+  why: string;
+  created: string;
+  state: "proposed" | "applied" | "undone" | "dismissed";
+  files: string[];
+  written: string[];
+  diff?: string;
+};
+
+/** The load simulator's answer: the route, each loaded file's token estimate, and the total. */
+export type Simulation = { route: Route; files: { path: string; tokens: number }[]; tokens: number; estimator: string };
+
+export const projectsQuery = queryOptions({ queryKey: ["projects"], queryFn: () => api<Project[]>("projects"), staleTime: 30_000 });
+export const skillsQuery = queryOptions({ queryKey: ["skills"], queryFn: () => api<Skill[]>("skills"), staleTime: 60_000 });
+export const historyQuery = queryOptions({ queryKey: ["history"], queryFn: () => api<Run[]>("history", { limit: 60 }), staleTime: 30_000 });
+export const proposalsQuery = queryOptions({ queryKey: ["proposals"], queryFn: () => api<SavedProposal[]>("proposals"), staleTime: 30_000 });
+export const proposalQuery = (id: string) =>
+  queryOptions({ queryKey: ["proposal", id], queryFn: () => api<SavedProposal>("proposal", { id }) });
+export const simulateQuery = (request: string) =>
+  queryOptions({ queryKey: ["simulate", request], queryFn: () => api<Simulation>("simulate", { request }), staleTime: 60_000 });
+
+/** One line of a unified diff, for the diff view. */
+export type DiffLine = { kind: "file" | "hunk" | "context" | "add" | "remove"; text: string };
+
+export function parseDiff(diff: string): DiffLine[] {
+  return diff
+    .split("\n")
+    .filter((l) => l !== "" && !l.startsWith("--- "))
+    .map((l): DiffLine => {
+      if (l.startsWith("+++ ")) return { kind: "file", text: l.slice(4).replace(/^b\//, "") };
+      if (l.startsWith("@@")) return { kind: "hunk", text: l };
+      if (l.startsWith("+")) return { kind: "add", text: l.slice(1) };
+      if (l.startsWith("-")) return { kind: "remove", text: l.slice(1) };
+      return { kind: "context", text: l.slice(1) };
+    });
+}
+
+/** Refreshes the screens when the service reports what changed. Inside the app only. */
 export function followEngine(queries: QueryClient): void {
   if (!IN_APP) return;
   void listen<{ kind: string }>("sy:event", (e) => {
-    if (e.payload.kind === "change" || e.payload.kind === "status") {
-      void queries.invalidateQueries({ queryKey: ["overview"] });
+    const kind = e.payload.kind;
+    if (kind === "change" || kind === "status") {
+      for (const key of ["overview", "projects", "skills", "history"]) void queries.invalidateQueries({ queryKey: [key] });
     }
+    if (kind === "proposal" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
   });
 }
 

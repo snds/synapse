@@ -11,7 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
-- **Items 6–8 and 11, the engine side is done (2026-10-16):** the API methods the screens read (`projects`, `skills`, `simulate`, `history`, `impact`). The screens themselves come next. Details under item 6.
+- **Items 6–8, done in the interface too (2026-10-16):** Home and Projects from the batons, Health with waiting fixes and its trend, and Domains & skills with the load simulator. Item 11's engine side is done; its screen comes with the Library. Details under item 6.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -264,6 +264,23 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **`simulate`:** the load simulator's route, with each loaded file's token estimate and the total. It uses `workspace-harness.py`'s estimate (bytes ÷ 4, halves rounded to even, as Python does). Live: "dark-mode palette for this dashboard" loads 4 skills for 9,251 tokens, exactly the harness's figure. 22 ms.
 - **`history`:** each check run's counts by severity, kept in a table of their own (history, not cache: kept when the index is rebuilt), the latest thousand. The service records a run after each check.
 - **`impact {fact, value?}`:** a fact's impact review; with a new value, also a saved proposal (the facts engine's `fact_update`).
+
+**The screens (2026-10-16):**
+
+- **One door to the service:** the app's `api` command forwards a call to the local API only for methods on its allow-list (threat T2); anything else is refused, and that's tested. In a plain browser, the same calls answer from sample data, marked "Sample".
+- **Home:**
+  - "Last session" is the newest baton's last action and next action.
+  - "Needs you" gathers waiting fixes, blockers and open decisions from every baton.
+  - The project list is every baton, newest first.
+  - Only "Recent agent jobs" is still sample (Stage 5).
+- **Projects:** a board of batons. Each card shows the focus and the next action. A baton not updated for 14 days says so, in words as well as color.
+- **Health:**
+  - Two tabs: Issues, and Waiting fixes.
+  - A waiting fix shows its diff with Accept (written through the service, compare and swap) and Reject (dismissed for good). An applied fix offers Undo.
+  - Beside the tabs, a small line shows critical and high issues over the recent runs, with the same numbers in its label.
+- **Domains & skills:** skills grouped by domain, foundations first, each with its tier. Above them is the load simulator: type a request to see the ordered load set, each file's token estimate and the total, the suggestions and the lenses after the work. The request and the selected skill live in the address.
+- **The screens refresh on the service's events** (`change`, `status`, `proposal`, `contested`).
+- **Checked in the browser, on sample data:** every screen renders with no console errors. The design-system ratchet went down from 23 class overrides to 18, and the baseline is now 18.
 
 ### 7. Health
 

@@ -50,6 +50,8 @@ export function useGoTo() {
     (p: Place) =>
       p === "home" ? navigate({ to: "/" })
       : p === "health" ? navigate({ to: "/health" })
+      : p === "projects" ? navigate({ to: "/projects" })
+      : p === "skills" ? navigate({ to: "/skills" })
       : navigate({ to: "/$place", params: { place: p } }),
     [navigate],
   );
@@ -58,6 +60,8 @@ export function useGoTo() {
 function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentProps<"a">, "href">) {
   if (place === "home") return <Link to="/" {...props} />;
   if (place === "health") return <Link to="/health" {...props} />;
+  if (place === "projects") return <Link to="/projects" {...props} />;
+  if (place === "skills") return <Link to="/skills" {...props} />;
   return <Link to="/$place" params={{ place }} {...props} />;
 }
 

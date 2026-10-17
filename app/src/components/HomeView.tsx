@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button, buttonVariants, Icon, cn } from "@unicron/ui";
+import { Button, buttonVariants, Icon, cn, type IconName } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ProjectInspector } from "@/components/Inspector";
+import { changedOn, ProjectInspector } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
-import { HealthLabel, SEVERITIES, SeverityBadge } from "@/components/Status";
-import { overviewQuery, severityCounts, type OverviewData } from "@/lib/engine";
-import { lastSession, needsYou, projects, recentJobs } from "@/mock/data";
+import { SEVERITIES, SeverityBadge } from "@/components/Status";
+import { overviewQuery, projectsQuery, proposalsQuery, severityCounts, SOURCE, type OverviewData, type Project } from "@/lib/engine";
+import { recentJobs } from "@/mock/data";
+
+/** Words that mean a baton field says nothing. */
+const NOTHING = /^(none|nothing|n\/a|-|—)\.?$/i;
+const says = (v?: string) => !!v && !NOTHING.test(v.trim());
 
 function Section({ title, sample, action, children }: { title: string; sample?: boolean; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -63,60 +67,85 @@ function HealthSummary() {
   );
 }
 
+/** What needs you, gathered from the batons and the service: waiting fixes, blockers, open decisions. */
+function needsYou(projects: Project[], waiting: number): { icon: IconName; text: string; detail: string }[] {
+  const out: { icon: IconName; text: string; detail: string }[] = [];
+  if (waiting > 0) out.push({ icon: "rule", text: `${waiting} ${waiting === 1 ? "fix waits" : "fixes wait"} for review`, detail: "Open Health to accept or reject them." });
+  for (const p of projects) {
+    if (says(p.fields.blocked_on)) out.push({ icon: "block", text: `${p.title} is blocked`, detail: p.fields.blocked_on });
+    if (says(p.fields.open_decisions)) out.push({ icon: "help", text: `${p.title} has open decisions`, detail: p.fields.open_decisions });
+  }
+  return out;
+}
+
 /** Home is the session card as a page (D84): what happened, what needs you, what's next. */
 export function HomeView() {
   const { project } = useSearch({ from: "/" });
   const navigate = useNavigate({ from: "/" });
   const overview = useQuery(overviewQuery);
-  const selected = projects.find((p) => p.id === project) ?? projects[0];
+  const batons = useQuery(projectsQuery);
+  const proposals = useQuery(proposalsQuery);
+  const list = batons.data ?? [];
+  const selected = list.find((p) => p.path === project) ?? list[0];
+  const latest = list[0];
+  const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
+  const needs = needsYou(list, waiting);
+  const sample = SOURCE === "sample";
   return (
-    <Page place="home" inspectorLabel="Project" inspector={<ProjectInspector project={selected} />}>
+    <Page place="home" inspectorLabel="Project" inspector={selected && <ProjectInspector project={selected} />}>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 p-6">
-        <Section title="Last session" sample>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs text-muted-foreground">
-              <span className="tabular-nums">{lastSession.date}</span> · {lastSession.who}
-            </p>
-            <p className="mt-1.5 text-sm">{lastSession.summary}</p>
-            <div className="mt-3 flex items-start gap-2 rounded-md bg-brand-surface px-3 py-2 text-sm text-brand-text">
-              <Icon name="arrow_forward" className="size-4 mt-0.5" />
-              <span><span className="font-medium">Next: </span>{lastSession.next}</span>
-            </div>
-          </div>
-        </Section>
-
-        <Section title="Needs you" sample>
-          <ul className="divide-y rounded-lg border bg-card">
-            {needsYou.map((n) => (
-              <li key={n.text} className="flex items-start gap-3 px-4 py-2.5">
-                <Icon name={n.icon} className="size-4.5 mt-0.5 text-muted-foreground" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">{n.text}</p>
-                  <p className="text-xs text-muted-foreground">{n.detail}</p>
+        <Section title="Last session" sample={sample}>
+          {latest ? (
+            <div className="rounded-lg border bg-card p-4">
+              <p className="text-xs text-muted-foreground">
+                {latest.title} · <span className="tabular-nums">{changedOn(latest.modified)}</span>
+              </p>
+              {says(latest.fields.last_action) && <p className="mt-1.5 line-clamp-4 text-sm">{latest.fields.last_action}</p>}
+              {says(latest.fields.next_action) && (
+                <div className="mt-3 flex items-start gap-2 rounded-md bg-brand-surface px-3 py-2 text-sm text-brand-text">
+                  <Icon name="arrow_forward" />
+                  <span className="line-clamp-4"><span className="font-medium">Next: </span>{latest.fields.next_action}</span>
                 </div>
-              </li>
-            ))}
-          </ul>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">{batons.isPending ? "Reading the batons…" : "No baton found in this workspace."}</p>
+          )}
         </Section>
 
-        <Section title="Projects" sample action={<span className="text-xs text-muted-foreground tabular-nums">{projects.length} active</span>}>
+        <Section title="Needs you" sample={sample}>
+          {needs.length ? (
+            <ul className="divide-y rounded-lg border bg-card">
+              {needs.map((n) => (
+                <li key={n.text} className="flex items-start gap-3 px-4 py-2.5">
+                  <span className="mt-0.5 text-muted-foreground"><Icon name={n.icon} /></span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{n.text}</p>
+                    <p className="line-clamp-2 text-xs text-muted-foreground">{n.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">Nothing waits for you.</p>
+          )}
+        </Section>
+
+        <Section title="Projects" sample={sample} action={<span className="text-xs text-muted-foreground tabular-nums">{list.length} batons</span>}>
           <ul className="divide-y rounded-lg border bg-card" role="listbox" aria-label="Projects">
-            {projects.map((p) => (
-              <li key={p.id} role="option" aria-selected={selected.id === p.id}>
+            {list.map((p) => (
+              <li key={p.path} role="option" aria-selected={selected?.path === p.path}>
                 <button
                   type="button"
-                  onClick={() => navigate({ search: { project: p.id }, replace: true })}
+                  onClick={() => navigate({ search: { project: p.path }, replace: true })}
                   className={cn(
-                    "grid w-full grid-cols-[140px_1fr_auto] items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
-                    selected.id === p.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+                    "grid w-full grid-cols-[180px_1fr_auto] items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
+                    selected?.path === p.path ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
                   )}
                 >
-                  <span className="flex items-center gap-2 truncate text-sm font-medium">
-                    <HealthLabel health={p.health} compact />
-                    {p.name}
-                  </span>
-                  <span className="truncate text-sm text-muted-foreground">{p.next}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{p.updated.slice(5)}</span>
+                  <span className="truncate text-sm font-medium">{p.title}</span>
+                  <span className="truncate text-sm text-muted-foreground">{p.fields.next_action ?? p.fields.current_focus ?? ""}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{changedOn(p.modified)}</span>
                 </button>
               </li>
             ))}
@@ -128,7 +157,7 @@ export function HomeView() {
           sample={overview.data?.source === "sample"}
           action={
             <Link to="/health" className={buttonVariants({ variant: "ghost", size: "xs" })}>
-              Open Health <Icon className="size-3.5" name="chevron_right" />
+              Open Health <Icon name="chevron_right" />
             </Link>
           }
         >
@@ -139,7 +168,7 @@ export function HomeView() {
           <ul className="divide-y rounded-lg border bg-card">
             {recentJobs.map((j) => (
               <li key={j.name} className="flex items-center gap-3 px-4 py-2.5">
-                <Icon name={j.icon} className="size-4.5 text-muted-foreground" />
+                <span className="text-muted-foreground"><Icon name={j.icon} /></span>
                 <span className="text-sm font-medium">{j.name}</span>
                 <span className="flex-1 truncate text-xs text-muted-foreground">{j.detail}</span>
                 <span className="text-xs text-muted-foreground">{j.when}</span>

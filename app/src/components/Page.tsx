@@ -49,7 +49,7 @@ export function Page({ place, inspectorLabel, inspector, children }: {
     <>
       <main className="flex min-h-0 min-w-0 flex-col">
         <header className="flex h-13 shrink-0 items-center gap-3 border-b px-6 select-none" {...dragRegion(titleBar)}>
-          <h1 className="text-sm font-semibold">{placeLabel(place)}</h1>
+          <h1 className="text-sm font-semibold whitespace-nowrap">{placeLabel(place)}</h1>
           <Badge variant="outline">
             <Icon name="person" data-icon="inline-start" /> Personal
           </Badge>

@@ -1,8 +1,9 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Button, Icon, cn } from "@unicron/ui";
-import { HealthLabel, SeverityBadge } from "@/components/Status";
-import type { HealthIssue } from "@/lib/engine";
-import type { Project } from "@/mock/data";
+import { Button, Icon, Spinner, cn } from "@unicron/ui";
+import { Diff } from "@/components/Diff";
+import { SeverityBadge } from "@/components/Status";
+import { api, parseDiff, proposalQuery, type HealthIssue, type Project, type SavedProposal } from "@/lib/engine";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -13,36 +14,122 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** A baton's fields in the order the workspace writes them (D57), then any others. */
+const BATON_ORDER: [string, string][] = [
+  ["tldr", "In short"],
+  ["current_focus", "Focus"],
+  ["next_action", "Next action"],
+  ["last_action", "Last action"],
+  ["open_decisions", "Open decisions"],
+  ["blocked_on", "Blocked on"],
+  ["working_set", "Working set"],
+  ["in_flight", "In flight"],
+];
+
+/** When a baton last changed, as a date in the device's locale. */
+export function changedOn(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
 export function ProjectInspector({ project }: { project: Project }) {
+  const known = new Set(BATON_ORDER.map(([k]) => k));
+  const rest = Object.keys(project.fields).filter((k) => !known.has(k));
   return (
     <div className="flex flex-col gap-5 p-4">
       <div>
-        <p className="text-base font-semibold">{project.name}</p>
-        <HealthLabel health={project.health} />
+        <p className="text-base font-semibold">{project.title}</p>
+        <p className="text-xs text-muted-foreground">
+          Baton changed <span className="tabular-nums">{changedOn(project.modified)}</span>
+        </p>
       </div>
       <dl className="flex flex-col gap-4">
-        <Field label="Focus">{project.focus}</Field>
-        <Field label="Next action">{project.next}</Field>
-        <Field label="Open decisions">
-          {project.decisions.length ? (
-            <ul className="list-disc pl-4">{project.decisions.map((d) => <li key={d}>{d}</li>)}</ul>
-          ) : (
-            <span className="text-muted-foreground">None</span>
-          )}
+        {BATON_ORDER.filter(([k]) => project.fields[k]).map(([k, label]) => (
+          <Field key={k} label={label}>
+            <span className="selectable whitespace-pre-wrap">{project.fields[k]}</span>
+          </Field>
+        ))}
+        {rest.map((k) => (
+          <Field key={k} label={k.replaceAll("_", " ")}>
+            <span className="selectable whitespace-pre-wrap">{project.fields[k]}</span>
+          </Field>
+        ))}
+      </dl>
+      <p className="font-mono text-[11px] text-muted-foreground break-all">{project.path}</p>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!project.fields.next_action}
+          onClick={() => {
+            void navigator.clipboard.writeText(project.fields.next_action ?? "");
+            toast.success("Next action copied");
+          }}
+        >
+          <Icon name="content_copy" /> Copy next action
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A waiting fix: what it changes as a diff, then Accept or Reject (D84). Accepting writes through
+ * the service's writer (compare and swap); undo stays available.
+ */
+export function ProposalInspector({ proposal }: { proposal: SavedProposal }) {
+  const queries = useQueryClient();
+  const detail = useQuery(proposalQuery(proposal.id));
+  const act = useMutation({
+    mutationFn: (method: "apply" | "dismiss" | "undo") => api<SavedProposal>(method, { id: proposal.id }),
+    onSuccess: (saved, method) => {
+      toast.success(method === "apply" ? "Applied. Undo is here if you need it." : method === "undo" ? "Put back as it was." : "Rejected. It won't be offered again.");
+      for (const key of ["proposals", "proposal", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
+      return saved;
+    },
+    onError: (e) => toast.error(String(e)),
+  });
+  return (
+    <div className="flex flex-col gap-5 p-4">
+      <div className="flex flex-col gap-1">
+        <p className="text-base font-semibold leading-snug">{proposal.title}</p>
+        <p className="text-xs text-muted-foreground">{proposal.why}</p>
+      </div>
+      <dl className="flex flex-col gap-4">
+        <Field label={proposal.files.length === 1 ? "File" : `Files (${proposal.files.length})`}>
+          <ul className="selectable flex flex-col gap-0.5 font-mono text-xs break-all">
+            {proposal.files.map((f) => <li key={f}>{f}</li>)}
+          </ul>
         </Field>
-        {project.blocked && <Field label="Blocked on">{project.blocked}</Field>}
-        <Field label="Last update">
-          <span className="tabular-nums">{project.updated}</span>
-          <span className="block text-xs text-muted-foreground">{project.agent}</span>
+        <Field label="State">
+          <span className="capitalize">{proposal.state}</span>
         </Field>
       </dl>
+      <div className="flex flex-col gap-2">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">The change</p>
+        {detail.isPending ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the proposal…</p>
+        ) : detail.isError ? (
+          <p className="text-sm text-danger-text">{String(detail.error)}</p>
+        ) : (
+          <Diff lines={parseDiff(detail.data.diff ?? "")} />
+        )}
+      </div>
       <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => toast("The baton opens in the Library")}>
-          <Icon className="size-4" name="description" /> Open baton
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => toast.success("Next action copied")}>
-          <Icon className="size-4" name="content_copy" /> Copy next action
-        </Button>
+        {proposal.state === "proposed" && (
+          <>
+            <Button size="sm" disabled={act.isPending} onClick={() => act.mutate("apply")}>
+              <Icon name="check" /> Accept
+            </Button>
+            <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate("dismiss")}>
+              Reject
+            </Button>
+          </>
+        )}
+        {proposal.state === "applied" && (
+          <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate("undo")}>
+            <Icon name="undo" /> Undo
+          </Button>
+        )}
       </div>
     </div>
   );

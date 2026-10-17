@@ -49,23 +49,47 @@ fn connect(client: &str) -> Result<Client, String> {
     }
 }
 
-/// What Home and Health show: the service's index and checks (`overview`).
+/// The service methods the window may call, and nothing else (threat T2).
+const ALLOWED: [&str; 19] = [
+    "overview",
+    "projects",
+    "skills",
+    "simulate",
+    "history",
+    "impact",
+    "proposals",
+    "proposal",
+    "apply",
+    "undo",
+    "dismiss",
+    "release",
+    "region",
+    "agent_apps",
+    "status",
+    "lock_state",
+    "lock",
+    "unlock",
+    "activity",
+];
+
+/// One call to the service's local API, for a method on the list.
 #[tauri::command]
-async fn overview() -> Result<Value, String> {
+async fn api(method: String, params: Value) -> Result<Value, String> {
+    if !ALLOWED.contains(&method.as_str()) {
+        return Err(format!("the window may not call {method}"));
+    }
+    let label = method.clone();
     let result =
-        tauri::async_runtime::spawn_blocking(|| connect("app")?.call("overview", Value::Null))
+        tauri::async_runtime::spawn_blocking(move || connect("app")?.call(&method, params))
             .await
             .map_err(|e| e.to_string())?;
-    // Debug builds say what each call returned, so a run shows the window reached the service.
+    // Debug builds say when a call failed, so a run shows whether the window reached the service.
     #[cfg(debug_assertions)]
-    match &result {
-        Ok(o) => eprintln!(
-            "overview: {} files, {} issues",
-            o["coverage"]["files"],
-            o["issues"].as_array().map_or(0, Vec::len)
-        ),
-        Err(e) => eprintln!("overview failed: {e}"),
+    if let Err(e) = &result {
+        eprintln!("{label} failed: {e}");
     }
+    #[cfg(not(debug_assertions))]
+    let _ = label;
     result
 }
 
@@ -91,7 +115,7 @@ pub fn run() {
     let brand: serde_json::Value = serde_json::from_str(BRAND).expect("brand.json is valid");
     let name = brand["name"].as_str().unwrap_or("Workspace").to_owned();
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![overview])
+        .invoke_handler(tauri::generate_handler![api])
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
@@ -106,6 +130,12 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn methods_off_the_list_are_refused() {
+        let refused = tauri::async_runtime::block_on(api("shutdown".into(), Value::Null));
+        assert!(refused.unwrap_err().contains("may not call"));
+    }
 
     #[test]
     fn the_service_sits_beside_the_app() {

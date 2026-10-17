@@ -4,80 +4,113 @@ import type { IconName } from "@unicron/ui";
 // no engine at all. Each place it appears is marked "Sample".
 
 import type { Issue } from "@/generated/Issue";
+import type { Project as GenProject } from "@/generated/Project";
+import type { Skill as GenSkill } from "@/generated/Skill";
+import type { SavedProposal } from "@/lib/engine";
 import type { Overview } from "@/generated/Overview";
 import type { Severity } from "@/generated/Severity";
 
 export type { Severity };
 export type Health = "ok" | "warning" | "critical";
 
-export type Project = {
-  id: string;
-  name: string;
-  health: Health;
-  focus: string;
-  next: string;
-  decisions: string[];
-  blocked?: string;
-  updated: string;
-  agent: string;
-};
-
 /** An agent's proposed fix, shown as a diff with Accept and Reject (D84). */
 export type Proposal = { file: string; lines: { kind: "context" | "remove" | "add"; text: string }[] };
 
-export const lastSession = {
-  date: "2026-10-15",
-  who: "Claude Opus 5.5 · Claude Code · Work MBP",
-  summary: "Stage 1 planned. Fix-backs applied and merged. The front end was decided: Fontface's stack with an Emphasis Engine theme.",
-  next: "Stage 1, item 1: scaffold the Cargo workspace with macOS and Windows CI.",
-};
+const day = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
-export const needsYou: { icon: IconName; text: string; detail: string }[] = [
-  { icon: "badge", text: "Apple Developer membership", detail: "Waiting on Apple support. Blocks the passkey and Touch ID spikes." },
-  { icon: "desktop_windows", text: "Time on the Windows PC", detail: "3D graph, Windows Hello, PRF and the surface probe." },
-  { icon: "key", text: "Your YubiKey's firmware version", detail: "5.2 or later works; 5.8 or later gives one-touch setup." },
+/** Batons (D57), as the service's `projects` method returns them. */
+export const sampleProjects: GenProject[] = [
+  {
+    path: "07-projects/26-app/SESSION-STATE.md", title: "This app", modified: day("2026-10-16T18:00:00-07:00"),
+    fields: {
+      current_focus: "Stage 2: app and tray.",
+      next_action: "Build the screens on the service's API.",
+      last_action: "The service, its local API, conformance and the lock.",
+      open_decisions: "None",
+      blocked_on: "Signing: an Apple team, and a Windows signing route.",
+    },
+  },
+  {
+    path: "07-projects/27-fonts/SESSION-STATE.md", title: "Font manager", modified: day("2026-10-14T12:00:00-07:00"),
+    fields: { current_focus: "Phase 1 polish after the first user test.", next_action: "Your on-screen check of the title bar and settings.", open_decisions: "None", blocked_on: "nothing" },
+  },
+  {
+    path: "07-projects/28-mail/SESSION-STATE.md", title: "Mail client", modified: day("2026-10-15T09:00:00-07:00"),
+    fields: { current_focus: "Phase 24 in review.", next_action: "Review the open pull request.", open_decisions: "The new name", blocked_on: "nothing" },
+  },
+  {
+    path: "07-projects/12-graph/SESSION-STATE.md", title: "Node graph editor", modified: day("2026-09-20T09:00:00-07:00"),
+    fields: { current_focus: "Phase 1.", next_action: "The shell, starter nodes and an inspector.", blocked_on: "nothing" },
+  },
 ];
 
-export const projects: Project[] = [
+/** Skills, as the service's `skills` method returns them. */
+export const sampleSkills: GenSkill[] = [
+  { path: "03-skills/design-foundations/SKILL.md", name: "design-foundations", description: "The foundation every design skill builds on.", tier: "foundation", hub: null, domain: "design", triggers: 12 },
+  { path: "03-skills/found-color/SKILL.md", name: "found-color", description: "Color science for interfaces.", tier: "foundation", hub: null, domain: "design", triggers: 9 },
+  { path: "03-skills/lead-ui-designer/SKILL.md", name: "lead-ui-designer", description: "The UI design hub.", tier: "hub", hub: null, domain: "design", triggers: 20 },
+  { path: "03-skills/uid-color-for-ui/SKILL.md", name: "uid-color-for-ui", description: "Color for interfaces: palettes, roles, contrast.", tier: "spoke", hub: "lead-ui-designer", domain: "design", triggers: 8 },
+  { path: "03-skills/eng-foundations/SKILL.md", name: "eng-foundations", description: "The engineering foundation.", tier: "foundation", hub: null, domain: "engineering", triggers: 10 },
+  { path: "03-skills/qa/SKILL.md", name: "qa", description: "The quality lens that runs after work.", tier: "cross-cutting", hub: null, domain: null, triggers: 6 },
+];
+
+const sampleDiff = `--- a/07-projects/18-generator/SPEC.md
++++ b/07-projects/18-generator/SPEC.md
+@@ -1,4 +1,4 @@
+ ---
+ title: Workspace generator
+-version: 0.2
++version: "0.2"
+ status: active
+`;
+
+/** Proposals waiting for review, as the service lists them. */
+export const sampleProposals: SavedProposal[] = [
   {
-    id: "synapse", name: "Synapse", health: "ok",
-    focus: "Stage 1: core engine and CLI.",
-    next: "Scaffold the Cargo workspace with macOS and Windows CI.",
-    decisions: ["Order of Stage 1 and Stage 2"],
-    blocked: "Three spikes wait on the Windows PC or the Apple Developer membership.",
-    updated: "2026-10-15", agent: "Claude Opus 5.5 · Claude Code",
-  },
-  {
-    id: "fontface", name: "Fontface", health: "ok",
-    focus: "Phase 1 polish after the first user test.",
-    next: "Your on-screen check: title bar, settings, tags, sync between two Macs, previews.",
-    decisions: [], updated: "2026-10-14", agent: "Claude Opus 5.5 · Claude Code",
-  },
-  {
-    id: "mailbird", name: "Mailbird", health: "warning",
-    focus: "Phase 24 in review.",
-    next: "Review the open pull request. Rename before release (the name is taken).",
-    decisions: ["The new name"], updated: "2026-10-15", agent: "Claude Opus 5.5 · Claude Code",
-  },
-  {
-    id: "emphasis", name: "Emphasis Engine", health: "ok",
-    focus: "First real consumer: this app's theme.",
-    next: "Wire its button state tokens into the shared components.",
-    decisions: [], updated: "2026-10-15", agent: "Claude Opus 5.5 · Claude Code",
-  },
-  {
-    id: "shadegraph", name: "ShadeGraph", health: "ok",
-    focus: "Phase 1.",
-    next: "React Flow shell, starter nodes, inspector, JSON save and load.",
-    decisions: [], updated: "2026-09-20", agent: "Claude · Claude Code",
-  },
-  {
-    id: "lcars", name: "LCARS Generative Interface", health: "warning",
-    focus: "Residuals on the reference scene.",
-    next: "Measure the four uncued residuals, then build to them.",
-    decisions: [], blocked: "Baton is three weeks old.", updated: "2026-09-24", agent: "Claude · Cursor",
+    id: "001-fix-1-issue-in-1-file", title: "Fix 1 issue in 1 file", why: "conformance: a file changed and has a mechanical fix",
+    created: "2026-10-16T17:58:00-07:00", state: "proposed", files: ["07-projects/18-generator/SPEC.md"], written: [],
   },
 ];
+
+/** Answers the API's methods from the samples above, for a browser with no service behind it. */
+export function sampleApi(method: string, params: unknown): unknown {
+  const p = (params ?? {}) as Record<string, unknown>;
+  switch (method) {
+    case "overview":
+      return sampleOverview;
+    case "projects":
+      return sampleProjects;
+    case "skills":
+      return sampleSkills;
+    case "history":
+      return Array.from({ length: 24 }, (_, i) => ({
+        at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),
+        critical: 1, high: 52 - Math.min(i, 3), medium: 1, low: 1, info: 6,
+      }));
+    case "proposals":
+      return sampleProposals;
+    case "proposal":
+      return { ...sampleProposals[0], id: String(p.id), diff: sampleDiff };
+    case "simulate": {
+      const load = ["design-foundations", "found-color", "lead-ui-designer", "uid-color-for-ui"];
+      const files = load.map((n, i) => ({ path: `03-skills/${n}/SKILL.md`, tokens: [3120, 2410, 2265, 1456][i] }));
+      return {
+        route: {
+          load_set: { matched: ["uid-color-for-ui"], load, paths: files.map((f) => f.path), suggest: ["ds-advisor"], lenses: ["qa", "a11y-visual"] },
+          hints: { lines: [], hits: [], unique: 0, any_layer0: false, followthrough: [] },
+        },
+        files,
+        tokens: files.reduce((a, f) => a + f.tokens, 0),
+        estimator: "bytes/4",
+      };
+    }
+    case "apply":
+    case "dismiss":
+      return { ...sampleProposals[0], state: method === "apply" ? "applied" : "dismissed" };
+    default:
+      throw new Error(`${method} has no sample answer`);
+  }
+}
 
 /** What the engine's `overview` command returns, for a browser with no engine behind it. */
 export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal })[] } = {
