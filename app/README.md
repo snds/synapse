@@ -1,6 +1,6 @@
 # app/ — the desktop app's interface
 
-**Today:** the app shell on the real index (D85). It's a Tauri 2 app whose Home and Health read your workspace through the engine crates. Sections the engine doesn't feed yet show sample data, marked "Sample".
+**Today (Stage 2):** the window of the tray service (D91). Every screen reads your workspace through the service's local API (D96); the app no longer opens the index itself. In a plain browser, the same calls answer from sample data, marked "Sample". What's left: [../docs/stage-2/checklist.md](../docs/stage-2/checklist.md).
 
 Run the app (it reads `~/Projects/workspace`, or the `workspace` set in `settings.json` in the app's data folder):
 
@@ -23,24 +23,24 @@ Always run Tauri through `npm run tauri`. It passes the app's name from the bran
 | Piece | Source |
 |---|---|
 | Stack | React 19, TypeScript, Vite, Tailwind v4, and Unicron, the shared design system (D89, D90) |
-| Components | `@unicron/ui` 0.1.0 (shadcn/ui on Base UI, Material Symbols, Inter). Pinned to the GitHub Release tarballs, with an `overrides` entry so `@unicron/tokens` resolves to the same tarball (Unicron's `docs/05-consuming.md`). Bumps stay inside the support window: the current and previous minor. |
-| Colors | `@unicron/tokens` 0.1.0, plus Synapse's own layer, `src/app-extension.css`: status roles (danger, warning, caution, info, success, neutral, brand) composed from Unicron's hue angles, and two accessibility corrections to core roles (below). Light and dark follow the `dark` class on `<html>`; the setting is remembered. |
-| Design-system ratchet | `@snds/dsa` (`dsa.config.json`; `npm run ds:scan`, `ds:patterns`, `ds:ratchet`). The baseline, `.dsa/baseline.json`, holds 23 class overrides on Unicron components, mostly icon sizes; CI fails if it grows. |
+| Components | `@unicron/ui` 0.8.1 (shadcn/ui on Base UI, Material Symbols, Inter). Pinned to the GitHub Release tarballs, with an `overrides` entry so `@unicron/tokens` resolves to the same tarball (Unicron's `docs/05-consuming.md`). Bumps stay inside the support window: the current and previous minor. |
+| Colors | `@unicron/tokens` 0.7.0, plus Synapse's own layer, `src/app-extension.css`: status roles (danger, warning, caution, info, success, neutral, brand) composed from Unicron's hue angles. It overrides no core role: the corrections it once carried went upstream (10, below). Light and dark follow the `dark` class on `<html>`; the setting is remembered. |
+| Design-system ratchet | `@snds/dsa` (`dsa.config.json`; `npm run ds:scan`, `ds:patterns`, `ds:ratchet`). The baseline, `.dsa/baseline.json`, holds 3 class overrides on Unicron components; CI fails if it grows. |
 | The app's name | Read from `../brand/brand.json`, never written in code (D37) |
 | Layout | Fontface's (D84): places, the main view, and an inspector for the selection, on one 52px top row |
-| Shell | `src-tauri/` (crate `sy-app`): Tauri 2, one command (`overview`) backed by `sy-index`. On macOS the window has no separate title bar; `src/components/TitleBar.tsx` makes the top row work as one, on Fontface's pattern. |
+| Shell | `src-tauri/` (crate `sy-app`): Tauri 2. Its `api` command forwards a call to the service's local API only for methods on its allow-list (threat T2), and it starts the service when it isn't running. On macOS the window has no separate title bar; `src/components/TitleBar.tsx` makes the top row work as one, on Fontface's pattern. |
 | Places | TanStack Router (`src/router.tsx`), hash addresses, the selection and filter in the address |
-| Data | `src/lib/engine.ts`: one TanStack Query read of the engine. Types in `src/generated/` come from the Rust crates. Sample data (`src/mock/data.ts`) fills the sections the engine doesn't feed yet, and the whole app in a plain browser. |
+| Data | `src/lib/engine.ts`: `api()` calls the service through TanStack Query, and the screens refresh on its events. Types in `src/generated/` come from the Rust crates. Sample data (`src/mock/data.ts`) answers the same calls in a plain browser. |
 
 ## What building it found
 
 1. **Grid children must be layout, not overlays.** The notification area (Sonner's `<section>`) rendered inside the three-column grid, wrapped into a second row and squeezed the app to 764 of 900px. The palette and toaster now sit outside the grid.
 2. _(Before Unicron; the Emphasis Engine theme is retired for Synapse, D90.)_ ~~**Emphasis Engine's shadcn export made dark-mode `accent` the same color as `card` and `popover`.**~~ **Resolved 2026-10-15.** The engine had already fixed it upstream (its parity output, `f8ac8ba`), and a separate session added a guard test (`d527149`). With the regenerated theme, dark accent is `#21252d` on card and popover `#151920`, and the stopgap is gone.
 3. ~~**Base UI's dialog moves focus itself.**~~ **Fixed in the shell.** `autoFocus` landed a moment late, so the first keystrokes were lost. The palette now names its input as the dialog's `initialFocus`, and typing straight after ⌘K lands every character.
-4. ~~**Fontface's dialog imports its title bar.**~~ **Fixed in the shell**, then given up with the move to Unicron: Unicron's dialog has no place for the drag strip, so while the palette is open the window can't be dragged by its top row. A title-bar-aware dialog is an upstream candidate for desktop apps.
+4. ~~**Fontface's dialog imports its title bar.**~~ **Fixed in the shell**, given up with the move to Unicron, then **fixed upstream** (Unicron 0.5, snds/unicron#7): every dialog, sheet and the palette pass `TitleBarDragStrip` as `beforeContent`, so the window still moves while one is open.
 5. **The icon font is 5.4 MB,** the full Material Symbols set (the same in Fontface). In a browser, icons show a moment after a reload, while it loads. Subsetting to the icons in use, which the Material Symbols tooling can do, would cut it to a few kilobytes.
 6. **The bundle's visible name is a Tauri setting (`productName`).** Written into `tauri.conf.json`, it would break D37. `npm run tauri` passes it from the brand file at build time instead, and the bundle comes out as the brand's name.
-7. **The JavaScript is one 600 kB file.** Fine for a local app, but splitting each place into its own chunk (the router supports it) would start the app faster as places are added.
+7. ~~**The JavaScript is one 600 kB file.**~~ **Split:** the Library (CodeMirror) and the graph (Sigma) load when first opened, so the first load stays at about 675 kB.
 
 8. **Turning on the engine's accessibility switches** fixes what shadcn parity leaves under the standard:
 
@@ -60,7 +60,7 @@ Always run Tauri through `npm run tauri`. It passes the app's name from the bran
    | Muted text on selected rows | 6.65:1 | 6.07:1 |
 
    Every status value sits inside the sRGB gamut for every hue, so browsers don't clip it.
-10. **Three gaps in Unicron 0.1.0's core, corrected in Synapse's layer and proposed upstream:**
+10. **Three gaps in Unicron 0.1.0's core, corrected in Synapse's layer and proposed upstream** (snds/unicron#6). **All fixed upstream by Unicron 0.7 and tokens 0.4, and the corrections are gone** (contrast is now APCA first; see [STAGE-2.md](../docs/stage-2/STAGE-2.md), item 1):
     - Muted text (neutral.500) is 4.39:1 on the sidebar and 4.06:1 on accent, under 4.5:1. Synapse uses neutral.600 in light mode.
     - The focus ring, drawn at 50%, is 1.54:1 light and 1.88:1 dark, under 3:1. Synapse re-points `--ring` to neutral.900 (light) and neutral.200 (dark): 3.39:1 and 4.07:1 or more.
     - A pressed toggle's muted fill is about 1.1:1 against the background. Health's filters use the primary fill when pressed.

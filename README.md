@@ -9,7 +9,7 @@ A desktop app and tray service for Mac and Windows that makes an AI workspace vi
 - **Create and import.** It builds new workspaces and brings in existing ones, with measured results.
 - **Personas.** It keeps each persona's accounts and tools apart.
 
-**Status:** Stage 0 (model and map). No app code yet. See [docs/stage-0/STAGE-0.md](docs/stage-0/STAGE-0.md).
+**Status:** Stage 2 (app and tray). Everything is built except the parts that need signing or other hardware. What's left: [docs/stage-2/checklist.md](docs/stage-2/checklist.md). The plan: [docs/stage-2/STAGE-2.md](docs/stage-2/STAGE-2.md).
 
 ## Where things are
 
@@ -17,7 +17,9 @@ A desktop app and tray service for Mac and Windows that makes an AI workspace vi
 |---|---|
 | `docs/plan/` | The plan set. Start with [00-big-picture.md](docs/plan/00-big-picture.md). The decision log is [decisions.md](docs/plan/decisions.md). |
 | `docs/plan/access/` | The Personas & access module: logins, devices, Vaultwarden |
-| `docs/stage-0/` | Stage 0 tracker and its outputs |
+| `docs/stage-0/`, `docs/stage-1/`, `docs/stage-2/` | Each stage's plan, tracker and outputs |
+| `crates/` | The engine (index, checks, router, writer), the `sy` CLI and the tray service |
+| `app/` | The desktop app: Tauri 2 and React on Unicron. See [app/README.md](app/README.md). |
 | `scripts/build-plan-html.py` | Builds one readable HTML page from `docs/plan/`. Edit the markdown, never the HTML. |
 | `corpus/` | Test workspaces for measurement. Sean's workspace snapshot is **never** stored here. See [corpus/README.md](corpus/README.md). |
 

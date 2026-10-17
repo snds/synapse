@@ -2,11 +2,11 @@
 
 **Goal:** see and manage the workspace without asking an agent. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-2-app-and-tray). Size: 8–10 focused weeks in the roadmap; this plan sizes it at about 12, because Sean chose a separate service process and the key-guarding unlock now (D91, D93).
 
-**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D97 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, signing later, Watch in Stage 4, the local API and what the key guards. Everything is built except the parts that need signing: those are tied in once Sean has an Apple team and a Windows signing route.
+**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D97 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, signing later, Watch in Stage 4, the local API and what the key guards. Everything is built except the parts that need signing: those are tied in once Sean has an Apple team and a Windows signing route. **What's left, as a checklist: [checklist.md](checklist.md).**
 
 - **Item 1, in progress:** the Stage 1 carry-overs, the [Stage 2 security review](security-review.md) (ten threats, three closed, the rest with their items) and Unicron 0.2 are done (2026-10-16). Sean's UI feedback is next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
-- **Item 4, built on Mac and Linux (2026-10-16):** the local API and the app as its client. The Windows pipe comes with `sy-os`. Details under item 4.
+- **Item 4, built on Mac, Linux and Windows (2026-10-16):** the local API and the app as its client; on Windows, a named pipe in `sy-os`. Details under item 4.
 - **Item 5, the service side is done (2026-10-16):** fixes drafted when files change, the proposal methods, and the guard against fighting other writers. Notifications wait for packaging. Details under item 5.
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
@@ -133,8 +133,9 @@ _Arrows mean "needs". Items 8, 10, 12 and 13 need only what Stage 1 built, so th
 - **Unicron 0.2.** Another session shipped it. The app is on 0.1.0, which is inside D90's support window. Moving now means the screens are built once.
   - **Done (2026-10-16):** the app is on `@unicron/ui` 0.2.0. Its additions replaced 14 of the 18 class overrides the design-system ratchet counted: icon-only buttons are `IconButton`s, whose label is both the accessible name and the tooltip; muted icons use `tone`; icons take their size from the text around them. The ratchet's baseline is now 4: the command palette's frame and its hidden title, the search button's width, and Health's pressed filter colors.
   - **Unicron 0.5 and tokens 0.3 (2026-10-17):** the three issues filed in Stage 1 shipped. #6: light muted text, both focus rings and the pressed toggle now pass upstream, so the app's overrides for them are gone, and Health's pressed-filter override too (ratchet 4 → 3). #7: every dialog, sheet and the palette pass `TitleBarDragStrip` as `beforeContent`, so the window still moves while one is open, and popups start below the title bar (`--c-dialog-titlebar-inset`). #8: the app already passes its theme to the toaster.
-  - **Kept, one override stricter than upstream:** Unicron's dark muted text is now `neutral.300`, which reads Lc 74 on `--muted` and `--accent`, one under Bronze's Lc 75 for text under 16px (Unicron's own contrast doc names that mark). With Unicron's values alone, 20 elements on 14 screens fail, 13 of them Unicron's 12px `Kbd`. The app keeps dark `neutral.200` (Lc 86 or more) until Unicron decides; reported to the Unicron session.
+  - **Kept until Unicron 0.7 (below), one override stricter than upstream:** Unicron's dark muted text is now `neutral.300`, which reads Lc 74 on `--muted` and `--accent`, one under Bronze's Lc 75 for text under 16px (Unicron's own contrast doc names that mark). With Unicron's values alone, 20 elements on 14 screens fail, 13 of them Unicron's 12px `Kbd`. The app keeps dark `neutral.200` (Lc 86 or more) until Unicron decides; reported to the Unicron session.
   - **Unicron 0.7 and tokens 0.4 (2026-10-17):** Emphasis Engine's contrast method went into Unicron (snds/unicron#27): every pair a component paints, held to its element kind's floor, APCA first. Unicron's dark muted text is now `neutral.200`, field borders clear 3:1, and destructive and status colors pass. The app's last core-role override is gone; with Unicron's values alone every screen passes APCA Bronze in both themes. The design-system ratchet's baseline is 3.
+  - **Unicron 0.8.1 and tokens 0.7 (2026-10-17):** the two core contrast misses Lockdown measured are fixed upstream (snds/unicron#34): destructive text on a selected row, and the light warning fill against the sidebar. No app change; every check holds.
 - **Sean's UI feedback,** taken before the screens are rebuilt.
 
 ### 2. Service core (`sy-service`)
@@ -237,7 +238,7 @@ How the app, and later the CLI and the agent bridge, talk to the service (D96).
   - `overview` answers in about 1.5 ms (it was 626 ms before the checks' report was kept).
   - `route` answers in 0.5 ms once the router is loaded (14 ms for the first load, 560 ms before caching). It gives the same load set as `sy route`.
 - **Tests:** the protocol (hello first, errors, notifications get no answer); `overview`'s coverage and issue order; and over a real socket the folder and socket modes, calls, refused methods, and an event reaching a subscriber.
-- **Not yet:** the Windows named pipe, with its access list and client check in `sy-os` (D92).
+- **Windows (2026-10-16, `sy-os`, D92):** a named pipe whose access list names only you. Remote clients are refused, the first copy claims the name, and each client process's token is checked against your user. The pipe's name comes from the data folder. A synchronous pipe can't read and write at once, so every connection now answers each request before reading the next, and a subscribed connection only receives events. The API test runs on every system in CI.
 
 ### 5. Conformance and notifications
 
@@ -338,7 +339,7 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
   - The editor: the same edge cases through `docState` and `readBack`, plus an edit and its undo. Over the live workspace, 23,237 text files: 0 changed.
   - Run it: `npm test` in `app`, and with `S3_ROOT=<folder>` for a whole folder (counts only).
 - **Checked in the browser on sample data:** a form change rewrote only the `tier` line and saved; the merge kept the disk's wording and saved; `[[lead` completed and closed the link; the outline skipped a `#` inside code.
-- **Left for later:** the where-is-this-used panel for facts inside `sy:fact` slots in the text (the form's fields have it now).
+- **Facts in the text too:** the inspector lists the file's `sy:fact` slots ("Facts in this file"), each with where it's used and a way into the impact review (item 11).
 
 ### 10. The 2D graph
 
@@ -517,6 +518,8 @@ S1 (daily use) is Sean's own tally over two weeks.
 | D97 | **Approved by Sean 2026-10-16:** in Stage 2 the device data key guards saved proposals and undo records, encrypted with `age`. Writing needs only the public half, so the service saves them while locked; reading needs an unlock. The index stays readable while locked, because checks and notifications keep running then (the security plan); it stays user-only and out of backups. | They hold workspace text and are read rarely. Encrypting the index would stop search and checks while locked. | Encrypt the index too (SQLCipher) |
 
 ## What you'll be asked for
+
+Step by step, with what counts as a pass: [checklist.md](checklist.md).
 
 - ~~Approve D95–D97.~~ Approved 2026-10-16.
 - **Your UI feedback,** before the screens are rebuilt (item 1).
