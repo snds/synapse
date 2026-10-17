@@ -6,11 +6,13 @@
 //! - [`live`]: a batch applied to the index, and what changed.
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
+//! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`settings`], [`status`], [`icon`] and [`autostart`]: what the service program (`main.rs`)
 //!   shares with the app, shows in the tray, and needs to start at login.
 
 pub mod api;
 pub mod autostart;
+pub mod conform;
 pub mod icon;
 pub mod live;
 pub mod schedule;

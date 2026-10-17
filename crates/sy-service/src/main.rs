@@ -7,6 +7,7 @@
 //! sy-service --autostart on|off|status
 //! ```
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::{Receiver, channel};
@@ -18,7 +19,8 @@ use sy_model::layout::Layout;
 use sy_service::api::{Shared, status_json};
 use sy_service::settings::{Settings, data_dir};
 use sy_service::status::{Level, Status};
-use sy_service::{Service, autostart, icon, server, watch};
+use sy_service::{Service, autostart, conform, icon, server, watch};
+use sy_write::store::Store;
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
@@ -91,21 +93,33 @@ fn next_action(ix: &Mutex<Index>) -> Option<String> {
     })
 }
 
-/// The checks run on their own thread: requests that arrive together become one run.
+/// The checks run on their own thread. Requests that arrive together become one run, with the
+/// changed files they name gathered; after it, conformance drafts fixes for those files (item 5).
 fn checker(
     ix: Arc<Mutex<Index>>,
-    shared: Option<Arc<Shared>>,
-    requests: Receiver<()>,
+    shared: Arc<Shared>,
+    requests: Receiver<Vec<String>>,
     send: impl Fn(Note) + Send + 'static,
+    announce: impl Fn(&str, serde_json::Value) + Send + 'static,
 ) {
     std::thread::spawn(move || {
-        while requests.recv().is_ok() {
-            while requests.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        while let Ok(first) = requests.recv() {
+            let mut changed: BTreeSet<String> = first.into_iter().collect();
+            while let Ok(more) = requests.recv_timeout(Duration::from_millis(300)) {
+                changed.extend(more);
+            }
             let (report, status) = check(&ix);
-            // Kept for the API, so `overview` answers without running the checks again.
-            if let Some(shared) = &shared
-                && let Ok(mut slot) = shared.checks.lock()
+            if let Some(report) = &report
+                && !changed.is_empty()
             {
+                let created =
+                    chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                for (kind, data) in conform::after_check(&shared, report, &changed, &created) {
+                    announce(kind, data);
+                }
+            }
+            // Kept for the API, so `overview` answers without running the checks again.
+            if let Ok(mut slot) = shared.checks.lock() {
                 *slot = report;
             }
             send(Note::Status(status));
@@ -173,33 +187,54 @@ fn tray_loop(
 
     // The index, the local API, the watcher and the checker. A workspace that can't be read
     // leaves the tray showing so, rather than quitting.
-    let (ask, requests) = channel::<()>();
+    let (ask, requests) = channel::<Vec<String>>();
     let mut service = None;
     let mut first = None;
     match open_index(&settings) {
         Ok(ix) => {
             let ix = Arc::new(Mutex::new(ix));
-            let shared = Arc::new(Shared::new(ix.clone()));
+            // Saved proposals: the same folder the `sy` CLI uses, beside the index.
+            let shared = Arc::new(match Index::default_path(&settings.workspace) {
+                Some(db) => {
+                    Shared::with_store(ix.clone(), Store::at(&db.with_extension("proposals")))
+                }
+                None => Shared::new(ix.clone()),
+            });
             let api = server::start(shared.clone(), api_path)
                 .map_err(|e| eprintln!("sy-service: no local API: {e}"))
                 .ok()
                 .map(Arc::new);
-            let (note, api2, shared2) = (proxy.clone(), api.clone(), shared.clone());
-            checker(ix.clone(), Some(shared.clone()), requests, move |n| {
-                if let Note::Status(s) = &n {
-                    if let Ok(mut slot) = shared2.status.lock() {
-                        *slot = Some(s.clone());
-                    }
-                    if let Some(api) = &api2 {
-                        api.broadcast("status", status_json(Some(s)));
-                    }
+            let (note, api2, shared2, api3) =
+                (proxy.clone(), api.clone(), shared.clone(), api.clone());
+            let announce = move |kind: &str, data: serde_json::Value| {
+                eprintln!("sy-service: {kind} {data}");
+                if let Some(api) = &api3 {
+                    api.broadcast(kind, data);
                 }
-                let _ = note.send_event(n);
-            });
+            };
+            checker(
+                ix.clone(),
+                shared.clone(),
+                requests,
+                move |n| {
+                    if let Note::Status(s) = &n {
+                        if let Ok(mut slot) = shared2.status.lock() {
+                            *slot = Some(s.clone());
+                        }
+                        if let Some(api) = &api2 {
+                            api.broadcast("status", status_json(Some(s)));
+                        }
+                    }
+                    let _ = note.send_event(n);
+                },
+                announce,
+            );
             let again = ask.clone();
             service = Service::start(ix, watch::Timing::default(), move |change| {
+                let mut paths = Vec::new();
                 match change {
                     Ok(c) => {
+                        paths.clone_from(&c.paths);
                         if let Ok(mut r) = shared.last_report.lock() {
                             *r = c.report.clone();
                         }
@@ -210,11 +245,11 @@ fn tray_loop(
                     }
                     Err(e) => eprintln!("sy-service: {e}"),
                 }
-                let _ = again.send(());
+                let _ = again.send(paths);
             })
             .map_err(|e| eprintln!("sy-service: can't watch: {e}"))
             .ok();
-            let _ = ask.send(());
+            let _ = ask.send(Vec::new());
         }
         Err(e) => first = Some(Status::unreachable(&e)),
     }
@@ -276,7 +311,7 @@ fn tray_loop(
                     tray = None;
                     *control_flow = ControlFlow::Exit;
                 } else if id == run_checks.id() {
-                    let _ = ask.send(());
+                    let _ = ask.send(Vec::new());
                 } else if id == open.id() {
                     open_app();
                 }

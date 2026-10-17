@@ -7,6 +7,7 @@
 - **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): ten threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
 - **Item 4, built on Mac and Linux (2026-10-16):** the local API and the app as its client. The Windows pipe comes with `sy-os`. Details under item 4.
+- **Item 5, the service side is done (2026-10-16):** fixes drafted when files change, the proposal methods, and the guard against fighting other writers. Notifications wait for packaging. Details under item 5.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -233,6 +234,16 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **It never fights another writer.** When the service and a plugin keep changing the same file back and forth, it stops and asks.
 - **Settings → Notifications:** which events notify. Hiding the details on a locked screen is on by default.
 - **Gate:** S2.
+
+**Done on the service side (2026-10-16):**
+
+- **`conform`:** after a check run that followed changes, the issues in the changed files that have a mechanical fix are drafted as one proposal. It's saved in the same folder the `sy` CLI uses and announced as a `proposal` event. Nothing is written until it's accepted.
+  - A file that a waiting proposal already changes isn't drafted again.
+  - **The fight guard:** a file changed back to how it was before one of its fixes, twice within a minute, is set aside. It gets a `contested` event and no more drafts until it's released. Your own undo through the service doesn't count.
+- **API methods:** `proposals`, `proposal` (with its diff), `apply` (compare and swap, the quiet period), `undo`, `dismiss`, and `release` for a file that was set aside. A dismissed proposal stays dismissed: the store has a new `dismissed` state.
+- **Tested end to end:** a changed file with `draft: yes` gives one proposal, not two. Applying it quotes the value, and undoing it puts every byte back. A plugin that undoes the fix twice gets the file set aside, and releasing it lets fixes be drafted again.
+- **Found and fixed while testing:** your own undo was counted as another writer undoing the fix, so it moved the file toward being set aside.
+- **Not yet:** native notifications. On the Mac they need the service inside the app's bundle (item 16); until then the app hears `proposal` and `contested` as events.
 
 ### 6. Home and Projects
 

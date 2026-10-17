@@ -210,3 +210,132 @@ fn the_local_api_answers_only_after_hello_and_pushes_events() {
         assert!(line.contains("say hello first"), "{line}");
     }
 }
+
+#[test]
+fn conformance_drafts_fixes_and_never_fights() {
+    use std::collections::BTreeSet;
+    use sy_service::api::{Session, Shared, handle_line};
+    use sy_service::conform::after_check;
+    use sy_write::store::Store;
+
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    let broken = "---\ndraft: yes\n---\n# Note\n";
+    write(r, "notes/a.md", broken);
+    // Past the writer's quiet period, however fresh the file.
+    let settle = || {
+        let then = SystemTime::now() - Duration::from_secs(60);
+        std::fs::File::options()
+            .write(true)
+            .open(r.join("notes/a.md"))
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    };
+    settle();
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), Store::at(data.path()));
+    let changed: BTreeSet<String> = ["notes/a.md".to_owned()].into();
+    let check = |shared: &Shared| {
+        let mut ix = shared.index.lock().unwrap();
+        ix.update_paths(&["notes/a.md"]).unwrap();
+        sy_check::run(&ix).unwrap()
+    };
+    let mut session = Session::default();
+    let mut call = |line: String| -> serde_json::Value {
+        serde_json::from_str(&handle_line(&shared, &mut session, &line).unwrap()).unwrap()
+    };
+    call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#.into());
+
+    // A changed file with a mechanical fix: one proposal, announced.
+    let events = after_check(&shared, &check(&shared), &changed, "t0");
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].0, "proposal");
+    let id = events[0].1["id"].as_str().unwrap().to_owned();
+    assert!(
+        after_check(&shared, &check(&shared), &changed, "t1").is_empty(),
+        "not drafted twice while it waits"
+    );
+
+    let shown = call(format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"proposal","params":{{"id":"{id}"}}}}"#
+    ));
+    assert!(
+        shown["result"]["diff"]
+            .as_str()
+            .unwrap()
+            .contains("+draft: \"yes\""),
+        "{shown}"
+    );
+    let applied = call(format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"apply","params":{{"id":"{id}"}}}}"#
+    ));
+    assert_eq!(applied["result"]["state"], "applied", "{applied}");
+    assert!(
+        std::fs::read_to_string(r.join("notes/a.md"))
+            .unwrap()
+            .contains("draft: \"yes\"")
+    );
+    let undone = call(r#"{"jsonrpc":"2.0","id":3,"method":"undo"}"#.into());
+    assert_eq!(undone["result"]["state"], "undone", "{undone}");
+    assert_eq!(
+        std::fs::read_to_string(r.join("notes/a.md")).unwrap(),
+        broken
+    );
+
+    // A plugin undoes the fix: once may be chance, twice is a fight. (Your own undo above
+    // doesn't count.)
+    let fight = |round: u32| -> Vec<(&'static str, serde_json::Value)> {
+        settle();
+        let events = after_check(&shared, &check(&shared), &changed, "t");
+        let Some((_, p)) = events.iter().find(|(k, _)| *k == "proposal") else {
+            return events;
+        };
+        let id = p["id"].as_str().unwrap().to_owned();
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":{round},"method":"apply","params":{{"id":"{id}"}}}}"#
+        );
+        let a: serde_json::Value = serde_json::from_str(
+            &handle_line(
+                &shared,
+                &mut Session {
+                    greeted: true,
+                    subscribed: false,
+                },
+                &line,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(a["result"]["state"], "applied", "{a}");
+        std::fs::write(r.join("notes/a.md"), broken).unwrap(); // the plugin changes it back
+        events
+    };
+    fight(10);
+    fight(11);
+    settle();
+    let events = after_check(&shared, &check(&shared), &changed, "t");
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(
+        events[0].0, "contested",
+        "set aside, and nothing drafted for it"
+    );
+    assert!(
+        shared
+            .conformance
+            .lock()
+            .unwrap()
+            .contested
+            .contains("notes/a.md")
+    );
+
+    // Released, it's fixed again.
+    let released = call(
+        r#"{"jsonrpc":"2.0","id":20,"method":"release","params":{"path":"notes/a.md"}}"#.into(),
+    );
+    assert_eq!(released["result"], true);
+    let events = after_check(&shared, &check(&shared), &changed, "t");
+    assert!(events.iter().any(|(k, _)| *k == "proposal"), "{events:?}");
+}

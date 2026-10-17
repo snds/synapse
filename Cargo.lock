@@ -3804,6 +3804,7 @@ name = "sy-service"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "chrono",
  "directories",
  "nix",
  "notify",
@@ -3814,6 +3815,7 @@ dependencies = [
  "sy-model",
  "sy-os",
  "sy-route",
+ "sy-write",
  "tao",
  "tempfile",
  "tray-icon",

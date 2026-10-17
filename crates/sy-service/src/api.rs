@@ -4,9 +4,10 @@
 //!   `result` or an `error`, and events (notifications, with no `id`) that the service pushes.
 //! - **`hello` comes first,** naming the API version the client speaks. Anything else before it is
 //!   refused.
-//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`.
-//! - **Events:** `change` (a [`Change`](crate::live::Change)) and `status`, to clients that
-//!   subscribed.
+//! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, and for
+//!   proposals (item 5): `proposals`, `proposal`, `apply`, `undo`, `dismiss`, `release`.
+//! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
+//!   waiting) and `contested` (a file was set aside), to clients that subscribed.
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -17,7 +18,9 @@ use serde_json::{Value, json};
 use sy_check::{CheckReport, Issue};
 use sy_index::{Coverage, Index, Report};
 
+use crate::conform::Conformance;
 use crate::status::Status;
+use sy_write::store::{Saved, State, Store};
 
 /// The API version this service speaks.
 pub const VERSION: u32 = 1;
@@ -92,6 +95,9 @@ pub struct Shared {
     pub checks: Mutex<Option<CheckReport>>,
     /// The router, loaded on the first `route` and dropped when files change.
     pub router: Mutex<Option<sy_route::Router>>,
+    /// Saved proposals: the same folder the `sy` CLI uses, beside the index.
+    pub store: Option<Store>,
+    pub conformance: Mutex<Conformance>,
 }
 
 impl Shared {
@@ -102,6 +108,16 @@ impl Shared {
             last_report: Mutex::new(Report::default()),
             checks: Mutex::new(None),
             router: Mutex::new(None),
+            store: None,
+            conformance: Mutex::new(Conformance::default()),
+        }
+    }
+
+    /// With saved proposals in `store`.
+    pub fn with_store(index: Arc<Mutex<Index>>, store: Store) -> Shared {
+        Shared {
+            store: Some(store),
+            ..Shared::new(index)
         }
     }
 
@@ -120,6 +136,17 @@ pub fn status_json(status: Option<&Status>) -> Value {
         Some(s) => json!({"level": format!("{:?}", s.level), "words": s.words}),
         None => json!({"level": "Checking", "words": "Checking…"}),
     }
+}
+
+/// A saved proposal as the API sends it; `diff` only when asked.
+pub fn saved_json(s: &Saved, with_diff: bool) -> Value {
+    let files: Vec<&str> = s.changes.iter().map(|c| c.path.as_str()).collect();
+    let mut v = json!({"id": s.id, "title": s.title, "why": s.why, "created": s.created,
+        "state": s.state, "files": files, "written": s.written});
+    if with_diff {
+        v["diff"] = json!(s.proposal().map(|p| p.diff()).unwrap_or_default());
+    }
+    v
 }
 
 fn failed(e: impl ToString) -> RpcError {
@@ -191,10 +218,101 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             session.subscribed = true;
             Ok(json!(true))
         }
+        "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" => {
+            proposals(shared, &req.method, &req.params)
+        }
         other => Err(RpcError::new(
             RpcError::NO_METHOD,
             format!("no method {other}"),
         )),
+    }
+}
+
+fn param<'a>(params: &'a Value, name: &str) -> Result<&'a str, RpcError> {
+    params
+        .get(name)
+        .and_then(Value::as_str)
+        .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, format!("{name} is needed")))
+}
+
+/// The proposal methods: list, show, apply, undo, dismiss, and release a set-aside file.
+fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcError> {
+    if method == "release" {
+        let path = param(params, "path")?;
+        let released = shared.conformance.lock().map_err(failed)?.release(path);
+        return Ok(json!(released));
+    }
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    match method {
+        "proposals" => {
+            let list = store.list().map_err(failed)?;
+            Ok(json!(
+                list.iter()
+                    .map(|s| saved_json(s, false))
+                    .collect::<Vec<_>>()
+            ))
+        }
+        "proposal" => Ok(saved_json(
+            &store.load(param(params, "id")?).map_err(failed)?,
+            true,
+        )),
+        "apply" => {
+            let mut saved = store.load(param(params, "id")?).map_err(failed)?;
+            if saved.state == State::Applied {
+                return Err(failed(format!("{} is already applied", saved.id)));
+            }
+            let proposal = saved.proposal().map_err(failed)?;
+            let done = sy_write::apply(&root, &proposal, sy_write::proposal::QUIET)
+                .map_err(|e| failed(format!("nothing written: {e}")))?;
+            saved.state = State::Applied;
+            saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+            store.update(&saved).map_err(failed)?;
+            let now = std::time::Instant::now();
+            let mut c = shared.conformance.lock().map_err(failed)?;
+            for w in &done.written {
+                c.applied(&w.path, &w.before_hash, now);
+            }
+            Ok(saved_json(&saved, false))
+        }
+        "undo" => {
+            let mut saved = match params.get("id").and_then(Value::as_str) {
+                Some(id) => store.load(id).map_err(failed)?,
+                None => store
+                    .list()
+                    .map_err(failed)?
+                    .into_iter()
+                    .rev()
+                    .find(|s| s.state == State::Applied)
+                    .ok_or_else(|| failed("no applied proposal to undo"))?,
+            };
+            if saved.state != State::Applied {
+                return Err(failed(format!("{} isn't applied", saved.id)));
+            }
+            sy_write::undo(&root, &saved.applied().map_err(failed)?)
+                .map_err(|e| failed(format!("nothing written: {e}")))?;
+            // Your own undo: the files going back aren't another writer fighting the fix.
+            let mut c = shared.conformance.lock().map_err(failed)?;
+            for path in &saved.written {
+                c.forget(path);
+            }
+            drop(c);
+            saved.state = State::Undone;
+            store.update(&saved).map_err(failed)?;
+            Ok(saved_json(&saved, false))
+        }
+        _ => {
+            let mut saved = store.load(param(params, "id")?).map_err(failed)?;
+            if saved.state != State::Proposed {
+                return Err(failed(format!("{} isn't waiting for review", saved.id)));
+            }
+            saved.state = State::Dismissed;
+            store.update(&saved).map_err(failed)?;
+            Ok(saved_json(&saved, false))
+        }
     }
 }
 

@@ -15,6 +15,8 @@ pub enum State {
     Proposed,
     Applied,
     Undone,
+    /// Rejected in review: kept, so the same fix isn't offered again as new.
+    Dismissed,
 }
 
 /// One file's change, with its text before and after (the writer only changes UTF-8 files).
