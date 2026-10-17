@@ -21,6 +21,7 @@ jobs:
   checks:
     name: Checks (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - name: Rust toolchain (pinned in rust-toolchain.toml)
@@ -93,6 +94,8 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # A hung test fails the job in minutes, not hours.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - name: Rust toolchain (pinned in rust-toolchain.toml)

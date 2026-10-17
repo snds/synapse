@@ -23,18 +23,43 @@ fn start(root: &Path) -> (Arc<Mutex<Index>>, Service, Receiver<Change>) {
     ix.refresh().unwrap();
     let ix = Arc::new(Mutex::new(ix));
     let (tx, rx) = channel();
+    let began = Instant::now();
     let service = Service::start(ix.clone(), watch::Timing::default(), move |c| {
-        let _ = tx.send(c.expect("the index updates"));
+        let c = c.expect("the index updates");
+        eprintln!(
+            "[{:>6} ms] batch: {} paths, full walk {}, {} read in {} ms",
+            began.elapsed().as_millis(),
+            c.paths.len(),
+            c.full,
+            c.report.parsed,
+            c.report.millis
+        );
+        let _ = tx.send(c);
     })
     .unwrap();
     (ix, service, rx)
 }
 
 /// Waits for changes until `done` says the index looks right, or gives up.
+/// Waits for changes until `done` says the index looks right, or gives up. The index lock is taken
+/// with a deadline too, so a stuck update fails the test instead of hanging it.
 fn until(rx: &Receiver<Change>, ix: &Arc<Mutex<Index>>, done: impl Fn(&Index) -> bool) -> Duration {
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(10) {
-        if rx.recv_timeout(Duration::from_millis(200)).is_ok() && done(&ix.lock().unwrap()) {
+    let limit = Duration::from_secs(10);
+    while start.elapsed() < limit {
+        if rx.recv_timeout(Duration::from_millis(200)).is_err() {
+            continue;
+        }
+        let guard = loop {
+            match ix.try_lock() {
+                Ok(g) => break g,
+                Err(_) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(20)),
+                Err(_) => {
+                    panic!("the index lock is still held after {limit:?}: an update is stuck")
+                }
+            }
+        };
+        if done(&guard) {
             return start.elapsed();
         }
     }
