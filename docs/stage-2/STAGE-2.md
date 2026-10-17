@@ -2,10 +2,11 @@
 
 **Goal:** see and manage the workspace without asking an agent. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-2-app-and-tray). Size: 8–10 focused weeks in the roadmap; this plan sizes it at about 12, because Sean chose a separate service process and the key-guarding unlock now (D91, D93).
 
-**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D94 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, and signing later. D95–D97 are proposed.
+**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D97 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, signing later, Watch in Stage 4, the local API and what the key guards. Everything is built except the parts that need signing: those are tied in once Sean has an Apple team and a Windows signing route.
 
 - **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): ten threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
+- **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
 
@@ -175,6 +176,24 @@ The always-on part, as [architecture §2](../plan/02-architecture.md#2-tray-serv
 - **Clean uninstall (S12).** The autostart entry goes with the app. The data folder is a cache you can delete.
 - **Gate:** S9, resident cost.
 
+**Done (2026-10-16):**
+
+- **The program, `sy-service`:** it opens and refreshes the index, starts item 2's watcher, and re-runs the checks after each change. Requests that arrive together become one run, on a thread of its own.
+- **The menu-bar icon** (`tray-icon` 0.25 and `tao` 0.37, the versions Tauri already uses):
+  - On the Mac it has no Dock icon.
+  - The icon is drawn in code: a dot in Unicron's status hue, with a white glyph per level (a tick, a bar, "!", a padlock, or only an outline). Each level differs in shape as well as color, and every dot holds 3:1 against both light and dark menu bars.
+  - The tooltip and the menu say the counts in words.
+  - Menu: the workspace, the issue counts, the newest baton's next action, Run checks now, Open, Lock (disabled until item 14) and Quit.
+- **One copy:** the first copy holds a lock on a file in the data folder. A second one says it's already running and exits.
+- **Autostart:** `sy-service --autostart on|off|status`. A launch agent on the Mac (it restarts after a crash, not after Quit), a logon task on Windows, and an XDG entry on Linux.
+- **`sy-service --once`** checks once and prints the status, with no tray, for scripts and tests.
+- **Shared settings:** the app and the service read the same `settings.json` through `sy_service::settings`.
+- **On this Mac, with the live workspace:**
+  - `--once` reports "Critical: 52 high, 1 medium, 1 low" (the 52 are D53's long descriptions) and the next action, in 1.5 s.
+  - **S9:** the running service uses 82 MB of memory and 0% CPU while idle.
+  - A second copy exits at once.
+- **Not yet:** on the Mac, the service is a plain program until packaging (item 16) makes it a helper app inside the app's bundle. Notifications need that bundle identity (item 5). Opening the app works once the app is installed.
+
 ### 4. The local API, and the app as its client
 
 How the app, and later the CLI and the agent bridge, talk to the service (D96).
@@ -301,13 +320,13 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 | D92 | **Approved by Sean:** one crate, `sy-os`, may use `unsafe` to call the operating system: Touch ID and Windows Hello, the named pipe's access list and client check, the title bar's double-click setting, and Windows job objects. Each `unsafe` block is small and says why it's sound, and the security review reads every one. Every other crate keeps `unsafe` forbidden. It uses maintained bindings: the `objc2` crates and Microsoft's `windows` crate. | These operating-system features have no safe API. The old rule already blocked the title bar fix. | `unsafe` allowed per crate as needed; or none of these features |
 | D93 | **Sean's choice:** Stage 2 builds D72's key-guarding unlock. A device data key, an `age` X25519 identity (D73), is held in a data-protection keychain item that requires the current Touch ID set on the Mac, and behind a Windows Hello passkey with PRF on Windows. The service keeps it in memory only while unlocked. Stage 4's access process builds on the same unlock. | Stage 4 inherits a tested unlock, and the lock guards real data from the start (D97). | A lock on the window only, with no keys until Stage 4 (proposed first) |
 | D94 | **Sean: decide later,** at item 16. On the table: Mac Developer ID and notarization, once the Apple Developer membership is sorted; Windows through Microsoft's Artifact Signing (about $9.99 a month, open to individuals in the US, billed from the moment the account exists), or a commercial certificate (about $150–300 a year). The updater's signing key lives outside the repo. | "Done means" requires a signed release. | — |
-| D95 | **Proposed:** the access module's optional Watch phase moves to Stage 4. | Stage 2 is already about 12 weeks. Watch needs the access process's design. | Build Watch in Stage 2, as the roadmap allows |
-| D96 | **Proposed:** the local API is one JSON message per line, in JSON-RPC 2.0's shape, over a Unix socket in the app's data folder on the Mac and a named pipe on Windows. Every connection must come from the same user on the same computer: the socket's peer credentials, and the pipe's access list, client check and refusal of remote clients. A versioned `hello` comes first, and the service pushes change, issue and lock events. | One API for the app, the CLI and the agent bridge. MCP uses JSON-RPC 2.0, so the bridge reuses its shapes. Plain lines are easy to test and inspect. | A local HTTP server (a port any local program can reach); gRPC |
-| D97 | **Proposed:** in Stage 2 the device data key guards saved proposals and undo records, encrypted with `age`. Writing needs only the public half, so the service saves them while locked; reading needs an unlock. The index stays readable while locked, because checks and notifications keep running then (the security plan); it stays user-only and out of backups. | They hold workspace text and are read rarely. Encrypting the index would stop search and checks while locked. | Encrypt the index too (SQLCipher) |
+| D95 | **Approved by Sean 2026-10-16:** the access module's optional Watch phase moves to Stage 4. | Stage 2 is already about 12 weeks. Watch needs the access process's design. | Build Watch in Stage 2, as the roadmap allows |
+| D96 | **Approved by Sean 2026-10-16:** the local API is one JSON message per line, in JSON-RPC 2.0's shape, over a Unix socket in the app's data folder on the Mac and a named pipe on Windows. Every connection must come from the same user on the same computer: the socket's peer credentials, and the pipe's access list, client check and refusal of remote clients. A versioned `hello` comes first, and the service pushes change, issue and lock events. | One API for the app, the CLI and the agent bridge. MCP uses JSON-RPC 2.0, so the bridge reuses its shapes. Plain lines are easy to test and inspect. | A local HTTP server (a port any local program can reach); gRPC |
+| D97 | **Approved by Sean 2026-10-16:** in Stage 2 the device data key guards saved proposals and undo records, encrypted with `age`. Writing needs only the public half, so the service saves them while locked; reading needs an unlock. The index stays readable while locked, because checks and notifications keep running then (the security plan); it stays user-only and out of backups. | They hold workspace text and are read rarely. Encrypting the index would stop search and checks while locked. | Encrypt the index too (SQLCipher) |
 
 ## What you'll be asked for
 
-- **Approve D95–D97.** Items 2, 3 and 8–13 don't wait for them.
+- ~~Approve D95–D97.~~ Approved 2026-10-16.
 - **Your UI feedback,** before the screens are rebuilt (item 1).
 - **An Apple team for the Mac unlock (item 14):** first, try signing in to Xcode with your Apple ID for a free development team. Otherwise the membership, still with Apple support.
 - **Windows PC time** for D72's Hello spike (item 14) and item 15. You'll be told before it starts.

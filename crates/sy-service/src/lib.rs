@@ -1,13 +1,19 @@
 //! The tray service's core (Stage 2 item 2, docs/stage-2/STAGE-2.md): the file watcher, the live
-//! index and the scheduler. It has no user interface and no Tauri dependency: the app runs it in
-//! its own process (D91, proposed), and it can move into a process of its own later.
+//! index and the scheduler. The library has no user interface and no Tauri dependency. The service
+//! program (`main.rs`) runs it in a process of its own, with the tray (D91).
 //!
 //! - [`watch`]: native file events, gathered into batches.
 //! - [`live`]: a batch applied to the index, and what changed.
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
+//! - [`settings`], [`status`], [`icon`] and [`autostart`]: what the service program (`main.rs`)
+//!   shares with the app, shows in the tray, and needs to start at login.
 
+pub mod autostart;
+pub mod icon;
 pub mod live;
 pub mod schedule;
+pub mod settings;
+pub mod status;
 pub mod watch;
 
 use std::sync::{Arc, Mutex};

@@ -1,0 +1,287 @@
+//! The service program (Stage 2 item 3, D91): always on from login, with the tray or menu-bar icon.
+//! It holds the index, watches the workspace and checks each change; the app is its window.
+//!
+//! ```text
+//! sy-service               run (one copy: a second one exits)
+//! sy-service --once        check once, print the status and exit (no tray; for tests and scripts)
+//! sy-service --autostart on|off|status
+//! ```
+
+use std::path::Path;
+use std::process::ExitCode;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use sy_index::Index;
+use sy_model::layout::Layout;
+use sy_service::settings::{Settings, data_dir};
+use sy_service::status::{Level, Status};
+use sy_service::{Service, autostart, icon, watch};
+use tao::event::{Event, StartCause};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+
+/// What the background threads tell the tray, on the main thread.
+#[derive(Debug)]
+enum Note {
+    Status(Status),
+    NextAction(Option<String>),
+    Menu(MenuId),
+}
+
+fn icon_for(level: Level) -> Option<Icon> {
+    Icon::from_rgba(icon::rgba(level), icon::SIZE, icon::SIZE).ok()
+}
+
+/// Opens the index for the workspace in the settings, refreshed.
+fn open_index(settings: &Settings) -> Result<Index, String> {
+    if !settings.workspace.is_dir() {
+        return Err(format!("{} isn't a folder", settings.workspace.display()));
+    }
+    let layout = Layout::from_json(&settings.layout)?;
+    let db = Index::default_path(&settings.workspace).ok_or("no data folder")?;
+    let mut ix = Index::open(&db, &settings.workspace, layout).map_err(|e| e.to_string())?;
+    ix.refresh().map_err(|e| e.to_string())?;
+    Ok(ix)
+}
+
+/// The status after running the checks.
+fn check(ix: &Mutex<Index>) -> Status {
+    match ix
+        .lock()
+        .map_err(|e| e.to_string())
+        .and_then(|ix| sy_check::run(&ix))
+    {
+        Ok(report) => Status::of(&report),
+        Err(e) => Status::unreachable(&e),
+    }
+}
+
+/// The next action from the most recently changed baton (D57), for the menu.
+fn next_action(ix: &Mutex<Index>) -> Option<String> {
+    let ix = ix.lock().ok()?;
+    let root = ix.root().to_path_buf();
+    let newest = ix
+        .files()
+        .ok()?
+        .into_iter()
+        .filter(|f| f.path.ends_with("SESSION-STATE.md"))
+        .filter_map(|f| {
+            let modified = std::fs::metadata(root.join(&f.path))
+                .ok()?
+                .modified()
+                .ok()?;
+            Some((modified, f.path))
+        })
+        .max()?;
+    let text = std::fs::read_to_string(root.join(&newest.1)).ok()?;
+    let action = sy_check::facts::baton_fields(&text).remove("next_action")?;
+    let plain = action.replace("**", "");
+    let short: String = plain.chars().take(70).collect();
+    Some(if plain.chars().count() > 70 {
+        format!("Next: {short}…")
+    } else {
+        format!("Next: {short}")
+    })
+}
+
+/// The checks run on their own thread: requests that arrive together become one run.
+fn checker(ix: Arc<Mutex<Index>>, requests: Receiver<()>, send: impl Fn(Note) + Send + 'static) {
+    std::thread::spawn(move || {
+        while requests.recv().is_ok() {
+            while requests.recv_timeout(Duration::from_millis(300)).is_ok() {}
+            send(Note::Status(check(&ix)));
+            send(Note::NextAction(next_action(&ix)));
+        }
+    });
+}
+
+/// Brings the app's window up: the installed app on the Mac, by its bundle ID.
+fn open_app() {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open")
+        .args(["-b", "design.snds.sy"])
+        .status();
+    #[cfg(not(target_os = "macos"))]
+    eprintln!("sy-service: opening the app from the tray comes with item 4");
+}
+
+/// Exactly one copy runs: the first holds a lock on a file in the data folder.
+fn single(data: &Path) -> Result<Option<std::fs::File>, String> {
+    std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
+    let file = std::fs::File::create(data.join("service.lock")).map_err(|e| e.to_string())?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
+    }
+}
+
+fn run() -> Result<(), String> {
+    let data = data_dir().ok_or("no data folder")?;
+    let Some(_lock) = single(&data)? else {
+        eprintln!("sy-service: already running");
+        return Ok(());
+    };
+    let settings = Settings::load()?;
+    let name = settings
+        .workspace
+        .file_name()
+        .map_or_else(|| "workspace".into(), |n| n.to_string_lossy().into_owned());
+
+    let event_loop = EventLoopBuilder::<Note>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    let event_loop = {
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        let mut event_loop = event_loop;
+        event_loop.set_activation_policy(ActivationPolicy::Accessory); // no Dock icon
+        event_loop
+    };
+    tray_loop(event_loop, settings, name)
+}
+
+fn tray_loop(
+    event_loop: tao::event_loop::EventLoop<Note>,
+    settings: Settings,
+    name: String,
+) -> Result<(), String> {
+    let proxy = event_loop.create_proxy();
+    let menu_proxy = proxy.clone();
+    MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+        let _ = menu_proxy.send_event(Note::Menu(e.id));
+    }));
+
+    // The index, the watcher and the checker. A workspace that can't be read leaves the tray
+    // showing so, rather than quitting.
+    let (ask, requests) = channel::<()>();
+    let mut service = None;
+    let mut first = None;
+    match open_index(&settings) {
+        Ok(ix) => {
+            let ix = Arc::new(Mutex::new(ix));
+            let note = proxy.clone();
+            checker(ix.clone(), requests, move |n| {
+                let _ = note.send_event(n);
+            });
+            let again = ask.clone();
+            service = Service::start(ix, watch::Timing::default(), move |change| {
+                if let Err(e) = change {
+                    eprintln!("sy-service: {e}");
+                }
+                let _ = again.send(());
+            })
+            .map_err(|e| eprintln!("sy-service: can't watch: {e}"))
+            .ok();
+            let _ = ask.send(());
+        }
+        Err(e) => first = Some(Status::unreachable(&e)),
+    }
+
+    let workspace = MenuItem::new(format!("Workspace: {name}"), false, None);
+    let issues = MenuItem::new("Checking…", false, None);
+    let next = MenuItem::new("Next: …", false, None);
+    let run_checks = MenuItem::new("Run checks now", true, None);
+    let open = MenuItem::new("Open", true, None);
+    let lock = MenuItem::new("Lock", false, None); // item 14
+    let quit = MenuItem::new("Quit", true, None);
+    let menu = Menu::new();
+    let _ = menu.append_items(&[
+        &workspace,
+        &issues,
+        &next,
+        &PredefinedMenuItem::separator(),
+        &run_checks,
+        &open,
+        &lock,
+        &PredefinedMenuItem::separator(),
+        &quit,
+    ]);
+    let mut tray: Option<TrayIcon> = None;
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        let _keep = &service;
+        match event {
+            // The icon is made once the loop runs, as the Mac requires.
+            Event::NewEvents(StartCause::Init) => {
+                let status = first.take().unwrap_or(Status {
+                    level: Level::Good,
+                    counts: Default::default(),
+                    words: "Checking…".into(),
+                });
+                issues.set_text(&status.words);
+                tray = TrayIconBuilder::new()
+                    .with_menu(Box::new(menu.clone()))
+                    .with_tooltip(format!("{name}: {}", status.words))
+                    .with_icon(icon_for(status.level).expect("a valid icon"))
+                    .build()
+                    .map_err(|e| eprintln!("sy-service: no tray icon: {e}"))
+                    .ok();
+            }
+            Event::UserEvent(Note::Status(status)) => {
+                issues.set_text(&status.words);
+                if let Some(t) = &tray {
+                    let _ = t.set_icon(icon_for(status.level));
+                    let _ = t.set_tooltip(Some(format!("{name}: {}", status.words)));
+                }
+                eprintln!("sy-service: {:?}, {}", status.level, status.words);
+            }
+            Event::UserEvent(Note::NextAction(text)) => {
+                next.set_text(text.unwrap_or_else(|| "Next: none recorded".into()));
+            }
+            Event::UserEvent(Note::Menu(id)) => {
+                if id == quit.id() {
+                    tray = None;
+                    *control_flow = ControlFlow::Exit;
+                } else if id == run_checks.id() {
+                    let _ = ask.send(());
+                } else if id == open.id() {
+                    open_app();
+                }
+            }
+            _ => {}
+        }
+    });
+}
+
+/// `--once`: the status, printed, with no tray.
+fn once() -> Result<String, String> {
+    let settings = Settings::load()?;
+    let ix = Mutex::new(open_index(&settings)?);
+    let status = check(&ix);
+    let next = next_action(&ix).unwrap_or_default();
+    Ok(format!("{:?}: {}\n{next}", status.level, status.words))
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let exe = std::env::current_exe().unwrap_or_default();
+    let result = match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => run().map(|()| String::new()),
+        ["--once"] => once(),
+        ["--autostart", "on"] => autostart::enable(&exe).map(|()| "Starts at login.".into()),
+        ["--autostart", "off"] => autostart::disable().map(|()| "Doesn't start at login.".into()),
+        ["--autostart", "status"] => Ok(if autostart::enabled() { "on" } else { "off" }.into()),
+        ["--version"] => Ok(format!("sy-service {}", env!("CARGO_PKG_VERSION"))),
+        _ => Err("usage: sy-service [--once | --autostart on|off|status | --version]".into()),
+    };
+    match result {
+        Ok(text) => {
+            if !text.is_empty() {
+                println!("{text}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("sy-service: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

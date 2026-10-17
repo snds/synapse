@@ -11,40 +11,7 @@ use tauri::Manager;
 
 /// The app's visible name, from the brand file at build time (D37).
 const BRAND: &str = include_str!("../../../brand/brand.json");
-/// The layout for Sean's workspace until workspaces carry a workspace.json of their own.
-const DEFAULT_LAYOUT: &str =
-    include_str!("../../../docs/model/dialects/snds-workspace.layout.json");
-
-/// Which workspace to show, and with what layout. Read from settings.json in the app's data folder
-/// when it exists; otherwise ~/Projects/workspace with the built-in layout.
-struct Settings {
-    workspace: PathBuf,
-    layout: String,
-}
-
-fn settings() -> Result<Settings, String> {
-    let dirs = directories::ProjectDirs::from("design", "snds", "sy").ok_or("no home folder")?;
-    let file = dirs.data_local_dir().join("settings.json");
-    let saved: serde_json::Value = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    let home = directories::UserDirs::new()
-        .ok_or("no home folder")?
-        .home_dir()
-        .to_path_buf();
-    let workspace = saved
-        .get("workspace")
-        .and_then(|v| v.as_str())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join("Projects/workspace"));
-    let layout = match saved.get("layout").and_then(|v| v.as_str()) {
-        Some(path) => std::fs::read_to_string(path)
-            .map_err(|e| format!("can't read the layout {path}: {e}"))?,
-        None => DEFAULT_LAYOUT.to_owned(),
-    };
-    Ok(Settings { workspace, layout })
-}
+use sy_service::settings::Settings;
 
 /// Everything Home and Health need from one index refresh and one run of the checks.
 #[derive(Debug, Serialize, ts_rs::TS)]
@@ -82,7 +49,7 @@ fn overview_for(settings: &Settings, db: Option<PathBuf>) -> Result<Overview, St
 /// its checks about 0.2 s.
 #[tauri::command]
 async fn overview() -> Result<Overview, String> {
-    let result = tauri::async_runtime::spawn_blocking(|| overview_for(&settings()?, None))
+    let result = tauri::async_runtime::spawn_blocking(|| overview_for(&Settings::load()?, None))
         .await
         .map_err(|e| e.to_string())?;
     // Debug builds say what each call returned, so a run shows the interface reached the engine.
@@ -135,7 +102,7 @@ mod tests {
         let o = overview_for(
             &Settings {
                 workspace: ws.clone(),
-                layout: DEFAULT_LAYOUT.to_owned(),
+                layout: sy_service::settings::DEFAULT_LAYOUT.to_owned(),
             },
             Some(db.clone()),
         )
