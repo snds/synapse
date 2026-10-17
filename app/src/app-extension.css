@@ -51,19 +51,6 @@ html[data-own-title-bar] {
   --c-dialog-titlebar-inset: 3.25rem; /* h-13, the 52px top row */
 }
 
-/* ---- One correction to a core role, stricter than Unicron 0.3 (reported upstream). ---- */
-/*
- * Unicron 0.3 fixed snds/unicron#6: light muted text, both focus rings and the pressed toggle now
- * pass, and the app's overrides for them are gone. Dark muted text moved to neutral.300, which reads
- * Lc 74 on --muted and --accent: one under the Lc 75 that APCA Bronze (and Unicron's own contrast
- * doc) asks for text under 16px. The 12px Kbd on --muted and the secondary text on selected rows sit
- * there (20 elements on 14 screens). neutral.200 reads Lc 86 or more on every surface, and foreground
- * stays clearly brighter (neutral.25, Lc 105). Drop this once Unicron's dark muted text clears Lc 75.
- */
-.dark {
-  --muted-foreground: var(--g-neutral-200);
-}
-
 @theme inline {
   --color-danger-surface: var(--danger-surface);
   --color-danger-text: var(--danger-text);
