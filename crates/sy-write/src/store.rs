@@ -1,6 +1,11 @@
 //! Saved proposals: made now, reviewed, then applied or undone later (`sy propose`, `sy apply`,
 //! `sy undo`). They hold workspace text, so they live in the app's data folder beside the index,
 //! never in the workspace; on Unix the folder and its files are readable by the user only.
+//!
+//! **Sealed stores (D97):** with a recipient, the files' text is encrypted with `age` (D73) to the
+//! device's data key. The ID, title, paths and hashes stay readable, so waiting proposals can be
+//! listed while locked; reading the text needs the key ([`Saved::open`]). The hashes still check
+//! the text once it's open.
 
 use std::path::{Path, PathBuf};
 
@@ -42,11 +47,41 @@ pub struct Saved {
     #[serde(default)]
     pub written: Vec<String>,
     pub changes: Vec<SavedChange>,
+    /// The changes' text, sealed with `age`: a JSON list of `[before, after]`, in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<String>,
 }
 
 impl Saved {
+    /// The text, unsealed with the device's data key. An unsealed proposal comes back as it is.
+    pub fn open(&self, identity: &age::x25519::Identity) -> Result<Saved, String> {
+        let Some(sealed) = &self.sealed else {
+            return Ok(self.clone());
+        };
+        let plain = age::decrypt(identity, sealed.as_bytes())
+            .map_err(|e| format!("proposal {}: {e}", self.id))?;
+        let texts: Vec<(String, String)> =
+            serde_json::from_slice(&plain).map_err(|e| format!("proposal {}: {e}", self.id))?;
+        if texts.len() != self.changes.len() {
+            return Err(format!(
+                "proposal {}: the sealed text doesn't match its files",
+                self.id
+            ));
+        }
+        let mut open = self.clone();
+        open.sealed = None;
+        for (c, (before, after)) in open.changes.iter_mut().zip(texts) {
+            c.before = before;
+            c.after = after;
+        }
+        Ok(open)
+    }
+
     /// The proposal, checked against its hashes.
     pub fn proposal(&self) -> Result<Proposal, String> {
+        if self.sealed.is_some() {
+            return Err(format!("proposal {} is sealed: unlock to read it", self.id));
+        }
         let changes = self
             .changes
             .iter()
@@ -101,13 +136,52 @@ fn slug(s: &str) -> String {
 /// A folder of saved proposals for one workspace.
 pub struct Store {
     pub dir: PathBuf,
+    /// When set, the text of every proposal written is sealed to this key (D97).
+    recipient: Option<age::x25519::Recipient>,
 }
 
 impl Store {
     pub fn at(dir: &Path) -> Store {
         Store {
             dir: dir.to_path_buf(),
+            recipient: None,
         }
+    }
+
+    /// A store that seals the text it writes to `recipient` (an `age1…` public key).
+    pub fn sealed(dir: &Path, recipient: &str) -> Result<Store, String> {
+        Ok(Store {
+            dir: dir.to_path_buf(),
+            recipient: Some(
+                recipient
+                    .parse()
+                    .map_err(|e| format!("the data key: {e}"))?,
+            ),
+        })
+    }
+
+    /// The text sealed, when this store seals and it isn't yet.
+    fn seal(&self, saved: &Saved) -> Result<Saved, String> {
+        let Some(recipient) = &self.recipient else {
+            return Ok(saved.clone());
+        };
+        if saved.sealed.is_some() {
+            return Ok(saved.clone());
+        }
+        let texts: Vec<(&str, &str)> = saved
+            .changes
+            .iter()
+            .map(|c| (c.before.as_str(), c.after.as_str()))
+            .collect();
+        let plain = serde_json::to_vec(&texts).map_err(|e| e.to_string())?;
+        let sealed = age::encrypt_and_armor(recipient, &plain).map_err(|e| e.to_string())?;
+        let mut out = saved.clone();
+        for c in &mut out.changes {
+            c.before.clear();
+            c.after.clear();
+        }
+        out.sealed = Some(sealed);
+        Ok(out)
     }
 
     fn file(&self, id: &str) -> Result<PathBuf, String> {
@@ -126,7 +200,7 @@ impl Store {
         }
         let path = self.file(&saved.id)?;
         let tmp = path.with_extension("json.tmp");
-        let json = serde_json::to_string_pretty(saved).map_err(|e| e.to_string())?;
+        let json = serde_json::to_string_pretty(&self.seal(saved)?).map_err(|e| e.to_string())?;
         std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         {
@@ -161,6 +235,7 @@ impl Store {
             state: State::Proposed,
             written: vec![],
             changes,
+            sealed: None,
         };
         self.write(&saved)?;
         Ok(saved)
@@ -250,6 +325,38 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600, "readable by the user only");
         }
+    }
+
+    #[test]
+    fn a_sealed_store_keeps_the_text_unreadable_without_the_key() {
+        let data = tempfile::tempdir().unwrap();
+        let key = age::x25519::Identity::generate();
+        let store = Store::sealed(data.path(), &key.to_public().to_string()).unwrap();
+        let p = Proposal {
+            title: "Seal me".into(),
+            why: "w".into(),
+            changes: vec![Change::new(
+                "a.md",
+                b"secret one\n".to_vec(),
+                b"secret two\n".to_vec(),
+            )],
+        };
+        let saved = store.save(&p, "x").unwrap();
+        let on_disk =
+            std::fs::read_to_string(data.path().join(format!("{}.json", saved.id))).unwrap();
+        assert!(!on_disk.contains("secret"), "{on_disk}");
+        assert!(on_disk.contains("BEGIN AGE ENCRYPTED FILE") && on_disk.contains("a.md"));
+        let loaded = store.load(&saved.id).unwrap();
+        assert!(loaded.proposal().unwrap_err().contains("sealed"));
+        let other = age::x25519::Identity::generate();
+        assert!(loaded.open(&other).is_err(), "another key can't open it");
+        let open = loaded.open(&key).unwrap();
+        assert_eq!(open.proposal().unwrap().changes[0].after, b"secret two\n");
+        // Updating an opened proposal seals it again.
+        store.update(&open).unwrap();
+        let again =
+            std::fs::read_to_string(data.path().join(format!("{}.json", saved.id))).unwrap();
+        assert!(!again.contains("secret"));
     }
 
     #[test]

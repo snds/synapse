@@ -8,6 +8,9 @@
 //!   proposals (item 5): `proposals`, `proposal`, `apply`, `undo`, `dismiss`, `release`.
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
 //!   waiting) and `contested` (a file was set aside), to clients that subscribed.
+//! - **The lock (item 14):** `lock_state`, `lock`, `unlock` and `activity`. While locked, every
+//!   method that shows or changes workspace content is refused, and events go out without their
+//!   details.
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -19,6 +22,7 @@ use sy_check::{CheckReport, Issue};
 use sy_index::{Coverage, Index, Report};
 
 use crate::conform::Conformance;
+use crate::lock::Lock;
 use crate::status::Status;
 use sy_write::store::{Saved, State, Store};
 
@@ -49,6 +53,8 @@ impl RpcError {
     pub const NO_METHOD: i64 = -32601;
     pub const BAD_PARAMS: i64 = -32602;
     pub const FAILED: i64 = -32000;
+    /// Locked: unlock to see or change the workspace.
+    pub const LOCKED: i64 = -32001;
 
     fn new(code: i64, message: impl Into<String>) -> RpcError {
         RpcError {
@@ -98,6 +104,7 @@ pub struct Shared {
     /// Saved proposals: the same folder the `sy` CLI uses, beside the index.
     pub store: Option<Store>,
     pub conformance: Mutex<Conformance>,
+    pub lock: Mutex<Lock>,
 }
 
 impl Shared {
@@ -110,6 +117,23 @@ impl Shared {
             router: Mutex::new(None),
             store: None,
             conformance: Mutex::new(Conformance::default()),
+            lock: Mutex::new(Lock::unavailable()),
+        }
+    }
+
+    /// With a lock that has a key provider (item 14).
+    pub fn with_lock(mut self, lock: Lock) -> Shared {
+        self.lock = Mutex::new(lock);
+        self
+    }
+
+    /// An event's data as it may go out: without details while locked.
+    pub fn event_data(&self, kind: &str, data: Value) -> Value {
+        let locked = self.lock.lock().is_ok_and(|l| l.locked());
+        if locked && kind != "lock" {
+            Value::Null
+        } else {
+            data
         }
     }
 
@@ -179,7 +203,42 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
     if !session.greeted {
         return Err(RpcError::new(RpcError::INVALID, "say hello first"));
     }
+    // While locked, only the lock and the status words are open.
+    const OPEN: [&str; 7] = [
+        "status",
+        "region",
+        "subscribe",
+        "lock_state",
+        "lock",
+        "unlock",
+        "activity",
+    ];
+    if !OPEN.contains(&req.method.as_str()) && shared.lock.lock().map_err(failed)?.locked() {
+        return Err(RpcError::new(
+            RpcError::LOCKED,
+            "locked: unlock to see or change the workspace",
+        ));
+    }
     match req.method.as_str() {
+        "lock_state" => Ok(shared.lock.lock().map_err(failed)?.state()),
+        "lock" => {
+            let mut lock = shared.lock.lock().map_err(failed)?;
+            lock.lock();
+            Ok(lock.state())
+        }
+        "unlock" => {
+            let mut lock = shared.lock.lock().map_err(failed)?;
+            lock.unlock(std::time::Instant::now()).map_err(failed)?;
+            Ok(lock.state())
+        }
+        "activity" => {
+            shared
+                .lock
+                .lock()
+                .map_err(failed)?
+                .activity(std::time::Instant::now());
+            Ok(json!(true))
+        }
         "status" => {
             let status = shared.status.lock().map_err(failed)?;
             Ok(status_json(status.as_ref()))
@@ -240,6 +299,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
     }
 }
 
+/// A sealed proposal opened with the device's data key, which only an unlocked service holds.
+fn open(shared: &Shared, saved: Saved) -> Result<Saved, RpcError> {
+    if saved.sealed.is_none() {
+        return Ok(saved);
+    }
+    let lock = shared.lock.lock().map_err(failed)?;
+    let key = lock
+        .key()
+        .ok_or_else(|| RpcError::new(RpcError::LOCKED, "locked: unlock to read this proposal"))?;
+    saved.open(key).map_err(failed)
+}
+
 fn param<'a>(params: &'a Value, name: &str) -> Result<&'a str, RpcError> {
     params
         .get(name)
@@ -268,12 +339,12 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
                     .collect::<Vec<_>>()
             ))
         }
-        "proposal" => Ok(saved_json(
-            &store.load(param(params, "id")?).map_err(failed)?,
-            true,
-        )),
+        "proposal" => {
+            let saved = open(shared, store.load(param(params, "id")?).map_err(failed)?)?;
+            Ok(saved_json(&saved, true))
+        }
         "apply" => {
-            let mut saved = store.load(param(params, "id")?).map_err(failed)?;
+            let mut saved = open(shared, store.load(param(params, "id")?).map_err(failed)?)?;
             if saved.state == State::Applied {
                 return Err(failed(format!("{} is already applied", saved.id)));
             }
@@ -291,7 +362,7 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
             Ok(saved_json(&saved, false))
         }
         "undo" => {
-            let mut saved = match params.get("id").and_then(Value::as_str) {
+            let saved = match params.get("id").and_then(Value::as_str) {
                 Some(id) => store.load(id).map_err(failed)?,
                 None => store
                     .list()
@@ -304,6 +375,7 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
             if saved.state != State::Applied {
                 return Err(failed(format!("{} isn't applied", saved.id)));
             }
+            let mut saved = open(shared, saved)?;
             sy_write::undo(&root, &saved.applied().map_err(failed)?)
                 .map_err(|e| failed(format!("nothing written: {e}")))?;
             // Your own undo: the files going back aren't another writer fighting the fix.

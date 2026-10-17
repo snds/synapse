@@ -364,3 +364,97 @@ fn conformance_drafts_fixes_and_never_fights() {
     let events = after_check(&shared, &check(&shared), &changed, "t");
     assert!(events.iter().any(|(k, _)| *k == "proposal"), "{events:?}");
 }
+
+#[test]
+fn locked_means_locked() {
+    use std::collections::BTreeSet;
+    use sy_service::api::{RpcError, Session, Shared, handle_line};
+    use sy_service::conform::after_check;
+    use sy_service::lock::{Lock, UncheckedKey};
+    use sy_write::store::Store;
+
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "notes/a.md", "---\ndraft: yes\n---\n# A private note\n");
+    let then = SystemTime::now() - Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(r.join("notes/a.md"))
+        .unwrap()
+        .set_modified(then)
+        .unwrap();
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let key = UncheckedKey(age::x25519::Identity::generate());
+    let store = Store::sealed(data.path(), &key.0.to_public().to_string()).unwrap();
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), store).with_lock(Lock::new(
+        Some(Box::new(key)),
+        sy_service::lock::IDLE_DEFAULT,
+        Instant::now(),
+    ));
+    let mut s = Session::default();
+    let mut call = |method: &str, params: &str| -> serde_json::Value {
+        let line = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{method}","params":{params}}}"#);
+        serde_json::from_str(&handle_line(&shared, &mut s, &line).unwrap()).unwrap()
+    };
+    call("hello", r#"{"api":1}"#);
+
+    // Locked from the start: only the lock and the status words answer.
+    assert_eq!(call("overview", "null")["error"]["code"], RpcError::LOCKED);
+    assert!(call("status", "null")["result"].is_object());
+    assert_eq!(call("lock_state", "null")["result"]["locked"], true);
+
+    // Unlocked: a fix is drafted, and its text is sealed on disk.
+    assert_eq!(call("unlock", "null")["result"]["locked"], false);
+    assert!(call("overview", "null")["result"].is_object());
+    let report = {
+        let ix = shared.index.lock().unwrap();
+        sy_check::run(&ix).unwrap()
+    };
+    let changed: BTreeSet<String> = ["notes/a.md".to_owned()].into();
+    let events = after_check(&shared, &report, &changed, "t");
+    let id = events[0].1["id"].as_str().unwrap().to_owned();
+    let on_disk = std::fs::read_to_string(data.path().join(format!("{id}.json"))).unwrap();
+    assert!(
+        !on_disk.contains("private note"),
+        "the text is sealed: {on_disk}"
+    );
+    let shown = call("proposal", &format!(r#"{{"id":"{id}"}}"#));
+    assert!(
+        shown["result"]["diff"]
+            .as_str()
+            .unwrap()
+            .contains("+draft: \"yes\""),
+        "{shown}"
+    );
+
+    // Locked again: the text and the details are out of reach.
+    call("lock", "null");
+    assert_eq!(
+        call("proposal", &format!(r#"{{"id":"{id}"}}"#))["error"]["code"],
+        RpcError::LOCKED
+    );
+    assert!(
+        shared
+            .event_data("change", serde_json::json!({"paths": ["notes/a.md"]}))
+            .is_null()
+    );
+    assert!(
+        !shared
+            .event_data("lock", serde_json::json!({"locked": true}))
+            .is_null()
+    );
+
+    // Unlocked: it applies.
+    call("unlock", "null");
+    assert_eq!(
+        call("apply", &format!(r#"{{"id":"{id}"}}"#))["result"]["state"],
+        "applied"
+    );
+    assert!(
+        std::fs::read_to_string(r.join("notes/a.md"))
+            .unwrap()
+            .contains("draft: \"yes\"")
+    );
+}

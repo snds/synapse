@@ -10,6 +10,7 @@
 - **Item 5, the service side is done (2026-10-16):** fixes drafted when files change, the proposal methods, and the guard against fighting other writers. Notifications wait for packaging. Details under item 5.
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
+- **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -346,6 +347,22 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
   - **Mac:** keychain items bound to Touch ID need an App ID entitlement, so the app must be signed with an Apple team. A free development team (signing in to Xcode with an Apple ID) may be enough on Sean's own machines; that's tried first. The membership is still stuck with Apple support.
   - **Windows:** waits for D72's Hello spike on the Windows PC, which compares PRF with the other Hello routes.
 - **Gate:** S14 and scenario X8.
+
+**Done without signing (2026-10-16):**
+
+- **Sealed proposals (D97, `sy_write::store`):** a sealed store encrypts each proposal's file text with `age` (D73) to the device data key's public half. The ID, title, paths and hashes stay readable, so waiting proposals can be listed while locked. Reading the text needs the key, and the hashes still check it once open. Another key can't open it, and updating an opened proposal seals it again.
+- **`sy_service::lock`:**
+  - **`KeyProvider`:** the interface the Mac keychain and Windows Hello providers implement: the key's public half, and the key after the system's check.
+  - **`Lock`:** locked from the start when there's a provider. It locks on request and after the idle timeout (15 minutes by default, clamped to 1 minute–8 hours). Activity restarts the timer.
+  - **Without a provider, the lock is unavailable and nothing is locked.** Nothing pretends to be protected before signing makes the real providers possible.
+  - `UncheckedKey` is for tests only: it holds a key in memory with no check.
+- **The API:** `lock_state`, `lock`, `unlock` and `activity`.
+  - While locked, every other method that shows or changes workspace content is refused with its own error code, and events go out without their data.
+  - Sealed proposals open only with the unlocked key, for `proposal`, `apply` and `undo`.
+- **Tested end to end:** locked from the start (`overview` refused, `status` answers). Unlocked, a drafted fix is saved with its text sealed on disk and its diff shown. Locked again, the diff is refused and change events lose their details. Unlocked, the fix applies.
+- **Found:** `age` 0.12 has a `tag` recipient for P-256 keys in hardware. The Mac's Secure Enclave holds P-256 keys, so a tag recipient may let the device key never leave the enclave. To weigh when the Mac provider is tied in; D73's X25519 is what's built.
+- **Waiting on signing:** the Mac provider (a keychain item bound to the current Touch ID set needs an App ID), the Windows provider (D72's Hello spike on the Windows PC), and the system's screen-lock and sleep signals. Then the tray's Lock item, and `sy lock`.
+- **To watch:** one Windows CI run hung in `a_saved_file_is_indexed_within_a_second`, blocked on the index lock. The next three Windows runs passed. The test now takes the lock with a deadline and logs each batch, so a repeat fails with a message instead of hanging, and CI jobs time out.
 
 ### 15. Windows parity
 
