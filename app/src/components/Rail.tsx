@@ -86,8 +86,8 @@ export function Rail({ place }: { place: Place }) {
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">
       {/* The 52px top row: on macOS the window buttons sit at its left, and the row moves the window. */}
       <div className={cn("flex h-13 shrink-0 items-center gap-2 px-4 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
-        <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <Icon className="size-4" name="hub" fill />
+        <span className="flex size-6 items-center justify-center rounded-md bg-primary text-[13px] text-primary-foreground">
+          <Icon name="hub" fill />
         </span>
         <span className="text-sm font-semibold">{brand.name}</span>
       </div>
@@ -99,7 +99,7 @@ export function Rail({ place }: { place: Place }) {
               {g.items.map((it) => (
                 <li key={it.id}>
                   <PlaceLink place={it.id} aria-current={place === it.id ? "page" : undefined} className={itemClass(place === it.id)}>
-                    <Icon className="size-4.5" name={it.icon} fill={place === it.id} />
+                    <Icon name={it.icon} fill={place === it.id} />
                     <span className="flex-1 truncate">{it.label}</span>
                     {it.id === "health" && urgent > 0 && (
                       <span className="rounded-full bg-warning-surface px-1.5 text-[11px] font-medium tabular-nums text-warning-text">
@@ -116,7 +116,7 @@ export function Rail({ place }: { place: Place }) {
       </div>
       <div className="border-t p-2">
         <PlaceLink place="settings" aria-current={place === "settings" ? "page" : undefined} className={itemClass(place === "settings")}>
-          <Icon className="size-4.5" name="settings" fill={place === "settings"} />
+          <Icon name="settings" fill={place === "settings"} />
           Settings
         </PlaceLink>
       </div>

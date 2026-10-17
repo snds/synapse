@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, Icon, Kbd, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, cn } from "@unicron/ui";
+import { Badge, Button, Icon, IconButton, Kbd, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, Spinner } from "@unicron/ui";
 import { toast } from "sonner";
 import { placeLabel, type Place } from "@/components/Rail";
 import { useShell, type Theme } from "@/components/Shell";
@@ -27,9 +27,9 @@ function IndexRefresh() {
     }
   };
   return (
-    <Button variant="ghost" size="icon" aria-label="Refresh the index" disabled={overview.isFetching} onClick={refresh}>
-      <Icon name="refresh" className={cn("size-4.5", overview.isFetching && "animate-spin")} />
-    </Button>
+    <IconButton label="Refresh the index" disabled={overview.isFetching} onClick={refresh}>
+      {overview.isFetching ? <Spinner /> : <Icon name="refresh" />}
+    </IconButton>
   );
 }
 
@@ -56,14 +56,14 @@ export function Page({ place, inspectorLabel, inspector, children }: {
           <div className="flex-1" />
           <IndexRefresh />
           <Button variant="outline" size="sm" className="w-56 justify-start text-muted-foreground" onClick={openPalette}>
-            <Icon className="size-4" name="search" />
+            <Icon name="search" />
             <span className="flex-1 text-left">Search or run a command</span>
             <Kbd>⌘K</Kbd>
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Appearance" />}>
-              <Icon className="size-4.5" name={theme === "dark" ? "dark_mode" : theme === "light" ? "light_mode" : "contrast"} />
-            </DropdownMenuTrigger>
+            <DropdownMenuTrigger
+              render={<IconButton label="Appearance" icon={theme === "dark" ? "dark_mode" : theme === "light" ? "light_mode" : "contrast"} />}
+            />
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
                 <DropdownMenuRadioItem value="system">Match the system</DropdownMenuRadioItem>

@@ -48,7 +48,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false} initialFocus={input}>
         <DialogTitle className="sr-only">Commands</DialogTitle>
         <div className="flex items-center gap-2 border-b px-3">
-          <Icon name="search" className="size-4.5 text-muted-foreground" />
+          <span className="flex text-sm"><Icon name="search" tone="muted" /></span>
           <input
             ref={input}
             value={query}
@@ -78,7 +78,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
               onClick={() => run(c)}
               className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-sm", n === active && "bg-accent text-accent-foreground")}
             >
-              <Icon name={c.icon} className="size-4.5 text-muted-foreground" />
+              <Icon name={c.icon} tone="muted" />
               <span className="flex-1">{c.label}</span>
               {c.hint && <span className="text-xs text-muted-foreground">{c.hint}</span>}
             </li>

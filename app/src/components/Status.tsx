@@ -17,7 +17,7 @@ export function SeverityBadge({ severity, count, className }: { severity: Severi
   const s = SEVERITY[severity];
   return (
     <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium", s.tone, className)}>
-      <Icon className="size-3.5" name={s.icon} fill />
+      <Icon name={s.icon} fill />
       {count !== undefined && <span className="tabular-nums">{count.toLocaleString()}</span>}
       {s.label}
     </span>
@@ -34,7 +34,7 @@ export function HealthLabel({ health, compact = false }: { health: Health; compa
   const h = HEALTH[health];
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs font-medium", h.tone)}>
-      <Icon className="size-[15px]" name={h.icon} fill />
+      <Icon name={h.icon} fill />
       {compact ? <span className="sr-only">{h.label}</span> : h.label}
     </span>
   );

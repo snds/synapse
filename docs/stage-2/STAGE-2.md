@@ -4,7 +4,7 @@
 
 **Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D97 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, signing later, Watch in Stage 4, the local API and what the key guards. Everything is built except the parts that need signing: those are tied in once Sean has an Apple team and a Windows signing route.
 
-- **Item 1, in progress:** the Stage 1 carry-overs and the [Stage 2 security review](security-review.md) are done (2026-10-16): ten threats, three closed, the rest with their items. Unicron 0.2 and Sean's UI feedback are next.
+- **Item 1, in progress:** the Stage 1 carry-overs, the [Stage 2 security review](security-review.md) (ten threats, three closed, the rest with their items) and Unicron 0.2 are done (2026-10-16). Sean's UI feedback is next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
 - **Item 4, built on Mac and Linux (2026-10-16):** the local API and the app as its client. The Windows pipe comes with `sy-os`. Details under item 4.
 - **Item 5, the service side is done (2026-10-16):** fixes drafted when files change, the proposal methods, and the guard against fighting other writers. Notifications wait for packaging. Details under item 5.
@@ -130,6 +130,7 @@ _Arrows mean "needs". Items 8, 10, 12 and 13 need only what Stage 1 built, so th
   - give scheduled tools a minimal environment;
   - keep the index out of backups.
 - **Unicron 0.2.** Another session shipped it. The app is on 0.1.0, which is inside D90's support window. Moving now means the screens are built once.
+  - **Done (2026-10-16):** the app is on `@unicron/ui` 0.2.0. Its additions replaced 14 of the 18 class overrides the design-system ratchet counted: icon-only buttons are `IconButton`s, whose label is both the accessible name and the tooltip; muted icons use `tone`; icons take their size from the text around them. The ratchet's baseline is now 4: the command palette's frame and its hidden title, the search button's width, and Health's pressed filter colors.
 - **Sean's UI feedback,** taken before the screens are rebuilt.
 
 ### 2. Service core (`sy-service`)

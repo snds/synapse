@@ -184,7 +184,7 @@ export function IssueInspector({ issue }: { issue: HealthIssue }) {
           </div>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => toast.success("Applied the change. Undo is in History.")}>
-              <Icon className="size-4" name="check" /> Accept
+              <Icon name="check" /> Accept
             </Button>
             <Button size="sm" variant="outline" onClick={() => toast("Proposal rejected")}>
               Reject
@@ -192,9 +192,11 @@ export function IssueInspector({ issue }: { issue: HealthIssue }) {
           </div>
         </div>
       ) : (
-        <Button size="sm" variant="outline" className="self-start" onClick={() => toast("An agent job will draft this fix for review")}>
-          <Icon className="size-4" name="smart_toy" /> Ask an agent to propose a fix
-        </Button>
+        <div>
+          <Button size="sm" variant="outline" onClick={() => toast("An agent job will draft this fix for review")}>
+            <Icon name="smart_toy" /> Ask an agent to propose a fix
+          </Button>
+        </div>
       )}
     </div>
   );
