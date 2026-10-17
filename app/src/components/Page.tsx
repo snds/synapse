@@ -27,8 +27,10 @@ function IndexRefresh() {
     }
   };
   return (
-    <IconButton label="Refresh the index" disabled={overview.isFetching} onClick={refresh}>
-      {overview.isFetching ? <Spinner /> : <Icon name="refresh" />}
+    // While it refreshes, the glyph spins but says nothing: the button's name stays its label
+    // (WCAG 2.5.3), and aria-busy says it's working.
+    <IconButton label="Refresh the index" disabled={overview.isFetching} aria-busy={overview.isFetching} onClick={refresh}>
+      {overview.isFetching ? <Spinner role="presentation" aria-label="" aria-hidden /> : <Icon name="refresh" />}
     </IconButton>
   );
 }
