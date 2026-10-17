@@ -218,6 +218,9 @@ async function main() {
           if (!busy) break;
           await sleep(100);
         }
+        // Icons are a font: until it has loaded, a glyph reads as its name ("contrast"), and axe
+        // judges that text. Check what a person sees, with the fonts in.
+        await evaluate(`document.fonts.ready.then(() => document.fonts.status)`);
         if (screen.open) {
           await evaluate(screen.open);
           await sleep(400);
