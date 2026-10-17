@@ -87,9 +87,18 @@ async function serve() {
     if (b.status) throw new Error("the app didn't build");
   }
   const port = 4300 + Math.floor(Math.random() * 500);
-  const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: APP });
-  await waitFor(server.stdout, /Local:\s+(http:\/\/\S+)/, 30_000);
-  return { url: `http://localhost:${port}`, stop: () => server.kill() };
+  const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
+    cwd: APP,
+    env: { ...process.env, NO_COLOR: "1" },
+  });
+  const url = `http://localhost:${port}`;
+  // Ready when it answers (its log is colored on CI, so it isn't parsed).
+  for (let waited = 0; ; waited += 200) {
+    if (await fetch(url).then((r) => r.ok, () => false)) break;
+    if (waited > 30_000 || server.exitCode !== null) throw new Error("vite preview didn't start");
+    await sleep(200);
+  }
+  return { url, stop: () => server.kill() };
 }
 
 /** A minimal DevTools protocol client over Node's built-in WebSocket. */
