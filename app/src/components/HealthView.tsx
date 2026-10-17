@@ -111,10 +111,10 @@ export function HealthView() {
         >
           <TabsList variant="line">
             <TabsTrigger value="issues">
-              Issues <span className="tabular-nums opacity-75">{all.length}</span>
+              Issues <span className="tabular-nums">{all.length}</span>
             </TabsTrigger>
             <TabsTrigger value="fixes">
-              Waiting fixes <span className="tabular-nums opacity-75">{waiting.length}</span>
+              Waiting fixes <span className="tabular-nums">{waiting.length}</span>
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -142,7 +142,7 @@ export function HealthView() {
             // under the 3:1 a state needs (WCAG 1.4.11). Proposed upstream as a toggle fix.
             <ToggleGroupItem key={s} value={s} className="capitalize data-pressed:bg-primary data-pressed:text-primary-foreground">
               {s}
-              <span className="tabular-nums opacity-75">{s === "all" ? all.length : counts[s]}</span>
+              <span className="tabular-nums">{s === "all" ? all.length : counts[s]}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

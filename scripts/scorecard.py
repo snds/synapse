@@ -21,7 +21,7 @@ automated one runs; the rest say what they wait for:
   S7  value round trip        the app's format tests
   S8  agent apps detection    scripts/surface-parity.py
   S9  resident cost           the running service's memory and CPU while idle
-  S10 accessibility           axe-core on every screen; the keyboard walk-through waits for a person
+  S10 accessibility           axe-core on every screen, contrast by APCA; the keyboard walk-through waits
   S11 Windows parity          the Windows job of the latest CI run, and the Windows PC
   S12 clean uninstall         waits for packaging (item 16)
   S13 only you reach it       the API test (hello first, the socket's folder and file modes)
@@ -285,10 +285,14 @@ def s10():
         return {"pass": False, "measure": "no result", "detail": (out.stdout + out.stderr).strip()[-300:]}
     if m[4] != "0":
         return {"pass": False, "measure": f"{m[4]} serious", "detail": out.stdout.strip()[-300:]}
+    c = re.search(r"APCA Bronze (\d+) elements below; Silver\+ (\d+); WCAG fallback (\d+); (\d+) couldn't be measured", out.stdout)
+    contrast = (f"APCA Bronze {c[1]} below, Silver+ target {c[2]} below, WCAG fallback {c[3]}, {c[4]} not measurable; "
+                if c else "")
     # A clean automated run is necessary, not sufficient: rules find about a third of real problems.
     return {"pass": None, "measure": f"axe: {m[4]} serious",
-            "detail": f"axe-core, WCAG 2.2 A and AA, on {m[1]} screens in {m[2]} themes: {m[3]} findings; the graph "
-                      "has a list version. Every action by keyboard, and a screen-reader pass, wait for a person."}
+            "detail": f"axe-core, WCAG 2.2 A and AA with contrast by APCA Bronze, on {m[1]} screens in {m[2]} themes: "
+                      f"{contrast}the graph has a list version. Every action by keyboard, and a screen-reader pass, "
+                      "wait for a person."}
 
 
 def s11():

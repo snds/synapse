@@ -544,7 +544,7 @@ function LibraryInspector({ path, answer, editor, version, entries, onOpen }: {
             <TabsTrigger value="outline">Outline</TabsTrigger>
             <TabsTrigger value="links">Links</TabsTrigger>
             <TabsTrigger value="checks">
-              Checks {answer.issues.length > 0 && <span className="tabular-nums opacity-75">{answer.issues.length}</span>}
+              Checks {answer.issues.length > 0 && <span className="tabular-nums">{answer.issues.length}</span>}
             </TabsTrigger>
           </TabsList>
         </Tabs>

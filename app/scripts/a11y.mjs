@@ -4,8 +4,14 @@
 // uses the Chrome or Chromium already on the machine (GitHub's runners have one).
 //
 // The app runs on its sample data (a plain browser has no engine), so every screen renders the
-// same components it does in the app. The gate is WCAG 2.2 A and AA: a serious or critical
-// violation fails the run. Best-practice findings are listed but don't fail it.
+// same components it does in the app.
+//
+// The gate: WCAG 2.2 A and AA, except for contrast, where APCA is primary and WCAG is the fallback
+// (Sean, 2026-10-17). Text contrast is gated on APCA Bronze, APCA's minimum (apca-check's rules on
+// the reference apca-w3): Lc 75 under 16px, 60 from 16px, 45 from 32px. A serious or critical gate
+// finding fails the run. Reported but not gating: WCAG 1.4.3's ratio (the fallback), APCA Silver+
+// (the size-and-weight target), and best practices. Non-text contrast (borders, icons, focus rings)
+// isn't checked by either rule set; it stays with the visual review.
 //
 // A clean run means no violation a machine can detect, never "accessible": automated rules find
 // roughly a third of real problems. Keyboard paths and screen-reader use still need people.
@@ -19,6 +25,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "vite";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -49,7 +56,24 @@ const SCREENS = [
   },
 ];
 const THEMES = ["light", "dark"];
-const GATE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+const GATE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "apca-bronze"];
+/** Rules that report without gating: WCAG's contrast ratio is the fallback; Silver+ is the target. */
+const ADVISORY = new Set(["color-contrast", "color-contrast-apca-silver"]);
+
+/** apca-check's rules, bundled for the page and pointed at the axe already loaded there. */
+async function apcaBundle() {
+  const out = await build({
+    root: APP,
+    configFile: false,
+    logLevel: "silent",
+    build: {
+      write: false,
+      lib: { entry: path.join(APP, "scripts", "apca-entry.js"), formats: ["iife"], name: "syApca" },
+      rollupOptions: { external: ["axe-core"], output: { globals: { "axe-core": "axe" } } },
+    },
+  });
+  return (Array.isArray(out) ? out[0] : out).output[0].code;
+}
 
 function findChrome() {
   if (process.env.CHROME) return process.env.CHROME;
@@ -159,6 +183,8 @@ async function main() {
   ]);
   const findings = [];
   const screens = [];
+  let unmeasured = 0;
+  const unmeasuredWhy = [];
   try {
     const [, wsUrl] = await waitFor(chrome.stderr, /DevTools listening on (ws:\/\/\S+)/, 30_000);
     const cdp = await connect(wsUrl);
@@ -169,6 +195,7 @@ async function main() {
     await page("Runtime.enable");
     await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
+    const apca = await apcaBundle();
     const evaluate = async (expression) => {
       const r = await page("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -196,14 +223,24 @@ async function main() {
           await sleep(400);
         }
         await sleep(300);
-        if (!(await evaluate(`typeof window.axe === "object"`))) await evaluate(axe);
-        const result = await evaluate(`axe.run(document, { resultTypes: ["violations"] }).then((r) => r.violations.map((v) => ({
-          rule: v.id, impact: v.impact, tags: v.tags, help: v.help, url: v.helpUrl,
-          nodes: v.nodes.map((n) => ({ target: n.target.join(" "), summary: n.failureSummary })),
-        })))`);
+        if (!(await evaluate(`typeof window.axe === "object"`))) {
+          await evaluate(axe);
+          await evaluate(apca);
+        }
+        const run = await evaluate(`axe.run(document, { resultTypes: ["violations", "incomplete"] }).then((r) => ({
+          violations: r.violations.map((v) => ({
+            rule: v.id, impact: v.impact, tags: v.tags, help: v.help, url: v.helpUrl,
+            nodes: v.nodes.map((n) => ({ target: n.target.join(" "), summary: n.failureSummary })),
+          })),
+          unmeasured: r.incomplete.filter((v) => v.id === "color-contrast-apca-bronze").reduce((a, v) => a + v.nodes.length, 0),
+          unmeasuredWhy: r.incomplete.filter((v) => v.id === "color-contrast").flatMap((v) => v.nodes.map((n) => [n.target.join(" ").slice(0, 70), (n.any[0] || {}).message || ""])),
+        }))`);
+        const result = run.violations;
+        unmeasured += run.unmeasured;
+        unmeasuredWhy.push(...run.unmeasuredWhy.map(([t, m]) => ({ screen: screen.name, theme, target: t, why: m })));
         screens.push({ screen: screen.name, theme, violations: result.length });
         for (const v of result) {
-          const gate = v.tags.some((t) => GATE_TAGS.includes(t));
+          const gate = !ADVISORY.has(v.rule) && v.tags.some((t) => GATE_TAGS.includes(t));
           findings.push({
             id: `${v.rule}@${screen.name}/${theme}`,
             severity: v.impact,
@@ -215,7 +252,7 @@ async function main() {
             screen: screen.name,
             theme,
             nodes: v.nodes.length,
-            examples: v.nodes.slice(0, 3),
+            examples: v.nodes,
             url: v.url,
           });
         }
@@ -238,16 +275,19 @@ async function main() {
   const serious = findings.filter((f) => f.gate && (f.severity === "serious" || f.severity === "critical"));
   const byRule = new Map();
   for (const f of findings) {
-    const key = `${f.rule} (${f.severity}${f.gate ? "" : ", best practice"})`;
+    const why = f.rule === "color-contrast" ? ", WCAG fallback" : f.rule === "color-contrast-apca-silver" ? ", APCA Silver+ target" : f.gate ? "" : ", best practice";
+    const key = `${f.rule} (${f.severity}${why})`;
     byRule.set(key, [...(byRule.get(key) ?? []), f]);
   }
-  console.log(`S10 axe-core: ${SCREENS.length} screens × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA)`);
+  const count = (rule) => findings.filter((f) => f.rule === rule).reduce((a, f) => a + f.nodes, 0);
+  console.log(`S10 axe-core: ${SCREENS.length} screens × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
+  console.log(`  contrast: APCA Bronze ${count("color-contrast-apca-bronze")} elements below; Silver+ ${count("color-contrast-apca-silver")}; WCAG fallback ${count("color-contrast")}; ${unmeasured} couldn't be measured`);
   for (const [rule, list] of [...byRule].sort()) {
     const where = [...new Set(list.map((f) => `${f.screen}/${f.theme}`))];
     console.log(`  ${rule}: ${list.reduce((a, f) => a + f.nodes, 0)} elements on ${where.length} screen states, e.g. ${list[0].selector} (${where.slice(0, 3).join("; ")})`);
   }
   const out = opt("--out");
-  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings }, null, 2));
+  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy }, null, 2));
   return serious.length ? 1 : 0;
 }
 

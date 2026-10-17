@@ -11,7 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
-- **S10's automated half runs (2026-10-16):** axe-core on all 14 screens in light and dark, in CI too: 0 findings after two fixes. The keyboard walk-through waits for a person. Details under item 17.
+- **S10's automated half runs (2026-10-16, APCA added 2026-10-17):** axe-core on all 14 screens in light and dark, in CI too, with text contrast gated on APCA Bronze (APCA primary, WCAG fallback). 0 serious findings after fixing 14 structural ones and 365 elements under APCA's minimum. The keyboard walk-through waits for a person. Details under item 17.
 - **Item 17, the scorecard runs (2026-10-16):** `scripts/scorecard.py --stage 2`. On T1b: 9 of 13 pass, 4 wait for something outside the code (Obsidian on Sean's Mac, an accessibility checker, the Windows PC, packaging). Details under item 17.
 - **Item 10, the graph is built (2026-10-16):** Sigma.js over every typed file, laid out by domain, area and hub; filters; edge kinds by color and pattern, in words for the selection; and a list version. Live: 1,914 nodes and 5,050 edges, read in 12 ms and laid out in 13 ms. Details under item 10.
 - **Item 11, the impact review is built (2026-10-16):** a fact's new value, what updates with it, the mentions to check and the history left alone; Accept applies it as one proposal, with undo. S5 passes: no drift after applying. Details under item 11.
@@ -489,6 +489,15 @@ S1 (daily use) is Sean's own tally over two weeks.
   - `scrollable-region-focusable` on the Library: the editor's text is in the tab order, and now says so.
 - **Also fixed:** the graph used to take the whole page down where WebGL isn't available. It now says so and offers the list. CI draws it with WebGL in software.
 - **Now: 0 findings on all 28 screen states,** color contrast included.
+- **APCA is primary for contrast, WCAG the fallback (Sean, 2026-10-17):**
+  - **How:** `apca-check` (Stack Exchange, MIT) adds APCA rules to axe, on the reference `apca-w3` 0.1.9. The gate is APCA Bronze, APCA's minimum: Lc 75 for text under 16px, 60 from 16px, 45 from 32px. It's at or above the vault's floors everywhere. axe's WCAG ratio still runs and reports as the fallback; APCA Silver+ reports as the target. Neither checks non-text contrast (borders, icons, focus rings), which stays with the visual review.
+  - **Licenses:** `apca-w3` (Limited W3 License) and `colorparsley` (AGPL v3) are licensed for checking web content. They're dev-only: bundled into the page under test by `app/scripts/apca-entry.js`, never imported by the app or shipped. An APCA feature inside the app would need a closer look at those terms first.
+  - **First run: 365 elements under Bronze on 27 of 28 screen states, while WCAG passed every one.** The causes and fixes, all in the app's extension layer (`app/src/app-extension.css`), measured with the reference code:
+    - Dark muted text, Unicron's `neutral.400`: WCAG 7.7:1, but Lc 49-52 at 11-14px. Now `neutral.200`: Lc 86 or more on every surface, with normal text still clearly brighter (Lc 105). `neutral.300` was tried first; it missed by one point on accent surfaces (the shortcut badges, selected rows). This joins the light-mode correction already proposed upstream in snds/unicron#6.
+    - The app's status colors: text Lc 63-71 on their tinted surfaces. Now Lc 77 or more light and 81 or more dark.
+    - Counts dimmed with `opacity-75` in tab labels: no longer dimmed.
+  - **Now:** APCA Bronze 0 below, WCAG fallback 0. Silver+ finds 1,198 elements below its table, almost all because Silver allows no text under 14px and asks Lc 100 at 14px. That's the type scale, for Sean's UI review, not a color fix.
+  - **Couldn't be measured: 216 elements,** mostly text beside an icon, graph list rows under the sticky header, and one-character numbers. They use the same color pairs as measured ones. `--out` lists each with its reason.
 - **Not a pass yet:** automated rules find about a third of real problems. The scorecard keeps S10 waiting until a person has done every action by keyboard and a screen-reader pass.
 - **A testing trap found on the way:** a query string before the `#` (a cache-buster) is read by the router as part of a route's own parameters. The app never has one; the checks no longer use one.
 

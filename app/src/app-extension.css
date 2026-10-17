@@ -4,10 +4,11 @@
  * Unicron's rules: roles only this app has live here; alias Unicron's tiers (--g-*, --*), swap only
  * in .dark, expose to Tailwind through this file's own @theme inline block. Never edit the core.
  *
- * Measured with WCAG 2 contrast in sRGB; every value is inside the sRGB gamut for every hue, so no
- * browser clipping changes the result:
- *   status text on its own surface, on background, card, sidebar and accent:
- *   at least 5.6:1 light, 8.0:1 dark.
+ * Contrast: APCA is primary and WCAG 2 is the fallback (Sean, 2026-10-17). Measured with the
+ * reference APCA code (apca-w3 0.1.9) against APCA Bronze, which asks Lc 75 for text under 16px.
+ * The status roles are used at 11-12px, so they meet Lc 75:
+ *   status text on its own surface, on background and on card: Lc 77 or more light, 81 or more
+ *   dark (worst: green and blue light, red dark). `npm run a11y` checks the rendered screens.
  */
 
 /* ---- Status roles: Health's severities, the project health labels, Home's "next" callout. ---- */
@@ -15,7 +16,7 @@
 :root {
   --status-surface-l: 0.93;
   --status-surface-c: 0.035;
-  --status-text-l: 0.46;
+  --status-text-l: 0.4;
   --status-text-c: 0.09;
   /* Neutral stays grey: a whisper of chroma, like Unicron's own neutral ramp. */
   --status-neutral-surface-c: 0.012;
@@ -39,15 +40,15 @@
 }
 
 .dark {
-  --status-surface-l: 0.26;
+  --status-surface-l: 0.22;
   --status-surface-c: 0.05;
-  --status-text-l: 0.8;
-  --status-text-c: 0.1;
+  --status-text-l: 0.9;
+  --status-text-c: 0.08;
 }
 
-/* ---- Accessibility corrections to two core roles (proposed upstream to Unicron). ---- */
+/* ---- Accessibility corrections to core roles (proposed upstream to Unicron, snds/unicron#6). ---- */
 /*
- * Light mode only; Unicron's dark values already pass.
+ * Light mode:
  * - Muted text: neutral.500 measures 4.39:1 on the sidebar and 4.06:1 on accent and muted, under
  *   WCAG's 4.5:1 for text. neutral.600 measures 6.67:1 or more.
  * - Focus ring: drawn at 50% (ring-ring/50, outline-ring/50), neutral.400 measures 1.54:1 against
@@ -58,9 +59,17 @@
   --ring: var(--g-neutral-900);
 }
 
-/* Dark: neutral.500 at 50% measures 1.88:1 on card; neutral.200 at 50% measures 4.07:1 or more. */
+/*
+ * Dark mode:
+ * - Focus ring: neutral.500 at 50% measures 1.88:1 on card; neutral.200 at 50% measures 4.07:1 or more.
+ * - Muted text: neutral.400 passes WCAG (7.7:1) but reads at Lc 49-52 by APCA, under Bronze's Lc 75
+ *   for the 11-14px text it's used at. neutral.300 still misses on accent and muted (Lc 74: the
+ *   shortcut badges, selected rows). neutral.200 measures Lc 86 or more on every surface, and
+ *   foreground stays clearly brighter (neutral.25, Lc 105), the same kind of gap as light mode's.
+ */
 .dark {
   --ring: var(--g-neutral-200);
+  --muted-foreground: var(--g-neutral-200);
 }
 
 @theme inline {
