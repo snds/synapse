@@ -254,6 +254,7 @@ fn check_report(ix: &sy_index::Index, args: &[String]) -> Result<sy_check::Check
         let policy = sy_check::tools::Policy {
             allow_write: false,
             trusted: true,
+            minimal_env: false,
         };
         let (issues, _) = sy_check::run_tools(ix, policy).map_err(|e| e.to_string())?;
         report.issues.extend(issues);
@@ -567,6 +568,7 @@ fn tool_run(args: &[String]) -> (u8, String) {
     let policy = sy_check::tools::Policy {
         allow_write: args.iter().any(|a| a == "--allow-write"),
         trusted: true,
+        minimal_env: false,
     };
     let result = match sy_check::tools::execute(&snap.root, &plan, policy) {
         Ok(r) => r,

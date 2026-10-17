@@ -331,7 +331,23 @@ fn tools_run_with_their_manifests() {
       "params": {"word": {"description": "A word", "default": "hi"}}
     }"#,
     );
-    write(r, "09-tools/sleep.py", "import time\ntime.sleep(30)\n");
+    // It starts a process of its own that keeps the output open: a timeout must stop both.
+    write(
+        r,
+        "09-tools/sleep.py",
+        "import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\ntime.sleep(30)\n",
+    );
+    write(
+        r,
+        "09-tools/env.py",
+        "import json, os\nprint(json.dumps(sorted(os.environ)))\n",
+    );
+    write(
+        r,
+        "09-tools/env.tool.json",
+        r#"{"id": "n-0000eeee", "name": "env", "language": "python", "entry": "env.py",
+      "safety": "read-only", "network": false, "output": "json", "timeout_s": 20}"#,
+    );
     write(
         r,
         "09-tools/sleep.tool.json",
@@ -360,6 +376,7 @@ fn tools_run_with_their_manifests() {
     let trusted = Policy {
         allow_write: false,
         trusted: true,
+        minimal_env: false,
     };
 
     let ok = execute(r, &echo.plan(None, &Default::default()).unwrap(), trusted).unwrap();
@@ -378,7 +395,29 @@ fn tools_run_with_their_manifests() {
     let slow = execute(r, &sleep.plan(None, &Default::default()).unwrap(), trusted).unwrap();
     assert!(
         slow.timed_out && !slow.passed && slow.millis < 10_000,
-        "{slow:?}"
+        "the whole process tree stops at the timeout: {slow:?}"
+    );
+
+    // A minimal environment keeps PATH and drops the rest, such as Cargo's own variables.
+    let env = tools.iter().find(|t| t.manifest.name == "env").unwrap();
+    let plan = env.plan(None, &Default::default()).unwrap();
+    let names = |policy: Policy| -> Vec<String> {
+        let r = execute(r, &plan, policy).unwrap();
+        serde_json::from_value(r.json.expect("a JSON list")).unwrap()
+    };
+    let full = names(trusted);
+    let minimal = names(Policy {
+        minimal_env: true,
+        ..trusted
+    });
+    assert!(full.iter().any(|n| n == "CARGO_MANIFEST_DIR"), "{full:?}");
+    assert!(
+        !minimal.iter().any(|n| n == "CARGO_MANIFEST_DIR"),
+        "{minimal:?}"
+    );
+    assert!(
+        minimal.iter().any(|n| n.eq_ignore_ascii_case("PATH")),
+        "{minimal:?}"
     );
 
     let report = run_on(&snap, &schemas);

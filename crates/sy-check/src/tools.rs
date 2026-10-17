@@ -334,7 +334,7 @@ impl Tool {
     }
 }
 
-/// What a caller allows. Both default to no.
+/// What a caller allows. Each defaults to no.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Policy {
     /// Runs whose safety isn't read-only may go ahead.
@@ -342,6 +342,52 @@ pub struct Policy {
     /// The workspace is the person's own. Tools in any other workspace never run before review
     /// (D80).
     pub trusted: bool,
+    /// Run with only the environment a tool needs ([`KEPT_ENV`]), not the caller's: scheduled
+    /// runs, so a token in the environment never reaches a tool (Stage 1 security review).
+    pub minimal_env: bool,
+}
+
+/// The variables a tool keeps in a minimal environment: where programs and home are, the
+/// language, and the temporary folder. Windows needs its system folders too.
+pub const KEPT_ENV: [&str; 17] = [
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PATHEXT",
+];
+
+/// Stops a process and everything it started. On Unix the tool runs as the leader of its own
+/// process group, so the whole group goes; on Windows, `taskkill /T` stops the tree.
+fn stop_tree(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        use nix::sys::signal::{Signal, killpg};
+        use nix::unistd::Pid;
+        let _ = killpg(Pid::from_raw(child.id() as i32), Signal::SIGKILL);
+    }
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// What a run did.
@@ -394,12 +440,26 @@ pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, St
         ));
     }
     let start = Instant::now();
-    let mut child = Command::new(&plan.program)
-        .args(&plan.args)
+    let mut cmd = Command::new(&plan.program);
+    cmd.args(&plan.args)
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    if policy.minimal_env {
+        cmd.env_clear();
+        for key in KEPT_ENV {
+            if let Some(value) = std::env::var_os(key) {
+                cmd.env(key, value);
+            }
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0); // its own group, so a timeout stops what it started too
+    }
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("can't start {}: {e}", plan.program))?;
     let out = child
@@ -417,8 +477,9 @@ pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, St
             Some(status) => break Some(status),
             None if start.elapsed() >= limit => {
                 timed_out = true;
-                let _ = child.kill();
-                let _ = child.wait();
+                // A process it started may hold the output open; stop them all, or reading the
+                // output would wait for it.
+                stop_tree(&mut child);
                 break None;
             }
             None => std::thread::sleep(Duration::from_millis(10)),
@@ -706,7 +767,7 @@ mod tests {
                 &write,
                 Policy {
                     allow_write: true,
-                    trusted: false
+                    ..Policy::default()
                 }
             )
             .unwrap_err()
@@ -717,8 +778,8 @@ mod tests {
                 root,
                 &write,
                 Policy {
-                    allow_write: false,
-                    trusted: true
+                    trusted: true,
+                    ..Policy::default()
                 }
             )
             .unwrap_err()

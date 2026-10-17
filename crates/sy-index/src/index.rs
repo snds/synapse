@@ -132,6 +132,9 @@ impl Index {
             if fresh || default_dir().is_some_and(|d| d == dir) {
                 private(dir, 0o700);
             }
+            if default_dir().is_some_and(|d| d == dir) {
+                exclude_from_backups(dir);
+            }
         }
         let conn = Connection::open(db)?;
         private(db, 0o600); // before the WAL files exist, which SQLite creates with its mode
@@ -595,6 +598,34 @@ struct Known {
 fn default_dir() -> Option<PathBuf> {
     let dirs = directories::ProjectDirs::from("design", "snds", "sy")?;
     Some(dirs.data_local_dir().join("index"))
+}
+
+/// Keeps the app's index folder out of backups: it's a cache, rebuilt from the workspace, and it
+/// holds workspace text (Stage 1 security review). On the Mac that's Time Machine's own exclusion,
+/// set once; a marker file records it. Windows' backup tools leave local app data out by default.
+fn exclude_from_backups(dir: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        let marker = dir.join(".backup-excluded");
+        if marker.exists() {
+            return;
+        }
+        let done = std::process::Command::new("tmutil")
+            .arg("addexclusion")
+            .arg(dir)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if done {
+            let _ = std::fs::write(
+                &marker,
+                "excluded from Time Machine by tmutil addexclusion\n",
+            );
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = dir;
 }
 
 /// Narrows a file's or folder's permissions to the user (Unix). On Windows the app's data folder
