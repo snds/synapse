@@ -1,6 +1,6 @@
 # app/ — the desktop app's interface
 
-**Today (Stage 2):** the window of the tray service (D91). Every screen reads your workspace through the service's local API (D96); the app no longer opens the index itself. In a plain browser, the same calls answer from sample data, marked "Sample". What's left: [../docs/stage-2/checklist.md](../docs/stage-2/checklist.md).
+**Today (Stage 2):** the window of the tray service (D91). Every screen reads your workspace through the service's local API (D96); the app no longer opens the index itself. In a plain browser, the same calls answer from sample data, marked "Sample". What's left: [the Stage 2 checklist](https://github.com/snds/workspace/blob/main/07-projects/26-synapse/stage-2-checklist.md) in Sean's workspace.
 
 Run the app (it reads `~/Projects/workspace`, or the `workspace` set in `settings.json` in the app's data folder):
 

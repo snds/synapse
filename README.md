@@ -9,7 +9,7 @@ A desktop app and tray service for Mac and Windows that makes an AI workspace vi
 - **Create and import.** It builds new workspaces and brings in existing ones, with measured results.
 - **Personas.** It keeps each persona's accounts and tools apart.
 
-**Status:** Stage 2 (app and tray). Everything is built except the parts that need signing or other hardware. What's left: [docs/stage-2/checklist.md](docs/stage-2/checklist.md). The plan: [docs/stage-2/STAGE-2.md](docs/stage-2/STAGE-2.md).
+**Status:** Stage 2 (app and tray). Everything is built except the parts that need signing or other hardware. What's left, as a checklist: [`07-projects/26-synapse/stage-2-checklist.md`](https://github.com/snds/workspace/blob/main/07-projects/26-synapse/stage-2-checklist.md) in Sean's workspace. The plan: [docs/stage-2/STAGE-2.md](docs/stage-2/STAGE-2.md).
 
 ## Where things are
 

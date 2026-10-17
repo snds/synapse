@@ -2,7 +2,7 @@
 
 **Goal:** see and manage the workspace without asking an agent. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-2-app-and-tray). Size: 8–10 focused weeks in the roadmap; this plan sizes it at about 12, because Sean chose a separate service process and the key-guarding unlock now (D91, D93).
 
-**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D97 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, signing later, Watch in Stage 4, the local API and what the key guards. Everything is built except the parts that need signing: those are tied in once Sean has an Apple team and a Windows signing route. **What's left, as a checklist: [checklist.md](checklist.md).**
+**Status:** planned 2026-10-16, on Sean's go. Sean decided D91–D97 the same day: a separate service process, `unsafe` code in one crate, the key-guarding unlock, signing later, Watch in Stage 4, the local API and what the key guards. Everything is built except the parts that need signing: those are tied in once Sean has an Apple team and a Windows signing route. **What's left, as a checklist:** in Sean's workspace, beside this project's baton; the [README](../../README.md) links it.
 
 - **Item 1, in progress:** the Stage 1 carry-overs, the [Stage 2 security review](security-review.md) (ten threats, three closed, the rest with their items) and Unicron 0.2 are done (2026-10-16). Sean's UI feedback is next.
 - **Item 2, the library is done (2026-10-16):** the watcher, live index and scheduler in `sy-service`. The service program (item 3) runs it. Details under item 2.
@@ -519,7 +519,7 @@ S1 (daily use) is Sean's own tally over two weeks.
 
 ## What you'll be asked for
 
-Step by step, with what counts as a pass: [checklist.md](checklist.md).
+Step by step, with what counts as a pass: the Stage 2 checklist in Sean's workspace, beside this project's baton (the [README](../../README.md) links it).
 
 - ~~Approve D95–D97.~~ Approved 2026-10-16.
 - **Your UI feedback,** before the screens are rebuilt (item 1).
