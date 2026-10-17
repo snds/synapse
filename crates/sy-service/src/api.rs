@@ -8,6 +8,9 @@
 //!   proposals (item 5): `proposals`, `proposal`, `apply`, `undo`, `dismiss`, `release`.
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
 //!   waiting) and `contested` (a file was set aside), to clients that subscribed.
+//! - **For the screens (items 6–11):** `projects`, `skills`, `simulate` (a route with its token
+//!   cost), `history` (issue counts per check run) and `impact` (a fact's impact review, and with
+//!   a new value, a saved proposal).
 //! - **The lock (item 14):** `lock_state`, `lock`, `unlock` and `activity`. While locked, every
 //!   method that shows or changes workspace content is refused, and events go out without their
 //!   details.
@@ -283,6 +286,35 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .and_then(|s| s.region);
             serde_json::to_value(crate::region::effective(setting.as_deref())).map_err(failed)
         }
+        "projects" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            serde_json::to_value(crate::views::projects(&ix).map_err(failed)?).map_err(failed)
+        }
+        "skills" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            serde_json::to_value(crate::views::skills(&ix).map_err(failed)?).map_err(failed)
+        }
+        "simulate" => {
+            let request = req
+                .params
+                .get("request")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "simulate needs a request"))?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let mut router = shared.router.lock().map_err(failed)?;
+            let router = router.get_or_insert_with(|| sy_route::Router::load(&root));
+            Ok(crate::views::simulate(router, &root, request))
+        }
+        "history" => {
+            let limit = req
+                .params
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(100);
+            let ix = shared.index.lock().map_err(failed)?;
+            serde_json::to_value(ix.runs(limit.min(1000) as usize).map_err(failed)?).map_err(failed)
+        }
+        "impact" => impact(shared, &req.params),
         "agent_apps" => {
             let catalog = sy_surface::catalog().map_err(failed)?;
             let endpoints = req.params.get("endpoints").and_then(Value::as_bool) == Some(true);
@@ -297,6 +329,34 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             format!("no method {other}"),
         )),
     }
+}
+
+/// `impact {fact, value?}`: a fact's impact review; with a new value, also a saved proposal that
+/// changes its home, slots and views (item 11).
+fn impact(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
+    let fact = param(params, "fact")?;
+    let (node, field) = fact.split_once('.').ok_or_else(|| {
+        RpcError::new(
+            RpcError::BAD_PARAMS,
+            format!("{fact} isn't <node-id>.<field>"),
+        )
+    })?;
+    let ix = shared.index.lock().map_err(failed)?;
+    let snap = sy_check::Snapshot::read(&ix).map_err(failed)?;
+    let Some(value) = params.get("value").and_then(Value::as_str) else {
+        let review = sy_check::facts::impact(&snap, node, field).map_err(failed)?;
+        return Ok(json!({"impact": review, "proposal": null}));
+    };
+    let rules = sy_write::linter::Rules::load(ix.root());
+    let (review, proposal) =
+        sy_check::fixes::fact_update(&snap, node, field, value, &rules).map_err(failed)?;
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let saved = store.save(&proposal, &created).map_err(failed)?;
+    Ok(json!({"impact": review, "proposal": saved_json(&saved, false)}))
 }
 
 /// A sealed proposal opened with the device's data key, which only an unlocked service holds.

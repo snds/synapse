@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **Items 6–8 and 11, the engine side is done (2026-10-16):** the API methods the screens read (`projects`, `skills`, `simulate`, `history`, `impact`). The screens themselves come next. Details under item 6.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
 **TL;DR:**
@@ -255,6 +256,14 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
   - They're read from each project's Live handoff through the facts engine.
   - Pending items and session history sit beside them.
 - **Everything marked "Sample" today becomes real.**
+
+**The engine side for items 6–8 and 11 (2026-10-16):**
+
+- **`projects`:** every baton, newest first. Each comes with its project's title (its README's, else the baton's first heading) and its Live handoff fields. Live workspace: 15 batons in 8 ms.
+- **`skills`:** each skill's name, description, tier, hub, domain and trigger count, read at the top level (today's form) or under `metadata` (model v1). Live: 348 skills in 7 ms.
+- **`simulate`:** the load simulator's route, with each loaded file's token estimate and the total. It uses `workspace-harness.py`'s estimate (bytes ÷ 4, halves rounded to even, as Python does). Live: "dark-mode palette for this dashboard" loads 4 skills for 9,251 tokens, exactly the harness's figure. 22 ms.
+- **`history`:** each check run's counts by severity, kept in a table of their own (history, not cache: kept when the index is rebuilt), the latest thousand. The service records a run after each check.
+- **`impact {fact, value?}`:** a fact's impact review; with a new value, also a saved proposal (the facts engine's `fact_update`).
 
 ### 7. Health
 

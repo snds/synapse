@@ -63,6 +63,22 @@ impl Status {
         }
     }
 
+    /// Issue counts from critical to info, for the history of runs.
+    pub fn counts(report: &CheckReport) -> [usize; 5] {
+        let mut out = [0; 5];
+        for i in &report.issues {
+            let at = match i.severity {
+                Severity::Critical => 0,
+                Severity::High => 1,
+                Severity::Medium => 2,
+                Severity::Low => 3,
+                Severity::Info => 4,
+            };
+            out[at] += 1;
+        }
+        out
+    }
+
     pub fn unreachable(why: &str) -> Status {
         Status {
             level: Level::Unreachable,

@@ -8,6 +8,7 @@
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
+//! - [`views`]: what the screens show: batons, skills, the load simulator.
 //! - [`region`]: which locale and time zone show values on this device.
 //! - [`settings`], [`status`], [`icon`] and [`autostart`]: what the service program (`main.rs`)
 //!   shares with the app, shows in the tray, and needs to start at login.
@@ -23,6 +24,7 @@ pub mod schedule;
 pub mod server;
 pub mod settings;
 pub mod status;
+pub mod views;
 pub mod watch;
 
 use std::sync::{Arc, Mutex};

@@ -335,3 +335,22 @@ fn a_symlink_is_never_read_as_a_file() {
         "and so does a targeted update"
     );
 }
+
+#[test]
+fn check_runs_are_kept_newest_first() {
+    let ws = tempfile::tempdir().unwrap();
+    let layout =
+        sy_model::layout::Layout::from_json(r#"{"name": "t", "layout": [], "exclude": []}"#)
+            .unwrap();
+    let ix = sy_index::Index::open_in_memory(ws.path(), layout).unwrap();
+    ix.record_run("2026-10-16T10:00:00-07:00", [0, 52, 1, 1, 6])
+        .unwrap();
+    ix.record_run("2026-10-16T11:00:00-07:00", [0, 51, 1, 1, 6])
+        .unwrap();
+    let runs = ix.runs(10).unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(
+        (runs[0].at.as_str(), runs[0].high),
+        ("2026-10-16T11:00:00-07:00", 51)
+    );
+}

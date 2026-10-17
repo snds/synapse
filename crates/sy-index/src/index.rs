@@ -154,6 +154,12 @@ impl Index {
     fn setup(conn: Connection, root: &Path, layout: Layout) -> Result<Self> {
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
         conn.execute_batch("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")?;
+        // History, not cache: kept when the cache's tables are rebuilt.
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS check_runs(
+               rowid INTEGER PRIMARY KEY, at TEXT NOT NULL,
+               critical INTEGER, high INTEGER, medium INTEGER, low INTEGER, info INTEGER)",
+        )?;
         let version: Option<String> = conn
             .query_row("SELECT value FROM meta WHERE key='schema'", [], |r| {
                 r.get(0)
@@ -236,6 +242,39 @@ impl Index {
         let mut report = self.apply(changed, &removed, &known)?;
         report.millis = start.elapsed().as_millis() as u64;
         Ok(report)
+    }
+
+    /// Records one run of the checks: when (RFC 3339), and its issue counts from critical to info.
+    /// Only the latest thousand runs are kept.
+    pub fn record_run(&self, at: &str, counts: [usize; 5]) -> Result<()> {
+        let c = counts.map(|n| n as i64);
+        self.conn.execute(
+            "INSERT INTO check_runs(at, critical, high, medium, low, info) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![at, c[0], c[1], c[2], c[3], c[4]],
+        )?;
+        self.conn.execute(
+            "DELETE FROM check_runs WHERE rowid <= (SELECT max(rowid) FROM check_runs) - 1000",
+            [],
+        )?;
+        Ok(())
+    }
+
+    /// The latest runs of the checks, newest first.
+    pub fn runs(&self, limit: usize) -> Result<Vec<Run>> {
+        let mut st = self.conn.prepare(
+            "SELECT at, critical, high, medium, low, info FROM check_runs ORDER BY rowid DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit as i64], |r| {
+            Ok(Run {
+                at: r.get(0)?,
+                critical: r.get::<_, i64>(1)? as usize,
+                high: r.get::<_, i64>(2)? as usize,
+                medium: r.get::<_, i64>(3)? as usize,
+                low: r.get::<_, i64>(4)? as usize,
+                info: r.get::<_, i64>(5)? as usize,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     /// True when the index holds this file.
@@ -388,6 +427,18 @@ impl Index {
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+}
+
+/// One run of the checks, for Health's history (Stage 2 item 7).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Run {
+    pub at: String,
+    pub critical: usize,
+    pub high: usize,
+    pub medium: usize,
+    pub low: usize,
+    pub info: usize,
 }
 
 /// One indexed file, as the checks read it.

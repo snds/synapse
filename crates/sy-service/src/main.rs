@@ -118,6 +118,13 @@ fn checker(
                     announce(kind, data);
                 }
             }
+            // Each run's counts, for Health's history.
+            if let Some(report) = &report
+                && let Ok(ix) = ix.lock()
+            {
+                let at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                let _ = ix.record_run(&at, Status::counts(report));
+            }
             // Kept for the API, so `overview` answers without running the checks again.
             if let Ok(mut slot) = shared.checks.lock() {
                 *slot = report;
