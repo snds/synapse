@@ -11,6 +11,7 @@
 - **Item 13, detection is done (2026-10-16):** `sy-surface`, `sy surfaces` and the `agent_apps` method. The screen comes with the other screens. Details under item 13.
 - **Item 12, detection and formats are done (2026-10-16):** the region from the system's settings, a per-device override, and display formats that read back exactly. Details under item 12.
 - **Item 14, everything but the signed providers is done (2026-10-16):** sealed proposals, the lock and its API. Touch ID and Hello are tied in once signing is sorted out. Details under item 14.
+- **Item 13's screen and Settings, done (2026-10-16):** Agent apps from the service's detection; Settings with region and formats, starting at login, and security. Details under item 13.
 - **Items 6–8, done in the interface too (2026-10-16):** Home and Projects from the batons, Health with waiting fixes and its trend, and Domains & skills with the load simulator. Item 11's engine side is done; its screen comes with the Library. Details under item 6.
 - **Item 3, the program runs (2026-10-16):** `sy-service`, with the menu-bar icon, one copy, autostart and shared settings. The Mac helper-app bundle comes with packaging (item 16). Details under item 3.
 
@@ -351,6 +352,13 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
   - localhost endpoints, only when asked.
 - **Each place an app reads is checked for existence, size or entry count, and its size limit.** Files are never opened. Project locations are per workspace, so they're left to the Agent apps screen.
 - **`sy surfaces [--endpoints] [--json]`** and the API's `agent_apps` method. The catalog ships inside the program.
+- **The Agent apps screen:** the apps found here, then the rest. Each shows how it's found and every place it reads, with existence, size and any size-limit warning. A button checks local model ports, only when pressed. It says plainly that nothing is changed.
+- **Settings:**
+  - Region and formats: the effective locale and time zone and where they came from, a preview of today's date and a number in that locale, and an override for this device (a BCP 47 tag, checked).
+  - Starting at login: a switch.
+  - Security: the lock's state. Until signing, it says the lock is built and waiting, that nothing is locked, and that saved fixes aren't encrypted.
+  - New service methods: `settings`, `set_region` and `autostart`. They change only the app's own settings, never the workspace, and they're on the app's allow-list.
+- **Found in the browser check:** the preview showed tomorrow's date in the evening, because it took the date in UTC. It now uses the device's date.
 - **[`scripts/surface-parity.py`](../../scripts/surface-parity.py) on this Mac:** 39 apps (10 found here), 59 detection rules and 34 read locations compared with the Python probe, 0 differences. It prints counts only, because which apps are installed is a machine detail.
 
 ### 14. Unlock and lock

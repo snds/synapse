@@ -315,6 +315,42 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(ix.runs(limit.min(1000) as usize).map_err(failed)?).map_err(failed)
         }
         "impact" => impact(shared, &req.params),
+        "settings" => {
+            let setting = crate::settings::Settings::load()
+                .ok()
+                .and_then(|s| s.region);
+            Ok(json!({
+                "region": crate::region::effective(setting.as_deref()),
+                "region_setting": setting,
+                "autostart": crate::autostart::enabled(),
+                "lock": shared.lock.lock().map_err(failed)?.state(),
+            }))
+        }
+        "set_region" => {
+            // A BCP 47 tag overrides the system's region on this device; null goes back to it.
+            let region = req.params.get("region").and_then(Value::as_str);
+            if let Some(tag) = region
+                && !sy_model::values::is_locale(tag)
+            {
+                return Err(RpcError::new(
+                    RpcError::BAD_PARAMS,
+                    format!("{tag} isn't a BCP 47 tag such as en-GB"),
+                ));
+            }
+            crate::settings::set("region", region).map_err(failed)?;
+            serde_json::to_value(crate::region::effective(region)).map_err(failed)
+        }
+        "autostart" => {
+            match req.params.get("on").and_then(Value::as_bool) {
+                Some(true) => {
+                    let exe = std::env::current_exe().map_err(failed)?;
+                    crate::autostart::enable(&exe).map_err(failed)?;
+                }
+                Some(false) => crate::autostart::disable().map_err(failed)?,
+                None => {}
+            }
+            Ok(json!(crate::autostart::enabled()))
+        }
         "agent_apps" => {
             let catalog = sy_surface::catalog().map_err(failed)?;
             let endpoints = req.params.get("endpoints").and_then(Value::as_bool) == Some(true);

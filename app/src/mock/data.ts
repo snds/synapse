@@ -104,6 +104,33 @@ export function sampleApi(method: string, params: unknown): unknown {
         estimator: "bytes/4",
       };
     }
+    case "settings":
+      return {
+        region: { locale: "en-US", time_zone: "America/Los_Angeles", source: "system" },
+        region_setting: null,
+        autostart: false,
+        lock: { available: false, locked: false, method: null, idle_s: 900 },
+      };
+    case "set_region":
+      return { locale: String(p.region ?? "en-US"), time_zone: "America/Los_Angeles", source: p.region ? "setting" : "system" };
+    case "autostart":
+      return Boolean(p.on);
+    case "agent_apps":
+      return [
+        {
+          id: "claude-code", label: "Claude Code", detected: true,
+          detect: [{ kind: "command", value: "claude", found: true, version: null, hosts: [] }],
+          locations: [
+            { level: "user", path: "~/.claude/CLAUDE.md", accepts: ["rules"], exists: true, dir: false, bytes: 1740, entries: null, over_limit: false },
+            { level: "user", path: "~/.claude/skills/", accepts: ["skills"], exists: true, dir: true, bytes: null, entries: 12, over_limit: false },
+          ],
+        },
+        {
+          id: "codex", label: "Codex", detected: false,
+          detect: [{ kind: "command", value: "codex", found: false, version: null, hosts: [] }],
+          locations: [{ level: "user", path: "~/.codex/AGENTS.md", accepts: ["rules"], exists: false, dir: false, bytes: null, entries: null, over_limit: false }],
+        },
+      ];
     case "apply":
     case "dismiss":
       return { ...sampleProposals[0], state: method === "apply" ? "applied" : "dismissed" };

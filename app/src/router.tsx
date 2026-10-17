@@ -1,7 +1,9 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
+import { AgentAppsView } from "@/components/AgentAppsView";
 import { PlaceView } from "@/components/PlaceView";
+import { SettingsView } from "@/components/SettingsView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { SkillsView } from "@/components/SkillsView";
 import { Shell } from "@/components/Shell";
@@ -51,10 +53,19 @@ const skills = createRoute({
   component: SkillsView,
 });
 
-/** The places that aren't built yet, and Settings. */
+const apps = createRoute({
+  getParentRoute: () => root,
+  path: "/apps",
+  validateSearch: (s: Record<string, unknown>): { app?: string } => ({ app: str(s.app) }),
+  component: AgentAppsView,
+});
+
+const settings = createRoute({ getParentRoute: () => root, path: "/settings", component: SettingsView });
+
+/** The places that aren't built yet. */
 const place = createRoute({ getParentRoute: () => root, path: "/$place", component: PlaceView });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, projects, skills, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, projects, skills, apps, settings, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {

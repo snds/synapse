@@ -52,6 +52,8 @@ export function useGoTo() {
       : p === "health" ? navigate({ to: "/health" })
       : p === "projects" ? navigate({ to: "/projects" })
       : p === "skills" ? navigate({ to: "/skills" })
+      : p === "apps" ? navigate({ to: "/apps" })
+      : p === "settings" ? navigate({ to: "/settings" })
       : navigate({ to: "/$place", params: { place: p } }),
     [navigate],
   );
@@ -62,6 +64,8 @@ function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentP
   if (place === "health") return <Link to="/health" {...props} />;
   if (place === "projects") return <Link to="/projects" {...props} />;
   if (place === "skills") return <Link to="/skills" {...props} />;
+  if (place === "apps") return <Link to="/apps" {...props} />;
+  if (place === "settings") return <Link to="/settings" {...props} />;
   return <Link to="/$place" params={{ place }} {...props} />;
 }
 

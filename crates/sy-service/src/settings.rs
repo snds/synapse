@@ -26,6 +26,26 @@ pub struct Settings {
     pub region: Option<String>,
 }
 
+/// Sets one key in `settings.json`, keeping the others; `None` removes it. Only the app's own
+/// settings: never the workspace.
+pub fn set(key: &str, value: Option<&str>) -> Result<(), String> {
+    let dir = data_dir().ok_or("no home folder")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join("settings.json");
+    let mut saved: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    match value {
+        Some(v) => saved.insert(key.to_owned(), serde_json::Value::String(v.to_owned())),
+        None => saved.remove(key),
+    };
+    let tmp = file.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+}
+
 impl Settings {
     pub fn load() -> Result<Settings, String> {
         let file = data_dir().ok_or("no home folder")?.join("settings.json");
