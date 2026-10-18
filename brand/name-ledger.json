@@ -18,7 +18,7 @@
    "root": "repo",
    "path": "README.md",
    "kinds": {
-    "path": 1,
+    "path": 3,
     "slot": 1
    }
   },
@@ -27,7 +27,7 @@
    "path": "app/README.md",
    "kinds": {
     "mention": 6,
-    "path": 2
+    "path": 3
    }
   },
   {
@@ -417,6 +417,13 @@
   },
   {
    "root": "vault",
+   "path": "07-projects/24-mailbird/SESSION-STATE.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "vault",
    "path": "07-projects/26-synapse/README.md",
    "kinds": {
     "former_mention": 2,
@@ -432,9 +439,17 @@
    "kinds": {
     "former_mention": 1,
     "former_pinned": 3,
-    "mention": 5,
+    "mention": 6,
     "path": 12,
     "pinned": 10
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/26-synapse/stage-2-checklist.md",
+   "kinds": {
+    "mention": 1,
+    "path": 9
    }
   },
   {
@@ -449,7 +464,7 @@
    "root": "vault",
    "path": "07-projects/28-lockdown/SESSION-STATE.md",
    "kinds": {
-    "mention": 3
+    "mention": 5
    }
   },
   {
@@ -464,7 +479,7 @@
    "root": "vault",
    "path": "07-projects/29-unicron/SESSION-STATE.md",
    "kinds": {
-    "mention": 11
+    "mention": 14
    }
   },
   {
