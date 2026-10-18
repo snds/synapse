@@ -424,6 +424,20 @@
   },
   {
    "root": "vault",
+   "path": "07-projects/24-mailbird/history/2026-10.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/24-mailbird/history/README.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
    "path": "07-projects/26-synapse/README.md",
    "kinds": {
     "former_mention": 2,
@@ -440,6 +454,25 @@
     "former_mention": 1,
     "mention": 5,
     "path": 10
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/26-synapse/history/2026-10.md",
+   "kinds": {
+    "former_mention": 3,
+    "former_path": 1,
+    "mention": 8,
+    "path": 8
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/26-synapse/history/README.md",
+   "kinds": {
+    "former_mention": 1,
+    "mention": 2,
+    "path": 2
    }
   },
   {
@@ -478,6 +511,13 @@
    "path": "07-projects/29-unicron/SESSION-STATE.md",
    "kinds": {
     "mention": 9
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/29-unicron/history/2026-10.md",
+   "kinds": {
+    "mention": 5
    }
   },
   {
