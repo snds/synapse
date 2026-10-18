@@ -21,6 +21,16 @@
 
 Only one service runs. Its socket or pipe doubles as the lock: a second copy finds the first one and exits, so two watchers never refresh the same index at once. SQLite's locking would keep the index whole either way, but every update would happen twice. Item 3 builds it.
 
+## Reaching outside the app (UI review round 1, 2026-10-17)
+
+Projects (F9) adds four service methods that act outside the workspace. Each runs only when you press its button, and each is on the window's allow-list (T2), now 34 methods.
+
+- **`open_url`** opens an address in your default browser. Only `http` and `https`, with no spaces, quotes or control characters, and on Windows through the URL handler rather than `cmd /c start`, which would read `&` as a second command. A file or an app's own scheme can't be opened this way.
+- **`project_tickets`** reads a GitHub repository's open issues and pull requests through your own `gh`, with prompts off and a 20-second deadline. The repository must be a plain `owner/repo` name. Nothing is written; the tickets only go into a resume prompt you read first.
+- **`project_timeline` and `project_connections`** read a baton the index knows (no other path is accepted) and run `git log` and `git remote` read-only, with deadlines. The index lock is let go before git runs.
+- **`resume_launch`** starts Claude Code in a terminal window, here or as a cloud session (`claude --cloud`). The prompt goes in a file and is read with `cat`, so no text in it reaches a shell as code; the folder is quoted. The prompt and the script are written to the data folder's `resume/` (0700, files 0600 and 0700). The folder must exist and be a full path. A cloud session sends the prompt to Anthropic's service, which is the point of the button; the dialog says so before Start.
+- **`profile`** reads your name and the device's name from the system. It's open while locked, as a lock screen shows them; it holds no workspace content.
+
 ## What `sy-os` changes (D92, approved)
 
 One crate may use `unsafe` to call the operating system: Touch ID and Hello, the pipe's access list and client check, the title bar setting, and job objects. The review also covers:

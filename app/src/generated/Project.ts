@@ -19,4 +19,12 @@ fields: { [key in string]: string },
 /**
  * When the baton last changed, in seconds since 1970.
  */
-modified: number, };
+modified: number, 
+/**
+ * The context profile the baton declares, such as `personal-solo`.
+ */
+profile: string | null, 
+/**
+ * The persona it belongs to: the profile's first part, such as `personal` (F9).
+ */
+persona: string | null, };

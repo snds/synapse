@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import Graph from "graphology";
 import Sigma from "sigma";
 import { EdgeArrowProgram, EdgeLineProgram } from "sigma/rendering";
 import {
-  Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator,
+  Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator,
   DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
   Spinner, Switch, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
+import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { useShell } from "@/components/Shell";
@@ -70,11 +71,8 @@ export function GraphView() {
   const chosen = selected ? byPath.get(selected) : undefined;
 
   return (
-    <Page
-      place="graph"
-      inspectorLabel="Node"
-      inspector={chosen && <NodeInspector node={chosen} data={data.data!} onSelect={select} typeIndex={types.indexOf(chosen.node_type ?? "unknown")} />}
-    >
+    <Page place="graph">
+      <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
         <ToggleGroup
           variant="outline"
@@ -439,50 +437,61 @@ function NodeList({ nodes, data, selected, onSelect }: { nodes: GraphNode[]; dat
   );
 }
 
-/** The selected node: what it is, and every edge in words, each a way to move along it. */
-function NodeInspector({ node, data, onSelect, typeIndex }: { node: GraphNode; data: GraphData; onSelect: (n?: string) => void; typeIndex: number }) {
-  const navigate = useNavigate();
-  const label = (p: string) => data.nodes.find((n) => n.path === p)?.label ?? p;
-  const words = describeEdges(node.path, data.edges, label);
-  const out = data.edges.filter((e) => e.source === node.path);
-  const inn = data.edges.filter((e) => e.target === node.path);
+/** The selected node (F2): what it is, then every edge in words, each a way to move along it. */
+function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node?: GraphNode; data?: GraphData; onSelect: (n?: string) => void; typeIndex: number; onClose: () => void }) {
+  const label = (p: string) => data?.nodes.find((n) => n.path === p)?.label ?? p;
+  const words = node && data ? describeEdges(node.path, data.edges, label) : { out: [], in: [] };
+  const out = node && data ? data.edges.filter((e) => e.source === node.path) : [];
+  const inn = node && data ? data.edges.filter((e) => e.target === node.path) : [];
   const dark = document.documentElement.classList.contains("dark");
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <div className="flex flex-col gap-1">
-        <p className="flex items-center gap-2 text-base font-semibold leading-snug">
-          <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: palette(dark).node(typeIndex) }} />
-          {node.label}
-        </p>
-        <p className="selectable font-mono text-[11px] text-muted-foreground break-all">{node.path}</p>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Type</dt><dd>{node.node_type ?? "unknown"}{node.tier && ` · ${node.tier}`}</dd>
-        <dt className="text-muted-foreground">Region</dt><dd>{regionOf(node)}{node.area && ` · ${node.area}`}</dd>
-        {node.hub && (<><dt className="text-muted-foreground">Hub</dt><dd>{label(node.hub)}</dd></>)}
-        <dt className="text-muted-foreground">Issues</dt><dd className={cn(node.issues > 0 && "text-warning-text")}>{node.issues}</dd>
-        <dt className="text-muted-foreground">Changed</dt><dd>{node.modified ? changedOn(node.modified) : "unknown"}</dd>
-      </dl>
-      <div>
-        <Button variant="outline" onClick={() => void navigate({ to: "/library", search: { file: node.path } })}>
-          <Icon name="edit_note" /> Open in the Library
-        </Button>
-      </div>
-      {[["Out", out, words.out, (e: (typeof out)[number]) => e.target] as const, ["In", inn, words.in, (e: (typeof out)[number]) => e.source] as const].map(([title, list, text, other]) => (
-        <section key={title} className="flex flex-col gap-1">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title} ({list.length})</p>
-          <ul className="flex flex-col text-sm">
-            {list.slice(0, 50).map((e, i) => (
-              <li key={i}>
-                <button type="button" className="w-full truncate text-left hover:underline focus-visible:underline outline-none" onClick={() => onSelect(other(e))}>
-                  {text[i]}
-                </button>
-              </li>
-            ))}
-            {list.length > 50 && <li className="text-xs text-muted-foreground">and {list.length - 50} more</li>}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <DetailSheet
+      open={!!node}
+      onClose={onClose}
+      kind={node?.node_type ?? "Node"}
+      title={
+        node && (
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: palette(dark).node(typeIndex) }} />
+            {node.label}
+          </span>
+        )
+      }
+      description={node && <span className="font-mono text-xs break-all">{node.path}</span>}
+      actions={
+        node && (
+          <Link to="/library" search={{ file: node.path }} className={buttonVariants({ variant: "outline" })}>
+            <Icon name="edit_note" /> Open in the Library
+          </Link>
+        )
+      }
+    >
+      {node && (
+        <>
+          <SheetSection title="About" defaultOpen>
+            <dl className="grid grid-cols-2 gap-4">
+              <Fact label="Type">{node.node_type ?? "unknown"}{node.tier && ` · ${node.tier}`}</Fact>
+              <Fact label="Region">{regionOf(node)}{node.area && ` · ${node.area}`}</Fact>
+              {node.hub && <Fact label="Hub">{label(node.hub)}</Fact>}
+              <Fact label="Issues"><span className={cn("tabular-nums", node.issues > 0 && "text-warning-text")}>{node.issues}</span></Fact>
+              <Fact label="Changed">{node.modified ? changedOn(node.modified) : "unknown"}</Fact>
+            </dl>
+          </SheetSection>
+          {([["Links out", out, words.out, (e: (typeof out)[number]) => e.target], ["Links in", inn, words.in, (e: (typeof out)[number]) => e.source]] as const).map(([title, list, text, other]) => (
+            <SheetSection key={title} title={title} count={list.length} defaultOpen={list.length > 0 && list.length <= 12}>
+              <MoreList
+                items={list}
+                render={(e, i) => (
+                  <button type="button" className="w-full text-left text-sm break-words hover:underline focus-visible:underline outline-none" onClick={() => onSelect(other(e))}>
+                    {text[i]}
+                  </button>
+                )}
+                empty={<p className="text-sm text-muted-foreground">None.</p>}
+              />
+            </SheetSection>
+          ))}
+        </>
+      )}
+    </DetailSheet>
   );
 }

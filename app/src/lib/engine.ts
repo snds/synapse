@@ -2,19 +2,25 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Backlink } from "@/generated/Backlink";
+import type { Connection } from "@/generated/Connection";
 import type { Entry } from "@/generated/Entry";
 import type { Field } from "@/generated/Field";
 import type { Issue } from "@/generated/Issue";
 import type { Opened } from "@/generated/Opened";
 import type { Overview } from "@/generated/Overview";
+import type { Past } from "@/generated/Past";
+import type { Profile } from "@/generated/Profile";
 import type { Project } from "@/generated/Project";
 import type { Route } from "@/generated/Route";
 import type { Run } from "@/generated/Run";
 import type { Severity } from "@/generated/Severity";
 import type { Skill } from "@/generated/Skill";
+import type { Ticket } from "@/generated/Ticket";
 import { sampleApi, type Proposal } from "@/mock/data";
 
-export type { Backlink, Entry, Field, Opened, Project, Run, Skill };
+export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, Run, Skill, Ticket };
+export type { Moment } from "@/generated/Moment";
+export type { Note } from "@/generated/Note";
 
 /**
  * The interface's one door to the engine (D81, D85). Inside the app, every read is a Tauri command
@@ -81,6 +87,20 @@ export type SavedProposal = {
 /** The load simulator's answer: the route, each loaded file's token estimate, and the total. */
 export type Simulation = { route: Route; files: { path: string; tokens: number }[]; tokens: number; estimator: string };
 
+/** A project's past (F9): its timeline, newest first, and what the shared context files say. */
+export const pastQuery = (path: string) =>
+  queryOptions({ queryKey: ["past", path], queryFn: () => api<Past>("project_timeline", { path }), staleTime: 30_000 });
+/** What a project points at outside the workspace: repositories, trackers, tickets, checkouts. */
+export const connectionsQuery = (path: string) =>
+  queryOptions({ queryKey: ["connections", path], queryFn: () => api<Connection[]>("project_connections", { path }), staleTime: 60_000 });
+/** A GitHub repository's open issues and pull requests, through your own gh (only when asked). */
+export const ticketsQuery = (repo: string) =>
+  queryOptions({ queryKey: ["tickets", repo], queryFn: () => api<Ticket[]>("project_tickets", { repo }), staleTime: 60_000 });
+/** Opens a web address in your browser (http and https only). */
+export const openUrl = (url: string) => api<boolean>("open_url", { url });
+
+/** You, as this device knows you (F6): personal use has no account. */
+export const profileQuery = queryOptions({ queryKey: ["profile"], queryFn: () => api<Profile>("profile"), staleTime: Infinity });
 export const projectsQuery = queryOptions({ queryKey: ["projects"], queryFn: () => api<Project[]>("projects"), staleTime: 30_000 });
 export const skillsQuery = queryOptions({ queryKey: ["skills"], queryFn: () => api<Skill[]>("skills"), staleTime: 60_000 });
 export const historyQuery = queryOptions({ queryKey: ["history"], queryFn: () => api<Run[]>("history", { limit: 60 }), staleTime: 30_000 });

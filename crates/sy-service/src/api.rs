@@ -18,6 +18,12 @@
 //! - **The lock (item 14):** `lock_state`, `lock`, `unlock` and `activity`. While locked, every
 //!   method that shows or changes workspace content is refused, and events go out without their
 //!   details.
+//! - **You (Sean's UI review, F6):** `profile`, your name and this device's, open while locked as a
+//!   lock screen shows them.
+//! - **Projects (F9):** `project_timeline` and `project_connections` for a baton; `project_tickets`
+//!   reads a GitHub repository's open issues and pull requests through your own `gh`; and
+//!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
+//!   `open_url` opens a project's repository or ticket in your browser (http and https only).
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -214,10 +220,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
     if !session.greeted {
         return Err(RpcError::new(RpcError::INVALID, "say hello first"));
     }
-    // While locked, only the lock and the status words are open.
-    const OPEN: [&str; 7] = [
+    // While locked, only the lock, the status words and who you are (the profile, as a lock
+    // screen shows) are open.
+    const OPEN: [&str; 8] = [
         "status",
         "region",
+        "profile",
         "subscribe",
         "lock_state",
         "lock",
@@ -232,6 +240,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
     }
     match req.method.as_str() {
         "lock_state" => Ok(shared.lock.lock().map_err(failed)?.state()),
+        // You, as this device knows you (F6): no account for personal use.
+        "profile" => Ok(json!(crate::profile::current())),
         "lock" => {
             let mut lock = shared.lock.lock().map_err(failed)?;
             lock.lock();
@@ -391,6 +401,52 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let path = param(&req.params, "path")?;
             serde_json::to_value(crate::views::backlinks(&ix, path).map_err(failed)?)
                 .map_err(failed)
+        }
+        // A project's past and connections (F9). The index lock is let go before git or gh runs.
+        "project_timeline" | "project_connections" => {
+            let (root, path, title) = {
+                let ix = shared.index.lock().map_err(failed)?;
+                let path = crate::views::baton(&ix, param(&req.params, "path")?).map_err(failed)?;
+                let title = crate::views::projects(&ix)
+                    .map_err(failed)?
+                    .into_iter()
+                    .find(|p| p.path == path)
+                    .map(|p| p.title)
+                    .unwrap_or_default();
+                (ix.root().to_path_buf(), path, title)
+            };
+            if req.method == "project_timeline" {
+                serde_json::to_value(crate::project::past(&root, &path, &title).map_err(failed)?)
+                    .map_err(failed)
+            } else {
+                serde_json::to_value(crate::project::connections(&root, &path).map_err(failed)?)
+                    .map_err(failed)
+            }
+        }
+        // Open GitHub issues and pull requests, through your own gh, only when you ask.
+        "project_tickets" => {
+            let repo = param(&req.params, "repo")?;
+            serde_json::to_value(crate::project::tickets(repo).map_err(failed)?).map_err(failed)
+        }
+        // A project's repository, ticket or tracker, in your browser (http and https only).
+        "open_url" => {
+            crate::resume::open_url(param(&req.params, "url")?).map_err(failed)?;
+            Ok(json!(true))
+        }
+        // Starts Claude Code (here, or a cloud session) with a prompt you've read (F9).
+        "resume_launch" => {
+            let mode = crate::resume::Mode::parse(param(&req.params, "mode")?)
+                .ok_or_else(|| RpcError::new(RpcError::INVALID, "mode is local or cloud"))?;
+            let cwd = std::path::PathBuf::from(param(&req.params, "cwd")?);
+            if !cwd.is_absolute() {
+                return Err(RpcError::new(RpcError::INVALID, "cwd must be a full path"));
+            }
+            let prompt = param(&req.params, "prompt")?;
+            let data = crate::settings::data_dir()
+                .ok_or_else(|| RpcError::new(RpcError::INVALID, "no data folder"))?;
+            Ok(json!(
+                crate::resume::launch(&data, mode, &cwd, prompt).map_err(failed)?
+            ))
         }
         other => Err(RpcError::new(
             RpcError::NO_METHOD,

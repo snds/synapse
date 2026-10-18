@@ -20,6 +20,24 @@ pub struct Project {
     /// When the baton last changed, in seconds since 1970.
     #[ts(type = "number")]
     pub modified: u64,
+    /// The context profile the baton declares, such as `personal-solo`.
+    pub profile: Option<String>,
+    /// The persona it belongs to: the profile's first part, such as `personal` (F9).
+    pub persona: Option<String>,
+}
+
+/// A baton's path, checked: a `SESSION-STATE.md` the index knows, so no other file is read.
+pub fn baton(ix: &Index, path: &str) -> Result<String, String> {
+    let known = ix
+        .files()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .any(|f| f.path == path);
+    if known && (path == "SESSION-STATE.md" || path.ends_with("/SESSION-STATE.md")) {
+        Ok(path.to_owned())
+    } else {
+        Err(format!("{path}: not a baton in this workspace"))
+    }
 }
 
 fn first_heading(text: &str) -> Option<String> {
@@ -56,11 +74,14 @@ pub fn projects(ix: &Index) -> Result<Vec<Project>, String> {
                 .map(|t| (*t).to_owned())
                 .or_else(|| first_heading(&text))
                 .unwrap_or_else(|| dir.rsplit('/').next().unwrap_or(dir).to_owned());
+            let declared = crate::project::persona_of(&text);
             Some(Project {
                 path: f.path.clone(),
                 title,
                 fields: sy_check::facts::baton_fields(&text),
                 modified,
+                profile: declared.as_ref().map(|d| d.0.clone()),
+                persona: declared.map(|d| d.1),
             })
         })
         .collect();

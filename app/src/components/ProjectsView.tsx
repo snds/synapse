@@ -1,78 +1,508 @@
-import { useQuery } from "@tanstack/react-query";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, Icon, cn } from "@unicron/ui";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { changedOn, ProjectInspector } from "@/components/Inspector";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { toast } from "sonner";
+import {
+  Badge, Button, buttonVariants, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, type IconName, Input, Label, NativeSelect,
+  NativeSelectOption, Spinner, Textarea, ToggleGroup, ToggleGroupItem, cn,
+} from "@unicron/ui";
+import { Fact, SheetSection } from "@/components/DetailSheet";
+import { BatonFields, changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
-import { projectsQuery, SOURCE } from "@/lib/engine";
+import { TitleBarDragStrip } from "@/components/TitleBar";
+import {
+  api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery,
+  type Connection, type Moment, type Note, type Project, type Ticket,
+} from "@/lib/engine";
+import { ago, composePrompt, gist, recall } from "@/lib/resume";
 
 /** Days after which a baton counts as stale. */
 const STALE_DAYS = 14;
 
+const personaLabel = (p: string | null) => (p ? p[0].toUpperCase() + p.slice(1) : "No persona");
+
 /**
- * Projects: a board of batons (D57). Each card shows the focus, the next action, open decisions and
- * what it's blocked on, straight from the project's Live handoff.
+ * Projects (Sean's review, F9): a list on the left, grouped by persona when there's more than one
+ * (by recency when there's one), and the chosen project on the right: where it left off, its whole
+ * history as one timeline, what it connects to, and Resume.
  */
 export function ProjectsView() {
   const { project } = useSearch({ from: "/projects" });
   const navigate = useNavigate({ from: "/projects" });
   const batons = useQuery(projectsQuery);
-  const list = batons.data ?? [];
+  const list = useMemo(() => batons.data ?? [], [batons.data]);
+  // A list and its detail: the newest project shows until you pick another.
   const selected = list.find((p) => p.path === project) ?? list[0];
-  const now = Date.now() / 1000;
   return (
-    <Page place="projects" inspectorLabel="Project" inspector={selected && <ProjectInspector project={selected} />}>
-      <div className="flex items-center gap-2 border-b px-6 py-2.5 text-xs text-muted-foreground">
-        <span className="tabular-nums">{list.length}</span> batons, newest first
-        <div className="flex-1" />
-        {SOURCE === "sample" && <SampleTag />}
-      </div>
+    <Page place="projects">
       {list.length === 0 ? (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon"><Icon name={batons.isPending ? "hourglass_top" : "view_kanban"} /></EmptyMedia>
             <EmptyTitle>{batons.isPending ? "Reading the batons…" : "No baton found in this workspace"}</EmptyTitle>
+            {!batons.isPending && <EmptyDescription>A project appears here once its folder has a SESSION-STATE.md.</EmptyDescription>}
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3 p-6" aria-label="Projects">
-          {list.map((p) => {
-            const stale = now - p.modified > STALE_DAYS * 86400;
-            return (
-              <li key={p.path}>
-                <button
-                  type="button"
-                  aria-current={selected?.path === p.path ? "true" : undefined}
-                  onClick={() => navigate({ search: { project: p.path }, replace: true })}
-                  className={cn(
-                    "flex h-full w-full flex-col gap-2 rounded-lg border bg-card p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    selected?.path === p.path ? "border-primary" : "hover:bg-muted/60",
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="flex-1 truncate text-sm font-semibold">{p.title}</span>
-                    <span className={cn("text-xs tabular-nums", stale ? "text-warning-text" : "text-muted-foreground")}>
-                      {stale && <span className="sr-only">Stale: </span>}
-                      {changedOn(p.modified)}
-                    </span>
-                  </span>
-                  {p.fields.current_focus && <span className="line-clamp-2 text-xs text-muted-foreground">{p.fields.current_focus}</span>}
-                  {p.fields.next_action && (
-                    <span className="line-clamp-3 text-sm">
-                      <span className="font-medium">Next: </span>
-                      {p.fields.next_action}
-                    </span>
-                  )}
-                  {stale && (
-                    <span className="flex items-center gap-1 text-xs text-warning-text">
-                      <Icon name="schedule" /> Not updated for {STALE_DAYS}+ days
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+          <ProjectList list={list} selected={selected?.path} onPick={(p) => navigate({ search: { project: p }, replace: true })} />
+          <div className="min-h-0 overflow-y-auto">{selected && <ProjectDetail key={selected.path} project={selected} />}</div>
+        </div>
       )}
     </Page>
+  );
+}
+
+function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: string; onPick: (path: string) => void }) {
+  const [find, setFind] = useState("");
+  const now = Date.now() / 1000;
+  const shown = list.filter((p) => !find || p.title.toLowerCase().includes(find.toLowerCase()) || p.path.toLowerCase().includes(find.toLowerCase()));
+  // Grouped by persona only when there's more than one; groups follow their newest project.
+  const personas = [...new Set(list.map((p) => p.persona))];
+  const groups: [string | null, Project[]][] =
+    personas.length > 1 ? personas.map((persona): [string | null, Project[]] => [persona, shown.filter((p) => p.persona === persona)]).filter(([, ps]) => ps.length > 0) : [[null, shown]];
+  return (
+    <nav aria-label="Projects" className="flex min-h-0 flex-col border-r">
+      <div className="flex items-center gap-2 border-b p-3">
+        <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a project" aria-label="Find a project" />
+        {SOURCE === "sample" && <SampleTag />}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {groups.map(([persona, ps]) => (
+          <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"}>
+            {personas.length > 1 && (
+              <h2 className="flex items-center gap-2 px-4 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {personaLabel(persona)} <span className="tabular-nums">{ps.length}</span>
+              </h2>
+            )}
+            <ul className="flex flex-col">
+              {ps.map((p) => {
+                const stale = now - p.modified > STALE_DAYS * 86400;
+                const current = selected === p.path;
+                return (
+                  <li key={p.path}>
+                    <button
+                      type="button"
+                      aria-current={current ? "true" : undefined}
+                      onClick={() => onPick(p.path)}
+                      className={cn(
+                        "flex w-full flex-col gap-0.5 border-l-2 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
+                        current ? "border-primary bg-accent text-accent-foreground" : "border-transparent hover:bg-muted/60",
+                      )}
+                    >
+                      <span className="flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
+                        <span className={cn("shrink-0 text-xs tabular-nums", stale ? "text-warning-text" : "text-muted-foreground")}>
+                          {stale && <span className="sr-only">Stale: </span>}
+                          {ago(new Date(p.modified * 1000).toISOString())}
+                        </span>
+                      </span>
+                      {(p.fields.next_action ?? p.fields.current_focus) && (
+                        <span className="line-clamp-2 text-xs text-muted-foreground">{p.fields.next_action ?? p.fields.current_focus}</span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {shown.length === 0 && <p className="px-4 pt-4 text-sm text-muted-foreground">No project matches “{find}”.</p>}
+      </div>
+    </nav>
+  );
+}
+
+function ProjectDetail({ project }: { project: Project }) {
+  const past = useQuery(pastQuery(project.path));
+  const links = useQuery(connectionsQuery(project.path));
+  const overview = useQuery(overviewQuery);
+  const [resuming, setResuming] = useState(false);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const moments = past.data?.moments ?? [];
+  const r = recall(project, moments);
+  const toggleTicket = (t: Ticket, on: boolean) => setTickets((ts) => (on ? [...ts, t] : ts.filter((x) => x.url !== t.url)));
+  const workspace = overview.data?.workspace;
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
+      <header className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold break-words">{project.title}</h2>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {project.persona && (
+              <Badge variant="outline" title={project.profile ? `Context profile: ${project.profile}` : undefined}>
+                <Icon name="person" data-icon="inline-start" /> {personaLabel(project.persona)}
+              </Badge>
+            )}
+            <span>Baton changed <span className="tabular-nums">{changedOn(project.modified)}</span></span>
+          </p>
+          <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={project.path}>{project.path}</p>
+        </div>
+        <div className="flex gap-2">
+          <Link to="/library" search={{ file: project.path }} className={buttonVariants({ variant: "outline" })}>
+            <Icon name="edit_note" /> Open the baton
+          </Link>
+          <Button onClick={() => setResuming(true)} disabled={past.isPending}>
+            <Icon name="play_arrow" /> Resume
+          </Button>
+        </div>
+      </header>
+
+      <LastTime project={project} loading={past.isPending} r={r} />
+
+      <div className="overflow-hidden rounded-lg border bg-card">
+        <SheetSection title="Now" defaultOpen>
+          <BatonFields project={project} skip={["last_action"]} />
+        </SheetSection>
+        <SheetSection title="Timeline" count={past.data ? moments.length : undefined} defaultOpen>
+          {past.isPending ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the project's history…</p>
+          ) : past.isError ? (
+            <p className="text-sm text-danger-text">{String(past.error)}</p>
+          ) : (
+            <Timeline moments={moments} />
+          )}
+        </SheetSection>
+        <SheetSection title="Connections" count={links.data?.length} defaultOpen={!!links.data?.length}>
+          <Connections links={links.data} loading={links.isPending} chosen={tickets} onTicket={toggleTicket} />
+        </SheetSection>
+        <SheetSection title="In the shared context" count={past.data?.notes.length}>
+          <Notes notes={past.data?.notes ?? []} />
+        </SheetSection>
+      </div>
+
+      <ResumeDialog
+        open={resuming}
+        onOpenChange={setResuming}
+        project={project}
+        moments={moments}
+        tickets={tickets}
+        folders={[
+          ...(links.data ?? []).filter((c) => c.kind === "checkout" && c.path).map((c) => ({ label: `${c.label} (${c.path})`, path: c.path! })),
+          ...(workspace ? [{ label: `The workspace (${workspace})`, path: workspace }] : []),
+        ]}
+      />
+    </div>
+  );
+}
+
+/** "Last time on…" (F9): where the project left off and where it was heading, before anything else. */
+function LastTime({ project, loading, r }: { project: Project; loading: boolean; r: ReturnType<typeof recall> }) {
+  const [more, setMore] = useState(false);
+  return (
+    <section aria-label="Last time" className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Last time on {project.title}</p>
+      {loading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Recalling…</p>
+      ) : (
+        <>
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium break-words">{r.what ?? "No history entry yet"}</p>
+            <p className="text-xs text-muted-foreground">{[r.when && ago(r.when), r.who].filter(Boolean).join(" · ")}</p>
+            {r.detail && (
+              <>
+                <p className={cn("text-sm whitespace-pre-wrap break-words", !more && "line-clamp-3")}>{r.detail}</p>
+                {r.detail.length > 240 && (
+                  <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => setMore(!more)} aria-expanded={more}>
+                    {more ? "Show less" : "Show all"}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          {(r.heading || r.next) && (
+            <dl className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+              {r.heading && <Fact label="Where it was heading"><span className="line-clamp-4">{r.heading}</span></Fact>}
+              {r.next && <Fact label="Next action"><span className="line-clamp-4">{r.next}</span></Fact>}
+            </dl>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+const KIND: Record<string, { label: string; icon: IconName }> = {
+  session: { label: "Session", icon: "forum" },
+  history: { label: "History", icon: "history_edu" },
+  commit: { label: "Baton commit", icon: "commit" },
+};
+
+/** The project's whole past, newest first, grouped by month; commits fold away unless asked for. */
+function Timeline({ moments }: { moments: Moment[] }) {
+  const [kinds, setKinds] = useState<string[]>(["session", "history"]);
+  const [limit, setLimit] = useState(40);
+  const counts = (k: string) => moments.filter((m) => m.kind === k).length;
+  const shown = moments.filter((m) => kinds.includes(m.kind));
+  const months = new Map<string, Moment[]>();
+  for (const m of shown.slice(0, limit)) {
+    const key = m.date ? m.date.slice(0, 7) : "Undated";
+    months.set(key, [...(months.get(key) ?? []), m]);
+  }
+  const oldest = [...moments].reverse().find((m) => m.date)?.date;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <ToggleGroup variant="outline" multiple aria-label="Show in the timeline" value={kinds} onValueChange={(v: string[]) => setKinds(v)}>
+          {(["session", "history", "commit"] as const).map((k) => (
+            <ToggleGroupItem key={k} value={k}>
+              <Icon name={KIND[k].icon} /> {KIND[k].label}s <span className="tabular-nums">{counts(k)}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        {oldest && <span className="text-xs text-muted-foreground">Back to {oldest.slice(0, 10)}</span>}
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing of these kinds yet.</p>
+      ) : (
+        [...months.entries()].map(([month, ms]) => (
+          <section key={month} aria-label={month}>
+            <h3 className="pb-2 text-xs font-semibold text-muted-foreground">
+              {month === "Undated" ? month : new Date(`${month}-15T12:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "long" })}
+            </h3>
+            <ol className="relative ml-2 flex flex-col border-l">
+              {ms.map((m, i) => <MomentRow key={`${m.source}-${m.date}-${i}`} m={m} />)}
+            </ol>
+          </section>
+        ))
+      )}
+      {shown.length > limit && (
+        <div>
+          <Button variant="ghost" onClick={() => setLimit(limit + 80)}>
+            Show older <span className="text-muted-foreground tabular-nums">{(shown.length - limit).toLocaleString()} more</span>
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MomentRow({ m }: { m: Moment }) {
+  const [open, setOpen] = useState(false);
+  const k = KIND[m.kind] ?? KIND.history;
+  const text = m.kind === "session" ? gist(m, 4000) : m.body;
+  return (
+    <li className="relative pb-4 pl-5 last:pb-0">
+      <span aria-hidden className={cn("absolute top-0.5 -left-[9px] flex size-[17px] items-center justify-center rounded-full border bg-background text-[11px]", m.kind === "commit" ? "text-muted-foreground" : "text-foreground")}>
+        <Icon name={k.icon} />
+      </span>
+      <div className="flex flex-col gap-0.5">
+        <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+          <span className="tabular-nums">{m.date ? m.date.slice(0, 10) : "Undated"}</span>
+          <span>{k.label}</span>
+          {m.agent && <span className="break-words">{m.agent}</span>}
+        </p>
+        <p className={cn("break-words", m.kind === "commit" ? "text-[13px]" : "text-sm font-medium")}>{m.title}</p>
+        {text && (
+          <>
+            <p className={cn("text-[13px] whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-2")}>{text}</p>
+            {text.length > 160 && (
+              <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {open ? "Show less" : "Show all"}
+              </button>
+            )}
+          </>
+        )}
+        <p className="font-mono text-[11px] break-all text-muted-foreground">
+          {m.source}
+          {m.commit && ` · ${m.commit.slice(0, 7)}`}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+const LINK_ICON: Record<string, IconName> = { github: "code", gitlab: "code", bitbucket: "code", jira: "confirmation_number", linear: "linear_scale", checkout: "folder" };
+const LINK_KIND: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", jira: "Jira", linear: "Linear", checkout: "On this device" };
+
+const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
+
+/** What the project points at, to open; a GitHub repository's open tickets, to add to a resume. */
+function Connections({ links, loading, chosen, onTicket }: {
+  links?: Connection[];
+  loading: boolean;
+  chosen: Ticket[];
+  onTicket: (t: Ticket, on: boolean) => void;
+}) {
+  if (loading) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the project's links…</p>;
+  if (!links?.length) return <p className="text-sm text-muted-foreground">No repositories, trackers or tickets found in the baton or README.</p>;
+  const repos = [...new Set(links.filter((l) => l.kind === "github" && l.repo).map((l) => l.repo!))];
+  return (
+    <div className="flex flex-col gap-4">
+      <ul className="flex flex-col gap-1">
+        {links.map((l) => (
+          <li key={`${l.kind}-${l.label}-${l.path ?? ""}`} className="flex items-start gap-2 text-sm">
+            <span className="mt-0.5 text-muted-foreground"><Icon name={LINK_ICON[l.kind] ?? "link"} /></span>
+            <span className="min-w-0 flex-1">
+              {l.url ? (
+                <button type="button" className="text-left break-all text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(l.url!)}>
+                  {l.label}
+                </button>
+              ) : (
+                <span className="break-all">{l.label}</span>
+              )}
+              <span className="block text-xs text-muted-foreground break-all">
+                {LINK_KIND[l.kind] ?? l.kind}
+                {l.path && ` · ${l.path}`}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {repos.map((repo) => <Tickets key={repo} repo={repo} chosen={chosen} onTicket={onTicket} />)}
+      <p className="text-xs text-muted-foreground">Read-only: the app opens these, but never works on them. Tickets you tick go into the resume prompt as context.</p>
+    </div>
+  );
+}
+
+function Tickets({ repo, chosen, onTicket }: { repo: string; chosen: Ticket[]; onTicket: (t: Ticket, on: boolean) => void }) {
+  const [asked, setAsked] = useState(false);
+  const list = useQuery({ ...ticketsQuery(repo), enabled: asked });
+  return (
+    <section aria-label={`Open tickets in ${repo}`} className="flex flex-col gap-2 rounded-md border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-sm font-medium break-words">Open issues and pull requests in <span className="font-mono break-all">{repo}</span></p>
+        {!asked && (
+          <Button variant="outline" onClick={() => setAsked(true)}>
+            <Icon name="download" /> Read them with gh
+          </Button>
+        )}
+      </div>
+      {asked &&
+        (list.isPending ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Asking GitHub…</p>
+        ) : list.isError ? (
+          <p className="text-sm text-danger-text">{String(list.error)}</p>
+        ) : list.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing open.</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {list.data.map((t) => {
+              const id = `t-${repo}-${t.kind}-${t.number}`;
+              return (
+                <li key={t.url} className="flex items-start gap-2">
+                  <Checkbox id={id} checked={chosen.some((c) => c.url === t.url)} onCheckedChange={(on: boolean) => onTicket(t, on)} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Label htmlFor={id}>
+                      <span className="break-words">
+                        <span className="text-muted-foreground tabular-nums">{t.kind === "pull" ? "PR" : "#"}{t.number}</span> {t.title}
+                      </span>
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      updated {ago(t.updated)}
+                      {t.labels.length > 0 && ` · ${t.labels.join(", ")}`}
+                    </span>
+                  </span>
+                  <button type="button" className="text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(t.url)}>
+                    Open
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+    </section>
+  );
+}
+
+/** What the workspace's shared context files say about the project, each with where it's from. */
+function Notes({ notes }: { notes: Note[] }) {
+  if (notes.length === 0) return <p className="text-sm text-muted-foreground">The shared context files don't mention this project.</p>;
+  return (
+    <ul className="flex flex-col gap-3">
+      {notes.map((n, i) => (
+        <li key={i} className="flex flex-col gap-1">
+          <p className="text-xs text-muted-foreground">
+            {n.section} · <span className="font-mono">{n.source}</span>
+          </p>
+          <p className="text-sm whitespace-pre-wrap break-words">{n.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Resume (F9): the prompt to read and edit, then where it goes: a Claude Code cloud session (the
+ * remote agent) or Claude Code here, in the project's folder. Or copy it for any other agent.
+ */
+function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, folders }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  project: Project;
+  moments: Moment[];
+  tickets: Ticket[];
+  folders: { label: string; path: string }[];
+}) {
+  const [note, setNote] = useState("");
+  const [edited, setEdited] = useState<string | null>(null);
+  const [mode, setMode] = useState<"cloud" | "local">("cloud");
+  const [folder, setFolder] = useState("");
+  const prompt = edited ?? composePrompt(project, moments, tickets, note);
+  const cwd = folder || folders[0]?.path || "";
+  const launch = useMutation({
+    mutationFn: () => api<string>("resume_launch", { mode, cwd, prompt }),
+    onSuccess: () => {
+      toast.success(mode === "cloud" ? "A cloud session is starting in a terminal window" : "Claude Code is starting in a terminal window");
+      onOpenChange(false);
+    },
+    onError: (e) => toast.error(String(e)),
+  });
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent size="lg" beforeContent={<TitleBarDragStrip />}>
+        <DialogHeader>
+          <DialogTitle>Resume {project.title}</DialogTitle>
+          <DialogDescription>
+            Read the prompt, change anything, then start an agent with it. {tickets.length > 0 && `${tickets.length} ${tickets.length === 1 ? "ticket is" : "tickets are"} included.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="resume-note">Anything to add</Label>
+            <Input id="resume-note" value={note} onChange={(e) => { setNote(e.target.value); setEdited(null); }} placeholder="Such as “start with the failing test”" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="resume-prompt">The prompt</Label>
+            <Textarea id="resume-prompt" rows={12} value={prompt} onChange={(e) => setEdited(e.target.value)} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label>Where it goes</Label>
+              <ToggleGroup variant="outline" aria-label="Where it goes" value={[mode]} onValueChange={(v: string[]) => v[0] && setMode(v[0] as "cloud" | "local")}>
+                <ToggleGroupItem value="cloud"><Icon name="cloud" /> Cloud session</ToggleGroupItem>
+                <ToggleGroupItem value="local"><Icon name="terminal" /> Here</ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="resume-folder">In the folder</Label>
+              <NativeSelect id="resume-folder" value={cwd} onChange={(e) => setFolder(e.target.value)}>
+                {folders.map((f) => <NativeSelectOption key={f.path} value={f.path}>{f.label}</NativeSelectOption>)}
+              </NativeSelect>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {mode === "cloud"
+              ? "Runs claude --cloud in a terminal window: a Claude Code session in the cloud, on this folder's repository."
+              : "Runs claude in a terminal window, in this folder, on this device."}
+          </p>
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void navigator.clipboard.writeText(prompt);
+              toast.success("Prompt copied");
+            }}
+          >
+            <Icon name="content_copy" /> Copy
+          </Button>
+          <Button disabled={!cwd || launch.isPending} onClick={() => launch.mutate()}>
+            {launch.isPending ? <Spinner /> : <Icon name="play_arrow" />} Start
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

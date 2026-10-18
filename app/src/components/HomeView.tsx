@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button, buttonVariants, Icon, cn, type IconName } from "@unicron/ui";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { changedOn, ProjectInspector } from "@/components/Inspector";
+import { Button, buttonVariants, Icon, type IconName } from "@unicron/ui";
+import { Link } from "@tanstack/react-router";
+import { changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { SEVERITIES, SeverityBadge } from "@/components/Status";
 import { overviewQuery, projectsQuery, proposalsQuery, severityCounts, SOURCE, type OverviewData, type Project } from "@/lib/engine";
@@ -78,22 +78,24 @@ function needsYou(projects: Project[], waiting: number): { icon: IconName; text:
   return out;
 }
 
-/** Home is the session card as a page (D84): what happened, what needs you, what's next. */
+/**
+ * Home is the session card as a page (D84): what happened, what needs you, what's next. It has no
+ * sheet (Sean's review, F1): every highlight and status is on the page, and a project opens in
+ * Projects.
+ */
 export function HomeView() {
-  const { project } = useSearch({ from: "/" });
-  const navigate = useNavigate({ from: "/" });
   const overview = useQuery(overviewQuery);
   const batons = useQuery(projectsQuery);
   const proposals = useQuery(proposalsQuery);
   const list = batons.data ?? [];
-  const selected = list.find((p) => p.path === project) ?? list[0];
   const latest = list[0];
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
   const needs = needsYou(list, waiting);
   const sample = SOURCE === "sample";
   return (
-    <Page place="home" inspectorLabel="Project" inspector={selected && <ProjectInspector project={selected} />}>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 p-6">
+    <Page place="home">
+      <div className="mx-auto grid w-full max-w-6xl gap-7 p-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-7">
         <Section title="Last session" sample={sample}>
           {latest ? (
             <div className="rounded-lg border bg-card p-4">
@@ -135,29 +137,27 @@ export function HomeView() {
           <ul className="divide-y rounded-lg border bg-card" aria-label="Projects">
             {list.map((p) => (
               <li key={p.path}>
-                <button
-                  type="button"
-                  aria-current={selected?.path === p.path ? "true" : undefined}
-                  onClick={() => navigate({ search: { project: p.path }, replace: true })}
-                  className={cn(
-                    "grid w-full grid-cols-[180px_1fr_auto] items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
-                    selected?.path === p.path ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
-                  )}
+                <Link
+                  to="/projects"
+                  search={{ project: p.path }}
+                  className="grid w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
                 >
                   <span className="truncate text-sm font-medium">{p.title}</span>
                   <span className="truncate text-sm text-muted-foreground">{p.fields.next_action ?? p.fields.current_focus ?? ""}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{changedOn(p.modified)}</span>
-                </button>
+                </Link>
               </li>
             ))}
           </ul>
         </Section>
 
+        </div>
+        <div className="flex min-w-0 flex-col gap-7">
         <Section
           title="Health"
           sample={overview.data?.source === "sample"}
           action={
-            <Link to="/health" className={buttonVariants({ variant: "ghost", size: "xs" })}>
+            <Link to="/health" className={buttonVariants({ variant: "ghost" })}>
               Open Health <Icon name="chevron_right" />
             </Link>
           }
@@ -177,6 +177,7 @@ export function HomeView() {
             ))}
           </ul>
         </Section>
+        </div>
       </div>
     </Page>
   );

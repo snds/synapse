@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
-  Spinner, Tabs, TabsList, TabsTrigger, Textarea, ToggleGroup, ToggleGroupItem, cn,
+  Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList, TabsTrigger, Textarea, ToggleGroup, ToggleGroupItem,
 } from "@unicron/ui";
 import { Editor, type EditorHandle } from "@/components/Editor";
 import { TitleBarDragStrip } from "@/components/TitleBar";
@@ -34,6 +32,7 @@ export function LibraryView() {
   // Bumped when edits settle, so the outline and the form follow the text without re-reading it per key.
   const [version, setVersion] = useState(0);
   const [answer, setAnswer] = useState<FileAnswer | null>(null);
+  const [details, setDetails] = useDetailsPanel();
   const openPath = useCallback((path: string) => navigate({ search: { file: path } }), [navigate]);
   const openLink = useCallback(
     (target: string) => {
@@ -44,13 +43,7 @@ export function LibraryView() {
   );
 
   return (
-    <Page
-      place="library"
-      inspectorLabel="File"
-      inspector={file && answer && (
-        <LibraryInspector key={file} path={file} answer={answer} editor={editor} version={version} entries={entries} onOpen={openPath} />
-      )}
-    >
+    <Page place="library">
       <div className="flex min-h-0 flex-1">
         <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -63,6 +56,14 @@ export function LibraryView() {
               onAnswer={setAnswer}
               onSettled={() => setVersion((v) => v + 1)}
               onOpenLink={openLink}
+              detailsToggle={
+                <IconButton
+                  label={details ? "Hide the file's details" : "Show the file's details"}
+                  icon={details ? "right_panel_close" : "right_panel_open"}
+                  aria-pressed={details}
+                  onClick={() => setDetails(!details)}
+                />
+              }
             />
           ) : (
             <Empty>
@@ -74,9 +75,39 @@ export function LibraryView() {
             </Empty>
           )}
         </div>
+        {/* The file's details sit beside the editor, not over it: a sheet would cover the text being
+            edited. So unlike the other places' sheets (F1), this panel is shown or hidden, and
+            remembered on this device. */}
+        {file && answer && details && (
+          <aside aria-label="File details" className="flex w-[clamp(280px,28vw,360px)] shrink-0 flex-col overflow-y-auto border-l">
+            <LibraryInspector key={file} path={file} answer={answer} editor={editor} version={version} entries={entries} onOpen={openPath} />
+          </aside>
+        )}
       </div>
     </Page>
   );
+}
+
+const DETAILS_KEY = "library-details";
+
+/** Whether the file's details show beside the editor: open at first, then as you left it. */
+function useDetailsPanel(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(DETAILS_KEY) !== "hidden";
+    } catch {
+      return true;
+    }
+  });
+  const set = (next: boolean) => {
+    setOpen(next);
+    try {
+      localStorage.setItem(DETAILS_KEY, next ? "shown" : "hidden");
+    } catch {
+      // Not remembered this time; the panel still follows the button.
+    }
+  };
+  return [open, set];
 }
 
 /** The folders that hold a path. */
@@ -229,7 +260,8 @@ const STATE_WORDS: Record<SaveState, string> = {
  * One file in the editor. It saves itself when typing pauses (and on ⌘S), always against the hash
  * it opened, so a file changed elsewhere comes back as a merge instead of being overwritten.
  */
-function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink }: {
+function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, detailsToggle }: {
+  detailsToggle?: React.ReactNode;
   path: string;
   entries: Entry[];
   editor: React.RefObject<EditorHandle | null>;
@@ -408,6 +440,7 @@ function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink }: 
         {state === "conflict" && merge && (
           <Button variant="outline" onClick={() => setMergeOpen(true)}>Review the merge</Button>
         )}
+        {detailsToggle}
       </div>
       {onDisk && state !== "conflict" && (
         <p className="border-b bg-info-surface px-4 py-1.5 text-xs text-info-text">

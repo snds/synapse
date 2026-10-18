@@ -1,14 +1,20 @@
 import { useCallback } from "react";
-import { Icon, type IconName, cn } from "@unicron/ui";
+import {
+  Avatar, AvatarFallback, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuSeparator, DropdownMenuTrigger, Icon, type IconName, cn,
+} from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
-import { overviewQuery, severityCounts } from "@/lib/engine";
+import { overviewQuery, profileQuery, severityCounts } from "@/lib/engine";
 
-export type Place =
-  | "home" | "library" | "graph" | "skills" | "health" | "projects"
-  | "personas" | "integrations" | "apps" | "agents" | "create" | "import" | "plugins" | "settings";
+/**
+ * The rail's places: the workspace itself (Sean's review, F4 and F5). What connects the workspace
+ * to apps, accounts, agents and plugins lives in Settings; making a workspace (Create, Import) is
+ * the "Add a workspace" control below Settings.
+ */
+export type Place = "home" | "library" | "graph" | "skills" | "health" | "projects" | "settings" | "create" | "import";
 
 export const PLACES: { group: string; items: { id: Place; label: string; icon: IconName }[] }[] = [
   { group: "Workspace", items: [
@@ -19,22 +25,12 @@ export const PLACES: { group: string; items: { id: Place; label: string; icon: I
     { id: "health", label: "Health", icon: "monitor_heart" },
     { id: "projects", label: "Projects", icon: "view_kanban" },
   ] },
-  { group: "Connect", items: [
-    { id: "personas", label: "Personas & access", icon: "shield_person" },
-    { id: "integrations", label: "Integrations", icon: "cable" },
-    { id: "apps", label: "Agent apps", icon: "apps" },
-    { id: "agents", label: "Agents", icon: "smart_toy" },
-  ] },
-  { group: "Build", items: [
-    { id: "create", label: "Create", icon: "add_circle" },
-    { id: "import", label: "Import", icon: "download" },
-    { id: "plugins", label: "Plugins", icon: "extension" },
-  ] },
 ];
 
-const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings"];
+const LABELS: Partial<Record<Place, string>> = { settings: "Settings", create: "Create a workspace", import: "Import a workspace" };
+const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings", "create", "import"];
 export const isPlace = (s: string): s is Place => (ALL as string[]).includes(s);
-export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) => i.id === p)?.label ?? "Settings";
+export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) => i.id === p)?.label ?? LABELS[p] ?? p;
 
 /** The place the address shows: "/" is Home, "/health" is Health, "/<place>" the rest. */
 export function usePlace(): Place {
@@ -54,7 +50,6 @@ export function useGoTo() {
       : p === "library" ? navigate({ to: "/library" })
       : p === "graph" ? navigate({ to: "/graph" })
       : p === "skills" ? navigate({ to: "/skills" })
-      : p === "apps" ? navigate({ to: "/apps" })
       : p === "settings" ? navigate({ to: "/settings" })
       : navigate({ to: "/$place", params: { place: p } }),
     [navigate],
@@ -66,7 +61,6 @@ function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentP
   if (place === "health") return <Link to="/health" {...props} />;
   if (place === "projects") return <Link to="/projects" {...props} />;
   if (place === "skills") return <Link to="/skills" {...props} />;
-  if (place === "apps") return <Link to="/apps" {...props} />;
   if (place === "settings") return <Link to="/settings" {...props} />;
   return <Link to="/$place" params={{ place }} {...props} />;
 }
@@ -114,12 +108,100 @@ export function Rail({ place }: { place: Place }) {
           </div>
         ))}
       </div>
-      <div className="border-t p-2">
+      <div className="flex flex-col gap-px border-t p-2">
         <PlaceLink place="settings" aria-current={place === "settings" ? "page" : undefined} className={itemClass(place === "settings")}>
           <Icon name="settings" fill={place === "settings"} />
           Settings
         </PlaceLink>
+        <AddWorkspace current={place === "create" || place === "import"} />
       </div>
+      <ProfileRow />
     </nav>
+  );
+}
+
+/**
+ * Making a workspace (F5): what the rail's Build group held, as one control. Import copies an
+ * existing workspace into a sandbox, maps it to the model and scores it (journey 3); Create is the
+ * guided generator (journey 4). Both arrive with Stage 3.
+ */
+function AddWorkspace({ current }: { current: boolean }) {
+  const goTo = useGoTo();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" className={itemClass(current)} />}>
+        <Icon name="add_circle" fill={current} />
+        <span className="flex-1 truncate">Add a workspace</span>
+        <Icon name="unfold_more" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="end">
+        <DropdownMenuItem onClick={() => goTo("import")}>
+          <Icon name="download" /> Import an existing workspace
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => goTo("create")}>
+          <Icon name="add_circle" /> Create a new workspace
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Two initials from a name, for the avatar. */
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+/**
+ * You (F6), at the rail's foot: your name and this device. Personal use has no account, so this
+ * is you as the device knows you; personas are yours but separate, and switch in the header.
+ */
+function ProfileRow() {
+  const profile = useQuery(profileQuery);
+  const goTo = useGoTo();
+  const me = profile.data;
+  return (
+    <div className="border-t p-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            />
+          }
+        >
+          {/* The name and device are the button's name (WCAG 2.5.3); the initials only decorate. */}
+          <Avatar size="sm" aria-hidden>
+            <AvatarFallback>{me ? initials(me.name) : ""}</AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium">{me?.name ?? "\u00a0"}</span>
+            <span className="block truncate text-[11px] text-muted-foreground">{me?.device ?? "\u00a0"}</span>
+          </span>
+          <Icon name="unfold_more" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="right" align="end">
+          {me && (
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
+              <div className="flex max-w-64 flex-col gap-0.5 px-2 pb-1.5 text-xs text-muted-foreground">
+                <span>
+                  Signed in to this computer as <span className="font-mono">{me.user}</span>
+                </span>
+                <span>No account: on your own devices, your devices are who you are.</span>
+              </div>
+            </DropdownMenuGroup>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => goTo("settings")}>
+            <Icon name="settings" /> Settings
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled>
+            <Icon name="lock" /> Lock (waits for signing)
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }

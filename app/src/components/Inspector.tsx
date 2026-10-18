@@ -1,21 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Button, Icon, Spinner, cn } from "@unicron/ui";
+import { Button, Icon, Spinner } from "@unicron/ui";
+import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
 import { SeverityBadge } from "@/components/Status";
 import { api, parseDiff, proposalQuery, type HealthIssue, type Project, type SavedProposal } from "@/lib/engine";
+import { says } from "@/lib/resume";
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+/** When a baton last changed, as a date in the device's locale. */
+export function changedOn(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+/** A workspace file, opened in the Library. Paths can be long with no spaces, so they break anywhere. */
+export function FileLink({ path }: { path: string }) {
   return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
-    </div>
+    <Link to="/library" search={{ file: path }} className="block font-mono text-xs break-all text-primary underline-offset-2 hover:underline focus-visible:underline outline-none">
+      {path}
+    </Link>
   );
 }
 
 /** A baton's fields in the order the workspace writes them (D57), then any others. */
-const BATON_ORDER: [string, string][] = [
+export const BATON_ORDER: [string, string][] = [
   ["tldr", "In short"],
   ["current_focus", "Focus"],
   ["next_action", "Next action"],
@@ -26,95 +34,51 @@ const BATON_ORDER: [string, string][] = [
   ["in_flight", "In flight"],
 ];
 
-/** When a baton last changed, as a date in the device's locale. */
-export function changedOn(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
-
-export function ProjectInspector({ project }: { project: Project }) {
+/** A baton's fields as facts, known ones first. */
+export function BatonFields({ project, only, skip }: { project: Project; only?: string[]; skip?: string[] }) {
   const known = new Set(BATON_ORDER.map(([k]) => k));
   const rest = Object.keys(project.fields).filter((k) => !known.has(k));
+  // A field that says nothing ("None", "nothing", "n/a") isn't shown.
+  const pairs: [string, string][] = [...BATON_ORDER, ...rest.map((k): [string, string] => [k, k.replaceAll("_", " ")])].filter(
+    ([k]) => says(project.fields[k]) && (!only || only.includes(k)) && !skip?.includes(k),
+  );
   return (
-    <div className="flex flex-col gap-5 p-4">
-      <div>
-        <p className="text-base font-semibold">{project.title}</p>
-        <p className="text-xs text-muted-foreground">
-          Baton changed <span className="tabular-nums">{changedOn(project.modified)}</span>
-        </p>
-      </div>
-      <dl className="flex flex-col gap-4">
-        {BATON_ORDER.filter(([k]) => project.fields[k]).map(([k, label]) => (
-          <Field key={k} label={label}>
-            <span className="selectable whitespace-pre-wrap">{project.fields[k]}</span>
-          </Field>
-        ))}
-        {rest.map((k) => (
-          <Field key={k} label={k.replaceAll("_", " ")}>
-            <span className="selectable whitespace-pre-wrap">{project.fields[k]}</span>
-          </Field>
-        ))}
-      </dl>
-      <p className="font-mono text-[11px] text-muted-foreground break-all">{project.path}</p>
-      <div className="flex gap-2">
-        <Button
-          variant="ghost"
-          disabled={!project.fields.next_action}
-          onClick={() => {
-            void navigator.clipboard.writeText(project.fields.next_action ?? "");
-            toast.success("Next action copied");
-          }}
-        >
-          <Icon name="content_copy" /> Copy next action
-        </Button>
-      </div>
-    </div>
+    <dl className="flex flex-col gap-4">
+      {pairs.map(([k, label]) => (
+        <Fact key={k} label={label}>
+          <span className="whitespace-pre-wrap">{project.fields[k]}</span>
+        </Fact>
+      ))}
+    </dl>
   );
 }
 
 /**
- * A waiting fix: what it changes as a diff, then Accept or Reject (D84). Accepting writes through
- * the service's writer (compare and swap); undo stays available.
+ * A waiting fix: the change as a diff, then Accept or Reject (D84). Accepting writes through the
+ * service's writer (compare and swap); undo stays available.
  */
-export function ProposalInspector({ proposal }: { proposal: SavedProposal }) {
+export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposal; onClose: () => void }) {
   const queries = useQueryClient();
-  const detail = useQuery(proposalQuery(proposal.id));
+  const detail = useQuery({ ...proposalQuery(proposal?.id ?? ""), enabled: !!proposal });
   const act = useMutation({
-    mutationFn: (method: "apply" | "dismiss" | "undo") => api<SavedProposal>(method, { id: proposal.id }),
-    onSuccess: (saved, method) => {
+    mutationFn: (method: "apply" | "dismiss" | "undo") => api<SavedProposal>(method, { id: proposal!.id }),
+    onSuccess: (_saved, method) => {
       toast.success(method === "apply" ? "Applied. Undo is here if you need it." : method === "undo" ? "Put back as it was." : "Rejected. It won't be offered again.");
       for (const key of ["proposals", "proposal", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
-      return saved;
     },
     onError: (e) => toast.error(String(e)),
   });
+  const p = proposal;
   return (
-    <div className="flex flex-col gap-5 p-4">
-      <div className="flex flex-col gap-1">
-        <p className="text-base font-semibold leading-snug">{proposal.title}</p>
-        <p className="text-xs text-muted-foreground">{proposal.why}</p>
-      </div>
-      <dl className="flex flex-col gap-4">
-        <Field label={proposal.files.length === 1 ? "File" : `Files (${proposal.files.length})`}>
-          <ul className="selectable flex flex-col gap-0.5 font-mono text-xs break-all">
-            {proposal.files.map((f) => <li key={f}>{f}</li>)}
-          </ul>
-        </Field>
-        <Field label="State">
-          <span className="capitalize">{proposal.state}</span>
-        </Field>
-      </dl>
-      <div className="flex flex-col gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">The change</p>
-        {detail.isPending ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the proposal…</p>
-        ) : detail.isError ? (
-          <p className="text-sm text-danger-text">{String(detail.error)}</p>
-        ) : (
-          <Diff lines={parseDiff(detail.data.diff ?? "")} />
-        )}
-      </div>
-      <div className="flex gap-2">
-        {proposal.state === "proposed" && (
+    <DetailSheet
+      open={!!p}
+      onClose={onClose}
+      wide
+      kind="Fix"
+      title={p?.title}
+      description={p?.why}
+      actions={
+        p?.state === "proposed" ? (
           <>
             <Button disabled={act.isPending} onClick={() => act.mutate("apply")}>
               <Icon name="check" /> Accept
@@ -123,80 +87,105 @@ export function ProposalInspector({ proposal }: { proposal: SavedProposal }) {
               Reject
             </Button>
           </>
-        )}
-        {proposal.state === "applied" && (
+        ) : p?.state === "applied" ? (
           <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("undo")}>
             <Icon name="undo" /> Undo
           </Button>
-        )}
-      </div>
-    </div>
+        ) : undefined
+      }
+    >
+      {p && (
+        <>
+          <SheetSection title="The change" defaultOpen>
+            {detail.isPending ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the proposal…</p>
+            ) : detail.isError ? (
+              <p className="text-sm text-danger-text">{String(detail.error)}</p>
+            ) : (
+              <Diff lines={parseDiff(detail.data.diff ?? "")} />
+            )}
+          </SheetSection>
+          <SheetSection title={p.files.length === 1 ? "File" : "Files"} count={p.files.length} defaultOpen={p.files.length <= 3}>
+            <MoreList items={p.files} render={(f) => <FileLink path={f} />} />
+          </SheetSection>
+          <SheetSection title="About this fix">
+            <dl className="flex flex-col gap-4">
+              <Fact label="State">{p.state === "proposed" ? "Waiting for you" : p.state[0].toUpperCase() + p.state.slice(1)}</Fact>
+              <Fact label="Drafted">{new Date(p.created).toLocaleString()}</Fact>
+              <Fact label="Proposal">
+                <span className="font-mono text-xs break-all">{p.id}</span>
+              </Fact>
+            </dl>
+          </SheetSection>
+        </>
+      )}
+    </DetailSheet>
   );
 }
 
-/** An agent's proposed fix always looks the same: the diff, then Accept or Reject (D84). */
-export function IssueInspector({ issue }: { issue: HealthIssue }) {
-  const diff = issue.proposal;
+/** What a check's fix kind means, in words. */
+const FIX_KIND: Record<string, string> = {
+  mechanical: "Mechanical: the app can draft it as a diff for you to accept.",
+  edit: "An edit: it needs a person or an agent to decide the wording.",
+};
+
+/** An issue: what's wrong, every file it covers, how to fix it, and the check that found it. */
+export function IssueDetails({ issue, onClose }: { issue?: HealthIssue; onClose: () => void }) {
+  const i = issue;
+  const more = i ? i.count - i.nodes.length : 0;
   return (
-    <div className="flex flex-col gap-5 p-4">
-      <div className="flex flex-col gap-2">
-        <SeverityBadge severity={issue.severity} className="self-start" />
-        <p className="text-base font-semibold leading-snug">{issue.summary}</p>
-        <p className="font-mono text-[11px] text-muted-foreground">{issue.check}</p>
-      </div>
-      <dl className="flex flex-col gap-4">
-        <Field label={issue.count === 1 ? "File" : `Files (${issue.count.toLocaleString()})`}>
-          <ul className="selectable flex flex-col gap-0.5 font-mono text-xs break-all">
-            {issue.nodes.map((n) => <li key={n}>{n}</li>)}
-          </ul>
-          {issue.count > issue.nodes.length && (
-            <span className="mt-1 block text-xs text-muted-foreground">
-              and {(issue.count - issue.nodes.length).toLocaleString()} more
-            </span>
-          )}
-        </Field>
-        <Field label="Fix">{issue.fix}</Field>
-      </dl>
-      {diff ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Proposed change</p>
-          <div className="overflow-hidden rounded-md border">
-            <p className="truncate border-b bg-muted px-3 py-1.5 font-mono text-[11px] text-muted-foreground">{diff.file}</p>
-            <pre className="selectable overflow-x-auto py-1 font-mono text-xs leading-5">
-              {diff.lines.map((l, n) => (
-                <div
-                  key={n}
-                  className={cn(
-                    "px-3",
-                    l.kind === "add" && "bg-success-surface text-success-text",
-                    l.kind === "remove" && "bg-danger-surface text-danger-text",
-                  )}
-                >
-                  <span aria-hidden className="mr-2 inline-block w-2 select-none opacity-70">
-                    {l.kind === "add" ? "+" : l.kind === "remove" ? "−" : " "}
-                  </span>
-                  <span className="sr-only">{l.kind === "add" ? "Added: " : l.kind === "remove" ? "Removed: " : ""}</span>
-                  {l.text}
-                </div>
-              ))}
-            </pre>
-          </div>
-          <div className="flex gap-2">
+    <DetailSheet
+      open={!!i}
+      onClose={onClose}
+      wide={!!i?.proposal}
+      kind="Issue"
+      badge={i && <SeverityBadge severity={i.severity} className="self-start" />}
+      title={i?.summary}
+      description={i && <span className="font-mono text-xs">{i.check}</span>}
+      actions={
+        i &&
+        (i.proposal ? (
+          <>
             <Button onClick={() => toast.success("Applied the change. Undo is in History.")}>
               <Icon name="check" /> Accept
             </Button>
             <Button variant="outline" onClick={() => toast("Proposal rejected")}>
               Reject
             </Button>
-          </div>
-        </div>
-      ) : (
-        <div>
+          </>
+        ) : (
           <Button variant="outline" onClick={() => toast("An agent job will draft this fix for review")}>
             <Icon name="smart_toy" /> Ask an agent to propose a fix
           </Button>
-        </div>
+        ))
+      }
+    >
+      {i && (
+        <>
+          <SheetSection title="How to fix it" defaultOpen>
+            <p className="text-sm">{i.fix}</p>
+            {i.proposal && (
+              <Diff lines={[{ kind: "file", text: i.proposal.file }, ...i.proposal.lines.map((l) => ({ kind: l.kind, text: l.text }))]} />
+            )}
+          </SheetSection>
+          <SheetSection title={i.count === 1 ? "File" : "Files"} count={i.count} defaultOpen>
+            <MoreList items={i.nodes} render={(n) => <FileLink path={n} />} />
+            {more > 0 && (
+              <p className="text-xs text-muted-foreground">
+                and <span className="tabular-nums">{more.toLocaleString()}</span> more. A grouped issue lists the first {i.nodes.length} as examples; the
+                migration fixes them all at once (D88).
+              </p>
+            )}
+          </SheetSection>
+          <SheetSection title="About this check">
+            <dl className="flex flex-col gap-4">
+              <Fact label="Check"><span className="font-mono text-xs break-all">{i.check}</span></Fact>
+              <Fact label="Category">{i.category}</Fact>
+              <Fact label="Fix kind">{FIX_KIND[i.fix_kind] ?? i.fix_kind}</Fact>
+            </dl>
+          </SheetSection>
+        </>
       )}
-    </div>
+    </DetailSheet>
   );
 }

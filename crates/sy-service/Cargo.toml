@@ -28,7 +28,7 @@ tray-icon = "0.25"
 ts-rs = "12.0.1"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.30", default-features = false, features = ["socket", "user"] }
+nix = { version = "0.30", default-features = false, features = ["socket", "user", "hostname"] }
 
 [target.'cfg(windows)'.dependencies]
 sy-os = { path = "../sy-os" }

@@ -21,7 +21,7 @@ const day = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 /** Batons (D57), as the service's `projects` method returns them. */
 export const sampleProjects: GenProject[] = [
   {
-    path: "07-projects/26-app/SESSION-STATE.md", title: "This app", modified: day("2026-10-16T18:00:00-07:00"),
+    path: "07-projects/26-app/SESSION-STATE.md", title: "This app", modified: day("2026-10-16T18:00:00-07:00"), profile: "personal-solo", persona: "personal",
     fields: {
       current_focus: "Stage 2: app and tray.",
       next_action: "Build the screens on the service's API.",
@@ -31,15 +31,15 @@ export const sampleProjects: GenProject[] = [
     },
   },
   {
-    path: "07-projects/27-fonts/SESSION-STATE.md", title: "Font manager", modified: day("2026-10-14T12:00:00-07:00"),
+    path: "07-projects/27-fonts/SESSION-STATE.md", title: "Font manager", modified: day("2026-10-14T12:00:00-07:00"), profile: "personal-solo", persona: "personal",
     fields: { current_focus: "Phase 1 polish after the first user test.", next_action: "Your on-screen check of the title bar and settings.", open_decisions: "None", blocked_on: "nothing" },
   },
   {
-    path: "07-projects/28-mail/SESSION-STATE.md", title: "Mail client", modified: day("2026-10-15T09:00:00-07:00"),
+    path: "07-projects/28-mail/SESSION-STATE.md", title: "Mail client", modified: day("2026-10-15T09:00:00-07:00"), profile: "personal-solo", persona: "personal",
     fields: { current_focus: "Phase 24 in review.", next_action: "Review the open pull request.", open_decisions: "The new name", blocked_on: "nothing" },
   },
   {
-    path: "07-projects/12-graph/SESSION-STATE.md", title: "Node graph editor", modified: day("2026-09-20T09:00:00-07:00"),
+    path: "07-projects/12-graph/SESSION-STATE.md", title: "Node graph editor", modified: day("2026-09-20T09:00:00-07:00"), profile: "work-engineering", persona: "work",
     fields: { current_focus: "Phase 1.", next_action: "The shell, starter nodes and an inspector.", blocked_on: "nothing" },
   },
 ];
@@ -104,6 +104,26 @@ export function sampleApi(method: string, params: unknown): unknown {
         estimator: "bytes/4",
       };
     }
+    case "project_timeline":
+      return samplePast(String(p.path));
+    case "project_connections":
+      return [
+        { kind: "github", label: "sample/app", url: "https://github.com/sample/app", repo: "sample/app", path: null },
+        { kind: "jira", label: "APP-42", url: "https://sample.atlassian.net/browse/APP-42", repo: null, path: null },
+        { kind: "checkout", label: "app", url: "https://github.com/sample/app", repo: "sample/app", path: "/Users/sample/Projects/app" },
+      ];
+    case "project_tickets":
+      return [
+        { kind: "issue", number: 12, title: "The tray icon stays amber after the last issue is fixed", url: "https://github.com/sample/app/issues/12", updated: "2026-10-16T20:00:00Z", labels: ["bug"] },
+        { kind: "pull", number: 31, title: "Settings: sections for connections", url: "https://github.com/sample/app/pull/31", updated: "2026-10-16T18:00:00Z", labels: [] },
+      ];
+    case "open_url":
+      window.open(String(p.url), "_blank", "noopener");
+      return true;
+    case "resume_launch":
+      throw new Error("Starting an agent needs the app; in a browser, copy the prompt instead.");
+    case "profile":
+      return { name: "Sample Person", user: "sample", device: "Sample Mac", system: "macos" };
     case "settings":
       return {
         region: { locale: "en-US", time_zone: "America/Los_Angeles", source: "system" },
@@ -331,3 +351,20 @@ export const recentJobs: { icon: IconName; name: string; detail: string; when: s
   { icon: "fact_check", name: "Standards check", detail: "29 standards · 3 research agents", when: "Oct 14" },
   { icon: "alt_route", name: "Routing oracle", detail: "5,488 requests · 119/119 cases", when: "Oct 14" },
 ];
+
+/** A sample project's past: history, sessions and baton commits, as `project_timeline` answers. */
+function samplePast(path: string) {
+  const at = (d: string) => d;
+  return {
+    moments: [
+      { date: at("2026-10-16T18:02:11-07:00"), title: "Baton: the screens on the service's API", body: "", agent: "Sample Person", kind: "commit", source: path, commit: "a1b2c3d" },
+      { date: at("2026-10-16"), title: "Stage 2 items 5–14 built except the signing-dependent parts", body: "Conformance, every screen, the lock's engine, and the scorecard. Signing waits for an Apple team.", agent: null, kind: "history", source: path, commit: null },
+      { date: at("2026-10-15"), title: "The service and its local API", body: "SessionID: s-15\nAgent: Claude\nSurface: Claude Code\nMachine: Sample Mac\nProject(s): 26-app\nSummary: The service runs from login, and the window talks to it over a socket only you can reach.", agent: "Claude · Claude Code · Sample Mac", kind: "session", source: "06-context/session-log.md", commit: null },
+      { date: at("2026-10-14T09:00:00-07:00"), title: "26-app: project created", body: "", agent: "Sample Person", kind: "commit", source: path, commit: "0f0e0d0" },
+      { date: at("2026-10-14"), title: "Project created", body: "A desktop app and tray service that makes the workspace visible and manageable.", agent: null, kind: "history", source: path, commit: null },
+    ],
+    notes: [
+      { source: "06-context/project-context.md", section: "Active Projects", text: "**This app (2026-10-14, new):** A desktop workspace app with a tray service, for Mac and Windows." },
+    ],
+  };
+}

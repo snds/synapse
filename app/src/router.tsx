@@ -1,9 +1,8 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router";
+import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
-import { AgentAppsView } from "@/components/AgentAppsView";
 import { PlaceView } from "@/components/PlaceView";
-import { SettingsView } from "@/components/SettingsView";
+import { isSettingsSection, SettingsView, type SettingsSection } from "@/components/SettingsView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { SkillsView } from "@/components/SkillsView";
 import { Shell } from "@/components/Shell";
@@ -15,13 +14,8 @@ import type { Severity } from "@/mock/data";
 
 const root = createRootRoute({ component: Shell });
 
-export type HomeSearch = { project?: string };
-const home = createRoute({
-  getParentRoute: () => root,
-  path: "/",
-  validateSearch: (s: Record<string, unknown>): HomeSearch => ({ project: typeof s.project === "string" ? s.project : undefined }),
-  component: HomeView,
-});
+// Home has no selection: a project opens in Projects (F1).
+const home = createRoute({ getParentRoute: () => root, path: "/", component: HomeView });
 
 const SEVERITIES = new Set(["critical", "high", "medium", "low", "info"]);
 export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes"; fix?: string };
@@ -53,11 +47,14 @@ const skills = createRoute({
   component: SkillsView,
 });
 
+// Agent apps moved into Settings (F4); an old address still lands there.
 const apps = createRoute({
   getParentRoute: () => root,
   path: "/apps",
   validateSearch: (s: Record<string, unknown>): { app?: string } => ({ app: str(s.app) }),
-  component: AgentAppsView,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/settings", search: { section: "apps", app: search.app } });
+  },
 });
 
 const library = createRoute({
@@ -79,7 +76,15 @@ const graph = createRoute({
   component: lazyRouteComponent(() => import("@/components/GraphView"), "GraphView"),
 });
 
-const settings = createRoute({ getParentRoute: () => root, path: "/settings", component: SettingsView });
+const settings = createRoute({
+  getParentRoute: () => root,
+  path: "/settings",
+  validateSearch: (s: Record<string, unknown>): { section?: SettingsSection; app?: string } => ({
+    section: isSettingsSection(s.section) ? s.section : undefined,
+    app: str(s.app),
+  }),
+  component: SettingsView,
+});
 
 /** The places that aren't built yet. */
 const place = createRoute({ getParentRoute: () => root, path: "/$place", component: PlaceView });

@@ -8,7 +8,7 @@ export function PlaceView() {
   const { place } = useParams({ from: "/$place" });
   const known = isPlace(place);
   return (
-    <Page place={known ? place : "home"} inspectorLabel="Inspector">
+    <Page place={known ? place : "home"}>
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">

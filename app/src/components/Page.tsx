@@ -36,15 +36,11 @@ function IndexRefresh() {
 }
 
 /**
- * One place: its main view and the inspector, the grid's second and third columns. Both top rows
- * are 52px, matching the rail's, so the three line up into one bar (the title bar on macOS).
+ * One place: its main view, the grid's second column. Its top row is 52px, matching the rail's, so
+ * the two line up into one bar (the title bar on macOS). What you select opens in a DetailSheet
+ * (Sean's review, F1), not a standing column.
  */
-export function Page({ place, inspectorLabel, inspector, children }: {
-  place: Place;
-  inspectorLabel: string;
-  inspector?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+export function Page({ place, children }: { place: Place; children: React.ReactNode }) {
   const { openPalette, theme, setTheme } = useShell();
   const titleBar = useTitleBar();
   return (
@@ -57,7 +53,7 @@ export function Page({ place, inspectorLabel, inspector, children }: {
           </Badge>
           <div className="flex-1" />
           <IndexRefresh />
-          <Button variant="outline" className="w-56 justify-start text-muted-foreground" onClick={openPalette}>
+          <Button variant="outline" className="w-72 justify-start text-muted-foreground" onClick={openPalette}>
             <Icon name="search" />
             <span className="flex-1 text-left">Search or run a command</span>
             <Kbd>⌘K</Kbd>
@@ -77,15 +73,6 @@ export function Page({ place, inspectorLabel, inspector, children }: {
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </main>
-
-      <aside aria-label="Inspector" className="flex min-h-0 flex-col border-l">
-        <div className="flex h-13 shrink-0 items-center border-b px-4 select-none" {...dragRegion(titleBar)}>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{inspectorLabel}</p>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {inspector ?? <p className="p-4 text-sm text-muted-foreground">Select something to see its details.</p>}
-        </div>
-      </aside>
     </>
   );
 }

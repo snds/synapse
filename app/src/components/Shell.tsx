@@ -51,8 +51,8 @@ export function useShell(): ShellState {
 }
 
 /**
- * Fontface's layout (D84): places, the main view, and an inspector for whatever is selected.
- * Each route renders the main view and the inspector itself (Page), as the grid's last two columns.
+ * Fontface's layout (D84), less its standing inspector (Sean's review, F1): places and the main
+ * view. Each route renders the main view (Page); what you select opens in a sheet over it.
  */
 export function Shell() {
   const [palette, setPalette] = useState(false);
@@ -80,7 +80,7 @@ export function Shell() {
   // second row and squeeze the three columns.
   return (
     <ShellContext.Provider value={{ openPalette: () => setPalette(true), theme, setTheme }}>
-      <div className="grid h-full grid-cols-[232px_1fr_clamp(280px,28vw,360px)]">
+      <div className="grid h-full grid-cols-[232px_minmax(0,1fr)]">
         <Rail place={place} />
         <Outlet />
       </div>

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, type IconName, cn } from "@unicron/ui";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { IssueInspector, ProposalInspector } from "@/components/Inspector";
+import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { SEVERITIES, SeverityBadge } from "@/components/Status";
 import { historyQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, type Run } from "@/lib/engine";
@@ -92,18 +92,20 @@ export function HealthView() {
   const proposals = useQuery(proposalsQuery);
   const all = overview.data?.issues ?? [];
   const rows = all.filter((i) => !severity || i.severity === severity);
-  const selected = all.find((i) => i.id === issue) ?? rows[0];
+  // Nothing is selected until you pick a row: the sheet opens with the selection (F1).
+  const selected = all.find((i) => i.id === issue);
   const counts = severityCounts(all);
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed");
   const fixes = tab === "fixes";
-  const chosenFix = (proposals.data ?? []).find((p) => p.id === fix) ?? waiting[0];
+  const chosenFix = (proposals.data ?? []).find((p) => p.id === fix);
 
   return (
-    <Page
-      place="health"
-      inspectorLabel={fixes ? "Fix" : "Issue"}
-      inspector={fixes ? chosenFix && <ProposalInspector proposal={chosenFix} /> : selected && <IssueInspector issue={selected} />}
-    >
+    <Page place="health">
+      {fixes ? (
+        <ProposalDetails proposal={chosenFix} onClose={() => navigate({ search: (prev) => ({ ...prev, fix: undefined }), replace: true })} />
+      ) : (
+        <IssueDetails issue={selected} onClose={() => navigate({ search: (prev) => ({ ...prev, issue: undefined }), replace: true })} />
+      )}
       <div className="flex items-center gap-3 border-b px-6 pt-2">
         <Tabs
           value={fixes ? "fixes" : "issues"}
