@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -99,6 +99,7 @@ fn checker(
     ix: Arc<Mutex<Index>>,
     shared: Arc<Shared>,
     requests: Receiver<Vec<String>>,
+    retry: Sender<Vec<String>>,
     send: impl Fn(Note) + Send + 'static,
     announce: impl Fn(&str, serde_json::Value) + Send + 'static,
 ) {
@@ -114,8 +115,20 @@ fn checker(
             {
                 let created =
                     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-                for (kind, data) in conform::after_check(&shared, report, &changed, &created) {
+                let after = conform::after_check(&shared, report, &changed, &created);
+                for (kind, data) in after.events {
                     announce(kind, data);
+                }
+                // A baton still being written is looked at again once it's been still (D100).
+                if !after.settle.is_empty() {
+                    let (shared, retry) = (shared.clone(), retry.clone());
+                    std::thread::spawn(move || {
+                        std::thread::sleep(conform::SETTLE + Duration::from_secs(2));
+                        for path in &after.settle {
+                            conform::settled(&shared, path);
+                        }
+                        let _ = retry.send(after.settle);
+                    });
                 }
             }
             // Each run's counts, for Health's history.
@@ -223,6 +236,7 @@ fn tray_loop(
                 ix.clone(),
                 shared.clone(),
                 requests,
+                ask.clone(),
                 move |n| {
                     if let Note::Status(s) = &n {
                         if let Ok(mut slot) = shared2.status.lock() {

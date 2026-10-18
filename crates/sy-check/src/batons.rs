@@ -18,6 +18,18 @@
 //! timeline reads, and the baton keeps a pointer to `history/`. What's still over the limit after
 //! that is left for a person or an agent to trim, with the sizes of each part. The same check runs
 //! on every workspace the app watches, so an imported workspace gets it too.
+//!
+//! Two more checks keep the convention whole:
+//!
+//! - **`batons.index`** (mechanical): the long-term tier's links. A baton with month files beside
+//!   it points to `history/README.md`, each month file links back, and the index lists what the
+//!   month files hold. Whoever moved history by hand may have missed one; the fix writes them.
+//! - **`batons.template`** (an edit): a baton with no Live handoff, so no agent can find where to
+//!   pick up.
+//!
+//! [`loses`] is the guard on every baton fix the service applies by itself (D100): each word of
+//! the baton and its month files is still there after, and the baton's standing fields read the
+//! same.
 
 use std::collections::BTreeMap;
 
@@ -64,8 +76,38 @@ const OLD_POINTER: &str = "_Older entries are in [history/](history/), by month;
 /// `build-history-index.py` writes the same words, so neither rewrites the other.
 pub const NAV: &str = "_[Index](README.md) · [The baton](../SESSION-STATE.md) · long-term tier_";
 
+/// A baton the checks look after: a project's own, or a scoped one deeper in it. Not one in the
+/// archive, in a history folder, or in tool state (a worktree's copy).
 pub fn is_baton(path: &str) -> bool {
-    path == "SESSION-STATE.md" || path.ends_with("/SESSION-STATE.md")
+    let named = path == "SESSION-STATE.md" || path.ends_with("/SESSION-STATE.md");
+    let skipped = path.split('/').any(|p| {
+        matches!(
+            p,
+            "_archive" | "history" | ".claude" | ".git" | "node_modules"
+        )
+    });
+    named && !skipped
+}
+
+/// A month file of a baton's history: `…/history/YYYY-MM.md`.
+pub fn is_month(path: &str) -> bool {
+    let Some((dir, name)) = path.rsplit_once('/') else {
+        return false;
+    };
+    (dir == "history" || dir.ends_with("/history")) && month_name(name)
+}
+
+/// `YYYY-MM.md`.
+fn month_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".md") else {
+        return false;
+    };
+    let b = stem.as_bytes();
+    b.len() == 7
+        && b[4] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || c.is_ascii_digit())
 }
 
 /// The first `YYYY-MM-DD` in a line.
@@ -655,6 +697,181 @@ pub fn index(title: &str, months: &BTreeMap<String, String>) -> String {
     lines.join("\n") + "\n"
 }
 
+/// A text's words, lower-cased, with how often each appears.
+fn words(text: &str) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for w in text
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+    {
+        *out.entry(w.to_lowercase()).or_insert(0) += 1;
+    }
+    out
+}
+
+/// A baton's standing fields (the ones that always stay), as they read.
+fn standing(text: &str) -> BTreeMap<String, String> {
+    crate::facts::baton_fields(text)
+        .into_iter()
+        .filter(|(k, _)| STANDING.contains(&k.as_str()))
+        .collect()
+}
+
+/// Why a baton fix would lose context, or `None` when it keeps all of it (D100). The changes are
+/// one fix's files: batons, their month files and their indexes. Every word of the batons and
+/// month files before is still in them after, as many times; each baton's standing fields read
+/// the same; and nothing else changes. The index (`history/README.md`) is generated from the
+/// month files, so it doesn't count.
+pub fn loses(changes: &[sy_write::Change]) -> Option<String> {
+    let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
+    for c in changes {
+        let is_index = c.path.ends_with("/history/README.md") || c.path == "history/README.md";
+        if is_index {
+            continue;
+        }
+        if !is_baton(&c.path) && !is_month(&c.path) {
+            return Some(format!(
+                "{} isn't a baton or a month of its history",
+                c.path
+            ));
+        }
+        let (b, a) = (
+            String::from_utf8_lossy(&c.before),
+            String::from_utf8_lossy(&c.after),
+        );
+        if is_baton(&c.path) && standing(&b) != standing(&a) {
+            return Some(format!("{}: a standing field would change", c.path));
+        }
+        for (w, n) in words(&b) {
+            *before.entry(w).or_insert(0) += n;
+        }
+        for (w, n) in words(&a) {
+            *after.entry(w).or_insert(0) += n;
+        }
+    }
+    let missing: Vec<String> = before
+        .iter()
+        .filter(|(w, n)| after.get(*w).copied().unwrap_or(0) < **n)
+        .map(|(w, _)| w.clone())
+        .collect();
+    if missing.is_empty() {
+        return None;
+    }
+    let shown: Vec<&str> = missing.iter().take(5).map(String::as_str).collect();
+    Some(format!(
+        "{} {} would be lost ({})",
+        missing.len(),
+        if missing.len() == 1 { "word" } else { "words" },
+        shown.join(", ")
+    ))
+}
+
+/// A month file with its back-links under its first heading, once. `build-history-index.py`
+/// does the same.
+pub fn with_nav(text: &str) -> String {
+    if text.contains(NAV) {
+        return text.to_owned();
+    }
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    let at = lines.iter().position(|l| l.starts_with("# "));
+    let at = at.map_or(0, |i| i + 1);
+    lines.insert(at, "");
+    lines.insert(at + 1, NAV);
+    let mut out = lines.join("\n");
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    out
+}
+
+/// A baton with its pointer to the index: the old wording replaced, or the pointer added under
+/// its history heading (or a new `## History`). `build-history-index.py` does the same.
+pub fn with_pointer(text: &str) -> String {
+    let text = text.replace(OLD_POINTER, POINTER);
+    if text.contains(POINTER) {
+        return text;
+    }
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let bare = line.trim_end_matches(['\n', '\r']);
+        if bare.starts_with("## ") && (bare.contains("History") || bare.contains("history")) {
+            let end = at + bare.len();
+            return format!("{}\n\n{POINTER}{}", &text[..end], &text[end..]);
+        }
+        at += line.len();
+    }
+    format!(
+        "{}\n\n## History\n\n{POINTER}\n",
+        text.trim_end_matches('\n')
+    )
+}
+
+/// The month files beside a baton (`YYYY-MM` → text), read from disk.
+pub fn months_on_disk(root: &std::path::Path, history: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    if let Ok(list) = std::fs::read_dir(root.join(history)) {
+        for e in list.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if month_name(&name)
+                && let Ok(text) = sy_model::text::read_to_string_capped(e.path())
+            {
+                out.insert(name[..7].to_owned(), text);
+            }
+        }
+    }
+    out
+}
+
+/// A baton's history folder, relative to the workspace.
+pub fn history_dir(baton: &str) -> String {
+    match baton.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/history"),
+        None => "history".to_owned(),
+    }
+}
+
+/// The index a history folder should have: its project's title and its months.
+pub fn index_for(
+    root: &std::path::Path,
+    history: &str,
+    months: &BTreeMap<String, String>,
+) -> String {
+    let project = history.strip_suffix("/history").unwrap_or("");
+    let readme = sy_model::text::read_to_string_capped(root.join(project).join("README.md")).ok();
+    let folder = project.rsplit('/').next().unwrap_or(project);
+    index(&project_title(readme.as_deref(), folder), months)
+}
+
+/// What `batons.index` would write for a baton (path → new text), each only where it differs:
+/// the baton's pointer, the month files' back-links, the index. Empty when there are no month
+/// files beside it, or nothing is out of date.
+pub fn links(root: &std::path::Path, baton: &str, text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let history = history_dir(baton);
+    let mut months = months_on_disk(root, &history);
+    if months.is_empty() {
+        return out;
+    }
+    let pointed = with_pointer(text);
+    if pointed != text {
+        out.insert(baton.to_owned(), pointed);
+    }
+    for (month, body) in months.iter_mut() {
+        let nav = with_nav(body);
+        if nav != *body {
+            out.insert(format!("{history}/{month}.md"), nav.clone());
+            *body = nav;
+        }
+    }
+    let want = index_for(root, &history, &months);
+    let rel = format!("{history}/README.md");
+    let have = sy_model::text::read_to_string_capped(root.join(&rel)).ok();
+    if have.as_deref() != Some(want.as_str()) {
+        out.insert(rel, want);
+    }
+    out
+}
+
 /// The size of each part, in KB with one decimal.
 fn kb(n: usize) -> String {
     format!("{:.1} KB", n as f64 / 1024.0)
@@ -665,7 +882,20 @@ pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join(&f.path)) else {
             continue;
         };
+        links_check(snap, &f.path, &text, issues);
         if text.len() <= LIMIT {
+            if live_handoff(&lines(&text)).is_none() {
+                issues.push(Issue {
+                    check: "batons.template".to_owned(),
+                    severity: Severity::Low,
+                    category: "structure".to_owned(),
+                    nodes: vec![f.path.clone()],
+                    count: 1,
+                    summary: "This baton has no Live handoff section, so the next agent can't find where to pick up.".to_owned(),
+                    fix: "Add a Live handoff heading with the standing fields (TL;DR, Current focus, Working set, Last action, Next action, Open decisions, Blocked on, In-flight, Agent thread); an agent can do this.".to_owned(),
+                    fix_kind: "edit".to_owned(),
+                });
+            }
             continue;
         }
         let ls = lines(&text);
@@ -742,6 +972,49 @@ pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             summary,
             fix,
             fix_kind: kind.to_owned(),
+        });
+    }
+}
+
+/// `batons.index`: the long-term tier's links, for one baton.
+fn links_check(snap: &Snapshot, path: &str, text: &str, issues: &mut Vec<Issue>) {
+    let history = history_dir(path);
+    let stale = links(&snap.root, path, text);
+    let mut parts = Vec::new();
+    if stale.contains_key(path) {
+        parts.push("the baton doesn't point to history/README.md".to_owned());
+    }
+    let navs = stale.keys().filter(|p| is_month(p)).count();
+    if navs > 0 {
+        parts.push(format!(
+            "{navs} month {} don't link back",
+            if navs == 1 { "file" } else { "files" }
+        ));
+    }
+    if stale.contains_key(&format!("{history}/README.md")) {
+        parts.push("the index (history/README.md) is missing or out of date".to_owned());
+    }
+    if !parts.is_empty() {
+        issues.push(Issue {
+            check: "batons.index".to_owned(),
+            severity: Severity::Low,
+            category: "links".to_owned(),
+            nodes: vec![path.to_owned()],
+            count: 1,
+            summary: format!("This baton's long-term tier isn't fully linked: {}.", parts.join("; ")),
+            fix: "Write the missing links and regenerate the index (mechanical; nothing in the entries changes).".to_owned(),
+            fix_kind: "mechanical".to_owned(),
+        });
+    } else if text.contains(POINTER) && months_on_disk(&snap.root, &history).is_empty() {
+        issues.push(Issue {
+            check: "batons.index".to_owned(),
+            severity: Severity::Low,
+            category: "links".to_owned(),
+            nodes: vec![path.to_owned()],
+            count: 1,
+            summary: "This baton points to history/README.md, but there are no month files beside it.".to_owned(),
+            fix: "Put back the history/ folder (git has it), or remove the pointer if the history was never moved.".to_owned(),
+            fix_kind: "edit".to_owned(),
         });
     }
 }
@@ -897,6 +1170,111 @@ mod tests {
         assert_eq!(project_title(None, "26-x"), "26-x");
     }
 
+    fn change(path: &str, before: &str, after: &str) -> sy_write::Change {
+        sy_write::Change::new(path, before.as_bytes().to_vec(), after.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn the_guard_passes_a_split_and_stops_any_loss() {
+        let mut h = String::new();
+        for d in 1..=7 {
+            h.push_str(&format!(
+                "### 2026-09-{d:02} — entry {d}\n\nbody {d} words\n\n"
+            ));
+        }
+        let before = baton("- **Next action**: ship\n- **Blocked on**: nothing\n", &h);
+        let s = split(&before);
+        let month = month_file(None, "2026-09", &s.months["2026-09"]);
+        let ok = [
+            change("07-projects/x/SESSION-STATE.md", &before, &s.baton),
+            change("07-projects/x/history/2026-09.md", "", &month),
+            change("07-projects/x/history/README.md", "", "# generated\n"),
+        ];
+        assert_eq!(loses(&ok), None, "a split keeps every word");
+
+        let dropped = [change("07-projects/x/SESSION-STATE.md", &before, &s.baton)];
+        let why = loses(&dropped).expect("entries cut without their month file");
+        assert!(why.contains("would be lost"), "{why}");
+
+        let edited = before.replace("- **Next action**: ship", "- **Next action**: ship it all");
+        let why = loses(&[change("07-projects/x/SESSION-STATE.md", &before, &edited)]).unwrap();
+        assert!(why.contains("standing field"), "{why}");
+
+        let elsewhere = [change("notes/a.md", "a", "a b")];
+        assert!(loses(&elsewhere).unwrap().contains("isn't a baton"));
+    }
+
+    #[test]
+    fn batons_and_months_are_where_the_checks_look() {
+        assert!(is_baton("SESSION-STATE.md"));
+        assert!(is_baton("07-projects/x/SESSION-STATE.md"));
+        assert!(
+            is_baton("07-projects/x/docs/lab/SESSION-STATE.md"),
+            "a scoped baton"
+        );
+        assert!(!is_baton("_archive/07-projects/x/SESSION-STATE.md"));
+        assert!(!is_baton(
+            "07-projects/x/.claude/worktrees/w/SESSION-STATE.md"
+        ));
+        assert!(!is_baton("07-projects/x/history/SESSION-STATE.md"));
+        assert!(!is_baton("07-projects/x/SESSION-STATE.md.bak"));
+        assert!(is_month("07-projects/x/history/2026-09.md"));
+        assert!(is_month("history/2026-09.md"));
+        assert!(!is_month("07-projects/x/history/README.md"));
+        assert!(!is_month("07-projects/x/notes/2026-09.md"));
+        assert!(!is_month("07-projects/x/history/2026-9.md"));
+    }
+
+    #[test]
+    fn links_are_added_once_as_the_workspace_tool_writes_them() {
+        let b = "# B\n\n## Session history\n\n### 2026-09-01 — a\n";
+        let once = with_pointer(b);
+        assert_eq!(
+            once,
+            format!("# B\n\n## Session history\n\n{POINTER}\n\n### 2026-09-01 — a\n")
+        );
+        assert_eq!(with_pointer(&once), once, "a fixed point");
+        assert_eq!(
+            with_pointer("# B\n\nno history\n"),
+            format!("# B\n\nno history\n\n## History\n\n{POINTER}\n")
+        );
+        let m = "# History, 2026-09\n\n_Moved here._\n\n### 2026-09-01 — a\n";
+        let nav = with_nav(m);
+        assert_eq!(
+            nav,
+            format!("# History, 2026-09\n\n{NAV}\n\n_Moved here._\n\n### 2026-09-01 — a\n")
+        );
+        assert_eq!(with_nav(&nav), nav, "a fixed point");
+    }
+
+    #[test]
+    fn a_hand_moved_history_gets_its_links_and_index() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        let dir = r.join("07-projects/x/history");
+        std::fs::create_dir_all(&dir).unwrap();
+        let baton_text = "# B\n\n### Live handoff\n\n- **Next action**: x\n\n## Session history\n\n- **2026-10-01** — kept\n";
+        std::fs::write(r.join("07-projects/x/SESSION-STATE.md"), baton_text).unwrap();
+        std::fs::write(
+            dir.join("2026-09.md"),
+            "# History, 2026-09\n\n### 2026-09-02 — moved by hand\n\nx\n",
+        )
+        .unwrap();
+        let out = links(r, "07-projects/x/SESSION-STATE.md", baton_text);
+        assert_eq!(out.len(), 3, "{:?}", out.keys().collect::<Vec<_>>());
+        assert!(out["07-projects/x/SESSION-STATE.md"].contains(POINTER));
+        assert!(out["07-projects/x/history/2026-09.md"].contains(NAV));
+        assert!(out["07-projects/x/history/README.md"].contains("- 2026-09-02 — moved by hand"));
+        // Written, nothing is left to do.
+        for (p, text) in &out {
+            std::fs::write(r.join(p), text).unwrap();
+        }
+        let now = std::fs::read_to_string(r.join("07-projects/x/SESSION-STATE.md")).unwrap();
+        assert!(links(r, "07-projects/x/SESSION-STATE.md", &now).is_empty());
+        // No month files: nothing to link.
+        assert!(links(r, "07-projects/y/SESSION-STATE.md", baton_text).is_empty());
+    }
+
     /// The workspace's `build-history-index.py` and this write the same index, byte for byte:
     /// `SY_LIVE_ROOT=<workspace> cargo test -p sy-check live_index -- --ignored`.
     #[test]
@@ -905,28 +1283,36 @@ mod tests {
         let Some(root) = std::env::var_os("SY_LIVE_ROOT").map(std::path::PathBuf::from) else {
             return;
         };
-        let mut compared = 0;
-        for project in std::fs::read_dir(root.join("07-projects"))
-            .unwrap()
-            .flatten()
-        {
-            let hist = project.path().join("history");
-            let Ok(written) = std::fs::read_to_string(hist.join("README.md")) else {
-                continue;
-            };
-            let mut months = BTreeMap::new();
-            for e in std::fs::read_dir(&hist).unwrap().flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if let Some(stem) = name.strip_suffix(".md").filter(|s| s.len() == 7) {
-                    months.insert(stem.to_owned(), std::fs::read_to_string(e.path()).unwrap());
+        // Every baton under 07-projects, scoped ones too: after the workspace tool has run, the
+        // engine has nothing to write — the same pointer, back-links and index, byte for byte.
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.file_name().is_some_and(|n| n == "SESSION-STATE.md") {
+                    out.push(p);
                 }
             }
-            let folder = project.file_name().to_string_lossy().into_owned();
-            let readme = std::fs::read_to_string(project.path().join("README.md")).ok();
-            assert_eq!(
-                index(&project_title(readme.as_deref(), &folder), &months),
-                written,
-                "{folder}"
+        }
+        let mut found = Vec::new();
+        walk(&root.join("07-projects"), &mut found);
+        let mut compared = 0;
+        for path in found {
+            let rel = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !is_baton(&rel) || !root.join(history_dir(&rel)).join("README.md").is_file() {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let stale = links(&root, &rel, &text);
+            assert!(
+                stale.is_empty(),
+                "{rel}: {:?}",
+                stale.keys().collect::<Vec<_>>()
             );
             compared += 1;
         }

@@ -275,12 +275,14 @@ fn conformance_drafts_fixes_and_never_fights() {
     call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#.into());
 
     // A changed file with a mechanical fix: one proposal, announced.
-    let events = after_check(&shared, &check(&shared), &changed, "t0");
+    let events = after_check(&shared, &check(&shared), &changed, "t0").events;
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0].0, "proposal");
     let id = events[0].1["id"].as_str().unwrap().to_owned();
     assert!(
-        after_check(&shared, &check(&shared), &changed, "t1").is_empty(),
+        after_check(&shared, &check(&shared), &changed, "t1")
+            .events
+            .is_empty(),
         "not drafted twice while it waits"
     );
 
@@ -314,7 +316,7 @@ fn conformance_drafts_fixes_and_never_fights() {
     // doesn't count.)
     let fight = |round: u32| -> Vec<(&'static str, serde_json::Value)> {
         settle();
-        let events = after_check(&shared, &check(&shared), &changed, "t");
+        let events = after_check(&shared, &check(&shared), &changed, "t").events;
         let Some((_, p)) = events.iter().find(|(k, _)| *k == "proposal") else {
             return events;
         };
@@ -341,7 +343,7 @@ fn conformance_drafts_fixes_and_never_fights() {
     fight(10);
     fight(11);
     settle();
-    let events = after_check(&shared, &check(&shared), &changed, "t");
+    let events = after_check(&shared, &check(&shared), &changed, "t").events;
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(
         events[0].0, "contested",
@@ -361,8 +363,106 @@ fn conformance_drafts_fixes_and_never_fights() {
         r#"{"jsonrpc":"2.0","id":20,"method":"release","params":{"path":"notes/a.md"}}"#.into(),
     );
     assert_eq!(released["result"], true);
-    let events = after_check(&shared, &check(&shared), &changed, "t");
+    let events = after_check(&shared, &check(&shared), &changed, "t").events;
     assert!(events.iter().any(|(k, _)| *k == "proposal"), "{events:?}");
+}
+
+#[test]
+fn a_baton_fixes_itself_once_still_and_can_be_undone() {
+    use std::collections::BTreeSet;
+    use sy_service::api::{Session, Shared, handle_line};
+    use sy_service::conform::{SETTLE, after_check};
+    use sy_write::store::Store;
+
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    let baton_path = "07-projects/x/SESSION-STATE.md";
+    // A baton over 12 KB: a short Live handoff and eight long history entries.
+    let mut text = "# SESSION-STATE — X\n\n## Current state\n\n### Live handoff\n\n- **Next action**: keep going\n- **Blocked on**: nothing\n\n## Session history\n\n".to_owned();
+    for d in (1..=8).rev() {
+        text.push_str(&format!(
+            "### 2026-09-{d:02} — entry {d}\n\n{}\n\n",
+            format!("word{d} ").repeat(400)
+        ));
+    }
+    write(r, baton_path, &text);
+    let age = |secs: u64| {
+        std::fs::File::options()
+            .write(true)
+            .open(r.join(baton_path))
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(secs))
+            .unwrap();
+    };
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), Store::at(data.path()));
+    let changed: BTreeSet<String> = [baton_path.to_owned()].into();
+    let check = |shared: &Shared| {
+        let mut ix = shared.index.lock().unwrap();
+        ix.update_paths(&[baton_path]).unwrap();
+        sy_check::run(&ix).unwrap()
+    };
+
+    // Just written: an agent may still be at it, so it waits, and is asked about once.
+    let after = after_check(&shared, &check(&shared), &changed, "t0");
+    assert!(after.events.is_empty(), "{:?}", after.events);
+    assert_eq!(after.settle, vec![baton_path.to_owned()]);
+    assert!(
+        after_check(&shared, &check(&shared), &changed, "t1")
+            .settle
+            .is_empty(),
+        "already waiting"
+    );
+    assert_eq!(
+        std::fs::read_to_string(r.join(baton_path)).unwrap(),
+        text,
+        "nothing written yet"
+    );
+
+    // Still for longer than SETTLE: the fix is written by itself, with nothing lost.
+    sy_service::conform::settled(&shared, baton_path);
+    age(SETTLE.as_secs() + 5);
+    let after = after_check(&shared, &check(&shared), &changed, "t2");
+    assert_eq!(after.events.len(), 1, "{:?}", after.events);
+    assert_eq!(after.events[0].0, "applied");
+    assert_eq!(after.events[0].1["state"], "applied");
+    let baton = std::fs::read_to_string(r.join(baton_path)).unwrap();
+    assert!(baton.len() < text.len());
+    assert!(
+        baton.contains("- **Next action**: keep going"),
+        "standing fields stay"
+    );
+    assert!(
+        baton.contains("history/README.md"),
+        "the baton points to the index"
+    );
+    let month = std::fs::read_to_string(r.join("07-projects/x/history/2026-09.md")).unwrap();
+    assert!(month.contains("### 2026-09-03 — entry 3") && month.contains("../SESSION-STATE.md"));
+    let index = std::fs::read_to_string(r.join("07-projects/x/history/README.md")).unwrap();
+    assert!(
+        index.contains("[2026-09](2026-09.md) — 3 entries"),
+        "{index}"
+    );
+    for d in 1..=8 {
+        assert!(
+            baton.contains(&format!("word{d} ")) || month.contains(&format!("word{d} ")),
+            "entry {d} is somewhere"
+        );
+    }
+
+    // Kept as an applied proposal: undo puts the baton back and removes the files it made.
+    let mut session = Session::default();
+    let mut call = |line: &str| -> serde_json::Value {
+        serde_json::from_str(&handle_line(&shared, &mut session, line).unwrap()).unwrap()
+    };
+    call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#);
+    let undone = call(r#"{"jsonrpc":"2.0","id":1,"method":"undo"}"#);
+    assert_eq!(undone["result"]["state"], "undone", "{undone}");
+    assert_eq!(std::fs::read_to_string(r.join(baton_path)).unwrap(), text);
+    assert!(!r.join("07-projects/x/history/2026-09.md").exists());
+    assert!(!r.join("07-projects/x/history/README.md").exists());
 }
 
 #[test]
@@ -413,7 +513,7 @@ fn locked_means_locked() {
         sy_check::run(&ix).unwrap()
     };
     let changed: BTreeSet<String> = ["notes/a.md".to_owned()].into();
-    let events = after_check(&shared, &report, &changed, "t");
+    let events = after_check(&shared, &report, &changed, "t").events;
     let id = events[0].1["id"].as_str().unwrap().to_owned();
     let on_disk = std::fs::read_to_string(data.path().join(format!("{id}.json"))).unwrap();
     assert!(

@@ -6,6 +6,13 @@
 //! - **It never fights another writer** (threat T4). When a file is changed back to how it was
 //!   before one of its fixes, twice within a minute (a plugin undoing it), the file is set aside:
 //!   no more fixes are drafted for it, and the service asks instead.
+//! - **Batons fix themselves** (D100). A baton that breaks the convention (over its size, or its
+//!   long-term tier's links out of date) gets its mechanical fix written without waiting for
+//!   review, once it has been still for [`SETTLE`] — an agent mid-session keeps writing it. The
+//!   fix is written only when [`sy_check::batons::loses`] finds nothing lost: every word still
+//!   there, and the standing fields the same. One that would lose anything is saved for review
+//!   instead. Each fix applied this way is kept as an applied proposal, so it can be undone, and
+//!   the fight guard above still applies.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -21,6 +28,11 @@ use crate::api::{Shared, saved_json};
 pub const FIGHT_WINDOW: Duration = Duration::from_secs(60);
 /// How many changes back, within the window, set a file aside.
 pub const FIGHT_LIMIT: usize = 2;
+/// The baton checks whose fixes are written without review (D100): they only move text or add
+/// links, and the loss guard checks each one before it's written.
+pub const AUTO: [&str; 2] = ["batons.index", "batons.size"];
+/// How long a baton must be still before its fix is written by itself.
+pub const SETTLE: Duration = Duration::from_secs(120);
 
 /// What conformance remembers between changes.
 #[derive(Debug, Default)]
@@ -31,6 +43,9 @@ pub struct Conformance {
     reverts: BTreeMap<String, Vec<Instant>>,
     /// Files set aside because something keeps undoing their fixes.
     pub contested: BTreeSet<String>,
+    /// Batons waiting to be still for [`SETTLE`] before their fix is written; each is looked at
+    /// again then.
+    pub settling: BTreeSet<String>,
 }
 
 impl Conformance {
@@ -66,6 +81,36 @@ impl Conformance {
         self.reverts.remove(path);
         self.applied.remove(path);
         self.contested.remove(path)
+    }
+
+    /// The baton fixes for the changed files that are written without review (D100), as one
+    /// proposal. Files set aside, and files a waiting proposal already changes, are left out.
+    pub fn auto(
+        &self,
+        snap: &Snapshot,
+        report: &CheckReport,
+        changed: &BTreeSet<String>,
+        waiting: &BTreeSet<String>,
+        rules: &Rules,
+    ) -> Option<sy_write::Proposal> {
+        let issues: Vec<Issue> = report
+            .issues
+            .iter()
+            .filter(|i| AUTO.contains(&i.check.as_str()) && i.fix_kind == "mechanical")
+            .filter(|i| {
+                i.nodes.iter().any(|n| {
+                    changed.contains(n) && !self.contested.contains(n) && !waiting.contains(n)
+                })
+            })
+            .cloned()
+            .collect();
+        if issues.is_empty() {
+            return None;
+        }
+        let mut proposal = sy_check::fixes::fixes(snap, &issues, rules).proposal;
+        proposal.why =
+            "conformance: a baton broke the convention; its fix keeps every word (D100)".to_owned();
+        (!proposal.changes.is_empty()).then_some(proposal)
     }
 
     /// The fixes for the issues in the changed files, as one proposal. Files set aside, and files
@@ -106,46 +151,113 @@ pub fn waiting_files(store: &Store) -> BTreeSet<String> {
         .collect()
 }
 
-/// After a check run that followed changes: notes the changed files that undo a recent fix, then
-/// drafts the fixes for the rest and saves them for review. Returns the events to announce:
-/// `contested` for each file set aside, and `proposal` for a new proposal.
+/// What a check run that followed changes leads to.
+#[derive(Debug, Default)]
+pub struct After {
+    /// To announce: `contested` for each file set aside, `applied` for a baton fix written by
+    /// itself, and `proposal` for a new proposal.
+    pub events: Vec<(&'static str, Value)>,
+    /// Batons still being written: look at them again after [`SETTLE`].
+    pub settle: Vec<String>,
+}
+
+/// After a check run that followed changes: notes the changed files that undo a recent fix,
+/// writes the baton fixes that lose nothing (D100), then drafts the fixes for the rest and saves
+/// them for review.
 pub fn after_check(
     shared: &Shared,
     report: &CheckReport,
     changed: &BTreeSet<String>,
     created: &str,
-) -> Vec<(&'static str, Value)> {
-    let mut events = Vec::new();
+) -> After {
+    let mut out = After::default();
     let Ok(ix) = shared.index.lock() else {
-        return events;
+        return out;
     };
     let root = ix.root().to_path_buf();
     let Ok(mut conformance) = shared.conformance.lock() else {
-        return events;
+        return out;
     };
     let now = Instant::now();
     for path in changed {
         if let Ok(bytes) = sy_model::text::read_capped(root.join(path)) {
             let hash = blake3::hash(&bytes).to_hex().to_string();
             if conformance.observe(path, &hash, now) {
-                events.push(("contested", json!({"path": path})));
+                out.events.push(("contested", json!({"path": path})));
             }
         }
     }
     let Some(store) = &shared.store else {
-        return events;
+        return out;
     };
     let Ok(snap) = Snapshot::read(&ix) else {
-        return events;
+        return out;
     };
     let rules = Rules::load(&root);
-    let waiting = waiting_files(store);
+    let mut waiting = waiting_files(store);
+    if let Some(proposal) = conformance.auto(&snap, report, changed, &waiting, &rules) {
+        let files: BTreeSet<String> = proposal.changes.iter().map(|c| c.path.clone()).collect();
+        let batons: Vec<String> = files
+            .iter()
+            .filter(|p| sy_check::batons::is_baton(p))
+            .cloned()
+            .collect();
+        match sy_check::batons::loses(&proposal.changes) {
+            Some(why) => {
+                // It would lose something: a person decides.
+                let mut p = proposal;
+                p.why = format!("conformance: this baton fix waits for review, because {why}");
+                if let Ok(saved) = store.save(&p, created) {
+                    out.events.push(("proposal", saved_json(&saved, false)));
+                }
+            }
+            None => match sy_write::apply(&root, &proposal, SETTLE) {
+                Ok(done) => {
+                    // Kept as an applied proposal, so it can be undone; with no record, it's put back.
+                    let kept = store.save(&proposal, created).and_then(|mut saved| {
+                        saved.state = State::Applied;
+                        saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+                        store.update(&saved).map(|()| saved)
+                    });
+                    match kept {
+                        Ok(saved) => {
+                            out.events.push(("applied", saved_json(&saved, false)));
+                            let now = Instant::now();
+                            for w in &done.written {
+                                conformance.applied(&w.path, &w.before_hash, now);
+                            }
+                        }
+                        Err(_) => {
+                            let _ = sy_write::undo(&root, &done);
+                        }
+                    }
+                }
+                Err(sy_write::Refused::Busy(_)) => {
+                    for b in batons {
+                        if conformance.settling.insert(b.clone()) {
+                            out.settle.push(b);
+                        }
+                    }
+                }
+                // It moved since the check read it: the change that moved it brings it back here.
+                Err(_) => {}
+            },
+        }
+        waiting.extend(files);
+    }
     if let Some(proposal) = conformance.draft(&snap, report, changed, &waiting, &rules)
         && let Ok(saved) = store.save(&proposal, created)
     {
-        events.push(("proposal", saved_json(&saved, false)));
+        out.events.push(("proposal", saved_json(&saved, false)));
     }
-    events
+    out
+}
+
+/// A baton's wait is over: it can be looked at again.
+pub fn settled(shared: &Shared, path: &str) {
+    if let Ok(mut c) = shared.conformance.lock() {
+        c.settling.remove(path);
+    }
 }
 
 #[cfg(test)]

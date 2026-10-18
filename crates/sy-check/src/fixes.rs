@@ -1,8 +1,9 @@
 //! Fixes as proposals (Stage 1 item 9). Nothing here writes; the writer applies what it returns.
 //! - **[`fixes`]** (`sy check --fix`): the mechanical fixes for what the checks found. A drifted
 //!   slot takes its home's value, a stale view is regenerated, a frontmatter value a YAML 1.1
-//!   reader would retype is quoted (D74), and a baton over its size limit moves older history to
-//!   `history/YYYY-MM.md` beside it ([`crate::batons`]). Everything else is left for review, with why.
+//!   reader would retype is quoted (D74), a baton over its size limit moves older history to
+//!   `history/YYYY-MM.md` beside it, and a baton's long-term tier gets its missing links and a
+//!   fresh index ([`crate::batons`]). Everything else is left for review, with why.
 //! - **[`fact_update`]** (`sy facts impact <fact> <value>`): a fact's new value, written at its
 //!   home, in every slot and in every view that shows it. Plain-text mentions are listed in the
 //!   impact review, never edited.
@@ -19,11 +20,12 @@ use crate::facts::{self, Impact, Overrides, ViewDef};
 use crate::{Issue, Snapshot, portable};
 
 /// The checks whose mechanical fixes this pass makes.
-pub const FIXABLE: [&str; 4] = [
+pub const FIXABLE: [&str; 5] = [
     "facts.drift",
     "facts.view-current",
     "frontmatter.portable",
     "batons.size",
+    "batons.index",
 ];
 
 /// An issue the fix pass leaves for review.
@@ -213,6 +215,8 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
     let mut files = BTreeMap::new();
     let mut fixed = Vec::new();
     let mut created: BTreeMap<String, Working> = BTreeMap::new();
+    // History folders whose index this pass writes.
+    let mut indexed: BTreeSet<String> = BTreeSet::new();
     for (path, checks) in wanted {
         let mut w = match open(snap, &path) {
             Ok(w) => w,
@@ -231,6 +235,25 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
         for check in checks {
             let before = w.text.clone();
             let reasons = match check {
+                "batons.index" => {
+                    for (rel, text) in crate::batons::links(&snap.root, &path, &w.text) {
+                        if rel == path {
+                            w.text = text;
+                        } else if crate::batons::is_month(&rel) {
+                            let file = match created.remove(&rel) {
+                                Some(f) => f,
+                                None => match open(snap, &rel) {
+                                    Ok(f) => f,
+                                    Err(_) => continue,
+                                },
+                            };
+                            let text = text.replace("\r\n", "\n").replace('\n', file.enc.ending);
+                            created.insert(rel, Working { text, ..file });
+                        }
+                    }
+                    indexed.insert(crate::batons::history_dir(&path));
+                    vec![]
+                }
                 "batons.size" => {
                     let s = crate::batons::split(&w.text);
                     let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
@@ -287,40 +310,25 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
     // Each touched history folder gets its index: the months on disk, with this fix's changes.
     let dirs: BTreeSet<String> = created
         .keys()
+        .filter(|p| crate::batons::is_month(p))
         .filter_map(|p| p.rsplit_once('/').map(|(d, _)| d.to_owned()))
-        .filter(|d| d.ends_with("history"))
+        .chain(indexed)
         .collect();
     for dir in dirs {
-        let mut months: BTreeMap<String, String> = BTreeMap::new();
-        if let Ok(list) = std::fs::read_dir(snap.root.join(&dir)) {
-            for e in list.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let stem = name.strip_suffix(".md").unwrap_or("");
-                if stem.len() == 7
-                    && stem.as_bytes()[4] == b'-'
-                    && stem.chars().filter(char::is_ascii_digit).count() == 6
-                    && let Ok(text) = sy_model::text::read_to_string_capped(e.path())
-                {
-                    months.insert(stem.to_owned(), text);
-                }
-            }
-        }
+        let mut months = crate::batons::months_on_disk(&snap.root, &dir);
         for (path, w) in &created {
             if let Some(stem) = path
                 .strip_prefix(&format!("{dir}/"))
                 .and_then(|n| n.strip_suffix(".md"))
+                .filter(|s| s.len() == 7)
             {
-                months.insert(stem.to_owned(), w.text.clone());
+                months.insert(stem.to_owned(), w.text.replace("\r\n", "\n"));
             }
         }
-        let project = dir.strip_suffix("/history").unwrap_or("");
-        let readme =
-            sy_model::text::read_to_string_capped(snap.root.join(project).join("README.md")).ok();
-        let folder = project.rsplit('/').next().unwrap_or(project);
-        let text = crate::batons::index(
-            &crate::batons::project_title(readme.as_deref(), folder),
-            &months,
-        );
+        if months.is_empty() {
+            continue;
+        }
+        let text = crate::batons::index_for(&snap.root, &dir, &months);
         let rel = format!("{dir}/README.md");
         let file = open(snap, &rel).unwrap_or(Working {
             bytes: Vec::new(),

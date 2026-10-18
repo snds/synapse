@@ -160,7 +160,7 @@ export function followEngine(queries: QueryClient): void {
     if (kind === "change" || kind === "status") {
       for (const key of ["overview", "projects", "skills", "history", "files", "file", "backlinks"]) void queries.invalidateQueries({ queryKey: [key] });
     }
-    if (kind === "proposal" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
+    if (kind === "proposal" || kind === "applied" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
   });
 }
 

@@ -31,6 +31,18 @@ Projects (F9) adds four service methods that act outside the workspace. Each run
 - **`resume_launch`** starts Claude Code in a terminal window, here or as a cloud session (`claude --cloud`). The prompt goes in a file and is read with `cat`, so no text in it reaches a shell as code; the folder is quoted. The prompt and the script are written to the data folder's `resume/` (0700, files 0600 and 0700). The folder must exist and be a full path. A cloud session sends the prompt to Anthropic's service, which is the point of the button; the dialog says so before Start.
 - **`profile`** reads your name and the device's name from the system. It's open while locked, as a lock screen shows them; it holds no workspace content.
 
+## Batons that fix themselves (D100, 2026-10-18)
+
+The service now writes one kind of fix without review: a baton's move to `history/` and its index links. It is the first write that doesn't wait for you, so it is fenced on every side.
+
+- **Only batons and their history.** The loss guard refuses a fix that touches any file other than a baton, its month files and its index. Archived batons and worktree copies aren't batons to the checks.
+- **Nothing lost.** Every word of the baton and its month files before is still there after, as many times, and the Live handoff's standing fields read the same. A fix that fails this waits for review.
+- **Not while someone is writing.** The baton must have been still for two minutes; until then the writer refuses (busy) and the service looks again after the wait. Compare and swap refuses a file that changed since the check read it.
+- **Undoable.** Each fix is kept as an applied proposal, sealed like any other (T8), so undo puts it back and removes the files it made. If the record can't be saved, the fix is put back at once.
+- **Never a fight.** A baton changed back twice within a minute is set aside, as for any fix (T4).
+
+Tested in `a_baton_fixes_itself_once_still_and_can_be_undone` (service) and `the_guard_passes_a_split_and_stops_any_loss` (engine).
+
 ## What `sy-os` changes (D92, approved)
 
 One crate may use `unsafe` to call the operating system: Touch ID and Hello, the pipe's access list and client check, the title bar setting, and job objects. The review also covers:
