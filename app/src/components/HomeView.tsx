@@ -50,7 +50,7 @@ function HealthSummary() {
       <div className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger-text">
         <span className="mt-0.5 flex text-[13px]"><Icon name="error" /></span>
         <span className="flex-1">Couldn't read the workspace: {String(overview.error)}</span>
-        <Button size="xs" variant="outline" onClick={() => overview.refetch()}>Try again</Button>
+        <Button variant="outline" onClick={() => overview.refetch()}>Try again</Button>
       </div>
     );
   }

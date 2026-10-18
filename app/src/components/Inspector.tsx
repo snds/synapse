@@ -57,7 +57,6 @@ export function ProjectInspector({ project }: { project: Project }) {
       <p className="font-mono text-[11px] text-muted-foreground break-all">{project.path}</p>
       <div className="flex gap-2">
         <Button
-          size="sm"
           variant="ghost"
           disabled={!project.fields.next_action}
           onClick={() => {
@@ -117,16 +116,16 @@ export function ProposalInspector({ proposal }: { proposal: SavedProposal }) {
       <div className="flex gap-2">
         {proposal.state === "proposed" && (
           <>
-            <Button size="sm" disabled={act.isPending} onClick={() => act.mutate("apply")}>
+            <Button disabled={act.isPending} onClick={() => act.mutate("apply")}>
               <Icon name="check" /> Accept
             </Button>
-            <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate("dismiss")}>
+            <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("dismiss")}>
               Reject
             </Button>
           </>
         )}
         {proposal.state === "applied" && (
-          <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate("undo")}>
+          <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("undo")}>
             <Icon name="undo" /> Undo
           </Button>
         )}
@@ -183,17 +182,17 @@ export function IssueInspector({ issue }: { issue: HealthIssue }) {
             </pre>
           </div>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => toast.success("Applied the change. Undo is in History.")}>
+            <Button onClick={() => toast.success("Applied the change. Undo is in History.")}>
               <Icon name="check" /> Accept
             </Button>
-            <Button size="sm" variant="outline" onClick={() => toast("Proposal rejected")}>
+            <Button variant="outline" onClick={() => toast("Proposal rejected")}>
               Reject
             </Button>
           </div>
         </div>
       ) : (
         <div>
-          <Button size="sm" variant="outline" onClick={() => toast("An agent job will draft this fix for review")}>
+          <Button variant="outline" onClick={() => toast("An agent job will draft this fix for review")}>
             <Icon name="smart_toy" /> Ask an agent to propose a fix
           </Button>
         </div>

@@ -57,7 +57,7 @@ export function Page({ place, inspectorLabel, inspector, children }: {
           </Badge>
           <div className="flex-1" />
           <IndexRefresh />
-          <Button variant="outline" size="sm" className="w-56 justify-start text-muted-foreground" onClick={openPalette}>
+          <Button variant="outline" className="w-56 justify-start text-muted-foreground" onClick={openPalette}>
             <Icon name="search" />
             <span className="flex-1 text-left">Search or run a command</span>
             <Kbd>⌘K</Kbd>

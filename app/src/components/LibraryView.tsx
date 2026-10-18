@@ -406,7 +406,7 @@ function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink }: 
           </span>
         )}
         {state === "conflict" && merge && (
-          <Button size="xs" variant="outline" onClick={() => setMergeOpen(true)}>Review the merge</Button>
+          <Button variant="outline" onClick={() => setMergeOpen(true)}>Review the merge</Button>
         )}
       </div>
       {onDisk && state !== "conflict" && (
@@ -488,7 +488,6 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
             <li key={n} className="flex flex-col gap-2">
               <ToggleGroup
                 variant="outline"
-                size="sm"
                 aria-label={`Place ${n + 1}: what to keep`}
                 value={[choices[n]]}
                 onValueChange={(v: string[]) => {
@@ -642,7 +641,7 @@ function Properties({ answer, editor, text }: {
         </div>
       )}
       <div>
-        <Button size="sm" variant="ghost" onClick={() => editor.current?.focusAt(0)}>
+        <Button variant="ghost" onClick={() => editor.current?.focusAt(0)}>
           <Icon name="code" /> Edit the frontmatter as text
         </Button>
       </div>
@@ -668,7 +667,7 @@ function FactsInText({ text, editor }: { text: string; editor: React.RefObject<E
               </button>
               <span className="min-w-0 truncate text-xs text-muted-foreground">= {s.value}</span>
               <div className="flex-1" />
-              <Button size="xs" variant="ghost" aria-expanded={open === `${n}`} onClick={() => setOpen(open === `${n}` ? null : `${n}`)}>
+              <Button variant="ghost" aria-expanded={open === `${n}`} onClick={() => setOpen(open === `${n}` ? null : `${n}`)}>
                 Where it's used
               </Button>
             </div>
@@ -708,7 +707,7 @@ function FormField({ field, value, nodeId, onSet }: {
         </label>
         <div className="flex-1" />
         {nodeId && !field.key.includes(".") && current && (
-          <Button size="xs" variant="ghost" aria-expanded={uses} onClick={() => setUses(!uses)}>
+          <Button variant="ghost" aria-expanded={uses} onClick={() => setUses(!uses)}>
             Where it's used
           </Button>
         )}
@@ -716,7 +715,7 @@ function FormField({ field, value, nodeId, onSet }: {
       {!editable ? (
         <p className="selectable text-sm">{current || <span className="text-muted-foreground">Not set</span>} <span className="text-xs text-muted-foreground">(edit as text)</span></p>
       ) : field.kind === "choice" ? (
-        <NativeSelect id={inputId} size="sm" value={current} onChange={(e) => commit(e.target.value)}>
+        <NativeSelect id={inputId} value={current} onChange={(e) => commit(e.target.value)}>
           <NativeSelectOption value="">Not set</NativeSelectOption>
           {field.options.map((o) => <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>)}
           {current && !field.options.includes(current) && <NativeSelectOption value={current}>{current} (not allowed)</NativeSelectOption>}
@@ -763,7 +762,7 @@ function WhereUsed({ fact }: { fact: string }) {
       </ul>
       {i.history.length > 0 && <p className="text-muted-foreground">{i.history.length} history {i.history.length === 1 ? "file keeps" : "files keep"} the old value</p>}
       <div>
-        <Button size="xs" variant="outline" onClick={() => setChanging(true)}>Change it everywhere…</Button>
+        <Button variant="outline" onClick={() => setChanging(true)}>Change it everywhere…</Button>
       </div>
       <ImpactReview fact={fact} open={changing} onOpenChange={setChanging} />
     </div>
@@ -869,7 +868,7 @@ function Checks({ path, answer }: { path: string; answer: FileAnswer }) {
       )}
       {waiting.map((p) => (
         <div key={p.id}>
-          <Button size="sm" variant="outline" onClick={() => void navigate({ to: "/health", search: { tab: "fixes", fix: p.id } })}>
+          <Button variant="outline" onClick={() => void navigate({ to: "/health", search: { tab: "fixes", fix: p.id } })}>
             <Icon name="build" /> A fix is waiting: {p.title}
           </Button>
         </div>

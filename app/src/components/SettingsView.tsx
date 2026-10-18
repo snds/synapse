@@ -70,9 +70,9 @@ export function SettingsView() {
                 }}
               >
                 <Input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="A language tag, such as en-GB" aria-label="Region for this device" />
-                <Button type="submit" size="sm" disabled={setRegion.isPending}>Use</Button>
+                <Button type="submit" disabled={setRegion.isPending}>Use</Button>
                 {s.region_setting && (
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setRegion.mutate(null)}>
+                  <Button type="button" variant="ghost" onClick={() => setRegion.mutate(null)}>
                     Use the system's
                   </Button>
                 )}

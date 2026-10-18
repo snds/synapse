@@ -129,7 +129,6 @@ export function HealthView() {
         {/* One filter at a time; pressing the active one again clears it back to all. */}
         <ToggleGroup
           variant="outline"
-          size="sm"
           aria-label="Filter by severity"
           value={[severity ?? "all"]}
           onValueChange={(v: string[]) => {
@@ -155,7 +154,7 @@ export function HealthView() {
       ) : overview.isError ? (
         <Notice icon="error" title="Couldn't read the workspace">
           <EmptyDescription>{String(overview.error)}</EmptyDescription>
-          <Button size="sm" variant="outline" onClick={() => overview.refetch()}>Try again</Button>
+          <Button variant="outline" onClick={() => overview.refetch()}>Try again</Button>
         </Notice>
       ) : rows.length === 0 ? (
         <Notice icon="check_circle" title={severity ? `No ${severity} issues` : "No issues"}>

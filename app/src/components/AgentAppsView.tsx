@@ -88,7 +88,7 @@ export function AgentAppsView() {
         <span className="tabular-nums">{found.length}</span> of <span className="tabular-nums">{list.length}</span> apps found here
         <div className="flex-1" />
         {SOURCE === "sample" && <SampleTag />}
-        <Button size="sm" variant="outline" disabled={endpoints || apps.isFetching} onClick={() => setEndpoints(true)}>
+        <Button variant="outline" disabled={endpoints || apps.isFetching} onClick={() => setEndpoints(true)}>
           <Icon name="lan" /> Check local model ports
         </Button>
       </div>

@@ -78,7 +78,6 @@ export function GraphView() {
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
         <ToggleGroup
           variant="outline"
-          size="sm"
           aria-label="View"
           value={[view]}
           onValueChange={(v: string[]) => {
@@ -101,7 +100,7 @@ export function GraphView() {
           />
         </div>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+          <DropdownMenuTrigger render={<Button variant="outline" />}>
             Types{filters.types.length > 0 && <span className="tabular-nums"> ({filters.types.length})</span>}
             <Icon name="keyboard_arrow_down" />
           </DropdownMenuTrigger>
@@ -122,14 +121,13 @@ export function GraphView() {
           </DropdownMenuContent>
         </DropdownMenu>
         <div>
-          <NativeSelect size="sm" aria-label="Region" value={filters.region ?? ""} onChange={(e) => setFilters({ ...filters, region: e.target.value || undefined })}>
+          <NativeSelect aria-label="Region" value={filters.region ?? ""} onChange={(e) => setFilters({ ...filters, region: e.target.value || undefined })}>
             <NativeSelectOption value="">Every region</NativeSelectOption>
             {regions.map((r) => <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>)}
           </NativeSelect>
         </div>
         <div>
           <NativeSelect
-            size="sm"
             aria-label="Changed within"
             value={filters.days === undefined ? "" : String(filters.days)}
             onChange={(e) => setFilters({ ...filters, days: e.target.value ? Number(e.target.value) : undefined })}
@@ -339,7 +337,7 @@ function GraphCanvas({ data, types, filters, selected, onSelect }: {
           <EmptyTitle>This computer can't draw the graph</EmptyTitle>
           <EmptyDescription>WebGL isn't available here. The list has the same files and links.</EmptyDescription>
         </EmptyHeader>
-        <Button size="sm" variant="outline" onClick={() => void navigate({ search: (prev) => ({ ...prev, view: "list" }), replace: true })}>
+        <Button variant="outline" onClick={() => void navigate({ search: (prev) => ({ ...prev, view: "list" }), replace: true })}>
           Show the list
         </Button>
       </Empty>
@@ -434,7 +432,7 @@ function NodeList({ nodes, data, selected, onSelect }: { nodes: GraphNode[]; dat
       </table>
       {nodes.length > limit && (
         <div className="p-3">
-          <Button size="sm" variant="outline" onClick={() => setLimit(nodes.length)}>Show all {nodes.length.toLocaleString()}</Button>
+          <Button variant="outline" onClick={() => setLimit(nodes.length)}>Show all {nodes.length.toLocaleString()}</Button>
         </div>
       )}
     </div>
@@ -466,7 +464,7 @@ function NodeInspector({ node, data, onSelect, typeIndex }: { node: GraphNode; d
         <dt className="text-muted-foreground">Changed</dt><dd>{node.modified ? changedOn(node.modified) : "unknown"}</dd>
       </dl>
       <div>
-        <Button size="sm" variant="outline" onClick={() => void navigate({ to: "/library", search: { file: node.path } })}>
+        <Button variant="outline" onClick={() => void navigate({ to: "/library", search: { file: node.path } })}>
           <Icon name="edit_note" /> Open in the Library
         </Button>
       </div>
