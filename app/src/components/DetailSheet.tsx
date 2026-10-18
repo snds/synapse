@@ -30,7 +30,11 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
           <SheetHeader>
             <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kind}</p>
             {badge && <div className="py-1">{badge}</div>}
-            <SheetTitle>{title}</SheetTitle>
+            {/* Three lines at most, so a long title never pushes the content out of view; the
+                sheet's first section says it in full when it's longer (Sean's review, F3). */}
+            <SheetTitle>
+              <span className="line-clamp-3">{title}</span>
+            </SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}
           </SheetHeader>
           <Separator />

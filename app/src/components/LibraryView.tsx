@@ -11,6 +11,7 @@ import { Page, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import type { Chunk } from "@/generated/Chunk";
 import type { Saved } from "@/generated/Saved";
+import { remember } from "@/lib/palette";
 import {
   type Choice, type Folder, buildTree, factSlots, frontmatterBlock, linkName, mixedEndings, outline, resolveLink, resolveMerge,
 } from "@/lib/doc";
@@ -33,6 +34,9 @@ export function LibraryView() {
   const [version, setVersion] = useState(0);
   const [answer, setAnswer] = useState<FileAnswer | null>(null);
   const [details, setDetails] = useDetailsPanel();
+  useEffect(() => {
+    if (file) remember({ kind: "file", id: file, label: answer?.node?.title ?? file.split("/").pop() ?? file });
+  }, [file, answer?.node?.title]);
   const openPath = useCallback((path: string) => navigate({ search: { file: path } }), [navigate]);
   const openLink = useCallback(
     (target: string) => {

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GraphNode } from "../generated/GraphNode";
-import { describeEdges, edgeStyle, layout, oklchToHex, regionOf, visible } from "./graph.ts";
+import { describeEdges, edgeStyle, heightOf, layout, oklchToHex, regionOf, visible } from "./graph.ts";
 
 function node(path: string, extra: Partial<GraphNode> = {}): GraphNode {
   return { path, label: path.split("/").pop()!, node_type: "note", tier: null, domain: null, area: null, hub: null, modified: 0, issues: 0, ...extra };
@@ -89,4 +89,20 @@ test("OKLCH to hex", () => {
   assert.equal(oklchToHex(1, 0, 0), "#ffffff");
   assert.equal(oklchToHex(0, 0, 0), "#000000");
   assert.equal(oklchToHex(0.6279554, 0.2576833, 29.2338851), "#ff0000");
+});
+
+test("3D heights: a load chain climbs, recent work stands out, and flat is the 2D map", () => {
+  const node = (tier: string | null, modified = 0) =>
+    ({ path: "x", label: "x", node_type: tier ? "skill" : "note", tier, domain: null, area: null, hub: null, modified, issues: 0 });
+  const now = 1_800_000_000;
+  const h = (n: ReturnType<typeof node>) => heightOf(n, "structure", now);
+  assert.ok(h(node("foundation")) > h(node("cross-cutting")));
+  assert.ok(h(node("cross-cutting")) > h(node("hub")));
+  assert.ok(h(node("hub")) > h(node("spoke")));
+  assert.ok(h(node("spoke")) > h(node(null)));
+  assert.equal(h(node(null)), 0);
+  const r = (days: number) => heightOf(node(null, now - days * 86_400), "recency", now);
+  assert.ok(r(0) > r(7) && r(7) > r(90) && r(90) > r(364));
+  assert.equal(r(400), 0);
+  assert.equal(heightOf(node(null, 0), "recency", now), 0, "no date stays on the ground");
 });

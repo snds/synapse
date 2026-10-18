@@ -2,7 +2,8 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRout
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
 import { PlaceView } from "@/components/PlaceView";
-import { isSettingsSection, SettingsView, type SettingsSection } from "@/components/SettingsView";
+import { SettingsView } from "@/components/SettingsView";
+import { isSettingsSection, type SettingsSection } from "@/lib/settings";
 import { ProjectsView } from "@/components/ProjectsView";
 import { SkillsView } from "@/components/SkillsView";
 import { Shell } from "@/components/Shell";
@@ -36,7 +37,11 @@ const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const projects = createRoute({
   getParentRoute: () => root,
   path: "/projects",
-  validateSearch: (s: Record<string, unknown>): { project?: string } => ({ project: str(s.project) }),
+  // `resume` opens the Resume dialog for the project (the palette's ⌘↵), then clears itself.
+  validateSearch: (s: Record<string, unknown>): { project?: string; resume?: boolean } => ({
+    project: str(s.project),
+    resume: s.resume === true || s.resume === "true" || s.resume === 1 ? true : undefined,
+  }),
   component: ProjectsView,
 });
 
@@ -68,11 +73,14 @@ const library = createRoute({
 const graph = createRoute({
   getParentRoute: () => root,
   path: "/graph",
-  validateSearch: (s: Record<string, unknown>): { node?: string; view?: "list" } => ({
+  // `flat` shows the 3D view flattened to the 2D map; `height` lifts by recency instead of tier.
+  validateSearch: (s: Record<string, unknown>): { node?: string; view?: "list"; flat?: boolean; height?: "recency" } => ({
     node: str(s.node),
     view: s.view === "list" ? "list" : undefined,
+    flat: s.flat === true || s.flat === "true" || s.flat === 1 ? true : undefined,
+    height: s.height === "recency" ? "recency" : undefined,
   }),
-  // Sigma and its WebGL programs load when the graph first opens.
+  // three.js loads when the graph first opens.
   component: lazyRouteComponent(() => import("@/components/GraphView"), "GraphView"),
 });
 

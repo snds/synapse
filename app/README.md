@@ -40,7 +40,7 @@ Always run Tauri through `npm run tauri`. It passes the app's name from the bran
 4. ~~**Fontface's dialog imports its title bar.**~~ **Fixed in the shell**, given up with the move to Unicron, then **fixed upstream** (Unicron 0.5, snds/unicron#7): every dialog, sheet and the palette pass `TitleBarDragStrip` as `beforeContent`, so the window still moves while one is open.
 5. **The icon font is 5.4 MB,** the full Material Symbols set (the same in Fontface). In a browser, icons show a moment after a reload, while it loads. Subsetting to the icons in use, which the Material Symbols tooling can do, would cut it to a few kilobytes.
 6. **The bundle's visible name is a Tauri setting (`productName`).** Written into `tauri.conf.json`, it would break D37. `npm run tauri` passes it from the brand file at build time instead, and the bundle comes out as the brand's name.
-7. ~~**The JavaScript is one 600 kB file.**~~ **Split:** the Library (CodeMirror) and the graph (Sigma) load when first opened, so the first load stays at about 675 kB.
+7. ~~**The JavaScript is one 600 kB file.**~~ **Split:** the Library (CodeMirror) and the graph (three.js) load when first opened, so the first load stays at about 675 kB.
 
 8. **Turning on the engine's accessibility switches** fixes what shadcn parity leaves under the standard:
 

@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, type IconName, Input, Switch, ToggleGroup, ToggleGroupItem, cn,
+  Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, Switch, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AgentAppsSection } from "@/components/AgentAppsView";
+import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings";
 import { Page, SampleTag } from "@/components/Page";
 import { useShell, type Theme } from "@/components/Shell";
 import type { Region } from "@/generated/Region";
@@ -27,28 +28,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </section>
   );
 }
-
-export type SettingsSection = "general" | "security" | "personas" | "integrations" | "apps" | "agents" | "plugins";
-
-/**
- * Settings' sections (F4): this device's own settings, then what connects the workspace to
- * accounts, apps, agents and plugins, which the rail's Connect and Build groups used to hold.
- */
-export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; label: string; icon: IconName }[] }[] = [
-  { group: "This device", items: [
-    { id: "general", label: "General", icon: "tune" },
-    { id: "security", label: "Security", icon: "lock" },
-  ] },
-  { group: "Connections", items: [
-    { id: "personas", label: "Personas & access", icon: "shield_person" },
-    { id: "integrations", label: "Integrations", icon: "cable" },
-    { id: "apps", label: "Agent apps", icon: "apps" },
-    { id: "agents", label: "Agents", icon: "smart_toy" },
-    { id: "plugins", label: "Plugins", icon: "extension" },
-  ] },
-];
-const SECTION_IDS = new Set<string>(SETTINGS_SECTIONS.flatMap((g) => g.items.map((i) => i.id)));
-export const isSettingsSection = (s: unknown): s is SettingsSection => typeof s === "string" && SECTION_IDS.has(s);
 
 /** The sections whose screens come with later stages, and what each will hold (app plan, Screens). */
 const LATER: Partial<Record<SettingsSection, { stage: string; what: string }>> = {

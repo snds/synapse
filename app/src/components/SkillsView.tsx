@@ -7,6 +7,7 @@ import { FileLink } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import { backlinksQuery, fileQuery, simulateQuery, skillsQuery, SOURCE, type Skill } from "@/lib/engine";
+import { remember } from "@/lib/palette";
 
 /** Tiers in loading order: foundations first (AGENTS.md's precedence). */
 const TIER_ORDER = ["foundation", "hub", "spoke", "cross-cutting"];
@@ -228,6 +229,9 @@ export function SkillsView() {
   const list = skills.data ?? [];
   const selected = list.find((s) => s.path === skill);
   const byName = new Map(list.map((s) => [s.name, s]));
+  useEffect(() => {
+    if (selected) remember({ kind: "skill", id: selected.path, label: selected.name });
+  }, [selected]);
   const groups = new Map<string, Skill[]>();
   for (const s of list) {
     const d = s.domain ?? "No domain";

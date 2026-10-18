@@ -9,6 +9,7 @@ import type { Skill as GenSkill } from "@/generated/Skill";
 import type { SavedProposal } from "@/lib/engine";
 import type { Overview } from "@/generated/Overview";
 import type { Severity } from "@/generated/Severity";
+import { worstApi, worstCase } from "@/mock/worst";
 
 export type { Severity };
 export type Health = "ok" | "warning" | "critical";
@@ -72,8 +73,19 @@ export const sampleProposals: SavedProposal[] = [
   },
 ];
 
-/** Answers the API's methods from the samples above, for a browser with no service behind it. */
+/**
+ * Answers the API's methods from the samples above, for a browser with no service behind it. With
+ * the worst-case switch on (F3, from the command palette), the worst-case set answers first.
+ */
 export function sampleApi(method: string, params: unknown): unknown {
+  if (worstCase()) {
+    const w = worstApi(method, (params ?? {}) as Record<string, unknown>, ordinarySample);
+    if (w !== undefined) return w;
+  }
+  return ordinarySample(method, params);
+}
+
+function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
   switch (method) {
     case "overview":

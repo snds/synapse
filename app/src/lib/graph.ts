@@ -9,6 +9,27 @@ import type { GraphNode } from "../generated/GraphNode";
 
 export type Point = { x: number; y: number };
 
+/**
+ * How the 3D view lifts the 2D floor plan (Sean's review, F8). `structure` puts each file at its
+ * tier's height, so a load chain climbs: foundations highest, cross-cutting lenses below them,
+ * hubs, then spokes, and every other file on the ground. `recency` lifts newer files higher, so
+ * recent work stands out. Flattening sets every height to 0, which is exactly the 2D map.
+ */
+export type Height = "structure" | "recency";
+
+const TIER_LEVEL: Record<string, number> = { foundation: 4, "cross-cutting": 3, hub: 2, spoke: 1 };
+
+/** A node's height in layout units (the layout's spacing is 1). */
+export function heightOf(n: GraphNode, by: Height, nowSeconds: number, unit = 3): number {
+  if (by === "recency") {
+    if (!n.modified) return 0;
+    const days = Math.max(0, (nowSeconds - n.modified) / 86_400);
+    // A year of history spread over four levels: today at the top, a year or more on the ground.
+    return unit * 4 * Math.max(0, 1 - Math.log1p(days) / Math.log1p(365));
+  }
+  return unit * (n.tier ? (TIER_LEVEL[n.tier] ?? 0) : 0);
+}
+
 /** A node's region: its domain, or else its top folder. */
 export function regionOf(n: GraphNode): string {
   if (n.domain) return n.domain;

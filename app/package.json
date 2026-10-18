@@ -27,13 +27,12 @@
     "@tanstack/react-router": "^1.170.44",
     "@tauri-apps/api": "^2.12.4",
     "@unicron/tokens": "https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.7.0/unicron-tokens-0.7.0.tgz",
-    "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.11.0/unicron-ui-0.11.0.tgz",
-    "graphology": "^0.26.0",
+    "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.12.0/unicron-ui-0.12.0.tgz",
     "graphology-types": "^0.24.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sigma": "^3.0.3",
-    "sonner": "^2.0.8"
+    "sonner": "^2.0.8",
+    "three": "^0.186.1"
   },
   "devDependencies": {
     "@snds/dsa": "git+https://github.com/snds/dsa.git#cc4cb051cf6097f7810eacc770ebaaba3feb97ea",
@@ -42,6 +41,7 @@
     "@types/node": "^26.6.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^4.4.0",
     "apca-check": "^0.1.1",
     "axe-core": "^4.14.0",

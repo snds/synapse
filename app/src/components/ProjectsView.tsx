@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import {
   api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery,
   type Connection, type Moment, type Note, type Project, type Ticket,
 } from "@/lib/engine";
+import { remember } from "@/lib/palette";
 import { ago, composePrompt, gist, recall } from "@/lib/resume";
 
 /** Days after which a baton counts as stale. */
@@ -28,12 +29,15 @@ const personaLabel = (p: string | null) => (p ? p[0].toUpperCase() + p.slice(1) 
  * history as one timeline, what it connects to, and Resume.
  */
 export function ProjectsView() {
-  const { project } = useSearch({ from: "/projects" });
+  const { project, resume } = useSearch({ from: "/projects" });
   const navigate = useNavigate({ from: "/projects" });
   const batons = useQuery(projectsQuery);
   const list = useMemo(() => batons.data ?? [], [batons.data]);
   // A list and its detail: the newest project shows until you pick another.
   const selected = list.find((p) => p.path === project) ?? list[0];
+  useEffect(() => {
+    if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
+  }, [selected]);
   return (
     <Page place="projects">
       {list.length === 0 ? (
@@ -47,7 +51,16 @@ export function ProjectsView() {
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
           <ProjectList list={list} selected={selected?.path} onPick={(p) => navigate({ search: { project: p }, replace: true })} />
-          <div className="min-h-0 overflow-y-auto">{selected && <ProjectDetail key={selected.path} project={selected} />}</div>
+          <div className="min-h-0 overflow-y-auto">
+            {selected && (
+              <ProjectDetail
+                key={selected.path}
+                project={selected}
+                startResume={!!resume}
+                onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
+              />
+            )}
+          </div>
         </div>
       )}
     </Page>
@@ -114,11 +127,18 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
   );
 }
 
-function ProjectDetail({ project }: { project: Project }) {
+function ProjectDetail({ project, startResume, onResumeStarted }: { project: Project; startResume: boolean; onResumeStarted: () => void }) {
   const past = useQuery(pastQuery(project.path));
   const links = useQuery(connectionsQuery(project.path));
   const overview = useQuery(overviewQuery);
   const [resuming, setResuming] = useState(false);
+  // The palette's ⌘↵ arrives as `resume` in the address: open the dialog once the past is read.
+  useEffect(() => {
+    if (startResume && !past.isPending) {
+      setResuming(true);
+      onResumeStarted();
+    }
+  }, [startResume, past.isPending, onResumeStarted]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const moments = past.data?.moments ?? [];
   const r = recall(project, moments);
@@ -126,26 +146,27 @@ function ProjectDetail({ project }: { project: Project }) {
   const workspace = overview.data?.workspace;
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold break-words">{project.title}</h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {/* The title takes the full width, however long; the actions sit on their own row. */}
+      <header className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold break-words">{project.title}</h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {project.persona && (
               <Badge variant="outline" title={project.profile ? `Context profile: ${project.profile}` : undefined}>
                 <Icon name="person" data-icon="inline-start" /> {personaLabel(project.persona)}
               </Badge>
             )}
             <span>Baton changed <span className="tabular-nums">{changedOn(project.modified)}</span></span>
+            <span className="min-w-0 truncate font-mono text-[11px]" title={project.path}>{project.path}</span>
           </p>
-          <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={project.path}>{project.path}</p>
-        </div>
-        <div className="flex gap-2">
-          <Link to="/library" search={{ file: project.path }} className={buttonVariants({ variant: "outline" })}>
-            <Icon name="edit_note" /> Open the baton
-          </Link>
-          <Button onClick={() => setResuming(true)} disabled={past.isPending}>
-            <Icon name="play_arrow" /> Resume
-          </Button>
+          <div className="flex gap-2">
+            <Link to="/library" search={{ file: project.path }} className={buttonVariants({ variant: "outline" })}>
+              <Icon name="edit_note" /> Open the baton
+            </Link>
+            <Button onClick={() => setResuming(true)} disabled={past.isPending}>
+              <Icon name="play_arrow" /> Resume
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -192,18 +213,20 @@ function LastTime({ project, loading, r }: { project: Project; loading: boolean;
   const [more, setMore] = useState(false);
   return (
     <section aria-label="Last time" className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Last time on {project.title}</p>
+      <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground" title={`Last time on ${project.title}`}>
+        Last time on {project.title}
+      </p>
       {loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Recalling…</p>
       ) : (
         <>
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium break-words">{r.what ?? "No history entry yet"}</p>
+            <p className={cn("text-sm font-medium break-words", !more && "line-clamp-3")}>{r.what ?? "No history entry yet"}</p>
             <p className="text-xs text-muted-foreground">{[r.when && ago(r.when), r.who].filter(Boolean).join(" · ")}</p>
             {r.detail && (
               <>
                 <p className={cn("text-sm whitespace-pre-wrap break-words", !more && "line-clamp-3")}>{r.detail}</p>
-                {r.detail.length > 240 && (
+                {(r.detail.length > 240 || (r.what?.length ?? 0) > 160) && (
                   <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => setMore(!more)} aria-expanded={more}>
                     {more ? "Show less" : "Show all"}
                   </button>

@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import Graph from "graphology";
-import Sigma from "sigma";
-import { EdgeArrowProgram, EdgeLineProgram } from "sigma/rendering";
 import {
   Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator,
   DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
-  Spinner, Switch, ToggleGroup, ToggleGroupItem, cn,
+  Spinner, Switch, Toggle, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
+import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
 import { changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { useShell } from "@/components/Shell";
 import type { Graph as GraphData } from "@/generated/Graph";
 import type { GraphNode } from "@/generated/GraphNode";
 import { SOURCE, api } from "@/lib/engine";
-import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, layout, oklchToHex, regionOf, visible } from "@/lib/graph";
+import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, oklchToHex, regionOf, visible } from "@/lib/graph";
 
 const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
 
@@ -47,9 +45,9 @@ function palette(dark: boolean) {
 type View = "graph" | "list";
 
 /**
- * The 2D graph (Stage 2 item 10): every typed file, laid out with domains as regions, areas as
- * clusters and spokes around their hub. The list version has the same information and works by
- * keyboard (S10).
+ * The graph (Stage 2 item 10; in 3D since Sean's review, F8): every typed file, laid out with
+ * domains as regions, areas as clusters and spokes around their hub, lifted by tier into 3D.
+ * Flatten gives the 2D map. The list version has the same information and works by keyboard (S10).
  */
 export function GraphView() {
   const search = useSearch({ from: "/graph" });
@@ -58,6 +56,9 @@ export function GraphView() {
   const view: View = search.view === "list" ? "list" : "graph";
   const selected = search.node;
   const select = (node?: string) => navigate({ search: (prev) => ({ ...prev, node }), replace: true });
+  const flat = !!search.flat;
+  const height = search.height ?? "structure";
+  const setFlat = (on: boolean) => navigate({ search: (prev) => ({ ...prev, flat: on || undefined }), replace: true });
   const [filters, setFilters] = useState<Filters>({ types: [] });
   const nodes = data.data?.nodes ?? [];
   const edges = data.data?.edges ?? [];
@@ -86,6 +87,22 @@ export function GraphView() {
           <ToggleGroupItem value="graph">Graph</ToggleGroupItem>
           <ToggleGroupItem value="list">List</ToggleGroupItem>
         </ToggleGroup>
+        {view === "graph" && (
+          <>
+            <Toggle variant="outline" aria-label="Flatten to the 2D map" pressed={flat} onPressedChange={(on: boolean) => setFlat(on)}>
+              <Icon name="layers" /> Flatten
+            </Toggle>
+            <NativeSelect
+              aria-label="Height"
+              value={height}
+              disabled={flat}
+              onChange={(e) => navigate({ search: (prev) => ({ ...prev, height: e.target.value === "recency" ? "recency" : undefined }), replace: true })}
+            >
+              <NativeSelectOption value="structure">Height: tier</NativeSelectOption>
+              <NativeSelectOption value="recency">Height: last change</NativeSelectOption>
+            </NativeSelect>
+          </>
+        )}
         <div className="w-48">
           <Input
             value={filters.query ?? ""}
@@ -159,7 +176,7 @@ export function GraphView() {
         </Empty>
       ) : view === "graph" ? (
         <div className="relative min-h-0 flex-1">
-          <GraphCanvas data={data.data!} types={types} filters={{ ...filters, query: undefined }} selected={selected} onSelect={select} />
+          <GraphStage data={data.data!} types={types} filters={filters} selected={selected} onSelect={select} flat={flat} height={height} onFlat={setFlat} />
           <Legend kinds={[...new Set(edges.map((e) => e.kind))]} />
         </div>
       ) : (
@@ -169,163 +186,35 @@ export function GraphView() {
   );
 }
 
-/** The WebGL view. Filters and the selection change what's drawn, never the layout. */
-function GraphCanvas({ data, types, filters, selected, onSelect }: {
+/**
+ * The 3D view and its keyboard: arrows turn (or pan, when flat), + and − zoom, F flattens, Home
+ * goes back to the start, Escape lets go of the selection. Without WebGL, it says so and offers
+ * the list.
+ */
+function GraphStage({ data, types, filters, selected, onSelect, flat, height, onFlat }: {
   data: GraphData;
   types: string[];
   filters: Filters;
   selected?: string;
   onSelect: (node?: string) => void;
+  flat: boolean;
+  height: "structure" | "recency";
+  onFlat: (on: boolean) => void;
 }) {
-  const host = useRef<HTMLDivElement>(null);
-  const sigma = useRef<Sigma | null>(null);
-  const state = useRef({ filters, selected, onSelect });
-  state.current = { filters, selected, onSelect };
   const { theme } = useShell();
-  const [unavailable, setUnavailable] = useState(false);
   const navigate = useNavigate({ from: "/graph" });
-
-  useEffect(() => {
+  const [unavailable, setUnavailable] = useState(false);
+  const onUnavailable = useCallback(() => setUnavailable(true), []);
+  const handle = useRef<Graph3DHandle | null>(null);
+  // In the graph, the find box only finds: the picture keeps its context.
+  const drawFilters = useMemo(() => ({ ...filters, query: undefined }), [filters]);
+  const colors = useMemo<Palette3D>(() => {
     const dark = document.documentElement.classList.contains("dark");
-    const colors = palette(dark);
-    const at = layout(data.nodes);
-    const degree = new Map<string, number>();
-    for (const e of data.edges) {
-      degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
-      degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
-    }
-    const g = new Graph({ multi: true, type: "directed" });
-    for (const n of data.nodes) {
-      const p = at.get(n.path)!;
-      g.addNode(n.path, {
-        x: p.x,
-        y: p.y,
-        label: n.label,
-        size: Math.min(10, 2.5 + Math.sqrt(degree.get(n.path) ?? 0) * 0.7),
-        color: colors.node(types.indexOf(n.node_type ?? "unknown")),
-      });
-    }
-    data.edges.forEach((e, i) => {
-      if (!g.hasNode(e.source) || !g.hasNode(e.target)) return;
-      const style = edgeStyle(e.kind);
-      g.addDirectedEdgeWithKey(`e${i}`, e.source, e.target, {
-        kind: e.kind,
-        color: colors.edge(style.hue),
-        type: style.arrow ? "arrow" : "line",
-        size: style.arrow ? 1.2 : 0.6,
-      });
-    });
-    const neighbors = (node: string) => new Set([node, ...g.neighbors(node)]);
-    let near = state.current.selected && g.hasNode(state.current.selected) ? neighbors(state.current.selected) : null;
-    const now = Date.now() / 1000;
-    const byPath = new Map(data.nodes.map((n) => [n.path, n]));
-    // Without WebGL (some virtual machines, a disabled GPU) Sigma can't draw: say so, and offer the list.
-    const probe = document.createElement("canvas");
-    if (!probe.getContext("webgl2") && !probe.getContext("webgl")) {
-      setUnavailable(true);
-      return;
-    }
-    let s: Sigma;
-    try {
-      s = new Sigma(g, host.current!, {
-      renderEdgeLabels: true,
-      defaultEdgeType: "line",
-      edgeProgramClasses: { arrow: EdgeArrowProgram, line: EdgeLineProgram },
-      labelColor: { color: colors.label },
-      edgeLabelColor: { color: colors.muted },
-      labelFont: "Inter, system-ui, sans-serif",
-      edgeLabelFont: "Inter, system-ui, sans-serif",
-      labelRenderedSizeThreshold: 7,
-      // The hovered or selected label on a card in the theme's colors (Sigma's default is a white box).
-      defaultDrawNodeHover: (ctx, d, settings) => {
-        const size = settings.labelSize;
-        ctx.font = `${settings.labelWeight} ${size}px ${settings.labelFont}`;
-        const w = d.label ? ctx.measureText(d.label).width : 0;
-        const pad = 4;
-        const x = d.x + d.size + 3;
-        ctx.fillStyle = colors.card;
-        ctx.strokeStyle = colors.border;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x - pad, d.y - size / 2 - pad, w + pad * 2, size + pad * 2, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.size + 2, 0, Math.PI * 2);
-        ctx.strokeStyle = colors.label;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        if (d.label) {
-          ctx.fillStyle = colors.label;
-          ctx.fillText(d.label, x, d.y + size / 3);
-        }
-      },
-      zIndex: true,
-      nodeReducer: (node, attrs) => {
-        const n = byPath.get(node)!;
-        const out = { ...attrs };
-        if (!visible(n, state.current.filters, now)) return { ...out, hidden: true };
-        if (near) {
-          if (node === state.current.selected) return { ...out, highlighted: true, zIndex: 2, forceLabel: true };
-          if (near.has(node)) return { ...out, zIndex: 1, forceLabel: true };
-          return { ...out, color: colors.faded, label: "", zIndex: 0 };
-        }
-        return out;
-      },
-      edgeReducer: (edge, attrs) => {
-        const [a, b] = g.extremities(edge);
-        const out = { ...attrs };
-        if (!visible(byPath.get(a)!, state.current.filters, now) || !visible(byPath.get(b)!, state.current.filters, now)) {
-          return { ...out, hidden: true };
-        }
-        if (near) {
-          const sel = state.current.selected;
-          if (a === sel || b === sel) {
-            // Relations share the arrow pattern, so they carry their kind in words. Plain links are
-            // already told apart by theirs (a thin line, no arrow), and labeling every one piles up.
-            const style = edgeStyle(attrs.kind as string);
-            const label = style.arrow || style.hue !== "neutral" ? style.words : "";
-            return { ...out, label, forceLabel: label !== "", size: (attrs.size as number) * 1.8, zIndex: 1 };
-          }
-          return { ...out, hidden: true };
-        }
-        return out;
-      },
-    });
-    } catch {
-      setUnavailable(true);
-      return;
-    }
-    s.on("clickNode", ({ node }) => state.current.onSelect(node));
-    s.on("clickStage", () => state.current.onSelect(undefined));
-    s.on("enterNode", () => { if (host.current) host.current.style.cursor = "pointer"; });
-    s.on("leaveNode", () => { if (host.current) host.current.style.cursor = ""; });
-    sigma.current = s;
-    const resize = new ResizeObserver(() => s.resize());
-    resize.observe(host.current!);
-    // The selection and filters reach the reducers through refs; this redraws when they change.
-    const redraw = () => {
-      const sel = state.current.selected;
-      near = sel && g.hasNode(sel) ? neighbors(sel) : null;
-      s.refresh();
-    };
-    (s as Sigma & { redraw?: () => void }).redraw = redraw;
-    return () => {
-      resize.disconnect();
-      s.kill();
-      sigma.current = null;
-    };
-  }, [data, types, theme]);
-
-  useEffect(() => {
-    const s = sigma.current as (Sigma & { redraw?: () => void }) | null;
-    if (!s) return;
-    s.redraw?.();
-    if (selected && s.getGraph().hasNode(selected)) {
-      const d = s.getNodeDisplayData(selected);
-      if (d) void s.getCamera().animate({ x: d.x, y: d.y, ratio: Math.min(s.getCamera().ratio, 0.4) }, { duration: 350 });
-    }
-  }, [selected, filters]);
+    const p = palette(dark);
+    return { node: p.node, edge: p.edge, faded: p.faded, label: p.label, grid: p.border, background: p.card };
+    // The theme setting decides the colors.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme]);
 
   if (unavailable) {
     return (
@@ -341,17 +230,57 @@ function GraphCanvas({ data, types, filters, selected, onSelect }: {
       </Empty>
     );
   }
+  const onKey = (e: React.KeyboardEvent) => {
+    const h = handle.current;
+    if (!h) return;
+    const keys: Record<string, () => void> = {
+      ArrowLeft: () => h.turn(-6, 0),
+      ArrowRight: () => h.turn(6, 0),
+      ArrowUp: () => h.turn(0, -6),
+      ArrowDown: () => h.turn(0, 6),
+      "+": () => h.zoom(0.85),
+      "=": () => h.zoom(0.85),
+      "-": () => h.zoom(1.18),
+      f: () => onFlat(!flat),
+      F: () => onFlat(!flat),
+      Home: () => h.reset(),
+      Escape: () => onSelect(undefined),
+    };
+    const run = keys[e.key];
+    if (run && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      run();
+    }
+  };
   return (
     <div
-      ref={host}
-      role="img"
-      aria-label={`Graph of ${data.nodes.length} files. The List view has the same information and works by keyboard.`}
-      className="absolute inset-0"
-    />
+      tabIndex={0}
+      role="application"
+      aria-roledescription="3D graph"
+      aria-label={`Graph of ${data.nodes.length.toLocaleString()} files${flat ? ", flattened to a map" : " in 3D"}. Arrow keys turn, plus and minus zoom, F flattens, Home goes back to the start. The List view has the same information.`}
+      onKeyDown={onKey}
+      className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <Graph3D
+        data={data}
+        types={types}
+        filters={drawFilters}
+        selected={selected}
+        onSelect={onSelect}
+        flat={flat}
+        height={height}
+        colors={colors}
+        onUnavailable={onUnavailable}
+        handle={handle}
+      />
+      <p className="pointer-events-none absolute right-3 bottom-3 rounded-md border bg-card/90 px-2 py-1 text-[11px] text-muted-foreground shadow-sm">
+        {flat ? "Drag to pan · scroll to zoom · F lifts it" : "Drag to turn · right-drag to pan · scroll to zoom · F flattens"}
+      </p>
+    </div>
   );
 }
 
-/** What each kind of edge looks like: its color, whether it's an arrow, and its words. */
+/** What each kind of edge looks like: its color, solid (a typed relation) or dashed (a text link), and its words. */
 function Legend({ kinds }: { kinds: string[] }) {
   const dark = document.documentElement.classList.contains("dark");
   const colors = palette(dark);
@@ -365,8 +294,7 @@ function Legend({ kinds }: { kinds: string[] }) {
           return (
             <li key={k} className="flex items-center gap-1.5">
               <svg width="22" height="8" aria-hidden>
-                <line x1="1" y1="4" x2={s.arrow ? 15 : 21} y2="4" stroke={colors.edge(s.hue)} strokeWidth="2" />
-                {s.arrow && <path d="M14 0 L21 4 L14 8 Z" fill={colors.edge(s.hue)} />}
+                <line x1="1" y1="4" x2="21" y2="4" stroke={colors.edge(s.hue)} strokeWidth="2" strokeDasharray={s.arrow ? undefined : "3 2"} />
               </svg>
               <span>{s.words}</span>
             </li>

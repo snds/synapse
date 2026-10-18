@@ -96,6 +96,11 @@ export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposa
     >
       {p && (
         <>
+          {p.title.length > 140 && (
+            <SheetSection title="What it does" defaultOpen>
+              <p className="text-sm whitespace-pre-wrap">{p.title}</p>
+            </SheetSection>
+          )}
           <SheetSection title="The change" defaultOpen>
             {detail.isPending ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the proposal…</p>
@@ -162,6 +167,11 @@ export function IssueDetails({ issue, onClose }: { issue?: HealthIssue; onClose:
     >
       {i && (
         <>
+          {i.summary.length > 140 && (
+            <SheetSection title="What's wrong" defaultOpen>
+              <p className="text-sm whitespace-pre-wrap">{i.summary}</p>
+            </SheetSection>
+          )}
           <SheetSection title="How to fix it" defaultOpen>
             <p className="text-sm">{i.fix}</p>
             {i.proposal && (

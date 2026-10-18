@@ -1,92 +1,212 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { TitleBarDragStrip } from "@/components/TitleBar";
-import { Dialog, DialogContent, DialogTitle, Icon, type IconName, cn } from "@unicron/ui";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandItemAction, CommandList,
+  CommandSeparator, Icon, type IconName,
+} from "@unicron/ui";
 import { PLACES, useGoTo } from "@/components/Rail";
-import { overviewQuery } from "@/lib/engine";
+import { SETTINGS_SECTIONS } from "@/lib/settings";
+import { TitleBarDragStrip } from "@/components/TitleBar";
+import { filesQuery, overviewQuery, projectsQuery, proposalsQuery, skillsQuery, severityCounts, SOURCE } from "@/lib/engine";
+import { setWorstCase, worstCase } from "@/mock/worst";
+import { recents, top } from "@/lib/palette";
+import { ago, says } from "@/lib/resume";
 
-type Command = { id: string; label: string; icon: IconName; hint?: string; run: () => void };
+/** One offer in the palette: what it says, what it does, and an optional second action (⌘↵). */
+type Offer = {
+  id: string;
+  label: string;
+  detail?: string;
+  icon: IconName;
+  run: () => void;
+  action?: { label: string; icon: IconName; run: () => void };
+};
 
-/** Every action reachable from the keyboard (D84). Opens with ⌘K or Ctrl+K. */
+/** A file's name, with its folder when the name alone says little (every skill is SKILL.md). */
+function fileLabel(path: string): string {
+  const parts = path.split("/");
+  const name = parts.pop() ?? path;
+  return /^(SKILL|README|SESSION-STATE|index)\.md$/i.test(name) && parts.length ? `${parts.pop()}/${name}` : name;
+}
+
+/** Types an offer written inline, so its icon stays an icon name. */
+const offer = (o: Offer): Offer => o;
+
+/**
+ * The command palette (⌘K, D84; Sean's review, F7). Before you type it offers what you're likely
+ * to want next, not places (the rail has those): the projects you were last in, with Resume on
+ * ⌘↵; what needs you; what you opened lately; and the common commands. As you type, one ranking
+ * covers commands, places, projects, skills, files and Settings, and the last offer asks what the
+ * words would load.
+ */
 export function CommandPalette({ open, onOpenChange, onTheme }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTheme: (t: "light" | "dark" | "system") => void;
 }) {
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
   const goTo = useGoTo();
+  const navigate = useNavigate();
   const queries = useQueryClient();
-  const commands = useMemo<Command[]>(() => {
+  const projects = useQuery({ ...projectsQuery, enabled: open });
+  const overview = useQuery({ ...overviewQuery, enabled: open });
+  const proposals = useQuery({ ...proposalsQuery, enabled: open });
+  const skills = useQuery({ ...skillsQuery, enabled: open && query.trim().length > 0 });
+  const files = useQuery({ ...filesQuery, enabled: open && query.trim().length > 0 });
+  const close = () => {
+    onOpenChange(false);
+    setQuery("");
+  };
+  const dark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+
+  const commands = useMemo<Offer[]>(() => {
     const refresh = () => void queries.refetchQueries({ queryKey: overviewQuery.queryKey });
     return [
-      ...PLACES.flatMap((g) => g.items.map((p) => ({ id: p.id, label: `Go to ${p.label}`, icon: p.icon, hint: g.group, run: () => goTo(p.id) }))),
-      { id: "settings", label: "Go to Settings", icon: "settings", run: () => goTo("settings") },
-      { id: "refresh", label: "Refresh the index", icon: "refresh", hint: "Engine", run: refresh },
-      { id: "checks", label: "Run checks now", icon: "fact_check", hint: "Health", run: () => { refresh(); goTo("health"); } },
-      { id: "route", label: "What will this request load?", icon: "alt_route", hint: "Domains & skills", run: () => goTo("skills") },
-      { id: "light", label: "Theme: light", icon: "light_mode", run: () => onTheme("light") },
-      { id: "dark", label: "Theme: dark", icon: "dark_mode", run: () => onTheme("dark") },
-      { id: "system", label: "Theme: match the system", icon: "contrast", run: () => onTheme("system") },
+      { id: "checks", label: "Run checks now", icon: "fact_check", detail: "Health", run: () => { refresh(); goTo("health"); } },
+      { id: "refresh", label: "Refresh the index", icon: "refresh", detail: "Re-read the workspace", run: refresh },
+      { id: "simulate", label: "What will a request load?", icon: "alt_route", detail: "The load simulator", run: () => goTo("skills") },
+      { id: "theme", label: dark ? "Switch to light" : "Switch to dark", icon: dark ? "light_mode" : "dark_mode", detail: "Appearance", run: () => onTheme(dark ? "light" : "dark") },
+      { id: "system", label: "Match the system's appearance", icon: "contrast", detail: "Appearance", run: () => onTheme("system") },
+      { id: "add", label: "Add a workspace", icon: "add_circle", detail: "Import or create", run: () => goTo("import") },
+      // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
+      ...(SOURCE === "sample"
+        ? [{
+            id: "worst",
+            label: worstCase() ? "Use the ordinary sample content" : "Use worst-case sample content",
+            icon: "science" as const,
+            detail: "Long names, thousands of files, huge histories",
+            run: () => {
+              setWorstCase(!worstCase());
+              void queries.invalidateQueries();
+            },
+          }]
+        : []),
     ];
-  }, [goTo, onTheme, queries]);
-  const shown = commands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()));
+  }, [dark, goTo, onTheme, queries]);
 
-  useEffect(() => { setActive(0); }, [query, open]);
-  useEffect(() => { if (!open) setQuery(""); }, [open]);
+  const openProject = (path: string, resume = false) => void navigate({ to: "/projects", search: { project: path, resume: resume || undefined } });
+  const projectOffer = (p: NonNullable<typeof projects.data>[number]): Offer => ({
+    id: `project:${p.path}`,
+    label: p.title,
+    detail: says(p.fields.next_action) ? p.fields.next_action : ago(new Date(p.modified * 1000).toISOString()),
+    icon: "view_kanban",
+    run: () => openProject(p.path),
+    action: { label: "Resume", icon: "play_arrow", run: () => openProject(p.path, true) },
+  });
 
-  const run = (c?: Command) => {
-    if (!c) return;
-    c.run();
-    onOpenChange(false);
-  };
+  // Before typing.
+  const continueWith = (projects.data ?? []).slice(0, 3).map(projectOffer);
+  const needs: Offer[] = [];
+  const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
+  if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "rule", detail: "Health", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
+  const counts = overview.data ? severityCounts(overview.data.issues) : undefined;
+  if (counts && counts.critical + counts.high > 0) {
+    const level = counts.critical ? "critical" : "high";
+    needs.push({ id: "urgent", label: `${counts.critical + counts.high} critical or high ${counts.critical + counts.high === 1 ? "issue" : "issues"}`, icon: "warning", detail: "Health", run: () => void navigate({ to: "/health", search: { severity: level } }) });
+  }
+  for (const p of (projects.data ?? []).filter((p) => says(p.fields.blocked_on)).slice(0, 2)) {
+    needs.push({ id: `blocked:${p.path}`, label: `${p.title} is blocked`, detail: p.fields.blocked_on, icon: "block", run: () => openProject(p.path) });
+  }
+  const recent: Offer[] = open
+    ? recents().slice(0, 5).map((r) => ({
+        id: `recent:${r.kind}:${r.id}`,
+        label: r.label,
+        detail: r.kind === "file" ? r.id : r.kind === "skill" ? "Skill" : "Project",
+        icon: r.kind === "file" ? "description" : r.kind === "skill" ? "category" : "view_kanban",
+        run: () =>
+          r.kind === "file" ? void navigate({ to: "/library", search: { file: r.id } })
+          : r.kind === "skill" ? void navigate({ to: "/skills", search: { skill: r.id } })
+          : openProject(r.id),
+      }))
+    : [];
+
+  // While typing: one ranking per kind, groups ordered by their best match.
+  const q = query.trim();
+  const groups: { heading: string; offers: { offer: Offer; score: number }[] }[] = q
+    ? [
+        { heading: "Commands", offers: top(commands, q, (c) => [c.label, c.detail], 5).map(({ item, score }) => ({ offer: item, score })) },
+        {
+          heading: "Places",
+          offers: top(PLACES.flatMap((g) => g.items), q, (p) => [p.label], 6).map(({ item, score }) => ({
+            offer: offer({ id: `place:${item.id}`, label: `Go to ${item.label}`, icon: item.icon, run: () => goTo(item.id) }),
+            score,
+          })),
+        },
+        { heading: "Projects", offers: top(projects.data ?? [], q, (p) => [p.title, p.path], 5).map(({ item, score }) => ({ offer: projectOffer(item), score })) },
+        {
+          heading: "Skills",
+          offers: top(skills.data ?? [], q, (s) => [s.name, s.description], 5).map(({ item, score }) => ({
+            offer: offer({ id: `skill:${item.path}`, label: item.name, detail: item.description, icon: "category", run: () => void navigate({ to: "/skills", search: { skill: item.path } }) }),
+            score,
+          })),
+        },
+        {
+          heading: "Files",
+          offers: top((files.data ?? []).filter((f) => f.class !== "excluded"), q, (f) => [f.path.split("/").pop(), f.title, f.path], 8).map(({ item, score }) => ({
+            offer: offer({ id: `file:${item.path}`, label: item.title ?? fileLabel(item.path), detail: item.path, icon: "description", run: () => void navigate({ to: "/library", search: { file: item.path } }) }),
+            score,
+          })),
+        },
+        {
+          heading: "Settings",
+          offers: top(SETTINGS_SECTIONS.flatMap((g) => g.items), q, (s) => [s.label, "settings"], 4).map(({ item, score }) => ({
+            offer: offer({ id: `settings:${item.id}`, label: `Settings: ${item.label}`, icon: item.icon, run: () => void navigate({ to: "/settings", search: { section: item.id === "general" ? undefined : item.id } }) }),
+            score,
+          })),
+        },
+      ]
+        .filter((g) => g.offers.length > 0)
+        .sort((a, b) => b.offers[0].score - a.offers[0].score)
+    : [];
+
+  const item = (o: Offer) => (
+    <CommandItem key={o.id} value={o.id} onSelect={() => { o.run(); close(); }}>
+      <Icon name={o.icon} tone="muted" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{o.label}</span>
+        {o.detail && <span className="truncate text-xs text-muted-foreground">{o.detail}</span>}
+      </span>
+      {o.action && <CommandItemAction label={o.action.label} icon={o.action.icon} onAction={() => { o.action!.run(); close(); }} />}
+    </CommandItem>
+  );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Base UI moves focus itself, so autoFocus lands a moment late and early keystrokes are
-          lost. Naming the input as the dialog's first focus puts it there at once. */}
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false} initialFocus={input} beforeContent={<TitleBarDragStrip />}>
-        <DialogTitle className="sr-only">Commands</DialogTitle>
-        <div className="flex items-center gap-2 border-b px-3">
-          <span className="flex text-sm"><Icon name="search" tone="muted" /></span>
-          <input
-            ref={input}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, shown.length - 1)); }
-              if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-              if (e.key === "Enter") { e.preventDefault(); run(shown[active]); }
-            }}
-            placeholder="Type a command or a place"
-            aria-label="Command"
-            role="combobox"
-            aria-expanded
-            aria-controls="palette-list"
-            aria-activedescendant={shown[active] ? `cmd-${shown[active].id}` : undefined}
-            className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </div>
-        <ul id="palette-list" role="listbox" className="max-h-80 overflow-y-auto p-1">
-          {shown.map((c, n) => (
-            <li
-              key={c.id + c.label}
-              id={`cmd-${c.id}`}
-              role="option"
-              aria-selected={n === active}
-              onMouseEnter={() => setActive(n)}
-              onClick={() => run(c)}
-              className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-sm", n === active && "bg-accent text-accent-foreground")}
-            >
-              <Icon name={c.icon} tone="muted" />
-              <span className="flex-1">{c.label}</span>
-              {c.hint && <span className="text-xs text-muted-foreground">{c.hint}</span>}
-            </li>
-          ))}
-          {shown.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">No command matches</li>}
-        </ul>
-      </DialogContent>
-    </Dialog>
+    <CommandDialog
+      open={open}
+      onOpenChange={(next) => { onOpenChange(next); if (!next) setQuery(""); }}
+      size="lg"
+      title="Commands"
+      description="Search for a place, a project, a skill, a file or a command"
+      beforeContent={<TitleBarDragStrip />}
+    >
+      {/* The palette ranks the results itself: the workspace has thousands of files. */}
+      <Command shouldFilter={false} loop>
+        <CommandInput value={query} onValueChange={setQuery} placeholder="Search, or pick from below" />
+        <CommandList>
+          <CommandEmpty>Nothing matches “{q}”.</CommandEmpty>
+          {!q ? (
+            <>
+              {continueWith.length > 0 && <CommandGroup heading="Continue (⌘↵ resumes)">{continueWith.map(item)}</CommandGroup>}
+              {needs.length > 0 && <CommandGroup heading="Needs you">{needs.map(item)}</CommandGroup>}
+              {recent.length > 0 && <CommandGroup heading="Opened lately">{recent.map(item)}</CommandGroup>}
+              <CommandGroup heading="Do">{commands.slice(0, 4).map(item)}</CommandGroup>
+            </>
+          ) : (
+            <>
+              {groups.map((g) => (
+                <CommandGroup key={g.heading} heading={g.heading}>
+                  {g.offers.map((o) => item(o.offer))}
+                </CommandGroup>
+              ))}
+              <CommandSeparator />
+              <CommandGroup heading="Ask">
+                {item({ id: "ask:load", label: `What would “${q}” load?`, detail: "The load simulator, with token costs", icon: "alt_route", run: () => void navigate({ to: "/skills", search: { q } }) })}
+              </CommandGroup>
+            </>
+          )}
+        </CommandList>
+      </Command>
+    </CommandDialog>
   );
 }

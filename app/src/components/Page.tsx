@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { placeLabel, type Place } from "@/components/Rail";
 import { useShell, type Theme } from "@/components/Shell";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
-import { overviewQuery } from "@/lib/engine";
+import { overviewQuery, SOURCE } from "@/lib/engine";
+import { worstCase } from "@/mock/worst";
 
 /** Marks data the engine doesn't provide yet, so nothing sample passes for real. */
 export function SampleTag() {
@@ -51,6 +52,11 @@ export function Page({ place, children }: { place: Place; children: React.ReactN
           <Badge variant="outline">
             <Icon name="person" data-icon="inline-start" /> Personal
           </Badge>
+          {SOURCE === "sample" && worstCase() && (
+            <Badge variant="outline">
+              <Icon name="science" data-icon="inline-start" /> Worst-case sample
+            </Badge>
+          )}
           <div className="flex-1" />
           <IndexRefresh />
           <Button variant="outline" className="w-72 justify-start text-muted-foreground" onClick={openPalette}>
