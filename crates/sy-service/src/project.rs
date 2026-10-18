@@ -38,6 +38,24 @@ pub struct Moment {
     pub source: String,
     /// The commit, for a `commit`.
     pub commit: Option<String>,
+    /// Which memory tier it belongs to (decision-memory-tiers): `recent` (the baton's own history,
+    /// the session log and unfolded fragments), `long-term` (split-off history files and the
+    /// session-log archive) or `record` (the baton's git history). The Live handoff is current.
+    pub tier: String,
+}
+
+/// A moment's tier, from where it came from.
+fn tier_of(m: &Moment, baton: &str) -> &'static str {
+    if m.kind == "commit" {
+        "record"
+    } else if m.source == baton
+        || m.source == "06-context/session-log.md"
+        || m.source.starts_with("06-context/sessions/")
+    {
+        "recent"
+    } else {
+        "long-term"
+    }
 }
 
 /// Something the project points at outside the workspace.
@@ -275,6 +293,7 @@ fn commits(root: &Path, baton: &str) -> Vec<Moment> {
                 kind: "commit".to_owned(),
                 source: baton.to_owned(),
                 commit: Some(sha.to_owned()),
+                tier: String::new(),
             })
         })
         .collect()
@@ -298,6 +317,7 @@ pub fn timeline(root: &Path, baton: &str) -> Result<Vec<Moment>, String> {
                 kind: kind.to_owned(),
                 source: source.to_owned(),
                 commit: None,
+                tier: String::new(),
             });
         }
     };
@@ -311,6 +331,7 @@ pub fn timeline(root: &Path, baton: &str) -> Result<Vec<Moment>, String> {
                 kind: "history".to_owned(),
                 source: source.to_owned(),
                 commit: None,
+                tier: String::new(),
             });
         }
     };
@@ -331,7 +352,8 @@ pub fn timeline(root: &Path, baton: &str) -> Result<Vec<Moment>, String> {
     if let Ok(list) = std::fs::read_dir(root.join(dir).join("history")) {
         for e in list.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            if n.ends_with(".md") {
+            // The index lists the months; the months hold the entries.
+            if n.ends_with(".md") && n != "README.md" {
                 split.push(format!("{dir}/history/{n}"));
             }
         }
@@ -369,6 +391,9 @@ pub fn timeline(root: &Path, baton: &str) -> Result<Vec<Moment>, String> {
 
     out.extend(bullets);
     out.extend(commits(root, baton));
+    for m in &mut out {
+        m.tier = tier_of(m, baton).to_owned();
+    }
     // Newest first. Undated entries go last, in the order they were found.
     out.sort_by(|a, b| match (&b.date, &a.date) {
         (Some(x), Some(y)) => x.get(..10).cmp(&y.get(..10)).then_with(|| x.cmp(y)),
@@ -889,11 +914,19 @@ mod tests {
             "# Log\n\n### 2026-10-17 — a session\nAgent: Claude\nProject(s): 26-app\nSummary: x\n\n### 2026-10-17 — another\nProject(s): 99-else\n",
         )
         .unwrap();
+        // The index lists the months and is never read as entries.
+        std::fs::write(
+            p.join("history/README.md"),
+            "# History — App\n\n## [2026-09](2026-09.md) — 1 entry\n\n- 2026-09-01 — the start\n",
+        )
+        .unwrap();
         let t = timeline(&root, "07-projects/26-app/SESSION-STATE.md").unwrap();
         let titles: Vec<&str> = t.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(titles, vec!["a session", "second", "first", "the start"]);
         assert_eq!(t[0].kind, "session");
         assert_eq!(t[3].source, "07-projects/26-app/history/2026-09.md");
+        let tiers: Vec<&str> = t.iter().map(|m| m.tier.as_str()).collect();
+        assert_eq!(tiers, vec!["recent", "recent", "recent", "long-term"]);
         std::fs::remove_dir_all(&root).ok();
     }
 

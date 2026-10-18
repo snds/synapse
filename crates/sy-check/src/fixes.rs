@@ -284,6 +284,54 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
         }
         files.insert(path, w);
     }
+    // Each touched history folder gets its index: the months on disk, with this fix's changes.
+    let dirs: BTreeSet<String> = created
+        .keys()
+        .filter_map(|p| p.rsplit_once('/').map(|(d, _)| d.to_owned()))
+        .filter(|d| d.ends_with("history"))
+        .collect();
+    for dir in dirs {
+        let mut months: BTreeMap<String, String> = BTreeMap::new();
+        if let Ok(list) = std::fs::read_dir(snap.root.join(&dir)) {
+            for e in list.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let stem = name.strip_suffix(".md").unwrap_or("");
+                if stem.len() == 7
+                    && stem.as_bytes()[4] == b'-'
+                    && stem.chars().filter(char::is_ascii_digit).count() == 6
+                    && let Ok(text) = sy_model::text::read_to_string_capped(e.path())
+                {
+                    months.insert(stem.to_owned(), text);
+                }
+            }
+        }
+        for (path, w) in &created {
+            if let Some(stem) = path
+                .strip_prefix(&format!("{dir}/"))
+                .and_then(|n| n.strip_suffix(".md"))
+            {
+                months.insert(stem.to_owned(), w.text.clone());
+            }
+        }
+        let project = dir.strip_suffix("/history").unwrap_or("");
+        let readme =
+            sy_model::text::read_to_string_capped(snap.root.join(project).join("README.md")).ok();
+        let folder = project.rsplit('/').next().unwrap_or(project);
+        let text = crate::batons::index(
+            &crate::batons::project_title(readme.as_deref(), folder),
+            &months,
+        );
+        let rel = format!("{dir}/README.md");
+        let file = open(snap, &rel).unwrap_or(Working {
+            bytes: Vec::new(),
+            enc: encoding::Encoding {
+                bom: false,
+                ending: "\n",
+            },
+            text: String::new(),
+        });
+        created.insert(rel, Working { text, ..file });
+    }
     files.extend(created);
     let changes = changes(files);
     let proposal = Proposal {

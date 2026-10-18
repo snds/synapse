@@ -28,4 +28,10 @@ source: string,
 /**
  * The commit, for a `commit`.
  */
-commit: string | null, };
+commit: string | null, 
+/**
+ * Which memory tier it belongs to (decision-memory-tiers): `recent` (the baton's own history,
+ * the session log and unfolded fragments), `long-term` (split-off history files and the
+ * session-log archive) or `record` (the baton's git history). The Live handoff is current.
+ */
+tier: string, };

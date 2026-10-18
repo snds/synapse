@@ -13,7 +13,7 @@ const project = {
   fields: { current_focus: "Stage 2.", next_action: "Bump the design system.", open_decisions: "None", blocked_on: "Signing." },
 };
 const moments = [
-  { date: "2026-10-17T16:51:17-07:00", title: "Baton update", body: "", agent: "Someone", kind: "commit", source: project.path, commit: "abc" },
+  { date: "2026-10-17T16:51:17-07:00", title: "Baton update", body: "", agent: "Someone", kind: "commit", source: project.path, commit: "abc", tier: "record" },
   {
     date: "2026-10-17",
     title: "A session",
@@ -22,6 +22,7 @@ const moments = [
     kind: "session",
     source: "06-context/session-log.md",
     commit: null,
+    tier: "recent",
   },
 ];
 
@@ -61,4 +62,11 @@ test("ago says recent days in words", () => {
   assert.equal(ago("2026-10-16T09:00:00", now), "yesterday");
   assert.equal(ago("2026-10-14", now), "3 days ago");
   assert.equal(ago(undefined, now), "");
+});
+
+test("a split project's prompt names its long-term tier", () => {
+  const older = { date: "2026-09-01", title: "The start", body: "x", agent: null, kind: "history", source: "07-projects/26-app/history/2026-09.md", commit: null, tier: "long-term" };
+  const p = composePrompt(project, [...moments, older]);
+  assert.match(p, /read the long-term tier first: 07-projects\/26-app\/history\/README\.md, then 06-context\/session-log-archive\.md/);
+  assert.doesNotMatch(composePrompt(project, moments), /long-term tier/, "no history files, no line");
 });

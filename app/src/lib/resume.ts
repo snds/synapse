@@ -73,7 +73,19 @@ export function composePrompt(project: Project, moments: Moment[], tickets: Tick
   }
   if (note.trim()) out.push("", note.trim());
   out.push("", `Read ${project.path} first (its Live handoff), and follow the workspace's AGENTS.md read order before acting.`);
+  // The long-term tier (decision-memory-tiers): named whenever the project has one, so an agent
+  // asked about anything older looks there before deciding there's no record.
+  const index = longTermIndex(project, moments);
+  if (index) {
+    out.push(`For anything before the recent entries, read the long-term tier first: ${index}, then 06-context/session-log-archive.md. Don't assume there's no record until you have.`);
+  }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** The project's long-term index (`history/README.md`), when its history has been split. */
+export function longTermIndex(project: Project, moments: Moment[]): string | undefined {
+  const dir = project.path.replace(/SESSION-STATE\.md$/, "");
+  return moments.some((m) => m.tier === "long-term" && m.source.startsWith(`${dir}history/`)) ? `${dir}history/README.md` : undefined;
 }
 
 /** "today", "yesterday", "3 days ago", else the date in the device's locale. */

@@ -14,7 +14,7 @@ import { overviewQuery, profileQuery, severityCounts } from "@/lib/engine";
  * to apps, accounts, agents and plugins lives in Settings; making a workspace (Create, Import) is
  * the "Add a workspace" control below Settings.
  */
-export type Place = "home" | "library" | "graph" | "skills" | "health" | "projects" | "settings" | "create" | "import";
+export type Place = "home" | "library" | "graph" | "skills" | "health" | "projects" | "settings" | "create" | "import" | "merge";
 
 export const PLACES: { group: string; items: { id: Place; label: string; icon: IconName }[] }[] = [
   { group: "Workspace", items: [
@@ -27,8 +27,8 @@ export const PLACES: { group: string; items: { id: Place; label: string; icon: I
   ] },
 ];
 
-const LABELS: Partial<Record<Place, string>> = { settings: "Settings", create: "Create a workspace", import: "Import a workspace" };
-const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings", "create", "import"];
+const LABELS: Partial<Record<Place, string>> = { settings: "Settings", create: "Create a workspace", import: "Import as a new workspace", merge: "Import into this workspace" };
+const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings", "create", "import", "merge"];
 export const isPlace = (s: string): s is Place => (ALL as string[]).includes(s);
 export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) => i.id === p)?.label ?? LABELS[p] ?? p;
 
@@ -113,7 +113,7 @@ export function Rail({ place }: { place: Place }) {
           <Icon name="settings" fill={place === "settings"} />
           Settings
         </PlaceLink>
-        <AddWorkspace current={place === "create" || place === "import"} />
+        <WorkspaceControl current={place === "create" || place === "import" || place === "merge"} />
       </div>
       <ProfileRow />
     </nav>
@@ -121,25 +121,36 @@ export function Rail({ place }: { place: Place }) {
 }
 
 /**
- * Making a workspace (F5): what the rail's Build group held, as one control. Import copies an
- * existing workspace into a sandbox, maps it to the model and scores it (journey 3); Create is the
- * guided generator (journey 4). Both arrive with Stage 3.
+ * The workspace control (F5, D99): the open workspace, and how to bring more in. For someone who
+ * already has a workspace, the everyday job is importing into it (another workspace, or parts of
+ * one), so that comes first; making another workspace (import as new, create) comes after, and
+ * switching joins them once there's more than one. The flows arrive with Stage 3.
  */
-function AddWorkspace({ current }: { current: boolean }) {
+function WorkspaceControl({ current }: { current: boolean }) {
   const goTo = useGoTo();
+  const overview = useQuery(overviewQuery);
+  const path = overview.data?.workspace ?? "";
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? "Workspace";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<button type="button" className={itemClass(current)} />}>
-        <Icon name="add_circle" fill={current} />
-        <span className="flex-1 truncate">Add a workspace</span>
+        <Icon name="folder_special" fill={current} />
+        <span className="flex-1 truncate" title={path}>{name}</span>
         <Icon name="unfold_more" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{name}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => goTo("merge")}>
+            <Icon name="input" /> Import into this workspace…
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => goTo("import")}>
-          <Icon name="download" /> Import an existing workspace
+          <Icon name="download" /> Import as a new workspace…
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => goTo("create")}>
-          <Icon name="add_circle" /> Create a new workspace
+          <Icon name="add_circle" /> Create a new workspace…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

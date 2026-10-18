@@ -56,8 +56,13 @@ const DONE: [&str; 9] = [
     "finished",
 ];
 
-/// A pointer the baton keeps once history has moved.
-pub const POINTER: &str = "_Older entries are in [history/](history/), by month; the app's Projects timeline joins them with this file._";
+/// A pointer the baton keeps once history has moved: to the long-term tier's index.
+pub const POINTER: &str = "_Older entries are in [history/README.md](history/README.md), the long-term tier, by month; the app's Projects timeline joins them with this file._";
+/// The pointer's first wording, replaced wherever it's found.
+const OLD_POINTER: &str = "_Older entries are in [history/](history/), by month; the app's Projects timeline joins them with this file._";
+/// Each month file's links back to the index and the baton. The workspace's own
+/// `build-history-index.py` writes the same words, so neither rewrites the other.
+pub const NAV: &str = "_[Index](README.md) · [The baton](../SESSION-STATE.md) · long-term tier_";
 
 pub fn is_baton(path: &str) -> bool {
     path == "SESSION-STATE.md" || path.ends_with("/SESSION-STATE.md")
@@ -476,6 +481,7 @@ pub fn split(text: &str) -> Split {
     while baton.contains("\n\n\n") {
         baton = baton.replace("\n\n\n", "\n\n");
     }
+    baton = baton.replace(OLD_POINTER, POINTER);
     if !baton.contains(POINTER) {
         let ls2 = lines(&baton);
         let at =
@@ -518,7 +524,7 @@ pub fn split(text: &str) -> Split {
 pub fn month_file(existing: Option<&str>, month: &str, entries: &[String]) -> String {
     let mut out = existing.map(str::to_owned).unwrap_or_else(|| {
         format!(
-            "# History, {month}\n\n_Moved here from [SESSION-STATE.md](../SESSION-STATE.md) when it outgrew {} KB. Newest first. The app's Projects timeline joins this file with the baton._\n",
+            "# History, {month}\n\n{NAV}\n\n_Moved here from [SESSION-STATE.md](../SESSION-STATE.md) when it outgrew {} KB. Newest first. The app's Projects timeline joins this file with the baton._\n",
             LIMIT / 1024
         )
     });
@@ -582,6 +588,71 @@ fn biggest(ls: &[(usize, &str)], end: usize) -> Vec<(String, usize)> {
     out.sort_by_key(|p| std::cmp::Reverse(p.1));
     out.truncate(3);
     out
+}
+
+/// `date — title` for each `### date …` entry of a month file, in file order.
+fn entries(month: &str) -> Vec<String> {
+    month
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("### ")?.trim_start();
+            let date = rest
+                .get(..10)
+                .filter(|d| date_in(d).as_deref() == Some(*d))?;
+            let after = &rest[10..];
+            if after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric())
+            {
+                return None;
+            }
+            let title = after.trim().trim_start_matches(['—', '–', '-', ':']).trim();
+            Some(if title.is_empty() {
+                date.to_owned()
+            } else {
+                format!("{date} — {title}")
+            })
+        })
+        .collect()
+}
+
+/// A project's title for its index: its README's `title:` or first heading, else its folder.
+pub fn project_title(readme: Option<&str>, folder: &str) -> String {
+    let Some(text) = readme else {
+        return folder.to_owned();
+    };
+    if let Some(t) = text.lines().find_map(|l| l.strip_prefix("title:")) {
+        return t.trim().trim_matches('"').to_owned();
+    }
+    text.lines()
+        .find_map(|l| l.strip_prefix("# "))
+        .map_or_else(|| folder.to_owned(), |h| h.trim().to_owned())
+}
+
+/// `history/README.md`, the long-term tier's index: each month newest first, with its entries.
+/// The workspace's `build-history-index.py` writes the same text, byte for byte.
+pub fn index(title: &str, months: &BTreeMap<String, String>) -> String {
+    let mut lines = vec![
+        format!("# History — {title}"),
+        String::new(),
+        "_The long-term tier of [the baton](../SESSION-STATE.md): what it moved out once it passed 12 KB. Generated; don't edit by hand. Newest month first._".to_owned(),
+    ];
+    for (month, text) in months.iter().rev() {
+        let found = entries(text);
+        lines.push(String::new());
+        lines.push(format!(
+            "## [{month}]({month}.md) — {} {}",
+            found.len(),
+            if found.len() == 1 { "entry" } else { "entries" }
+        ));
+        lines.push(String::new());
+        if found.is_empty() {
+            lines.push("- (no dated entries)".to_owned());
+        }
+        lines.extend(found.into_iter().map(|e| format!("- {e}")));
+    }
+    lines.join("\n") + "\n"
 }
 
 /// The size of each part, in KB with one decimal.
@@ -789,6 +860,78 @@ mod tests {
         assert_eq!(parts[0].0, "Roadmap");
         assert_eq!(parts[1].0, "Notes");
         assert!(parts.iter().all(|(h, _)| h != "Session history"));
+    }
+
+    #[test]
+    fn the_index_lists_months_newest_first_and_links_both_ways() {
+        let mut months = BTreeMap::new();
+        months.insert(
+            "2026-09".to_owned(),
+            month_file(None, "2026-09", &["### 2026-09-02 — b\n\nx\n".to_owned()]),
+        );
+        months.insert("2026-10".to_owned(), "# History, 2026-10\n\n### 2026-10-17 — Earlier\n\nx\n### 2026-10-15 21:20 — checkpoint\n".to_owned());
+        let idx = index("The App", &months);
+        assert_eq!(
+            idx,
+            "# History — The App\n\n_The long-term tier of [the baton](../SESSION-STATE.md): what it moved out once it passed 12 KB. Generated; don't edit by hand. Newest month first._\n\n## [2026-10](2026-10.md) — 2 entries\n\n- 2026-10-17 — Earlier\n- 2026-10-15 — 21:20 — checkpoint\n\n## [2026-09](2026-09.md) — 1 entry\n\n- 2026-09-02 — b\n"
+        );
+        assert!(
+            months["2026-09"].contains(NAV),
+            "a new month file links back"
+        );
+        let old = baton("- **Next action**: x\n", &format!("{OLD_POINTER}\n"));
+        let mut h = String::new();
+        for d in 1..=6 {
+            h.push_str(&format!("### 2026-08-{d:02} — e{d}\n\nx\n\n"));
+        }
+        let s = split(&(old + &h));
+        assert!(
+            s.baton.contains(POINTER) && !s.baton.contains(OLD_POINTER),
+            "the old pointer is replaced"
+        );
+        assert_eq!(
+            project_title(Some("---\ntitle: Synthetic\n---\n# Other"), "26-x"),
+            "Synthetic"
+        );
+        assert_eq!(project_title(Some("# Heading"), "26-x"), "Heading");
+        assert_eq!(project_title(None, "26-x"), "26-x");
+    }
+
+    /// The workspace's `build-history-index.py` and this write the same index, byte for byte:
+    /// `SY_LIVE_ROOT=<workspace> cargo test -p sy-check live_index -- --ignored`.
+    #[test]
+    #[ignore]
+    fn live_index_matches_the_workspace_tool() {
+        let Some(root) = std::env::var_os("SY_LIVE_ROOT").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let mut compared = 0;
+        for project in std::fs::read_dir(root.join("07-projects"))
+            .unwrap()
+            .flatten()
+        {
+            let hist = project.path().join("history");
+            let Ok(written) = std::fs::read_to_string(hist.join("README.md")) else {
+                continue;
+            };
+            let mut months = BTreeMap::new();
+            for e in std::fs::read_dir(&hist).unwrap().flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if let Some(stem) = name.strip_suffix(".md").filter(|s| s.len() == 7) {
+                    months.insert(stem.to_owned(), std::fs::read_to_string(e.path()).unwrap());
+                }
+            }
+            let folder = project.file_name().to_string_lossy().into_owned();
+            let readme = std::fs::read_to_string(project.path().join("README.md")).ok();
+            assert_eq!(
+                index(&project_title(readme.as_deref(), &folder), &months),
+                written,
+                "{folder}"
+            );
+            compared += 1;
+        }
+        assert!(compared > 0, "no history indexes found");
+        println!("{compared} indexes identical");
     }
 
     #[test]

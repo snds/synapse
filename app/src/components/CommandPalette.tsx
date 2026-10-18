@@ -68,7 +68,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
       { id: "simulate", label: "What will a request load?", icon: "alt_route", detail: "The load simulator", run: () => goTo("skills") },
       { id: "theme", label: dark ? "Switch to light" : "Switch to dark", icon: dark ? "light_mode" : "dark_mode", detail: "Appearance", run: () => onTheme(dark ? "light" : "dark") },
       { id: "system", label: "Match the system's appearance", icon: "contrast", detail: "Appearance", run: () => onTheme("system") },
-      { id: "add", label: "Add a workspace", icon: "add_circle", detail: "Import or create", run: () => goTo("import") },
+      { id: "merge", label: "Import into this workspace", icon: "input", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
       // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
       ...(SOURCE === "sample"
         ? [{

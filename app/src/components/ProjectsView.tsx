@@ -16,7 +16,7 @@ import {
   type Connection, type Moment, type Note, type Project, type Ticket,
 } from "@/lib/engine";
 import { remember } from "@/lib/palette";
-import { ago, composePrompt, gist, recall } from "@/lib/resume";
+import { ago, composePrompt, gist, longTermIndex, recall } from "@/lib/resume";
 
 /** Days after which a baton counts as stale. */
 const STALE_DAYS = 14;
@@ -182,7 +182,7 @@ function ProjectDetail({ project, startResume, onResumeStarted }: { project: Pro
           ) : past.isError ? (
             <p className="text-sm text-danger-text">{String(past.error)}</p>
           ) : (
-            <Timeline moments={moments} />
+            <Timeline moments={moments} index={longTermIndex(project, moments)} />
           )}
         </SheetSection>
         <SheetSection title="Connections" count={links.data?.length} defaultOpen={!!links.data?.length}>
@@ -253,11 +253,22 @@ const KIND: Record<string, { label: string; icon: IconName }> = {
 };
 
 /** The project's whole past, newest first, grouped by month; commits fold away unless asked for. */
-function Timeline({ moments }: { moments: Moment[] }) {
-  const [kinds, setKinds] = useState<string[]>(["session", "history"]);
+/**
+ * The memory tiers (decision-memory-tiers): the Live handoff above is current; these are recent
+ * (the baton's own history, the session log), long-term (split-off history, the archive) and the
+ * record (the baton's commits).
+ */
+const TIER: Record<string, { label: string; icon: IconName; where: string }> = {
+  recent: { label: "Recent", icon: "schedule", where: "the baton's history and the session log" },
+  "long-term": { label: "Long-term", icon: "inventory_2", where: "history/ by month, and the session-log archive" },
+  record: { label: "Record", icon: "commit", where: "every commit to the baton" },
+};
+
+function Timeline({ moments, index }: { moments: Moment[]; index?: string }) {
+  const [tiers, setTiers] = useState<string[]>(["recent", "long-term"]);
   const [limit, setLimit] = useState(40);
-  const counts = (k: string) => moments.filter((m) => m.kind === k).length;
-  const shown = moments.filter((m) => kinds.includes(m.kind));
+  const counts = (k: string) => moments.filter((m) => m.tier === k).length;
+  const shown = moments.filter((m) => tiers.includes(m.tier));
   const months = new Map<string, Moment[]>();
   for (const m of shown.slice(0, limit)) {
     const key = m.date ? m.date.slice(0, 7) : "Undated";
@@ -267,17 +278,21 @@ function Timeline({ moments }: { moments: Moment[] }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup variant="outline" multiple aria-label="Show in the timeline" value={kinds} onValueChange={(v: string[]) => setKinds(v)}>
-          {(["session", "history", "commit"] as const).map((k) => (
-            <ToggleGroupItem key={k} value={k}>
-              <Icon name={KIND[k].icon} /> {KIND[k].label}s <span className="tabular-nums">{counts(k)}</span>
+        <ToggleGroup variant="outline" multiple aria-label="Memory tiers to show" value={tiers} onValueChange={(v: string[]) => setTiers(v)}>
+          {(["recent", "long-term", "record"] as const).map((k) => (
+            <ToggleGroupItem key={k} value={k} title={TIER[k].where}>
+              <Icon name={TIER[k].icon} /> {TIER[k].label} <span className="tabular-nums">{counts(k)}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
         {oldest && <span className="text-xs text-muted-foreground">Back to {oldest.slice(0, 10)}</span>}
       </div>
+      <p className="text-xs text-muted-foreground">
+        Current is the Live handoff, above. Recent is {TIER.recent.where}; long-term is {TIER["long-term"].where}
+        {index && <> (<span className="font-mono break-all">{index}</span>)</>}; the record is {TIER.record.where}.
+      </p>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing of these kinds yet.</p>
+        <p className="text-sm text-muted-foreground">Nothing in these tiers yet.</p>
       ) : (
         [...months.entries()].map(([month, ms]) => (
           <section key={month} aria-label={month}>
@@ -314,6 +329,7 @@ function MomentRow({ m }: { m: Moment }) {
         <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
           <span className="tabular-nums">{m.date ? m.date.slice(0, 10) : "Undated"}</span>
           <span>{k.label}</span>
+          <span>· {TIER[m.tier]?.label ?? m.tier}</span>
           {m.agent && <span className="break-words">{m.agent}</span>}
         </p>
         <p className={cn("break-words", m.kind === "commit" ? "text-[13px]" : "text-sm font-medium")}>{m.title}</p>

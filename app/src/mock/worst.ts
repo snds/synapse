@@ -83,6 +83,7 @@ function worstPast(path: string) {
         kind,
         source: kind === "session" ? "06-context/session-log-archive.md" : i % 5 === 0 ? `${path.replace("SESSION-STATE.md", "")}history/2025-${String((i % 12) + 1).padStart(2, "0")}.md` : path,
         commit: kind === "commit" ? `${i}`.padStart(40, "a") : null,
+        tier: kind === "commit" ? "record" : kind === "session" || i % 5 === 0 ? "long-term" : "recent",
       };
     }),
     notes: range(6).map((i) => ({ source: i % 2 ? "06-context/project-context-detail.md" : "06-context/project-context.md", section: i % 2 ? LONG_TITLE : "Active Projects", text: prose(1200, i) })),

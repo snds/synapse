@@ -369,11 +369,11 @@ function samplePast(path: string) {
   const at = (d: string) => d;
   return {
     moments: [
-      { date: at("2026-10-16T18:02:11-07:00"), title: "Baton: the screens on the service's API", body: "", agent: "Sample Person", kind: "commit", source: path, commit: "a1b2c3d" },
-      { date: at("2026-10-16"), title: "Stage 2 items 5–14 built except the signing-dependent parts", body: "Conformance, every screen, the lock's engine, and the scorecard. Signing waits for an Apple team.", agent: null, kind: "history", source: path, commit: null },
-      { date: at("2026-10-15"), title: "The service and its local API", body: "SessionID: s-15\nAgent: Claude\nSurface: Claude Code\nMachine: Sample Mac\nProject(s): 26-app\nSummary: The service runs from login, and the window talks to it over a socket only you can reach.", agent: "Claude · Claude Code · Sample Mac", kind: "session", source: "06-context/session-log.md", commit: null },
-      { date: at("2026-10-14T09:00:00-07:00"), title: "26-app: project created", body: "", agent: "Sample Person", kind: "commit", source: path, commit: "0f0e0d0" },
-      { date: at("2026-10-14"), title: "Project created", body: "A desktop app and tray service that makes the workspace visible and manageable.", agent: null, kind: "history", source: path, commit: null },
+      { date: at("2026-10-16T18:02:11-07:00"), title: "Baton: the screens on the service's API", body: "", agent: "Sample Person", kind: "commit", source: path, commit: "a1b2c3d", tier: "record" },
+      { date: at("2026-10-16"), title: "Stage 2 items 5–14 built except the signing-dependent parts", body: "Conformance, every screen, the lock's engine, and the scorecard. Signing waits for an Apple team.", agent: null, kind: "history", source: path, commit: null, tier: "recent" },
+      { date: at("2026-10-15"), title: "The service and its local API", body: "SessionID: s-15\nAgent: Claude\nSurface: Claude Code\nMachine: Sample Mac\nProject(s): 26-app\nSummary: The service runs from login, and the window talks to it over a socket only you can reach.", agent: "Claude · Claude Code · Sample Mac", kind: "session", source: "06-context/session-log.md", commit: null, tier: "recent" },
+      { date: at("2026-10-14T09:00:00-07:00"), title: "26-app: project created", body: "", agent: "Sample Person", kind: "commit", source: path, commit: "0f0e0d0", tier: "record" },
+      { date: at("2026-10-14"), title: "Project created", body: "A desktop app and tray service that makes the workspace visible and manageable.", agent: null, kind: "history", source: path, commit: null, tier: "recent" },
     ],
     notes: [
       { source: "06-context/project-context.md", section: "Active Projects", text: "**This app (2026-10-14, new):** A desktop workspace app with a tray service, for Mac and Windows." },
