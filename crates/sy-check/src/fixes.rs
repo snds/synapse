@@ -1,7 +1,8 @@
 //! Fixes as proposals (Stage 1 item 9). Nothing here writes; the writer applies what it returns.
 //! - **[`fixes`]** (`sy check --fix`): the mechanical fixes for what the checks found. A drifted
-//!   slot takes its home's value, a stale view is regenerated, and a frontmatter value a YAML 1.1
-//!   reader would retype is quoted (D74). Everything else is left for review, with why.
+//!   slot takes its home's value, a stale view is regenerated, a frontmatter value a YAML 1.1
+//!   reader would retype is quoted (D74), and a baton over its size limit moves older history to
+//!   `history/YYYY-MM.md` beside it ([`crate::batons`]). Everything else is left for review, with why.
 //! - **[`fact_update`]** (`sy facts impact <fact> <value>`): a fact's new value, written at its
 //!   home, in every slot and in every view that shows it. Plain-text mentions are listed in the
 //!   impact review, never edited.
@@ -18,7 +19,12 @@ use crate::facts::{self, Impact, Overrides, ViewDef};
 use crate::{Issue, Snapshot, portable};
 
 /// The checks whose mechanical fixes this pass makes.
-pub const FIXABLE: [&str; 3] = ["facts.drift", "facts.view-current", "frontmatter.portable"];
+pub const FIXABLE: [&str; 4] = [
+    "facts.drift",
+    "facts.view-current",
+    "frontmatter.portable",
+    "batons.size",
+];
 
 /// An issue the fix pass leaves for review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -206,6 +212,7 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
     let views = facts::load_views(snap, &mut Vec::new());
     let mut files = BTreeMap::new();
     let mut fixed = Vec::new();
+    let mut created: BTreeMap<String, Working> = BTreeMap::new();
     for (path, checks) in wanted {
         let mut w = match open(snap, &path) {
             Ok(w) => w,
@@ -224,6 +231,40 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
         for check in checks {
             let before = w.text.clone();
             let reasons = match check {
+                "batons.size" => {
+                    let s = crate::batons::split(&w.text);
+                    let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+                    for (month, entries) in &s.months {
+                        let rel = if dir.is_empty() {
+                            format!("history/{month}.md")
+                        } else {
+                            format!("{dir}/history/{month}.md")
+                        };
+                        let file = match created.remove(&rel) {
+                            Some(f) => f,
+                            None => open(snap, &rel).unwrap_or(Working {
+                                bytes: Vec::new(),
+                                enc: w.enc,
+                                text: String::new(),
+                            }),
+                        };
+                        let existing = (!file.bytes.is_empty()).then_some(file.text.as_str());
+                        // A new month file takes the baton's line ending.
+                        let text = crate::batons::month_file(existing, month, entries)
+                            .replace("\r\n", "\n")
+                            .replace('\n', w.enc.ending);
+                        created.insert(rel, Working { text, ..file });
+                    }
+                    w.text = s.baton;
+                    if w.text.len() > crate::batons::LIMIT && s.moved > 0 {
+                        vec![format!(
+                            "Still {:.1} KB after moving history: trim the Live handoff by hand.",
+                            w.text.len() as f64 / 1024.0
+                        )]
+                    } else {
+                        vec![]
+                    }
+                }
                 "facts.drift" => fix_slots(snap, &mut w.text),
                 "facts.view-current" => fix_views(snap, &mut w.text, w.enc.ending, &views, rules),
                 _ if portable::reads(&path) => fix_portable(&mut w.text),
@@ -243,6 +284,7 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
         }
         files.insert(path, w);
     }
+    files.extend(created);
     let changes = changes(files);
     let proposal = Proposal {
         title: format!(

@@ -419,7 +419,7 @@
    "root": "vault",
    "path": "07-projects/24-mailbird/SESSION-STATE.md",
    "kinds": {
-    "mention": 2
+    "mention": 1
    }
   },
   {
@@ -438,10 +438,8 @@
    "path": "07-projects/26-synapse/SESSION-STATE.md",
    "kinds": {
     "former_mention": 1,
-    "former_pinned": 3,
-    "mention": 6,
-    "path": 12,
-    "pinned": 10
+    "mention": 5,
+    "path": 10
    }
   },
   {
@@ -479,7 +477,7 @@
    "root": "vault",
    "path": "07-projects/29-unicron/SESSION-STATE.md",
    "kinds": {
-    "mention": 14
+    "mention": 9
    }
   },
   {

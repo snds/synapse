@@ -206,7 +206,8 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
 }
 
 /// Undoes an applied proposal, with the same compare-and-swap: a file edited since is left alone
-/// and the undo is refused.
+/// and the undo is refused. A file the proposal created (it had no bytes before) is removed, not
+/// left empty.
 pub fn undo(root: &Path, applied: &Applied) -> Result<(), Refused> {
     let reverse = Proposal {
         title: format!("Undo: {}", applied.title),
@@ -217,7 +218,15 @@ pub fn undo(root: &Path, applied: &Applied) -> Result<(), Refused> {
             .map(|c| Change::new(&c.path, c.after.clone(), c.before.clone()))
             .collect(),
     };
-    apply(root, &reverse, Duration::ZERO).map(|_| ())
+    apply(root, &reverse, Duration::ZERO)?;
+    for c in applied.written.iter().filter(|c| c.before.is_empty()) {
+        if let Ok(path) = inside(root, &c.path)
+            && std::fs::metadata(&path).is_ok_and(|m| m.len() == 0)
+        {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -268,10 +277,9 @@ mod tests {
         );
         undo(r, &done).unwrap();
         assert_eq!(std::fs::read_to_string(r.join("a.md")).unwrap(), "one\n");
-        assert_eq!(
-            std::fs::read(r.join("new.md")).unwrap(),
-            b"",
-            "a created file is emptied on undo"
+        assert!(
+            !r.join("new.md").exists(),
+            "a created file is removed on undo"
         );
     }
 
@@ -346,6 +354,27 @@ mod tests {
                 "x\n"
             );
         }
+    }
+
+    #[test]
+    fn undo_removes_a_file_the_proposal_created() {
+        let d = ws();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![
+                change(d.path(), "a.md", "uno\n"),
+                change(d.path(), "history/2026-09.md", "# History\n"),
+            ],
+        };
+        let applied = apply(d.path(), &p, Duration::ZERO).unwrap();
+        assert!(d.path().join("history/2026-09.md").exists());
+        undo(d.path(), &applied).unwrap();
+        assert!(!d.path().join("history/2026-09.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.md")).unwrap(),
+            "one\n"
+        );
     }
 
     #[test]
