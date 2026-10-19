@@ -7,7 +7,7 @@ Usage: python3 build-plan-html.py <plan_dir> <out_html>
 
 Stdlib only. Supports the markdown subset the plan uses: headings, paragraphs,
 nested lists, task boxes, pipe tables, fenced code, mermaid fences, horizontal
-rules, inline code, bold, italics and links. Links between plan files become
+rules, inline code, bold, italics, links and items' explicit anchors (`<a name="…"></a>`). Links between plan files become
 in-page anchors. Edit the markdown and re-run; never edit the HTML by hand.
 """
 import datetime
@@ -86,6 +86,14 @@ def inline(text, doc):
         return f"\x00{len(codes) - 1}\x00"
 
     text = re.sub(r"`([^`]+)`", keep, text)
+
+    # An item's explicit anchor (a decision row's <a name="d107"></a>, D107) keeps its id here,
+    # under the document's prefix, so decisions.md#d107 lands on the row.
+    def anchor(m):
+        codes.append(f'<span id="{doc_id(doc)}-{m.group(1)}"></span>')
+        return f"\x00{len(codes) - 1}\x00"
+
+    text = re.sub(r'<a name="([a-z0-9-]+)"></a>', anchor, text)
     text = html.escape(text, quote=False)
 
     def link(m):

@@ -3,7 +3,7 @@ title: Synapse — App experience
 type: plan
 project: 26-synapse
 status: draft
-updated: 2026-10-14
+updated: 2026-10-19
 ---
 
 # App experience
@@ -68,6 +68,34 @@ _Legend: each box is a place in the app. Arrows show where you can go from where
 | **Import** | The guided importer. See journey 3. |
 | **Plugins** | Installed plugins, their permissions, on/off, updates waiting for review |
 | **Settings** | Workspaces, devices, schedules, notifications, appearance, updates. **Security:** unlock with Touch ID or Windows Hello, lock timeouts for the app, secret classes and sealed notes, linked devices, recovery. **Region and formats:** detected from the OS on first run, without prompts, and changeable per device or persona. |
+
+## Links to every item
+
+Every item the app shows has a link that opens that item, not just its screen (D107). The same item has a link for the computer and a link for the phone.
+
+- **On the Mac and the Windows PC,** a link is the item's place in the app. From another app, such as a chat, an email or a status page, it opens through the `sy-app://` scheme. The installer registers it on both systems.
+- **On an iPhone,** a link is the same item on the web: a published status page at the item's `#id`, or the file on GitHub at the item's anchor.
+- **Copy link** sits on every row and every sheet. It copies the app link and the web link together, labelled.
+- **Arriving on an item** scrolls to it, selects it and highlights it for a moment. The highlight respects reduced motion.
+- **Links only show.** Opening one never applies a fix, approves a proposal or runs a job; those still take a click in the app. A link's parameters are checked like any route's, and an unknown item shows "not found" with a way back.
+- **Ids are permanent.** Text can change; an id never does, and a removed item's id isn't reused.
+
+| Item | In the app | On the web |
+|---|---|---|
+| A status page's stage, step, exit test, ask, built or open item | Projects → the project's status page, at the item: `sy-app://projects?project=26-synapse&item=test-c8` (to build) | the published page: `…/artifact/<id>#test-c8` |
+| An issue | `sy-app://health?issue=<id>` (the route exists) | the file it's about, on GitHub. The issue itself is computed on the machine. |
+| A fix or a proposal | `sy-app://health?tab=fixes&fix=<id>`; a merge: `sy-app://merge?id=<id>` | the file it would change, on GitHub |
+| A scan's finding | `sy-app://import?id=<scan>&finding=<f-id>` (the route exists) | none: raw findings stay on the Mac. The scan's counts-only summary, where one is published. |
+| A decision | the decision log in the Library, at its row: `sy-app://library?file=docs/plan/decisions.md&item=d107` (to build) | `…/blob/main/docs/plan/decisions.md#d107` |
+| A baton field or history entry | `sy-app://projects?project=<id>&item=next-action` (to build) | the baton or its month file on GitHub, at the heading |
+| A skill, a file, a node | `sy-app://skills?skill=…`, `sy-app://library?file=…`, `sy-app://graph?node=…` (the routes exist) | the file on GitHub |
+
+**Built so far:** the app's routes for issues, fixes, findings, projects, skills, files and nodes. **To build:**
+- the `sy-app://` scheme, registered by the Mac bundle and the Windows installer;
+- `item` on Projects (a status page's items, a baton's fields) and on the Library (a file's anchors);
+- Copy link on every row;
+- the highlight on arrival;
+- anchors kept when the app writes a file.
 
 ## Key journeys
 
