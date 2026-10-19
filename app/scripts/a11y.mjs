@@ -53,7 +53,10 @@ const SCREENS = [
   { name: "Settings: general", route: "/settings" },
   { name: "Settings: an agent app's sheet", route: "/settings?section=apps&app=claude-code" },
   { name: "Settings: a section for later", route: "/settings?section=plugins" },
-  { name: "Import, not built yet", route: "/import" },
+  { name: "Import: ready to scan", route: "/import?id=imp-sample-2" },
+  { name: "Import: the review", route: "/import?id=imp-sample-1" },
+  { name: "Import: a finding's sheet", route: "/import?id=imp-sample-1&finding=f-imp-sample-1-0003" },
+  { name: "Create, not built yet", route: "/create" },
   {
     name: "Command palette",
     route: "/",

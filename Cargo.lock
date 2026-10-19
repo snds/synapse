@@ -4640,6 +4640,7 @@ dependencies = [
  "sy-index",
  "sy-model",
  "sy-os",
+ "sy-plan",
  "sy-route",
  "sy-surface",
  "sy-write",

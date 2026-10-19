@@ -18,6 +18,7 @@ import type { Skill } from "@/generated/Skill";
 import type { Ticket } from "@/generated/Ticket";
 import { sampleApi, type Proposal } from "@/mock/data";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
+import type { Findings, ImportInfo } from "@/lib/imports";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, Run, Skill, Ticket };
 export type { Moment } from "@/generated/Moment";
@@ -76,6 +77,11 @@ export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: fet
 /** The workspace's tools, and Health's runs of them (item 7). A run's end arrives as a `tool` event. */
 export const toolsQuery = queryOptions({ queryKey: ["tools"], queryFn: () => api<ToolInfo[]>("tools"), staleTime: 60_000 });
 export const toolJobsQuery = queryOptions({ queryKey: ["tool_jobs"], queryFn: () => api<ToolJob[]>("tool_jobs") });
+
+/** Imports (Stage 3 item 6). Each change to one arrives as an `import` event. */
+export const importsQuery = queryOptions({ queryKey: ["imports"], queryFn: () => api<ImportInfo[]>("imports"), staleTime: 10_000 });
+export const importFindingsQuery = (id: string) =>
+  queryOptions({ queryKey: ["import_findings", id], queryFn: () => api<Findings>("import_findings", { id }), staleTime: 30_000 });
 
 /** A saved proposal, as the service lists it; `diff` when one is asked for. */
 export type SavedProposal = {
@@ -169,6 +175,8 @@ export function followEngine(queries: QueryClient): void {
     // A tool run ended: its result, and its issues in Health's list.
     if (kind === "tool") for (const key of ["tool_jobs", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
     if (kind === "change") void queries.invalidateQueries({ queryKey: ["tools"] });
+    // An import moved on: its step, and once scanned, its findings.
+    if (kind === "import") for (const key of ["imports", "import_findings"]) void queries.invalidateQueries({ queryKey: [key] });
   });
 }
 

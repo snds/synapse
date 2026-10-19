@@ -25,6 +25,11 @@
 //!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
 //!   `open_url` opens a project's repository or ticket in your browser (http and https only).
 //!
+//! - **Import (Stage 3 item 6):** `imports`, `import_prepare` (a snapshot, inventory, baseline and
+//!   pre-pass, in the background), `import_scan` (only with `confirm_tokens`, the expected cost
+//!   the screen showed; one at a time), `import_findings`, `import_review` and `import_write`
+//!   (into a new folder, then scored). An `import` event carries each change.
+//!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
 use std::sync::{Arc, Mutex};
@@ -123,6 +128,8 @@ pub struct Shared {
     pub own_saves: Mutex<std::collections::BTreeMap<String, String>>,
     /// The workspace's tools run from Health, and who hears when one ends.
     pub runs: Arc<crate::runs::Runs>,
+    /// Imports from the Import screen (Stage 3 item 6).
+    pub imports: Arc<crate::imports::Imports>,
 }
 
 impl Shared {
@@ -138,6 +145,7 @@ impl Shared {
             lock: Mutex::new(Lock::unavailable()),
             own_saves: Mutex::new(std::collections::BTreeMap::new()),
             runs: Arc::new(crate::runs::Runs::default()),
+            imports: Arc::new(crate::imports::Imports::default()),
         }
     }
 
@@ -310,6 +318,63 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::runs::list(&snap).map_err(failed)?).map_err(failed)
         }
         "tool_jobs" => serde_json::to_value(shared.runs.jobs()).map_err(failed),
+        "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
+        "import_prepare" => {
+            let source = param(&req.params, "source")?;
+            let info = shared
+                .imports
+                .prepare(std::path::Path::new(source))
+                .map_err(failed)?;
+            serde_json::to_value(info).map_err(failed)
+        }
+        "import_scan" => {
+            let id = param(&req.params, "id")?;
+            let tokens = req
+                .params
+                .get("confirm_tokens")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    RpcError::new(
+                        RpcError::BAD_PARAMS,
+                        "import_scan needs confirm_tokens: the expected cost you showed",
+                    )
+                })?;
+            let budget = req
+                .params
+                .get("budget_usd")
+                .and_then(Value::as_f64)
+                .unwrap_or(10.0);
+            let total = req.params.get("total_usd").and_then(Value::as_f64);
+            let info = shared
+                .imports
+                .scan(id, tokens, budget, total)
+                .map_err(failed)?;
+            serde_json::to_value(info).map_err(failed)
+        }
+        "import_findings" => shared
+            .imports
+            .findings(param(&req.params, "id")?)
+            .map_err(failed),
+        "import_review" => {
+            let id = param(&req.params, "id")?;
+            let finding = param(&req.params, "finding")?;
+            let decision = param(&req.params, "decision")?;
+            let note = req.params.get("note").and_then(Value::as_str);
+            let r = shared
+                .imports
+                .decide(id, finding, decision, note)
+                .map_err(failed)?;
+            serde_json::to_value(r).map_err(failed)
+        }
+        "import_write" => {
+            let id = param(&req.params, "id")?;
+            let dest = param(&req.params, "dest")?;
+            let info = shared
+                .imports
+                .write(id, std::path::Path::new(dest))
+                .map_err(failed)?;
+            serde_json::to_value(info).map_err(failed)
+        }
         "tool_run" => {
             let tool = param(&req.params, "tool")?;
             let run = param(&req.params, "run")?;

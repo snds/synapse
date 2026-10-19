@@ -18,6 +18,7 @@ pub mod api;
 pub mod autostart;
 pub mod conform;
 pub mod icon;
+pub mod imports;
 pub mod live;
 pub mod lock;
 pub mod profile;

@@ -233,6 +233,12 @@ fn tray_loop(
                     .runs
                     .on_done(move |kind, data| api.broadcast(kind, data));
             }
+            // So is each change to an import (Stage 3 item 6).
+            if let Some(api) = api.clone() {
+                shared
+                    .imports
+                    .on_change(move |kind, data| api.broadcast(kind, data));
+            }
             let announce = move |kind: &str, data: serde_json::Value| {
                 eprintln!("sy-service: {kind} {data}");
                 if let Some(api) = &api3 {

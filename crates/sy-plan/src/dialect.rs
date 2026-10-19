@@ -63,7 +63,7 @@ pub fn names() -> Vec<&'static str> {
 }
 
 /// A detected dialect and the names that decided it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Detected {
     pub dialect: String,
     pub evidence: Vec<String>,

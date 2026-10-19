@@ -185,7 +185,7 @@ pub fn jobs(scan: &str, packets: &[Packet], rules: &[RuleFinding]) -> Vec<PassJo
 }
 
 /// What a scan is expected to cost, shown before it runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Estimate {
     pub passes: usize,
     pub files: usize,
@@ -400,6 +400,27 @@ impl ClaudeCode {
         }
         a
     }
+}
+
+/// Where Claude Code is: on the `PATH`, or in its installer's usual places (a login item's `PATH`
+/// is short, so the service looks there too).
+pub fn find_claude() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        &["claude.exe", "claude.cmd"]
+    } else {
+        &["claude"]
+    };
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    if let Some(home) = directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf()) {
+        dirs.push(home.join(".local/bin"));
+        dirs.push(home.join(".claude/local"));
+    }
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    dirs.iter()
+        .flat_map(|d| names.iter().map(move |n| d.join(n)))
+        .find(|p| p.is_file())
 }
 
 impl Agent for ClaudeCode {

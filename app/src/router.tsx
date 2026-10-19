@@ -1,6 +1,8 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
+import { ImportView } from "@/components/ImportView";
+import type { ReviewFilter } from "@/lib/imports";
 import { PlaceView } from "@/components/PlaceView";
 import { SettingsView } from "@/components/SettingsView";
 import { isSettingsSection, type SettingsSection } from "@/lib/settings";
@@ -95,6 +97,20 @@ const settings = createRoute({
   component: SettingsView,
 });
 
+/** Import as a new workspace (Stage 3 item 6): which import, and the finding open in the sheet. */
+const FILTERS = new Set(["waiting", "accept", "edit", "reject"]);
+export type ImportSearch = { id?: string; finding?: string; filter?: ReviewFilter };
+const importPlace = createRoute({
+  getParentRoute: () => root,
+  path: "/import",
+  validateSearch: (s: Record<string, unknown>): ImportSearch => ({
+    id: str(s.id),
+    finding: str(s.finding),
+    filter: typeof s.filter === "string" && FILTERS.has(s.filter) ? (s.filter as ReviewFilter) : undefined,
+  }),
+  component: ImportView,
+});
+
 /** The places that aren't built yet. */
 const place = createRoute({ getParentRoute: () => root, path: "/$place", component: PlaceView });
 
@@ -106,7 +122,7 @@ const skillPage = createRoute({
   component: lazyRouteComponent(() => import("@/components/SkillPage"), "SkillPage"),
 });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, skillPage, apps, settings, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, skillPage, apps, settings, importPlace, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {
