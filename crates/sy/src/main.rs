@@ -74,6 +74,9 @@ Commands:
   import assemble <scan folder> [--deny <file>]
                         assemble a scan's passes again
 
+  create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
+                        Stage 3 item 10: an agent with no tools writes each outline skill at the
+                        person's level; the cost first, --yes to run, one proposal (sy undo)
   create <spec.json> --out <new folder> [--only <id>] [--json]
                         Create (Stage 3): a new workspace from a profile (a spec, or one of a
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
@@ -1550,6 +1553,9 @@ fn import(args: &[String]) -> (u8, String) {
 /// `sy create <spec.json> --out <new folder> [--only <id>] [--json]` (Stage 3 item 9): a new
 /// workspace from a profile, written by the writer, then the Create gate (the rule checks).
 fn create(args: &[String]) -> (u8, String) {
+    if args.first().map(String::as_str) == Some("write-skills") {
+        return write_skills(&args[1..]);
+    }
     let json = args.iter().any(|a| a == "--json");
     let pos = positionals(args, &["--out", "--only"]);
     let [spec_file] = pos.as_slice() else {
@@ -1656,6 +1662,132 @@ fn create(args: &[String]) -> (u8, String) {
         }
     }
     (if errors.is_empty() { 0 } else { 1 }, msg)
+}
+
+/// `sy create write-skills <workspace> [--yes] [--only <skill>] …` (Stage 3 item 10): an agent
+/// writes each outline skill at the person's level; the cost first, then one proposal.
+fn write_skills(args: &[String]) -> (u8, String) {
+    use sy_plan::author;
+    let pos = positionals(
+        args,
+        &[
+            "--only",
+            "--budget-usd",
+            "--total-usd",
+            "--parallel",
+            "--model",
+            "--agent-program",
+            "--db",
+        ],
+    );
+    let [root] = pos.as_slice() else {
+        return (2, "usage: sy create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>] [--parallel <n>]".to_owned());
+    };
+    let root = std::path::Path::new(root);
+    let mut which = author::outlines(root);
+    if let Some(only) = flag(args, "--only") {
+        which.retain(|p| p == &format!("03-skills/{only}/SKILL.md"));
+    }
+    if which.is_empty() {
+        return (
+            0,
+            "No outline skills to write: every skill here is written.".to_owned(),
+        );
+    }
+    let num = |name: &str, d: f64| {
+        flag(args, name)
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(d)
+    };
+    let budget = num("--budget-usd", 1.0);
+    let total = flag(args, "--total-usd").and_then(|v| v.parse::<f64>().ok());
+    if !args.iter().any(|a| a == "--yes") {
+        return (
+            3,
+            format!(
+                "{} outline skills to write, about {} tokens of agent use. Each stops at ${budget}{}. The agent has no tools: it sees only the outline and the profile.\nNothing has run. Run again with --yes to start.",
+                which.len(),
+                which.len() as u64 * author::TOKENS_PER_SKILL,
+                total
+                    .map(|t| format!("; the run stops starting skills at ${t}"))
+                    .unwrap_or_default()
+            ),
+        );
+    }
+    let mut w = author::Writer::new();
+    w.budget_usd = Some(budget);
+    w.model = flag(args, "--model").map(str::to_owned);
+    if let Some(p) = flag(args, "--agent-program") {
+        w.program = p.into();
+    }
+    let parallel = num("--parallel", 3.0) as usize;
+    let outcomes = author::run(root, &which, &author::claude(&w), parallel, total);
+    let changes: Vec<sy_write::Change> = outcomes
+        .iter()
+        .filter_map(|o| {
+            let after = o.text.clone()?;
+            let before = std::fs::read(root.join(&o.path)).ok()?;
+            Some(sy_write::Change::new(&o.path, before, after.into_bytes()))
+        })
+        .collect();
+    let mut out = String::new();
+    for o in &outcomes {
+        out.push_str(&format!(
+            "{} {}{}{}\n",
+            o.path,
+            o.state,
+            o.reason
+                .as_ref()
+                .map(|r| format!(": {r}"))
+                .unwrap_or_default(),
+            o.cost_usd
+                .map(|c| format!(" (${c:.2})"))
+                .unwrap_or_default()
+        ));
+    }
+    if changes.is_empty() {
+        return (1, format!("{out}Nothing written."));
+    }
+    let proposal = sy_write::Proposal {
+        title: format!("{} {} written by an agent", changes.len(), if changes.len() == 1 { "skill" } else { "skills" }),
+        why: "Outline skills written at the person's level (Stage 3 item 10), each checked before use".to_owned(),
+        changes,
+    };
+    let mut store_args = vec![root.display().to_string()];
+    if let Some(db) = flag(args, "--db") {
+        store_args.extend(["--db".to_owned(), db.to_owned()]);
+    }
+    let (_, store) = match open_store("create", &store_args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let mut saved = match store.save(&proposal, &now()) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("{out}sy create: {e}")),
+    };
+    match sy_write::apply(root, &proposal, sy_write::proposal::QUIET) {
+        Ok(done) => {
+            saved.state = sy_write::store::State::Applied;
+            saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+            let _ = store.update(&saved);
+            let n = saved.written.len();
+            out.push_str(&format!(
+                "Written as proposal {}: {n} {}. `sy undo {}` puts {} back.",
+                saved.id,
+                if n == 1 { "skill" } else { "skills" },
+                root.display(),
+                if n == 1 { "it" } else { "them" }
+            ));
+            (0, out)
+        }
+        Err(e) => (
+            1,
+            format!(
+                "{out}Nothing written: {e}. The skills are saved as proposal {}.",
+                saved.id
+            ),
+        ),
+    }
 }
 
 /// `sy score` (Stage 3 item 7): the scorecard for an output against its source.
