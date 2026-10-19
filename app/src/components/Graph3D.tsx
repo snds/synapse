@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { Graph as GraphData } from "@/generated/Graph";
 import { type Filters, type Height, edgeStyle, heightOf, layout, visible } from "@/lib/graph";
 
@@ -28,10 +28,11 @@ export type Graph3DHandle = { turn: (dx: number, dy: number) => void; zoom: (f: 
 
 /**
  * The graph in 3D (Sean's review, F8), on three.js. The 2D layout is the floor plan; each file is
- * lifted by `height` (its tier, or how recently it changed). Drag to turn, right-drag or
- * shift-drag to pan, scroll to zoom. `flat` eases every file to the floor and the camera to
- * straight down: exactly the 2D map, which then pans and zooms like one. Filters and the selection
- * change what's drawn, never where things are.
+ * lifted by `height` (its tier, or how recently it changed). Drag to turn, all the way around:
+ * over the top and underneath, with no horizon to stop at (Sean, 2026-10-18; a trackball, so "up"
+ * turns with the view). Right-drag or shift-drag to pan, scroll to zoom. `flat` eases every file to
+ * the floor and the camera to straight down: exactly the 2D map, which then pans and zooms like
+ * one. Filters and the selection change what's drawn, never where things are.
  */
 export function Graph3D({ data, types, filters, selected, onSelect, flat, height, colors, onUnavailable, handle }: {
   data: GraphData;
@@ -103,10 +104,15 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
     const radius = nodes.map((n) => Math.min(1.1, 0.28 + Math.sqrt(degree.get(n.path) ?? 0) * 0.07));
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.2));
+    // Lit from whichever side you look: the key light rides with the camera (added with it below),
+    // since the view turns all the way round, underneath included.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 2.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-    sun.position.set(1, 2, 1.5);
-    scene.add(sun);
+    // Along the view, a little from above and to the right: a headlight, whichever way the view is turned.
+    sun.position.set(0.5, 0.8, 0);
+    const ahead = new THREE.Object3D();
+    ahead.position.set(0, 0, -1);
+    sun.target = ahead;
     const grid = new THREE.GridHelper(span * 1.2, 24, colors.grid, colors.grid);
     (grid.material as THREE.Material).transparent = true;
     (grid.material as THREE.Material).opacity = 0.35;
@@ -143,10 +149,15 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
     const edgeColor = kinds.map((k) => new THREE.Color(colors.edge(k.hue)));
 
     const camera = new THREE.PerspectiveCamera(45, el.clientWidth / Math.max(1, el.clientHeight), 0.1, span * 20);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.12;
-    controls.screenSpacePanning = true;
+    camera.add(sun, ahead);
+    scene.add(camera);
+    const controls = new TrackballControls(camera, renderer.domElement);
+    controls.rotateSpeed = 2.4;
+    controls.zoomSpeed = 1.1;
+    controls.panSpeed = 0.7;
+    controls.dynamicDampingFactor = 0.12;
+    // The trackball's own A/S/D hold-keys would act while typing in the toolbar's search.
+    controls.keys = ["", "", ""];
     controls.minDistance = 2;
     controls.maxDistance = span * 6;
     // Far enough to frame the whole floor plan and the tallest file, at this field of view.
@@ -156,19 +167,22 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
       return reach / Math.tan((camera.fov * Math.PI) / 360);
     };
     const angled = (d: number) => new THREE.Vector3(d * 0.5, d * 0.55, d * 0.68).setLength(d);
+    // "Up" on screen: the world's up when lifted; north (−z) when flat, looking straight down, so
+    // dragging the map moves it across the floor rather than toward the camera.
+    const WORLD_UP = new THREE.Vector3(0, 1, 0);
+    const MAP_UP = new THREE.Vector3(0, 0, -1);
     const home = () => {
       const d = framing();
       const mid = props.current.flat ? 0 : Math.max(0, ...lifted(props.current.height)) / 2;
       controls.target.set(0, mid, 0);
-      if (props.current.flat) camera.position.set(0, d, 0.001);
+      camera.up.copy(props.current.flat ? MAP_UP : WORLD_UP);
+      if (props.current.flat) camera.position.set(0, d, 0);
       else camera.position.copy(angled(d)).add(controls.target);
       camera.lookAt(controls.target);
     };
     const lockFlat = (on: boolean) => {
       // Flat is a map: straight down, panned and zoomed, not turned.
-      controls.minPolarAngle = on ? 0 : 0;
-      controls.maxPolarAngle = on ? 0.0001 : Math.PI * 0.49;
-      controls.enableRotate = !on;
+      controls.noRotate = on;
     };
     lockFlat(props.current.flat);
     home();
@@ -239,15 +253,16 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
         return;
       }
       tween = { from: [...y], start: performance.now() };
-      camFrom = { pos: camera.position.clone(), target: controls.target.clone() };
+      camFrom = { pos: camera.position.clone(), target: controls.target.clone(), up: camera.up.clone() };
       const keep = controls.target.clone();
       const d = Math.max(camera.position.distanceTo(controls.target), framing() * 0.4);
       camTo = to === "flat"
-        ? { pos: new THREE.Vector3(keep.x, d, keep.z + 0.001), target: new THREE.Vector3(keep.x, 0, keep.z) }
-        : { pos: angled(d).add(keep), target: keep };
+        ? { pos: new THREE.Vector3(keep.x, d, keep.z), target: new THREE.Vector3(keep.x, 0, keep.z), up: MAP_UP.clone() }
+        : { pos: angled(d).add(keep), target: keep, up: WORLD_UP.clone() };
     };
-    let camFrom: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
-    let camTo: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+    type Cam = { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
+    let camFrom: Cam | null = null;
+    let camTo: Cam | null = null;
 
     // Moving to a selection: the camera's target glides to it.
     let glide: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null;
@@ -317,6 +332,10 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
     };
     let down: { x: number; y: number } | null = null;
     const onDown = (ev: PointerEvent) => { down = { x: ev.clientX, y: ev.clientY }; };
+    // Shift-drag pans, as right-drag does. Set before the trackball reads the press (capture).
+    const onDownFirst = (ev: PointerEvent) => {
+      controls.mouseButtons.LEFT = ev.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    };
     const onUp = (ev: PointerEvent) => {
       if (!down || ev.button !== 0) return;
       const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
@@ -339,13 +358,17 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
         }
       });
     };
+    renderer.domElement.addEventListener("pointerdown", onDownFirst, { capture: true });
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
     renderer.domElement.addEventListener("pointermove", onMove);
     controls.addEventListener("change", () => { dirty = true; });
 
     // The keyboard: arrows turn (or pan, when flat), + and − zoom, Home goes back to the start.
-    const spherical = new THREE.Spherical();
+    // Turning is free like the drag: around the view's own vertical, then its horizontal, with
+    // "up" turning along, so holding an arrow goes over the top and round again.
+    const turnBy = new THREE.Quaternion();
+    const axis = new THREE.Vector3();
     const turn = (dx: number, dy: number) => {
       const offset = camera.position.clone().sub(controls.target);
       if (props.current.flat) {
@@ -354,10 +377,11 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
         camera.position.x += dx * span * 0.002;
         camera.position.z += dy * span * 0.002;
       } else {
-        spherical.setFromVector3(offset);
-        spherical.theta -= (dx * Math.PI) / 180;
-        spherical.phi = Math.min(Math.PI * 0.49, Math.max(0.05, spherical.phi - (dy * Math.PI) / 180));
-        offset.setFromSpherical(spherical);
+        turnBy.setFromAxisAngle(axis.copy(camera.up).normalize(), (-dx * Math.PI) / 180);
+        offset.applyQuaternion(turnBy);
+        turnBy.setFromAxisAngle(axis.crossVectors(offset, camera.up).normalize(), (dy * Math.PI) / 180);
+        offset.applyQuaternion(turnBy);
+        camera.up.applyQuaternion(turnBy).normalize();
         camera.position.copy(controls.target).add(offset);
       }
       camera.lookAt(controls.target);
@@ -376,6 +400,7 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      controls.handleResize();
       dirty = true;
     });
     resize.observe(el);
@@ -390,6 +415,7 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
         if (camFrom && camTo) {
           camera.position.lerpVectors(camFrom.pos, camTo.pos, e);
           controls.target.lerpVectors(camFrom.target, camTo.target, e);
+          camera.up.lerpVectors(camFrom.up, camTo.up, e).normalize();
         }
         apply();
         if (k >= 1) tween = camFrom = camTo = null;
@@ -402,7 +428,7 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
         dirty = true;
         if (k >= 1) glide = null;
       }
-      if (controls.update()) dirty = true;
+      controls.update();
       if (!dirty) return;
       dirty = false;
       renderer.render(scene, camera);
@@ -413,6 +439,7 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onDownFirst, { capture: true });
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("pointermove", onMove);
