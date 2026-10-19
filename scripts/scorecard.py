@@ -27,9 +27,26 @@ automated one runs; the rest say what they wait for:
   S13 only you reach it       the API test (hello first, the socket's folder and file modes)
   S14 locked means locked     the lock test with a test key; the real providers wait for signing
 
+With --stage 3, the Stage 3 exit tests (docs/stage-3/STAGE-3.md) on a snapshot of Sean's
+workspace and the committed corpus:
+
+  C1  coverage                `sy import inventory` on the snapshot
+  C2  edge fidelity           gate 2 of `sy score` on a copy import of the snapshot
+  C3  structural validity     gate 3 of the same scorecard, and every T2 profile through `sy create`
+  C4  routing and close-out   gates 4 and 5, against the snapshot's baseline
+  C5  token cost              gate 6
+  C6  determinism, idempotence gates 7 and 8
+  C7  scanner recall          scripts/t3-check.py and scripts/t3-on-t2.py
+  C8  scan stability          waits for two deep scans of the snapshot (Sean's go: they cost model use)
+  C9  the Create gate         the rule checks on every T2 profile's workspace; the deep scan waits
+  C10 task equivalence        waits: an agent run, once per release
+  C11 reach and install safety the installer's tests; the live test signal waits
+  C12 wsx parity              docs/stage-3/wsx-parity.md's rows
+
 Usage: python3 scripts/scorecard.py --snapshot <dir> --oracle <oracle.jsonl>
                                    [--layout <file>] [--out <dir>] [--publish <file.md>]
        python3 scripts/scorecard.py --stage 2 --snapshot <dir> [--out <dir>] [--publish <file.md>]
+       python3 scripts/scorecard.py --stage 3 --snapshot <dir> [--baseline <baseline.json>] [--out <dir>] [--publish <file.md>]
 Saves the scorecard as JSON and a readable page in --out (default: the sandbox's scorecards
 folder, beside the snapshot). Prints and publishes counts and timings only: the snapshot's paths
 can name private projects. Exits 1 when a test fails.
@@ -351,6 +368,104 @@ STAGE2 = {
 }
 
 
+def sy_json(*args, timeout=1800):
+    out = run([str(SY), *args, "--json"], timeout=timeout)
+    text = out.stdout.strip() or out.stderr.strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        raise SystemExit(f"sy {' '.join(args)}: {text[:400]}")
+
+
+def gate(card, metric):
+    return next(g for g in card["gates"] if g["metric"] == metric)
+
+
+def from_gate(g):
+    # Counts only: a gate's examples name the snapshot's files, which stay on Sean's Mac.
+    return {"pass": g["passed"], "measure": g["value"], "detail": g.get("note", "")}
+
+
+def stage3(snapshot, baseline):
+    out = {}
+    inv = sy_json("import", "inventory", str(snapshot))
+    acc, mapped = inv["accounted"], inv["mapped"]
+    out["C1"] = {"pass": acc == 1.0 and mapped >= 0.99, "measure": f"{acc:.1%} accounted for, {mapped:.1%} mapped",
+                 "detail": f"{inv['coverage']['files']} files, {inv['links']} links, dialect {inv['dialect']['dialect']}"}
+    with tempfile.TemporaryDirectory(prefix="sy-score3-") as tmp:
+        tmp = Path(tmp)
+        plan = tmp / "plan.json"
+        made = run([str(SY), "plan", "from", str(snapshot), "--layout", str(LAYOUT), "--dialect", "snds-workspace", "--out", str(plan)], timeout=900)
+        if made.returncode:
+            raise SystemExit(made.stderr)
+        copy = tmp / "copy"
+        wrote = run([str(SY), "plan", "write", str(plan), str(copy), "--source", str(snapshot)], timeout=900)
+        if wrote.returncode:
+            raise SystemExit(wrote.stderr)
+        if baseline is None:
+            baseline = tmp / "baseline.json"
+            run([str(SY), "import", "baseline", str(snapshot), "--out", str(baseline)], timeout=900)
+        name = copy.name
+        card = sy_json("score", str(snapshot), str(copy), "--plan", str(plan), "--baseline", str(baseline))[name]
+    out["C2"] = from_gate(gate(card, 2))
+    g3 = gate(card, 3)
+    creates = []
+    profiles = json.loads((REPO / "corpus/t2/profiles.json").read_text())["profiles"]
+    with tempfile.TemporaryDirectory(prefix="sy-create-") as tmp:
+        for p in profiles:
+            r = sy_json("create", str(REPO / "corpus/t2/profiles.json"), "--only", p["id"], "--out", str(Path(tmp) / p["id"]), "--no-git")
+            creates.append((p["id"], len(r["errors"])))
+    created_errors = sum(n for _, n in creates)
+    out["C3"] = {"pass": g3["passed"] is True and created_errors == 0,
+                 "measure": f"the import: {g3['value']}; {len(creates)} T2 workspaces made: {created_errors} errors",
+                 "detail": g3.get("note", "")}
+    g4, g5 = gate(card, 4), gate(card, 5)
+    out["C4"] = {"pass": (g4["passed"] is not False) and (g5["passed"] is not False), "measure": f"{g4['value']}; {g5['value']}",
+                 "detail": g4.get("note", "")}
+    out["C5"] = from_gate(gate(card, 6))
+    g7, g8 = gate(card, 7), gate(card, 8)
+    out["C6"] = {"pass": g7["passed"] is True and g8["passed"] is True, "measure": f"{g7['value']}; {g8['value']}", "detail": g8.get("note", "")}
+    def last(r, label):
+        # A check's last line, without the label it starts with.
+        line = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-200:]
+        return line.removeprefix(label).strip()
+    t3 = run([sys.executable, "scripts/t3-check.py", str(SY)], timeout=900)
+    t3t2 = run([sys.executable, "scripts/t3-on-t2.py", str(SY)], timeout=900)
+    out["C7"] = {"pass": t3.returncode == 0 and t3t2.returncode == 0,
+                 "measure": "100% recall and precision" if t3.returncode == 0 and t3t2.returncode == 0 else "below 100%",
+                 "detail": f"T3: {last(t3, 'T3:')}; T3 on T2: {last(t3t2, 'T3 on T2:')}. The rules alone; the agents' recall is measured with the deep scan."}
+    out["C8"] = waiting("two deep scans of the same snapshot; they cost model use, so they run on Sean's go")
+    out["C9"] = {"pass": None if created_errors == 0 else False,
+                 "measure": f"the rule checks: {created_errors} high or critical across {len(creates)} T2 workspaces",
+                 "detail": "the deep scan of each waits for Sean's go (model use)"}
+    out["C10"] = waiting("an agent runs real tasks against source and output, graded with Sean's spot checks, once per release")
+    inst = run(["cargo", "test", "-q", "--release", "-p", "sy-surface", "install"], timeout=900)
+    out["C11"] = {"pass": None if inst.returncode == 0 else False,
+                  "measure": "install then uninstall: every file as it was" if inst.returncode == 0 else "the installer's tests fail",
+                  "detail": "install safety (metric 19) passes in tests; reach (metric 18) waits for the live test signal, which starts each app"}
+    rows = re.findall(r"^\| (\d+) \| .*? \| \*\*(Met|Not yet)", (REPO / "docs/stage-3/wsx-parity.md").read_text(), re.M)
+    met = sum(1 for _, r in rows if r == "Met")
+    out["C12"] = {"pass": met == len(rows) and len(rows) > 0, "measure": f"{met} of {len(rows)} promises met",
+                  "detail": "the library's pull and adapt, and the MCP server (Stage 5), are open; project 18 stays the reference"}
+    return out
+
+
+STAGE3 = {
+    "C1": ("Coverage", "100% accounted for; 99% mapped"),
+    "C2": ("Edge fidelity", "99% hard, 97% soft"),
+    "C3": ("Structural validity", "0 errors"),
+    "C4": ("Routing and close-out", "95% exact; 0 late"),
+    "C5": ("Token cost", "no rise above 5%"),
+    "C6": ("Determinism and idempotence", "identical; 0 new"),
+    "C7": ("Scanner recall and precision", "90% and 80%"),
+    "C8": ("Scan stability", "90% shared"),
+    "C9": ("The Create gate", "no high or critical"),
+    "C10": ("Task equivalence", "90% equal or better"),
+    "C11": ("Reach and install safety", "100%; identical after uninstall"),
+    "C12": ("wsx parity", "every contract met"),
+}
+
+
 def page(card):
     word = lambda v: "waiting" if v["pass"] is None else "pass" if v["pass"] else "**FAIL**"
     rows = "\n".join(f"| {k} | {v['name']} | {v['target']} | {v['measure']} | {word(v)} | {v['detail']} |"
@@ -383,13 +498,13 @@ TARGETS = {
 def main():
     argv = sys.argv[1:]
     opts = {}
-    for flag in ("--snapshot", "--oracle", "--layout", "--out", "--publish", "--stage"):
+    for flag in ("--snapshot", "--oracle", "--layout", "--out", "--publish", "--stage", "--baseline"):
         if flag in argv:
             i = argv.index(flag)
             opts[flag] = argv[i + 1]
             del argv[i:i + 2]
     stage = opts.get("--stage", "1")
-    if argv or "--snapshot" not in opts or stage not in ("1", "2") or (stage == "1" and "--oracle" not in opts):
+    if argv or "--snapshot" not in opts or stage not in ("1", "2", "3") or (stage == "1" and "--oracle" not in opts):
         sys.exit(__doc__)
     snapshot = Path(opts["--snapshot"]).resolve()
     layout = Path(opts.get("--layout", LAYOUT)).resolve()
@@ -403,6 +518,9 @@ def main():
     if stage == "2":
         results = stage2(snapshot)
         targets = STAGE2
+    elif stage == "3":
+        results = stage3(snapshot, Path(opts["--baseline"]).resolve() if "--baseline" in opts else None)
+        targets = STAGE3
     else:
       with tempfile.TemporaryDirectory(prefix="sy-score-") as tmp:
         tmp = Path(tmp)
@@ -421,7 +539,8 @@ def main():
     now = datetime.now(timezone.utc).astimezone()
     card = {
         "run": now.isoformat(timespec="seconds"),
-        "snapshot": {k: manifest[k] for k in ("set", "commit", "taken", "files")},
+        # The set's name, or the snapshot folder's (t1c-workspace@<commit> → t1c-workspace).
+        "snapshot": {k: manifest.get(k) or (snapshot.name.split("@")[0] if k == "set" else None) for k in ("set", "commit", "taken", "files")},
         "engine": run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip(),
         "stage": int(stage),
         "passed": sum(t["pass"] is True for t in tests.values()),
@@ -429,7 +548,7 @@ def main():
         "tests": tests,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{now:%Y-%m-%dT%H%M}-{'stage2-' if stage == '2' else ''}{manifest['set']}@{manifest['commit']}"
+    stem = f"{now:%Y-%m-%dT%H%M}-{'stage' + stage + '-' if stage != '1' else ''}{card['snapshot']['set']}@{(manifest.get('commit') or '')[:7]}"
     (out_dir / f"{stem}.json").write_text(json.dumps(card, indent=2) + "\n")
     (out_dir / f"{stem}.md").write_text(page(card))
     print(f"{card['passed']} of {len(tests)} pass, {card['waiting']} waiting. Saved {out_dir / stem}.json and .md")
