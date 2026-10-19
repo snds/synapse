@@ -172,6 +172,32 @@ fn here(r: &Read) -> bool {
     r.os == "any" || r.os == crate::OS
 }
 
+/// The skill names the workspace's externals provide (D108): `externals.<id>.skills[].name` in
+/// `02-shared-references/externals.json`. The workspace links those skills itself, so the app
+/// never puts a pointer skill of the same name beside them. Empty without the file.
+fn external_skills(workspace: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(workspace.join("02-shared-references/externals.json"))
+    else {
+        return Vec::new();
+    };
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for ext in manifest["externals"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+    {
+        for sk in ext["skills"].as_array().into_iter().flatten() {
+            if let Some(n) = sk["name"].as_str() {
+                names.push(n.to_owned());
+            }
+        }
+    }
+    names
+}
+
 /// The writes for one app: rules always, the skills you picked.
 pub fn plan(
     catalog: &Catalog,
@@ -193,6 +219,7 @@ pub fn plan(
         skipped: Vec::new(),
     };
     let ours = |p: &Path| records.iter().any(|r| Path::new(&r.path) == p);
+    let externals = external_skills(workspace);
     for r in s.reads.iter().filter(|r| here(r) && r.level != "project") {
         let writable = r.writable.as_deref().unwrap_or("");
         let wants_rules = r.accepts.iter().any(|a| a == "rules");
@@ -241,6 +268,15 @@ pub fn plan(
                 let dir = env.expand(&r.path);
                 for sk in skills {
                     let path = dir.join(&sk.name).join("SKILL.md");
+                    if externals.contains(&sk.name) {
+                        out.skipped.push(Skipped {
+                            path: path.display().to_string(),
+                            why: "an external of the workspace provides a skill with this name \
+                                  (externals.json), and the workspace links it itself"
+                                .to_owned(),
+                        });
+                        continue;
+                    }
                     let text = generated_skill(workspace, sk);
                     let before = std::fs::read(&path).ok();
                     if before.is_some() && !ours(&path) {

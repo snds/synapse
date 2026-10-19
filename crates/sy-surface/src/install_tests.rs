@@ -218,3 +218,38 @@ fn a_file_the_installer_made_goes_and_a_stale_review_is_refused() {
     save_records(data.path(), "codex", &[]).unwrap();
     assert!(load_records(data.path(), "codex").is_empty());
 }
+
+#[test]
+fn a_skill_an_external_provides_gets_no_pointer() {
+    let (home, ws, _data) = setup();
+    write(
+        &ws.path().join("02-shared-references/externals.json"),
+        r#"{"spec_version": "1.0", "externals": {"rea": {"kind": "npm", "skills": [{"name": "reverse-engineer-anything", "path": "skills/reverse-engineer-anything"}]}}, "removed": {}}"#,
+    );
+    let cat = crate::catalog().unwrap();
+    let p = plan(
+        &cat,
+        "claude-code",
+        &env(home.path()),
+        ws.path(),
+        &[skill("reverse-engineer-anything"), skill("research")],
+        &[],
+    )
+    .unwrap();
+    assert!(
+        !p.writes
+            .iter()
+            .any(|w| w.path.contains("reverse-engineer-anything")),
+        "{p:#?}"
+    );
+    assert!(
+        p.skipped
+            .iter()
+            .any(|s| s.path.contains("reverse-engineer-anything")
+                && s.why.contains("externals.json"))
+    );
+    assert!(
+        p.writes.iter().any(|w| w.path.contains("skills/research")),
+        "others still go"
+    );
+}

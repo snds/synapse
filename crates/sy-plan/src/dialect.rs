@@ -167,6 +167,57 @@ pub fn detect(root: &Path) -> Detected {
 mod tests {
     use super::*;
 
+    /// D108: an external's tracked wiring (`.mcp.json`, skill links into the git-ignored
+    /// `.externals/`) is the workspace's own, so Health raises nothing about it, even on a
+    /// device where the code isn't installed and the links dangle.
+    #[cfg(unix)]
+    #[test]
+    fn an_externals_wiring_raises_no_issue() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        let put = |rel: &str, text: &str| {
+            std::fs::create_dir_all(r.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(r.join(rel), text).unwrap();
+        };
+        put("AGENTS.md", "# Contract\n");
+        put(".gitignore", ".externals/\n");
+        put(
+            "02-shared-references/externals.json",
+            r#"{"spec_version": "1.0", "externals": {"rea": {"kind": "npm", "skills": [{"name": "rea-skill", "path": "skills/rea-skill"}]}}, "removed": {}}"#,
+        );
+        put(
+            ".mcp.json",
+            r#"{"mcpServers": {"rea": {"command": "python3", "args": ["09-tools/externals.py", "exec", "rea", "--", "mcp"]}}}"#,
+        );
+        put(".cursor/mcp.json", r#"{"mcpServers": {}}"#);
+        for dir in [".claude/skills", ".agents/skills"] {
+            std::fs::create_dir_all(r.join(dir)).unwrap();
+            std::os::unix::fs::symlink(
+                "../../.externals/rea/skills/rea-skill",
+                r.join(dir).join("rea-skill"),
+            )
+            .unwrap();
+        }
+        let mut ix = sy_index::Index::open_in_memory(r, layout("snds-workspace").unwrap()).unwrap();
+        ix.refresh().unwrap();
+        let report = sy_check::run(&ix).unwrap();
+        let about: Vec<_> = report
+            .issues
+            .iter()
+            .filter(|i| {
+                i.nodes.iter().any(|n| {
+                    n.starts_with(".claude/")
+                        || n.starts_with(".agents/")
+                        || n.starts_with(".cursor/")
+                        || n == ".mcp.json"
+                        || n.contains("externals")
+                })
+            })
+            .map(|i| format!("{} {:?}: {}", i.check, i.nodes, i.summary))
+            .collect();
+        assert!(about.is_empty(), "{about:#?}");
+    }
+
     #[test]
     fn every_dialect_has_a_layout_the_model_accepts() {
         for (name, _) in DIALECTS {
