@@ -1,7 +1,7 @@
 # Stage 1 CI (docs/stage-1/STAGE-1.md, item 1). Quick checks run once on Linux. Tests run on
 # macOS and Windows, where Synapse ships; on a private repo those minutes cost 10x and 2x.
-# The desktop app crate (sy-app) is linted and tested on Linux only: its logic is the engine's,
-# which macOS and Windows already test, and Tauri's build would add minutes there.
+# The desktop app (sy-app) is linted and tested on Linux, and built on Windows (Stage 2 item 15):
+# its tests, then the unsigned app and the service, kept for a week to try on the Windows PC.
 name: CI
 
 on:
@@ -115,3 +115,42 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --workspace --exclude sy-app
+
+  app-windows:
+    name: Desktop app (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # @snds/dsa installs from git, and its prepare step runs pnpm through corepack.
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: App dependencies
+        working-directory: app
+        run: |
+          corepack enable
+          npm ci --no-audit --no-fund
+      - name: Desktop app crate
+        run: cargo test -p sy-app
+      - name: Build the app (unsigned, debug, no installer) and the service
+        working-directory: app
+        run: |
+          npm run tauri build -- --debug --no-bundle
+          cargo build -p sy-service
+      - name: Keep the programs for the Windows PC
+        uses: actions/upload-artifact@v4
+        with:
+          name: sy-windows-unsigned-debug
+          path: target/debug/*.exe
+          retention-days: 7
+          if-no-files-found: error

@@ -470,7 +470,7 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 ### 15. Windows parity
 
 - **Every exit test on the Windows PC.** Tell Sean before starting.
-- **CI builds the Windows app and service,** not only the engine.
+- **CI builds the Windows app and service,** not only the engine. **Built (2026-10-18):** the `Desktop app (Windows)` job tests `sy-app`, builds the unsigned debug app (`npm run tauri build -- --debug --no-bundle`) and the service, and keeps them for a week as the `sy-windows-unsigned-debug` artifact, to try on the Windows PC.
 
 ### 16. Release
 
