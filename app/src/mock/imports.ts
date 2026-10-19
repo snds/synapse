@@ -199,6 +199,15 @@ export function importsApi(method: string, p: Record<string, unknown>): unknown 
       else r[f] = { decision: d as Decision["decision"], note: typeof p.note === "string" ? p.note : undefined, at: new Date().toISOString() };
       return structuredClone(r);
     }
+    case "import_fixback": {
+      const i = byId(p.id);
+      if (p.owner === "employer") throw new Error("an employer's workspace takes fixes only through its own review; nothing is sent from here");
+      if (p.owner !== "personal") throw new Error("say whose workspace this is first: yours, or an employer's");
+      if (!i.snapshot?.commit) throw new Error("the original wasn't a git workspace when it was imported");
+      const accepted = Object.values(review[i.id] ?? {}).filter((d) => d.decision !== "reject").length;
+      i.fixback = { branch: `sy/fix-back-${i.id}`, base: i.snapshot.commit, commit: "9d1e7c2a4b", files: [".claude/skills/release-notes/SKILL.md"], left: Math.max(accepted - 1, 0), pushed: false };
+      return structuredClone(i);
+    }
     case "import_write": {
       const i = byId(p.id);
       const dest = String(p.dest ?? "");

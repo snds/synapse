@@ -212,7 +212,10 @@ function ImportSteps({ info, findings, filter, onFilter, onOpen, selected }: {
 
       <Section id="review" title="4. Review" status={st.review}>
         {findings ? (
-          <Review importId={info.id} findings={findings} filter={filter} onFilter={onFilter} onOpen={onOpen} selected={selected} />
+          <>
+            <Review importId={info.id} findings={findings} filter={filter} onFilter={onFilter} onOpen={onOpen} selected={selected} />
+            <FixBack info={info} accepted={Object.values(findings.review).filter((d) => d.decision !== "reject").length} />
+          </>
         ) : (
           <p className="text-sm">What the scan finds comes here, each one to accept, edit or reject. You can also write a plain copy without a scan.</p>
         )}
@@ -546,6 +549,89 @@ function FindingSheet({ importId, finding, decision, onClose }: { importId: stri
         </>
       )}
     </DetailSheet>
+  );
+}
+
+/**
+ * Fix-back (item 13): the accepted fixes go to the original through its own process. Yours gets
+ * a branch for your review, made beside your checkout and never pushed; an employer's gets nothing.
+ */
+function FixBack({ info, accepted }: { info: ImportInfo; accepted: number }) {
+  const queries = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [owner, setOwner] = useState<"personal" | "employer">("personal");
+  const send = useMutation({
+    mutationFn: () => api<ImportInfo>("import_fixback", { id: info.id, owner }),
+    onSuccess: (i) => {
+      void queries.invalidateQueries({ queryKey: ["imports"] });
+      setOpen(false);
+      toast(`Branch ${i.fixback?.branch} made in the original. Nothing was pushed.`);
+    },
+    onError: (e) => toast.error(`Nothing sent back: ${String(e)}`),
+  });
+  const fb = info.fixback;
+  const git = !!info.snapshot?.commit;
+  return (
+    <div className="flex flex-col gap-2 rounded-md border px-3 py-3">
+      <p className="text-sm font-medium">Fixes for the original</p>
+      {fb ? (
+        <>
+          <p className="text-sm">
+            A branch, <span className="selectable font-mono text-xs">{fb.branch}</span>, is in{" "}
+            <span className="selectable font-mono text-xs">{info.source}</span> with {fb.files.length} {fb.files.length === 1 ? "file" : "files"} fixed
+            {fb.left > 0 && `; ${fb.left} accepted ${fb.left === 1 ? "finding needs" : "findings need"} a person or an agent, listed in its commit message`}. Nothing was
+            pushed.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Review it with <span className="selectable font-mono">git log -p {fb.base.slice(0, 7)}..{fb.branch}</span> in that folder, then merge or delete it.
+          </p>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-muted-foreground">
+            {git
+              ? `${accepted} accepted. Their mechanical fixes can go back to the original as a branch for your review.`
+              : "The original wasn't a git workspace, so its fixes are copied by hand."}
+          </p>
+          <Button variant="outline" disabled={!git || accepted === 0} onClick={() => setOpen(true)}>
+            <Icon name="call_split" /> Send fixes back…
+          </Button>
+        </div>
+      )}
+      <Dialog open={open} onOpenChange={(next) => !next && setOpen(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send fixes back to {info.name}?</DialogTitle>
+            <DialogDescription>
+              Fixes go back only through the original's own process. Your workspace gets a branch at the snapshot's commit, made beside your checkout so your work in
+              progress is untouched; your hooks run as usual and nothing is pushed. An employer's workspace gets nothing from here.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="fixback-owner">Whose workspace is the original?</Label>
+            <NativeSelect id="fixback-owner" value={owner} onChange={(e) => setOwner(e.target.value === "employer" ? "employer" : "personal")}>
+              <NativeSelectOption value="personal">Mine: make a branch for my review</NativeSelectOption>
+              <NativeSelectOption value="employer">An employer's: send nothing</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button
+              disabled={send.isPending}
+              onClick={() => {
+                // The service refuses an employer's workspace too; the screen just says so.
+                if (owner === "employer") {
+                  setOpen(false);
+                  toast("Nothing was sent: an employer's workspace takes fixes through its own review.");
+                } else send.mutate();
+              }}
+            >
+              {send.isPending ? <Spinner /> : <Icon name="call_split" />} {owner === "personal" ? "Make the branch" : "Send nothing"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

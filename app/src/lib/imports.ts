@@ -76,6 +76,8 @@ export type ImportInfo = {
   summary?: ScanSummary;
   gate?: string;
   written?: { dest: string; fixed: string[]; passed: boolean; scorecard: Scorecard };
+  /** The fix-back branch in the original, once made (item 13). */
+  fixback?: { branch: string; base: string; commit: string; files: string[]; left: number; pushed: false };
 };
 
 export type Evidence = { path: string; line?: number; quote: string };

@@ -67,6 +67,9 @@ pub struct ImportInfo {
     pub gate: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written: Option<Value>,
+    /// The fix-back branch, once made (item 13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixback: Option<Value>,
 }
 
 /// One scorecard from a write, for Health → Create and import.
@@ -627,6 +630,71 @@ impl Imports {
         .ok_or_else(|| "the import went away".to_owned())
     }
 
+    /// Sends the accepted fixes back to the original (item 13): a branch for your review in your
+    /// own workspace, nothing for an employer's. `said` is your word on whose it is.
+    pub fn fix_back(
+        &self,
+        id: &str,
+        said: Option<sy_plan::fixback::Owner>,
+    ) -> Result<ImportInfo, String> {
+        use sy_plan::fixback;
+        let info = self.get(id)?;
+        if !matches!(info.state.as_str(), "scanned" | "written") {
+            return Err("fixes go back after the scan and your review".to_owned());
+        }
+        let source = PathBuf::from(&info.source);
+        let owner = fixback::resolve(said, &source);
+        let base = info
+            .snapshot
+            .as_ref()
+            .and_then(|s| s["commit"].as_str())
+            .ok_or("the original wasn't a git workspace when it was imported, so there's no commit to branch from; copy the fixes by hand")?
+            .to_owned();
+        let dialect = info
+            .dialect
+            .as_ref()
+            .map_or("plain", |d| d.dialect.as_str())
+            .to_owned();
+        let findings = self.findings(id)?;
+        let review = self.review(id)?;
+        let left: Vec<String> = findings["findings"]
+            .as_array()
+            .map(|all| {
+                all.iter()
+                    .filter(|f| f["source"] == "agent")
+                    .filter_map(|f| {
+                        let fid = f["id"].as_str()?;
+                        let d = review.get(fid).filter(|d| d.decision != "reject")?;
+                        let fix = d.note.clone().unwrap_or_else(|| {
+                            f["proposed_fix"].as_str().unwrap_or_default().to_owned()
+                        });
+                        Some(format!(
+                            "- {} ({}): {}",
+                            f["summary"].as_str().unwrap_or_default(),
+                            f["nodes"][0].as_str().unwrap_or_default(),
+                            fix
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut message = format!(
+            "Fixes from import {id}\n\nThe mechanical fixes of the findings accepted in the app's import review."
+        );
+        if !left.is_empty() {
+            message.push_str("\n\nAccepted, but for a person or an agent to make:\n");
+            message.push_str(&left.join("\n"));
+        }
+        let branch = format!("sy/fix-back-{id}");
+        let made = fixback::fix_back(&source, &base, owner, &branch, &message, &|wt| {
+            self.apply_accepted(id, wt, &dialect)
+        })?;
+        self.update(id, |i| {
+            i.fixback = Some(json!({"branch": made.branch, "base": made.base, "commit": made.commit, "files": made.files, "left": left.len(), "pushed": false}));
+        })
+        .ok_or_else(|| "the import went away".to_owned())
+    }
+
     /// The accepted rule findings' mechanical fixes, applied in the new folder. Returns the files changed.
     fn apply_accepted(&self, id: &str, dest: &Path, dialect: &str) -> Result<Vec<String>, String> {
         let review = self.review(id)?;
@@ -888,6 +956,109 @@ printf '{"type":"result","subtype":"success","total_cost_usd":0.01,"structured_o
             "{scores:?}"
         );
         assert_eq!(scores[0].import, started.id);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn accepted_fixes_go_back_as_a_branch_only_to_your_own_workspace() {
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).trim().to_owned()
+        };
+        let src = source();
+        // A value a YAML 1.1 reader would retype: a mechanical fix (frontmatter.portable).
+        std::fs::write(
+            src.path().join("README.md"),
+            "---\ndraft: yes\n---\n# Team\n",
+        )
+        .unwrap();
+        for args in [
+            &["init", "-q", "-b", "main"][..],
+            &["config", "user.name", "Test Person"],
+            &["config", "user.email", "test@example.invalid"],
+            &["config", "commit.gpgsign", "false"],
+            &["add", "."],
+            &["commit", "-q", "-m", "first"],
+        ] {
+            git(src.path(), args);
+        }
+        let data = tempfile::tempdir().unwrap();
+        let imports =
+            Arc::new(Imports::new(data.path().join("imports")).with_agent(fake_agent(data.path())));
+        let id = imports.prepare(src.path()).unwrap().id;
+        let ready = wait(&imports, &id, "preparing");
+        assert!(
+            ready.snapshot.as_ref().unwrap()["commit"].is_string(),
+            "a git source is snapshotted at its commit"
+        );
+        assert!(
+            imports
+                .fix_back(&id, Some(sy_plan::fixback::Owner::Personal))
+                .unwrap_err()
+                .contains("after the scan")
+        );
+        imports
+            .scan(&id, ready.estimate.unwrap().tokens, 1.0, None)
+            .unwrap();
+        wait(&imports, &id, "scanning");
+        let f = imports.findings(&id).unwrap();
+        let portable = f["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| {
+                x["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("frontmatter.portable")
+            })
+            .expect("the rule finding")["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        imports.decide(&id, &portable, "accept", None).unwrap();
+
+        assert!(
+            imports
+                .fix_back(&id, Some(sy_plan::fixback::Owner::Employer))
+                .unwrap_err()
+                .contains("employer")
+        );
+        assert!(
+            imports
+                .fix_back(&id, None)
+                .unwrap_err()
+                .contains("whose workspace")
+        );
+        let done = imports
+            .fix_back(&id, Some(sy_plan::fixback::Owner::Personal))
+            .unwrap();
+        let fb = done.fixback.unwrap();
+        let branch = fb["branch"].as_str().unwrap();
+        assert_eq!(fb["pushed"], false);
+        assert_eq!(fb["files"], json!(["README.md"]));
+        assert!(
+            git(src.path(), &["show", &format!("{branch}:README.md")]).contains("draft: \"yes\"")
+        );
+        assert_eq!(
+            std::fs::read_to_string(src.path().join("README.md")).unwrap(),
+            "---\ndraft: yes\n---\n# Team\n",
+            "your checkout is untouched"
+        );
+        assert!(
+            git(src.path(), &["log", "-1", "--format=%B", branch])
+                .starts_with(&format!("Fixes from import {id}"))
+        );
     }
 
     #[test]

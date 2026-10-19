@@ -49,7 +49,7 @@ pub fn manifest_path(snapshot: &Path) -> PathBuf {
     snapshot.with_file_name(format!("{name}.snapshot.json"))
 }
 
-fn git(source: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git(source: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(source)
@@ -63,7 +63,7 @@ fn git(source: &Path, args: &[&str]) -> Option<String> {
 }
 
 /// Whether `source` is the top of a git work tree.
-fn is_git_top(source: &Path) -> bool {
+pub(crate) fn is_git_top(source: &Path) -> bool {
     let Some(top) = git(source, &["rev-parse", "--show-toplevel"]) else {
         return false;
     };

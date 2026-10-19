@@ -27,8 +27,9 @@
 //!
 //! - **Import (Stage 3 item 6):** `imports`, `import_scores` (each write's scorecard), `import_prepare` (a snapshot, inventory, baseline and
 //!   pre-pass, in the background), `import_scan` (only with `confirm_tokens`, the expected cost
-//!   the screen showed; one at a time), `import_findings`, `import_review` and `import_write`
-//!   (into a new folder, then scored). An `import` event carries each change.
+//!   the screen showed; one at a time), `import_findings`, `import_review`, `import_write`
+//!   (into a new folder, then scored) and `import_fixback` (a branch for your review in your own
+//!   workspace; nothing for an employer's). An `import` event carries each change.
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -366,6 +367,16 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .decide(id, finding, decision, note)
                 .map_err(failed)?;
             serde_json::to_value(r).map_err(failed)
+        }
+        "import_fixback" => {
+            let id = param(&req.params, "id")?;
+            let said = req
+                .params
+                .get("owner")
+                .and_then(Value::as_str)
+                .and_then(sy_plan::fixback::Owner::parse);
+            let info = shared.imports.fix_back(id, said).map_err(failed)?;
+            serde_json::to_value(info).map_err(failed)
         }
         "import_write" => {
             let id = param(&req.params, "id")?;

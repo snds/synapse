@@ -19,6 +19,5 @@ sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-route = { path = "../sy-route" }
 sy-write = { path = "../sy-write" }
-
-[dev-dependencies]
+# Fix-back makes its branch in a temporary worktree.
 tempfile = "3.27.0"
