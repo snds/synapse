@@ -43,6 +43,10 @@ Health's Tools tab runs doctor, the harness and the nightly rebuild. Three windo
 
 Tested in `a_tool_runs_from_health_in_the_background` (service) and `tools.test.ts` (app).
 
+## Uninstalling (S12, 2026-10-18)
+
+`sy-service --uninstall` deletes files, so it's narrow: autostart off, then only the paths in `uninstall.rs` (named for the app's identifiers, in the system's per-user folders), and the data folder only with `--purge`. A link among them is removed itself, never followed. It refuses while the service runs. It's a command you run, not a window method. `scripts/leftovers.py` checks the same list from outside, read-only. Tested in `uninstall_removes_what_it_left_and_keeps_the_data_unless_purged`, against a temporary home folder.
+
 ## Batons that fix themselves (D100, 2026-10-18)
 
 The service now writes one kind of fix without review: a baton's move to `history/` and its index links. It is the first write that doesn't wait for you, so it is fenced on every side.

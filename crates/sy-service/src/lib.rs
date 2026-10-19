@@ -29,6 +29,7 @@ pub mod schedule;
 pub mod server;
 pub mod settings;
 pub mod status;
+pub mod uninstall;
 pub mod views;
 pub mod watch;
 

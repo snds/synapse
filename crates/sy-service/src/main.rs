@@ -5,6 +5,7 @@
 //! sy-service               run (one copy: a second one exits)
 //! sy-service --once        check once, print the status and exit (no tray; for tests and scripts)
 //! sy-service --autostart on|off|status
+//! sy-service --uninstall [--purge]   leave nothing outside the data folder (S12); --purge removes it too
 //! ```
 
 use std::collections::BTreeSet;
@@ -357,6 +358,30 @@ fn once() -> Result<String, String> {
     Ok(format!("{:?}: {}\n{next}", status.level, status.words))
 }
 
+/// `--uninstall [--purge]` (S12): autostart off, then the app's files outside its data folder, and
+/// the data folder too with `--purge`. Refused while the service runs, which would write them again.
+fn uninstall(purge: bool) -> Result<String, String> {
+    let data = data_dir();
+    if let Some(d) = &data
+        && sy_service::server::Client::connect(&sy_service::server::socket_path(d), "uninstall")
+            .is_ok()
+    {
+        return Err("The service is running: quit it from its menu, then run this again.".into());
+    }
+    autostart::disable()?;
+    let home = directories::UserDirs::new()
+        .ok_or("no home folder")?
+        .home_dir()
+        .to_path_buf();
+    let removed = sy_service::uninstall::clean(&home, data.as_deref(), purge);
+    let text = sy_service::uninstall::report(&removed, data.as_deref(), purge);
+    if removed.failed.is_empty() {
+        Ok(text)
+    } else {
+        Err(text)
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let exe = std::env::current_exe().unwrap_or_default();
@@ -372,7 +397,9 @@ fn main() -> ExitCode {
         ["--autostart", "off"] => autostart::disable().map(|()| "Doesn't start at login.".into()),
         ["--autostart", "status"] => Ok(if autostart::enabled() { "on" } else { "off" }.into()),
         ["--version"] => Ok(format!("sy-service {}", env!("CARGO_PKG_VERSION"))),
-        _ => Err("usage: sy-service [--once | --autostart on|off|status | --version]".into()),
+        ["--uninstall"] => uninstall(false),
+        ["--uninstall", "--purge"] => uninstall(true),
+        _ => Err("usage: sy-service [--once | --autostart on|off|status | --uninstall [--purge] | --version]".into()),
     };
     match result {
         Ok(text) => {
