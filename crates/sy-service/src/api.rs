@@ -32,7 +32,9 @@
 //!   workspace; nothing for an employer's).
 //! - **Import into this workspace (Stage 3 item 11, D99):** `merge_plan` (a snapshot of the source
 //!   and the merge, item by item) and `merge_apply` (your choices over its defaults, as one proposal,
-//!   saved and applied whole; `undo` puts it back). An `import` event carries each change.
+//!   saved and applied whole; `undo` puts it back).
+//! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
+//!   `surface_install` (only the writes you reviewed), `surface_uninstall` and `surface_records`. An `import` event carries each change.
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -520,6 +522,9 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let endpoints = req.params.get("endpoints").and_then(Value::as_bool) == Some(true);
             let apps = sy_surface::probe(&catalog, &sy_surface::Env::here(endpoints));
             serde_json::to_value(apps).map_err(failed)
+        }
+        "surface_plan" | "surface_install" | "surface_uninstall" | "surface_records" => {
+            crate::installs::call(shared, &req.method, &req.params).map_err(failed)
         }
         "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" => {
             proposals(shared, &req.method, &req.params)

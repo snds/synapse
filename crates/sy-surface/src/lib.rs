@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod install;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -61,6 +63,11 @@ pub struct Read {
     pub format: String,
     #[serde(default)]
     pub limit_bytes: Option<u64>,
+    /// How the installer may write it: `file`, `merge`, `guided` or `never`.
+    #[serde(default)]
+    pub writable: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 fn any() -> String {

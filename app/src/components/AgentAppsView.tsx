@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Badge, Button, Icon, cn } from "@unicron/ui";
 import { useState } from "react";
 import { DetailSheet, MoreList, SheetSection } from "@/components/DetailSheet";
@@ -63,12 +64,121 @@ function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
               ))}
             </ul>
           </SheetSection>
-          <SheetSection title="What changes here">
-            <p className="text-sm text-muted-foreground">Nothing: this is read-only. Placing rules and skills in each app comes with the Surface installer in Stage 3.</p>
+          <SheetSection title="Connect this workspace" defaultOpen>
+            <Connect app={app} />
           </SheetSection>
         </>
       )}
     </DetailSheet>
+  );
+}
+
+type Planned = { path: string; mode: "marked-block" | "generated-file"; content: string[]; shown: string; exists: boolean };
+type InstallPlan = { surface: string; label: string; writes: Planned[]; skipped: { path: string; why: string }[] };
+type Reach = { path: string; state: "in place" | "changed" | "missing" };
+type Records = Record<string, { records: { path: string; mode: string; written_at: string }[]; reach: Reach[] }>;
+
+/**
+ * The Surface installer (Stage 3 item 12): the workspace pointed to from where this app reads.
+ * You see every change first; your own lines are never edited, and Disconnect puts each file back.
+ */
+function Connect({ app }: { app: AgentApp }) {
+  const queries = useQueryClient();
+  const records = useQuery({ queryKey: ["surface_records", app.id], queryFn: () => api<Records>("surface_records", { surface: app.id }) });
+  const [plan, setPlan] = useState<InstallPlan | null>(null);
+  const review = useMutation({
+    mutationFn: () => api<InstallPlan>("surface_plan", { surface: app.id }),
+    onSuccess: setPlan,
+    onError: (e) => toast.error(`Couldn't plan it: ${String(e)}`),
+  });
+  const install = useMutation({
+    mutationFn: () => api("surface_install", { surface: app.id, reviewed: plan?.writes.map((w) => w.path) ?? [] }),
+    onSuccess: () => {
+      setPlan(null);
+      void queries.invalidateQueries({ queryKey: ["surface_records", app.id] });
+      toast(`${app.label} now points to this workspace.`);
+    },
+    onError: (e) => toast.error(`Nothing written: ${String(e)}`),
+  });
+  const remove = useMutation({
+    mutationFn: () => api<{ restored: string[]; unblocked: string[]; deleted: string[]; kept: { path: string; why: string }[] }>("surface_uninstall", { surface: app.id }),
+    onSuccess: (r) => {
+      void queries.invalidateQueries({ queryKey: ["surface_records", app.id] });
+      const back = r.restored.length + r.unblocked.length + r.deleted.length;
+      toast(`Disconnected: ${back} ${back === 1 ? "file" : "files"} put back${r.kept.length ? `; ${r.kept.length} left, changed since` : ""}.`);
+    },
+    onError: (e) => toast.error(`Not disconnected: ${String(e)}`),
+  });
+  const mine = records.data?.[app.id];
+  if (mine && mine.records.length > 0)
+    return (
+      <>
+        <p className="text-sm">Connected: {mine.records.length} {mine.records.length === 1 ? "place points" : "places point"} here.</p>
+        <ul className="flex flex-col gap-1">
+          {mine.reach.map((r) => (
+            <li key={r.path} className="flex flex-col">
+              <span className="font-mono text-xs break-all">{r.path}</span>
+              <span className={cn("text-xs", r.state === "in place" ? "text-muted-foreground" : "text-warning-text")}>{r.state}</span>
+            </li>
+          ))}
+        </ul>
+        <div>
+          <Button variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            <Icon name="link_off" /> Disconnect
+          </Button>
+        </div>
+      </>
+    );
+  if (!plan)
+    return (
+      <>
+        <p className="text-sm text-muted-foreground">
+          Adds a short block to the end of each file {app.label} reads its rules from, pointing to this workspace. Your own lines are never edited, and Disconnect puts
+          every file back as it was.
+        </p>
+        <div>
+          <Button variant="outline" disabled={!app.detected || review.isPending} onClick={() => review.mutate()}>
+            <Icon name="visibility" /> Review the change…
+          </Button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      {plan.writes.length === 0 ? (
+        <p className="text-sm">Nothing to write: it's all in place, or this app has nowhere it can be written.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {plan.writes.map((w) => (
+            <li key={w.path} className="flex flex-col gap-1">
+              <span className="font-mono text-xs break-all">{w.path}</span>
+              <span className="text-xs text-muted-foreground">
+                {w.mode === "marked-block" ? (w.exists ? "This block goes at the end of your file:" : "A new file with this block:") : "A new file:"}
+              </span>
+              <pre className="selectable overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-[11px] whitespace-pre-wrap">{w.shown}</pre>
+            </li>
+          ))}
+        </ul>
+      )}
+      {plan.skipped.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Not written ({plan.skipped.length})</summary>
+          <ul className="mt-1 flex flex-col gap-1">
+            {plan.skipped.map((k) => (
+              <li key={k.path}>
+                <span className="font-mono break-all">{k.path}</span> <span className="text-muted-foreground">· {k.why}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setPlan(null)}>Cancel</Button>
+        <Button disabled={plan.writes.length === 0 || install.isPending} onClick={() => install.mutate()}>
+          <Icon name="link" /> Connect
+        </Button>
+      </div>
+    </>
   );
 }
 

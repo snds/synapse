@@ -28,9 +28,33 @@ const plan = (source: string): MergePlan => {
   return { source: `…/merges/merge-sample/snapshot/${slug}@20261018`, source_dialect: "wsx-flat", target: "/Users/you/Projects/workspace", slug, items, counts };
 };
 
-/** The sample answer for a merge call, or undefined when the method isn't one. */
+// The Surface installer's sample: one rules file per app, connected in memory.
+const connected = new Map<string, { path: string; mode: string; written_at: string }[]>();
+const rulesFile = (surface: string) => (surface === "codex" ? "~/.codex/AGENTS.md" : surface === "gemini-cli" ? "~/.gemini/GEMINI.md" : "~/.claude/CLAUDE.md");
+
+/** The sample answer for a merge or installer call, or undefined when the method isn't one. */
 export function mergeApi(method: string, p: Record<string, unknown>): unknown {
+  const surface = String(p.surface ?? "");
   switch (method) {
+    case "surface_records": {
+      const out: Record<string, unknown> = {};
+      for (const [id, records] of connected) if (!p.surface || id === surface) out[id] = { records, reach: records.map((r) => ({ path: r.path, state: "in place" })) };
+      return out;
+    }
+    case "surface_plan":
+      return {
+        surface, label: surface, skipped: [{ path: "/Library/Application Support/ClaudeCode/managed-settings.json", why: "admin-managed or the app's own: never touched" }],
+        writes: [{ path: rulesFile(surface), mode: "marked-block", content: ["rules"], exists: true,
+          shown: "<!-- sy:begin workspace (written by the workspace app; Disconnect in its Settings removes it) -->\nYour workspace is at `/Users/you/Projects/workspace`. Read `/Users/you/Projects/workspace/AGENTS.md` first and follow it; it says what to read next.\n<!-- sy:end workspace -->\n" }],
+      };
+    case "surface_install":
+      connected.set(surface, [{ path: rulesFile(surface), mode: "marked-block", written_at: new Date().toISOString() }]);
+      return { records: connected.get(surface), reach: [{ path: rulesFile(surface), state: "in place" }] };
+    case "surface_uninstall": {
+      const n = connected.get(surface)?.length ?? 0;
+      connected.delete(surface);
+      return { restored: Array(n).fill(rulesFile(surface)), unblocked: [], deleted: [], kept: [] };
+    }
     case "merge_plan": {
       const source = String(p.source ?? "");
       if (!source.startsWith("/")) throw new Error("pick a full path to the folder");

@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 47] = [
+const ALLOWED: [&str; 51] = [
     "overview",
     "open_url",
     "profile",
@@ -123,6 +123,11 @@ const ALLOWED: [&str; 47] = [
     // Import into this workspace (Stage 3 item 11): a plan, then one proposal applied whole.
     "merge_plan",
     "merge_apply",
+    // The Surface installer (Stage 3 item 12): plan, install as reviewed, uninstall, records.
+    "surface_plan",
+    "surface_install",
+    "surface_uninstall",
+    "surface_records",
 ];
 
 /// One call to the service's local API, for a method on the list.

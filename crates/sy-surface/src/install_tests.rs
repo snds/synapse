@@ -1,0 +1,220 @@
+use super::*;
+
+fn env(home: &Path) -> Env {
+    Env {
+        home: home.to_path_buf(),
+        var: Box::new(|_| None),
+        path: Vec::new(),
+        endpoints: false,
+    }
+}
+
+fn write(p: &Path, text: &str) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+fn skill(name: &str) -> SkillRef {
+    SkillRef {
+        name: name.to_owned(),
+        description: format!("Does {name} \"well\".\n  Twice."),
+        path: format!("03-skills/{name}/SKILL.md"),
+    }
+}
+
+const MINE: &str = "# My rules\n- be terse\n";
+
+/// A home with your own Claude Code rules and one skill of yours, and a workspace.
+fn setup() -> (tempfile::TempDir, tempfile::TempDir, tempfile::TempDir) {
+    let home = tempfile::tempdir().unwrap();
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    write(&home.path().join(".claude/CLAUDE.md"), MINE);
+    write(
+        &home.path().join(".claude/skills/mine/SKILL.md"),
+        "---\nname: mine\ndescription: Mine.\n---\n",
+    );
+    write(&ws.path().join("AGENTS.md"), "# Contract\n");
+    (home, ws, data)
+}
+
+#[test]
+fn a_block_goes_after_your_lines_and_comes_out_cleanly() {
+    let b = "<!-- sy:begin workspace (x) -->\nhi\n<!-- sy:end workspace -->\n";
+    // The real markers, so the spans are found.
+    let b = b.replace("<!-- sy:begin workspace (x) -->", BEGIN);
+    for text in ["", "# Mine\n", "# Mine", "# Mine\n\n"] {
+        let with = with_block(text, &b);
+        assert!(with.starts_with(text) && with.ends_with(&b), "{with:?}");
+        assert_eq!(
+            without_block(&with),
+            if text == "# Mine" {
+                "# Mine\n".to_owned()
+            } else {
+                text.to_owned()
+            },
+            "{text:?}"
+        );
+        let again = with_block(&with, &b.replace("hi", "hello"));
+        assert_eq!(again.matches(BEGIN).count(), 1, "replaced, not added twice");
+    }
+}
+
+#[test]
+fn install_then_uninstall_leaves_every_file_as_it_was() {
+    let (home, ws, data) = setup();
+    let cat = crate::catalog().unwrap();
+    let e = env(home.path());
+    let p = plan(
+        &cat,
+        "claude-code",
+        &e,
+        ws.path(),
+        &[skill("mine"), skill("research")],
+        &[],
+    )
+    .unwrap();
+    let paths: Vec<&str> = p.writes.iter().map(|w| w.path.as_str()).collect();
+    let claude_md = home.path().join(".claude/CLAUDE.md");
+    let research = home.path().join(".claude/skills/research/SKILL.md");
+    assert_eq!(
+        paths,
+        [claude_md.to_str().unwrap(), research.to_str().unwrap()],
+        "{p:#?}"
+    );
+    let why = |needle: &str| {
+        p.skipped
+            .iter()
+            .any(|s| s.path.contains(needle) && !s.why.is_empty())
+    };
+    assert!(why("skills/mine"), "a skill of yours is never touched");
+    assert!(p.skipped.iter().any(|s| s.why.contains("admin-managed")));
+    assert!(
+        p.skipped.iter().any(|s| s.why.contains("agent bridge")),
+        "settings and MCP wait"
+    );
+    assert!(
+        p.writes[0]
+            .shown
+            .contains(&format!("{}/AGENTS.md", ws.path().display()))
+    );
+
+    let records = apply(
+        &p,
+        &data.path().join("backups"),
+        "2026-10-18T22:00:00-07:00",
+    )
+    .unwrap();
+    assert_eq!(records.len(), 2);
+    assert!(records[0].fingerprint.starts_with("sha256:") && records[0].backup.is_some());
+    assert!(records[1].backup.is_none(), "nothing was there");
+    let now = std::fs::read_to_string(&claude_md).unwrap();
+    assert!(now.starts_with(MINE), "your lines first, unchanged");
+    let generated = std::fs::read_to_string(&research).unwrap();
+    assert!(
+        generated.starts_with(
+            "---\nname: research\ndescription: \"Does research \\\"well\\\". Twice.\"\n---\n"
+        ),
+        "{generated}"
+    );
+    assert!(reach(&records).iter().all(|(_, s)| *s == "in place"));
+    // Planned again: nothing to do.
+    let again = plan(
+        &cat,
+        "claude-code",
+        &e,
+        ws.path(),
+        &[skill("research")],
+        &records,
+    )
+    .unwrap();
+    assert!(again.writes.is_empty(), "{:#?}", again.writes);
+
+    let removed = uninstall(&records);
+    assert_eq!(removed.restored, [claude_md.display().to_string()]);
+    assert_eq!(removed.deleted, [research.display().to_string()]);
+    assert_eq!(
+        std::fs::read_to_string(&claude_md).unwrap(),
+        MINE,
+        "byte for byte"
+    );
+    assert!(
+        !research.parent().unwrap().exists(),
+        "the folder it made is gone"
+    );
+    assert!(home.path().join(".claude/skills/mine/SKILL.md").exists());
+}
+
+#[test]
+fn your_later_edits_stay_and_a_changed_file_is_yours() {
+    let (home, ws, data) = setup();
+    let cat = crate::catalog().unwrap();
+    let p = plan(
+        &cat,
+        "claude-code",
+        &env(home.path()),
+        ws.path(),
+        &[skill("research")],
+        &[],
+    )
+    .unwrap();
+    let records = apply(&p, &data.path().join("backups"), "t").unwrap();
+    let claude_md = home.path().join(".claude/CLAUDE.md");
+    let research = home.path().join(".claude/skills/research/SKILL.md");
+    // You add a line after the block, and edit the generated skill.
+    let mut text = std::fs::read_to_string(&claude_md).unwrap();
+    text.push_str("- and kind\n");
+    std::fs::write(&claude_md, &text).unwrap();
+    std::fs::write(&research, "my own now\n").unwrap();
+    assert_eq!(reach(&records)[1].1, "changed");
+    let removed = uninstall(&records);
+    assert_eq!(removed.unblocked, [claude_md.display().to_string()]);
+    assert_eq!(
+        std::fs::read_to_string(&claude_md).unwrap(),
+        format!("{MINE}\n- and kind\n"),
+        "only the block went"
+    );
+    assert_eq!(removed.kept.len(), 1);
+    assert!(removed.kept[0].why.contains("yours now"));
+    assert_eq!(std::fs::read_to_string(&research).unwrap(), "my own now\n");
+}
+
+#[test]
+fn a_file_the_installer_made_goes_and_a_stale_review_is_refused() {
+    let home = tempfile::tempdir().unwrap();
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".codex")).unwrap();
+    let cat = crate::catalog().unwrap();
+    let p = plan(&cat, "codex", &env(home.path()), ws.path(), &[], &[]).unwrap();
+    let agents = home.path().join(".codex/AGENTS.md");
+    assert!(
+        p.writes
+            .iter()
+            .any(|w| w.path == agents.display().to_string()),
+        "{p:#?}"
+    );
+    assert!(
+        p.skipped
+            .iter()
+            .any(|s| s.path.contains("AGENTS.override.md")),
+        "never touched"
+    );
+    // Something changes between the review and the write: refused, nothing written.
+    write(&agents, "# Made meanwhile\n");
+    assert!(
+        apply(&p, data.path(), "t")
+            .unwrap_err()
+            .contains("changed since the review")
+    );
+    std::fs::remove_file(&agents).unwrap();
+    let records = apply(&p, data.path(), "t").unwrap();
+    assert!(agents.is_file());
+    let removed = uninstall(&records);
+    assert_eq!(removed.deleted, [agents.display().to_string()]);
+    assert!(!agents.exists());
+    save_records(data.path(), "codex", &records).unwrap();
+    assert_eq!(load_records(data.path(), "codex"), records);
+    save_records(data.path(), "codex", &[]).unwrap();
+    assert!(load_records(data.path(), "codex").is_empty());
+}

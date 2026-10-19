@@ -1,0 +1,475 @@
+//! The Surface installer's writes (Stage 3 item 12, D44, threat U6): the workspace placed where
+//! each agent app reads, after one review, with a record of every write and an uninstall that puts
+//! each file back as it was.
+//!
+//! - **Rules** go into each app's user-level rules file (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
+//!   `~/.gemini/GEMINI.md`…) as one **marked block** at its end that points to the workspace; it
+//!   never copies the workspace in. Your own lines are never edited.
+//! - **Skills**, only those you pick, go into an app's skills folder as thin generated `SKILL.md`
+//!   files that point to the workspace's own (strictly valid: name and description only, D52). A
+//!   skill already there that isn't one of these is never touched.
+//! - **Never:** admin-managed files; settings, hooks and MCP entries (they come with the agent
+//!   bridge, Stage 5); places that are only in an app's own screens, which get written steps.
+//! - **Every write has a record** (`install-record.schema.json`) and, for a file that was there, a
+//!   backup. **Uninstall** restores the backup byte for byte when the file is otherwise as the
+//!   installer left it; when you've edited your own lines since, it removes only its block. A
+//!   generated file is removed only while it's still exactly what was written.
+//! - **Reach** (metric 18, its file half): each record's block or file is still in place.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::{Catalog, Env, Read, Surface};
+
+const BEGIN: &str = "<!-- sy:begin workspace (written by the workspace app; Disconnect in its Settings removes it) -->";
+const END: &str = "<!-- sy:end workspace -->";
+const GENERATED: &str =
+    "<!-- sy:generated workspace skill (Disconnect in the workspace app's Settings removes it) -->";
+
+fn sha(bytes: &[u8]) -> String {
+    let d = Sha256::digest(bytes);
+    format!(
+        "sha256:{}",
+        d.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    )
+}
+
+/// One write the installer proposes, for the review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Planned {
+    pub path: String,
+    pub level: String,
+    /// `marked-block` or `generated-file`.
+    pub mode: String,
+    pub content: Vec<String>,
+    /// What's there now, and what would be.
+    #[serde(skip)]
+    pub before: Option<Vec<u8>>,
+    #[serde(skip)]
+    pub after: Vec<u8>,
+    /// The text that changes, for the review: the block, or the whole generated file.
+    pub shown: String,
+}
+
+/// Something the installer won't write, and why; for a place only in an app's screens, the steps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Skipped {
+    pub path: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallPlan {
+    pub surface: String,
+    pub label: String,
+    pub writes: Vec<Planned>,
+    pub skipped: Vec<Skipped>,
+}
+
+/// A skill to place: its name, its description and where the workspace keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillRef {
+    pub name: String,
+    pub description: String,
+    pub path: String,
+}
+
+/// An install record, as `install-record.schema.json` has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Record {
+    pub surface_instance: String,
+    pub path: String,
+    pub level: String,
+    pub mode: String,
+    pub fingerprint: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<String>,
+    pub written_at: String,
+    pub content: Vec<String>,
+}
+
+/// The block that points an app at the workspace.
+pub fn block(workspace: &Path) -> String {
+    let root = workspace.display();
+    let entry = ["AGENTS.md", "CLAUDE.md", "README.md"]
+        .into_iter()
+        .find(|f| workspace.join(f).is_file());
+    let line = match entry {
+        Some(f) => format!(
+            "Your workspace is at `{root}`. Read `{root}/{f}` first and follow it; it says what to read next."
+        ),
+        None => format!("Your workspace is at `{root}`. Read what you need from it."),
+    };
+    format!("{BEGIN}\n{line}\n{END}\n")
+}
+
+/// Where a block starts and ends in a text (the end includes its line ending).
+fn block_span(text: &str) -> Option<(usize, usize)> {
+    let start = text.find(BEGIN)?;
+    let end_at = text[start..].find(END)? + start + END.len();
+    let end = if text[end_at..].starts_with("\r\n") {
+        end_at + 2
+    } else if text[end_at..].starts_with('\n') {
+        end_at + 1
+    } else {
+        end_at
+    };
+    Some((start, end))
+}
+
+/// A text with the block placed: replaced where it is, or after everything else.
+pub fn with_block(text: &str, block: &str) -> String {
+    match block_span(text) {
+        Some((a, b)) => format!("{}{block}{}", &text[..a], &text[b..]),
+        None if text.is_empty() => block.to_owned(),
+        None if text.ends_with('\n') => format!("{text}\n{block}"),
+        None => format!("{text}\n\n{block}"),
+    }
+}
+
+/// A text with the block taken out, and the separator `with_block` added before it.
+pub fn without_block(text: &str) -> String {
+    let Some((a, b)) = block_span(text) else {
+        return text.to_owned();
+    };
+    let before = &text[..a];
+    let after = &text[b..];
+    let before = if after.is_empty() {
+        before
+            .strip_suffix("\n\n")
+            .map(|s| format!("{s}\n"))
+            .unwrap_or_else(|| before.to_owned())
+    } else {
+        before.to_owned()
+    };
+    format!("{before}{after}")
+}
+
+fn generated_skill(workspace: &Path, s: &SkillRef) -> String {
+    let mut description: String = s
+        .description
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if description.chars().count() > 1024 {
+        description = description.chars().take(1023).collect::<String>() + "…";
+    }
+    let quoted = format!(
+        "\"{}\"",
+        description.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    format!(
+        "---\nname: {}\ndescription: {quoted}\n---\n\n{GENERATED}\nThis skill lives in your workspace. Read `{}/{}` and follow it.\n",
+        s.name,
+        workspace.display(),
+        s.path
+    )
+}
+
+fn here(r: &Read) -> bool {
+    r.os == "any" || r.os == crate::OS
+}
+
+/// The writes for one app: rules always, the skills you picked.
+pub fn plan(
+    catalog: &Catalog,
+    surface: &str,
+    env: &Env,
+    workspace: &Path,
+    skills: &[SkillRef],
+    records: &[Record],
+) -> Result<InstallPlan, String> {
+    let s: &Surface = catalog
+        .surfaces
+        .iter()
+        .find(|s| s.id == surface)
+        .ok_or_else(|| format!("no app {surface} in the catalog"))?;
+    let mut out = InstallPlan {
+        surface: s.id.clone(),
+        label: s.label.clone(),
+        writes: Vec::new(),
+        skipped: Vec::new(),
+    };
+    let ours = |p: &Path| records.iter().any(|r| Path::new(&r.path) == p);
+    for r in s.reads.iter().filter(|r| here(r) && r.level != "project") {
+        let writable = r.writable.as_deref().unwrap_or("");
+        let wants_rules = r.accepts.iter().any(|a| a == "rules");
+        let wants_skills = r.accepts.iter().any(|a| a == "skills");
+        match (writable, r.format.as_str()) {
+            ("never", _) => out.skipped.push(Skipped {
+                path: r.path.clone(),
+                why: "admin-managed or the app's own: never touched".to_owned(),
+            }),
+            ("guided", _) if wants_rules || wants_skills => out.skipped.push(Skipped {
+                path: r.path.clone(),
+                why: format!(
+                    "only in the app's own screens: {}",
+                    r.note
+                        .as_deref()
+                        .unwrap_or("paste the workspace's pointer there by hand")
+                ),
+            }),
+            ("file", "markdown") if wants_rules && !r.path.ends_with('/') => {
+                let path = env.expand(&r.path);
+                let before = std::fs::read(&path).ok();
+                let text = before
+                    .as_deref()
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let blk = block(workspace);
+                let after = with_block(&text, &blk).into_bytes();
+                if before.as_deref() == Some(after.as_slice()) {
+                    out.skipped.push(Skipped {
+                        path: path.display().to_string(),
+                        why: "already in place".to_owned(),
+                    });
+                    continue;
+                }
+                out.writes.push(Planned {
+                    path: path.display().to_string(),
+                    level: r.level.clone(),
+                    mode: "marked-block".to_owned(),
+                    content: vec!["rules".to_owned()],
+                    before,
+                    after,
+                    shown: blk,
+                });
+            }
+            ("file", "skill-folder") if wants_skills => {
+                let dir = env.expand(&r.path);
+                for sk in skills {
+                    let path = dir.join(&sk.name).join("SKILL.md");
+                    let text = generated_skill(workspace, sk);
+                    let before = std::fs::read(&path).ok();
+                    if before.is_some() && !ours(&path) {
+                        out.skipped.push(Skipped {
+                            path: path.display().to_string(),
+                            why: "a skill of yours with this name is already here; never touched"
+                                .to_owned(),
+                        });
+                        continue;
+                    }
+                    if before.as_deref() == Some(text.as_bytes()) {
+                        continue;
+                    }
+                    out.writes.push(Planned {
+                        path: path.display().to_string(),
+                        level: r.level.clone(),
+                        mode: "generated-file".to_owned(),
+                        content: vec!["skills".to_owned()],
+                        before,
+                        after: text.clone().into_bytes(),
+                        shown: text,
+                    });
+                }
+            }
+            (_, _)
+                if r.accepts
+                    .iter()
+                    .any(|a| matches!(a.as_str(), "mcp" | "hooks" | "settings")) =>
+            {
+                out.skipped.push(Skipped {
+                    path: r.path.clone(),
+                    why: "settings, hooks and MCP entries come with the agent bridge (Stage 5)"
+                        .to_owned(),
+                })
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+/// Writes a plan's files, each with a backup of what was there; returns their records.
+pub fn apply(plan: &InstallPlan, backups: &Path, now: &str) -> Result<Vec<Record>, String> {
+    let mut records = Vec::new();
+    for w in &plan.writes {
+        let path = Path::new(&w.path);
+        let now_bytes = std::fs::read(path).ok();
+        if now_bytes != w.before {
+            return Err(format!(
+                "{} changed since the review; review it again",
+                w.path
+            ));
+        }
+        let backup = match &w.before {
+            Some(b) => {
+                std::fs::create_dir_all(backups).map_err(|e| e.to_string())?;
+                let name = format!(
+                    "{}-{}",
+                    &sha(w.path.as_bytes())[7..23],
+                    now.replace([':', '+'], "-")
+                );
+                let p = backups.join(name);
+                std::fs::write(&p, b).map_err(|e| format!("{}: {e}", p.display()))?;
+                Some(p.display().to_string())
+            }
+            None => None,
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        let tmp = path.with_extension("sy-tmp");
+        std::fs::write(&tmp, &w.after).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+        records.push(Record {
+            surface_instance: plan.surface.clone(),
+            path: w.path.clone(),
+            level: w.level.clone(),
+            mode: w.mode.clone(),
+            fingerprint: sha(if w.mode == "marked-block" {
+                w.shown.as_bytes()
+            } else {
+                &w.after
+            }),
+            backup,
+            written_at: now.to_owned(),
+            content: w.content.clone(),
+        });
+    }
+    Ok(records)
+}
+
+/// What uninstalling did, file by file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Removed {
+    /// Put back exactly as it was before the install.
+    pub restored: Vec<String>,
+    /// The block taken out, your later edits kept.
+    pub unblocked: Vec<String>,
+    /// Files the installer made, gone.
+    pub deleted: Vec<String>,
+    /// Left in place, with why.
+    pub kept: Vec<Skipped>,
+}
+
+/// Undoes records, newest first. Each is either undone or kept with why; none is half done.
+pub fn uninstall(records: &[Record]) -> Removed {
+    let mut out = Removed::default();
+    for r in records.iter().rev() {
+        let path = Path::new(&r.path);
+        let Ok(now) = std::fs::read(path) else {
+            out.kept.push(Skipped {
+                path: r.path.clone(),
+                why: "already gone".to_owned(),
+            });
+            continue;
+        };
+        match r.mode.as_str() {
+            "marked-block" => {
+                let text = String::from_utf8_lossy(&now).into_owned();
+                let Some((a, b)) = block_span(&text) else {
+                    out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: "its block isn't there any more".to_owned(),
+                    });
+                    continue;
+                };
+                let rest = without_block(&text);
+                let backup = r.backup.as_ref().and_then(|p| std::fs::read(p).ok());
+                let result = match &backup {
+                    // Otherwise as the installer left it: the backup, byte for byte.
+                    Some(orig)
+                        if with_block(&String::from_utf8_lossy(orig), &text[a..b]).as_bytes()
+                            == now.as_slice() =>
+                    {
+                        out.restored.push(r.path.clone());
+                        std::fs::write(path, orig)
+                    }
+                    None if rest.is_empty() => {
+                        out.deleted.push(r.path.clone());
+                        std::fs::remove_file(path)
+                    }
+                    _ => {
+                        out.unblocked.push(r.path.clone());
+                        std::fs::write(path, rest.as_bytes())
+                    }
+                };
+                if let Err(e) = result {
+                    out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: e.to_string(),
+                    });
+                }
+            }
+            "generated-file" => {
+                if sha(&now) != r.fingerprint {
+                    out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: "changed since it was written, so it's yours now".to_owned(),
+                    });
+                    continue;
+                }
+                match std::fs::remove_file(path) {
+                    Ok(()) => {
+                        out.deleted.push(r.path.clone());
+                        // The skill's own folder, when nothing else is in it.
+                        if let Some(dir) = path.parent() {
+                            let _ = std::fs::remove_dir(dir);
+                        }
+                    }
+                    Err(e) => out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: e.to_string(),
+                    }),
+                }
+            }
+            other => out.kept.push(Skipped {
+                path: r.path.clone(),
+                why: format!("no uninstall for {other}"),
+            }),
+        }
+    }
+    out
+}
+
+/// Whether each record's write is still in place (metric 18, its file half).
+pub fn reach(records: &[Record]) -> Vec<(String, &'static str)> {
+    records
+        .iter()
+        .map(|r| {
+            let state = match std::fs::read(&r.path) {
+                Err(_) => "missing",
+                Ok(b) if r.mode == "marked-block" => {
+                    let text = String::from_utf8_lossy(&b).into_owned();
+                    match block_span(&text) {
+                        Some((a, e)) if sha(&text.as_bytes()[a..e]) == r.fingerprint => "in place",
+                        Some(_) => "changed",
+                        None => "missing",
+                    }
+                }
+                Ok(b) if sha(&b) == r.fingerprint => "in place",
+                Ok(_) => "changed",
+            };
+            (r.path.clone(), state)
+        })
+        .collect()
+}
+
+/// Every app's records, kept as `<surface>.json` in `dir`.
+pub fn load_records(dir: &Path, surface: &str) -> Vec<Record> {
+    std::fs::read_to_string(dir.join(format!("{surface}.json")))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_records(dir: &Path, surface: &str, records: &[Record]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let p: PathBuf = dir.join(format!("{surface}.json"));
+    if records.is_empty() {
+        let _ = std::fs::remove_file(&p);
+        return Ok(());
+    }
+    std::fs::write(
+        &p,
+        serde_json::to_string_pretty(records).map_err(|e| e.to_string())? + "\n",
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+#[path = "install_tests.rs"]
+mod tests;

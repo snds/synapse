@@ -19,6 +19,7 @@ pub mod autostart;
 pub mod conform;
 pub mod icon;
 pub mod imports;
+pub mod installs;
 pub mod live;
 pub mod lock;
 pub mod merges;
