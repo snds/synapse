@@ -9,7 +9,7 @@ import {
 } from "@unicron/ui";
 import { Fact, SheetSection } from "@/components/DetailSheet";
 import { BatonFields, changedOn } from "@/components/Inspector";
-import { Page, SampleTag } from "@/components/Page";
+import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery,
@@ -77,10 +77,10 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
     personas.length > 1 ? personas.map((persona): [string | null, Project[]] => [persona, shown.filter((p) => p.persona === persona)]).filter(([, ps]) => ps.length > 0) : [[null, shown]];
   return (
     <nav aria-label="Projects" className="flex min-h-0 flex-col border-r">
-      <div className="flex items-center gap-2 border-b p-3">
+      <PaneBar>
         <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a project" aria-label="Find a project" />
         {SOURCE === "sample" && <SampleTag />}
-      </div>
+      </PaneBar>
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
         {groups.map(([persona, ps]) => (
           <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"}>

@@ -21,3 +21,18 @@ test("controls use Unicron's one default height", () => {
   }
   assert.deepEqual(found, []);
 });
+
+// Sean's UI review (2026-10-18): bars across the top of panes, side by side in the Library, were
+// three heights. Every pane bar and toolbar row is a PaneBar (Page.tsx), one 48px height. A hand-made
+// bar (a flex row centered with a bottom border) anywhere else would bring its own height back.
+test("pane bars are PaneBars, one height", () => {
+  const found: string[] = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".tsx") && f !== "Page.tsx")) {
+    const text = readFileSync(join(dir, file), "utf8");
+    for (const m of text.matchAll(/className="([^"]*)"/g)) {
+      const cls = m[1].split(/\s+/);
+      if (cls.includes("border-b") && cls.includes("flex") && cls.includes("items-center")) found.push(`${file}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});

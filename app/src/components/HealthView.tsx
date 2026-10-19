@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, type IconName, cn } from "@unicron/ui";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
-import { Page, SampleTag } from "@/components/Page";
+import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { SEVERITIES, SeverityBadge } from "@/components/Status";
 import { historyQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, type Run } from "@/lib/engine";
 import type { Severity } from "@/mock/data";
@@ -106,12 +106,12 @@ export function HealthView() {
       ) : (
         <IssueDetails issue={selected} onClose={() => navigate({ search: (prev) => ({ ...prev, issue: undefined }), replace: true })} />
       )}
-      <div className="flex items-center gap-3 border-b px-6 pt-2">
+      <PaneBar className="items-stretch gap-3 px-6">
         <Tabs
           value={fixes ? "fixes" : "issues"}
           onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "fixes" ? "fixes" : undefined }), replace: true })}
         >
-          <TabsList variant="line">
+          <TabsList variant="line" size="fill">
             <TabsTrigger value="issues">
               Issues <span className="tabular-nums">{all.length}</span>
             </TabsTrigger>
@@ -121,13 +121,15 @@ export function HealthView() {
           </TabsList>
         </Tabs>
         <div className="flex-1" />
-        <Trend runs={history.data ?? []} />
-      </div>
+        <div className="self-center">
+          <Trend runs={history.data ?? []} />
+        </div>
+      </PaneBar>
       {fixes ? (
         <Fixes selected={chosenFix?.id} onSelect={(id) => navigate({ search: (prev) => ({ ...prev, fix: id }), replace: true })} />
       ) : (
       <>
-      <div className="flex flex-wrap items-center gap-1.5 border-b px-6 py-2.5">
+      <PaneBar className="h-auto min-h-12 flex-wrap gap-1.5 px-6 py-1.5">
         {/* One filter at a time; pressing the active one again clears it back to all. */}
         <ToggleGroup
           variant="outline"
@@ -149,7 +151,7 @@ export function HealthView() {
         </ToggleGroup>
         <div className="flex-1" />
         {overview.data?.source === "sample" && <SampleTag />}
-      </div>
+      </PaneBar>
 
       {overview.isPending ? (
         <Notice icon="hourglass_top" title="Reading the workspace…" />

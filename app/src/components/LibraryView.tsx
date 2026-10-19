@@ -7,7 +7,7 @@ import {
 import { Editor, type EditorHandle } from "@/components/Editor";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ImpactReview } from "@/components/ImpactReview";
-import { Page, SampleTag } from "@/components/Page";
+import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import type { Chunk } from "@/generated/Chunk";
 import type { Saved } from "@/generated/Saved";
@@ -150,10 +150,10 @@ function FileTree({ entries, loading, selected, onOpen }: {
 
   return (
     <nav aria-label="Files" className="flex w-64 shrink-0 flex-col border-r">
-      <div className="flex items-center gap-2 border-b p-2">
+      <PaneBar className="px-2">
         <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter files" aria-label="Filter files" />
         {SOURCE === "sample" && <SampleTag />}
-      </div>
+      </PaneBar>
       <div className="min-h-0 flex-1 overflow-y-auto py-1 text-sm">
         {loading ? (
           <p className="flex items-center gap-2 p-3 text-muted-foreground"><Spinner /> Reading the files…</p>
@@ -425,7 +425,7 @@ function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, de
 
   return (
     <>
-      <div className="flex min-h-9 items-center gap-2 border-b px-4 py-1.5 text-xs">
+      <PaneBar className="px-4 text-xs">
         <span className="selectable min-w-0 flex-1 truncate font-mono text-muted-foreground" title={path}>{path}</span>
         {issues.length > 0 && (
           <Badge variant="outline">
@@ -445,7 +445,7 @@ function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, de
           <Button variant="outline" onClick={() => setMergeOpen(true)}>Review the merge</Button>
         )}
         {detailsToggle}
-      </div>
+      </PaneBar>
       {onDisk && state !== "conflict" && (
         <p className="border-b bg-info-surface px-4 py-1.5 text-xs text-info-text">
           This file changed on disk while you were editing. Your next save merges the two; nothing is overwritten.
@@ -574,9 +574,9 @@ function LibraryInspector({ path, answer, editor, version, entries, onOpen }: {
 
   return (
     <>
-      <div className="border-b px-2">
+      <PaneBar className="items-stretch px-2">
         <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-          <TabsList variant="line">
+          <TabsList variant="line" size="fill">
             <TabsTrigger value="properties">Properties</TabsTrigger>
             <TabsTrigger value="outline">Outline</TabsTrigger>
             <TabsTrigger value="links">Links</TabsTrigger>
@@ -585,7 +585,7 @@ function LibraryInspector({ path, answer, editor, version, entries, onOpen }: {
             </TabsTrigger>
           </TabsList>
         </Tabs>
-      </div>
+      </PaneBar>
       {tab === "properties" && <Properties answer={answer} editor={editor} text={text} />}
       {tab === "outline" && <Outline text={text} editor={editor} />}
       {tab === "links" && <Links path={path} text={text} entries={entries} onOpen={onOpen} />}

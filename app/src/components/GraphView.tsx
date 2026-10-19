@@ -2,14 +2,15 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator,
-  DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
-  Spinner, Switch, Toggle, ToggleGroup, ToggleGroupItem, cn,
+  Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
+  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
+  Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
 import { changedOn } from "@/components/Inspector";
-import { Page, SampleTag } from "@/components/Page";
+import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { useShell } from "@/components/Shell";
 import type { Graph as GraphData } from "@/generated/Graph";
 import type { GraphNode } from "@/generated/GraphNode";
@@ -60,6 +61,8 @@ export function GraphView() {
   const height = search.height ?? "structure";
   const setFlat = (on: boolean) => navigate({ search: (prev) => ({ ...prev, flat: on || undefined }), replace: true });
   const [filters, setFilters] = useState<Filters>({ types: [] });
+  // How many filters are on, for the Filters button.
+  const active = (filters.types.length > 0 ? 1 : 0) + (filters.region ? 1 : 0) + (filters.days !== undefined ? 1 : 0) + (filters.issues ? 1 : 0);
   const nodes = data.data?.nodes ?? [];
   const edges = data.data?.edges ?? [];
   const types = useMemo(() => [...new Set(nodes.map((n) => n.node_type ?? "unknown"))].sort(), [nodes]);
@@ -74,7 +77,7 @@ export function GraphView() {
   return (
     <Page place="graph">
       <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
+      <PaneBar className="h-auto min-h-12 flex-wrap px-4 py-1.5">
         <ToggleGroup
           variant="outline"
           aria-label="View"
@@ -114,55 +117,78 @@ export function GraphView() {
             aria-label="Find a file; Enter selects the first match"
           />
         </div>
+        {/* One menu for the filters, so the toolbar stays one 48px row at the window's default width. */}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" />}>
-            Types{filters.types.length > 0 && <span className="tabular-nums"> ({filters.types.length})</span>}
+            <Icon name="filter_list" data-icon="inline-start" /> Filters
+            {active > 0 && <span className="tabular-nums"> ({active})</span>}
             <Icon name="keyboard_arrow_down" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Show these types (none checked shows all)</DropdownMenuLabel>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                Types{filters.types.length > 0 && <span className="ml-auto pl-3 text-muted-foreground tabular-nums">{filters.types.length}</span>}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Show these types (none checked shows all)</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {types.map((t) => (
+                    <DropdownMenuCheckboxItem
+                      key={t}
+                      checked={filters.types.includes(t)}
+                      onCheckedChange={(on: boolean) =>
+                        setFilters({ ...filters, types: on ? [...filters.types, t] : filters.types.filter((x) => x !== t) })
+                      }
+                    >
+                      {t}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                Region<span className="ml-auto max-w-32 truncate pl-3 text-muted-foreground">{filters.region ?? "Every region"}</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={filters.region ?? ""} onValueChange={(v: string) => setFilters({ ...filters, region: v || undefined })}>
+                  <DropdownMenuRadioItem value="">Every region</DropdownMenuRadioItem>
+                  {regions.map((r) => <DropdownMenuRadioItem key={r} value={r}>{r}</DropdownMenuRadioItem>)}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                Changed<span className="ml-auto pl-3 text-muted-foreground">{CHANGED.find(([d]) => d === (filters.days === undefined ? "" : String(filters.days)))?.[1]}</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup
+                  value={filters.days === undefined ? "" : String(filters.days)}
+                  onValueChange={(v: string) => setFilters({ ...filters, days: v ? Number(v) : undefined })}
+                >
+                  {CHANGED.map(([d, label]) => <DropdownMenuRadioItem key={d} value={d}>{label}</DropdownMenuRadioItem>)}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuSeparator />
-            {types.map((t) => (
-              <DropdownMenuCheckboxItem
-                key={t}
-                checked={filters.types.includes(t)}
-                onCheckedChange={(on: boolean) =>
-                  setFilters({ ...filters, types: on ? [...filters.types, t] : filters.types.filter((x) => x !== t) })
-                }
-              >
-                {t}
-              </DropdownMenuCheckboxItem>
-            ))}
+            <DropdownMenuCheckboxItem checked={filters.issues ?? false} onCheckedChange={(on: boolean) => setFilters({ ...filters, issues: on || undefined })}>
+              With issues
+            </DropdownMenuCheckboxItem>
+            {active > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setFilters({ query: filters.query, types: [] })}>Clear filters</DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <div>
-          <NativeSelect aria-label="Region" value={filters.region ?? ""} onChange={(e) => setFilters({ ...filters, region: e.target.value || undefined })}>
-            <NativeSelectOption value="">Every region</NativeSelectOption>
-            {regions.map((r) => <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>)}
-          </NativeSelect>
-        </div>
-        <div>
-          <NativeSelect
-            aria-label="Changed within"
-            value={filters.days === undefined ? "" : String(filters.days)}
-            onChange={(e) => setFilters({ ...filters, days: e.target.value ? Number(e.target.value) : undefined })}
-          >
-            <NativeSelectOption value="">Any time</NativeSelectOption>
-            <NativeSelectOption value="7">Changed this week</NativeSelectOption>
-            <NativeSelectOption value="30">Changed this month</NativeSelectOption>
-            <NativeSelectOption value="90">Changed in 90 days</NativeSelectOption>
-          </NativeSelect>
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <Switch checked={filters.issues ?? false} onCheckedChange={(on: boolean) => setFilters({ ...filters, issues: on || undefined })} />
-          With issues
-        </label>
         <div className="flex-1" />
         <span className="text-xs text-muted-foreground tabular-nums">
           {(view === "graph" ? drawn : shown).length.toLocaleString()} of {nodes.length.toLocaleString()} files
         </span>
         {SOURCE === "sample" && <SampleTag />}
-      </div>
+      </PaneBar>
       {data.isPending ? (
         <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Spinner /> Reading the graph…</p>
       ) : data.isError ? (
@@ -185,6 +211,14 @@ export function GraphView() {
     </Page>
   );
 }
+
+/** The "Changed" filter's choices: days (empty for any time) and their labels. */
+const CHANGED: [string, string][] = [
+  ["", "Any time"],
+  ["7", "This week"],
+  ["30", "This month"],
+  ["90", "In 90 days"],
+];
 
 /**
  * The 3D view and its keyboard: arrows turn (or pan, when flat), + and − zoom, F flattens, Home

@@ -1,11 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, Icon, IconButton, Kbd, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, Spinner } from "@unicron/ui";
+import { Badge, Button, cn, Icon, IconButton, Kbd, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, Spinner } from "@unicron/ui";
 import { toast } from "sonner";
 import { placeLabel, type Place } from "@/components/Rail";
 import { useShell, type Theme } from "@/components/Shell";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery, SOURCE } from "@/lib/engine";
 import { worstCase } from "@/mock/worst";
+
+/**
+ * The bar across the top of a pane, or a toolbar row under the page header: one height everywhere
+ * (Sean's UI review, 2026-10-18), so bars side by side, like the Library's three, read as one band.
+ * 48px: a 32px control with 8px above and below. A bar of line tabs passes `items-stretch` and its
+ * `TabsList` takes `size="fill"` (Unicron), so the labels center with the controls in the bars
+ * beside it and the marker sits on the bar's border. A bar that may
+ * wrap passes `h-auto min-h-12 flex-wrap py-1.5` and keeps the height while it fits on one line.
+ */
+export function PaneBar({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="pane-bar" className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-3", className)} {...props} />;
+}
 
 /** Marks data the engine doesn't provide yet, so nothing sample passes for real. */
 export function SampleTag() {
