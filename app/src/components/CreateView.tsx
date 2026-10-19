@@ -298,8 +298,9 @@ function Review({ form }: { form: Form }) {
   const spec = toSpec(form);
   const plan = useQuery({ queryKey: ["create_plan", JSON.stringify(spec)], queryFn: () => api<Planned>("create_plan", { spec }), staleTime: Infinity });
   const [dest, setDest] = useState("");
+  const [git, setGit] = useState(true);
   const write = useMutation({
-    mutationFn: () => api<{ dest: string; files: number; errors: unknown[] }>("create_write", { spec, dest: dest.trim() }),
+    mutationFn: () => api<{ dest: string; files: number; errors: unknown[]; git: { commit?: string; error?: string } | null }>("create_write", { spec, dest: dest.trim(), git }),
     onSuccess: (r) => toast(r.errors.length === 0 ? `Written: ${r.files} files in ${r.dest}. The Create gate passes.` : `Written, but the Create gate finds ${r.errors.length} issues.`),
     onError: (e) => toast.error(`Nothing written: ${String(e)}`),
   });
@@ -342,9 +343,14 @@ function Review({ form }: { form: Form }) {
           </Button>
         </div>
       </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox checked={git} onCheckedChange={(on) => setGit(on === true)} />
+        Make it a git repository with a first commit (recommended: every change can be seen and undone)
+      </label>
       {write.data && (
         <p className="text-sm" role="status">
-          Created in <span className="selectable font-mono text-xs">{write.data.dest}</span>.
+          Created in <span className="selectable font-mono text-xs">{write.data.dest}</span>
+          {write.data.git?.commit ? `, with its first commit (${write.data.git.commit.slice(0, 7)}).` : write.data.git?.error ? `. ${write.data.git.error}` : "."}
         </p>
       )}
     </>

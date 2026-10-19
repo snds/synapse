@@ -635,7 +635,32 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
             "a skill",
         );
     }
-    add("03-skills/_INDEX.md", skills_index, "the skills index");
+    add(
+        "03-skills/_INDEX.md",
+        skills_index.clone(),
+        "the skills index",
+    );
+    // For a chat that can't read files: the essentials to paste in (wsx's context pack).
+    let mut pack = format!(
+        "# {}'s workspace, for a chat that can't read files\n\nPaste this at the start of the chat. It's the short version of `AGENTS.md`.\n\n## How to work with {first}\n\n- Answer first. One idea per sentence. Ordinary words.\n",
+        spec.name
+    );
+    if let Some(t) = get(spec, "preferences.tone") {
+        pack.push_str(&format!("- {t}\n"));
+    }
+    pack.push_str(&format!("\n## Who\n\n- {}, {role}.\n", spec.name));
+    pack.push_str("\n## Skills, and the phrases that call for each\n\n");
+    for (name, text) in &skill_texts {
+        let (_, triggers, _, _, desc) = skill_meta(text);
+        pack.push_str(&format!("- **{name}** ({}): {desc}\n", triggers.join(", ")));
+    }
+    if !spec.projects.is_empty() {
+        pack.push_str("\n## Projects\n\n");
+        for p in &spec.projects {
+            pack.push_str(&format!("- {p}\n"));
+        }
+    }
+    add(".agents/context-pack.md", pack, "the paste pack");
     add(
         "03-skills/skills.registry.json",
         serde_json::to_string_pretty(&json!({"skills": registry_skills, "load_chains": chains}))
@@ -700,6 +725,32 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         return Err(problems.join("; "));
     }
     Ok(crate::normalize(plan))
+}
+
+/// Makes a new workspace a git repository with a first commit, as `wsx init` does. Returns the
+/// commit, or why there isn't one (git missing, or no name and email to commit as).
+pub fn git_init(dest: &std::path::Path) -> Result<String, String> {
+    let git = |args: &[&str]| -> Result<String, String> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dest)
+            .args(args)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("git: {e}"))?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+        }
+    };
+    git(&["init", "-q", "-b", "main"])?;
+    git(&["add", "-A"])?;
+    git(&["commit", "-q", "-m", "A new workspace, made by sy create"]).map_err(|e| {
+        format!("the repository is made, but the first commit needs your git name and email (git config user.name and user.email): {e}")
+    })?;
+    git(&["rev-parse", "HEAD"])
 }
 
 #[cfg(test)]

@@ -109,9 +109,16 @@ fn every_t2_profile_makes_a_clean_workspace_that_routes() {
             "{}: workspace.json declares model v1",
             spec.id
         );
-        let issues: Vec<String> = report
+        // Not one issue, at any severity, but the outlines Create makes: one per domain skill.
+        let outlines = report
             .issues
             .iter()
+            .filter(|i| i.check == "skills.outline")
+            .count();
+        let others: Vec<String> = report
+            .issues
+            .iter()
+            .filter(|i| i.check != "skills.outline")
             .map(|i| {
                 format!(
                     "{:?} {} {}: {}",
@@ -122,9 +129,11 @@ fn every_t2_profile_makes_a_clean_workspace_that_routes() {
                 )
             })
             .collect();
-        assert!(
-            issues.is_empty(),
-            "{}: not one issue, at any severity: {issues:#?}",
+        assert!(others.is_empty(), "{}: {others:#?}", spec.id);
+        assert_eq!(
+            outlines,
+            spec.skills.len(),
+            "{}: each of the person's skills is an outline until it's written",
             spec.id
         );
         // Deterministic: the same profile, the same bytes.
@@ -166,4 +175,41 @@ fn every_t2_profile_makes_a_clean_workspace_that_routes() {
             );
         }
     }
+}
+
+#[test]
+fn a_new_workspace_can_be_a_git_repository_with_its_first_commit() {
+    let spec = &t2()[0];
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("ws");
+    crate::write(&build(spec, "2026-10-18").unwrap(), None, &dest).unwrap();
+    // A name and email to commit as, for this repository only.
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(&dest)
+            .status()
+            .unwrap()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    for (k, v) in [
+        ("user.name", "Test Person"),
+        ("user.email", "test@example.invalid"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git(&["config", k, v]);
+    }
+    let commit = git_init(&dest).unwrap();
+    assert_eq!(commit.len(), 40);
+    let tracked = std::process::Command::new("git")
+        .args(["ls-files"])
+        .current_dir(&dest)
+        .output()
+        .unwrap();
+    let tracked = String::from_utf8_lossy(&tracked.stdout).into_owned();
+    assert!(tracked.contains("AGENTS.md") && tracked.contains(".agents/context-pack.md"));
+    assert!(
+        !tracked.contains("06-context/personal.md"),
+        "the walled personal file stays out of git"
+    );
 }

@@ -194,6 +194,19 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             .collect();
         let raw =
             sy_model::text::read_to_string_capped(snap.root.join(&f.path)).unwrap_or_default();
+        // Create's outlines (Stage 3 item 9): a half-built skill shows, so it isn't shipped
+        // by accident (wsx's lint contract). Medium: Create makes them, so its gate allows them.
+        if raw.contains("> **To be written.**") {
+            issues.push(Issue::one(
+                "skills.outline",
+                Severity::Medium,
+                "quality",
+                &f.path,
+                "This skill is still an outline: its writing prompts aren't filled in yet.".to_owned(),
+                "Write it: replace each _(…)_ prompt, or run `sy create write-skills` to have an agent write it at your level.",
+                "edit",
+            ));
+        }
         let inline = sy_index::parse::split_frontmatter(&raw)
             .0
             .is_some_and(uses_flow_style);

@@ -57,8 +57,17 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
                 return Err("pick a full path for the new workspace".to_owned());
             }
             sy_plan::write(&plan, None, dest)?;
+            // A git repository with a first commit, as wsx makes one, unless asked not to.
+            let git = if params.get("git").and_then(Value::as_bool) == Some(false) {
+                Value::Null
+            } else {
+                match create::git_init(dest) {
+                    Ok(c) => json!({"commit": c}),
+                    Err(e) => json!({"error": e}),
+                }
+            };
             Ok(
-                json!({"dest": dest.display().to_string(), "files": files.len(), "errors": gate(dest)?}),
+                json!({"dest": dest.display().to_string(), "files": files.len(), "errors": gate(dest)?, "git": git}),
             )
         }
         other => Err(format!("no method {other}")),
@@ -96,7 +105,7 @@ mod tests {
         let dest = out.path().join("new");
         let done = call(
             "create_write",
-            &json!({"spec": a_spec(), "dest": dest.display().to_string()}),
+            &json!({"spec": a_spec(), "dest": dest.display().to_string(), "git": false}),
         )
         .unwrap();
         assert_eq!(done["errors"], json!([]));

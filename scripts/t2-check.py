@@ -131,7 +131,7 @@ def main(sy):
         for ws in dirs:
             exp = json.loads((T2 / f"{ws.name}.expected.json").read_text())
             out = Path(tmp) / ws.name
-            r = subprocess.run([sy, "create", str(T2 / "profiles.json"), "--only", ws.name, "--out", str(out), "--json"], capture_output=True, text=True)
+            r = subprocess.run([sy, "create", str(T2 / "profiles.json"), "--only", ws.name, "--out", str(out), "--no-git", "--json"], capture_output=True, text=True)
             problems = []
             made = json.loads(r.stdout or r.stderr) if (r.stdout or r.stderr).strip().startswith("{") else None
             if made is None:
@@ -142,8 +142,13 @@ def main(sy):
                 checked = subprocess.run([sy, "check", str(out), "--dialect", "snds-workspace", "--db", str(Path(tmp) / f"{ws.name}.db"), "--json", "--all"],
                                          capture_output=True, text=True)
                 found = json.loads(checked.stdout)["issues"]
-                if found:
-                    problems.append(f"{len(found)} issues: {[(i['severity'], i['check']) for i in found][:5]}")
+                # Each of the person's skills is an outline until it's written; nothing else.
+                outlines = [i for i in found if i["check"] == "skills.outline"]
+                others = [i for i in found if i["check"] != "skills.outline"]
+                if others:
+                    problems.append(f"{len(others)} issues: {[(i['severity'], i['check']) for i in others][:5]}")
+                if len(outlines) != len(exp["skills"]):
+                    problems.append(f"{len(outlines)} outlines for {len(exp['skills'])} skills")
                 for s_ in exp["skills"]:
                     if not (out / "03-skills" / s_ / "SKILL.md").is_file():
                         problems.append(f"no skill {s_}")

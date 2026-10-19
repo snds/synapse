@@ -77,7 +77,7 @@ Commands:
   create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
                         Stage 3 item 10: an agent with no tools writes each outline skill at the
                         person's level; the cost first, --yes to run, one proposal (sy undo)
-  create <spec.json> --out <new folder> [--only <id>] [--json]
+  create <spec.json> --out <new folder> [--only <id>] [--no-git] [--json]
                         Create (Stage 3): a new workspace from a profile (a spec, or one of a
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
                         new folder, then the Create gate: no critical or high issue
@@ -1608,6 +1608,12 @@ fn create(args: &[String]) -> (u8, String) {
     if let Err(e) = sy_plan::write(&plan, None, dest) {
         return (1, format!("sy create: {e}"));
     }
+    // A git repository with a first commit, as wsx makes one, unless --no-git.
+    let git = if args.iter().any(|a| a == "--no-git") {
+        None
+    } else {
+        Some(sy_plan::create::git_init(dest))
+    };
     // The Create gate: every rule check on the result, no critical or high issue.
     let gate = (|| -> Result<Vec<sy_check::Issue>, String> {
         let mut ix =
@@ -1635,8 +1641,14 @@ fn create(args: &[String]) -> (u8, String) {
     if json {
         return (
             if errors.is_empty() { 0 } else { 1 },
-            serde_json::json!({"workspace": dest, "files": plan.files.len(), "errors": errors})
-                .to_string(),
+            serde_json::json!({
+                "workspace": dest, "files": plan.files.len(), "errors": errors,
+                "git": git.as_ref().map(|g| match g {
+                    Ok(c) => serde_json::json!({"commit": c}),
+                    Err(e) => serde_json::json!({"error": e}),
+                }),
+            })
+            .to_string(),
         );
     }
     let mut msg = format!(
@@ -1645,6 +1657,14 @@ fn create(args: &[String]) -> (u8, String) {
         plan.files.len(),
         spec.name
     );
+    match &git {
+        Some(Ok(c)) => msg.push_str(&format!(
+            "\na git repository, first commit {}",
+            &c[..7.min(c.len())]
+        )),
+        Some(Err(e)) => msg.push_str(&format!("\nno first commit: {e}")),
+        None => {}
+    }
     if errors.is_empty() {
         msg.push_str("\nthe Create gate: no critical or high issue");
     } else {
