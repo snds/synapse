@@ -9,6 +9,7 @@
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 4.
 
+pub mod baseline;
 pub mod matching;
 
 use std::collections::{HashMap, HashSet};
@@ -78,7 +79,7 @@ const WORK_VERBS: [&str; 12] = [
 const MAKE_SKIP_PHRASES: [&str; 3] = ["make sure", "make sense", "make up for"];
 
 const FOLLOWTHROUGH_CLOSE_OUT: &str = "- **after produce** → 03-skills/close-out/SKILL.md then 03-skills/self-improve/SKILL.md — run `python3 09-tools/close-out-dispatch.py --from-prompt \"…\" --run`; exit 0 is not verified for SKIP classes. Do not skip because the user did not name those skills.";
-const FOLLOWTHROUGH_LAYER0_MISS: &str = "- **Layer 0 missed** → if this is new work, match 02-shared-references/trigger-routes.json and skill `triggers` before producing. Continuations already in-flight: stay on the baton. Do not announce this miss as the answer. Do not freestyle doctrine. CLI: `python3 09-tools/skill-loadset.py \"…\"` then `python3 09-tools/vault-retrieve.py \"…\"`.";
+const FOLLOWTHROUGH_LAYER0_MISS: &str = "- **Layer 0 missed** → if this is new work, match 02-shared-references/trigger-routes.json and skill `triggers` before producing. Continuations already in-flight: stay on the baton. Do not announce this miss as the answer. Do not freestyle doctrine. CLI: `python3 09-tools/skill-loadset.py \"…\"` then `python3 09-tools/vault-retrieve.py \"…\"`; for a project's past, `python3 09-tools/project-recall.py <project> \"…\"`.";
 
 static HINT_TARGET: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\d{2}-[\w./-]+\.md").expect("valid pattern"));
@@ -153,6 +154,8 @@ impl Term {
 #[derive(Debug)]
 struct Skill {
     name: String,
+    /// `foundation`, `hub`, `spoke` or `cross-cutting`, from the registry.
+    tier: Option<String>,
     triggers: Vec<Term>,
     related: Vec<String>,
     governed_by: Vec<String>,
@@ -329,6 +332,7 @@ impl Router {
                 related: python_iter(rec.get("related")),
                 governed_by: python_iter(rec.get("governed_by")),
                 hint: format!("skill `{name}` (load chain, foundation-first): {path_hint}"),
+                tier: rec.get("tier").and_then(|v| v.as_str()).map(str::to_owned),
                 name,
             });
         }
@@ -405,6 +409,13 @@ impl Router {
             skill_files,
             warnings,
         }
+    }
+
+    /// A skill's tier, from the registry.
+    pub fn tier(&self, name: &str) -> Option<&str> {
+        self.by_name
+            .get(name)
+            .and_then(|&i| self.skills[i].tier.as_deref())
     }
 
     /// How many skills the registry lists.

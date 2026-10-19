@@ -1306,7 +1306,17 @@ fn route(args: &[String]) -> (u8, String) {
 /// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.
 fn import(args: &[String]) -> (u8, String) {
     let json = args.iter().any(|a| a == "--json");
-    let pos = positionals(args, &["--into", "--name", "--commit", "--dialect"]);
+    let pos = positionals(
+        args,
+        &[
+            "--into",
+            "--name",
+            "--commit",
+            "--dialect",
+            "--edge",
+            "--out",
+        ],
+    );
     match pos.as_slice() {
         ["snapshot", source] => {
             let Some(into) = flag(args, "--into") else {
@@ -1360,8 +1370,157 @@ fn import(args: &[String]) -> (u8, String) {
             }
             Err(e) => (1, format!("sy import inventory: {e}")),
         },
-        _ => (2, "usage: sy import snapshot <source> --into <folder> [--name <n>] [--commit <rev>] | inventory <folder> [--dialect <d>]".to_owned()),
+        ["baseline", folder] => {
+            let edge = match edge_cases(flag(args, "--edge")) {
+                Ok(e) => e,
+                Err(e) => return (1, format!("sy import baseline: {e}")),
+            };
+            let b = sy_route::baseline::baseline(std::path::Path::new(folder), &edge);
+            if let Some(out) = flag(args, "--out")
+                && let Err(e) = std::fs::write(out, serde_json::to_string(&b).unwrap_or_default())
+            {
+                return (1, format!("sy import baseline: {out}: {e}"));
+            }
+            if json && flag(args, "--out").is_none() {
+                return (0, serde_json::to_string(&b).unwrap_or_default());
+            }
+            let found = b.inputs.values().filter(|h| h.is_some()).count();
+            (
+                if b.stable { 0 } else { 1 },
+                format!(
+                    "{} requests, answered twice: {}; {found} of {} routing inputs found",
+                    b.rows.len(),
+                    if b.stable { "the same both times" } else { "THE ANSWERS DIFFERED" },
+                    b.inputs.len()
+                ),
+            )
+        }
+        ["compare", baseline_file, folder] => {
+            let b: sy_route::baseline::Baseline = match std::fs::read_to_string(baseline_file)
+                .map_err(|e| e.to_string())
+                .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            {
+                Ok(b) => b,
+                Err(e) => return (1, format!("sy import compare: {baseline_file}: {e}")),
+            };
+            let root = std::path::Path::new(folder);
+            let router = sy_route::Router::load(root);
+            let e = sy_route::baseline::compare(&b.rows, root, &|s| router.tier(s) == Some("foundation"));
+            let same = e.load_exact == e.requests && e.lenses_exact == e.requests && e.foundations_out_of_order == 0;
+            if json {
+                return (if same { 0 } else { 1 }, serde_json::to_string_pretty(&e).unwrap_or_default());
+            }
+            let mut out = format!(
+                "{} requests: load sets {:.1}% the same, lenses {:.1}%, {} with a foundation later than the source put it",
+                e.requests,
+                e.load_share() * 100.0,
+                e.lens_share() * 100.0,
+                e.foundations_out_of_order
+            );
+            if e.baseline_foundations_late > 0 {
+                out.push_str(&format!(
+                    "\nthe source itself loads a foundation after another skill in {} requests",
+                    e.baseline_foundations_late
+                ));
+            }
+            if !e.differing.is_empty() {
+                out.push_str(&format!("\ndiffering: {}", e.differing.join(", ")));
+            }
+            (if same { 0 } else { 1 }, out)
+        }
+        ["prepass", folder] => {
+            let root = std::path::Path::new(folder);
+            let dialect = flag(args, "--dialect").map_or_else(|| sy_plan::dialect::detect(root).dialect, str::to_owned);
+            let edge = match edge_cases(flag(args, "--edge")) {
+                Ok(e) => e,
+                Err(e) => return (1, format!("sy import prepass: {e}")),
+            };
+            match sy_plan::prepass::prepass(root, &dialect, &edge) {
+                Ok(p) if json => (0, serde_json::to_string_pretty(&p).unwrap_or_default()),
+                Ok(p) => {
+                    let mut out = format!(
+                        "{}: {} files to read deeply in {} packets, {} counted only\nbaseline: {} requests, {}",
+                        p.dialect,
+                        p.deep,
+                        p.packets.len(),
+                        p.inventory_only,
+                        p.baseline_requests,
+                        if p.baseline_stable { "stable" } else { "NOT STABLE" }
+                    );
+                    for k in &p.packets {
+                        out.push_str(&format!("\n  {:<4} {:>3} files  {}", k.id, k.files.len(), k.label));
+                    }
+                    let first = if p.reach.has_router {
+                        format!("{} routed", p.reach.routed)
+                    } else {
+                        format!(
+                            "no router, so the tool picks: {} by description, {} applied by the tool, {} commands run by name",
+                            p.reach.described, p.reach.applied, p.reach.invoked
+                        )
+                    };
+                    out.push_str(&format!(
+                        "\nskills: {first}, {} in a reached skill's bundle, {} named by a reached skill, {} unreachable",
+                        p.reach.bundled,
+                        p.reach.named,
+                        p.unreachable.len()
+                    ));
+                    for name in p.unreachable.iter().take(20) {
+                        out.push_str(&format!("\n  {name}"));
+                    }
+                    if p.unreachable.len() > 20 {
+                        out.push_str(&format!("\n  … {} more", p.unreachable.len() - 20));
+                    }
+                    if p.foundations_late > 0 {
+                        out.push_str(&format!(
+                            "\nfoundations late: {} requests load a foundation after another skill",
+                            p.foundations_late
+                        ));
+                    }
+                    out.push_str("\nrule checks:");
+                    if p.rule_findings.is_empty() {
+                        out.push_str(" none found");
+                    }
+                    for r in &p.rule_findings {
+                        out.push_str(&format!("\n  {:<8} {:<28} {}", format!("{:?}", r.severity), r.check, r.count));
+                    }
+                    (0, out)
+                }
+                Err(e) => (1, format!("sy import prepass: {e}")),
+            }
+        }
+        _ => (
+            2,
+            "usage: sy import snapshot <source> --into <folder> [--name <n>] [--commit <rev>]\n       sy import inventory <folder> [--dialect <d>]\n       sy import baseline <folder> [--edge <jsonl>] [--out <file>]\n       sy import compare <baseline.json> <folder>\n       sy import prepass <folder> [--dialect <d>] [--edge <jsonl>]"
+                .to_owned(),
+        ),
     }
+}
+
+/// Edge cases from a JSON-lines file: each line's `id` and `utterance`. Lines with no utterance,
+/// or a `source` other than `edge-case` (an oracle file's header and other rows), are skipped.
+fn edge_cases(path: Option<&str>) -> Result<Vec<sy_route::baseline::EdgeCase>, String> {
+    let Some(path) = path else {
+        return Ok(Vec::new());
+    };
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut out = Vec::new();
+    for (n, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+    {
+        let v: serde_json::Value =
+            serde_json::from_str(line).map_err(|e| format!("{path}:{}: {e}", n + 1))?;
+        if v.get("utterance").is_none()
+            || v.get("source")
+                .and_then(|s| s.as_str())
+                .is_some_and(|s| s != "edge-case")
+        {
+            continue;
+        }
+        out.push(serde_json::from_value(v).map_err(|e| format!("{path}:{}: {e}", n + 1))?);
+    }
+    Ok(out)
 }
 
 /// `sy plan from|check|diff|write` (Stage 3 item 2): the workspace plan.

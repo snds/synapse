@@ -123,3 +123,57 @@ fn routing_oracle() {
         "E5: each answer under 50 ms"
     );
 }
+
+/// Import C's baseline (Stage 3 item 4) against the same oracle: the engine builds the oracle's
+/// request set, in its order, and answers each request as the oracle did.
+#[test]
+#[ignore = "needs the local routing oracle and its snapshot"]
+fn the_baseline_is_the_oracle() {
+    let path = std::env::var("SY_ORACLE").expect("set SY_ORACLE to the oracle .jsonl");
+    let text = std::fs::read_to_string(&path).expect("read the oracle");
+    let mut lines = text.lines();
+    let header: Value = serde_json::from_str(lines.next().expect("a header line")).unwrap();
+    let brain = std::env::var("SY_ORACLE_BRAIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(header["brain"].as_str().expect("brain path")));
+    let rows: Vec<Value> = lines.map(|l| serde_json::from_str(l).unwrap()).collect();
+    let edge: Vec<sy_route::baseline::EdgeCase> = rows
+        .iter()
+        .filter(|r| r["source"] == "edge-case")
+        .map(|r| sy_route::baseline::EdgeCase {
+            id: r["case_id"].as_str().unwrap_or("").to_owned(),
+            utterance: r["utterance"].as_str().unwrap().to_owned(),
+        })
+        .collect();
+    let b = sy_route::baseline::baseline(&brain, &edge);
+    assert!(b.stable, "two runs agree");
+    assert_eq!(b.rows.len(), rows.len(), "the same number of requests");
+    let mut differ = Vec::new();
+    for (mine, theirs) in b.rows.iter().zip(&rows) {
+        let same_request = mine.request.utterance == theirs["utterance"].as_str().unwrap_or("")
+            && mine.request.source == theirs["source"].as_str().unwrap_or("");
+        let e = &theirs["expect"];
+        let same_answer = json!(mine.expect.matched) == e["matched"]
+            && json!(mine.expect.load) == e["load"]
+            && json!(mine.expect.suggest) == e["suggest"]
+            && json!(mine.expect.lenses) == e["lenses"]
+            && json!(mine.expect.route_lines) == e["route_lines"]
+            && json!(mine.expect.unique) == e["unique"]
+            && json!(mine.expect.any_layer0) == e["any_layer0"]
+            && json!(mine.expect.followthrough) == e["followthrough"];
+        if !(same_request && same_answer) && differ.len() < 10 {
+            differ.push(theirs["id"].as_str().unwrap_or("?").to_owned());
+        }
+    }
+    println!(
+        "baseline: {} requests, stable {}, {} differ: {:?}",
+        b.rows.len(),
+        b.stable,
+        differ.len(),
+        differ
+    );
+    assert!(
+        differ.is_empty(),
+        "requests differing from the oracle (IDs only): {differ:?}"
+    );
+}

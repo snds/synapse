@@ -55,3 +55,32 @@ fn every_format_is_detected_accounted_for_and_round_trips() {
     }
     assert_eq!(seen, 6, "the six formats");
 }
+
+#[test]
+fn every_format_has_a_prepass_that_packs_each_deep_file_once() {
+    let mut seen = 0;
+    for entry in std::fs::read_dir(corpus()).unwrap().flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let p = sy_plan::prepass::prepass(&dir, &name, &[]).unwrap();
+        let packed: Vec<&String> = p.packets.iter().flat_map(|k| &k.files).collect();
+        let unique: std::collections::BTreeSet<&&String> = packed.iter().collect();
+        assert_eq!(packed.len(), p.deep, "{name}: every deep file in a packet");
+        assert_eq!(unique.len(), packed.len(), "{name}: no file in two packets");
+        assert!(p.deep > 0, "{name}: something to read");
+        assert!(
+            p.packets
+                .iter()
+                .all(|k| k.files.len() <= sy_plan::prepass::MAX)
+        );
+        assert!(p.baseline_stable, "{name}");
+        // None of these formats routes requests itself, so their skills are picked by description.
+        assert!(!p.reach.has_router, "{name}");
+        assert!(p.unreachable.is_empty(), "{name}: {:?}", p.unreachable);
+        seen += 1;
+    }
+    assert_eq!(seen, 6, "the six formats");
+}

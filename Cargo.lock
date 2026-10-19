@@ -4601,8 +4601,10 @@ dependencies = [
  "blake3",
  "serde",
  "serde_json",
+ "sy-check",
  "sy-index",
  "sy-model",
+ "sy-route",
  "sy-write",
  "tempfile",
 ]
@@ -4611,6 +4613,7 @@ dependencies = [
 name = "sy-route"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "regex",
  "serde",
  "serde_json",
