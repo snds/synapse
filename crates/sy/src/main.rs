@@ -74,6 +74,11 @@ Commands:
   import assemble <scan folder> [--deny <file>]
                         assemble a scan's passes again
 
+  create <spec.json> --out <new folder> [--only <id>] [--json]
+                        Create (Stage 3): a new workspace from a profile (a spec, or one of a
+                        {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
+                        new folder, then the Create gate: no critical or high issue
+
   score <source> <output> [--source-dialect <d>] [--output-dialect <d>] [--plan <plan.json>]
         [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] [--json]
                         the scorecard (Stage 3): metrics 1–8 and 13, each failed gate with the
@@ -113,6 +118,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("plan") => plan(&args[1..]),
         Some("import") => import(&args[1..]),
         Some("score") => score(&args[1..]),
+        Some("create") => create(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1539,6 +1545,117 @@ fn import(args: &[String]) -> (u8, String) {
                 .to_owned(),
         ),
     }
+}
+
+/// `sy create <spec.json> --out <new folder> [--only <id>] [--json]` (Stage 3 item 9): a new
+/// workspace from a profile, written by the writer, then the Create gate (the rule checks).
+fn create(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &["--out", "--only"]);
+    let [spec_file] = pos.as_slice() else {
+        return (
+            2,
+            "usage: sy create <spec.json> --out <new folder> [--only <id>]".to_owned(),
+        );
+    };
+    let Some(out) = flag(args, "--out") else {
+        return (2, "sy create: --out <new folder> is required".to_owned());
+    };
+    let text = match std::fs::read_to_string(spec_file) {
+        Ok(t) => t,
+        Err(e) => return (1, format!("sy create: {spec_file}: {e}")),
+    };
+    let all = match sy_plan::create::specs(&text) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy create: {spec_file}: {e}")),
+    };
+    let chosen: Vec<&sy_plan::create::Spec> = match flag(args, "--only") {
+        Some(id) => all.iter().filter(|s| s.id == id).collect(),
+        None if all.len() == 1 => all.iter().collect(),
+        None => {
+            let ids: Vec<&str> = all.iter().map(|s| s.id.as_str()).collect();
+            return (
+                2,
+                format!(
+                    "sy create: {spec_file} holds {} profiles; pick one with --only ({})",
+                    all.len(),
+                    ids.join(", ")
+                ),
+            );
+        }
+    };
+    let Some(spec) = chosen.first() else {
+        return (
+            1,
+            format!(
+                "sy create: no profile {} in {spec_file}",
+                flag(args, "--only").unwrap_or("")
+            ),
+        );
+    };
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let plan = match sy_plan::create::build(spec, &date) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy create: {e}")),
+    };
+    let dest = std::path::Path::new(out);
+    if let Err(e) = sy_plan::write(&plan, None, dest) {
+        return (1, format!("sy create: {e}"));
+    }
+    // The Create gate: every rule check on the result, no critical or high issue.
+    let gate = (|| -> Result<Vec<sy_check::Issue>, String> {
+        let mut ix =
+            sy_index::Index::open_in_memory(dest, sy_plan::dialect::layout("snds-workspace")?)
+                .map_err(|e| e.to_string())?;
+        ix.refresh().map_err(|e| e.to_string())?;
+        Ok(sy_check::run(&ix)?
+            .issues
+            .into_iter()
+            .filter(|i| i.severity <= sy_check::Severity::High)
+            .collect())
+    })();
+    let errors = match gate {
+        Ok(e) => e,
+        Err(e) => {
+            return (
+                1,
+                format!(
+                    "sy create: wrote {}, but couldn't check it: {e}",
+                    dest.display()
+                ),
+            );
+        }
+    };
+    if json {
+        return (
+            if errors.is_empty() { 0 } else { 1 },
+            serde_json::json!({"workspace": dest, "files": plan.files.len(), "errors": errors})
+                .to_string(),
+        );
+    }
+    let mut msg = format!(
+        "{}: {} files for {}",
+        dest.display(),
+        plan.files.len(),
+        spec.name
+    );
+    if errors.is_empty() {
+        msg.push_str("\nthe Create gate: no critical or high issue");
+    } else {
+        msg.push_str(&format!(
+            "\nthe Create gate FAILS: {} critical or high issues",
+            errors.len()
+        ));
+        for i in errors.iter().take(10) {
+            msg.push_str(&format!(
+                "\n  {} {}: {}",
+                i.check,
+                i.nodes.first().cloned().unwrap_or_default(),
+                i.summary
+            ));
+        }
+    }
+    (if errors.is_empty() { 0 } else { 1 }, msg)
 }
 
 /// `sy score` (Stage 3 item 7): the scorecard for an output against its source.

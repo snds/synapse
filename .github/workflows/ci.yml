@@ -73,6 +73,10 @@ jobs:
         run: |
           python scripts/t2-check.py target/debug/sy
           python scripts/t3-on-t2.py target/debug/sy
+      - name: Create's templates hold nobody's content (U9)
+        run: |
+          python scripts/template-check.py --self-test
+          python scripts/template-check.py
       - uses: actions/setup-node@v5
         with:
           # 24 runs TypeScript tests directly (the app's format tests).

@@ -15,6 +15,7 @@
 //!   excluded with its reason, so every entry is accounted for (metric 1). Writing that plan
 //!   reproduces the folder; it is the identity import the scorecard starts from.
 
+pub mod create;
 pub mod dialect;
 pub mod fixback;
 pub mod inventory;

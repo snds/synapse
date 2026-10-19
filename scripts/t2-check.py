@@ -12,6 +12,9 @@ For each corpus/t2/<id>/:
     fails; a known one gone is reported, so the list shrinks).
   - `sy score --corpus T2`: a copy import of each passes every gate, except that gate 3 may fail
     on errors the workspace itself already has (wsx's known issues): the import adds none.
+  - **Create on T2** (Stage 3 item 9, toward C12): `sy create` from the same profile makes a
+    workspace that passes the Create gate with no issue at any severity, has every skill, project
+    and note wsx's has, and loads each expected route's skill, as wsx's does.
 
 Usage: python3 scripts/t2-check.py <path to sy>
 """
@@ -124,6 +127,44 @@ def main(sy):
             for b in bad:
                 print(f"  {b}")
     print(f"scorecards: {len(cards)} copy imports, " + ("a gate fails" if failed else "no gate fails but for errors the source has"))
+    with tempfile.TemporaryDirectory() as tmp:
+        for ws in dirs:
+            exp = json.loads((T2 / f"{ws.name}.expected.json").read_text())
+            out = Path(tmp) / ws.name
+            r = subprocess.run([sy, "create", str(T2 / "profiles.json"), "--only", ws.name, "--out", str(out), "--json"], capture_output=True, text=True)
+            problems = []
+            made = json.loads(r.stdout or r.stderr) if (r.stdout or r.stderr).strip().startswith("{") else None
+            if made is None:
+                problems.append(f"sy create failed: {r.stdout}{r.stderr}")
+            else:
+                if made["errors"]:
+                    problems.append(f"the Create gate: {[e['check'] for e in made['errors']][:5]}")
+                checked = subprocess.run([sy, "check", str(out), "--dialect", "snds-workspace", "--db", str(Path(tmp) / f"{ws.name}.db"), "--json", "--all"],
+                                         capture_output=True, text=True)
+                found = json.loads(checked.stdout)["issues"]
+                if found:
+                    problems.append(f"{len(found)} issues: {[(i['severity'], i['check']) for i in found][:5]}")
+                for s_ in exp["skills"]:
+                    if not (out / "03-skills" / s_ / "SKILL.md").is_file():
+                        problems.append(f"no skill {s_}")
+                for p_ in exp["projects"]:
+                    if not (out / "07-projects" / p_ / "SESSION-STATE.md").is_file():
+                        problems.append(f"no project {p_}")
+                for k in exp["knowledge"]:
+                    if not (out / k).is_file():
+                        problems.append(f"no note {k}")
+                for route in exp["routes"]:
+                    mine = engine(sy, out, [route["request"]])[0]
+                    theirs = engine(sy, ws, [route["request"]])[0]
+                    want = f"03-skills/{route['loads']}/SKILL.md"
+                    if want not in mine:
+                        problems.append(f"{route['request']!r} doesn't load {route['loads']} in the created workspace: {mine}")
+                    if want in theirs and want not in mine:
+                        problems.append(f"wsx's loads {route['loads']} for {route['request']!r}; the created one doesn't")
+            failed |= bool(problems)
+            print(f"create {ws.name}: {'ok' if not problems else 'FAIL'}" + (f" — {made['files']} files, no issues" if made and not problems else ""))
+            for p_ in problems:
+                print(f"  {p_}")
     print("T2:", "FAIL" if failed else "PASS", f"({len(dirs)} workspaces)")
     return 1 if failed else 0
 
