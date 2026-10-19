@@ -1,0 +1,230 @@
+# Stage 4: Personas and access
+
+**Goal:** the right login and the right tools for each persona, everywhere. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-4-personas-and-access); the design is the access module ([overview](../plan/access/00-overview.md), [systems](../plan/access/01-systems.md), [how it works](../plan/access/03-how-it-works.md), [security](../plan/access/04-security.md), [phases](../plan/access/06-phases.md)). Size: 10–15 focused weeks in the roadmap, which counted the access phases alone. With personas, sealed facts and the Integrations screen this plan sizes it at about 19.
+
+**Status:** **draft, 2026-10-19, for Sean's go.** Nothing in it is built. Stage 3's open parts (agent runs, the skill library, Windows) run alongside; nothing here waits on them. The decisions at the end are proposed; work would proceed on them unless Sean says otherwise.
+
+**TL;DR:**
+
+- **One new program, `sy-access`,** the only part that ever holds a secret. It runs beside the tray service from login, decides every request from your rules, and fails closed (D91).
+- **Three phases, each useful on its own:** **Watch** sees credential trouble before a tool fails (no secrets held); **Broker** gives git, `gh`, SSH and other tools the right identity with no "active account" to flip; **Gateway** lets agents use Linear, Jira and GitHub through the right account without ever seeing a token.
+- **Personas in the model,** including two installs of the same app, each tied to one persona; each install gets only its persona's rules, skills and tools.
+- **Sealed facts (D64):** sensitive specifics become slots with generic stand-ins in the files, their values in an encrypted store per persona, with a guard that refuses writing a value into a plain file.
+- **The Integrations screen:** every MCP server, CLI and API connection per persona, with the externals lifecycle (D108).
+- **Done when:** two weeks of daily use on all three devices with no wrong-identity event and no manual `gh auth switch`, the red-team scenarios pass, and two Claude desktop installs, one per persona, are each routed correctly.
+
+## What earlier stages already give
+
+| Piece | Where | Used by |
+|---|---|---|
+| The tray service, resident from login, its scheduler and notifications | `sy-service` (Stage 2, D91) | 4, 5 |
+| The local API: one user, one machine, socket or pipe (D96) | `sy-service`, `sy-os` | 4 |
+| OS calls: Touch ID and Hello, the pipe's access list and client check (D92) | `sy-os` | 4, 6 |
+| The device data key, unlocked by Touch ID or a Hello passkey (D93) | `sy-os`, `sy-service` | 6, 15 |
+| `age` sealing, tested in the sealed-note spike (D73, D77) | Stage 0 spike, `sy-service` | 15 |
+| Surface detection and the catalog: 39 apps, where each reads its rules | `sy-surface`, `catalog/surfaces.json` | 5, 13, 14 |
+| The Surface installer: marked blocks, records, byte-exact uninstall | `sy-surface` (Stage 3 item 12) | 11, 13, 14 |
+| The facts engine: homes, slots, views, drift | `sy-check/facts` | 15 |
+| Health's one issue list, the tray's states, the Agent apps screen | `app/` | 5, 10, 13 |
+| Project connections (GitHub, Jira, Linear) and tickets through your own `gh` | `sy-service` | 16 |
+| The workspace's `externals.py` and its reviewed-plan contract (D108) | the workspace | 16 |
+| The identity host for MCP logins, static files on Cloudflare Pages (D75, D76) | Sean's zone | 12 |
+
+## Exit tests
+
+The stage is done when these pass on the Personal MBP, the Windows PC and the Work MBP. Scenario IDs (S1–S12) are the access plan's [red-team scenarios](../plan/access/04-security.md#security-testing-plan).
+
+| # | Test | Measure | Target |
+|---|---|---|---|
+| A1 | **Watch** | Real credential incidents over two weeks on all three devices | Every one notified before a tool failed; fewer than one false alarm a day |
+| A2 | **Right identity** | Wrong-identity commits, pushes or tracker writes over two weeks of daily use | 0; and 0 manual `gh auth switch` |
+| A3 | **Helper speed** | The git credential step | Under 50 ms at the 95th percentile |
+| A4 | **Walls hold** | Property tests over random rules and contexts | A wall is never crossed; an unmatched request is always refused |
+| A5 | **Red team** | Scenarios S1–S4 and S8–S12, scripted | All pass (S5–S7 are the fleet's, Stage 6) |
+| A6 | **No secret at rest** | A canary token through every flow, then a search of logs, state, crash output and process environments | Found nowhere |
+| A7 | **Gateway** | Two Linear workspaces, Jira and GitHub's MCP server, from Claude Code and Cursor, on Mac and Windows | All work; employer identities exist on the Work MBP only |
+| A8 | **Two installs, two personas** | Two Claude desktop apps, one per persona | Each gets only its persona's rules, tools and accounts |
+| A9 | **Drift** | A surface's MCP config edited by hand, or by the app itself | Caught within a day, with the fix offered |
+| A10 | **Sealed facts** | A sealed value written into a plain file by the app, an agent or a merge | Refused; the canary value appears in no file in git |
+| A11 | **Clean uninstall** | git config, PATH and each app's config before install and after `sy uninstall` | Identical, byte for byte |
+| A12 | **Windows matches the Mac** | A1–A11 on the Windows PC (personal identities only) | Same results |
+
+## Work items
+
+| # | Item | Where | Depends on | Size (days) |
+|---|---|---|---|---|
+| 1 | **Stage start:** this plan, the decisions, the threat-model review | docs | — | 2 |
+| 2 | **Spikes** SP1–SP6 (the access plan's Phase 0) | `spikes/` | 1 | 5 |
+| 3 | **Personas, instances and the policy:** the model, the rules file, the rule engine and tester | `sy-model`, `sy-access` (new) | 1, D109 | 8 |
+| 4 | **The access process:** from login, socket or pipe, roles, caller check, fails closed | `sy-access`, `sy-os` | 3, D110 | 6 |
+| 5 | **Watch:** the checks, in Health, the tray and notifications; `sy status`, `sy doctor` | `sy-access`, `app/` | 4 | 6 |
+| 6 | **Secure storage:** class vault keys on each OS | `sy-access`, `sy-os` | 4, D93 | 6 |
+| 7 | **Sign-in and tokens:** device flow, `gh` import, pasted token, SSH keys, pinning, refresh | `sy-access` | 6, D112 | 6 |
+| 8 | **The doors:** credential helper, commit identity, `gh` shim, `sy ssh`, `sy run`, `sy as`, `sy explain` | `sy` | 7 | 7 |
+| 9 | **The audit log** and Activity | `sy-access`, `app/` | 4 | 3 |
+| 10 | **Personas & access screens:** Identities, Rules with the tester, Activity | `app/` | 5–9 | 6 |
+| 11 | **Install and uninstall** for git config, PATH and app configs | `sy`, `sy-surface` | 8 | 3 |
+| 12 | **The gateway:** `sy mcp` relay, MCP sign-in, upstream modes, tool policy | `sy-access`, `sy` | 7 | 9 |
+| 13 | **Surfaces:** the gateway's entries placed by the Surface installer, drift, hosted surfaces | `sy-surface`, `app/` | 12 | 5 |
+| 14 | **Persona-aware placement:** each install gets only its persona's rules, skills and tools | `sy-surface` | 3, 13 | 4 |
+| 15 | **Sealed facts:** the persona store, sealed slots, the write guard | `sy-check`, `sy-write`, `sy-access` | 6, D111 | 7 |
+| 16 | **The Integrations screen,** with externals (D108) | `app/`, `sy-service` | 12, D113 | 6 |
+| 17 | **Windows parity** on the Windows PC | all | 2–16 | 4 |
+| 18 | **Rollout:** Personal MBP, then the Windows PC, then the Work MBP; two weeks of daily use | — | 2–17 | 2 |
+| 19 | **Stage 4 scorecard** | `scripts/` | all | 2 |
+| | **Total** | | | **97 days, about 19 weeks** |
+
+```mermaid
+flowchart LR
+  I1["1 Stage start"] --> I2["2 Spikes"] --> I3["3 Personas and policy"] --> I4["4 Access process"]
+  I4 --> I5["5 Watch"]
+  I4 --> I6["6 Secure storage"] --> I7["7 Sign-in"] --> I8["8 Doors"] --> I11["11 Install, uninstall"]
+  I4 --> I9["9 Audit"]
+  I7 --> I12["12 Gateway"] --> I13["13 Surfaces"] --> I14["14 Placement"]
+  I6 --> I15["15 Sealed facts"]
+  I12 --> I16["16 Integrations"]
+  I5 --> I10["10 Screens"]
+  I8 --> I10
+  I14 --> I17["17 Windows parity"] --> I18["18 Rollout"] --> I19["19 Scorecard"]
+```
+
+_Arrows mean "needs". Watch (5) ships on its own once the process exists; Broker is 6–8 and 11; Gateway is 12–14._
+
+### 1. Stage start
+
+- This plan, with its exit tests and work items.
+- **The threat-model review** the access plan asks for at the start of every phase: [security](../plan/access/04-security.md) brought up to date with what Stages 2 and 3 built (the service, the local API, the lock, the Surface installer), and a `security-review.md` for this stage in the shape of Stage 3's.
+- The decisions below.
+
+### 2. Spikes
+
+The access plan's six questions, each answered with throwaway code before anything is built on it.
+
+| Spike | Question | Where |
+|---|---|---|
+| SP1 | Does git pass the repo path to the helper (`useHttpPath`), and can the helper read the calling repo's remotes from its folder, in under 50 ms? | Mac now, then Windows |
+| SP2 | Can the access process identify and verify its caller: macOS audit token to code signature, Windows pipe client to Authenticode? | Needs signed builds (D110 covers the meantime) |
+| SP3 | Keychain access groups for a signed CLI and process; Secure Enclave wrapping; on Windows a TPM-held key with Hello | Needs an Apple team, then the Windows PC |
+| SP4 | Can an `rmcp` stdio relay reach Linear's hosted MCP server with OAuth (dynamic registration) and with a bearer token, two Linear accounts side by side? | Mac now |
+| SP5 | Do agent shells pick up the PATH shim and `GH_TOKEN` (Claude Code, Cursor, Codex), including non-interactive shells? | Mac now, then Windows |
+| SP6 | Does Synapse coexist with Git Credential Manager on Windows, and which `ssh` does `core.sshCommand` reach? | The Windows PC |
+
+**Done when** every spike is answered, or the design changed to match what was learned.
+
+### 3. Personas, instances and the policy
+
+- **Personas in the model:** users define their own; work and personal are defaults. Each app install is an **instance** tied to one persona, so two Claude desktop apps can belong to two personas ([workspace model](../plan/01-workspace-model.md)).
+- **The rules file:** one TOML file, checked against `policy.schema.json` (v1, frozen at the end of this item): identities, routes, walls, per-account limits.
+- **The rule engine:** classifies each request from its context (mostly the repo's remotes; a repo with any employer remote counts as employer for all of them), picks the identity, enforces walls and limits, and refuses anything unmatched. No OS code, so it's tested the same everywhere.
+- **The rule tester and validator:** overlapping rules, unreachable identities and wall conflicts caught before saving.
+- **Property tests (A4).**
+
+### 4. The access process
+
+- **`sy-access`,** its own program (D91), running as you from login: a launch agent on the Mac, a logon task on Windows, beside the tray service.
+- **Its channel:** a socket in a folder only you can open, or a pipe only your account can open; versioned, strict, size-limited JSON-RPC, fuzz-tested.
+- **Roles:** helper (may ask for a credential, subject to the rules), UI (manages everything, reads no secret), admin CLI (like UI, sensitive commands need presence).
+- **The caller check** on every connection (D110 until builds are signed).
+- **Fails closed:** stopped means every door hands out nothing and says how to fix it (S12).
+
+### 5. Watch
+
+The access plan's Phase 1, moved here by D95. It holds no secret and works before anything else in this stage.
+
+- **Checks:** `gh`'s active account against the device's default; each token's validity, account, expiry and SSO status; commit identity in your registered repos; git config sanity; each surface's MCP config and connectivity; Vaultwarden's reachability, version and certificate; disk encryption; clock skew.
+- **Where they show:** Health's one issue list (D84), the tray's states, and a notification per new problem, deduplicated.
+- **`sy status`** and **`sy doctor`.**
+- **Ships alone:** Watch can run on all three devices for its two weeks (A1) while Broker is built.
+
+### 6. Secure storage
+
+- **Mac:** Keychain items in Synapse's access group, this device only; two class keys wrapped by a Secure Enclave key. The personal class unlocks with your session; the employer class needs Touch ID, held for the presence interval (8 hours by default), then wiped.
+- **Windows:** an encrypted vault file, not Credential Manager (any program running as you can read that); its keys behind a non-exportable TPM key; the employer class unlocks through the Hello passkey D93 already uses. The Windows PC holds personal identities only.
+- **Builds on D93:** the device data key Stage 2 made stays; class keys are added beside it.
+- **Memory hygiene:** locked pages, wiped on drop, types that can't be printed; no crash dumps. **Leak tests (A6).**
+
+### 7. Sign-in and tokens
+
+- **GitHub:** device flow through a GitHub App you register (D112), `gh` import, or a pasted token.
+- **SSH:** generate or import a key per identity.
+- **Identity pinning:** a sign-in to the wrong account is refused (S11). Tokens broader or longer-lived than an identity's limits are refused at sign-in.
+- **Token lifecycle:** refresh before expiry; expiry flagged at least 7 days ahead.
+
+### 8. The doors
+
+| Door | For | How |
+|---|---|---|
+| `git-credential-sy` | git over HTTPS | The token through the helper's output pipe, never the environment or a file |
+| Commit identity | Every commit | `includeIf` files written from the rules |
+| `gh` shim | Anything that runs `gh` | The real `gh` with `GH_TOKEN` set for that one process |
+| `sy ssh` | git over SSH | `ssh` with only the identity's key |
+| `sy run -- <command>` | Other CLIs | Secrets placed from references like `sy://gh-personal/token` |
+| `sy as`, `sy explain` | You | A one-off override (presence, logged, never across a wall); "why this identity" |
+
+### 9. The audit log
+
+Every decision: granted or refused, which program and surface asked, the target, the identity, the rule. Hash-chained, checked daily, never a secret value. **Activity** shows it, refusals first.
+
+### 10. Personas & access screens
+
+The access plan's screens, in the app's place for them (D84): **Identities** (provider, class, devices, token status, last use; add, reconnect, remove), **Rules** with the tester ("Repos owned by snds on GitHub → Personal GitHub"), **Activity**. Overview's issues live in Health. **Devices** waits for Stage 6. By design, no secret is ever shown and there's no copy-token button.
+
+### 11. Install and uninstall
+
+The shims on PATH, the credential helper and `sshCommand` in git config, and each app's settings, each backed up and recorded like the Surface installer's writes; `sy uninstall` puts every one back byte for byte (A11).
+
+### 12. The gateway
+
+- **`sy mcp <service>`:** a tiny relay agent apps start like any local MCP server. It passes the app's folder and process chain; the access process picks the identity and opens the upstream connection.
+- **MCP sign-in:** one OAuth client per identity, both protocol eras on `rmcp` (D69): discovery, dynamic registration, PKCE, loopback redirects, the client metadata document on the identity host (D75, D76).
+- **Upstream modes:** remote with OAuth, remote with a bearer token, a local server process with the token in its environment only.
+- **Tool policy per identity:** allow, deny, read-only, or ask first; an "ask first" arrives as a notification and the call waits for you (S8). The token never reaches the app or the model.
+
+### 13. Surfaces
+
+- **The gateway's entries** (`sy mcp linear`, `sy mcp jira`, `sy mcp github`) placed in each app's MCP config by the Surface installer, reviewed once, recorded, removable byte for byte. The Stage 3 installer never wrote MCP config; this item adds it.
+- **Drift:** a hand edit, or the app rewriting its own config, caught within a day with the fix offered (A9).
+- **Hosted surfaces** (claude.ai connectors, cloud agents) as a checklist with reminder dates: they sign in on the vendor's servers, out of Synapse's reach.
+- **Where:** Agent apps, beside what each app already reads.
+
+### 14. Persona-aware placement
+
+Each instance gets only its persona's rules block, pointer skills and gateway entries. Two Claude desktop installs, one per persona, each routed correctly (A8). The installer's records gain the instance and persona each write is for.
+
+### 15. Sealed facts
+
+- **The persona store:** sensitive values, `age`-encrypted (D73, D77) under the persona's key, outside git, in the app's data folder; per device until Stage 6 (D111).
+- **Sealed slots:** in plain files a sensitive specific becomes a slot with a generic stand-in; the facts engine resolves it on this device, for you, in the app.
+- **The write guard:** the writer refuses any write that puts a sealed value into a plain file, whoever asks: the app, an agent's proposal, a merge (A10).
+- **The Library** shows a slot's stand-in, and its value when unlocked.
+- **Not here:** moving the workspace's existing sensitive specifics into slots is D65's cleanup, after Stage 3; this item builds what it needs.
+
+### 16. The Integrations screen
+
+Per persona: each MCP server, CLI and API connection, its account and status, and the gateway's tool policy. **Externals** (D108): add from an npm name or a git URL, update in place, roll back, remove with a reason, each as a reviewed plan from the workspace's `externals.py`, applied with the exact pin you saw and refused if the plan changed. Jira tickets, today links only, become readable through the gateway.
+
+### 17. Windows parity, 18. Rollout, 19. Scorecard
+
+- **Windows:** every exit test on the Windows PC, personal identities only.
+- **Rollout, in the access plan's order:** the Personal MBP with personal identities; then the Windows PC; then the Work MBP with both classes, after a clean week (your employer's IT approval is confirmed, 2026-10-14). Then two weeks of daily use (A1, A2).
+- **Scorecard:** `scripts/scorecard.py --stage 4`, counts only.
+
+## Decisions (proposed 2026-10-19)
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| D109 | **The order:** personas and the rules first; Watch ships on its own as soon as the access process runs; then Broker, personal identities on the Personal MBP first; then the gateway; sealed facts in parallel with the gateway. | Each step is useful alone, and Watch needs no secret, so its two weeks start early. | The access plan's strict phase gates (slower); everything at once |
+| D110 | **Until builds are signed,** the access process accepts only its own helpers, checked by their install path and a SHA-256 recorded at install, and only personal identities are brokered. Employer identities wait for signed builds and the code-signature check (SP2, D94). | Apple's membership is still blocked, and the caller check rests on signatures. A hash in a file you can write is weaker against malware running as you, so it guards personal accounts only. | Waiting for signing to start Broker at all; trusting any caller |
+| D111 | **Sealed facts stay per device until Stage 6.** A device that needs a value has it entered there, or opened from a passkey-encrypted file you carry. Nothing syncs before the fleet's keys exist. | Sync needs the fleet key and enrollment (Stage 6). | Syncing through the workspace's git (a sealed value would sit in git, even encrypted) |
+| D112 | **GitHub sign-in is a private GitHub App you register** under your own account: the device flow, short-lived user tokens with refresh, fine-grained to the repos you pick. Synapse's own registrations wait for product work (Stage 7). | It's the access plan's GitHub route, and only you can register it. | A classic OAuth app (broad scopes); pasted tokens only |
+| D113 | **One Integrations list per persona** holds the gateway's servers, CLIs and externals (D108). Employer entries exist on the Work MBP only. | One place for every connection, and the walls the rest of the stage keeps. | Externals on their own screen |
+
+## What you'll be asked for
+
+- **Your go** for this stage, and to confirm or change D109–D113.
+- **An Apple team** (the free Personal Team first): SP2 and SP3, and with them the employer class (D110).
+- **A GitHub App** registered under your account (D112); Claude gives the exact settings.
+- **Sign-ins:** each identity once (GitHub, both Linear workspaces, Jira) as items 7 and 12 land; employer ones on the Work MBP only.
+- **Windows PC time:** SP3, SP6, then every exit test (items 2, 17).
+- **Two weeks of daily use** on all three devices (A1, A2).
+- **The Vaultwarden track** stays yours and independent; Watch checks it once it's up.

@@ -180,6 +180,8 @@ This is a long project. That is why every stage has to be useful on its own. Sta
 
 **Exit:** as in the access phases, plus a duplicate-install setup (two Claude desktop apps, one per persona) routed correctly.
 
+**Plan:** [STAGE-4.md](../stage-4/STAGE-4.md), a draft from 2026-10-19 waiting for Sean's go: 19 items, exit tests A1–A12, decisions D109–D113 proposed. It sizes the stage at about 19 weeks, because personas, sealed facts and the Integrations screen join the access phases.
+
 ---
 
 ## Stage 5: Agents, plugins, 3D

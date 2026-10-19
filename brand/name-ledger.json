@@ -209,7 +209,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 23
+    "pinned": 24
    }
   },
   {
@@ -299,6 +299,13 @@
    "path": "docs/stage-3/STAGE-3.md",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-4/STAGE-4.md",
+   "kinds": {
+    "mention": 4
    }
   },
   {
