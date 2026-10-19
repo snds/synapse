@@ -1,0 +1,190 @@
+# Stage 3: Import, create, measure
+
+**Goal:** bring workspaces in and create new ones, with proof. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-3-import-create-measure); the pipelines are in [Create and import](../plan/04-generator-and-importer.md), the gates in [Measurement](../plan/05-measurement.md). Size: 8–12 focused weeks in the roadmap; this plan sizes it at about 13, because Import into this workspace (D99) joined it.
+
+**Status:** started 2026-10-18, on Sean's go ("Continue with stage 3"). Stage 2's remaining steps (signing, the Windows PC, Sean's walk-throughs) run alongside; nothing here waits on them. The decisions below proceed on their recommendations unless Sean says otherwise.
+
+**TL;DR:**
+
+- **One shared middle:** the *workspace plan*, a JSON list of every node, edge and file, shown as a diff and written by the same writer into a new folder (item 2).
+- **Import:** a pinned, read-only snapshot, then inventory, the baseline of today's routing, a pre-pass, a deep scan by agents with read-only tools, assembly, the sanitize gate, synthesis into a domain map, your review, then write, verify and score (items 3–6).
+- **Create:** a profile from forms or an agent interview, a resolver that picks or adapts skills, the defaults the first scan taught, then the same plan, writer and gate (items 9–10).
+- **Proof:** `sy score` for every run, a corpus in CI (T2 generated, T3 seeded breakage, T4 other formats), and your own workspace (T1) locally (items 7–8).
+- **Plus:** importing *into* this workspace (D99), the Surface installer's writes, fix-back to the original, and `wsx` parity, after which project 18 is archived here.
+- **Done when:** your workspace round-trips within every starting gate, each T2 profile produces a workspace that passes every check and task equivalence, and `wsx` parity lets project 18 be archived.
+
+## What earlier stages already give
+
+| Piece | Where | Used by |
+|---|---|---|
+| The model v1 and its schemas, `finding.schema.json` among them | `schemas/v1/`, [model-v1](../model/model-v1.md) | 2, 5, 9 |
+| The index: every file typed, frontmatter, links, typed edges, permanent IDs | `sy-index` | 3, 4, 7 |
+| The checks, and the tool runner for a workspace's own tools | `sy-check` | 4, 6, 7 |
+| The router, identical to `skill-loadset.py` on 5,488 requests (E2) | `sy-route` | 4, 7 |
+| The writer: compare-and-swap, atomic writes, proposals, undo | `sy-write` | 2, 6, 11, 13 |
+| The facts engine: homes, slots, views, drift | `sy-check/facts` | 2, 9 |
+| The scan protocol, its pre-pass and assembler, run once on your workspace | [scan-protocol-v1](../stage-0/scan-protocol-v1.md), `scripts/scan-*.py` | 4, 5 |
+| The routing oracle and T1/T1b snapshots, local | `~/Projects/synapse-sandbox/` | 4, 7 |
+| T3 seeded breakage with its answer key | `corpus/t3/` | 7, 8 |
+| Surface detection and the catalog | `sy-surface`, `catalog/surfaces.json` | 12 |
+| The app: Health, the Library, proposals, the workspace control (D99) | `app/` | 6, 7, 9, 11 |
+| `wsx`: interview, profile, resolver, scaffold, adapters, its `VALIDATION.md` contracts | vault project 18 | 8, 9, 14 |
+
+## Exit tests
+
+The stage is done when these pass on Sean's Mac and on Windows. Numbers in brackets are the [measurement](../plan/05-measurement.md) metrics.
+
+| # | Test | Measure | Target |
+|---|---|---|---|
+| C1 | **Coverage** [1] | Files of T1b mapped, or excluded with a written reason | 100% accounted for; at least 99% mapped |
+| C2 | **Edge fidelity** [2] | Recall of edges, T1b against its import | At least 99% for hard edges, 97% for soft |
+| C3 | **Structural validity** [3] | Errors from every check on each output (T1b's import, every T2 workspace) | 0 |
+| C4 | **Routing and close-out** [4, 5] | The oracle's requests on the import: identical load sets, and lens sets | At least 95% exact each; foundations first 100% |
+| C5 | **Token cost** [6] | Session floor, median and p95 load set, worst case, against T1b | No regression above 5% |
+| C6 | **Determinism and idempotence** [7, 8] | The same input twice; the output imported again | 100% identical; 0 new proposals |
+| C7 | **Scanner recall and precision** [9] | Findings on T3 against its answer key | Recall at least 90%, precision at least 80% |
+| C8 | **Scan stability** [10] | Findings shared by two scans of the same snapshot | At least 90% |
+| C9 | **The Create gate** | A deep scan of each generated T2 workspace | No high or critical findings |
+| C10 | **Task equivalence** [12] | Real tasks run by an agent against source and output, graded by a rubric with Sean's spot checks | Equal or better on at least 90%. Run once for the release. |
+| C11 | **Surface reach and install safety** [18, 19] | Each file-based app loads the rules; each app's config before install and after uninstall | 100% reach; identical after uninstall, 0 of your lines changed |
+| C12 | **`wsx` parity** | Each `wsx` `VALIDATION.md` contract, run through `sy create` | Every contract met, so project 18 can be archived with provenance |
+
+Also tracked, without a gate yet: agent dependence [11], review load [13], scan cost [20].
+
+## Work items
+
+| # | Item | Where | Depends on | Size (days) |
+|---|---|---|---|---|
+| 1 | **Stage start:** this plan, the decisions, the [security review](security-review.md) | docs | — | 2 |
+| 2 | **The workspace plan:** schema, build, diff, write into a new folder | `sy-plan` (new), `sy-write` | — | 5 |
+| 3 | **Import A–B:** snapshot and inventory, for any dialect | `sy-plan`, `sy-index` | 2 | 4 |
+| 4 | **Import C–D:** the baseline and a general pre-pass | `sy-route`, `sy-check` | 3 | 4 |
+| 5 | **The deep scan as an agent job:** packets, read-only agent passes, ledgers, assembly, the sanitize gate, synthesis | `sy-service`, `sy-check` | 4, D102 | 7 |
+| 6 | **Review and write:** the Import screen, the plan written and verified | `app/`, `sy-plan` | 2, 5 | 6 |
+| 7 | **The scorecard:** `sy score`, and Health → Create and import | `sy`, `app/` | 2 | 5 |
+| 8 | **The corpus in CI:** T2 profiles, T4 formats, T3 on T2 | `corpus/`, CI | 7, D104 | 4 |
+| 9 | **Create:** the profile, the forms, the resolver, learned defaults, the Create gate | `sy-plan`, `app/` | 2, 7, D101, D105 | 8 |
+| 10 | **The agent interview** for Create | `sy-service`, `app/` | 9, D102 | 3 |
+| 11 | **Import into this workspace** (D99): the merge and its clash rules | `sy-plan`, `app/` | 6 | 4 |
+| 12 | **The Surface installer's writes:** review, placement, records, uninstall | `sy-surface`, `app/` | 2 | 5 |
+| 13 | **Fix-back** to the original, through its own process | `sy-plan`, `app/` | 6 | 2 |
+| 14 | **`wsx` parity,** then project 18 archived here | all | 8, 9 | 2 |
+| 15 | **Windows parity** | all | 2–14 | 2 |
+| 16 | **Stage 3 scorecard** | `scripts/` | 7 | 2 |
+| | **Total** | | | **65 days, about 13 weeks** |
+
+```mermaid
+flowchart LR
+  I1["1 Stage start"] --> I2["2 Workspace plan"]
+  I2 --> I3["3 Import A–B"] --> I4["4 Import C–D"] --> I5["5 Deep scan"]
+  I5 --> I6["6 Review and write"]
+  I2 --> I7["7 Scorecard"] --> I8["8 Corpus in CI"]
+  I2 --> I9["9 Create"] --> I10["10 Agent interview"]
+  I6 --> I11["11 Import into this workspace"]
+  I6 --> I13["13 Fix-back"]
+  I2 --> I12["12 Surface installer"]
+  I8 --> I14["14 wsx parity"]
+  I9 --> I14
+  I14 --> I15["15 Windows parity"] --> I16["16 Scorecard"]
+```
+
+_Arrows mean "needs". Items 7 and 12 need only the plan, so they can run beside Import._
+
+### 1. Stage start
+
+- This plan, with its exit tests and work items.
+- **The decisions** below, each proceeding on its recommendation.
+- **The [security review](security-review.md):** what importing untrusted workspaces, running agents over them and writing new ones adds.
+
+### 2. The workspace plan (`sy-plan`)
+
+- **A JSON document** (`plan.schema.json`): the workspace's nodes, edges, files and adapters, each with its source (your answers, an imported file, or a finding). Files carry their text, or the path and hash they're copied from.
+- **Built, diffed, written.** `sy plan diff` shows it against a folder (as a list and as file diffs); `sy plan write` writes it into a **new, empty folder** through the writer, never over anything. The same plan always writes the same bytes.
+- **Checked after writing:** every check runs on the result, and the plan records what each file was for.
+
+### 3. Import A–B: snapshot and inventory
+
+- **A. Snapshot:** a git workspace is exported at a pinned commit (tracked files only, no `.git`, no hooks), read-only, with a manifest; a folder without git is copied the same way. Symlinks are recorded, never followed; the size caps of the index apply.
+- **B. Inventory:** the dialect is detected (this workspace's, a plain Obsidian vault, an `AGENTS.md` repo, Cursor rules, a Claude Code skills folder, a flat `wsx` workspace), its layout map applied, every file typed or excluded with a reason. Coverage (metric 1) comes from here.
+
+### 4. Import C–D: baseline and pre-pass
+
+- **C. Baseline:** the source's own routers run on a fixed request set (every trigger, plus the committed edge cases), twice, to prove the answers stable. In the engine, `sy route --batch` replaces `build-routing-oracle.py` for any workspace whose routing the engine understands; a workspace with its own router runs it through the tool runner only when it's yours (D80).
+- **D. Pre-pass:** the link graph, the rule checks, reachability from the baseline, and **packets computed from the graph** (by domain and hub, 45–100 files each), not the hand-made map scan v1 used.
+
+### 5. The deep scan as an agent job
+
+- **One agent pass per packet,** in parallel, each reading every file of its packet and following links out of it when judging. The agent has **read-only tools and no network beyond its model** (D102), works on the snapshot, and reports only through `finding.schema.json`, with quoted evidence and a coverage ledger.
+- **Assemble:** ledgers cover their packets; findings validated, synonyms mapped, duplicates merged; rule findings the agents disproved are recorded as retractions (they fix the rules).
+- **The sanitize gate:** raw findings stay on the machine; anything shown outside the app is checked against the deny list.
+- **Synthesize:** issues that cross domains, and the domain and area map with the decisions a person must make.
+- **Before each run,** the app shows its expected cost (today about 8.4 million agent tokens per 1,000 files) and runs only when you confirm. A run stops at its budget.
+
+### 6. Review and write
+
+- **The Import screen:** the domain map's decisions, then each finding as a proposal (accept, edit, reject), the plan as a list, a graph and file diffs.
+- **Write and verify:** the approved plan is written into a new folder, every check runs on it, and `sy score` compares it with the source and the baseline.
+
+### 7. The scorecard
+
+- **`sy score <source> <output>`:** metrics 1–8 and 13, saved as JSON and a readable page; every failed gate links to the files, edges or requests that differed.
+- **`sy score --corpus T2,T3,T4`** for CI, and `--corpus T1` for your snapshot, locally.
+- **Health → Create and import:** each run's scorecard, with trends.
+
+### 8. The corpus in CI
+
+- **T2:** about ten generated profiles (D104), each with its expected results.
+- **T4:** small fixtures of each other format.
+- **T3 on T2:** the seeded-breakage script run on T2 copies, so CI checks scanner recall without your workspace.
+- Every gate on T2–T4 blocks a release (measurement's rules); T1 failures block until you've reviewed them.
+
+### 9. Create
+
+- **The profile** (from `wsx`'s `profile.yaml`): devices and apps, personas and walls, domains and expertise, integrations, preferences, lifecycle.
+- **The forms** (steps 1–6) in the app, and **the resolver** (step 7): for each domain, pick a skill from the template library, adapt one, or mark one to write.
+- **Learned defaults** from the first scan: triggers on every spoke, no cross-domain hard prerequisites, lenses scoped to their domains, project skills tagged, no grants in batons, sealed facts from the first write, one source per rule, skills within the Agent Skills spec.
+- **The patterns** every generated workspace gets (the session card, batons, Layer 0 routing, close-out, the QA gate, walls, the harness with token budgets, plain language), never anyone's personal or employer content.
+- **The Create gate:** the generated workspace passes the deep scan with no high or critical findings (C9).
+
+### 10. The agent interview
+
+- With an agent connected, steps 1–6 can be a conversation that fills the same profile, and step 7 can write a skill at your level for a domain the library lacks. The interview's output is the profile, reviewed like any other.
+
+### 11. Import into this workspace (D99)
+
+- The importer's stages, then a **mechanical merge**: identical files skipped; same name, different content: keep both with a suffix, replace, or keep yours (yours by default); frontmatter lists unioned; links rewritten; walls and the sanitize gate enforced; batons split by D98. One proposal, applied whole, with undo.
+- Without an agent, near-duplicates wait in an inbox with the mechanical default.
+
+### 12. The Surface installer's writes
+
+- **One review,** then placement in each app's location, an **install record** per app (`install-record.schema.json`), tests that each app loads the rules (metric 18), and an uninstall that leaves each app's config as it was (metric 19).
+
+### 13. Fix-back
+
+- Chosen findings go to the original **through its own process**: for your workspace, a branch for your review; for an employer workspace, never from here.
+
+### 14. `wsx` parity
+
+- Each `wsx` contract runs through `sy create`. When all pass, project 18 is archived into this repo with provenance, and `wsx` stops being the reference.
+
+### 15. Windows parity, 16. Stage 3 scorecard
+
+- Every exit test on the Windows PC; `scripts/scorecard.py --stage 3`.
+
+## Decisions (proposed 2026-10-18)
+
+| # | Decision | Recommendation | Why |
+|---|---|---|---|
+| D101 | **The generator's engine** (the big picture's open decision 3) | Create is rebuilt in the Rust core. `wsx` is its spec and its test oracle until parity (C12). | One engine for Create and Import; the same writer, checks and scorecard; no Python on Windows. |
+| D102 | **The deep scan's agent** | Claude Code run headless (`claude -p`), one process per packet, with only read tools (Read, Grep, Glob), no network beyond the model, in the snapshot's folder; the service runs the passes. | It uses your existing sign-in, so no API key is stored; its tool limits are enforced by the program, not by the prompt. The alternative is the Agent SDK with an API key. |
+| D103 | **Where output is written** | Always a new, empty folder you pick; an import of your own workspace goes beside its snapshot in the sandbox. Never into the source, never over a non-empty folder. | Import must never touch the original, and a plan's write is all or nothing. |
+| D104 | **The T2 profiles** (your part of Stage 3) | Ten: `wsx`'s "Priya Nair", a work-only engineer, a personal-only hobbyist, a designer with a design system, a researcher with heavy knowledge, a writer with no code, a mixed user with three personas, a team lead with shared projects, a minimal one-domain user, and a Windows-only user. | Breadth across personas, domains and devices, as measurement asks; change any of them. |
+| D105 | **The template library** | Start from `wsx`'s templates and the general patterns of your workspace, rewritten as generic skills. Nothing personal or employer-specific; the name ledger and the employer-substance check run on it. | Create without an agent needs skills to pick; your workspace is the best-tested source of patterns, but only its patterns may leave it. |
+
+## What you'll be asked for
+
+- Confirm or change D101–D105 (the work proceeds on the recommendations meanwhile).
+- **Pick the T2 profiles** (D104), or keep the ten above.
+- **Confirm each deep scan** before it runs, with its expected cost.
+- **Review the import proposals** for your workspace, the domain map's decisions first.
+- Spot-check task equivalence (C10) once, for the release.
