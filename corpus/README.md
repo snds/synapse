@@ -7,9 +7,11 @@ Test workspaces for scoring Create, Import and the scanner. The sets are defined
 | **T1: Sean's workspace** | `~/Projects/synapse-sandbox/t1-workspace@<commit>/`, read-only, with a `.snapshot.json` manifest beside it | **Never.** It stays on Sean's Mac. |
 | **T2: Generated workspaces** | `corpus/t2/` (to be added) | Yes |
 | **T3: Seeded breakage** | `corpus/t3/`, with an answer key per copy. Copies based on T1 stay in `corpus/local/`, which is git-ignored. | T2-based copies only |
-| **T4: Other formats** | `corpus/t4/` (to be added) | Yes |
+| **T4: Other formats** | `corpus/t4/`: an Obsidian vault, an `AGENTS.md` repo, Cursor rules, Claude Code skills, a flat `wsx` workspace, plain files | Yes |
 
 **Current snapshot, T1b (Stage 1 item 10):** commit `0f46578` of the workspace, taken 2026-10-16 02:14 UTC, after the fix-backs. 2,158 files, 1,291 of them markdown. It lives at `~/Projects/synapse-sandbox/t1b-workspace@0f46578/`, with its manifest beside it.
+
+**Stage 3 snapshot, T1c:** commit `2ff55d4`, taken 2026-10-19 02:30 UTC by `sy import snapshot`: 2,194 files and 10 links, with its manifest beside it. Changes not yet committed (another session's) were left out.
 
 **First snapshot, T1:** commit `4e2b6cf`, taken 2026-10-15 00:42 UTC, before the fix-backs. 2,161 files, 1,303 of them markdown. It stays for the checks it still exercises, such as the 10 portability defects the fix-backs cleared.
 

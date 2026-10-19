@@ -53,6 +53,14 @@ Commands:
                         the saved proposals. They live in the app's data folder beside the
                         index; --db names another index, and its proposals sit beside it
 
+  import snapshot <source> --into <folder> [--name <name>] [--commit <rev>] [--json]
+                        Import A (Stage 3): a read-only snapshot of a source, at a commit for
+                        git (tracked files only, no .git), with a manifest beside it. The
+                        source is only read
+  import inventory <folder> [--dialect <d>] [--json]
+                        Import B: the dialect (detected, with why), every file typed, excluded
+                        or unknown, and coverage: the share accounted for and mapped
+
   plan from <folder> --layout <file> [--name <name>] [--dialect <d>] [--out <plan.json>]
                         a folder as a workspace plan (Stage 3): every file as a copy with its
                         hash, links that stay inside, the nodes and edges the index finds
@@ -83,6 +91,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("proposals") => proposals(&args[1..]),
         Some("surfaces") => surfaces(&args[1..]),
         Some("plan") => plan(&args[1..]),
+        Some("import") => import(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1292,6 +1301,67 @@ fn route(args: &[String]) -> (u8, String) {
         return (code, String::new());
     }
     (0, text)
+}
+
+/// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.
+fn import(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &["--into", "--name", "--commit", "--dialect"]);
+    match pos.as_slice() {
+        ["snapshot", source] => {
+            let Some(into) = flag(args, "--into") else {
+                return (2, "sy import snapshot: --into <folder> is required (where the snapshot goes)".to_owned());
+            };
+            let stamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            match sy_plan::snapshot::take(
+                std::path::Path::new(source),
+                std::path::Path::new(into),
+                flag(args, "--name"),
+                flag(args, "--commit"),
+                &stamp,
+            ) {
+                Ok((dest, m)) if json => (0, serde_json::json!({"snapshot": dest, "manifest": m}).to_string()),
+                Ok((dest, m)) => (
+                    0,
+                    format!(
+                        "{}: {} files ({} markdown), {} links{}{}",
+                        dest.display(),
+                        m.files,
+                        m.markdown_files,
+                        m.links,
+                        m.commit.as_ref().map(|c| format!(", commit {}", &c[..7.min(c.len())])).unwrap_or_default(),
+                        if m.uncommitted_left_out { "; changes not yet committed were left out" } else { "" }
+                    ),
+                ),
+                Err(e) => (1, format!("sy import snapshot: {e}")),
+            }
+        }
+        ["inventory", folder] => match sy_plan::inventory::inventory(std::path::Path::new(folder), flag(args, "--dialect")) {
+            Ok(inv) if json => (0, serde_json::to_string_pretty(&inv).unwrap_or_default()),
+            Ok(inv) => {
+                let c = &inv.coverage;
+                let mut out = format!(
+                    "{} ({}): {} files, {} typed, {} excluded, {} unknown, {} links\naccounted for {:.1}%, mapped {:.1}%",
+                    inv.dialect.dialect,
+                    if inv.dialect.evidence.is_empty() { "nothing recognized".to_owned() } else { inv.dialect.evidence.join(", ") },
+                    c.files, c.typed, c.excluded, c.unknown, inv.links,
+                    inv.accounted * 100.0, inv.mapped * 100.0
+                );
+                for (kind, n) in &inv.by_type {
+                    out.push_str(&format!("\n  {kind:<16} {n}"));
+                }
+                for u in inv.unknown.iter().take(20) {
+                    out.push_str(&format!("\nunknown: {u}"));
+                }
+                if inv.unknown.len() > 20 {
+                    out.push_str(&format!("\n… {} more unknown", inv.unknown.len() - 20));
+                }
+                (0, out)
+            }
+            Err(e) => (1, format!("sy import inventory: {e}")),
+        },
+        _ => (2, "usage: sy import snapshot <source> --into <folder> [--name <n>] [--commit <rev>] | inventory <folder> [--dialect <d>]".to_owned()),
+    }
 }
 
 /// `sy plan from|check|diff|write` (Stage 3 item 2): the workspace plan.

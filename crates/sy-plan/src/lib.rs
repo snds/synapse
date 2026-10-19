@@ -15,6 +15,10 @@
 //!   excluded with its reason, so every entry is accounted for (metric 1). Writing that plan
 //!   reproduces the folder; it is the identity import the scorecard starts from.
 
+pub mod dialect;
+pub mod inventory;
+pub mod snapshot;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 use std::time::Duration;

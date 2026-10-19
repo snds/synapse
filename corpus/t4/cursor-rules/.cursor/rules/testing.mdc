@@ -1,0 +1,5 @@
+---
+description: How to test
+alwaysApply: true
+---
+Every change ships with a test.

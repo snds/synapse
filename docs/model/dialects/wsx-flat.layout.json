@@ -1,0 +1,390 @@
+{
+  "model_version": "1.0",
+  "id": "n-7fwmspt2",
+  "name": "A wsx workspace in the flat layout (before the numbered taxonomy)",
+  "default_persona": "personal",
+  "layout": [
+    {
+      "match": "AGENTS.md",
+      "type": "workspace",
+      "subtype": "contract"
+    },
+    {
+      "match": "llms.txt",
+      "type": "workspace",
+      "subtype": "entry"
+    },
+    {
+      "match": "README.md",
+      "type": "reference"
+    },
+    {
+      "match": ".gitignore",
+      "type": "app-config",
+      "subtype": "git"
+    },
+    {
+      "match": "**/.gitignore",
+      "type": "app-config",
+      "subtype": "git"
+    },
+    {
+      "match": ".gitattributes",
+      "type": "app-config",
+      "subtype": "git"
+    },
+    {
+      "match": ".github/**",
+      "type": "app-config",
+      "subtype": "ci"
+    },
+    {
+      "match": ".wsx/**",
+      "type": "tool",
+      "subtype": "embedded-engine"
+    },
+    {
+      "match": "wsx.py",
+      "type": "tool"
+    },
+    {
+      "match": "wsx.cmd",
+      "type": "tool"
+    },
+    {
+      "match": "adapters/**",
+      "type": "adapter"
+    },
+    {
+      "match": ".claude/**",
+      "type": "adapter"
+    },
+    {
+      "match": ".cursor/**",
+      "type": "adapter"
+    },
+    {
+      "match": ".windsurf/**",
+      "type": "adapter"
+    },
+    {
+      "match": ".gemini/**",
+      "type": "adapter"
+    },
+    {
+      "match": ".agents/**",
+      "type": "adapter"
+    },
+    {
+      "match": ".codex/**",
+      "type": "adapter"
+    },
+    {
+      "match": "CLAUDE.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "CURSOR.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "GEMINI.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "WARP.md",
+      "type": "adapter",
+      "subtype": "contract-adapter"
+    },
+    {
+      "match": "HOME.md",
+      "type": "nav"
+    },
+    {
+      "match": "_*.md",
+      "type": "nav"
+    },
+    {
+      "match": "frameworks/*.md",
+      "type": "framework"
+    },
+    {
+      "match": "skills/*/SKILL.md",
+      "type": "skill"
+    },
+    {
+      "match": "skills/*/**",
+      "type": "skill-resource"
+    },
+    {
+      "match": "context/memory/*.md",
+      "type": "memory"
+    },
+    {
+      "match": "context/sessions/**",
+      "type": "session",
+      "subtype": "fragment"
+    },
+    {
+      "match": "context/session-log*.md",
+      "type": "session",
+      "subtype": "log"
+    },
+    {
+      "match": "context/profile.yaml",
+      "type": "data",
+      "subtype": "profile"
+    },
+    {
+      "match": "context/**/*.md",
+      "type": "context"
+    },
+    {
+      "match": "projects/*/SESSION-STATE.md",
+      "type": "project",
+      "subtype": "baton"
+    },
+    {
+      "match": "projects/*/README.md",
+      "type": "project"
+    },
+    {
+      "match": "projects/**/*.md",
+      "type": "note"
+    },
+    {
+      "match": "knowledge/**/*.md",
+      "type": "knowledge"
+    },
+    {
+      "match": "**/*.tool.json",
+      "type": "tool",
+      "subtype": "manifest"
+    },
+    {
+      "match": "**/*.png",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.jpg",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.jpeg",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.gif",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.svg",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.pdf",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.webp",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.ico",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.mp4",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.mp3",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.wav",
+      "type": "asset"
+    },
+    {
+      "match": "**/*.json",
+      "type": "data"
+    },
+    {
+      "match": "**/*.yaml",
+      "type": "data"
+    },
+    {
+      "match": "**/*.yml",
+      "type": "data"
+    },
+    {
+      "match": "**/*.toml",
+      "type": "data"
+    },
+    {
+      "match": "**/*.csv",
+      "type": "data"
+    },
+    {
+      "match": "**/*.txt",
+      "type": "data"
+    },
+    {
+      "match": "**/*.jsonl",
+      "type": "data"
+    },
+    {
+      "match": "**/*.ini",
+      "type": "data"
+    },
+    {
+      "match": "**/*.cfg",
+      "type": "data"
+    },
+    {
+      "match": "**/*.conf",
+      "type": "data"
+    },
+    {
+      "match": "**/*.plist",
+      "type": "data"
+    },
+    {
+      "match": "**/*.canvas",
+      "type": "data"
+    },
+    {
+      "match": "**/*.base",
+      "type": "data"
+    },
+    {
+      "match": "**/*.py",
+      "type": "code"
+    },
+    {
+      "match": "**/*.js",
+      "type": "code"
+    },
+    {
+      "match": "**/*.mjs",
+      "type": "code"
+    },
+    {
+      "match": "**/*.cjs",
+      "type": "code"
+    },
+    {
+      "match": "**/*.ts",
+      "type": "code"
+    },
+    {
+      "match": "**/*.tsx",
+      "type": "code"
+    },
+    {
+      "match": "**/*.jsx",
+      "type": "code"
+    },
+    {
+      "match": "**/*.rs",
+      "type": "code"
+    },
+    {
+      "match": "**/*.go",
+      "type": "code"
+    },
+    {
+      "match": "**/*.swift",
+      "type": "code"
+    },
+    {
+      "match": "**/*.sh",
+      "type": "code"
+    },
+    {
+      "match": "**/*.ps1",
+      "type": "code"
+    },
+    {
+      "match": "**/*.bat",
+      "type": "code"
+    },
+    {
+      "match": "**/*.cmd",
+      "type": "code"
+    },
+    {
+      "match": "**/*.command",
+      "type": "code"
+    },
+    {
+      "match": "**/*.html",
+      "type": "code"
+    },
+    {
+      "match": "**/*.css",
+      "type": "code"
+    },
+    {
+      "match": "**/*.rb",
+      "type": "code"
+    },
+    {
+      "match": "**/*.java",
+      "type": "code"
+    },
+    {
+      "match": "**/*.kt",
+      "type": "code"
+    },
+    {
+      "match": "**/*.c",
+      "type": "code"
+    },
+    {
+      "match": "**/*.h",
+      "type": "code"
+    },
+    {
+      "match": "**/*.cpp",
+      "type": "code"
+    },
+    {
+      "match": "**/*.lua",
+      "type": "code"
+    },
+    {
+      "match": "**/*.md",
+      "type": "note"
+    },
+    {
+      "match": "**/*.mdc",
+      "type": "note"
+    }
+  ],
+  "exclude": [
+    {
+      "match": ".git/**",
+      "reason": "git internals"
+    },
+    {
+      "match": "**/node_modules/**",
+      "reason": "installed packages"
+    },
+    {
+      "match": "**/__pycache__/**",
+      "reason": "Python cache"
+    },
+    {
+      "match": "**/.DS_Store",
+      "reason": "macOS folder metadata"
+    },
+    {
+      "match": "**/.gitkeep",
+      "reason": "empty-folder placeholder"
+    }
+  ]
+}

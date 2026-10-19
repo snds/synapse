@@ -1,0 +1,6 @@
+---
+description: Code style for the project
+globs: ["**/*.ts"]
+alwaysApply: false
+---
+Use two spaces. Prefer named exports.

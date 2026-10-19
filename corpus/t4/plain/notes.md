@@ -1,0 +1,3 @@
+# Notes
+
+Groceries: eggs, bread.
