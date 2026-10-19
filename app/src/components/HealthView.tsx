@@ -4,13 +4,14 @@ import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
   EmptyMedia, EmptyTitle, Icon, Spinner, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, type IconName, cn,
 } from "@unicron/ui";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
-import { api, historyQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type Run } from "@/lib/engine";
+import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type Run } from "@/lib/engine";
+import { withTrend } from "@/lib/imports";
 import { ago } from "@/lib/resume";
 import { busy, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolJob } from "@/lib/tools";
 import type { Severity } from "@/mock/data";
@@ -175,6 +176,61 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
   );
 }
 
+/**
+ * Create and import (Stage 3 item 7): every write's scorecard, newest first, each beside the
+ * failed-gate count of its source's write before it. A row opens its import.
+ */
+function Scores() {
+  const scores = useQuery(importScoresQuery);
+  const rows = withTrend(scores.data ?? []);
+  if (scores.isPending) return <Notice icon="hourglass_top" title="Reading the scorecards…" />;
+  if (scores.isError)
+    return (
+      <Notice icon="error" title="Couldn't read the scorecards">
+        <EmptyDescription>{String(scores.error)}</EmptyDescription>
+      </Notice>
+    );
+  if (rows.length === 0)
+    return (
+      <Notice icon="fact_check" title="No scorecards yet">
+        <EmptyDescription>Each workspace an import writes is scored against its source: coverage, edges, checks, routing, cost and repeatability.</EmptyDescription>
+      </Notice>
+    );
+  return (
+    <ul className="min-h-0 flex-1 divide-y overflow-y-auto" aria-label="Scorecards">
+      {rows.map((r) => {
+        const failed = r.failed.length;
+        const change = r.before === undefined ? null : r.before - failed;
+        return (
+          <li key={`${r.import} ${r.at}`}>
+            <Link
+              to="/import"
+              search={{ id: r.import }}
+              className="grid w-full grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 px-6 py-3 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+            >
+              <RunBadge state={failed ? "failed" : "passed"} label={failed ? `${failed} failed` : "All pass"} className="justify-self-start" />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">{r.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {failed ? `Fails ${r.failed.join(", ")}` : `${r.passed} gates pass`}
+                  {r.tracked > 0 && `, ${r.tracked} tracked`}
+                </span>
+                <span className="block truncate font-mono text-[11px] text-muted-foreground">{r.output}</span>
+              </span>
+              <span className="text-right text-xs text-muted-foreground">
+                <span className="block">{ago(r.at)}</span>
+                {change !== null && (
+                  <span className="block">{change > 0 ? `${change} fewer failing` : change < 0 ? `${-change} more failing` : "no change"} than before</span>
+                )}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** One tool run: when, how it went, what it printed and the issues it raised. */
 function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
   const label = job && HEALTH_TOOLS.find((h) => h.tool === job.tool && h.run === job.run)?.label;
@@ -258,13 +314,14 @@ export function HealthView() {
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed");
   const fixes = tab === "fixes";
   const tools = tab === "tools";
+  const scoresTab = tab === "scores";
   const chosenFix = (proposals.data ?? []).find((p) => p.id === fix);
   const jobs = useQuery({ ...toolJobsQuery, enabled: tools });
   const chosenRun = (jobs.data ?? []).find((j) => j.id === run);
 
   return (
     <Page place="health">
-      {tools ? (
+      {scoresTab ? null : tools ? (
         <RunDetails job={chosenRun} onClose={() => navigate({ search: (prev) => ({ ...prev, run: undefined }), replace: true })} />
       ) : fixes ? (
         <ProposalDetails proposal={chosenFix} onClose={() => navigate({ search: (prev) => ({ ...prev, fix: undefined }), replace: true })} />
@@ -274,7 +331,9 @@ export function HealthView() {
       <PaneBar className="items-stretch gap-3 px-6">
         <Tabs
           value={tab ?? "issues"}
-          onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "fixes" || v === "tools" ? v : undefined }), replace: true })}
+          onValueChange={(v) =>
+            navigate({ search: (prev) => ({ ...prev, tab: v === "fixes" || v === "tools" || v === "scores" ? v : undefined }), replace: true })
+          }
         >
           <TabsList variant="line" size="fill">
             <TabsTrigger value="issues">
@@ -284,6 +343,7 @@ export function HealthView() {
               Waiting fixes <span className="tabular-nums">{waiting.length}</span>
             </TabsTrigger>
             <TabsTrigger value="tools">Tools</TabsTrigger>
+            <TabsTrigger value="scores">Create and import</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="flex-1" />
@@ -291,7 +351,9 @@ export function HealthView() {
           <Trend runs={history.data ?? []} />
         </div>
       </PaneBar>
-      {tools ? (
+      {scoresTab ? (
+        <Scores />
+      ) : tools ? (
         <Tools selected={chosenRun?.id} onSelect={(id) => navigate({ search: (prev) => ({ ...prev, run: id }), replace: true })} />
       ) : fixes ? (
         <Fixes selected={chosenFix?.id} onSelect={(id) => navigate({ search: (prev) => ({ ...prev, fix: id }), replace: true })} />

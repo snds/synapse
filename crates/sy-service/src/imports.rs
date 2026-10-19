@@ -69,6 +69,20 @@ pub struct ImportInfo {
     pub written: Option<Value>,
 }
 
+/// One scorecard from a write, for Health → Create and import.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScoreRow {
+    pub import: String,
+    pub name: String,
+    pub source: String,
+    /// When it was scored (from its file name, `score-YYYYMMDD-HHMMSS.json`).
+    pub at: String,
+    pub output: String,
+    pub passed: usize,
+    pub failed: Vec<String>,
+    pub tracked: usize,
+}
+
 /// A review decision on one finding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Decision {
@@ -190,6 +204,58 @@ impl Imports {
             })
             .unwrap_or_default();
         out.sort_by(|a: &ImportInfo, b| b.created.cmp(&a.created).then(b.id.cmp(&a.id)));
+        out
+    }
+
+    /// Every write's scorecard, newest first.
+    pub fn scores(&self) -> Vec<ScoreRow> {
+        let mut out = Vec::new();
+        for info in self.list() {
+            let Ok(dir) = self.dir(&info.id) else {
+                continue;
+            };
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for e in entries.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let Some(stamp) = name
+                    .strip_prefix("score-")
+                    .and_then(|n| n.strip_suffix(".json"))
+                else {
+                    continue;
+                };
+                let Some(card) = std::fs::read_to_string(e.path())
+                    .ok()
+                    .and_then(|t| serde_json::from_str::<sy_plan::score::Scorecard>(&t).ok())
+                else {
+                    continue;
+                };
+                let at = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S")
+                    .ok()
+                    .and_then(|t| t.and_local_timezone(chrono::Local).single())
+                    .map_or_else(
+                        || stamp.to_owned(),
+                        |t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+                    );
+                out.push(ScoreRow {
+                    import: info.id.clone(),
+                    name: info.name.clone(),
+                    source: info.source.clone(),
+                    at,
+                    output: card.output.clone(),
+                    passed: card.gates.iter().filter(|g| g.passed == Some(true)).count(),
+                    failed: card
+                        .gates
+                        .iter()
+                        .filter(|g| g.passed == Some(false))
+                        .map(|g| format!("{} {}", g.metric, g.name))
+                        .collect(),
+                    tracked: card.gates.iter().filter(|g| g.passed.is_none()).count(),
+                });
+            }
+        }
+        out.sort_by(|a, b| b.at.cmp(&a.at));
         out
     }
 
@@ -798,6 +864,13 @@ printf '{"type":"result","subtype":"success","total_cost_usd":0.01,"structured_o
         assert_eq!(w["passed"], true, "{}", w["scorecard"]);
         assert!(dest.join(".claude/skills/notes/SKILL.md").is_file());
         assert_eq!(imports.list().len(), 1);
+        let scores = imports.scores();
+        assert_eq!(scores.len(), 1);
+        assert!(
+            scores[0].failed.is_empty() && scores[0].passed > 0,
+            "{scores:?}"
+        );
+        assert_eq!(scores[0].import, started.id);
     }
 
     #[test]

@@ -25,7 +25,7 @@
 //!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
 //!   `open_url` opens a project's repository or ticket in your browser (http and https only).
 //!
-//! - **Import (Stage 3 item 6):** `imports`, `import_prepare` (a snapshot, inventory, baseline and
+//! - **Import (Stage 3 item 6):** `imports`, `import_scores` (each write's scorecard), `import_prepare` (a snapshot, inventory, baseline and
 //!   pre-pass, in the background), `import_scan` (only with `confirm_tokens`, the expected cost
 //!   the screen showed; one at a time), `import_findings`, `import_review` and `import_write`
 //!   (into a new folder, then scored). An `import` event carries each change.
@@ -319,6 +319,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "tool_jobs" => serde_json::to_value(shared.runs.jobs()).map_err(failed),
         "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
+        "import_scores" => serde_json::to_value(shared.imports.scores()).map_err(failed),
         "import_prepare" => {
             let source = param(&req.params, "source")?;
             let info = shared

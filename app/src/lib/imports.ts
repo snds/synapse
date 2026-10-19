@@ -185,3 +185,15 @@ export const STATE_WORDS: Record<ImportState, string> = {
   written: "Written",
   failed: "Stopped",
 };
+
+/** One write's scorecard, as Health → Create and import lists it. */
+export type ScoreRow = { import: string; name: string; source: string; at: string; output: string; passed: number; failed: string[]; tracked: number };
+
+/** Each row with the failed-gate count of the same source's write before it, newest first. */
+export function withTrend(rows: ScoreRow[]): (ScoreRow & { before?: number })[] {
+  const sorted = [...rows].sort((a, b) => b.at.localeCompare(a.at));
+  return sorted.map((r, n) => {
+    const prev = sorted.slice(n + 1).find((x) => x.source === r.source);
+    return prev ? { ...r, before: prev.failed.length } : r;
+  });
+}

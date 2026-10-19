@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 43] = [
+const ALLOWED: [&str; 44] = [
     "overview",
     "open_url",
     "profile",
@@ -113,6 +113,7 @@ const ALLOWED: [&str; 43] = [
     "tool_jobs",
     // Import as a new workspace (Stage 3 item 6). A scan starts only with the cost it showed.
     "imports",
+    "import_scores",
     "import_prepare",
     "import_scan",
     "import_findings",

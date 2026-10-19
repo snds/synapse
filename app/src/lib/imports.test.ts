@@ -2,7 +2,7 @@
 // words, and the review filter keeps what you asked for. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decisionOf, filterFindings, folderName, progress, steps, tokens, type Finding, type ImportInfo } from "./imports.ts";
+import { decisionOf, filterFindings, folderName, progress, steps, tokens, withTrend, type Finding, type ImportInfo, type ScoreRow } from "./imports.ts";
 
 const base: ImportInfo = { id: "imp-1", source: "/Users/x/team-notes", name: "team-notes", created: "2026-10-18T20:00:00-07:00", state: "preparing", passes: [] };
 
@@ -40,4 +40,10 @@ test("the review filter keeps what you asked for", () => {
   assert.deepEqual(filterFindings(all, review, "waiting").map((x) => x.id), ["f2"]);
   assert.deepEqual(filterFindings(all, review, "accept").map((x) => x.id), ["f1"]);
   assert.equal(filterFindings(all, review, "all").length, 3);
+});
+
+test("each scorecard knows the one before it from the same source", () => {
+  const row = (at: string, source: string, failed: string[]): ScoreRow => ({ import: "i", name: "n", source, at, output: "/o", passed: 6, failed, tracked: 3 });
+  const t = withTrend([row("2026-10-18T10:00", "/a", ["3 Structural validity"]), row("2026-10-18T12:00", "/a", []), row("2026-10-18T11:00", "/b", [])]);
+  assert.deepEqual(t.map((r) => [r.at, r.before]), [["2026-10-18T12:00", 1], ["2026-10-18T11:00", undefined], ["2026-10-18T10:00", undefined]]);
 });

@@ -18,7 +18,7 @@ import type { Skill } from "@/generated/Skill";
 import type { Ticket } from "@/generated/Ticket";
 import { sampleApi, type Proposal } from "@/mock/data";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
-import type { Findings, ImportInfo } from "@/lib/imports";
+import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, Run, Skill, Ticket };
 export type { Moment } from "@/generated/Moment";
@@ -80,6 +80,7 @@ export const toolJobsQuery = queryOptions({ queryKey: ["tool_jobs"], queryFn: ()
 
 /** Imports (Stage 3 item 6). Each change to one arrives as an `import` event. */
 export const importsQuery = queryOptions({ queryKey: ["imports"], queryFn: () => api<ImportInfo[]>("imports"), staleTime: 10_000 });
+export const importScoresQuery = queryOptions({ queryKey: ["import_scores"], queryFn: () => api<ScoreRow[]>("import_scores"), staleTime: 30_000 });
 export const importFindingsQuery = (id: string) =>
   queryOptions({ queryKey: ["import_findings", id], queryFn: () => api<Findings>("import_findings", { id }), staleTime: 30_000 });
 
@@ -176,7 +177,7 @@ export function followEngine(queries: QueryClient): void {
     if (kind === "tool") for (const key of ["tool_jobs", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
     if (kind === "change") void queries.invalidateQueries({ queryKey: ["tools"] });
     // An import moved on: its step, and once scanned, its findings.
-    if (kind === "import") for (const key of ["imports", "import_findings"]) void queries.invalidateQueries({ queryKey: [key] });
+    if (kind === "import") for (const key of ["imports", "import_findings", "import_scores"]) void queries.invalidateQueries({ queryKey: [key] });
   });
 }
 

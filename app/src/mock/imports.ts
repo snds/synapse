@@ -174,6 +174,22 @@ export function importsApi(method: string, p: Record<string, unknown>): unknown 
       i.gate = "there's no deny list yet, so it stays unwritten";
       return structuredClone(i);
     }
+    case "import_scores": {
+      // The written imports' latest scorecards, and two earlier writes of the first source.
+      const rows = imports
+        .filter((i) => i.written)
+        .map((i) => ({
+          import: i.id, name: i.name, source: i.source, at: new Date().toISOString(), output: i.written!.dest,
+          passed: i.written!.scorecard.gates.filter((g) => g.passed === true).length,
+          failed: i.written!.scorecard.gates.filter((g) => g.passed === false).map((g) => `${g.metric} ${g.name}`),
+          tracked: i.written!.scorecard.gates.filter((g) => g.passed === null).length,
+        }));
+      return [
+        ...rows,
+        { import: "imp-sample-1", name: "team-notes", source: "/Users/you/Projects/team-notes", at: "2026-10-17T16:20:00-07:00", output: "/Users/you/Projects/team-notes-try2", passed: 5, failed: ["3 Structural validity", "8 Idempotence"], tracked: 3 },
+        { import: "imp-sample-1", name: "team-notes", source: "/Users/you/Projects/team-notes", at: "2026-10-16T11:05:00-07:00", output: "/Users/you/Projects/team-notes-try1", passed: 4, failed: ["1 Coverage", "3 Structural validity", "8 Idempotence"], tracked: 3 },
+      ];
+    }
     case "import_findings":
       return structuredClone(answer(String(p.id)));
     case "import_review": {

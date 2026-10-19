@@ -21,14 +21,14 @@ const root = createRootRoute({ component: Shell });
 const home = createRoute({ getParentRoute: () => root, path: "/", component: HomeView });
 
 const SEVERITIES = new Set(["critical", "high", "medium", "low", "info"]);
-export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes" | "tools"; fix?: string; run?: string };
+export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes" | "tools" | "scores"; fix?: string; run?: string };
 const health = createRoute({
   getParentRoute: () => root,
   path: "/health",
   validateSearch: (s: Record<string, unknown>): HealthSearch => ({
     issue: typeof s.issue === "string" ? s.issue : undefined,
     severity: typeof s.severity === "string" && SEVERITIES.has(s.severity) ? (s.severity as Severity) : undefined,
-    tab: s.tab === "fixes" || s.tab === "tools" ? s.tab : undefined,
+    tab: s.tab === "fixes" || s.tab === "tools" || s.tab === "scores" ? s.tab : undefined,
     fix: typeof s.fix === "string" ? s.fix : undefined,
     run: typeof s.run === "string" ? s.run : undefined,
   }),
