@@ -60,6 +60,26 @@ Commands:
   import inventory <folder> [--dialect <d>] [--json]
                         Import B: the dialect (detected, with why), every file typed, excluded
                         or unknown, and coverage: the share accounted for and mapped
+  import baseline <folder> [--edge <jsonl>] [--out <file>] [--json]
+                        Import C: the source's routing answers for a fixed request set, twice
+  import compare <baseline.json> <folder> [--json]
+                        an output's load and lens sets against a baseline
+  import prepass <folder> [--dialect <d>] [--edge <jsonl>] [--json]
+                        Import D: files to read deeply, packets, reachability, rule checks
+  import scan <snapshot> --out <new folder> [--yes] [--budget-usd <n>] [--total-usd <n>]
+              [--timeout-min <n>] [--parallel <n>] [--model <m>] [--deny <file>]
+                        Import E: shows the expected cost; with --yes, one read-only Claude
+                        Code pass per packet, then the assembly. Raw findings stay in --out,
+                        which may not be inside git; the summary passes the deny list first
+  import assemble <scan folder> [--deny <file>]
+                        assemble a scan's passes again
+
+  score <source> <output> [--source-dialect <d>] [--output-dialect <d>] [--plan <plan.json>]
+        [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] [--json]
+                        the scorecard (Stage 3): metrics 1–8 and 13, each failed gate with the
+                        files, edges or requests that differed; --out saves JSON and a page
+  score --corpus T4 [--out <folder>] [--json]
+                        a copy import of each T4 fixture, scored
 
   plan from <folder> --layout <file> [--name <name>] [--dialect <d>] [--out <plan.json>]
                         a folder as a workspace plan (Stage 3): every file as a copy with its
@@ -92,6 +112,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("surfaces") => surfaces(&args[1..]),
         Some("plan") => plan(&args[1..]),
         Some("import") => import(&args[1..]),
+        Some("score") => score(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1511,6 +1532,181 @@ fn import(args: &[String]) -> (u8, String) {
             "usage: sy import snapshot <source> --into <folder> [--name <n>] [--commit <rev>]\n       sy import inventory <folder> [--dialect <d>]\n       sy import baseline <folder> [--edge <jsonl>] [--out <file>]\n       sy import compare <baseline.json> <folder>\n       sy import prepass <folder> [--dialect <d>] [--edge <jsonl>]\n       sy import scan <snapshot> --out <new folder> [--yes] [--budget-usd <per pass>] [--total-usd <n>] [--timeout-min <n>] [--parallel <n>] [--model <m>] [--deny <file>]\n       sy import assemble <scan folder> [--deny <file>]"
                 .to_owned(),
         ),
+    }
+}
+
+/// `sy score` (Stage 3 item 7): the scorecard for an output against its source.
+fn score(args: &[String]) -> (u8, String) {
+    use sy_plan::score as sc;
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(
+        args,
+        &[
+            "--source-dialect",
+            "--output-dialect",
+            "--plan",
+            "--baseline",
+            "--scan",
+            "--out",
+            "--corpus",
+        ],
+    );
+    let save = |cards: &[(String, sc::Scorecard)]| -> Result<(), String> {
+        let Some(out) = flag(args, "--out") else {
+            return Ok(());
+        };
+        let out = std::path::Path::new(out);
+        std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+        for (name, c) in cards {
+            let base = out.join(sy_plan::scan::scan_id(name));
+            std::fs::write(
+                base.with_extension("json"),
+                serde_json::to_string_pretty(c).unwrap_or_default(),
+            )
+            .and_then(|()| std::fs::write(base.with_extension("md"), c.markdown()))
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    };
+    let report = |cards: Vec<(String, sc::Scorecard)>| -> (u8, String) {
+        if let Err(e) = save(&cards) {
+            return (1, format!("sy score: {e}"));
+        }
+        let ok = cards.iter().all(|(_, c)| c.passed());
+        if json {
+            let v: serde_json::Map<String, serde_json::Value> = cards
+                .iter()
+                .map(|(n, c)| (n.clone(), serde_json::to_value(c).unwrap_or_default()))
+                .collect();
+            return (
+                if ok { 0 } else { 1 },
+                serde_json::to_string_pretty(&v).unwrap_or_default(),
+            );
+        }
+        let mut out = String::new();
+        for (name, c) in &cards {
+            out.push_str(&format!(
+                "{name}: {}\n",
+                if c.passed() {
+                    "every gate passes"
+                } else {
+                    "A GATE FAILS"
+                }
+            ));
+            for g in &c.gates {
+                let mark = match g.passed {
+                    Some(true) => "pass",
+                    Some(false) => "FAIL",
+                    None => "tracked",
+                };
+                out.push_str(&format!(
+                    "  {:>2} {:<20} {:<8} {}\n",
+                    g.metric, g.name, mark, g.value
+                ));
+                if g.passed == Some(false) {
+                    for e in g.examples.iter().take(5) {
+                        out.push_str(&format!("       {e}\n"));
+                    }
+                }
+            }
+        }
+        (if ok { 0 } else { 1 }, out.trim_end().to_owned())
+    };
+    if let Some(corpus) = flag(args, "--corpus") {
+        if corpus != "T4" {
+            return (
+                2,
+                format!(
+                    "sy score --corpus: {corpus} isn't here yet; T4 is (T2 and T3 come with Stage 3 item 8, T1 with --baseline on your snapshot)"
+                ),
+            );
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/t4");
+        let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(&root)
+            .map(|d| {
+                d.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default();
+        dirs.sort();
+        if dirs.is_empty() {
+            return (1, format!("sy score: no T4 fixtures at {}", root.display()));
+        }
+        let mut cards = Vec::new();
+        for d in dirs {
+            let name = d
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let tmp = match tempfile::tempdir() {
+                Ok(t) => t,
+                Err(e) => return (1, format!("sy score: {e}")),
+            };
+            let dest = tmp.path().join("copy");
+            let card = sc::copy_import(&d, &name, &dest).and_then(|plan| {
+                sc::score(&sc::Inputs {
+                    source: &d,
+                    output: &dest,
+                    source_dialect: &name,
+                    output_dialect: &name,
+                    plan: Some(&plan),
+                    baseline: None,
+                    scan: None,
+                })
+            });
+            match card {
+                Ok(c) => cards.push((format!("t4/{name}"), c)),
+                Err(e) => return (1, format!("sy score: {name}: {e}")),
+            }
+        }
+        return report(cards);
+    }
+    let [source, output] = pos.as_slice() else {
+        return (2, "usage: sy score <source> <output> [--plan <plan.json>] [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] | sy score --corpus T4".to_owned());
+    };
+    let (source, output) = (std::path::Path::new(source), std::path::Path::new(output));
+    let sd = flag(args, "--source-dialect")
+        .map_or_else(|| sy_plan::dialect::detect(source).dialect, str::to_owned);
+    let od = flag(args, "--output-dialect")
+        .map_or_else(|| sy_plan::dialect::detect(output).dialect, str::to_owned);
+    let read = |name: &str| -> Result<Option<String>, String> {
+        flag(args, name)
+            .map(|p| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}")))
+            .transpose()
+    };
+    let plan: Option<sy_plan::Plan> = match read("--plan").and_then(|t| {
+        t.map(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            .transpose()
+    }) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy score: --plan: {e}")),
+    };
+    let baseline: Option<sy_route::baseline::Baseline> = match read("--baseline").and_then(|t| {
+        t.map(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            .transpose()
+    }) {
+        Ok(b) => b,
+        Err(e) => return (1, format!("sy score: --baseline: {e}")),
+    };
+    let card = sc::score(&sc::Inputs {
+        source,
+        output,
+        source_dialect: &sd,
+        output_dialect: &od,
+        plan: plan.as_ref(),
+        baseline: baseline.as_ref().map(|b| b.rows.as_slice()),
+        scan: flag(args, "--scan").map(std::path::Path::new),
+    });
+    match card {
+        Ok(c) => {
+            let name = output
+                .file_name()
+                .map_or("score".to_owned(), |n| n.to_string_lossy().into_owned());
+            report(vec![(name, c)])
+        }
+        Err(e) => (1, format!("sy score: {e}")),
     }
 }
 

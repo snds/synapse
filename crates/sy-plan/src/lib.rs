@@ -19,6 +19,7 @@ pub mod dialect;
 pub mod inventory;
 pub mod prepass;
 pub mod scan;
+pub mod score;
 pub mod snapshot;
 
 use std::collections::{BTreeMap, BTreeSet};
