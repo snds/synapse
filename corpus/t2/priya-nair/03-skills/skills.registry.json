@@ -1,0 +1,103 @@
+{
+  "generated": "2026-10-18 20:58 PDT",
+  "skills_dir": "03-skills",
+  "count": 8,
+  "skills": [
+    {
+      "name": "close-out",
+      "path": "03-skills/close-out/SKILL.md",
+      "hub": "close-out",
+      "kind": "hub",
+      "triggers": [
+        "close-out",
+        "self-test this",
+        "prove this is done",
+        "named detector"
+      ],
+      "description": "After a produce: run a named detector or honest-skip. Never write done/verified without it."
+    },
+    {
+      "name": "game-design-basics",
+      "path": "03-skills/game-design-basics/SKILL.md",
+      "hub": "game-design-basics",
+      "kind": "hub",
+      "triggers": [
+        "game design",
+        "core loop",
+        "playtest"
+      ],
+      "description": "Teaches game design fundamentals for a hobby project: loops, rules and playtests."
+    },
+    {
+      "name": "lead-ux-researcher",
+      "path": "03-skills/lead-ux-researcher/SKILL.md",
+      "hub": "lead-ux-researcher",
+      "kind": "hub",
+      "triggers": [
+        "user research",
+        "research plan",
+        "usability study"
+      ],
+      "description": "Plans and runs user research: studies, synthesis and research ops. Use for any research question about users."
+    },
+    {
+      "name": "plan-ahead",
+      "path": "03-skills/plan-ahead/SKILL.md",
+      "hub": "plan-ahead",
+      "kind": "hub",
+      "triggers": [
+        "order of operations",
+        "later-breaker",
+        "what's the sequence",
+        "plan this work"
+      ],
+      "description": "Before multi-step work: numbered order of operations and the first later-breaker."
+    },
+    {
+      "name": "rendering-3d-basics",
+      "path": "03-skills/rendering-3d-basics/SKILL.md",
+      "hub": "rendering-3d-basics",
+      "kind": "hub",
+      "triggers": [
+        "3d rendering",
+        "lighting setup"
+      ],
+      "description": "Teaches 3D rendering fundamentals: lights, materials and cameras."
+    },
+    {
+      "name": "self-improve",
+      "path": "03-skills/self-improve/SKILL.md",
+      "hub": "self-improve",
+      "kind": "hub",
+      "triggers": [
+        "self-improve",
+        "heal the graph",
+        "mint a detector",
+        "correct this miss"
+      ],
+      "description": "Correct (run a detector), heal (smallest broken edge), or improve only if a cold agent will use it. Git is the sync."
+    },
+    {
+      "name": "ux-interview-guide",
+      "path": "03-skills/ux-interview-guide/SKILL.md",
+      "hub": "lead-ux-researcher",
+      "kind": "spoke",
+      "triggers": [
+        "interview guide",
+        "discussion guide"
+      ],
+      "description": "Writes and critiques interview guides for generative and evaluative studies."
+    },
+    {
+      "name": "ux-synthesis",
+      "path": "03-skills/ux-synthesis/SKILL.md",
+      "hub": "lead-ux-researcher",
+      "kind": "spoke",
+      "triggers": [
+        "affinity mapping",
+        "research synthesis"
+      ],
+      "description": "Turns raw research notes into themes, insights and recommendations."
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "profile": "minimal",
+  "dialect": "wsx",
+  "skills": [
+    "spreadsheet-modeling"
+  ],
+  "hubs": [
+    "spreadsheet-modeling"
+  ],
+  "projects": [],
+  "knowledge": [],
+  "routes": [
+    {
+      "request": "spreadsheet model",
+      "loads": "spreadsheet-modeling"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

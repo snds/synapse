@@ -1,0 +1,37 @@
+schema_version: 0.2
+identity:
+  name: Ana Costa
+  handle: ana
+surfaces:
+  primary: claude
+  agents: [claude, cursor]
+  machines: [laptop]
+models:
+  tier: frontier
+  offline: false
+context: work
+transport:
+  type: git
+  remote: ""
+contexts:
+  work:
+    role: Lead product designer and design-system owner
+    summary: "Keeps the component library, its tokens and its docs in step with the product."
+  professional:
+    crafts: [design-systems, accessibility]
+  personal:
+    private: true
+    interests: []
+expertise:
+preferences:
+  tone: ""
+  verbosity: ""
+  audience: ""
+  banned: []
+lifecycle:
+  continuity: true
+  separation: walled
+  automation: standard
+privacy:
+  personal_local_only: true
+imports: []

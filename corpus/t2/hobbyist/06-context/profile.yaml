@@ -1,0 +1,37 @@
+schema_version: 0.2
+identity:
+  name: Sam Lee
+  handle: sam
+surfaces:
+  primary: claude
+  agents: [claude]
+  machines: [home-laptop, phone]
+models:
+  tier: frontier
+  offline: false
+context: personal-solo
+transport:
+  type: git
+  remote: ""
+contexts:
+  work:
+    role: ""
+    summary: ""
+  professional:
+    crafts: []
+  personal:
+    private: true
+    interests: [woodworking, sourdough]
+expertise:
+preferences:
+  tone: ""
+  verbosity: ""
+  audience: ""
+  banned: []
+lifecycle:
+  continuity: true
+  separation: walled
+  automation: minimal
+privacy:
+  personal_local_only: true
+imports: []

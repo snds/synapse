@@ -1,0 +1,32 @@
+{
+  "profile": "hobbyist",
+  "dialect": "wsx",
+  "skills": [
+    "woodworking-basics",
+    "sourdough-baking"
+  ],
+  "hubs": [
+    "sourdough-baking",
+    "woodworking-basics"
+  ],
+  "projects": [
+    "workbench-build"
+  ],
+  "knowledge": [],
+  "routes": [
+    {
+      "request": "woodworking",
+      "loads": "woodworking-basics"
+    },
+    {
+      "request": "sourdough",
+      "loads": "sourdough-baking"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

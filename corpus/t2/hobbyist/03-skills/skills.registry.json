@@ -1,0 +1,70 @@
+{
+  "generated": "2026-10-18 20:58 PDT",
+  "skills_dir": "03-skills",
+  "count": 5,
+  "skills": [
+    {
+      "name": "close-out",
+      "path": "03-skills/close-out/SKILL.md",
+      "hub": "close-out",
+      "kind": "hub",
+      "triggers": [
+        "close-out",
+        "self-test this",
+        "prove this is done",
+        "named detector"
+      ],
+      "description": "After a produce: run a named detector or honest-skip. Never write done/verified without it."
+    },
+    {
+      "name": "plan-ahead",
+      "path": "03-skills/plan-ahead/SKILL.md",
+      "hub": "plan-ahead",
+      "kind": "hub",
+      "triggers": [
+        "order of operations",
+        "later-breaker",
+        "what's the sequence",
+        "plan this work"
+      ],
+      "description": "Before multi-step work: numbered order of operations and the first later-breaker."
+    },
+    {
+      "name": "self-improve",
+      "path": "03-skills/self-improve/SKILL.md",
+      "hub": "self-improve",
+      "kind": "hub",
+      "triggers": [
+        "self-improve",
+        "heal the graph",
+        "mint a detector",
+        "correct this miss"
+      ],
+      "description": "Correct (run a detector), heal (smallest broken edge), or improve only if a cold agent will use it. Git is the sync."
+    },
+    {
+      "name": "sourdough-baking",
+      "path": "03-skills/sourdough-baking/SKILL.md",
+      "hub": "sourdough-baking",
+      "kind": "hub",
+      "triggers": [
+        "sourdough",
+        "levain",
+        "bread hydration"
+      ],
+      "description": "Helps with sourdough: starter care, hydration and baking schedules."
+    },
+    {
+      "name": "woodworking-basics",
+      "path": "03-skills/woodworking-basics/SKILL.md",
+      "hub": "woodworking-basics",
+      "kind": "hub",
+      "triggers": [
+        "woodworking",
+        "wood joint",
+        "wood finish"
+      ],
+      "description": "Teaches woodworking basics: joints, finishes and shop safety."
+    }
+  ]
+}

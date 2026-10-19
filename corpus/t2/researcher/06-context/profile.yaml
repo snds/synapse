@@ -1,0 +1,37 @@
+schema_version: 0.2
+identity:
+  name: Kwame Mensah
+  handle: kwame
+surfaces:
+  primary: claude
+  agents: [claude]
+  machines: [laptop]
+models:
+  tier: frontier
+  offline: false
+context: personal-solo
+transport:
+  type: git
+  remote: ""
+contexts:
+  work:
+    role: Postdoctoral researcher in ecology
+    summary: Studies pollinator decline with field surveys and models.
+  professional:
+    crafts: []
+  personal:
+    private: true
+    interests: []
+expertise:
+preferences:
+  tone: ""
+  verbosity: ""
+  audience: ""
+  banned: []
+lifecycle:
+  continuity: true
+  separation: walled
+  automation: standard
+privacy:
+  personal_local_only: true
+imports: []

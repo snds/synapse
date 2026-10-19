@@ -1,0 +1,44 @@
+{
+  "profile": "design-system-designer",
+  "dialect": "wsx",
+  "skills": [
+    "lead-ui-designer",
+    "design-system-ops",
+    "token-audit",
+    "component-docs"
+  ],
+  "hubs": [
+    "design-system-ops",
+    "lead-ui-designer"
+  ],
+  "projects": [
+    "design-system-v2"
+  ],
+  "knowledge": [
+    "08-knowledge/design/focus-rings.md"
+  ],
+  "routes": [
+    {
+      "request": "ui design",
+      "loads": "lead-ui-designer"
+    },
+    {
+      "request": "design system",
+      "loads": "design-system-ops"
+    },
+    {
+      "request": "token audit",
+      "loads": "token-audit"
+    },
+    {
+      "request": "component docs",
+      "loads": "component-docs"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

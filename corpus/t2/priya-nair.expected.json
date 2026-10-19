@@ -1,0 +1,51 @@
+{
+  "profile": "priya-nair",
+  "dialect": "wsx",
+  "skills": [
+    "lead-ux-researcher",
+    "ux-interview-guide",
+    "ux-synthesis",
+    "game-design-basics",
+    "rendering-3d-basics"
+  ],
+  "hubs": [
+    "game-design-basics",
+    "lead-ux-researcher",
+    "rendering-3d-basics"
+  ],
+  "projects": [
+    "checkout-research",
+    "pocket-dungeon"
+  ],
+  "knowledge": [
+    "08-knowledge/ux/recruiting-bias.md"
+  ],
+  "routes": [
+    {
+      "request": "user research",
+      "loads": "lead-ux-researcher"
+    },
+    {
+      "request": "interview guide",
+      "loads": "ux-interview-guide"
+    },
+    {
+      "request": "affinity mapping",
+      "loads": "ux-synthesis"
+    },
+    {
+      "request": "game design",
+      "loads": "game-design-basics"
+    },
+    {
+      "request": "3d rendering",
+      "loads": "rendering-3d-basics"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

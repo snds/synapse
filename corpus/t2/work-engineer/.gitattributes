@@ -1,0 +1,12 @@
+# Line endings: text is LF, Windows scripts CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.pdf binary
+
+# Concurrent-session safety: the append-only session log uses git's built-in
+# `union` merge driver. If two devices/sessions append the same day, git keeps
+# BOTH sides (no conflict, no lost entry) instead of erroring. Compaction re-sorts.
+06-context/session-log.md merge=union

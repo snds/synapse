@@ -3,7 +3,8 @@
 //!
 //! | Dialect | Recognized by |
 //! |---|---|
-//! | `snds-workspace` | `AGENTS.md` with numbered `03-skills/` and `06-context/`, or a `.wsx/` folder (wsx's numbered layout is the same) |
+//! | `wsx` | a `.wsx/` folder with numbered `03-skills/`: Sean's layout plus the files `wsx` adds (its CLI copy, `COMMANDS.md`, `HOME.md`) |
+//! | `snds-workspace` | `AGENTS.md` with numbered `03-skills/` and `06-context/` |
 //! | `wsx-flat` | flat `skills/` and `context/`, with `frameworks/`, `projects/` or `knowledge/` |
 //! | `claude-skills` | `SKILL.md` files under `.claude/skills/`, `skills/` or one folder down |
 //! | `cursor-rules` | `.cursor/rules/` or `.cursorrules` |
@@ -17,12 +18,16 @@ use std::path::Path;
 
 use sy_model::layout::Layout;
 
-/// Each dialect's name and its layout map, in detection order.
-pub const DIALECTS: [(&str, &str); 7] = [
-    (
-        "snds-workspace",
-        include_str!("../../../docs/model/dialects/snds-workspace.layout.json"),
-    ),
+const SNDS: &str = include_str!("../../../docs/model/dialects/snds-workspace.layout.json");
+
+/// The rules `wsx`'s numbered layout adds to Sean's, composed by [`layout`].
+const WSX_OVERLAY: &str = include_str!("../../../docs/model/dialects/wsx.overlay.json");
+
+/// Each dialect's name and its layout map, in detection order. `wsx`'s is an overlay on
+/// `snds-workspace`'s.
+pub const DIALECTS: [(&str, &str); 8] = [
+    ("wsx", WSX_OVERLAY),
+    ("snds-workspace", SNDS),
     (
         "wsx-flat",
         include_str!("../../../docs/model/dialects/wsx-flat.layout.json"),
@@ -55,7 +60,23 @@ pub fn layout(name: &str) -> Result<Layout, String> {
         .iter()
         .find(|(n, _)| *n == name)
         .ok_or_else(|| format!("no dialect named {name}; known: {}", names().join(", ")))?;
+    if name == "wsx" {
+        return Layout::from_json(&overlaid(SNDS, json)?);
+    }
     Layout::from_json(json)
+}
+
+/// A base layout with an overlay's rules first and its id and name.
+fn overlaid(base: &str, overlay: &str) -> Result<String, String> {
+    let mut b: serde_json::Value = serde_json::from_str(base).map_err(|e| e.to_string())?;
+    let o: serde_json::Value = serde_json::from_str(overlay).map_err(|e| e.to_string())?;
+    for k in ["id", "name"] {
+        b[k] = o[k].clone();
+    }
+    let mut rules = o["layout"].as_array().cloned().unwrap_or_default();
+    rules.extend(b["layout"].as_array().cloned().unwrap_or_default());
+    b["layout"] = serde_json::Value::Array(rules);
+    Ok(b.to_string())
 }
 
 pub fn names() -> Vec<&'static str> {
@@ -95,7 +116,7 @@ pub fn detect(root: &Path) -> Detected {
         evidence: evidence.iter().map(|s| (*s).to_owned()).collect(),
     };
     if is_dir(root, ".wsx") && is_dir(root, "03-skills") {
-        return found("snds-workspace", &[".wsx/", "03-skills/"]);
+        return found("wsx", &[".wsx/", "03-skills/"]);
     }
     if is_file(root, "AGENTS.md") && is_dir(root, "03-skills") && is_dir(root, "06-context") {
         return found(
@@ -173,7 +194,7 @@ mod tests {
             case(&["AGENTS.md", "03-skills/", "06-context/"]).dialect,
             "snds-workspace"
         );
-        assert_eq!(case(&[".wsx/", "03-skills/"]).dialect, "snds-workspace");
+        assert_eq!(case(&[".wsx/", "03-skills/"]).dialect, "wsx");
         let flat = case(&["skills/", "context/", "projects/"]);
         assert_eq!(flat.dialect, "wsx-flat");
         assert_eq!(flat.evidence, ["skills/", "context/", "projects/"]);

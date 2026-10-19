@@ -1,0 +1,37 @@
+{
+  "profile": "researcher",
+  "dialect": "wsx",
+  "skills": [
+    "research-methods",
+    "literature-review"
+  ],
+  "hubs": [
+    "research-methods"
+  ],
+  "projects": [
+    "pollinator-survey"
+  ],
+  "knowledge": [
+    "08-knowledge/ecology/transect-length.md",
+    "08-knowledge/ecology/weather-windows.md",
+    "08-knowledge/methods/pseudoreplication.md",
+    "08-knowledge/methods/power-before-fieldwork.md",
+    "08-knowledge/writing/methods-first.md"
+  ],
+  "routes": [
+    {
+      "request": "study design",
+      "loads": "research-methods"
+    },
+    {
+      "request": "literature review",
+      "loads": "literature-review"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

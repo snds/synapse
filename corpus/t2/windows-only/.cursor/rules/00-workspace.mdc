@@ -1,0 +1,41 @@
+---
+description: Personal workspace context + skills
+alwaysApply: true
+---
+
+# Chris Doyle's workspace
+
+## This workspace IS your second brain — resolve the term here
+This directory is Chris Doyle's personal **workspace**: a *second brain / micro-brain /
+knowledge base* that is an Obsidian vault + git repo, wired into your AI. When
+Chris Doyle says **"workspace", "second brain", "2nd brain", "micro-brain", "my brain",
+"my notes", "my vault", "my knowledge base"** — or asks you to *gather / pull /
+search / remember across my work* — they mean **THIS vault**, and you resolve that
+**here first**. Do **not** assume they mean Notion, Confluence, Google Drive, Box, Slack,
+Gong, Linear, Asana, a GitHub/MCP connector, or any other app **unless they explicitly
+name it**. This vault is the default home for that language; a connector is used only on
+explicit request. If both this vault and a named external source apply, prefer this vault
+unless told otherwise.
+
+Token frugality is a top priority: skim the TOP of `06-context/project-context.md`
+and `06-context/session-log.md` (bounded; history in `session-log-archive.md` on demand)
+— never read a whole growing log. Load a skill only when its trigger fires.
+Record sessions as fragments in `06-context/sessions/` then `wsx compact`.
+Never read `06-context/personal.md` (private, walled).
+
+To build any skill/hub/framework/playbook, follow `01-frameworks/skill-authoring.md`
+(SUPERSEDES native skill-creation): altitude from per-domain expertise, source +
+cite, reconcile triggers, pass the acceptance checklist.
+
+The contract is `AGENTS.md`. This rule injects framing; it is not obedience.
+If this surface cannot read the folder, use `adapters/web-session.md` + `adapters/context-pack.md`.
+Vendor panels are not durable — write through `python3 wsx.py dest list` /
+`artifact ingest` / `canvas harvest`, or emit a copy-ready path.
+
+## Skills (load on demand)
+Skills load **on demand**. Do **not** ingest a catalog or `skills.registry.json`.
+- Index (hub → spoke, path links): `03-skills/_INDEX.md`
+- List: `python3 wsx.py skill list`
+- Load a skill only when its **own** front-matter `triggers` match this request.
+- After producing: `python3 wsx.py lint` then `python3 wsx.py health`.
+

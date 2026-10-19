@@ -1,0 +1,39 @@
+{
+  "profile": "team-lead",
+  "dialect": "wsx",
+  "skills": [
+    "lead-eng-manager",
+    "one-on-ones",
+    "hiring-loop"
+  ],
+  "hubs": [
+    "lead-eng-manager"
+  ],
+  "projects": [
+    "platform-roadmap",
+    "hiring-pipeline"
+  ],
+  "knowledge": [
+    "08-knowledge/management/written-decisions.md"
+  ],
+  "routes": [
+    {
+      "request": "engineering manager",
+      "loads": "lead-eng-manager"
+    },
+    {
+      "request": "one on one",
+      "loads": "one-on-ones"
+    },
+    {
+      "request": "hiring loop",
+      "loads": "hiring-loop"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

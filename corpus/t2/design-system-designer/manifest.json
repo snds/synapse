@@ -1,0 +1,172 @@
+{
+  "schema_version": "0.2",
+  "generator": "wsx",
+  "workspace": {
+    "name": "Ana Costa",
+    "created_with": "wsx init (2026-10-18)"
+  },
+  "skills": {
+    "close-out": {
+      "path": "03-skills/close-out/SKILL.md",
+      "hub": "close-out",
+      "kind": "hub",
+      "level": "intermediate",
+      "triggers": [
+        "close-out",
+        "self-test this",
+        "prove this is done",
+        "named detector"
+      ],
+      "source": "generated",
+      "hash": "sha256:842f3529ffdca0d4e2a50d646fee8d641d7b9a5d64474437d5e8fd31454233b5"
+    },
+    "plan-ahead": {
+      "path": "03-skills/plan-ahead/SKILL.md",
+      "hub": "plan-ahead",
+      "kind": "hub",
+      "level": "intermediate",
+      "triggers": [
+        "order of operations",
+        "later-breaker",
+        "what's the sequence",
+        "plan this work"
+      ],
+      "source": "generated",
+      "hash": "sha256:edd1fbf78dc186771a842fbe1922bb48b3cd9931ec22ca9a2b51d2626dce8943"
+    },
+    "self-improve": {
+      "path": "03-skills/self-improve/SKILL.md",
+      "hub": "self-improve",
+      "kind": "hub",
+      "level": "intermediate",
+      "triggers": [
+        "self-improve",
+        "heal the graph",
+        "mint a detector",
+        "correct this miss"
+      ],
+      "source": "generated",
+      "hash": "sha256:7b0d4b25eaef2cae465960dab53fdbe4e07ec43e2369ea3537ceb5b3a505a551"
+    },
+    "lead-ui-designer": {
+      "path": "03-skills/lead-ui-designer/SKILL.md",
+      "hub": "lead-ui-designer",
+      "kind": "hub",
+      "level": "expert",
+      "triggers": [
+        "ui design",
+        "interface critique",
+        "visual hierarchy"
+      ],
+      "source": "generated",
+      "hash": "sha256:e9c4d063a8753a736b67426bc1e39a8e1910ae9b2d19db5afbcbb0682594d3a5"
+    },
+    "design-system-ops": {
+      "path": "03-skills/design-system-ops/SKILL.md",
+      "hub": "design-system-ops",
+      "kind": "hub",
+      "level": "expert",
+      "triggers": [
+        "design system",
+        "design tokens",
+        "component library"
+      ],
+      "source": "generated",
+      "hash": "sha256:d515cc9ec0407c61798fd03f6b1f0aedcf4d85ea7bd2928e1ff6b4ec987cc838"
+    },
+    "token-audit": {
+      "path": "03-skills/token-audit/SKILL.md",
+      "hub": "design-system-ops",
+      "kind": "spoke",
+      "level": "expert",
+      "triggers": [
+        "token audit",
+        "token drift"
+      ],
+      "source": "generated",
+      "hash": "sha256:544aa14d9e7652cc149a0b1989ef110dd37b2094f3c5675424285e5086778ac4"
+    },
+    "component-docs": {
+      "path": "03-skills/component-docs/SKILL.md",
+      "hub": "design-system-ops",
+      "kind": "spoke",
+      "level": "expert",
+      "triggers": [
+        "component docs",
+        "usage guidelines"
+      ],
+      "source": "generated",
+      "hash": "sha256:b4c9148ca09d96881d8ee1e2e647c202ac3bd259efc3f2640638404c8867cd4e"
+    }
+  },
+  "emitted": {
+    "claude-code": {
+      "files": [
+        "CLAUDE.md",
+        ".claude/hooks/session-start.py",
+        ".claude/hooks/user-prompt-submit.py",
+        ".claude/hooks/session-end.py",
+        ".claude/settings.json",
+        ".claude/skills/workspace-maintenance/SKILL.md",
+        ".claude/skills/session-end/SKILL.md",
+        ".claude/skills/close-out/SKILL.md",
+        ".claude/skills/component-docs/SKILL.md",
+        ".claude/skills/design-system-ops/SKILL.md",
+        ".claude/skills/lead-ui-designer/SKILL.md",
+        ".claude/skills/plan-ahead/SKILL.md",
+        ".claude/skills/self-improve/SKILL.md",
+        ".claude/skills/token-audit/SKILL.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "llms": {
+      "files": [
+        "llms.txt"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "agents-md": {
+      "files": [
+        "AGENTS.md",
+        "llms.txt"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "cursor": {
+      "files": [
+        ".cursor/rules/00-workspace.mdc",
+        "AGENTS.md",
+        "llms.txt"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "thin": {
+      "files": [
+        "GEMINI.md",
+        "WARP.md",
+        "PERPLEXITY.md",
+        "CURSOR.md",
+        ".github/copilot-instructions.md",
+        "CONVENTIONS.md",
+        ".windsurf/rules/00-workspace.md",
+        ".gemini/settings.json",
+        "adapters/web-session.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "pack": {
+      "files": [
+        "adapters/context-pack.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "mcp": {
+      "files": [
+        "adapters/mcp/server.py",
+        "adapters/mcp/mcp.json",
+        "adapters/mcp/README.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    }
+  }
+}

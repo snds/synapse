@@ -1,0 +1,13 @@
+{
+  "id": "n-c58a43xg",
+  "name": "A wsx workspace in the numbered layout",
+  "note": "The snds-workspace layout with these rules first: the files wsx adds beside the numbered folders (its CLI copy, the command cheat sheet, the home page, and the adapters `wsx emit` writes). The engine composes the two (sy-plan dialect.rs), so they never drift apart.",
+  "layout": [
+    { "match": ".wsx/**", "type": "tool", "subtype": "embedded-engine" },
+    { "match": "wsx.py", "type": "tool" },
+    { "match": "wsx.cmd", "type": "tool" },
+    { "match": "COMMANDS.md", "type": "reference", "subtype": "tool-docs" },
+    { "match": "HOME.md", "type": "nav" },
+    { "match": "adapters/**", "type": "adapter", "subtype": "emitted" }
+  ]
+}

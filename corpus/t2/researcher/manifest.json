@@ -1,0 +1,145 @@
+{
+  "schema_version": "0.2",
+  "generator": "wsx",
+  "workspace": {
+    "name": "Kwame Mensah",
+    "created_with": "wsx init (2026-10-18)"
+  },
+  "skills": {
+    "close-out": {
+      "path": "03-skills/close-out/SKILL.md",
+      "hub": "close-out",
+      "kind": "hub",
+      "level": "intermediate",
+      "triggers": [
+        "close-out",
+        "self-test this",
+        "prove this is done",
+        "named detector"
+      ],
+      "source": "generated",
+      "hash": "sha256:842f3529ffdca0d4e2a50d646fee8d641d7b9a5d64474437d5e8fd31454233b5"
+    },
+    "plan-ahead": {
+      "path": "03-skills/plan-ahead/SKILL.md",
+      "hub": "plan-ahead",
+      "kind": "hub",
+      "level": "intermediate",
+      "triggers": [
+        "order of operations",
+        "later-breaker",
+        "what's the sequence",
+        "plan this work"
+      ],
+      "source": "generated",
+      "hash": "sha256:edd1fbf78dc186771a842fbe1922bb48b3cd9931ec22ca9a2b51d2626dce8943"
+    },
+    "self-improve": {
+      "path": "03-skills/self-improve/SKILL.md",
+      "hub": "self-improve",
+      "kind": "hub",
+      "level": "intermediate",
+      "triggers": [
+        "self-improve",
+        "heal the graph",
+        "mint a detector",
+        "correct this miss"
+      ],
+      "source": "generated",
+      "hash": "sha256:7b0d4b25eaef2cae465960dab53fdbe4e07ec43e2369ea3537ceb5b3a505a551"
+    },
+    "research-methods": {
+      "path": "03-skills/research-methods/SKILL.md",
+      "hub": "research-methods",
+      "kind": "hub",
+      "level": "expert",
+      "triggers": [
+        "study design",
+        "sampling plan",
+        "research methods"
+      ],
+      "source": "generated",
+      "hash": "sha256:8439b928bef0c7f4355ba358c4855dda2976e510684e6e4c963484b717623f73"
+    },
+    "literature-review": {
+      "path": "03-skills/literature-review/SKILL.md",
+      "hub": "research-methods",
+      "kind": "spoke",
+      "level": "expert",
+      "triggers": [
+        "literature review",
+        "systematic review"
+      ],
+      "source": "generated",
+      "hash": "sha256:b5342f38c860e2dc435970fb61332f8f4ec8f73d50665c1bedf7bdbc43bd7f4b"
+    }
+  },
+  "emitted": {
+    "claude-code": {
+      "files": [
+        "CLAUDE.md",
+        ".claude/hooks/session-start.py",
+        ".claude/hooks/user-prompt-submit.py",
+        ".claude/hooks/session-end.py",
+        ".claude/settings.json",
+        ".claude/skills/workspace-maintenance/SKILL.md",
+        ".claude/skills/session-end/SKILL.md",
+        ".claude/skills/close-out/SKILL.md",
+        ".claude/skills/literature-review/SKILL.md",
+        ".claude/skills/plan-ahead/SKILL.md",
+        ".claude/skills/research-methods/SKILL.md",
+        ".claude/skills/self-improve/SKILL.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "llms": {
+      "files": [
+        "llms.txt"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "agents-md": {
+      "files": [
+        "AGENTS.md",
+        "llms.txt"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "cursor": {
+      "files": [
+        ".cursor/rules/00-workspace.mdc",
+        "AGENTS.md",
+        "llms.txt"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "thin": {
+      "files": [
+        "GEMINI.md",
+        "WARP.md",
+        "PERPLEXITY.md",
+        "CURSOR.md",
+        ".github/copilot-instructions.md",
+        "CONVENTIONS.md",
+        ".windsurf/rules/00-workspace.md",
+        ".gemini/settings.json",
+        "adapters/web-session.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "pack": {
+      "files": [
+        "adapters/context-pack.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    },
+    "mcp": {
+      "files": [
+        "adapters/mcp/server.py",
+        "adapters/mcp/mcp.json",
+        "adapters/mcp/README.md"
+      ],
+      "at": "2026-10-18 20:58 PDT"
+    }
+  }
+}

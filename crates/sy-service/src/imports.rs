@@ -170,8 +170,7 @@ impl Imports {
         serde_json::from_str(&t).map_err(err)
     }
 
-    fn save(&self, info: &ImportInfo) {
-        let _g = self.lock.lock();
+    fn write_state(&self, info: &ImportInfo) {
         if let Ok(dir) = self.dir(&info.id) {
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(
@@ -179,6 +178,9 @@ impl Imports {
                 serde_json::to_string_pretty(info).unwrap_or_default(),
             );
         }
+    }
+
+    fn announce(&self, info: &ImportInfo) {
         if let Ok(n) = self.notify.lock()
             && let Some(f) = n.as_ref()
         {
@@ -186,10 +188,25 @@ impl Imports {
         }
     }
 
+    fn save(&self, info: &ImportInfo) {
+        {
+            let _g = self.lock.lock();
+            self.write_state(info);
+        }
+        self.announce(info);
+    }
+
+    /// Reads, changes and writes an import's state under one lock: passes end on several
+    /// threads, and each must keep the others' results.
     fn update(&self, id: &str, change: impl FnOnce(&mut ImportInfo)) -> Option<ImportInfo> {
-        let mut info = self.get(id).ok()?;
-        change(&mut info);
-        self.save(&info);
+        let info = {
+            let _g = self.lock.lock();
+            let mut info = self.get(id).ok()?;
+            change(&mut info);
+            self.write_state(&info);
+            info
+        };
+        self.announce(&info);
         Some(info)
     }
 
@@ -871,6 +888,39 @@ printf '{"type":"result","subtype":"success","total_cost_usd":0.01,"structured_o
             "{scores:?}"
         );
         assert_eq!(scores[0].import, started.id);
+    }
+
+    #[test]
+    fn updates_from_many_threads_all_keep() {
+        let data = tempfile::tempdir().unwrap();
+        let imports = Arc::new(Imports::new(data.path().join("imports")));
+        let info = ImportInfo {
+            id: "imp-x".to_owned(),
+            state: "scanning".to_owned(),
+            passes: (0..16)
+                .map(|n| PassState {
+                    pass: format!("p{n}"),
+                    state: "waiting".to_owned(),
+                    ..PassState::default()
+                })
+                .collect(),
+            ..ImportInfo::default()
+        };
+        imports.save(&info);
+        std::thread::scope(|s| {
+            for n in 0..16 {
+                let imports = &imports;
+                s.spawn(move || {
+                    imports.update("imp-x", |i| i.passes[n].state = "complete".to_owned());
+                });
+            }
+        });
+        let after = imports.get("imp-x").unwrap();
+        assert!(
+            after.passes.iter().all(|p| p.state == "complete"),
+            "{:?}",
+            after.passes
+        );
     }
 
     #[test]

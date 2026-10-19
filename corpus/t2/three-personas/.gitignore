@@ -1,0 +1,37 @@
+# wsx workspace — git tracks the canonical workspace; ignore per-machine + private bits.
+
+# Obsidian per-device UI state (not shared)
+.obsidian/workspace*.json
+.obsidian/cache
+.obsidian/graph-*.json.bak
+
+# Personal context is LOCAL-ONLY when walled (lifecycle.separation = walled)
+06-context/personal.md
+
+# projects/ holds DOCUMENTATION only — keep code/builds/assets out of the vault so
+# it stays token-cheap and a clean git citizen (the code lives in its own repo).
+07-projects/**/.git/
+07-projects/**/node_modules/
+07-projects/**/dist/
+07-projects/**/build/
+07-projects/**/target/
+07-projects/**/.venv/
+07-projects/**/__pycache__/
+
+# AI tool runtime junk
+.claude/sessions/
+.claude/logs/
+.claude/state/
+
+# Bridge quarantine — UNTRUSTED memory extracted from other AI tools. Never track it:
+# it hasn't been secret-scanned or consented into the vault (that's the ingestion pass).
+.wsx/quarantine/
+
+# Interview save-point + shape ledger (local-only; never git, never emitted)
+.wsx/interview-session.json
+.wsx/outcome.json
+
+# OS noise
+.DS_Store
+**/.DS_Store
+Icon?

@@ -1,0 +1,11 @@
+# Destination map — where generated files live.
+# Shape, not a dump of any one person's folders. Edit with `wsx dest add` / `wsx dest bind`.
+# Do not paste this table into always-on adapters.
+
+default: vault
+dests:
+  vault:
+    path: 05-artifacts/active
+    scope: personal
+    kinds: [canvas, artifact, html, file]
+    wall: vault

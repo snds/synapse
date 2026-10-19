@@ -1,0 +1,37 @@
+schema_version: 0.2
+identity:
+  name: Elena Rossi
+  handle: elena
+surfaces:
+  primary: claude
+  agents: [claude]
+  machines: [laptop]
+models:
+  tier: frontier
+  offline: false
+context: personal-solo
+transport:
+  type: git
+  remote: ""
+contexts:
+  work:
+    role: ""
+    summary: ""
+  professional:
+    crafts: [fiction, editing]
+  personal:
+    private: true
+    interests: []
+expertise:
+preferences:
+  tone: "warm, plain, no jargon"
+  verbosity: ""
+  audience: ""
+  banned: []
+lifecycle:
+  continuity: true
+  separation: walled
+  automation: standard
+privacy:
+  personal_local_only: true
+imports: []

@@ -1,0 +1,39 @@
+{
+  "profile": "three-personas",
+  "dialect": "wsx",
+  "skills": [
+    "product-discovery",
+    "talk-writing",
+    "film-photography"
+  ],
+  "hubs": [
+    "film-photography",
+    "product-discovery",
+    "talk-writing"
+  ],
+  "projects": [
+    "onboarding-experiments",
+    "meetup-talk"
+  ],
+  "knowledge": [],
+  "routes": [
+    {
+      "request": "product discovery",
+      "loads": "product-discovery"
+    },
+    {
+      "request": "conference talk",
+      "loads": "talk-writing"
+    },
+    {
+      "request": "film camera",
+      "loads": "film-photography"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

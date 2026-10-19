@@ -11,6 +11,7 @@
 
 pub mod baseline;
 pub mod matching;
+pub mod wsx;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -180,6 +181,8 @@ pub struct Router {
     knowledge_hints: Vec<(Term, String)>,
     index: Vec<IndexEntry>,
     skill_files: HashSet<String>,
+    /// A wsx workspace routes by wsx's rules ([`wsx`]) instead.
+    wsx: Option<Vec<wsx::WsxSkill>>,
     /// Inputs that couldn't be read. Each is treated as empty, as the Python routers do.
     pub warnings: Vec<String>,
 }
@@ -298,6 +301,12 @@ impl Router {
     /// Reads a workspace's routing inputs. Never fails: a missing input routes nothing and is
     /// listed in `warnings`.
     pub fn load(root: &Path) -> Router {
+        let raw: Option<Value> = std::fs::read(root.join(REGISTRY))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok());
+        if raw.as_ref().is_some_and(wsx::is_wsx_registry) {
+            return Router::load_wsx(root);
+        }
         let mut warnings = Vec::new();
         let registry: RegistryFile = read_json(root, REGISTRY, &mut warnings);
         let routes: RoutesFile = read_json(root, ROUTES, &mut warnings);
@@ -407,8 +416,41 @@ impl Router {
             knowledge_hints,
             index,
             skill_files,
+            wsx: None,
             warnings,
         }
+    }
+
+    /// A wsx workspace: its skills from their own frontmatter, routed by wsx's rules.
+    fn load_wsx(root: &Path) -> Router {
+        let found = wsx::skills(root);
+        let skills: Vec<Skill> = found
+            .iter()
+            .map(|w| Skill {
+                name: w.name.clone(),
+                triggers: w.triggers.iter().cloned().map(Term::new).collect(),
+                related: Vec::new(),
+                governed_by: Vec::new(),
+                hint: format!("skill `{}`: {}", w.name, w.path),
+                tier: Some(w.kind.clone()),
+            })
+            .collect();
+        Router {
+            by_name: skills
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.name.clone(), i))
+                .collect(),
+            skill_files: found.iter().map(|w| w.name.clone()).collect(),
+            skills,
+            wsx: Some(found),
+            ..Router::default()
+        }
+    }
+
+    /// Whether this workspace routes by wsx's rules.
+    pub fn is_wsx(&self) -> bool {
+        self.wsx.is_some()
     }
 
     /// A skill's tier, from the registry.
@@ -440,6 +482,9 @@ impl Router {
 
     /// `skill-loadset.py`'s `load_set()`. No minimum length: a one-word request still loads.
     pub fn load_set(&self, utterance: &str) -> LoadSet {
+        if let Some(w) = &self.wsx {
+            return wsx::load_set(w, utterance);
+        }
         let lowered = utterance.to_lowercase();
         let matched: Vec<String> = self
             .skills
@@ -526,6 +571,10 @@ impl Router {
 
     /// `prompt_route.py`'s `collect()` and `followthrough_lines()`.
     pub fn hints(&self, utterance: &str) -> Hints {
+        // wsx's router injects no hint lines.
+        if self.wsx.is_some() {
+            return Hints::default();
+        }
         let raw = utterance.trim();
         let mut out = Hints::default();
         if long_words(raw) >= 2 {

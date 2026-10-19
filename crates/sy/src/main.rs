@@ -15,7 +15,7 @@ Commands:
   route <workspace> \"<request>\" [--json] [--hints]
                         the skills a request loads (foundations first), in skill-loadset.py's
                         formats; exits 2 when nothing loads. --hints adds the Layer 0 lines
-  check <workspace> --layout <file> [--db <file>] [--json] [--all] [--tools] [--fix]
+  check <workspace> --layout <file> | --dialect <name> [--db <file>] [--json] [--all] [--tools] [--fix]
                         run the built-in checks; exits 1 on critical or high issues.
                         --tools also runs each checking tool's read-only, offline run.
                         --fix first applies the mechanical fixes as one proposal (sy undo
@@ -78,8 +78,8 @@ Commands:
         [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] [--json]
                         the scorecard (Stage 3): metrics 1–8 and 13, each failed gate with the
                         files, edges or requests that differed; --out saves JSON and a page
-  score --corpus T4 [--out <folder>] [--json]
-                        a copy import of each T4 fixture, scored
+  score --corpus T2|T4 [--out <folder>] [--json]
+                        a copy import of each T2 workspace or T4 fixture, scored
 
   plan from <folder> --layout <file> [--name <name>] [--dialect <d>] [--out <plan.json>]
                         a folder as a workspace plan (Stage 3): every file as a copy with its
@@ -153,23 +153,29 @@ fn open_index(
         ));
     };
     let root = std::path::Path::new(root);
-    let Some(layout_file) = flag(args, "--layout") else {
-        return Err((
-            2,
-            format!(
-                "sy {cmd}: --layout <file> is required until workspaces carry a workspace.json"
-            ),
-        ));
-    };
-    let layout = std::fs::read_to_string(layout_file)
-        .map_err(|e| e.to_string())
-        .and_then(|t| sy_model::layout::Layout::from_json(&t))
-        .map_err(|e| {
-            (
+    // A layout file, or a dialect's built-in layout (Stage 3: `--dialect wsx` composes wsx's).
+    let layout = match (flag(args, "--layout"), flag(args, "--dialect")) {
+        (Some(layout_file), _) => std::fs::read_to_string(layout_file)
+            .map_err(|e| e.to_string())
+            .and_then(|t| sy_model::layout::Layout::from_json(&t))
+            .map_err(|e| {
+                (
+                    2,
+                    format!("sy {cmd}: can't read the layout {layout_file}: {e}"),
+                )
+            })?,
+        (None, Some(d)) => {
+            sy_plan::dialect::layout(d).map_err(|e| (2, format!("sy {cmd}: {e}")))?
+        }
+        (None, None) => {
+            return Err((
                 2,
-                format!("sy {cmd}: can't read the layout {layout_file}: {e}"),
-            )
-        })?;
+                format!(
+                    "sy {cmd}: --layout <file> or --dialect <name> is required until workspaces carry a workspace.json"
+                ),
+            ));
+        }
+    };
     let db = match flag(args, "--db") {
         Some(p) => std::path::PathBuf::from(p),
         None => sy_index::Index::default_path(root).ok_or_else(|| {
@@ -1613,15 +1619,21 @@ fn score(args: &[String]) -> (u8, String) {
         (if ok { 0 } else { 1 }, out.trim_end().to_owned())
     };
     if let Some(corpus) = flag(args, "--corpus") {
-        if corpus != "T4" {
-            return (
-                2,
-                format!(
-                    "sy score --corpus: {corpus} isn't here yet; T4 is (T2 and T3 come with Stage 3 item 8, T1 with --baseline on your snapshot)"
-                ),
-            );
-        }
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/t4");
+        let set = match corpus {
+            "T2" => "t2",
+            "T4" => "t4",
+            _ => {
+                return (
+                    2,
+                    format!(
+                        "sy score --corpus: T2 or T4, not {corpus} (T3 is checked by scripts/t3-check.py and t3-on-t2.py; your T1 snapshot is scored with sy score and --baseline)"
+                    ),
+                );
+            }
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus")
+            .join(set);
         let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(&root)
             .map(|d| {
                 d.flatten()
@@ -1632,7 +1644,10 @@ fn score(args: &[String]) -> (u8, String) {
             .unwrap_or_default();
         dirs.sort();
         if dirs.is_empty() {
-            return (1, format!("sy score: no T4 fixtures at {}", root.display()));
+            return (
+                1,
+                format!("sy score: no {corpus} workspaces at {}", root.display()),
+            );
         }
         let mut cards = Vec::new();
         for d in dirs {
@@ -1640,24 +1655,44 @@ fn score(args: &[String]) -> (u8, String) {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            // T4's folders are named for their dialect; T2's are detected (wsx).
+            let dialect = if set == "t4" {
+                name.clone()
+            } else {
+                sy_plan::dialect::detect(&d).dialect
+            };
             let tmp = match tempfile::tempdir() {
                 Ok(t) => t,
                 Err(e) => return (1, format!("sy score: {e}")),
             };
+            // As Import does: a snapshot first, so the source and the output are both outside
+            // git (inside the repo, the index would honor the fixture's .gitignore and the copy's
+            // index wouldn't).
+            let stamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            let source = match sy_plan::snapshot::take(
+                &d,
+                &tmp.path().join("snap"),
+                Some(&name),
+                None,
+                &stamp,
+            ) {
+                Ok((p, _)) => p,
+                Err(e) => return (1, format!("sy score: {name}: {e}")),
+            };
             let dest = tmp.path().join("copy");
-            let card = sc::copy_import(&d, &name, &dest).and_then(|plan| {
+            let card = sc::copy_import(&source, &dialect, &dest).and_then(|plan| {
                 sc::score(&sc::Inputs {
-                    source: &d,
+                    source: &source,
                     output: &dest,
-                    source_dialect: &name,
-                    output_dialect: &name,
+                    source_dialect: &dialect,
+                    output_dialect: &dialect,
                     plan: Some(&plan),
                     baseline: None,
                     scan: None,
                 })
             });
             match card {
-                Ok(c) => cards.push((format!("t4/{name}"), c)),
+                Ok(c) => cards.push((format!("{set}/{name}"), c)),
                 Err(e) => return (1, format!("sy score: {name}: {e}")),
             }
         }

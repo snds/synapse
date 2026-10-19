@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "workspace": {
+      "command": "python3",
+      "args": [
+        "/private/var/folders/wk/9htyyd355d9bhngz19x50c7c0000gp/T/tmpsowlyvjp/design-system-designer/adapters/mcp/server.py"
+      ],
+      "env": {}
+    }
+  }
+}

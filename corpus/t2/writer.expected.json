@@ -1,0 +1,33 @@
+{
+  "profile": "writer",
+  "dialect": "wsx",
+  "skills": [
+    "manuscript-editing",
+    "dialogue-pass"
+  ],
+  "hubs": [
+    "manuscript-editing"
+  ],
+  "projects": [
+    "novel-draft"
+  ],
+  "knowledge": [
+    "08-knowledge/craft/scene-goals.md"
+  ],
+  "routes": [
+    {
+      "request": "manuscript edit",
+      "loads": "manuscript-editing"
+    },
+    {
+      "request": "dialogue",
+      "loads": "dialogue-pass"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

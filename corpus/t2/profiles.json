@@ -1,0 +1,233 @@
+{
+  "about": "Corpus T2 (Stage 3 item 8): ten fictional people, one generated workspace each (D104). scripts/build-t2.py turns each into corpus/t2/<id>/ with wsx, Create's spec and oracle until parity (D101). Everything here is invented: no real person, employer or product.",
+  "profiles": [
+    {
+      "id": "priya-nair",
+      "about": "wsx's own proof persona: a staff-level UX expert who is a hobbyist in game design and 3D rendering; work and personal mixed.",
+      "name": "Priya Nair",
+      "handle": "priya",
+      "set": {
+        "context": "personal-solo",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude, cursor]",
+        "surfaces.machines": "[laptop, phone]",
+        "contexts.work.role": "Staff UX researcher at a fintech company",
+        "contexts.work.summary": "Leads research programs and sets the bar for the research team.",
+        "contexts.personal.interests": "[game-design, 3d-rendering]",
+        "lifecycle.separation": "walled"
+      },
+      "skills": [
+        { "name": "lead-ux-researcher", "kind": "hub", "level": "expert", "seniority": "staff", "desc": "Plans and runs user research: studies, synthesis and research ops. Use for any research question about users.", "triggers": "user research, research plan, usability study" },
+        { "name": "ux-interview-guide", "kind": "spoke", "hub": "lead-ux-researcher", "level": "expert", "desc": "Writes and critiques interview guides for generative and evaluative studies.", "triggers": "interview guide, discussion guide" },
+        { "name": "ux-synthesis", "kind": "spoke", "hub": "lead-ux-researcher", "level": "expert", "desc": "Turns raw research notes into themes, insights and recommendations.", "triggers": "affinity mapping, research synthesis" },
+        { "name": "game-design-basics", "kind": "hub", "level": "hobbyist", "desc": "Teaches game design fundamentals for a hobby project: loops, rules and playtests.", "triggers": "game design, core loop, playtest" },
+        { "name": "rendering-3d-basics", "kind": "hub", "level": "hobbyist", "desc": "Teaches 3D rendering fundamentals: lights, materials and cameras.", "triggers": "3d rendering, lighting setup" }
+      ],
+      "projects": ["checkout-research", "pocket-dungeon"],
+      "knowledge": [
+        { "path": "ux/recruiting-bias.md", "title": "Recruiting skews toward power users", "triggers": "recruiting bias, participant screener", "body": "Screeners that ask about frequency of use fill studies with power users. Ask about the last time instead." }
+      ]
+    },
+    {
+      "id": "work-engineer",
+      "about": "A work-only backend engineer: one employer context, no personal content.",
+      "name": "Diego Alvarez",
+      "handle": "diego",
+      "set": {
+        "context": "work",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude, codex]",
+        "surfaces.machines": "[work-laptop]",
+        "contexts.work.role": "Senior backend engineer on a payments team",
+        "contexts.work.summary": "Owns the ledger service and its on-call rotation.",
+        "lifecycle.separation": "walled"
+      },
+      "skills": [
+        { "name": "lead-backend-engineer", "kind": "hub", "level": "advanced", "desc": "Designs and reviews backend services: APIs, data models, reliability. Use for server-side work.", "triggers": "backend design, service design, api review" },
+        { "name": "api-design", "kind": "spoke", "hub": "lead-backend-engineer", "level": "advanced", "desc": "Designs HTTP APIs: resources, errors, versioning and pagination.", "triggers": "rest api, api versioning, pagination" },
+        { "name": "incident-review", "kind": "spoke", "hub": "lead-backend-engineer", "level": "advanced", "desc": "Runs a blameless incident review and writes its follow-ups.", "triggers": "postmortem, incident review" }
+      ],
+      "projects": ["ledger-migration"],
+      "knowledge": [
+        { "path": "backend/idempotency-keys.md", "title": "Idempotency keys belong to the client", "triggers": "idempotency key, retry safety", "body": "A server-made idempotency key can't protect a retry the client makes after a timeout. The client must send it." }
+      ]
+    },
+    {
+      "id": "hobbyist",
+      "about": "A personal-only hobbyist: no work context at all.",
+      "name": "Sam Lee",
+      "handle": "sam",
+      "set": {
+        "context": "personal-solo",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude]",
+        "surfaces.machines": "[home-laptop, phone]",
+        "contexts.personal.interests": "[woodworking, sourdough]",
+        "lifecycle.automation": "minimal"
+      },
+      "skills": [
+        { "name": "woodworking-basics", "kind": "hub", "level": "hobbyist", "desc": "Teaches woodworking basics: joints, finishes and shop safety.", "triggers": "woodworking, wood joint, wood finish" },
+        { "name": "sourdough-baking", "kind": "hub", "level": "intermediate", "desc": "Helps with sourdough: starter care, hydration and baking schedules.", "triggers": "sourdough, levain, bread hydration" }
+      ],
+      "projects": ["workbench-build"],
+      "knowledge": []
+    },
+    {
+      "id": "design-system-designer",
+      "about": "A designer who runs a design system.",
+      "name": "Ana Costa",
+      "handle": "ana",
+      "set": {
+        "context": "work",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude, cursor]",
+        "surfaces.machines": "[laptop]",
+        "contexts.work.role": "Lead product designer and design-system owner",
+        "contexts.work.summary": "Keeps the component library, its tokens and its docs in step with the product.",
+        "contexts.professional.crafts": "[design-systems, accessibility]"
+      },
+      "skills": [
+        { "name": "lead-ui-designer", "kind": "hub", "level": "expert", "desc": "Designs and critiques interfaces: layout, hierarchy, color and type. Use for any UI design work.", "triggers": "ui design, interface critique, visual hierarchy" },
+        { "name": "design-system-ops", "kind": "hub", "level": "expert", "desc": "Runs the design system: tokens, components, docs and adoption.", "triggers": "design system, design tokens, component library" },
+        { "name": "token-audit", "kind": "spoke", "hub": "design-system-ops", "level": "expert", "desc": "Audits design tokens for drift, duplicates and contrast.", "triggers": "token audit, token drift" },
+        { "name": "component-docs", "kind": "spoke", "hub": "design-system-ops", "level": "expert", "desc": "Writes a component's usage docs: when to use, anatomy, states and accessibility.", "triggers": "component docs, usage guidelines" }
+      ],
+      "projects": ["design-system-v2"],
+      "knowledge": [
+        { "path": "design/focus-rings.md", "title": "Focus rings need their own token", "triggers": "focus ring, focus token", "body": "Reusing the brand color for focus fails contrast on brand surfaces. A separate focus token fixes it once." }
+      ]
+    },
+    {
+      "id": "researcher",
+      "about": "A researcher with heavy knowledge: many notes, few skills.",
+      "name": "Kwame Mensah",
+      "handle": "kwame",
+      "set": {
+        "context": "personal-solo",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude]",
+        "surfaces.machines": "[laptop]",
+        "contexts.work.role": "Postdoctoral researcher in ecology",
+        "contexts.work.summary": "Studies pollinator decline with field surveys and models."
+      },
+      "skills": [
+        { "name": "research-methods", "kind": "hub", "level": "expert", "desc": "Plans studies and checks analyses: design, sampling and statistics.", "triggers": "study design, sampling plan, research methods" },
+        { "name": "literature-review", "kind": "spoke", "hub": "research-methods", "level": "expert", "desc": "Runs a structured literature review with inclusion rules and a log.", "triggers": "literature review, systematic review" }
+      ],
+      "projects": ["pollinator-survey"],
+      "knowledge": [
+        { "path": "ecology/transect-length.md", "title": "Short transects undercount rare species", "triggers": "transect length, rare species", "body": "Below 200 m, rare pollinators go unrecorded in most surveys. Pool short transects or lengthen them." },
+        { "path": "ecology/weather-windows.md", "title": "Survey only in stable weather", "triggers": "survey weather, wind speed", "body": "Counts drop by half above 20 km/h wind. Record wind and skip gusty slots." },
+        { "path": "methods/pseudoreplication.md", "title": "Plots in one field are not replicates", "triggers": "pseudoreplication, replicates", "body": "Plots in the same field share conditions. Treat the field as the unit, or model it as a random effect." },
+        { "path": "methods/power-before-fieldwork.md", "title": "Run the power analysis before fieldwork", "triggers": "power analysis, sample size", "body": "A season is too long to learn the sample was too small. Simulate the expected effect first." },
+        { "path": "writing/methods-first.md", "title": "Write the methods section first", "triggers": "methods section, paper writing", "body": "Writing methods while the details are fresh saves a week of reconstruction later." }
+      ]
+    },
+    {
+      "id": "writer",
+      "about": "A writer with no code anywhere.",
+      "name": "Elena Rossi",
+      "handle": "elena",
+      "set": {
+        "context": "personal-solo",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude]",
+        "surfaces.machines": "[laptop]",
+        "contexts.professional.crafts": "[fiction, editing]",
+        "preferences.tone": "warm, plain, no jargon"
+      },
+      "skills": [
+        { "name": "manuscript-editing", "kind": "hub", "level": "advanced", "desc": "Edits a manuscript in passes: structure, scene, line and proof.", "triggers": "manuscript edit, line edit, developmental edit" },
+        { "name": "dialogue-pass", "kind": "spoke", "hub": "manuscript-editing", "level": "advanced", "desc": "Tightens dialogue: voice, subtext and tags.", "triggers": "dialogue, dialogue tags" }
+      ],
+      "projects": ["novel-draft"],
+      "knowledge": [
+        { "path": "craft/scene-goals.md", "title": "Every scene needs a goal and a turn", "triggers": "scene goal, scene turn", "body": "A scene where nothing turns reads as summary. Give the viewpoint character a goal and make something change." }
+      ]
+    },
+    {
+      "id": "three-personas",
+      "about": "A mixed user with three personas: work, professional and personal.",
+      "name": "Jordan Kim",
+      "handle": "jordan",
+      "set": {
+        "context": "personal-solo",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude, cursor]",
+        "surfaces.machines": "[work-laptop, home-desktop, phone]",
+        "contexts.work.role": "Product manager for a mobile app",
+        "contexts.work.summary": "Owns the onboarding funnel and its experiments.",
+        "contexts.professional.crafts": "[public-speaking, mentoring]",
+        "contexts.personal.interests": "[film-photography]",
+        "lifecycle.separation": "walled"
+      },
+      "skills": [
+        { "name": "product-discovery", "kind": "hub", "level": "advanced", "desc": "Frames product problems and plans experiments for them.", "triggers": "product discovery, experiment plan" },
+        { "name": "talk-writing", "kind": "hub", "level": "intermediate", "desc": "Shapes a conference talk: thesis, arc and slides.", "triggers": "conference talk, talk outline" },
+        { "name": "film-photography", "kind": "hub", "level": "hobbyist", "desc": "Teaches film photography: exposure, film stocks and development.", "triggers": "film camera, film stock, exposure" }
+      ],
+      "projects": ["onboarding-experiments", "meetup-talk"],
+      "knowledge": []
+    },
+    {
+      "id": "team-lead",
+      "about": "A team lead with shared projects.",
+      "name": "Morgan Patel",
+      "handle": "morgan",
+      "set": {
+        "context": "work",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude, codex]",
+        "surfaces.machines": "[work-laptop]",
+        "contexts.work.role": "Engineering manager of a platform team",
+        "contexts.work.summary": "Runs a team of eight; shares the roadmap and hiring with two other leads."
+      },
+      "skills": [
+        { "name": "lead-eng-manager", "kind": "hub", "level": "advanced", "desc": "Helps run an engineering team: planning, people and process.", "triggers": "engineering manager, team planning" },
+        { "name": "one-on-ones", "kind": "spoke", "hub": "lead-eng-manager", "level": "advanced", "desc": "Prepares and follows up one-on-ones.", "triggers": "one on one, 1:1 notes" },
+        { "name": "hiring-loop", "kind": "spoke", "hub": "lead-eng-manager", "level": "advanced", "desc": "Designs a hiring loop: stages, rubrics and debriefs.", "triggers": "hiring loop, interview rubric" }
+      ],
+      "projects": ["platform-roadmap", "hiring-pipeline"],
+      "knowledge": [
+        { "path": "management/written-decisions.md", "title": "Write decisions down the same day", "triggers": "decision record, team decisions", "body": "Decisions made in meetings drift within a week. A short written record the same day keeps three leads aligned." }
+      ]
+    },
+    {
+      "id": "minimal",
+      "about": "A minimal one-domain user: one skill, nothing else.",
+      "name": "Ari Novak",
+      "handle": "ari",
+      "set": {
+        "context": "personal-solo",
+        "surfaces.primary": "claude",
+        "surfaces.agents": "[claude]",
+        "surfaces.machines": "[laptop]"
+      },
+      "skills": [
+        { "name": "spreadsheet-modeling", "kind": "hub", "level": "intermediate", "desc": "Builds spreadsheet models: inputs, scenarios and checks.", "triggers": "spreadsheet model, scenario model" }
+      ],
+      "projects": [],
+      "knowledge": []
+    },
+    {
+      "id": "windows-only",
+      "about": "A Windows-only user: one Windows desktop, Cursor first.",
+      "name": "Chris Doyle",
+      "handle": "chris",
+      "set": {
+        "context": "work",
+        "surfaces.primary": "cursor",
+        "surfaces.agents": "[cursor, claude]",
+        "surfaces.machines": "[windows-desktop]",
+        "contexts.work.role": "Data analyst at a logistics company",
+        "contexts.work.summary": "Builds weekly reports on delivery times."
+      },
+      "skills": [
+        { "name": "data-analysis", "kind": "hub", "level": "advanced", "desc": "Analyzes tabular data: cleaning, joins, summaries and charts.", "triggers": "data analysis, pivot table, data cleaning" },
+        { "name": "weekly-report", "kind": "spoke", "hub": "data-analysis", "level": "advanced", "desc": "Writes the weekly delivery report from the latest extract.", "triggers": "weekly report, delivery report" }
+      ],
+      "projects": ["delivery-dashboard"],
+      "knowledge": []
+    }
+  ]
+}

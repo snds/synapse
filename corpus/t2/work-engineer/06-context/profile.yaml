@@ -1,0 +1,37 @@
+schema_version: 0.2
+identity:
+  name: Diego Alvarez
+  handle: diego
+surfaces:
+  primary: claude
+  agents: [claude, codex]
+  machines: [work-laptop]
+models:
+  tier: frontier
+  offline: false
+context: work
+transport:
+  type: git
+  remote: ""
+contexts:
+  work:
+    role: Senior backend engineer on a payments team
+    summary: Owns the ledger service and its on-call rotation.
+  professional:
+    crafts: []
+  personal:
+    private: true
+    interests: []
+expertise:
+preferences:
+  tone: ""
+  verbosity: ""
+  audience: ""
+  banned: []
+lifecycle:
+  continuity: true
+  separation: walled
+  automation: standard
+privacy:
+  personal_local_only: true
+imports: []

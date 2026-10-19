@@ -1,0 +1,38 @@
+{
+  "profile": "work-engineer",
+  "dialect": "wsx",
+  "skills": [
+    "lead-backend-engineer",
+    "api-design",
+    "incident-review"
+  ],
+  "hubs": [
+    "lead-backend-engineer"
+  ],
+  "projects": [
+    "ledger-migration"
+  ],
+  "knowledge": [
+    "08-knowledge/backend/idempotency-keys.md"
+  ],
+  "routes": [
+    {
+      "request": "backend design",
+      "loads": "lead-backend-engineer"
+    },
+    {
+      "request": "rest api",
+      "loads": "api-design"
+    },
+    {
+      "request": "postmortem",
+      "loads": "incident-review"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}

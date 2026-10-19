@@ -1,0 +1,15 @@
+# Copy to .github/workflows/wsx-validate.yml on a personal-solo repo only.
+# Work-context profiles still refuse auto-push; do not enable this on employer remotes.
+name: wsx-validate
+on:
+  push:
+  pull_request:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python3 09-tools/validate.py

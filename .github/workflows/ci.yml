@@ -69,6 +69,10 @@ jobs:
           python scripts/t3-check.py target/debug/sy
       - name: Scorecard on the other formats (T4, Stage 3 item 7)
         run: target/debug/sy score --corpus T4
+      - name: Generated workspaces (T2) and seeded breakage on them (T3 on T2, Stage 3 item 8)
+        run: |
+          python scripts/t2-check.py target/debug/sy
+          python scripts/t3-on-t2.py target/debug/sy
       - uses: actions/setup-node@v5
         with:
           # 24 runs TypeScript tests directly (the app's format tests).

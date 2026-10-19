@@ -1,0 +1,31 @@
+{
+  "profile": "windows-only",
+  "dialect": "wsx",
+  "skills": [
+    "data-analysis",
+    "weekly-report"
+  ],
+  "hubs": [
+    "data-analysis"
+  ],
+  "projects": [
+    "delivery-dashboard"
+  ],
+  "knowledge": [],
+  "routes": [
+    {
+      "request": "data analysis",
+      "loads": "data-analysis"
+    },
+    {
+      "request": "weekly report",
+      "loads": "weekly-report"
+    }
+  ],
+  "known_issues": [
+    "links.resolve 06-context/conventions.md"
+  ],
+  "wsx_findings": [
+    "03-skills/skills.registry.json carries a 'generated' clock time, so a rebuild changes it even when nothing else did (wsx promises byte-identical output)."
+  ]
+}
