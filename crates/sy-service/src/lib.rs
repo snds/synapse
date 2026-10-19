@@ -5,6 +5,7 @@
 //! - [`watch`]: native file events, gathered into batches.
 //! - [`live`]: a batch applied to the index, and what changed.
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
+//! - [`runs`]: the workspace's tools run from Health, in the background, with results as issues.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
@@ -23,6 +24,7 @@ pub mod profile;
 pub mod project;
 pub mod region;
 pub mod resume;
+pub mod runs;
 pub mod schedule;
 pub mod server;
 pub mod settings;

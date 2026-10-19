@@ -420,6 +420,22 @@ fn read_capped(mut stream: impl Read) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
+/// The program that runs a plan: its language's, except that a shell script whose first line
+/// names bash runs under bash, since `sh` may not be bash (workspace-doctor.sh needs it).
+fn interpreter(root: &Path, plan: &Plan) -> String {
+    if plan.program == "sh"
+        && let Some(entry) = plan.args.first()
+        && let Ok(text) = std::fs::read_to_string(root.join(entry))
+        && text
+            .lines()
+            .next()
+            .is_some_and(|l| l.starts_with("#!") && l.contains("bash"))
+    {
+        return "bash".to_owned();
+    }
+    plan.program.clone()
+}
+
 /// Runs a plan from the workspace folder, within the policy.
 pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, String> {
     if !policy.trusted {
@@ -440,7 +456,7 @@ pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, St
         ));
     }
     let start = Instant::now();
-    let mut cmd = Command::new(&plan.program);
+    let mut cmd = Command::new(interpreter(root, plan));
     cmd.args(&plan.args)
         .current_dir(root)
         .stdin(Stdio::null())
@@ -461,7 +477,7 @@ pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, St
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("can't start {}: {e}", plan.program))?;
+        .map_err(|e| format!("can't start {}: {e}", interpreter(root, plan)))?;
     let out = child
         .stdout
         .take()
@@ -691,6 +707,31 @@ pub(crate) fn honesty(snap: &Snapshot, tools: &[Tool], issues: &mut Vec<Issue>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shell_script_that_names_bash_runs_under_bash() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("a.sh"), "#!/usr/bin/env bash\necho hi\n").unwrap();
+        std::fs::write(d.path().join("b.sh"), "#!/bin/sh\necho hi\n").unwrap();
+        let plan = |entry: &str, program: &str| Plan {
+            tool: "t".into(),
+            run: "default".into(),
+            program: program.into(),
+            args: vec![entry.into()],
+            safety: Safety::ReadOnly,
+            network: false,
+            output: Output::ExitCode,
+            timeout_s: 5,
+        };
+        assert_eq!(interpreter(d.path(), &plan("a.sh", "sh")), "bash");
+        assert_eq!(interpreter(d.path(), &plan("b.sh", "sh")), "sh");
+        assert_eq!(
+            interpreter(d.path(), &plan("a.sh", "python3")),
+            "python3",
+            "only shell tools"
+        );
+        assert_eq!(interpreter(d.path(), &plan("missing.sh", "sh")), "sh");
+    }
 
     fn tool(json: &str) -> Tool {
         Tool {

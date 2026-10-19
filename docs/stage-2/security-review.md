@@ -23,13 +23,25 @@ Only one service runs. Its socket or pipe doubles as the lock: a second copy fin
 
 ## Reaching outside the app (UI review round 1, 2026-10-17)
 
-Projects (F9) adds four service methods that act outside the workspace. Each runs only when you press its button, and each is on the window's allow-list (T2), now 34 methods.
+Projects (F9) adds four service methods that act outside the workspace. Each runs only when you press its button, and each is on the window's allow-list (T2), now 37 methods with Health's tools.
 
 - **`open_url`** opens an address in your default browser. Only `http` and `https`, with no spaces, quotes or control characters, and on Windows through the URL handler rather than `cmd /c start`, which would read `&` as a second command. A file or an app's own scheme can't be opened this way.
 - **`project_tickets`** reads a GitHub repository's open issues and pull requests through your own `gh`, with prompts off and a 20-second deadline. The repository must be a plain `owner/repo` name. Nothing is written; the tickets only go into a resume prompt you read first.
 - **`project_timeline` and `project_connections`** read a baton the index knows (no other path is accepted) and run `git log` and `git remote` read-only, with deadlines. The index lock is let go before git runs.
 - **`resume_launch`** starts Claude Code in a terminal window, here or as a cloud session (`claude --cloud`). The prompt goes in a file and is read with `cat`, so no text in it reaches a shell as code; the folder is quoted. The prompt and the script are written to the data folder's `resume/` (0700, files 0600 and 0700). The folder must exist and be a full path. A cloud session sends the prompt to Anthropic's service, which is the point of the button; the dialog says so before Start.
 - **`profile`** reads your name and the device's name from the system. It's open while locked, as a lock screen shows them; it holds no workspace content.
+
+## The workspace's tools, from Health (item 7, 2026-10-18)
+
+Health's Tools tab runs doctor, the harness and the nightly rebuild. Three window methods (`tools`, `tool_run`, `tool_jobs`) bring the allow-list to 37.
+
+- **Through the tool runner, with its rules.** A run that writes is refused unless the call says `allow_write`, and the app sends that only after its dialog says what the run changes. Today's only writing run is the nightly rebuild, which writes generated files directly, not as a proposal; git keeps what it replaces.
+- **Only your workspace's tools (D80).** The service runs tools only from the workspace you chose in Settings, never from an imported one, and only when the manifest names them; a script without a `tool.json` can't be started from the window.
+- **A minimal environment.** Runs get only the variables a tool needs (`KEPT_ENV`), so a token in the service's environment never reaches a tool. Each run stops at its timeout, with its whole process tree.
+- **One run per tool, in the background.** A second start while one runs returns the run already going. Output is kept capped (16 KB of each stream's end) and only in memory; it isn't written to disk.
+- **While locked,** none of the three methods answers (the lock's usual rule).
+
+Tested in `a_tool_runs_from_health_in_the_background` (service) and `tools.test.ts` (app).
 
 ## Batons that fix themselves (D100, 2026-10-18)
 

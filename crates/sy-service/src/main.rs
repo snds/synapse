@@ -226,6 +226,12 @@ fn tray_loop(
                 .map(Arc::new);
             let (note, api2, shared2, api3) =
                 (proxy.clone(), api.clone(), shared.clone(), api.clone());
+            // A tool run from Health is announced when it ends (item 7).
+            if let Some(api) = api.clone() {
+                shared
+                    .runs
+                    .on_done(move |kind, data| api.broadcast(kind, data));
+            }
             let announce = move |kind: &str, data: serde_json::Value| {
                 eprintln!("sy-service: {kind} {data}");
                 if let Some(api) = &api3 {

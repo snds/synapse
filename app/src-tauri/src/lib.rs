@@ -50,7 +50,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 34] = [
+const ALLOWED: [&str; 37] = [
     "overview",
     "open_url",
     "profile",
@@ -85,6 +85,10 @@ const ALLOWED: [&str; 34] = [
     "frontmatter",
     "backlinks",
     "graph",
+    // Health's workspace tools (item 7): list them, start a run, see the runs.
+    "tools",
+    "tool_run",
+    "tool_jobs",
 ];
 
 /// One call to the service's local API, for a method on the list.

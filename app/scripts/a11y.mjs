@@ -40,6 +40,8 @@ const SCREENS = [
   { name: "Health: issues", route: "/health" },
   { name: "Health: an issue's sheet", route: "/health?issue=frontmatter.portable%3A07-projects%2F18-bootstrap-generator%2FSPEC.md" },
   { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file" },
+  { name: "Health: tools", route: "/health?tab=tools" },
+  { name: "Health: a tool run's sheet", route: "/health?tab=tools&run=run-2" },
   { name: "Library", route: "/library" },
   { name: "Library: a file open", route: "/library?file=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
   { name: "Graph", route: "/graph" },

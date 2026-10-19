@@ -10,6 +10,7 @@ import type { SavedProposal } from "@/lib/engine";
 import type { Overview } from "@/generated/Overview";
 import type { Severity } from "@/generated/Severity";
 import { worstApi, worstCase } from "@/mock/worst";
+import type { ToolInfo, ToolJob } from "@/lib/tools";
 
 export type { Severity };
 export type Health = "ok" | "warning" | "critical";
@@ -77,6 +78,35 @@ export const sampleProposals: SavedProposal[] = [
  * Answers the API's methods from the samples above, for a browser with no service behind it. With
  * the worst-case switch on (F3, from the command palette), the worst-case set answers first.
  */
+/** The workspace's tools as the service lists them, and two earlier runs (item 7). */
+const sampleTools: ToolInfo[] = [
+  { name: "workspace-doctor", description: "Checks this machine's workspace setup.", entry: "00-bootstrap/doctor/workspace-doctor.sh", runs: [
+    { name: "check", description: "Report only; writes nothing; fails on drift", safety: "read-only", network: true, timeout_s: 120 },
+  ] },
+  { name: "workspace-harness", description: "One report card for quality, connections and token cost.", entry: "09-tools/workspace-harness.py", runs: [
+    { name: "full", description: null, safety: "read-only", network: false, timeout_s: 600 },
+  ] },
+  { name: "nightly", description: "The workspace's maintenance pass.", entry: "09-tools/nightly.py", runs: [
+    { name: "check", description: "Is any generated file out of date?", safety: "read-only", network: false, timeout_s: 300 },
+    { name: "rebuild", description: "Rebuilds the generated files", safety: "writes-workspace", network: false, timeout_s: 300 },
+  ] },
+];
+
+const sampleJobs: ToolJob[] = [
+  {
+    id: "run-2", tool: "workspace-harness", run: "full", started: "2026-10-16T17:40:00-07:00", state: "done", safety: "read-only",
+    network: false, timeout_s: 600, passed: false, exit_code: 1, timed_out: false, millis: 612_000,
+    stdout: "## quality — 46 checks\n  ✓ build-registry.py --check\n  ✗ validate-integrity.py  FAIL  integrity check FAILED — 3 errors\n\nharness: FAIL — 1 failing check(s) across 3 lane(s)\n",
+    stderr: "harness: FAIL — 1 failing check(s) across 3 lane(s)\n",
+    issues: [{ check: "tokens.budget", severity: "high", summary: "`workspace-harness` run `full` failed (exit 1): harness: FAIL — 1 failing check(s) across 3 lane(s)", fix: "Run the tool by hand to see its full report.", nodes: ["09-tools/workspace-harness.py"] }],
+  },
+  {
+    id: "run-1", tool: "workspace-doctor", run: "check", started: "2026-10-16T09:12:00-07:00", state: "done", safety: "read-only",
+    network: true, timeout_s: 120, passed: true, exit_code: 0, timed_out: false, millis: 3_400,
+    stdout: "workspace-doctor v3 — 0 MISS, 0 drift\n", stderr: "", issues: [],
+  },
+];
+
 export function sampleApi(method: string, params: unknown): unknown {
   if (worstCase()) {
     const w = worstApi(method, (params ?? {}) as Record<string, unknown>, ordinarySample);
@@ -99,6 +129,22 @@ function ordinarySample(method: string, params: unknown): unknown {
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),
         critical: 1, high: 52 - Math.min(i, 3), medium: 1, low: 1, info: 6,
       }));
+    case "tools":
+      return sampleTools;
+    case "tool_jobs":
+      return sampleJobs;
+    case "tool_run": {
+      // Sample data can't run anything: the run "ends" at once, as a passed run.
+      const tool = String(p.tool), run = String(p.run);
+      const job: ToolJob = {
+        id: `run-${sampleJobs.length + 1}`, tool, run, started: new Date().toISOString(), state: "done",
+        safety: sampleTools.find((x) => x.name === tool)?.runs.find((r) => r.name === run)?.safety ?? "read-only",
+        network: false, timeout_s: 300, passed: true, exit_code: 0, timed_out: false, millis: 1800,
+        stdout: `${tool} ${run}: sample output (the app runs the real tool)\n`, stderr: "", issues: [],
+      };
+      sampleJobs.unshift(job);
+      return job;
+    }
     case "proposals":
       return sampleProposals;
     case "proposal":

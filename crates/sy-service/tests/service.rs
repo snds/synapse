@@ -466,6 +466,105 @@ fn a_baton_fixes_itself_once_still_and_can_be_undone() {
 }
 
 #[test]
+fn a_tool_runs_from_health_in_the_background() {
+    use sy_service::api::{Session, Shared, handle_line};
+
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(
+        r,
+        "tools/fail.py",
+        "import sys\nprint('report line')\nprint('boom: 2 checks failed', file=sys.stderr)\nsys.exit(1)\n",
+    );
+    write(
+        r,
+        "tools/fail.tool.json",
+        r#"{"id": "n-aaaaaaa1", "name": "fail", "language": "python", "entry": "fail.py", "safety": "read-only", "network": false, "implements": ["tokens.budget"], "run": {"check": ["--check"], "fix": {"args": [], "safety": "writes-workspace"}}, "output": "text-report", "timeout_s": 30}"#,
+    );
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::new(Arc::new(Mutex::new(ix)));
+    let heard = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let h2 = heard.clone();
+    shared.runs.on_done(move |kind, data| {
+        assert_eq!(kind, "tool");
+        h2.lock().unwrap().push(data);
+    });
+    let mut session = Session::default();
+    let mut call = |line: &str| -> serde_json::Value {
+        serde_json::from_str(&handle_line(&shared, &mut session, line).unwrap()).unwrap()
+    };
+    call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#);
+
+    let tools = call(r#"{"jsonrpc":"2.0","id":1,"method":"tools"}"#);
+    let fail = tools["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "fail")
+        .unwrap()
+        .clone();
+    let runs: Vec<&str> = fail["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(runs, ["check", "fix"], "{fail}");
+
+    // A run that writes needs the app to have asked.
+    let refused = call(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tool_run","params":{"tool":"fail","run":"fix"}}"#,
+    );
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("asks before"),
+        "{refused}"
+    );
+
+    // A read-only run answers at once, running; its end is announced, with its failure as issues.
+    let started = call(
+        r#"{"jsonrpc":"2.0","id":3,"method":"tool_run","params":{"tool":"fail","run":"check"}}"#,
+    );
+    assert_eq!(started["result"]["state"], "running", "{started}");
+    let t0 = Instant::now();
+    while heard.lock().unwrap().is_empty() {
+        assert!(
+            t0.elapsed() < Duration::from_secs(20),
+            "the run never ended"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let done = heard.lock().unwrap()[0].clone();
+    assert_eq!(done["state"], "done");
+    assert_eq!(done["passed"], false);
+    assert_eq!(done["exit_code"], 1);
+    assert!(done["stdout"].as_str().unwrap().contains("report line"));
+    assert_eq!(done["issues"][0]["check"], "tokens.budget");
+    assert!(
+        done["issues"][0]["summary"]
+            .as_str()
+            .unwrap()
+            .contains("boom: 2 checks failed"),
+        "{done}"
+    );
+
+    let jobs = call(r#"{"jsonrpc":"2.0","id":4,"method":"tool_jobs"}"#);
+    assert_eq!(jobs["result"][0]["state"], "done");
+    let overview = call(r#"{"jsonrpc":"2.0","id":5,"method":"overview"}"#);
+    assert!(
+        overview["result"]["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["summary"].as_str().unwrap_or("").contains("boom")),
+        "the run's issue joins Health's list"
+    );
+}
+
+#[test]
 fn locked_means_locked() {
     use std::collections::BTreeSet;
     use sy_service::api::{RpcError, Session, Shared, handle_line};

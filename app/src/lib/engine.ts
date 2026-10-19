@@ -17,6 +17,7 @@ import type { Severity } from "@/generated/Severity";
 import type { Skill } from "@/generated/Skill";
 import type { Ticket } from "@/generated/Ticket";
 import { sampleApi, type Proposal } from "@/mock/data";
+import type { ToolInfo, ToolJob } from "@/lib/tools";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, Run, Skill, Ticket };
 export type { Moment } from "@/generated/Moment";
@@ -71,6 +72,10 @@ export async function fetchOverview(): Promise<OverviewData> {
  * its events. The 30 s staleness is only a fallback.
  */
 export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: fetchOverview, staleTime: 30_000 });
+
+/** The workspace's tools, and Health's runs of them (item 7). A run's end arrives as a `tool` event. */
+export const toolsQuery = queryOptions({ queryKey: ["tools"], queryFn: () => api<ToolInfo[]>("tools"), staleTime: 60_000 });
+export const toolJobsQuery = queryOptions({ queryKey: ["tool_jobs"], queryFn: () => api<ToolJob[]>("tool_jobs") });
 
 /** A saved proposal, as the service lists it; `diff` when one is asked for. */
 export type SavedProposal = {
@@ -161,6 +166,9 @@ export function followEngine(queries: QueryClient): void {
       for (const key of ["overview", "projects", "skills", "history", "files", "file", "backlinks"]) void queries.invalidateQueries({ queryKey: [key] });
     }
     if (kind === "proposal" || kind === "applied" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
+    // A tool run ended: its result, and its issues in Health's list.
+    if (kind === "tool") for (const key of ["tool_jobs", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
+    if (kind === "change") void queries.invalidateQueries({ queryKey: ["tools"] });
   });
 }
 

@@ -13,6 +13,26 @@ const SEVERITY: Record<Severity, { label: string; icon: IconName; tone: string }
 
 export const SEVERITIES = Object.keys(SEVERITY) as Severity[];
 
+// A tool run's state (Health's tools, item 7), in the same word-and-icon form.
+const RUN = {
+  passed: { label: "Passed", icon: "check_circle", tone: "bg-success-surface text-success-text" },
+  failed: { label: "Failed", icon: "error", tone: "bg-danger-surface text-danger-text" },
+  running: { label: "Running", icon: "progress_activity", tone: "bg-info-surface text-info-text" },
+  never: { label: "Not run", icon: "radio_button_unchecked", tone: "bg-neutral-surface text-neutral-text" },
+} as const satisfies Record<string, { label: string; icon: IconName; tone: string }>;
+
+export type RunState = keyof typeof RUN;
+
+export function RunBadge({ state, className }: { state: RunState; className?: string }) {
+  const s = RUN[state];
+  return (
+    <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium", s.tone, className)}>
+      <Icon name={s.icon} fill={state !== "never"} />
+      {s.label}
+    </span>
+  );
+}
+
 export function SeverityBadge({ severity, count, className }: { severity: Severity; count?: number; className?: string }) {
   const s = SEVERITY[severity];
   return (

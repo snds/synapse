@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sy_check::{CheckReport, Issue};
+use sy_check::{CheckReport, Issue, Snapshot};
 use sy_index::{Coverage, Index, Report};
 
 use crate::conform::Conformance;
@@ -121,6 +121,8 @@ pub struct Shared {
     /// The hash each file had after the Library's last save of it: a file whose latest change was
     /// that save needs no quiet period before the next one.
     pub own_saves: Mutex<std::collections::BTreeMap<String, String>>,
+    /// The workspace's tools run from Health, and who hears when one ends.
+    pub runs: Arc<crate::runs::Runs>,
 }
 
 impl Shared {
@@ -135,6 +137,7 @@ impl Shared {
             conformance: Mutex::new(Conformance::default()),
             lock: Mutex::new(Lock::unavailable()),
             own_saves: Mutex::new(std::collections::BTreeMap::new()),
+            runs: Arc::new(crate::runs::Runs::default()),
         }
     }
 
@@ -271,11 +274,14 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 Some(c) => c,
                 None => sy_check::run(&ix).map_err(failed)?,
             };
+            // The checks' issues, then each tool's latest failed run from Health (item 7).
+            let mut issues = checks.issues;
+            issues.extend(shared.runs.issues());
             let overview = Overview {
                 workspace: ix.root().display().to_string(),
                 report: shared.last_report.lock().map_err(failed)?.clone(),
                 coverage: ix.coverage().map_err(failed)?,
-                issues: checks.issues,
+                issues,
                 migrated: checks.migrated,
             };
             serde_json::to_value(overview).map_err(failed)
@@ -297,6 +303,29 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "subscribe" => {
             session.subscribed = true;
             Ok(json!(true))
+        }
+        "tools" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let snap = Snapshot::read(&ix).map_err(failed)?;
+            serde_json::to_value(crate::runs::list(&snap).map_err(failed)?).map_err(failed)
+        }
+        "tool_jobs" => serde_json::to_value(shared.runs.jobs()).map_err(failed),
+        "tool_run" => {
+            let tool = param(&req.params, "tool")?;
+            let run = param(&req.params, "run")?;
+            let allow_write = req
+                .params
+                .get("allow_write")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let snap = {
+                let ix = shared.index.lock().map_err(failed)?;
+                Snapshot::read(&ix).map_err(failed)?
+            };
+            let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let job = crate::runs::start(&shared.runs, &snap, tool, run, allow_write, &now)
+                .map_err(failed)?;
+            Ok(crate::runs::job_json(&job))
         }
         "region" => {
             let setting = crate::settings::Settings::load()

@@ -1,10 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import { Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, type IconName, cn } from "@unicron/ui";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
+  EmptyMedia, EmptyTitle, Icon, Spinner, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, type IconName, cn,
+} from "@unicron/ui";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { SEVERITIES, SeverityBadge } from "@/components/Status";
-import { historyQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, type Run } from "@/lib/engine";
+import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
+import { api, historyQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type Run } from "@/lib/engine";
+import { ago } from "@/lib/resume";
+import { busy, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolJob } from "@/lib/tools";
 import type { Severity } from "@/mock/data";
 
 /**
@@ -65,6 +73,158 @@ function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: strin
   );
 }
 
+const stateOf = (j?: ToolJob): RunState => (!j ? "never" : j.state === "running" ? "running" : j.passed ? "passed" : "failed");
+
+/**
+ * Health's workspace tools (item 7): doctor, the harness and the nightly rebuild, when the
+ * workspace has them. Each shows its last run; Run starts one in the background, and a run that
+ * writes asks first. A failed run's issues join the Issues tab.
+ */
+function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: string) => void }) {
+  const tools = useQuery(toolsQuery);
+  const jobs = useQuery(toolJobsQuery);
+  const queries = useQueryClient();
+  const [asking, setAsking] = useState<Offered | null>(null);
+  const start = useMutation({
+    mutationFn: ({ o, allow }: { o: Offered; allow: boolean }) => api<ToolJob>("tool_run", { tool: o.tool, run: o.run, allow_write: allow }),
+    onSuccess: (job, { o }) => {
+      void queries.invalidateQueries({ queryKey: ["tool_jobs"] });
+      toast(job.state === "running" ? `${o.label} is running. Its result appears here when it ends.` : `${o.label}: ${outcome(job)}`);
+    },
+    onError: (e, { o }) => toast.error(`${o.label} didn't start: ${String(e)}`),
+  });
+  const list = offered(tools.data ?? []);
+  const all = jobs.data ?? [];
+  if (tools.isPending) return <Notice icon="hourglass_top" title="Reading the workspace's tools…" />;
+  if (tools.isError)
+    return (
+      <Notice icon="error" title="Couldn't read the workspace's tools">
+        <EmptyDescription>{String(tools.error)}</EmptyDescription>
+      </Notice>
+    );
+  if (list.length === 0)
+    return (
+      <Notice icon="build" title="No workspace tools to run">
+        <EmptyDescription>Health runs doctor, the harness and the nightly rebuild once the workspace has a tool.json for each.</EmptyDescription>
+      </Notice>
+    );
+  return (
+    <>
+      <ul className="min-h-0 flex-1 divide-y overflow-y-auto" aria-label="Workspace tools">
+        {list.map((o) => {
+          const last = lastRun(all, o.tool, o.run);
+          const going = busy(all, o.tool);
+          const writes = o.info.safety !== "read-only";
+          const current = !!last && selected === last.id;
+          return (
+            <li key={`${o.tool} ${o.run}`} className={cn("flex items-center gap-3 pr-6", current ? "bg-accent text-accent-foreground" : "")}>
+              <button
+                type="button"
+                disabled={!last}
+                aria-current={current ? "true" : undefined}
+                onClick={() => last && onSelect(last.id)}
+                className={cn(
+                  "grid min-w-0 flex-1 grid-cols-[96px_minmax(0,1fr)] items-center gap-3 py-3 pl-6 text-left outline-none focus-visible:bg-accent",
+                  last && !current && "hover:bg-muted/60",
+                )}
+              >
+                <RunBadge state={stateOf(last)} className="justify-self-start" />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{o.label}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{o.does}</span>
+                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                    {o.tool} {o.run} · {last ? `${outcome(last)} · ${ago(last.started)}` : "not run yet"}
+                    {o.info.network && " · uses the network"}
+                    {writes && " · writes files"}
+                  </span>
+                </span>
+              </button>
+              <Button
+                variant="outline"
+                aria-label={`${going ? "Running" : "Run"} ${o.label}`}
+                disabled={going || start.isPending}
+                onClick={() => (writes ? setAsking(o) : start.mutate({ o, allow: false }))}
+              >
+                {going ? <Spinner /> : <Icon name={writes ? "build" : "play_arrow"} />}
+                {going ? "Running" : "Run"}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{asking?.label}?</DialogTitle>
+            <DialogDescription>{asking ? `${asking.does} ${confirmText(asking) ?? ""}` : ""}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsking(null)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (asking) start.mutate({ o: asking, allow: true });
+                setAsking(null);
+              }}
+            >
+              <Icon name="build" /> {asking?.label}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** One tool run: when, how it went, what it printed and the issues it raised. */
+function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
+  const label = job && HEALTH_TOOLS.find((h) => h.tool === job.tool && h.run === job.run)?.label;
+  const failed = job?.state === "done" && !job.passed;
+  return (
+    <DetailSheet
+      open={!!job}
+      onClose={onClose}
+      wide
+      kind="Tool run"
+      badge={job && <RunBadge state={stateOf(job)} className="self-start" />}
+      title={label ?? (job ? `${job.tool} ${job.run}` : "")}
+      description={job && <span className="font-mono text-xs">{job.tool} {job.run}</span>}
+    >
+      {job && (
+        <>
+          <SheetSection title="The run" defaultOpen>
+            <dl className="flex flex-col gap-1.5">
+              <Fact label="Started">{new Date(job.started).toLocaleString()}</Fact>
+              <Fact label="Outcome">{outcome(job)}</Fact>
+              <Fact label="Changes">{job.safety === "read-only" ? "None: read-only" : job.safety === "writes-workspace" ? "Writes workspace files" : "Writes outside the workspace"}</Fact>
+              <Fact label="Network">{job.network ? "Uses it" : "None"}</Fact>
+            </dl>
+          </SheetSection>
+          {job.issues.length > 0 && (
+            <SheetSection title="Issues it raised" count={job.issues.length} defaultOpen>
+              <ul className="flex flex-col gap-2 text-sm">
+                {job.issues.map((i, n) => (
+                  <li key={n} className="flex flex-col gap-0.5">
+                    <span>{i.summary}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{i.check}</span>
+                  </li>
+                ))}
+              </ul>
+            </SheetSection>
+          )}
+          <SheetSection title="Output" defaultOpen={!failed || !job.stderr}>
+            <pre className="selectable max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{job.stdout || "(nothing printed)"}</pre>
+          </SheetSection>
+          {job.stderr && (
+            <SheetSection title="Errors" defaultOpen={failed}>
+              <pre className="selectable max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{job.stderr}</pre>
+            </SheetSection>
+          )}
+        </>
+      )}
+    </DetailSheet>
+  );
+}
+
 function Notice({ icon, title, children }: { icon: IconName; title: string; children?: React.ReactNode }) {
   return (
     <Empty>
@@ -85,7 +245,7 @@ function Notice({ icon, title, children }: { icon: IconName; title: string; chil
  * model v1 has are one grouped item each (D88).
  */
 export function HealthView() {
-  const { issue, severity, tab, fix } = useSearch({ from: "/health" });
+  const { issue, severity, tab, fix, run } = useSearch({ from: "/health" });
   const navigate = useNavigate({ from: "/health" });
   const overview = useQuery(overviewQuery);
   const history = useQuery(historyQuery);
@@ -97,19 +257,24 @@ export function HealthView() {
   const counts = severityCounts(all);
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed");
   const fixes = tab === "fixes";
+  const tools = tab === "tools";
   const chosenFix = (proposals.data ?? []).find((p) => p.id === fix);
+  const jobs = useQuery({ ...toolJobsQuery, enabled: tools });
+  const chosenRun = (jobs.data ?? []).find((j) => j.id === run);
 
   return (
     <Page place="health">
-      {fixes ? (
+      {tools ? (
+        <RunDetails job={chosenRun} onClose={() => navigate({ search: (prev) => ({ ...prev, run: undefined }), replace: true })} />
+      ) : fixes ? (
         <ProposalDetails proposal={chosenFix} onClose={() => navigate({ search: (prev) => ({ ...prev, fix: undefined }), replace: true })} />
       ) : (
         <IssueDetails issue={selected} onClose={() => navigate({ search: (prev) => ({ ...prev, issue: undefined }), replace: true })} />
       )}
       <PaneBar className="items-stretch gap-3 px-6">
         <Tabs
-          value={fixes ? "fixes" : "issues"}
-          onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "fixes" ? "fixes" : undefined }), replace: true })}
+          value={tab ?? "issues"}
+          onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "fixes" || v === "tools" ? v : undefined }), replace: true })}
         >
           <TabsList variant="line" size="fill">
             <TabsTrigger value="issues">
@@ -118,6 +283,7 @@ export function HealthView() {
             <TabsTrigger value="fixes">
               Waiting fixes <span className="tabular-nums">{waiting.length}</span>
             </TabsTrigger>
+            <TabsTrigger value="tools">Tools</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="flex-1" />
@@ -125,7 +291,9 @@ export function HealthView() {
           <Trend runs={history.data ?? []} />
         </div>
       </PaneBar>
-      {fixes ? (
+      {tools ? (
+        <Tools selected={chosenRun?.id} onSelect={(id) => navigate({ search: (prev) => ({ ...prev, run: id }), replace: true })} />
+      ) : fixes ? (
         <Fixes selected={chosenFix?.id} onSelect={(id) => navigate({ search: (prev) => ({ ...prev, fix: id }), replace: true })} />
       ) : (
       <>

@@ -313,7 +313,7 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 ### 7. Health
 
 - **One issue list,** with each fix shown as a diff, then Accept or Reject. Fixes go through the writer, so `sy undo` and the app's own undo both work.
-- **Buttons for the workspace's own tools** (doctor, harness, nightly rebuild), through the tool runner, with their results as issues.
+- **Buttons for the workspace's own tools** (doctor, harness, nightly rebuild), through the tool runner, with their results as issues. **Done (2026-10-18):** Health's Tools tab lists each with its last run; Run starts it in the background (`tool_run`), its end arrives as a `tool` event, and a failed run's issues join the Issues tab. The rebuild, which writes, asks first. The vault gained `nightly.tool.json` and `workspace-doctor.tool.json`; a shell tool whose first line names bash runs under bash.
 - **History and trends:** issue counts per run, kept in the index.
 
 ### 8. Domains & skills
