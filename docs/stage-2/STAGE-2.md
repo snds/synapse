@@ -319,7 +319,7 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 ### 8. Domains & skills
 
 - **Domains, then areas, hubs and spokes,** plus foundations, lenses and frameworks.
-- **A skill page shows the document beside its contract:** triggers, edges, what governs it and its check status.
+- **A skill page shows the document beside its contract:** triggers, edges, what governs it and its check status. **Done (2026-10-18):** `#/skill?path=…`, opened from a skill's sheet (Open the page). The document, read-only in the Library's live preview, beside the contract: triggers, hub, prerequisites, lenses, related, what the first trigger loads, what uses it, and its checks, with a status in the bar. A link in the document opens that skill's page, or the file in the Library. Loaded lazily with CodeMirror.
 - **The load simulator:** type a request and see the ordered load set, the suggestions, the lenses that run after the work, and the token cost. It's the router behind `sy route`, which matches `skill-loadset.py` exactly (E2).
 
 ### 9. Library

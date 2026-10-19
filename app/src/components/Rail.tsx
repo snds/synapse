@@ -36,6 +36,8 @@ export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) 
 export function usePlace(): Place {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const name = path.replace(/^\//, "") || "home";
+  // A skill's page (/skill) belongs to Domains & skills.
+  if (name === "skill") return "skills";
   return isPlace(name) ? name : "home";
 }
 

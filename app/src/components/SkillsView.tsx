@@ -26,17 +26,8 @@ function body(text: string): string {
   return (m ? text.slice(m[0].length) : text).trim();
 }
 
-/**
- * A skill (F2): its contract first (what fires it, what it needs, what governs it), then what a
- * trigger loads, what uses it, its checks and the document, each a click away.
- */
-function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
-  skill?: Skill;
-  byName: Map<string, Skill>;
-  onPick: (s: Skill) => void;
-  onSimulate: (request: string) => void;
-  onClose: () => void;
-}) {
+/** What a skill's sheet and page read: its file, what links to it, and what its first trigger loads. */
+export function useSkill(skill?: Skill) {
   const file = useQuery({ ...fileQuery(skill?.path ?? ""), enabled: !!skill });
   const links = useQuery({ ...backlinksQuery(skill?.path ?? ""), enabled: !!skill });
   const fm = file.data?.node?.frontmatter ?? {};
@@ -48,6 +39,23 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
   const usedBy = [...new Set((links.data ?? []).map((l) => l.source))];
   const issues = file.data?.issues ?? [];
   const text = file.data?.file?.text ?? "";
+  const ending = file.data?.file?.ending ?? "\n";
+  return { file, links, pick, triggers, first, sim, usedBy, issues, text, ending, document: body(text) };
+}
+
+/**
+ * A skill's contract and edges (F2), for its sheet and its page (item 8): what fires it, what it
+ * needs, what governs it, what a trigger loads, what uses it and its checks. The sheet adds the
+ * document as a last section; the page shows it beside these.
+ */
+export function SkillSections({ skill, byName, onPick, data, withDocument }: {
+  skill: Skill;
+  byName: Map<string, Skill>;
+  onPick: (s: Skill) => void;
+  data: ReturnType<typeof useSkill>;
+  withDocument: boolean;
+}) {
+  const { file, links, pick, triggers, first, sim, usedBy, issues, text } = data;
   const SkillRef = ({ name }: { name: string }) => {
     const s = byName.get(name);
     return s ? (
@@ -60,6 +68,97 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
   };
   const refs = (list: string[]) =>
     list.length ? <span className="flex flex-wrap gap-x-3 gap-y-1">{list.map((n) => <SkillRef key={n} name={n} />)}</span> : <span className="text-muted-foreground">None</span>;
+  return (
+    <>
+      <SheetSection title="What it's for" defaultOpen>
+        <p className="text-sm whitespace-pre-wrap">{skill.description || "No description."}</p>
+      </SheetSection>
+      <SheetSection title="Contract" defaultOpen>
+        {file.isPending ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the skill…</p>
+        ) : (
+          <dl className="flex flex-col gap-4">
+            <Fact label={`Triggers (${triggers.length})`}>
+              {triggers.length ? (
+                <span className="flex flex-wrap gap-1.5">{triggers.map((tr) => <Badge key={tr} variant="secondary">{tr}</Badge>)}</span>
+              ) : (
+                <span className="text-muted-foreground">None: it loads only as another skill's prerequisite or hub</span>
+              )}
+            </Fact>
+            <Fact label="Hub">{refs(skill.hub ? [skill.hub] : [])}</Fact>
+            <Fact label="Needs first (prerequisites)">{refs(pick("prerequisites"))}</Fact>
+            <Fact label="Governed by (lenses after the work)">{refs(pick("governed_by"))}</Fact>
+            <Fact label="Related">{refs(pick("related"))}</Fact>
+            {pick("defers_to").length > 0 && <Fact label="Defers to">{refs(pick("defers_to"))}</Fact>}
+            {pick("surfaces").length > 0 && <Fact label="Surfaces">{pick("surfaces").join(", ")}</Fact>}
+          </dl>
+        )}
+      </SheetSection>
+      {first && (
+        <SheetSection title={`What “${first}” loads`} count={sim.data?.files.length}>
+          {sim.isPending ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Routing…</p>
+          ) : sim.isError ? (
+            <p className="text-sm text-danger-text">{String(sim.error)}</p>
+          ) : (
+            <>
+              <ol className="flex flex-col gap-1">
+                {sim.data.files.map((f, i) => (
+                  <li key={f.path} className="flex items-baseline gap-2 text-xs">
+                    <span className="w-4 text-muted-foreground tabular-nums">{i + 1}</span>
+                    <span className="flex-1 font-mono break-all">{sim.data.route.load_set.load[i] ?? f.path}</span>
+                    <span className="text-muted-foreground tabular-nums">{f.tokens.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-xs text-muted-foreground">
+                <span className="tabular-nums">{sim.data.tokens.toLocaleString()}</span> tokens in all (estimate)
+              </p>
+            </>
+          )}
+        </SheetSection>
+      )}
+      <SheetSection title="Used by" count={links.data ? usedBy.length : undefined}>
+        <MoreList items={usedBy} render={(s) => <FileLink path={s} />} empty={<p className="text-sm text-muted-foreground">Nothing links here.</p>} />
+      </SheetSection>
+      <SheetSection title="Checks" count={issues.length} defaultOpen={issues.length > 0}>
+        {issues.length ? (
+          <ul className="flex flex-col gap-2">
+            {issues.map((i, n) => (
+              <li key={n} className="flex flex-col gap-1">
+                <SeverityBadge severity={i.severity} className="self-start" />
+                <span className="text-sm">{i.summary}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">No issues.</p>
+        )}
+      </SheetSection>
+      {withDocument && (
+        <SheetSection title="Document">
+          {text ? (
+            <pre className="max-h-[60vh] overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words">{data.document}</pre>
+          ) : (
+            <p className="text-sm text-muted-foreground">{file.data?.readonly ?? "Reading…"}</p>
+          )}
+          <p className="font-mono text-[11px] text-muted-foreground break-all">{skill.path}</p>
+        </SheetSection>
+      )}
+    </>
+  );
+}
+
+/** A skill's sheet (F1, F2): the contract first, the rest a click away, and its page for reading. */
+function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
+  skill?: Skill;
+  byName: Map<string, Skill>;
+  onPick: (s: Skill) => void;
+  onSimulate: (request: string) => void;
+  onClose: () => void;
+}) {
+  const data = useSkill(skill);
+  const first = data.first;
   return (
     <DetailSheet
       open={!!skill}
@@ -77,7 +176,10 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
       actions={
         skill && (
           <>
-            <Link to="/library" search={{ file: skill.path }} className={buttonVariants({ variant: "outline" })}>
+            <Link to="/skill" search={{ path: skill.path }} className={buttonVariants({ variant: "outline" })}>
+              <Icon name="article" /> Open the page
+            </Link>
+            <Link to="/library" search={{ file: skill.path }} className={buttonVariants({ variant: "ghost" })}>
               <Icon name="edit_note" /> Open in Library
             </Link>
             {first && (
@@ -89,83 +191,7 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
         )
       }
     >
-      {skill && (
-        <>
-          <SheetSection title="What it's for" defaultOpen>
-            <p className="text-sm whitespace-pre-wrap">{skill.description || "No description."}</p>
-          </SheetSection>
-          <SheetSection title="Contract" defaultOpen>
-            {file.isPending ? (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the skill…</p>
-            ) : (
-              <dl className="flex flex-col gap-4">
-                <Fact label={`Triggers (${triggers.length})`}>
-                  {triggers.length ? (
-                    <span className="flex flex-wrap gap-1.5">{triggers.map((tr) => <Badge key={tr} variant="secondary">{tr}</Badge>)}</span>
-                  ) : (
-                    <span className="text-muted-foreground">None: it loads only as another skill's prerequisite or hub</span>
-                  )}
-                </Fact>
-                <Fact label="Hub">{refs(skill.hub ? [skill.hub] : [])}</Fact>
-                <Fact label="Needs first (prerequisites)">{refs(pick("prerequisites"))}</Fact>
-                <Fact label="Governed by (lenses after the work)">{refs(pick("governed_by"))}</Fact>
-                <Fact label="Related">{refs(pick("related"))}</Fact>
-                {pick("defers_to").length > 0 && <Fact label="Defers to">{refs(pick("defers_to"))}</Fact>}
-                {pick("surfaces").length > 0 && <Fact label="Surfaces">{pick("surfaces").join(", ")}</Fact>}
-              </dl>
-            )}
-          </SheetSection>
-          {first && (
-            <SheetSection title={`What “${first}” loads`} count={sim.data?.files.length}>
-              {sim.isPending ? (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Routing…</p>
-              ) : sim.isError ? (
-                <p className="text-sm text-danger-text">{String(sim.error)}</p>
-              ) : (
-                <>
-                  <ol className="flex flex-col gap-1">
-                    {sim.data.files.map((f, i) => (
-                      <li key={f.path} className="flex items-baseline gap-2 text-xs">
-                        <span className="w-4 text-muted-foreground tabular-nums">{i + 1}</span>
-                        <span className="flex-1 font-mono break-all">{sim.data.route.load_set.load[i] ?? f.path}</span>
-                        <span className="text-muted-foreground tabular-nums">{f.tokens.toLocaleString()}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="text-xs text-muted-foreground">
-                    <span className="tabular-nums">{sim.data.tokens.toLocaleString()}</span> tokens in all (estimate)
-                  </p>
-                </>
-              )}
-            </SheetSection>
-          )}
-          <SheetSection title="Used by" count={links.data ? usedBy.length : undefined}>
-            <MoreList items={usedBy} render={(s) => <FileLink path={s} />} empty={<p className="text-sm text-muted-foreground">Nothing links here.</p>} />
-          </SheetSection>
-          <SheetSection title="Checks" count={issues.length} defaultOpen={issues.length > 0}>
-            {issues.length ? (
-              <ul className="flex flex-col gap-2">
-                {issues.map((i, n) => (
-                  <li key={n} className="flex flex-col gap-1">
-                    <SeverityBadge severity={i.severity} className="self-start" />
-                    <span className="text-sm">{i.summary}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No issues.</p>
-            )}
-          </SheetSection>
-          <SheetSection title="Document">
-            {text ? (
-              <pre className="max-h-[60vh] overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words">{body(text)}</pre>
-            ) : (
-              <p className="text-sm text-muted-foreground">{file.data?.readonly ?? "Reading…"}</p>
-            )}
-            <p className="font-mono text-[11px] text-muted-foreground break-all">{skill.path}</p>
-          </SheetSection>
-        </>
-      )}
+      {skill && <SkillSections skill={skill} byName={byName} onPick={onPick} data={data} withDocument />}
     </DetailSheet>
   );
 }

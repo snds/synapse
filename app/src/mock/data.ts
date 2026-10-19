@@ -107,6 +107,48 @@ const sampleJobs: ToolJob[] = [
   },
 ];
 
+/** A sample skill's SKILL.md, for the skill page and sheet in the browser: frontmatter and a body. */
+function sampleSkillFile(s: GenSkill): { text: string; frontmatter: Record<string, unknown> } {
+  const words = s.name.replace(/-/g, " ");
+  const metadata: Record<string, unknown> = {
+    tier: s.tier,
+    triggers: [words, `${s.domain ?? "workspace"} ${s.tier ?? "skill"}`],
+    prerequisites: s.hub ? [s.hub] : s.tier === "foundation" ? [] : ["design-foundations"],
+    governed_by: s.tier === "cross-cutting" ? [] : ["qa"],
+    related: sampleSkills.filter((o) => o.domain === s.domain && o.name !== s.name).slice(0, 2).map((o) => o.name),
+  };
+  const yaml = (v: unknown) => (Array.isArray(v) ? `[${v.join(", ")}]` : String(v));
+  const text = [
+    "---",
+    `name: ${s.name}`,
+    `description: ${s.description}`,
+    "metadata:",
+    ...Object.entries(metadata).map(([k, v]) => `  ${k}: ${yaml(v)}`),
+    "---",
+    "",
+    `# ${s.name}`,
+    "",
+    `${s.description} This is sample text: the app shows the real SKILL.md.`,
+    "",
+    "## When it loads",
+    "",
+    `A request that mentions ${words} loads it${s.hub ? `, after its hub [[${s.hub}]]` : ""}. Foundations load before hubs, and hubs before spokes.`,
+    "",
+    "## Procedure",
+    "",
+    "1. Read the request and the project's baton.",
+    "2. Apply the rules below, in order.",
+    "3. Run the lenses after the work: [[qa]].",
+    "",
+    "## Rules",
+    "",
+    "- **Ground it in the system's own tokens.** Never import another system's conventions.",
+    "- **Say what you checked,** and what you could not.",
+    "",
+  ].join("\n");
+  return { text, frontmatter: { name: s.name, description: s.description, metadata } };
+}
+
 export function sampleApi(method: string, params: unknown): unknown {
   if (worstCase()) {
     const w = worstApi(method, (params ?? {}) as Record<string, unknown>, ordinarySample);
@@ -234,13 +276,15 @@ function ordinarySample(method: string, params: unknown): unknown {
       }));
     case "file": {
       const path = String(p.path);
-      const text = sampleFiles[path];
+      const made = sampleSkills.find((s) => s.path === path && sampleFiles[path] === undefined);
+      const built = made ? sampleSkillFile(made) : null;
+      const text = built?.text ?? sampleFiles[path];
       if (text === undefined) return { file: null, readonly: `${path}: not found`, node: null, issues: [], form: null };
       const skill = path.endsWith("SKILL.md");
       return {
         file: { path, text, ending: "\n", bom: false, hash: `sample-${text.length}` },
         readonly: null,
-        node: { type: skill ? "skill" : "note", id: skill ? "s-ui-color" : null, title: null, class: "typed", frontmatter: null, fm_error: null },
+        node: { type: skill ? "skill" : "note", id: skill ? "s-ui-color" : null, title: null, class: "typed", frontmatter: built?.frontmatter ?? null, fm_error: null },
         issues: skill ? [sampleOverview.issues[1]] : [],
         form: skill ? [
           { key: "name", kind: "text", options: [], required: true, description: null },

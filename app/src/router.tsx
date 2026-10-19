@@ -98,7 +98,15 @@ const settings = createRoute({
 /** The places that aren't built yet. */
 const place = createRoute({ getParentRoute: () => root, path: "/$place", component: PlaceView });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, apps, settings, place]), history: createHashHistory() });
+/** A skill's page (item 8): its document beside its contract. CodeMirror loads with it, as with the Library. */
+const skillPage = createRoute({
+  getParentRoute: () => root,
+  path: "/skill",
+  validateSearch: (s: Record<string, unknown>): { path?: string } => ({ path: str(s.path) }),
+  component: lazyRouteComponent(() => import("@/components/SkillPage"), "SkillPage"),
+});
+
+export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, skillPage, apps, settings, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {

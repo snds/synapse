@@ -49,6 +49,7 @@ const SCREENS = [
   { name: "Graph: the list", route: "/graph?view=list" },
   { name: "Projects", route: "/projects" },
   { name: "Domains & skills: a skill's sheet", route: "/skills?skill=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
+  { name: "A skill's page", route: "/skill?path=03-skills%2Fdesign-foundations%2FSKILL.md" },
   { name: "Settings: general", route: "/settings" },
   { name: "Settings: an agent app's sheet", route: "/settings?section=apps&app=claude-code" },
   { name: "Settings: a section for later", route: "/settings?section=plugins" },
@@ -230,6 +231,14 @@ async function main() {
           await sleep(400);
         }
         await sleep(300);
+        // Contrast is measured at rest: a sheet still fading in reads as low contrast. Wait for every
+        // finite animation and transition (spinners and the graph loop run forever), at most 2 s.
+        await evaluate(`Promise.race([
+          Promise.all(document.getAnimations()
+            .filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => null))),
+          new Promise((r) => setTimeout(r, 2000)),
+        ]).then(() => true)`);
         if (!(await evaluate(`typeof window.axe === "object"`))) {
           await evaluate(axe);
           await evaluate(apca);

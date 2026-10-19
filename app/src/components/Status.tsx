@@ -23,12 +23,12 @@ const RUN = {
 
 export type RunState = keyof typeof RUN;
 
-export function RunBadge({ state, className }: { state: RunState; className?: string }) {
+export function RunBadge({ state, label, className }: { state: RunState; label?: string; className?: string }) {
   const s = RUN[state];
   return (
     <span className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium", s.tone, className)}>
       <Icon name={s.icon} fill={state !== "never"} />
-      {s.label}
+      {label ?? s.label}
     </span>
   );
 }
