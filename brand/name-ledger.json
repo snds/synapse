@@ -296,6 +296,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-3/STAGE-3.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "schemas/v1/examples/name-ledger.valid.json",
    "kinds": {
     "mention": 1,
