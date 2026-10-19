@@ -18,6 +18,7 @@
 pub mod dialect;
 pub mod fixback;
 pub mod inventory;
+pub mod merge;
 pub mod prepass;
 pub mod scan;
 pub mod score;

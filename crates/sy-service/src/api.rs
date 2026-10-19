@@ -29,7 +29,10 @@
 //!   pre-pass, in the background), `import_scan` (only with `confirm_tokens`, the expected cost
 //!   the screen showed; one at a time), `import_findings`, `import_review`, `import_write`
 //!   (into a new folder, then scored) and `import_fixback` (a branch for your review in your own
-//!   workspace; nothing for an employer's). An `import` event carries each change.
+//!   workspace; nothing for an employer's).
+//! - **Import into this workspace (Stage 3 item 11, D99):** `merge_plan` (a snapshot of the source
+//!   and the merge, item by item) and `merge_apply` (your choices over its defaults, as one proposal,
+//!   saved and applied whole; `undo` puts it back). An `import` event carries each change.
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -131,6 +134,8 @@ pub struct Shared {
     pub runs: Arc<crate::runs::Runs>,
     /// Imports from the Import screen (Stage 3 item 6).
     pub imports: Arc<crate::imports::Imports>,
+    /// Merges into this workspace (Stage 3 item 11, D99).
+    pub merges: Arc<crate::merges::Merges>,
 }
 
 impl Shared {
@@ -147,6 +152,7 @@ impl Shared {
             own_saves: Mutex::new(std::collections::BTreeMap::new()),
             runs: Arc::new(crate::runs::Runs::default()),
             imports: Arc::new(crate::imports::Imports::default()),
+            merges: Arc::new(crate::merges::Merges::default()),
         }
     }
 
@@ -164,6 +170,12 @@ impl Shared {
         } else {
             data
         }
+    }
+
+    /// With merges kept in `merges` (tests keep them out of the app's data folder).
+    pub fn with_merges(mut self, merges: crate::merges::Merges) -> Shared {
+        self.merges = Arc::new(merges);
+        self
     }
 
     /// With saved proposals in `store`.
@@ -367,6 +379,34 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .decide(id, finding, decision, note)
                 .map_err(failed)?;
             serde_json::to_value(r).map_err(failed)
+        }
+        "merge_plan" => {
+            let source = param(&req.params, "source")?;
+            let target = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let (id, plan) = shared
+                .merges
+                .plan(std::path::Path::new(source), &target)
+                .map_err(failed)?;
+            Ok(json!({"id": id, "plan": plan}))
+        }
+        "merge_apply" => {
+            let id = param(&req.params, "id")?;
+            let choices: std::collections::BTreeMap<String, sy_plan::merge::Action> =
+                match req.params.get("choices") {
+                    None | Some(Value::Null) => Default::default(),
+                    Some(v) => serde_json::from_value(v.clone()).map_err(|e| {
+                        RpcError::new(RpcError::BAD_PARAMS, format!("choices: {e}"))
+                    })?,
+                };
+            let proposal = shared.merges.proposal(id, &choices).map_err(failed)?;
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let saved = store.save(&proposal, &now).map_err(failed)?;
+            // Applied whole, as any proposal is, so undo puts it all back.
+            proposals(shared, "apply", &json!({"id": saved.id}))
         }
         "import_fixback" => {
             let id = param(&req.params, "id")?;

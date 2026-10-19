@@ -970,3 +970,110 @@ fn live_graph_size() {
         std::fs::write(out, serde_json::to_string(&g).unwrap()).unwrap();
     }
 }
+
+/// Import into this workspace (Stage 3 item 11, D99): the plan, one proposal applied whole, and
+/// undo putting every byte back.
+#[test]
+fn a_merge_is_one_proposal_applied_whole_and_undone_whole() {
+    use sy_service::api::{Session, Shared, handle_line};
+    use sy_service::merges::Merges;
+    use sy_write::store::Store;
+    let ws = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (r, o) = (ws.path(), other.path());
+    write(r, "AGENTS.md", "# Mine\n");
+    write(
+        r,
+        "03-skills/research/SKILL.md",
+        "---\nname: research\ndescription: Mine.\ntriggers: [study plan]\n---\n# Mine\n",
+    );
+    write(
+        o,
+        "skills/research/SKILL.md",
+        "---\nname: research\ndescription: Theirs.\ntriggers: [research plan]\n---\n# Theirs\n",
+    );
+    write(o, "knowledge/a.md", "# A\n\nSee [b](b.md).\n");
+    write(o, "knowledge/b.md", "# B\n");
+    write(o, "notes/idea.md", "# Idea\n");
+    // A flat wsx workspace: skills, context and knowledge.
+    write(o, "context/profile.md", "# Them\n");
+    // Older than the writer's quiet period, so the union may edit it.
+    std::fs::File::options()
+        .write(true)
+        .open(r.join("03-skills/research/SKILL.md"))
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(60))
+        .unwrap();
+    let before = std::fs::read(r.join("03-skills/research/SKILL.md")).unwrap();
+    let layout = Layout::from_json(sy_service::settings::DEFAULT_LAYOUT).unwrap();
+    let mut ix = Index::open_in_memory(r, layout).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), Store::at(data.path()))
+        .with_merges(Merges::new(data.path().join("merges")));
+    let mut session = Session::default();
+    let mut call = |line: String| -> serde_json::Value {
+        serde_json::from_str(&handle_line(&shared, &mut session, &line).unwrap()).unwrap()
+    };
+    call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#.into());
+
+    let refused = call(format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"merge_plan","params":{{"source":"{}"}}}}"#,
+        r.join("03-skills").display()
+    ));
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("isn't this workspace"),
+        "{refused}"
+    );
+    let planned = call(format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"merge_plan","params":{{"source":"{}"}}}}"#,
+        o.display()
+    ));
+    let id = planned["result"]["id"].as_str().unwrap().to_owned();
+    let items = planned["result"]["plan"]["items"].as_array().unwrap();
+    let action = |from: &str| {
+        items.iter().find(|i| i["from"] == from).unwrap()["action"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(action("skills/research/SKILL.md"), "union");
+    assert_eq!(action("knowledge/a.md"), "add");
+
+    let applied = call(format!(
+        r#"{{"jsonrpc":"2.0","id":3,"method":"merge_apply","params":{{"id":"{id}"}}}}"#
+    ));
+    assert_eq!(applied["result"]["state"], "applied", "{applied}");
+    let pid = applied["result"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        std::fs::read_to_string(r.join("08-knowledge/a.md")).unwrap(),
+        "# A\n\nSee [b](b.md).\n"
+    );
+    let skill = std::fs::read_to_string(r.join("03-skills/research/SKILL.md")).unwrap();
+    assert!(
+        skill.contains("research plan") && skill.contains("# Mine"),
+        "{skill}"
+    );
+    let notes = r.join(format!(
+        "07-projects/{}/notes/notes/idea.md",
+        sy_plan::merge::slug(&o.file_name().unwrap().to_string_lossy())
+    ));
+    assert!(notes.is_file(), "loose notes become a project");
+
+    let undone = call(format!(
+        r#"{{"jsonrpc":"2.0","id":4,"method":"undo","params":{{"id":"{pid}"}}}}"#
+    ));
+    assert_eq!(undone["result"]["state"], "undone", "{undone}");
+    assert_eq!(
+        std::fs::read(r.join("03-skills/research/SKILL.md")).unwrap(),
+        before
+    );
+    assert!(
+        !r.join("08-knowledge/a.md").exists() && !notes.exists(),
+        "added files go"
+    );
+    assert!(o.join("knowledge/a.md").exists(), "the source is only read");
+}

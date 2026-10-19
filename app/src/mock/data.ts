@@ -12,6 +12,7 @@ import type { Severity } from "@/generated/Severity";
 import { worstApi, worstCase } from "@/mock/worst";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
 import { importsApi } from "@/mock/imports";
+import { mergeApi } from "@/mock/merge";
 
 export type { Severity };
 export type Health = "ok" | "warning" | "critical";
@@ -160,7 +161,7 @@ export function sampleApi(method: string, params: unknown): unknown {
 
 function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
-  const imported = importsApi(method, p);
+  const imported = importsApi(method, p) ?? mergeApi(method, p);
   if (imported !== undefined) return imported;
   switch (method) {
     case "overview":

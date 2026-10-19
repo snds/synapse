@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 45] = [
+const ALLOWED: [&str; 47] = [
     "overview",
     "open_url",
     "profile",
@@ -120,6 +120,9 @@ const ALLOWED: [&str; 45] = [
     "import_review",
     "import_write",
     "import_fixback",
+    // Import into this workspace (Stage 3 item 11): a plan, then one proposal applied whole.
+    "merge_plan",
+    "merge_apply",
 ];
 
 /// One call to the service's local API, for a method on the list.

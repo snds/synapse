@@ -21,6 +21,7 @@ pub mod icon;
 pub mod imports;
 pub mod live;
 pub mod lock;
+pub mod merges;
 pub mod profile;
 pub mod project;
 pub mod region;

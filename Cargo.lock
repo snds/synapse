@@ -4600,6 +4600,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "directories",
+ "regex",
  "serde",
  "serde_json",
  "sy-check",

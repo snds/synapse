@@ -54,6 +54,7 @@ export function useGoTo() {
       : p === "skills" ? navigate({ to: "/skills" })
       : p === "settings" ? navigate({ to: "/settings" })
       : p === "import" ? navigate({ to: "/import" })
+      : p === "merge" ? navigate({ to: "/merge" })
       : navigate({ to: "/$place", params: { place: p } }),
     [navigate],
   );

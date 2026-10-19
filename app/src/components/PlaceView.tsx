@@ -5,10 +5,6 @@ import { isPlace, placeLabel, type Place } from "@/components/Rail";
 
 /** What each place still to come will do (Stage 3), so its page says more than "not built". */
 const COMING: Partial<Record<Place, { icon: IconName; what: string }>> = {
-  merge: {
-    icon: "input",
-    what: "Bring another workspace, or parts of one (skills, knowledge, a project), into this one. Each file is placed by the routing map; identical files are skipped, a clash asks you (keeping yours by default), links are rewritten and batons split, and it all arrives as one proposal to review, applied whole, with undo. An agent, when connected, only adds judgment, such as spotting two skills that mean the same thing (D99).",
-  },
   create: {
     icon: "add_circle",
     what: "A guided setup for a new workspace: your devices and apps, personas, domains and how deep you are in each, then a plan to review and a score (journey 4).",
