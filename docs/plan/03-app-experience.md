@@ -61,7 +61,7 @@ _Legend: each box is a place in the app. Arrows show where you can go from where
 | **Health** | One issue list by severity, each with the check that found it, the nodes affected and a fix. Buttons for doctor, harness, nightly rebuild, optimize, and optimize with an agent when one is connected. History and trends. Generator and importer scorecards. |
 | **Projects** | A board of projects with their batons: focus, next action, open decisions, blocked on. Pending items. Session history. |
 | **Personas & access** | Personas, accounts, app installs, walls and limits. Specified in [access/03-how-it-works](access/03-how-it-works.md#the-app). |
-| **Integrations** | Per persona: each MCP server, CLI and API connection, its account and its status |
+| **Integrations** | Per persona: each MCP server, CLI and API connection, its account and its status. **Externals** (D108): add one from an npm name or a git URL, update it in place, roll it back or remove it with a reason, each as a reviewed plan from the workspace's `externals.py` |
 | **Agent apps** | Every detected agent app and install, the persona each belongs to, what's connected (rules, skills, tools), test results, drift alerts, and guided steps for apps without files |
 | **Agents** | Connected agents, the job queue, job history with inputs, outputs and cost, and each agent's permissions |
 | **Create** | The guided generator. See journey 4. |

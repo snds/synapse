@@ -411,21 +411,6 @@
   },
   {
    "root": "vault",
-   "path": "02-shared-references/artifact-standards.md",
-   "kinds": {
-    "mention": 1,
-    "path": 1
-   }
-  },
-  {
-   "root": "vault",
-   "path": "04-preferences/user-preferences.md",
-   "kinds": {
-    "mention": 3
-   }
-  },
-  {
-   "root": "vault",
    "path": "06-context/memory/decision-pattern-candidate-detection.md",
    "kinds": {
     "mention": 2
