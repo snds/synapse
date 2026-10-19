@@ -1378,13 +1378,14 @@ fn import(args: &[String]) -> (u8, String) {
                 Ok((dest, m)) => (
                     0,
                     format!(
-                        "{}: {} files ({} markdown), {} links{}{}",
+                        "{}: {} files ({} markdown), {} links{}{}{}",
                         dest.display(),
                         m.files,
                         m.markdown_files,
                         m.links,
                         m.commit.as_ref().map(|c| format!(", commit {}", &c[..7.min(c.len())])).unwrap_or_default(),
-                        if m.uncommitted_left_out { "; changes not yet committed were left out" } else { "" }
+                        if m.uncommitted_left_out { "; changes not yet committed were left out" } else { "" },
+                        match m.ignored_left_out { 0 => String::new(), 1 => "; 1 file its .gitignore keeps local was left out".to_owned(), n => format!("; {n} files its .gitignore keeps local were left out") }
                     ),
                 ),
                 Err(e) => (1, format!("sy import snapshot: {e}")),

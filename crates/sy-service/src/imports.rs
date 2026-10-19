@@ -359,7 +359,7 @@ impl Imports {
             i.dialect = Some(detected);
             i.snapshot = Some(json!({
                 "path": snap.display().to_string(), "files": manifest.files, "markdown_files": manifest.markdown_files,
-                "links": manifest.links, "commit": manifest.commit, "uncommitted_left_out": manifest.uncommitted_left_out,
+                "links": manifest.links, "commit": manifest.commit, "uncommitted_left_out": manifest.uncommitted_left_out, "ignored_left_out": manifest.ignored_left_out,
             }));
             i.inventory = Some(json!({
                 "files": inv.coverage.files, "typed": inv.coverage.typed, "excluded": inv.coverage.excluded,

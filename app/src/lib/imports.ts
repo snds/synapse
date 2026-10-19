@@ -60,7 +60,7 @@ export type ImportInfo = {
   state: ImportState;
   error?: string;
   dialect?: { dialect: string; evidence: string[] };
-  snapshot?: { path: string; files: number; markdown_files: number; links: number; commit: string | null; uncommitted_left_out: boolean };
+  snapshot?: { path: string; files: number; markdown_files: number; links: number; commit: string | null; uncommitted_left_out: boolean; ignored_left_out?: number };
   inventory?: { files: number; typed: number; excluded: number; unknown: number; accounted: number; mapped: number; by_type: Record<string, number> };
   prepass?: {
     deep: number;

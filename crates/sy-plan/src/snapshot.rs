@@ -4,8 +4,10 @@
 //! - **A git workspace** is exported at a commit (`HEAD` unless one is named): its tracked files
 //!   only, with no `.git` folder and no hooks, by `git archive` into the system's `tar`. Changes
 //!   not yet committed aren't in it; the manifest says when there were some.
-//! - **A folder without git** is copied as it is, except `.git` folders and nested repositories
-//!   (folders with their own `.git`), which are separate projects.
+//! - **A folder without git** is copied as it is, except `.git` folders, nested repositories
+//!   (folders with their own `.git`), which are separate projects, and what its own `.gitignore`
+//!   files keep local (U5): a git source's snapshot never has those, since they're never
+//!   committed, and a copy shouldn't either. The manifest counts them.
 //! - **Links are copied as links, never followed** (U3); the plan later keeps those that stay
 //!   inside and excludes the rest.
 //! - **Read-only:** every file and folder of the snapshot loses its write permission.
@@ -37,6 +39,9 @@ pub struct Manifest {
     /// A git source had changes not yet committed, which the snapshot leaves out.
     #[serde(default)]
     pub uncommitted_left_out: bool,
+    /// Files a folder without git keeps local through its own `.gitignore`, left out (U5).
+    #[serde(default)]
+    pub ignored_left_out: usize,
     pub local_only: bool,
     pub note: String,
 }
@@ -92,8 +97,51 @@ fn count(root: &Path) -> (usize, usize, usize) {
     out
 }
 
-/// Copies a folder without git, links as links, skipping `.git` and nested repositories.
-fn copy_tree(from: &Path, to: &Path, files: &mut usize) -> Result<(), String> {
+/// What a folder without git shares: every path its own `.gitignore` files don't keep local
+/// (U5). Only the folder's rules count: not the machine's global ignore file, not `.ignore`
+/// files, nothing above the folder. Links aren't followed.
+fn shared(from: &Path) -> std::collections::HashSet<PathBuf> {
+    ignore::WalkBuilder::new(from)
+        .hidden(false)
+        .ignore(false)
+        .parents(false)
+        .git_global(false)
+        .git_exclude(false)
+        .git_ignore(true)
+        .require_git(false)
+        .follow_links(false)
+        .build()
+        .flatten()
+        .map(ignore::DirEntry::into_path)
+        .collect()
+}
+
+/// Files under a path, links counted and never followed.
+fn files_under(p: &Path) -> usize {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.is_dir() => std::fs::read_dir(p)
+            .map(|es| es.flatten().map(|e| files_under(&e.path())).sum())
+            .unwrap_or(0),
+        Ok(_) => 1,
+        Err(_) => 0,
+    }
+}
+
+/// What copying a folder without git counts.
+#[derive(Default)]
+struct Copied {
+    files: usize,
+    ignored: usize,
+}
+
+/// Copies a folder without git, links as links, skipping `.git`, nested repositories and what the
+/// folder's `.gitignore` keeps local (`shared`).
+fn copy_tree(
+    from: &Path,
+    to: &Path,
+    shared: &std::collections::HashSet<PathBuf>,
+    n: &mut Copied,
+) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     let entries = std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?;
     for e in entries.flatten() {
@@ -102,6 +150,10 @@ fn copy_tree(from: &Path, to: &Path, files: &mut usize) -> Result<(), String> {
         let t = e
             .file_type()
             .map_err(|err| format!("{}: {err}", src.display()))?;
+        if name != ".git" && !shared.contains(&src) {
+            n.ignored += files_under(&src);
+            continue;
+        }
         if t.is_symlink() {
             let target =
                 std::fs::read_link(&src).map_err(|err| format!("{}: {err}", src.display()))?;
@@ -120,10 +172,10 @@ fn copy_tree(from: &Path, to: &Path, files: &mut usize) -> Result<(), String> {
             if name == ".git" || src.join(".git").exists() {
                 continue;
             }
-            copy_tree(&src, &dst, files)?;
+            copy_tree(&src, &dst, shared, n)?;
         } else if t.is_file() {
-            *files += 1;
-            if *files > MAX_FILES {
+            n.files += 1;
+            if n.files > MAX_FILES {
                 return Err(format!(
                     "more than {MAX_FILES} files: is this the folder you meant?"
                 ));
@@ -249,11 +301,11 @@ pub fn take(
         return Err("the snapshot can't go inside its source".to_owned());
     }
     std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    let mut copied = Copied::default();
     let made = if let Some(full) = &commit {
         export_git(&source, full, &dest)
     } else {
-        let mut files = 0;
-        copy_tree(&source, &dest, &mut files)
+        copy_tree(&source, &dest, &shared(&source), &mut copied)
     };
     let made = made.and_then(|()| {
         let (files, md, links) = count(&dest);
@@ -282,6 +334,7 @@ pub fn take(
         markdown_files,
         links,
         uncommitted_left_out: dirty,
+        ignored_left_out: copied.ignored,
         local_only: true,
         note: "Read-only snapshot for an import. It stays on this computer: never push or share it, or copy it into a repo.".to_owned(),
     };
@@ -402,6 +455,41 @@ mod tests {
             take(s, out.path(), Some("other"), Some("no-such-rev"), "x")
                 .unwrap_err()
                 .contains("isn't a commit")
+        );
+        make_writable(&dest);
+    }
+
+    #[test]
+    fn a_folders_own_gitignore_keeps_files_out() {
+        // U5: a walled workspace's personal file, and a build folder, kept local by the source's
+        // own .gitignore. A rule above the source, like a home folder's, doesn't count.
+        let outer = tempfile::tempdir().unwrap();
+        std::fs::write(outer.path().join(".gitignore"), "*.md\n").unwrap();
+        let s = outer.path().join("ws");
+        for (rel, text) in [
+            (".gitignore", "06-context/personal.md\nbuild/\n"),
+            ("AGENTS.md", "# Contract\n"),
+            ("06-context/personal.md", "private\n"),
+            ("06-context/work.md", "shared\n"),
+            ("build/a.bin", "x"),
+            ("build/deep/b.bin", "y"),
+        ] {
+            std::fs::create_dir_all(s.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(s.join(rel), text).unwrap();
+        }
+        let out = tempfile::tempdir().unwrap();
+        let (dest, m) = take(&s, out.path(), Some("ws"), None, "2026-10-19T20:00:00Z").unwrap();
+        assert!(!dest.join("06-context/personal.md").exists(), "kept local");
+        assert!(!dest.join("build").exists());
+        assert!(
+            dest.join("06-context/work.md").exists() && dest.join("AGENTS.md").exists(),
+            "only the source's own rules count"
+        );
+        assert!(dest.join(".gitignore").exists());
+        assert_eq!(
+            (m.files, m.ignored_left_out),
+            (3, 3),
+            "copied: .gitignore, AGENTS.md, work.md"
         );
         make_writable(&dest);
     }

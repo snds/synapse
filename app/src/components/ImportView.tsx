@@ -182,6 +182,7 @@ function ImportSteps({ info, findings, filter, onFilter, onOpen, selected }: {
               <span className="block text-xs text-muted-foreground">
                 {info.snapshot.commit ? `at commit ${info.snapshot.commit.slice(0, 7)}` : "copied (not a git workspace)"}
                 {info.snapshot.uncommitted_left_out && "; changes not yet committed were left out"}
+                {!!info.snapshot.ignored_left_out && `; ${info.snapshot.ignored_left_out.toLocaleString()} ${info.snapshot.ignored_left_out === 1 ? "file" : "files"} its .gitignore keeps local were left out, so they're never scanned`}
               </span>
             </Fact>
             <Fact label="Format">

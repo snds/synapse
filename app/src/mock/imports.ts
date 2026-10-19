@@ -67,7 +67,7 @@ const imports: ImportInfo[] = [
     created: "2026-10-18T20:05:00-07:00",
     state: "ready",
     dialect: { dialect: "obsidian-vault", evidence: [".obsidian/"] },
-    snapshot: { path: "…/imports/imp-sample-2/snapshot/Research vault@20261018200500", files: 1_204, markdown_files: 1_150, links: 0, commit: null, uncommitted_left_out: false },
+    snapshot: { path: "…/imports/imp-sample-2/snapshot/Research vault@20261018200500", files: 1_204, markdown_files: 1_150, links: 0, commit: null, uncommitted_left_out: false, ignored_left_out: 3 },
     inventory: { files: 1_204, typed: 1_180, excluded: 24, unknown: 0, accounted: 1, mapped: 0.98, by_type: { note: 1_150, asset: 30 } },
     prepass: {
       deep: 1_150, inventory_only: 54, foundations_late: 0, baseline_requests: 0, baseline_stable: true,
