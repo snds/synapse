@@ -66,3 +66,15 @@ One crate may use `unsafe` to call the operating system: Touch ID and Hello, the
 - **Each `unsafe` block** is small and says why it's sound. Every block is read again before the release.
 - **No other crate** may use `unsafe`. The workspace's `unsafe_code = "forbid"` stays, and `sy-os` is the one crate with its own lint table.
 - **Bindings** come from maintained crates (`objc2` and Microsoft's `windows`), never hand-written declarations.
+
+## Links to items (D107, 2026-10-19)
+
+A link can now open the app at an item, from a chat, an email or a status page: `sy-app://health?issue=…`. Anything on the machine can send one, so links only show.
+
+- **A link only navigates.** Each place has a list of the parameters it reads to show something (`app/src/lib/links.ts`); anything else is dropped. Projects' `resume`, which opens the Resume dialog, isn't on the list. No link applies, approves, runs or sends anything: those still take a click in the app. A link to a place the app doesn't have is refused with a message. Tested in `links.test.ts`.
+- **Another app can register the same scheme.** Then a click might open that app instead. A link carries only where to go, never a secret or content (`sy://` stays the secret-reference scheme, D37), so all it leaks is which item you opened.
+- **The app keeps one waiting link**, and only its own scheme's (`take_link`, tested). The single-instance plugin hands a second start's link to the running app, so Windows doesn't run two copies against the service.
+- **`web_base`** runs `git remote get-url`, `git symbolic-ref` and `git rev-parse` read-only in the workspace, with deadlines, and returns only the GitHub address, branch and commit. The window's allow-list is now 54 methods.
+- **A status page's address** comes from the project's own `roadmap.html` (`data-status-page`), only when it's `https://`, and opens through `open_url`.
+- **Two new dependencies,** both from the Tauri project's own plugins repository and pinned to releases at least two weeks old: `tauri-plugin-deep-link` 2.6.1 and `tauri-plugin-single-instance` 2.5.2. On the Mac and Windows they add 3–4 crates; their Linux D-Bus stack builds only on Linux.
+

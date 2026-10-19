@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button, Icon, Spinner } from "@unicron/ui";
-import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
+import { CopyLink, DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
 import { SeverityBadge } from "@/components/Status";
-import { api, parseDiff, proposalQuery, type HealthIssue, type Project, type SavedProposal } from "@/lib/engine";
+import { api, fileQuery, parseDiff, proposalQuery, type HealthIssue, type Project, type SavedProposal } from "@/lib/engine";
+import { fieldItem, fieldLine } from "@/lib/links";
 import { says } from "@/lib/resume";
 
 /** When a baton last changed, as a date in the device's locale. */
@@ -34,8 +35,16 @@ export const BATON_ORDER: [string, string][] = [
   ["in_flight", "In flight"],
 ];
 
-/** A baton's fields as facts, known ones first. */
-export function BatonFields({ project, only, skip }: { project: Project; only?: string[]; skip?: string[] }) {
+/**
+ * A baton's fields as facts, known ones first. `linkable`: each field is an item a link lands on
+ * (`item=next-action`, D107), with its own Copy link; the web form is the baton's line on GitHub.
+ */
+export function BatonFields({ project, only, skip, linkable }: { project: Project; only?: string[]; skip?: string[]; linkable?: boolean }) {
+  const queries = useQueryClient();
+  const lineOf = (key: string) => async () => {
+    const text = (await queries.fetchQuery(fileQuery(project.path))).file?.text;
+    return text ? fieldLine(text, key) : undefined;
+  };
   const known = new Set(BATON_ORDER.map(([k]) => k));
   const rest = Object.keys(project.fields).filter((k) => !known.has(k));
   // A field that says nothing ("None", "nothing", "n/a") isn't shown.
@@ -45,7 +54,12 @@ export function BatonFields({ project, only, skip }: { project: Project; only?: 
   return (
     <dl className="flex flex-col gap-4">
       {pairs.map(([k, label]) => (
-        <Fact key={k} label={label}>
+        <Fact
+          key={k}
+          label={label}
+          item={linkable ? fieldItem(k) : undefined}
+          action={linkable && <CopyLink path={project.path} line={lineOf(k)} extra={{ project: project.path, item: fieldItem(k) }} label={`Copy a link to “${label}”`} />}
+        >
           <span className="whitespace-pre-wrap">{project.fields[k]}</span>
         </Fact>
       ))}
@@ -75,6 +89,7 @@ export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposa
       onClose={onClose}
       wide
       kind="Fix"
+      webPath={p?.files[0]}
       title={p?.title}
       description={p?.why}
       actions={
@@ -144,6 +159,7 @@ export function IssueDetails({ issue, onClose }: { issue?: HealthIssue; onClose:
       onClose={onClose}
       wide={!!i?.proposal}
       kind="Issue"
+      webPath={i?.nodes[0]}
       badge={i && <SeverityBadge severity={i.severity} className="self-start" />}
       title={i?.summary}
       description={i && <span className="font-mono text-xs">{i.check}</span>}

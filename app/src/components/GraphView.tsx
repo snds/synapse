@@ -411,6 +411,7 @@ function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node?: Grap
       open={!!node}
       onClose={onClose}
       kind={node?.node_type ?? "Node"}
+      webPath={node?.path}
       title={
         node && (
           <span className="flex items-center gap-2">

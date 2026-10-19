@@ -43,9 +43,11 @@ const projects = createRoute({
   getParentRoute: () => root,
   path: "/projects",
   // `resume` opens the Resume dialog for the project (the palette's ⌘↵), then clears itself.
-  validateSearch: (s: Record<string, unknown>): { project?: string; resume?: boolean } => ({
+  validateSearch: (s: Record<string, unknown>): { project?: string; resume?: boolean; item?: string } => ({
     project: str(s.project),
     resume: s.resume === true || s.resume === "true" || s.resume === 1 ? true : undefined,
+    // A baton field (`next-action`) or a status-page item (`test-c8`), for a link to land on (D107).
+    item: str(s.item),
   }),
   component: ProjectsView,
 });
@@ -70,7 +72,7 @@ const apps = createRoute({
 const library = createRoute({
   getParentRoute: () => root,
   path: "/library",
-  validateSearch: (s: Record<string, unknown>): { file?: string } => ({ file: str(s.file) }),
+  validateSearch: (s: Record<string, unknown>): { file?: string; item?: string } => ({ file: str(s.file), item: str(s.item) }),
   // The editor (CodeMirror) loads when the Library first opens, not with the app.
   component: lazyRouteComponent(() => import("@/components/LibraryView"), "LibraryView"),
 });

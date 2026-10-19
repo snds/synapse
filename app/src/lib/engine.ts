@@ -16,9 +16,12 @@ import type { Run } from "@/generated/Run";
 import type { Severity } from "@/generated/Severity";
 import type { Skill } from "@/generated/Skill";
 import type { Ticket } from "@/generated/Ticket";
+import type { WebBase } from "@/generated/WebBase";
 import { sampleApi, type Proposal } from "@/mock/data";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
 import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
+import { parseAppLink, type Target } from "@/lib/links";
+import { toast } from "sonner";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, Run, Skill, Ticket };
 export type { Moment } from "@/generated/Moment";
@@ -162,6 +165,30 @@ export function parseDiff(diff: string): DiffLine[] {
       if (l.startsWith("-")) return { kind: "remove", text: l.slice(1) };
       return { kind: "context", text: l.slice(1) };
     });
+}
+
+/** Where the workspace's files open on the web (D107's phone links): GitHub at the default branch, or null. */
+export const webBaseQuery = queryOptions({ queryKey: ["web_base"], queryFn: () => api<WebBase | null>("web_base"), staleTime: Infinity });
+
+/**
+ * Links that open the app (D107). The app keeps the newest one and says one is waiting
+ * (`sy:open`); the page takes it and goes there. A link this app doesn't open says so and stays
+ * where you are. Inside the app only.
+ */
+export function followLinks(go: (target: Target) => Promise<void>): void {
+  if (!IN_APP) return;
+  const take = async () => {
+    const raw = await invoke<string | null>("take_link");
+    if (!raw) return;
+    const target = parseAppLink(raw);
+    if (!target) {
+      toast.error("That link isn't one this app opens.");
+      return;
+    }
+    await go(target);
+  };
+  void take();
+  void listen("sy:open", () => void take());
 }
 
 /** Refreshes the screens when the service reports what changed. Inside the app only. */

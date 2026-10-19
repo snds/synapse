@@ -16,6 +16,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde_json = "1"
+# Links to items open the app (D107): the `sy-app://` scheme. Pinned to releases at least two
+# weeks old. On Windows a link starts the app again with the link in its arguments; the
+# single-instance plugin hands it to the running app instead.
+tauri-plugin-deep-link = "=2.6.1"
+tauri-plugin-single-instance = { version = "=2.5.2", features = ["deep-link"] }
 sy-service = { path = "../../crates/sy-service" }
 
 [dev-dependencies]

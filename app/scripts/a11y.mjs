@@ -49,6 +49,8 @@ const SCREENS = [
   { name: "Graph: a node's sheet", route: "/graph?node=03-skills%2Flead-ui-designer%2FSKILL.md" },
   { name: "Graph: the list", route: "/graph?view=list" },
   { name: "Projects", route: "/projects" },
+  { name: "Projects: a link to a status-page item", route: "/projects?item=test-c8" },
+  { name: "Library: a link to a heading", route: "/library?file=03-skills%2Fuid-color-for-ui%2FSKILL.md&item=contrast" },
   { name: "Domains & skills: a skill's sheet", route: "/skills?skill=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
   { name: "A skill's page", route: "/skill?path=03-skills%2Fdesign-foundations%2FSKILL.md" },
   { name: "Settings: general", route: "/settings" },

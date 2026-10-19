@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList, TabsTrigger, Textarea, ToggleGroup, ToggleGroupItem,
 } from "@unicron/ui";
+import { CopyLink } from "@/components/DetailSheet";
 import { Editor, type EditorHandle } from "@/components/Editor";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ImpactReview } from "@/components/ImpactReview";
@@ -11,6 +13,7 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import type { Chunk } from "@/generated/Chunk";
 import type { Saved } from "@/generated/Saved";
+import { anchorOffset } from "@/lib/links";
 import { remember } from "@/lib/palette";
 import {
   type Choice, type Folder, buildTree, factSlots, frontmatterBlock, linkName, mixedEndings, outline, resolveLink, resolveMerge,
@@ -25,7 +28,7 @@ const AUTOSAVE_MS = 1200;
 
 /** The Library (Stage 2 item 9): the workspace's files in its own layout, an editor, and each file's details. */
 export function LibraryView() {
-  const { file } = useSearch({ from: "/library" });
+  const { file, item } = useSearch({ from: "/library" });
   const navigate = useNavigate({ from: "/library" });
   const files = useQuery(filesQuery);
   const entries = useMemo(() => files.data ?? [], [files.data]);
@@ -38,6 +41,24 @@ export function LibraryView() {
     if (file) remember({ kind: "file", id: file, label: answer?.node?.title ?? file.split("/").pop() ?? file });
   }, [file, answer?.node?.title]);
   const openPath = useCallback((path: string) => navigate({ search: { file: path } }), [navigate]);
+  // A link to a line in the file (D107: `item=d107`, a heading's anchor): once the text is in the
+  // editor, the cursor goes there and it scrolls into view.
+  useEffect(() => {
+    if (!file || !item) return;
+    let tries = 40;
+    const find = () => {
+      const text = editor.current?.text();
+      if (!text) {
+        if (tries-- > 0) timer = setTimeout(find, 75);
+        return;
+      }
+      const at = anchorOffset(text, item);
+      if (at >= 0) editor.current?.focusAt(at);
+      else toast.error(`“${item}” isn't in this file any more.`);
+    };
+    let timer = setTimeout(find, 0);
+    return () => clearTimeout(timer);
+  }, [file, item]);
   const openLink = useCallback(
     (target: string) => {
       const path = resolveLink(target, entries);
@@ -61,12 +82,15 @@ export function LibraryView() {
               onSettled={() => setVersion((v) => v + 1)}
               onOpenLink={openLink}
               detailsToggle={
+                <>
+                <CopyLink path={file} anchor={item} label="Copy a link to this file" />
                 <IconButton
                   label={details ? "Hide the file's details" : "Show the file's details"}
                   icon={details ? "right_panel_close" : "right_panel_open"}
                   aria-pressed={details}
                   onClick={() => setDetails(!details)}
                 />
+                </>
               }
             />
           ) : (

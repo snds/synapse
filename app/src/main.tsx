@@ -5,7 +5,8 @@ import { RouterProvider } from "@tanstack/react-router";
 import brand from "@brand/brand.json";
 import "./index.css";
 import { router } from "./router";
-import { followEngine } from "./lib/engine";
+import { followEngine, followLinks } from "./lib/engine";
+import { arrive } from "./lib/arrive";
 
 // The window title comes from the brand file, never from code (D37).
 document.title = brand.name;
@@ -14,6 +15,12 @@ document.title = brand.name;
 const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 // The service pushes changes; the screens refresh on them.
 followEngine(queries);
+// A link to an item opens it (D107). A screen with an `item` marks it itself; otherwise the
+// selected row is what the link pointed at.
+followLinks(async (t) => {
+  await router.navigate({ to: t.to as never, search: t.search as never });
+  if (typeof t.search.item !== "string") arrive();
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -558,6 +558,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::views::backlinks(&ix, path).map_err(failed)?)
                 .map_err(failed)
         }
+        // Where the workspace's files open on the web, for links that work on a phone (D107).
+        "web_base" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            Ok(json!(crate::project::web_base(&root)))
+        }
         // A project's past and connections (F9). The index lock is let go before git or gh runs.
         "project_timeline" | "project_connections" => {
             let (root, path, title) = {

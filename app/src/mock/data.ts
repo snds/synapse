@@ -210,8 +210,11 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "project_timeline":
       return samplePast(String(p.path));
+    case "web_base":
+      return { blob: "https://github.com/sample/workspace/blob/", branch: "main", commit: "0123456789abcdef0123456789abcdef01234567" };
     case "project_connections":
       return [
+        { kind: "status", label: "Status page", url: "https://claude.ai/artifact/sample", repo: null, path: null },
         { kind: "github", label: "sample/app", url: "https://github.com/sample/app", repo: "sample/app", path: null },
         { kind: "jira", label: "APP-42", url: "https://sample.atlassian.net/browse/APP-42", repo: null, path: null },
         { kind: "checkout", label: "app", url: "https://github.com/sample/app", repo: "sample/app", path: "/Users/sample/Projects/app" },

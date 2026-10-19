@@ -718,6 +718,60 @@ fn remote_of(dir: &Path) -> Option<(String, String, String)> {
     ))
 }
 
+/// Where the workspace's files open on the web, for a link that works on a phone (D107).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct WebBase {
+    /// `https://github.com/<owner>/<repo>/blob/`: add a branch or a commit, then the path.
+    pub blob: String,
+    /// The remote's default branch, for a link to a file or a heading that should follow it.
+    pub branch: String,
+    /// That branch's commit as last fetched, for a link to a line that mustn't move. None
+    /// before the first fetch.
+    pub commit: Option<String>,
+}
+
+/// The workspace's GitHub address. None without a GitHub remote.
+pub fn web_base(root: &Path) -> Option<WebBase> {
+    let (kind, _, url) = remote_of(root)?;
+    if kind != "github" {
+        return None;
+    }
+    let git = |args: &[&str]| {
+        run(
+            Command::new("git").arg("-C").arg(root).args(args),
+            Duration::from_secs(5),
+        )
+        .ok()
+        .map(|o| o.trim().to_owned())
+        .filter(|o| !o.is_empty())
+    };
+    // The remote's default branch, so a link outlives the branch checked out now.
+    let branch = git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+        .and_then(|b| b.strip_prefix("origin/").map(str::to_owned))
+        .unwrap_or_else(|| "main".to_owned());
+    let commit = git(&[
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        &format!("refs/remotes/origin/{branch}"),
+    ]);
+    Some(WebBase {
+        blob: format!("{url}/blob/"),
+        branch,
+        commit,
+    })
+}
+
+/// A project's published status page (artifact-standards → Status pages): the address on its
+/// `roadmap.html` wrapper, `data-status-page="https://…"`.
+fn status_page(root: &Path, dir: &str) -> Option<String> {
+    let page = read(root, &format!("{dir}/roadmap.html"))?;
+    let at = page.find("data-status-page=\"")? + "data-status-page=\"".len();
+    let url = &page[at..at + page[at..].find('"')?];
+    url.starts_with("https://").then(|| url.to_owned())
+}
+
 /// What the project points at: repositories, trackers and tickets in its baton and README, and
 /// local checkouts named there with their remotes.
 pub fn connections(root: &Path, baton: &str) -> Result<Vec<Connection>, String> {
@@ -728,6 +782,15 @@ pub fn connections(root: &Path, baton: &str) -> Result<Vec<Connection>, String> 
         text.push_str(&readme);
     }
     let mut out: BTreeSet<Connection> = BTreeSet::new();
+    if let Some(url) = status_page(root, dir) {
+        out.insert(Connection {
+            kind: "status".to_owned(),
+            label: "Status page".to_owned(),
+            url: Some(url),
+            repo: None,
+            path: None,
+        });
+    }
     for u in urls(&text) {
         if let Some(c) = classify(u) {
             out.insert(c);
@@ -831,6 +894,85 @@ pub fn tickets(repo: &str) -> Result<Vec<Ticket>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_web_base_is_the_github_remote_at_its_default_branch() {
+        let d = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        git(&["init", "-q", "-b", "trunk"]);
+        assert_eq!(web_base(d.path()), None, "no remote");
+        git(&["remote", "add", "origin", "git@github.com:acme/widget.git"]);
+        let w = web_base(d.path()).unwrap();
+        assert_eq!(w.blob, "https://github.com/acme/widget/blob/");
+        assert_eq!(
+            (w.branch.as_str(), w.commit),
+            ("main", None),
+            "never fetched: main, no commit"
+        );
+        git(&[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ]);
+        git(&["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+        git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/trunk",
+        ]);
+        let w = web_base(d.path()).unwrap();
+        assert_eq!(w.branch, "trunk");
+        assert_eq!(
+            w.commit.map(|c| c.len()),
+            Some(40),
+            "the fetched branch's commit"
+        );
+        git(&[
+            "remote",
+            "set-url",
+            "origin",
+            "https://gitlab.com/acme/widget.git",
+        ]);
+        assert_eq!(web_base(d.path()), None, "GitHub only");
+    }
+
+    #[test]
+    fn a_status_page_is_a_connection() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("07-projects/26-x");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SESSION-STATE.md"), "# S\n").unwrap();
+        std::fs::write(
+            dir.join("roadmap.html"),
+            r#"<div class="wrap" data-status-page="https://claude.ai/artifact/abc">"#,
+        )
+        .unwrap();
+        let c = connections(d.path(), "07-projects/26-x/SESSION-STATE.md").unwrap();
+        assert!(
+            c.iter().any(|c| c.kind == "status"
+                && c.url.as_deref() == Some("https://claude.ai/artifact/abc"))
+        );
+        std::fs::write(
+            dir.join("roadmap.html"),
+            r#"data-status-page="javascript:x""#,
+        )
+        .unwrap();
+        let c = connections(d.path(), "07-projects/26-x/SESSION-STATE.md").unwrap();
+        assert!(!c.iter().any(|c| c.kind == "status"), "web addresses only");
+    }
+
     use super::*;
 
     #[test]

@@ -72,8 +72,9 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 53] = [
+const ALLOWED: [&str; 54] = [
     "overview",
+    "web_base",
     "open_url",
     "profile",
     "project_timeline",
@@ -171,17 +172,73 @@ fn relay_events(app: tauri::AppHandle) {
     });
 }
 
+/// The scheme a link to an item opens the app with (D107): `sy-app://health?issue=…`. `sy://` is
+/// the secret-reference scheme (D37), never this one.
+const SCHEME: &str = "sy-app:";
+
+/// The newest link the app was opened with, until the window takes it. A link can arrive before
+/// the page has loaded (opening the app with it), so the page asks for it rather than only
+/// listening.
+#[derive(Default)]
+struct OpenedLink(std::sync::Mutex<Option<String>>);
+
+/// Keeps a link for the window and tells it one is waiting (`sy:open`). Only this scheme's links
+/// are kept; the page checks the rest before going anywhere.
+fn opened(app: &tauri::AppHandle, urls: impl IntoIterator<Item = String>) {
+    let Some(url) = urls.into_iter().filter(|u| u.starts_with(SCHEME)).last() else {
+        return;
+    };
+    if let Ok(mut kept) = app.state::<OpenedLink>().0.lock() {
+        *kept = Some(url);
+    }
+    let _ = app.emit("sy:open", ());
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The waiting link, once: the page navigates to it.
+#[tauri::command]
+fn take_link(kept: tauri::State<'_, OpenedLink>) -> Option<String> {
+    kept.0.lock().ok().and_then(|mut l| l.take())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let brand: serde_json::Value = serde_json::from_str(BRAND).expect("brand.json is valid");
     let name = brand["name"].as_str().unwrap_or("Workspace").to_owned();
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![api])
+        // First: a second start (how Windows opens a link) hands its link to this one and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .manage(OpenedLink::default())
+        .invoke_handler(tauri::generate_handler![api, take_link])
         .setup(move |app| {
+            use tauri_plugin_deep_link::DeepLinkExt;
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
             }
             relay_events(app.handle().clone());
+            // Releases register the scheme when installed (the Mac bundle's Info.plist, the
+            // Windows installer). A development build registers itself on Windows and Linux; on
+            // the Mac only a bundle can.
+            #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
+            if let Err(e) = app.deep_link().register_all() {
+                eprintln!("links: {e}");
+            }
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                opened(&handle, event.urls().into_iter().map(String::from));
+            });
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                opened(app.handle(), urls.into_iter().map(String::from));
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -191,6 +248,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_apps_own_scheme_opens_it() {
+        assert!("sy-app://health?issue=x".starts_with(SCHEME));
+        assert!(
+            !"sy://gh-personal/token".starts_with(SCHEME),
+            "secret references aren't links"
+        );
+        assert!(!"sy-app-other://x".starts_with(SCHEME));
+    }
 
     #[test]
     fn methods_off_the_list_are_refused() {

@@ -164,6 +164,7 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
       open={!!skill}
       onClose={onClose}
       kind="Skill"
+      webPath={skill?.path}
       title={skill && <span className="font-mono">{skill.name}</span>}
       badge={
         skill && (

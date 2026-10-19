@@ -7,7 +7,7 @@ import {
   Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, type IconName, Input, Label, NativeSelect,
   NativeSelectOption, Spinner, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
-import { Fact, SheetSection } from "@/components/DetailSheet";
+import { CopyLink, Fact, SheetSection } from "@/components/DetailSheet";
 import { BatonFields, changedOn } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
@@ -15,6 +15,8 @@ import {
   api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery,
   type Connection, type Moment, type Note, type Project, type Ticket,
 } from "@/lib/engine";
+import { arrive } from "@/lib/arrive";
+import { fieldItem, fieldKey } from "@/lib/links";
 import { remember } from "@/lib/palette";
 import { ago, composePrompt, gist, longTermIndex, recall } from "@/lib/resume";
 
@@ -29,7 +31,7 @@ const personaLabel = (p: string | null) => (p ? p[0].toUpperCase() + p.slice(1) 
  * history as one timeline, what it connects to, and Resume.
  */
 export function ProjectsView() {
-  const { project, resume } = useSearch({ from: "/projects" });
+  const { project, resume, item } = useSearch({ from: "/projects" });
   const navigate = useNavigate({ from: "/projects" });
   const batons = useQuery(projectsQuery);
   const list = useMemo(() => batons.data ?? [], [batons.data]);
@@ -56,6 +58,7 @@ export function ProjectsView() {
               <ProjectDetail
                 key={selected.path}
                 project={selected}
+                item={item}
                 startResume={!!resume}
                 onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
               />
@@ -127,9 +130,15 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
   );
 }
 
-function ProjectDetail({ project, startResume, onResumeStarted }: { project: Project; startResume: boolean; onResumeStarted: () => void }) {
+function ProjectDetail({ project, item, startResume, onResumeStarted }: { project: Project; item?: string; startResume: boolean; onResumeStarted: () => void }) {
   const past = useQuery(pastQuery(project.path));
   const links = useQuery(connectionsQuery(project.path));
+  // A link's item (D107): one of the baton's fields, or a line on the project's status page.
+  const field = item !== undefined && (fieldKey(item) in project.fields || item === "last-action");
+  const statusPage = links.data?.find((c) => c.kind === "status")?.url ?? undefined;
+  useEffect(() => {
+    if (item) arrive(item);
+  }, [item, project.path]);
   const overview = useQuery(overviewQuery);
   const [resuming, setResuming] = useState(false);
   // The palette's ⌘↵ arrives as `resume` in the address: open the dialog once the past is read.
@@ -160,6 +169,7 @@ function ProjectDetail({ project, startResume, onResumeStarted }: { project: Pro
             <span className="min-w-0 truncate font-mono text-[11px]" title={project.path}>{project.path}</span>
           </p>
           <div className="flex gap-2">
+            <CopyLink path={project.path} extra={{ project: project.path, item: undefined }} label="Copy a link to this project" />
             <Link to="/library" search={{ file: project.path }} className={buttonVariants({ variant: "outline" })}>
               <Icon name="edit_note" /> Open the baton
             </Link>
@@ -170,11 +180,13 @@ function ProjectDetail({ project, startResume, onResumeStarted }: { project: Pro
         </div>
       </header>
 
+      {item && !field && <StatusItem item={item} page={statusPage} loading={links.isPending} />}
+
       <LastTime project={project} loading={past.isPending} r={r} />
 
       <div className="overflow-hidden rounded-lg border bg-card">
         <SheetSection title="Now" defaultOpen>
-          <BatonFields project={project} skip={["last_action"]} />
+          <BatonFields project={project} skip={["last_action"]} linkable />
         </SheetSection>
         <SheetSection title="Timeline" count={past.data ? moments.length : undefined} defaultOpen>
           {past.isPending ? (
@@ -208,11 +220,31 @@ function ProjectDetail({ project, startResume, onResumeStarted }: { project: Pro
   );
 }
 
+/**
+ * A link to a line on the project's status page (D107): the item isn't in the app, so this says
+ * where it is and opens it there, at its anchor.
+ */
+function StatusItem({ item, page, loading }: { item: string; page?: string; loading: boolean }) {
+  return (
+    <section aria-label="Linked item" data-item={item} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
+      <p className="min-w-0 flex-1 text-sm break-words">
+        This link points to <span className="font-mono">{item}</span> on the project's status page.
+        {!loading && !page && " The project has no published status page, so it can't be opened from here."}
+      </p>
+      {page && (
+        <Button variant="outline" onClick={() => open(`${page}#${encodeURIComponent(item)}`)}>
+          <Icon name="open_in_new" /> Open it on the status page
+        </Button>
+      )}
+    </section>
+  );
+}
+
 /** "Last time on…" (F9): where the project left off and where it was heading, before anything else. */
 function LastTime({ project, loading, r }: { project: Project; loading: boolean; r: ReturnType<typeof recall> }) {
   const [more, setMore] = useState(false);
   return (
-    <section aria-label="Last time" className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+    <section aria-label="Last time" data-item={fieldItem("last_action")} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground" title={`Last time on ${project.title}`}>
         Last time on {project.title}
       </p>
@@ -352,8 +384,8 @@ function MomentRow({ m }: { m: Moment }) {
   );
 }
 
-const LINK_ICON: Record<string, IconName> = { github: "code", gitlab: "code", bitbucket: "code", jira: "confirmation_number", linear: "linear_scale", checkout: "folder" };
-const LINK_KIND: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", jira: "Jira", linear: "Linear", checkout: "On this device" };
+const LINK_ICON: Record<string, IconName> = { status: "fact_check", github: "code", gitlab: "code", bitbucket: "code", jira: "confirmation_number", linear: "linear_scale", checkout: "folder" };
+const LINK_KIND: Record<string, string> = { status: "Published", github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", jira: "Jira", linear: "Linear", checkout: "On this device" };
 
 const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
 

@@ -67,3 +67,19 @@ html[data-own-title-bar] {
   --color-brand-surface: var(--brand-surface);
   --color-brand-text: var(--brand-text);
 }
+
+/* ---- Arrival (D107): what a link pointed at, ringed for a moment, then the ring fades. ---- */
+/* With reduced motion it doesn't fade: it stays still until it's taken away. */
+[data-arrived] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-md, 6px);
+  animation: sy-arrive 2.4s ease-out forwards;
+}
+@keyframes sy-arrive {
+  0%, 60% { outline-color: var(--ring); }
+  100% { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-arrived] { animation: none; }
+}

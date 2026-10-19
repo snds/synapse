@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { Button, Icon, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@unicron/ui";
+import { useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@unicron/ui";
+import { toast } from "sonner";
+import { webBaseQuery } from "@/lib/engine";
+import { appLink, linkText, webLink } from "@/lib/links";
 
 /**
  * What you select opens here (Sean's review, F1): a sheet on the right that comes and goes with
@@ -7,7 +12,7 @@ import { Button, Icon, Separator, Sheet, SheetContent, SheetDescription, SheetFo
  * list stays usable: picking another row changes what the sheet shows. Escape or × closes it, and
  * closing clears the selection from the address (onClose).
  */
-export function DetailSheet({ open, onClose, kind, title, description, badge, wide, actions, children }: {
+export function DetailSheet({ open, onClose, kind, title, description, badge, wide, actions, webPath, children }: {
   open: boolean;
   onClose: () => void;
   /** What kind of thing this is ("Issue", "Skill"), above the title. */
@@ -19,6 +24,8 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   wide?: boolean;
   /** The sheet's actions, kept in view at its foot. */
   actions?: React.ReactNode;
+  /** The file this item is about, for Copy link's web form (D107). None for an item that stays on the Mac. */
+  webPath?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -28,7 +35,11 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
             footer (the sheet's own gap would space them apart). */}
         <div className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kind}</p>
+            {/* Room on the right for the sheet's ×. */}
+            <div className="flex items-center gap-2 pr-10">
+              <p className="flex-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kind}</p>
+              {open && <CopyLink path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />}
+            </div>
             {badge && <div className="py-1">{badge}</div>}
             {/* Three lines at most, so a long title never pushes the content out of view; the
                 sheet's first section says it in full when it's longer (Sean's review, F3). */}
@@ -75,11 +86,17 @@ export function SheetSection({ title, count, defaultOpen = false, children }: {
   );
 }
 
-/** A label and its value, the sheet's way of stating a fact. */
-export function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+/**
+ * A label and its value, the sheet's way of stating a fact. `item` makes it a place a link lands
+ * on (D107); `action` sits at the label's end, such as its Copy link.
+ */
+export function Fact({ label, item, action, children }: { label: string; item?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <div data-item={item} className="flex min-w-0 flex-col gap-1">
+      <dt className="flex min-h-6 items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <span className="flex-1">{label}</span>
+        {action}
+      </dt>
       <dd className="min-w-0 text-sm break-words">{children}</dd>
     </div>
   );
@@ -109,4 +126,33 @@ export function MoreList<T>({ items, render, step = 20, empty }: {
       )}
     </>
   );
+}
+
+/**
+ * Copy link (D107): the app link to what's on screen, with `extra` naming a part of it (a baton's
+ * field), and the web form for the phone when the item is a file on GitHub (`path`, at `anchor`
+ * or at the line `line` finds). Both go on the clipboard, labelled.
+ */
+export function CopyLink({ path, anchor, line, extra, label = "Copy a link to this" }: {
+  path?: string;
+  anchor?: string;
+  line?: () => Promise<number | undefined>;
+  /** Parameters to set, or clear with undefined (a project's own link drops the field a link named). */
+  extra?: Record<string, string | undefined>;
+  label?: string;
+}) {
+  const location = useRouterState({ select: (s) => s.location });
+  const base = useQuery({ ...webBaseQuery, enabled: !!path });
+  const copy = async () => {
+    try {
+      const app = appLink(location.pathname, { ...(location.search as Record<string, unknown>), ...extra });
+      const at = line ? { line: await line() } : anchor ? { anchor } : undefined;
+      const web = path ? webLink(base.data, path, at) : undefined;
+      await navigator.clipboard.writeText(linkText(app, web));
+      toast.success(web ? "Link copied, for the app and the web" : "Link copied, for the app");
+    } catch (e) {
+      toast.error(`Couldn't copy the link: ${String(e)}`);
+    }
+  };
+  return <IconButton icon="link" label={label} onClick={() => void copy()} />;
 }
