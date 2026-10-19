@@ -53,6 +53,17 @@ Commands:
                         the saved proposals. They live in the app's data folder beside the
                         index; --db names another index, and its proposals sit beside it
 
+  plan from <folder> --layout <file> [--name <name>] [--dialect <d>] [--out <plan.json>]
+                        a folder as a workspace plan (Stage 3): every file as a copy with its
+                        hash, links that stay inside, the nodes and edges the index finds
+  plan check <plan.json> [--json]
+                        what's wrong with a plan, if anything
+  plan diff <plan.json> <folder> [--source <dir>] [--json]
+                        each planned file added, changed or the same, and the folder's extras
+  plan write <plan.json> <new folder> [--source <dir>] [--json]
+                        write a plan into a new, empty folder, all or nothing (D103); copies
+                        are read from --source and checked against their hashes
+
 Options:
   --version   print the version
   --help      print this help";
@@ -71,6 +82,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("undo") => undo_saved(&args[1..]),
         Some("proposals") => proposals(&args[1..]),
         Some("surfaces") => surfaces(&args[1..]),
+        Some("plan") => plan(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1280,6 +1292,109 @@ fn route(args: &[String]) -> (u8, String) {
         return (code, String::new());
     }
     (0, text)
+}
+
+/// `sy plan from|check|diff|write` (Stage 3 item 2): the workspace plan.
+fn plan(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(
+        args,
+        &["--layout", "--name", "--dialect", "--out", "--source"],
+    );
+    let read_plan = |path: &str| -> Result<sy_plan::Plan, (u8, String)> {
+        let text =
+            std::fs::read_to_string(path).map_err(|e| (1, format!("sy plan: {path}: {e}")))?;
+        serde_json::from_str(&text).map_err(|e| (1, format!("sy plan: {path} isn't a plan: {e}")))
+    };
+    let source = flag(args, "--source").map(std::path::Path::new);
+    match pos.as_slice() {
+        ["from", folder] => {
+            let Some(layout_file) = flag(args, "--layout") else {
+                return (2, "sy plan from: --layout <file> is required".to_owned());
+            };
+            let layout = match std::fs::read_to_string(layout_file)
+                .map_err(|e| e.to_string())
+                .and_then(|t| sy_model::layout::Layout::from_json(&t))
+            {
+                Ok(l) => l,
+                Err(e) => return (1, format!("sy plan from: {layout_file}: {e}")),
+            };
+            let root = std::path::Path::new(folder);
+            let name = flag(args, "--name").map_or_else(
+                || root.file_name().map_or("workspace".to_owned(), |n| n.to_string_lossy().into_owned()),
+                str::to_owned,
+            );
+            let dialect = flag(args, "--dialect").unwrap_or("snds-workspace");
+            let plan = match sy_plan::from_folder(root, layout, &name, dialect) {
+                Ok(p) => p,
+                Err(e) => return (1, format!("sy plan from: {e}")),
+            };
+            let text = serde_json::to_string_pretty(&plan).unwrap_or_default();
+            match flag(args, "--out") {
+                Some(out) => match std::fs::write(out, text + "\n") {
+                    Ok(()) => (
+                        0,
+                        format!(
+                            "{out}: {} files, {} links, {} excluded, {} nodes, {} edges",
+                            plan.files.len(), plan.links.len(), plan.excluded.len(), plan.nodes.len(), plan.edges.len()
+                        ),
+                    ),
+                    Err(e) => (1, format!("sy plan from: {out}: {e}")),
+                },
+                None => (0, text),
+            }
+        }
+        ["check", file] => {
+            let plan = match read_plan(file) {
+                Ok(p) => p,
+                Err(e) => return e,
+            };
+            let problems = sy_plan::validate(&plan);
+            let code = u8::from(!problems.is_empty());
+            if json {
+                return (code, serde_json::json!({"valid": problems.is_empty(), "problems": problems}).to_string());
+            }
+            if problems.is_empty() {
+                (0, format!("{file}: a valid plan, {} files", plan.files.len()))
+            } else {
+                (1, problems.join("\n"))
+            }
+        }
+        ["diff", file, folder] => {
+            let plan = match read_plan(file) {
+                Ok(p) => p,
+                Err(e) => return e,
+            };
+            match sy_plan::diff(&plan, source, std::path::Path::new(folder)) {
+                Ok(d) if json => (0, serde_json::to_string_pretty(&d).unwrap_or_default()),
+                Ok(d) => {
+                    let count = |s: sy_plan::State| d.iter().filter(|f| f.state == s).count();
+                    let mut out = format!(
+                        "{} added, {} changed, {} the same, {} extra",
+                        count(sy_plan::State::Added), count(sy_plan::State::Changed),
+                        count(sy_plan::State::Same), count(sy_plan::State::Extra)
+                    );
+                    for f in d.iter().filter(|f| f.state != sy_plan::State::Same) {
+                        out.push_str(&format!("\n{:<8} {}", format!("{:?}", f.state).to_lowercase(), f.path));
+                    }
+                    (0, out)
+                }
+                Err(e) => (1, format!("sy plan diff: {e}")),
+            }
+        }
+        ["write", file, dest] => {
+            let plan = match read_plan(file) {
+                Ok(p) => p,
+                Err(e) => return e,
+            };
+            match sy_plan::write(&plan, source, std::path::Path::new(dest)) {
+                Ok(w) if json => (0, serde_json::json!({"files": w.files, "bytes": w.bytes, "folder": dest}).to_string()),
+                Ok(w) => (0, format!("Wrote {} files ({} bytes) into {dest}.", w.files, w.bytes)),
+                Err(e) => (1, format!("sy plan write: {e}")),
+            }
+        }
+        _ => (2, "usage: sy plan from <folder> --layout <file> | check <plan.json> | diff <plan.json> <folder> | write <plan.json> <new folder> [--source <dir>]".to_owned()),
+    }
 }
 
 fn main() -> ExitCode {

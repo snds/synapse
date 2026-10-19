@@ -1,0 +1,6 @@
+{
+  "plan": 1,
+  "workspace": { "name": "Bad", "dialect": "snds-workspace" },
+  "origin": { "kind": "import", "from": "somewhere" },
+  "files": [{ "path": "../outside.md", "text": "x", "source": { "kind": "import", "ref": "x" } }]
+}

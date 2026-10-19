@@ -1,0 +1,15 @@
+{
+  "plan": 1,
+  "workspace": { "name": "Priya's workspace", "dialect": "snds-workspace" },
+  "origin": { "kind": "create", "from": "priya-nair" },
+  "files": [
+    { "path": "AGENTS.md", "text": "# AGENTS.md\n", "source": { "kind": "template", "ref": "agents-contract" }, "purpose": "adapter" },
+    { "path": "skills/research/SKILL.md", "text": "---\nname: research\nid: n-aaaaaaa1\n---\n# Research\n", "source": { "kind": "answer", "ref": "domains.research" }, "purpose": "skill" },
+    { "path": "notes/kept.md", "copy": { "from": "notes/kept.md", "blake3": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262" }, "source": { "kind": "import", "ref": "notes/kept.md" } }
+  ],
+  "nodes": [{ "id": "n-aaaaaaa1", "type": "skill", "path": "skills/research/SKILL.md" }],
+  "edges": [{ "from": "skills/research/SKILL.md", "kind": "link", "to": "kept" }],
+  "adapters": [{ "app": "codex", "files": ["AGENTS.md"] }],
+  "links": [{ "path": "skills/alias", "target": "research" }],
+  "excluded": [{ "path": "tmp/cache.bin", "reason": "a cache, regenerated" }]
+}

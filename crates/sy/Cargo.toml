@@ -19,6 +19,7 @@ sy-check = { path = "../sy-check" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 sy-write = { path = "../sy-write" }
 sy-surface = { path = "../sy-surface" }
+sy-plan = { path = "../sy-plan" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

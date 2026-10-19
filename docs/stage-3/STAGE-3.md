@@ -2,7 +2,7 @@
 
 **Goal:** bring workspaces in and create new ones, with proof. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-3-import-create-measure); the pipelines are in [Create and import](../plan/04-generator-and-importer.md), the gates in [Measurement](../plan/05-measurement.md). Size: 8–12 focused weeks in the roadmap; this plan sizes it at about 13, because Import into this workspace (D99) joined it.
 
-**Status:** started 2026-10-18, on Sean's go ("Continue with stage 3"). Stage 2's remaining steps (signing, the Windows PC, Sean's walk-throughs) run alongside; nothing here waits on them. The decisions below proceed on their recommendations unless Sean says otherwise.
+**Status:** started 2026-10-18, on Sean's go ("Continue with stage 3"). **Item 2 done (2026-10-18):** `sy-plan` and `sy plan from|check|diff|write`, with `plan.schema.json`. On T1b the identity round trip is exact: 2,168 entries (2,158 files, 10 links, none excluded) written byte for byte. Stage 2's remaining steps (signing, the Windows PC, Sean's walk-throughs) run alongside; nothing here waits on them. The decisions below proceed on their recommendations unless Sean says otherwise.
 
 **TL;DR:**
 

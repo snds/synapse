@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:plan",
+  "title": "Workspace plan (what Create and Import produce; Stage 3 item 2)",
+  "description": "Every file of a workspace to write, with the nodes and edges it should make, each with its source. Written only into a new, empty folder (D103).",
+  "type": "object",
+  "required": ["plan", "workspace", "origin", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "plan": { "const": 1, "description": "The format's version." },
+    "workspace": {
+      "type": "object",
+      "required": ["name", "dialect"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "dialect": { "type": "string", "minLength": 1, "description": "The layout dialect the files follow." }
+      }
+    },
+    "origin": {
+      "type": "object",
+      "required": ["kind", "from"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["create", "import"] },
+        "from": { "type": "string", "minLength": 1, "description": "A profile's name, or the source folder or snapshot." },
+        "commit": { "type": "string" }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "source"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "$ref": "#/$defs/path" },
+          "text": { "type": "string" },
+          "copy": {
+            "type": "object",
+            "required": ["from", "blake3"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "$ref": "#/$defs/path" },
+              "blake3": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          },
+          "source": {
+            "type": "object",
+            "required": ["kind", "ref"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["answer", "template", "import", "finding", "generated"] },
+              "ref": { "type": "string" }
+            }
+          },
+          "purpose": { "type": "string" }
+        },
+        "oneOf": [{ "required": ["text"] }, { "required": ["copy"] }]
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "type": "string", "minLength": 1 },
+          "path": { "$ref": "#/$defs/path" }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "kind", "to"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "$ref": "#/$defs/path" },
+          "kind": { "type": "string", "minLength": 1 },
+          "to": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "adapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["app", "files"],
+        "additionalProperties": false,
+        "properties": {
+          "app": { "type": "string", "minLength": 1 },
+          "files": { "type": "array", "items": { "$ref": "#/$defs/path" } }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "target"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "$ref": "#/$defs/path" },
+          "target": { "type": "string", "minLength": 1, "not": { "pattern": "^/" } }
+        }
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A plain relative path with / between parts: no root, no . or .. parts, no backslashes.",
+      "pattern": "^(?!/)(?!.*(^|/)\\.{1,2}(/|$))(?!.*//)(?!.*\\\\)[^\\u0000]+(?<!/)$"
+    }
+  }
+}
