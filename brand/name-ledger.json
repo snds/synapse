@@ -411,9 +411,31 @@
   },
   {
    "root": "vault",
+   "path": "02-shared-references/artifact-standards.md",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "04-preferences/user-preferences.md",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "vault",
    "path": "06-context/memory/decision-pattern-candidate-detection.md",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "06-context/memory/fact-github-actions-billing.md",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -483,7 +505,7 @@
    "kinds": {
     "former_mention": 3,
     "former_path": 1,
-    "mention": 10,
+    "mention": 11,
     "path": 15
    }
   },
@@ -546,6 +568,21 @@
    "path": "07-projects/29-unicron/history/2026-10.md",
    "kinds": {
     "mention": 5
+   }
+  },
+  {
+   "root": "vault",
+   "path": "08-knowledge/_INDEX.md",
+   "kinds": {
+    "route": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "08-knowledge/engineering/github-actions-private-repo-minutes.md",
+   "kinds": {
+    "mention": 4,
+    "path": 2
    }
   },
   {
