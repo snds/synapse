@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Toaster } from "@unicron/ui";
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useRouterState } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { appLink, linkText } from "@/lib/links";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Rail, usePlace } from "@/components/Rail";
 import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
@@ -59,6 +61,28 @@ export function Shell() {
   const [theme, setTheme] = useAppTheme();
   const place = usePlace();
   const ownTitleBar = useTitleBar();
+  const location = useRouterState({ select: (s) => s.location });
+
+  /**
+   * Copy a link to what's on screen (D107; ⌘⇧C, and the palette). The item on screen has its own
+   * Copy link, which knows the web form too, so that one is pressed; otherwise the app link to
+   * the place as it is.
+   */
+  const copyLink = useCallback(async () => {
+    const own = document.querySelector<HTMLButtonElement>('[data-copy-link="primary"]');
+    if (own) {
+      own.click();
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(linkText(appLink(location.pathname, location.search as Record<string, unknown>)));
+      toast.success("Link copied, for the app");
+    } catch (e) {
+      toast.error(`Couldn't copy the link: ${String(e)}`);
+    }
+  }, [location]);
+  const copyLinkRef = useRef(copyLink);
+  copyLinkRef.current = copyLink;
 
   // Popups keep clear of the title bar only while the app's own row is it (app-extension.css).
   useEffect(() => {
@@ -70,6 +94,10 @@ export function Shell() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((o) => !o);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        void copyLinkRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -84,7 +112,7 @@ export function Shell() {
         <Rail place={place} />
         <Outlet />
       </div>
-      <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} />
+      <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
       <Toaster position="bottom-center" theme={theme} />
     </ShellContext.Provider>
   );

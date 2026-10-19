@@ -38,7 +38,7 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
             {/* Room on the right for the sheet's ×. */}
             <div className="flex items-center gap-2 pr-10">
               <p className="flex-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kind}</p>
-              {open && <CopyLink path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />}
+              {open && <CopyLink primary path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />}
             </div>
             {badge && <div className="py-1">{badge}</div>}
             {/* Three lines at most, so a long title never pushes the content out of view; the
@@ -133,7 +133,9 @@ export function MoreList<T>({ items, render, step = 20, empty }: {
  * field), and the web form for the phone when the item is a file on GitHub (`path`, at `anchor`
  * or at the line `line` finds). Both go on the clipboard, labelled.
  */
-export function CopyLink({ path, anchor, line, extra, label = "Copy a link to this" }: {
+export function CopyLink({ path, anchor, line, extra, primary, label = "Copy a link to this" }: {
+  /** The one ⌘⇧C presses: the item on screen, not a part of it. */
+  primary?: boolean;
   path?: string;
   anchor?: string;
   line?: () => Promise<number | undefined>;
@@ -154,5 +156,5 @@ export function CopyLink({ path, anchor, line, extra, label = "Copy a link to th
       toast.error(`Couldn't copy the link: ${String(e)}`);
     }
   };
-  return <IconButton icon="link" label={label} onClick={() => void copy()} />;
+  return <IconButton icon="link" label={label} shortcut={primary ? "⌘⇧C" : undefined} data-copy-link={primary ? "primary" : undefined} onClick={() => void copy()} />;
 }

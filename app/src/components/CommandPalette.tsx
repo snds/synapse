@@ -40,10 +40,12 @@ const offer = (o: Offer): Offer => o;
  * covers commands, places, projects, skills, files and Settings, and the last offer asks what the
  * words would load.
  */
-export function CommandPalette({ open, onOpenChange, onTheme }: {
+export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTheme: (t: "light" | "dark" | "system") => void;
+  /** Copy a link to what's on screen (D107, ⌘⇧C). */
+  onCopyLink: () => void;
 }) {
   const [query, setQuery] = useState("");
   const goTo = useGoTo();
@@ -68,6 +70,7 @@ export function CommandPalette({ open, onOpenChange, onTheme }: {
       { id: "simulate", label: "What will a request load?", icon: "alt_route", detail: "The load simulator", run: () => goTo("skills") },
       { id: "theme", label: dark ? "Switch to light" : "Switch to dark", icon: dark ? "light_mode" : "dark_mode", detail: "Appearance", run: () => onTheme(dark ? "light" : "dark") },
       { id: "system", label: "Match the system's appearance", icon: "contrast", detail: "Appearance", run: () => onTheme("system") },
+      { id: "copy-link", label: "Copy a link to this", icon: "link", detail: "⌘⇧C · for the app and your phone", run: onCopyLink },
       { id: "merge", label: "Import into this workspace", icon: "input", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
       // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
       ...(SOURCE === "sample"

@@ -83,7 +83,7 @@ export function LibraryView() {
               onOpenLink={openLink}
               detailsToggle={
                 <>
-                <CopyLink path={file} anchor={item} label="Copy a link to this file" />
+                <CopyLink primary path={file} anchor={item} label="Copy a link to this file" />
                 <IconButton
                   label={details ? "Hide the file's details" : "Show the file's details"}
                   icon={details ? "right_panel_close" : "right_panel_open"}

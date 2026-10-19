@@ -169,7 +169,7 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
             <span className="min-w-0 truncate font-mono text-[11px]" title={project.path}>{project.path}</span>
           </p>
           <div className="flex gap-2">
-            <CopyLink path={project.path} extra={{ project: project.path, item: undefined }} label="Copy a link to this project" />
+            <CopyLink primary path={project.path} extra={{ project: project.path, item: undefined }} label="Copy a link to this project" />
             <Link to="/library" search={{ file: project.path }} className={buttonVariants({ variant: "outline" })}>
               <Icon name="edit_note" /> Open the baton
             </Link>

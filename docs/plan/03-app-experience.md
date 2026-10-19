@@ -75,7 +75,7 @@ Every item the app shows has a link that opens that item, not just its screen (D
 
 - **On the Mac and the Windows PC,** a link is the item's place in the app. From another app, such as a chat, an email or a status page, it opens through the `sy-app://` scheme. The installer registers it on both systems.
 - **On an iPhone,** a link is the same item on the web: a published status page at the item's `#id`, or the file on GitHub at the item's anchor.
-- **Copy link** sits on every item's sheet, on a project and each of its baton fields, and on a file in the Library. A list's row opens its sheet. It copies the app link and the web link together, labelled.
+- **Copy link** sits on every item's sheet, on a project and each of its baton fields, and on a file in the Library. A list's row opens its sheet. **⌘⇧C** (and "Copy a link to this" in the palette) copies the link to what's on screen: the open item, or the place as it is. It copies the app link and the web link together, labelled.
 - **Arriving on an item** scrolls to it, selects it and highlights it for a moment. The highlight respects reduced motion.
 - **Links only show.** Opening one never applies a fix, approves a proposal or runs a job; those still take a click in the app. A link's parameters are checked like any route's, and an unknown item shows "not found" with a way back.
 - **Ids are permanent.** Text can change; an id never does, and a removed item's id isn't reused.
@@ -91,7 +91,7 @@ Every item the app shows has a link that opens that item, not just its screen (D
 | A history entry | the month file in the Library, at its heading: `sy-app://library?file=…/history/2026-10.md&item=<heading>` | the month file on GitHub, at the heading |
 | A skill, a file, a node | `sy-app://skills?skill=…`, `sy-app://library?file=…`, `sy-app://graph?node=…` (the routes exist) | the file on GitHub |
 
-**Built (2026-10-19):** the `sy-app://` scheme, registered by the Mac bundle and the Windows installer (a development build registers itself on Windows); every place's links, checked against what it shows; `item` on Projects and in the Library; Copy link; the ring on arrival; the web form from the workspace's GitHub remote (`web_base`); a project's status page from its `roadmap.html`. **Not yet:** a list row's own Copy link, and the scheme on a Mac without the bundle (`npm run tauri dev` can't register it; the built app can). Opening `sy-app://` on the Mac waits for the bundle in Applications.
+**Built (2026-10-19):** the `sy-app://` scheme, registered by the Mac bundle and the Windows installer (a development build registers itself on Windows); every place's links, checked against what it shows; `item` on Projects and in the Library; Copy link; the ring on arrival; the web form from the workspace's GitHub remote (`web_base`); a project's status page from its `roadmap.html`. **Not yet:** the scheme on a Mac without the bundle (`npm run tauri dev` can't register it; the built app can). Opening `sy-app://` on the Mac waits for the bundle in Applications.
 
 ## Key journeys
 
