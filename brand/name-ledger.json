@@ -289,6 +289,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-2/STAGE-2.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "schemas/v1/examples/name-ledger.valid.json",
    "kinds": {
     "mention": 1,
@@ -325,6 +332,13 @@
     "former_mention": 2,
     "mention": 8,
     "path": 8
+   }
+  },
+  {
+   "root": "repo",
+   "path": "scripts/s2-roundtrip.py",
+   "kinds": {
+    "path": 5
    }
   },
   {
@@ -452,8 +466,8 @@
    "path": "07-projects/26-synapse/SESSION-STATE.md",
    "kinds": {
     "former_mention": 1,
-    "mention": 5,
-    "path": 10
+    "mention": 4,
+    "path": 11
    }
   },
   {
@@ -462,7 +476,7 @@
    "kinds": {
     "former_mention": 3,
     "former_path": 1,
-    "mention": 9,
+    "mention": 10,
     "path": 8
    }
   },
@@ -487,7 +501,7 @@
    "path": "07-projects/26-synapse/stage-2-checklist.md",
    "kinds": {
     "mention": 1,
-    "path": 9
+    "path": 17
    }
   },
   {
