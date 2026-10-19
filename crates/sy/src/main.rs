@@ -1315,6 +1315,14 @@ fn import(args: &[String]) -> (u8, String) {
             "--dialect",
             "--edge",
             "--out",
+            "--scan",
+            "--budget-usd",
+            "--total-usd",
+            "--timeout-min",
+            "--parallel",
+            "--model",
+            "--deny",
+            "--agent-program",
         ],
     );
     match pos.as_slice() {
@@ -1488,12 +1496,201 @@ fn import(args: &[String]) -> (u8, String) {
                 Err(e) => (1, format!("sy import prepass: {e}")),
             }
         }
+        ["scan", snapshot] => import_scan(args, snapshot),
+        ["assemble", dir] => {
+            let dir = std::path::Path::new(dir);
+            let (jobs, results, rules) = match sy_plan::scan::load(dir) {
+                Ok(x) => x,
+                Err(e) => return (1, format!("sy import assemble: {e}")),
+            };
+            let scan = jobs.first().map_or_else(|| sy_plan::scan::scan_id("scan"), |j| j.scan.clone());
+            finish_scan(dir, &scan, &jobs, &results, &rules, flag(args, "--deny"))
+        }
         _ => (
             2,
-            "usage: sy import snapshot <source> --into <folder> [--name <n>] [--commit <rev>]\n       sy import inventory <folder> [--dialect <d>]\n       sy import baseline <folder> [--edge <jsonl>] [--out <file>]\n       sy import compare <baseline.json> <folder>\n       sy import prepass <folder> [--dialect <d>] [--edge <jsonl>]"
+            "usage: sy import snapshot <source> --into <folder> [--name <n>] [--commit <rev>]\n       sy import inventory <folder> [--dialect <d>]\n       sy import baseline <folder> [--edge <jsonl>] [--out <file>]\n       sy import compare <baseline.json> <folder>\n       sy import prepass <folder> [--dialect <d>] [--edge <jsonl>]\n       sy import scan <snapshot> --out <new folder> [--yes] [--budget-usd <per pass>] [--total-usd <n>] [--timeout-min <n>] [--parallel <n>] [--model <m>] [--deny <file>]\n       sy import assemble <scan folder> [--deny <file>]"
                 .to_owned(),
         ),
     }
+}
+
+/// `sy import scan` (Stage 3 item 5): the pre-pass, the expected cost, and on `--yes` one
+/// read-only agent pass per packet, then the assembly.
+fn import_scan(args: &[String], snapshot: &str) -> (u8, String) {
+    use sy_plan::scan;
+    let root = match std::path::Path::new(snapshot).canonicalize() {
+        Ok(r) => r,
+        Err(e) => return (1, format!("sy import scan: {snapshot}: {e}")),
+    };
+    let Some(out) = flag(args, "--out") else {
+        return (2, "sy import scan: --out <new folder> is required (outside git: raw findings stay on this machine)".to_owned());
+    };
+    let out = std::path::Path::new(out);
+    let number = |name: &str, default: f64| -> Result<f64, String> {
+        flag(args, name).map_or(Ok(default), |v| {
+            v.parse()
+                .map_err(|_| format!("sy import scan: {name} takes a number"))
+        })
+    };
+    let (per_pass, minutes, parallel) = match (
+        number("--budget-usd", 10.0),
+        number("--timeout-min", 30.0),
+        number("--parallel", 4.0),
+    ) {
+        (Ok(a), Ok(b), Ok(c)) => (a, b, c as usize),
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return (2, e),
+    };
+    let total = match flag(args, "--total-usd").map(str::parse::<f64>) {
+        None => None,
+        Some(Ok(t)) => Some(t),
+        Some(Err(_)) => return (2, "sy import scan: --total-usd takes a number".to_owned()),
+    };
+    let dialect = flag(args, "--dialect")
+        .map_or_else(|| sy_plan::dialect::detect(&root).dialect, str::to_owned);
+    let edge = match edge_cases(flag(args, "--edge")) {
+        Ok(e) => e,
+        Err(e) => return (1, format!("sy import scan: {e}")),
+    };
+    let pre = match sy_plan::prepass::prepass(&root, &dialect, &edge) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy import scan: {e}")),
+    };
+    let id = scan::scan_id(
+        flag(args, "--scan")
+            .unwrap_or_else(|| out.file_name().and_then(|n| n.to_str()).unwrap_or("scan")),
+    );
+    let rules = scan::rule_findings(&pre.issues);
+    let jobs = scan::jobs(&id, &pre.packets, &rules);
+    let est = scan::estimate(&jobs);
+    if !args.iter().any(|a| a == "--yes") {
+        return (
+            3,
+            format!(
+                "scan {id}: {} passes over {} files, about {} of agent use. Each pass stops at ${per_pass} or {minutes} minutes{}.\nNothing has run. Run again with --yes to start.",
+                est.passes,
+                est.files,
+                tokens(est.tokens),
+                total
+                    .map(|t| format!("; the scan stops starting passes at ${t}"))
+                    .unwrap_or_default()
+            ),
+        );
+    }
+    if let Err(e) = scan::prepare(out, &root) {
+        return (1, format!("sy import scan: {e}"));
+    }
+    let out = match out.canonicalize() {
+        Ok(o) => o,
+        Err(e) => return (1, format!("sy import scan: {e}")),
+    };
+    let saved = scan::save_jobs(&out, &jobs, &rules)
+        .and_then(|()| serde_json::to_string_pretty(&pre).map_err(|e| e.to_string()))
+        .and_then(|t| std::fs::write(out.join("prepass.json"), t).map_err(|e| e.to_string()));
+    if let Err(e) = saved {
+        return (1, format!("sy import scan: {e}"));
+    }
+    let mut agent = scan::ClaudeCode::new(&root);
+    agent.model = flag(args, "--model").map(str::to_owned);
+    agent.budget_usd = Some(per_pass);
+    agent.timeout = std::time::Duration::from_secs_f64(minutes * 60.0);
+    if let Some(p) = flag(args, "--agent-program") {
+        agent.program = p.into();
+    }
+    eprintln!("scan {id}: {} passes, {parallel} at a time", jobs.len());
+    let results = scan::run_passes(
+        &jobs,
+        &root,
+        &agent,
+        &out.join("work"),
+        parallel,
+        total,
+        &|r| {
+            eprintln!(
+                "  {} {}{}{}",
+                r.pass,
+                r.state,
+                r.reason
+                    .as_ref()
+                    .map(|w| format!(": {w}"))
+                    .unwrap_or_default(),
+                r.cost_usd
+                    .map(|c| format!(" (${c:.2})"))
+                    .unwrap_or_default()
+            );
+            if let Err(e) = scan::save_result(&out, r) {
+                eprintln!("  {}: couldn't save: {e}", r.pass);
+            }
+        },
+    );
+    finish_scan(&out, &id, &jobs, &results, &rules, flag(args, "--deny"))
+}
+
+/// A token count in words.
+fn tokens(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1} million tokens", n as f64 / 1e6)
+    } else {
+        format!("{n} tokens")
+    }
+}
+
+/// Assembles a scan's passes and writes the results, the summary only through the gate.
+fn finish_scan(
+    dir: &std::path::Path,
+    scan: &str,
+    jobs: &[sy_plan::scan::PassJob],
+    results: &[sy_plan::scan::PassResult],
+    rules: &[sy_plan::scan::RuleFinding],
+    deny_file: Option<&str>,
+) -> (u8, String) {
+    use sy_plan::scan;
+    let a = match scan::assemble(scan, jobs, results, rules) {
+        Ok(a) => a,
+        Err(e) => return (1, format!("sy import scan: {e}")),
+    };
+    let deny_path = deny_file
+        .map(std::path::PathBuf::from)
+        .or_else(scan::deny_path);
+    let deny = deny_path
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| scan::Deny::parse(&t));
+    let gate = match scan::write_assembly(dir, &a, deny.as_ref()) {
+        Ok(g) => g,
+        Err(e) => return (1, format!("sy import scan: {e}")),
+    };
+    let s = &a.summary;
+    let mut out = format!(
+        "{}: {} of {} files covered, {} of {} passes complete, {} findings ({} retracted), ${:.2}, {}\nraw findings: {}",
+        s.scan,
+        s.covered,
+        s.assigned,
+        s.passes_complete.len(),
+        s.passes,
+        s.findings,
+        s.retracted,
+        s.cost_usd,
+        tokens(s.tokens),
+        dir.join("findings-all.jsonl").display()
+    );
+    for p in s.problems.iter().take(10) {
+        out.push_str(&format!("\nproblem: {p}"));
+    }
+    out.push_str(&match gate {
+        scan::Gate::Written(p) => format!("\nsummary (passed the deny list): {}", p.display()),
+        scan::Gate::Blocked(terms) => format!(
+            "\nsummary NOT written: it names {} denied term(s): {}",
+            terms.len(),
+            terms.join(", ")
+        ),
+        scan::Gate::NoList => format!(
+            "\nsummary NOT written: no deny list to check it against{}",
+            deny_path
+                .map(|p| format!(" (add terms to {}, one per line)", p.display()))
+                .unwrap_or_default()
+        ),
+    });
+    (if s.ok() { 0 } else { 1 }, out)
 }
 
 /// Edge cases from a JSON-lines file: each line's `id` and `utterance`. Lines with no utterance,

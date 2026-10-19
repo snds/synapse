@@ -101,7 +101,7 @@ fn key(f: &FileRow, fam: &str) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Packet {
     pub id: String,
     pub family: String,
