@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-10-17",
+ "updated": "2026-10-18",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -462,7 +462,7 @@
    "kinds": {
     "former_mention": 3,
     "former_path": 1,
-    "mention": 8,
+    "mention": 9,
     "path": 8
    }
   },
@@ -473,6 +473,13 @@
     "former_mention": 1,
     "mention": 2,
     "path": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/26-synapse/roadmap.html",
+   "kinds": {
+    "path": 6
    }
   },
   {
