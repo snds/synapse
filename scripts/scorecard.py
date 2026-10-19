@@ -183,12 +183,21 @@ def waiting(why):
     return {"pass": None, "measure": "waiting", "detail": why}
 
 
-def s2():
+def s2(snapshot):
     ok, _ = cargo_test("conformance_drafts_fixes_and_never_fights")
-    return {"pass": None, "measure": "fight guard tested" if ok else "fight guard FAILS",
-            "detail": "A file whose fix is undone twice in a minute is set aside and the service asks. "
-                      "The replay with Obsidian and its Linter running waits for Sean's Mac."} if ok else \
-        {"pass": False, "measure": "fight guard fails", "detail": "conformance_drafts_fixes_and_never_fights"}
+    if not ok:
+        return {"pass": False, "measure": "fight guard fails", "detail": "conformance_drafts_fixes_and_never_fights"}
+    # The live session's result, from scripts/s2-roundtrip.py compare, beside the snapshot. Counts only.
+    result = snapshot.parent / "s2-vault.result.json"
+    if not result.is_file():
+        return {"pass": None, "measure": "fight guard tested",
+                "detail": "A file whose fix is undone twice in a minute is set aside and the service asks. "
+                          "The session with Obsidian and its Linter waits for Sean (s2-roundtrip.py; its "
+                          "test vault is made)."}
+    r = json.loads(result.read_text())
+    return {"pass": bool(r.get("pass")), "measure": f"{r.get('unexpected', '?')} files changed outside the intended edits",
+            "detail": f"the session on the test vault: {r.get('intended', 0)} intended edits, {r.get('changed', 0)} "
+                      f"changed, {r.get('added', 0)} added, {r.get('removed', 0)} removed; the fight guard tested"}
 
 
 def s3(snapshot):
@@ -303,7 +312,7 @@ def s11():
 
 def stage2(snapshot):
     return {
-        "S2": s2(),
+        "S2": s2(snapshot),
         "S3": s3(snapshot),
         "S4": s4(),
         "S5": from_test("s5_an_applied_review_leaves_no_drift", "0 out of date",

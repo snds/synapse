@@ -480,6 +480,8 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 
 ### 17. Stage 2 scorecard
 
+- **S2's session tools (2026-10-18):** `scripts/s2-roundtrip.py` makes the test vault from T1b (`make`), points the service at it and back (`point`, `restore`), and compares it afterwards (`compare --intended …`); the scorecard reads the result, counts only. The vault is made: `~/Projects/synapse-sandbox/s2-vault`.
+
 - **S2–S14 join `scripts/scorecard.py`.** The automated ones run on every scorecard run; S1 and S11 are recorded from Sean's use and the Windows PC.
 
 **Built (2026-10-16):** `python3 scripts/scorecard.py --stage 2 --snapshot <dir>` runs each automated test and says what the rest wait for. A test that waits isn't counted as a pass or a failure; the run fails only on a failure. First run, on T1b (engine `756b489`):
