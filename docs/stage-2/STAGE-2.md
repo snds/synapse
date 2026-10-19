@@ -476,7 +476,7 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 
 - **Signed builds** for both systems. Sean decides how at this item (D94).
 - **The Tauri updater** for the app, and the service updated with it, with its signing key kept outside the repo.
-- **Uninstall checked** on both systems (S12).
+- **Uninstall checked** on both systems (S12). **Rehearsal built (2026-10-18):** the unsigned Mac bundle carries the service as a helper app, and `scripts/leftovers.py` is S12's check; see [mac-bundle.md](mac-bundle.md). It already finds the web view's two folders outside the data folder, which the uninstaller must remove.
 
 ### 17. Stage 2 scorecard
 

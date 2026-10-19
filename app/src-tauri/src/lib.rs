@@ -13,15 +13,37 @@ use tauri::{Emitter, Manager};
 /// The app's visible name, from the brand file at build time (D37).
 const BRAND: &str = include_str!("../../../brand/brand.json");
 
-/// The service program: beside the app's own executable, where packaging puts it and where
-/// `cargo build` puts it in development.
+/// The service program. In the Mac app's bundle, the helper app in `Contents/Library/LoginItems`
+/// (D91: its own bundle ID, no Dock icon); elsewhere, and in development, beside the app's own
+/// executable, where `cargo build` and Windows packaging put it.
 fn service_exe() -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if cfg!(target_os = "macos")
+        && let Some(helper) = helper_in_bundle(&dir)
+    {
+        return Some(helper);
+    }
     let name = if cfg!(windows) {
         "sy-service.exe"
     } else {
         "sy-service"
     };
-    Some(std::env::current_exe().ok()?.parent()?.join(name))
+    Some(dir.join(name))
+}
+
+/// The service inside a Mac app bundle, from the app's `Contents/MacOS`: the first helper app in
+/// `Contents/Library/LoginItems` that holds `sy-service`. Its name comes from the brand file at
+/// build time, so it's found, not spelled.
+fn helper_in_bundle(macos_dir: &std::path::Path) -> Option<PathBuf> {
+    let items = macos_dir.parent()?.join("Library").join("LoginItems");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(items)
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join("Contents").join("MacOS").join("sy-service"))
+        .filter(|p| p.is_file())
+        .collect();
+    found.sort();
+    found.into_iter().next()
 }
 
 /// A client of the service, starting the service first if it isn't running.
@@ -154,6 +176,19 @@ mod tests {
     fn methods_off_the_list_are_refused() {
         let refused = tauri::async_runtime::block_on(api("shutdown".into(), Value::Null));
         assert!(refused.unwrap_err().contains("may not call"));
+    }
+
+    #[test]
+    fn in_a_mac_bundle_the_service_is_the_helper_app() {
+        let d = tempfile::tempdir().unwrap();
+        let contents = d.path().join("App.app").join("Contents");
+        let macos = contents.join("MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        assert_eq!(helper_in_bundle(&macos), None, "no helper: none found");
+        let helper = contents.join("Library/LoginItems/App Service.app/Contents/MacOS");
+        std::fs::create_dir_all(&helper).unwrap();
+        std::fs::write(helper.join("sy-service"), "").unwrap();
+        assert_eq!(helper_in_bundle(&macos), Some(helper.join("sy-service")));
     }
 
     #[test]

@@ -4537,6 +4537,7 @@ dependencies = [
  "sy-service",
  "tauri",
  "tauri-build",
+ "tempfile",
 ]
 
 [[package]]

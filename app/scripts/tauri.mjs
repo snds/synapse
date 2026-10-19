@@ -2,17 +2,67 @@
 // written into tauri.conf.json. Use it for every Tauri command:
 //   npm run tauri dev
 //   npm run tauri build -- --debug --bundles app
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+//
+// On the Mac, a build also makes the service's helper app (D91, Stage 2 items 3 and 16): the
+// service in its own bundle, with its own bundle ID and no Dock icon, placed in the app's
+// Contents/Library/LoginItems. The app starts it from there, and its launch agent points there.
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { run } from "@tauri-apps/cli";
 
 const brand = JSON.parse(readFileSync(new URL("../../brand/brand.json", import.meta.url), "utf8"));
+const repo = fileURLToPath(new URL("../../", import.meta.url));
+const staging = mkdtempSync(join(tmpdir(), "sy-tauri-"));
 // A config file, not inline JSON: quoting JSON through Windows' shell is fragile.
-const overlay = join(mkdtempSync(join(tmpdir(), "sy-tauri-")), "brand.conf.json");
-writeFileSync(overlay, JSON.stringify({ productName: brand.name }));
+const overlay = join(staging, "brand.conf.json");
+const config = { productName: brand.name };
+
+const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** The service as a helper app, built and staged for the bundle. Returns its staged path. */
+function helperApp(debug) {
+  execFileSync("cargo", ["build", "-p", "sy-service", ...(debug ? [] : ["--release"])], { cwd: repo, stdio: "inherit" });
+  const version = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8")).version;
+  const name = `${brand.name} Service`;
+  const app = join(staging, `${name}.app`);
+  mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+  mkdirSync(join(app, "Contents", "Resources"), { recursive: true });
+  copyFileSync(join(repo, "target", debug ? "debug" : "release", "sy-service"), join(app, "Contents", "MacOS", "sy-service"));
+  execFileSync("chmod", ["755", join(app, "Contents", "MacOS", "sy-service")]);
+  copyFileSync(new URL("../src-tauri/icons/icon.icns", import.meta.url), join(app, "Contents", "Resources", "icon.icns"));
+  writeFileSync(
+    join(app, "Contents", "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>design.snds.sy.service</string>
+  <key>CFBundleName</key><string>${xml(name)}</string>
+  <key>CFBundleDisplayName</key><string>${xml(name)}</string>
+  <key>CFBundleExecutable</key><string>sy-service</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+`,
+  );
+  return { app, name };
+}
 
 const [command, ...rest] = process.argv.slice(2);
+if (command === "build" && process.platform === "darwin") {
+  const { app, name } = helperApp(rest.includes("--debug"));
+  config.bundle = { macOS: { files: { [`Library/LoginItems/${name}.app`]: app } } };
+}
+writeFileSync(overlay, JSON.stringify(config));
 const args = command && ["dev", "build", "bundle"].includes(command) ? [command, "--config", overlay, ...rest] : process.argv.slice(2);
 run(args, "npm run tauri").then(
   (ok) => process.exit(ok === false ? 1 : 0),
