@@ -17,6 +17,7 @@
 pub mod api;
 pub mod autostart;
 pub mod conform;
+pub mod creates;
 pub mod icon;
 pub mod imports;
 pub mod installs;

@@ -3,6 +3,7 @@ import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
 import { ImportView } from "@/components/ImportView";
 import { MergeView } from "@/components/MergeView";
+import { CreateView } from "@/components/CreateView";
 import type { ReviewFilter } from "@/lib/imports";
 import { PlaceView } from "@/components/PlaceView";
 import { SettingsView } from "@/components/SettingsView";
@@ -112,6 +113,9 @@ const importPlace = createRoute({
   component: ImportView,
 });
 
+/** Create a workspace (Stage 3 item 9). */
+const createPlace = createRoute({ getParentRoute: () => root, path: "/create", component: CreateView });
+
 /** Import into this workspace (Stage 3 item 11, D99). */
 const mergePlace = createRoute({ getParentRoute: () => root, path: "/merge", component: MergeView });
 
@@ -126,7 +130,7 @@ const skillPage = createRoute({
   component: lazyRouteComponent(() => import("@/components/SkillPage"), "SkillPage"),
 });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, skillPage, apps, settings, importPlace, mergePlace, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, skillPage, apps, settings, importPlace, mergePlace, createPlace, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {

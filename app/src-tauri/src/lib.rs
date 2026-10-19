@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 51] = [
+const ALLOWED: [&str; 53] = [
     "overview",
     "open_url",
     "profile",
@@ -128,6 +128,9 @@ const ALLOWED: [&str; 51] = [
     "surface_install",
     "surface_uninstall",
     "surface_records",
+    // Create (Stage 3 item 9): a profile's files and gate, then the write.
+    "create_plan",
+    "create_write",
 ];
 
 /// One call to the service's local API, for a method on the list.

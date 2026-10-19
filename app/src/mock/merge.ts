@@ -55,6 +55,23 @@ export function mergeApi(method: string, p: Record<string, unknown>): unknown {
       connected.delete(surface);
       return { restored: Array(n).fill(rulesFile(surface)), unblocked: [], deleted: [], kept: [] };
     }
+    case "create_plan": {
+      const spec = p.spec as { skills: { name: string }[]; projects: string[] };
+      const files = [
+        { path: "AGENTS.md", purpose: "the contract", bytes: 2400 },
+        { path: "CLAUDE.md", purpose: "an agent app's pointer", bytes: 140 },
+        { path: "03-skills/close-out/SKILL.md", purpose: "a skill", bytes: 900 },
+        ...spec.skills.map((s) => ({ path: `03-skills/${s.name}/SKILL.md`, purpose: "a skill", bytes: 1100 })),
+        ...spec.projects.map((n) => ({ path: `07-projects/${n}/SESSION-STATE.md`, purpose: "a project's baton", bytes: 600 })),
+        { path: "workspace.json", purpose: "the workspace's model and layout", bytes: 9000 },
+      ];
+      return { files, errors: [] };
+    }
+    case "create_write": {
+      const dest = String(p.dest ?? "");
+      if (!dest.startsWith("/")) throw new Error("pick a full path for the new workspace");
+      return { dest, files: 30, errors: [] };
+    }
     case "merge_plan": {
       const source = String(p.source ?? "");
       if (!source.startsWith("/")) throw new Error("pick a full path to the folder");

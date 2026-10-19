@@ -58,7 +58,7 @@ const SCREENS = [
   { name: "Import: the review", route: "/import?id=imp-sample-1" },
   { name: "Import: a finding's sheet", route: "/import?id=imp-sample-1&finding=f-imp-sample-1-0003" },
   { name: "Import into this workspace", route: "/merge" },
-  { name: "Create, not built yet", route: "/create" },
+  { name: "Create: the first step", route: "/create" },
   {
     name: "Command palette",
     route: "/",
