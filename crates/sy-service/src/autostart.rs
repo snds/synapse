@@ -1,5 +1,7 @@
 //! Starting the service at login, as you, never as an administrator (D91, T1):
-//! - **Mac:** a launch agent in `~/Library/LaunchAgents`.
+//! - **Mac:** from the app's bundle, a login item through `SMAppService`, listed with the app's
+//!   name in System Settings → General → Login Items (item 14); a development build, a launch
+//!   agent in `~/Library/LaunchAgents`.
 //! - **Windows:** a logon task, through `schtasks`.
 //! - **Linux:** an XDG autostart entry, for development.
 //!
@@ -69,8 +71,28 @@ fn home() -> Result<PathBuf, String> {
         .to_path_buf())
 }
 
+/// Whether the Mac's login item applies: the service runs from inside the app's bundle.
+#[cfg(target_os = "macos")]
+fn login_item() -> bool {
+    sy_os::mac::in_bundle()
+}
+#[cfg(not(target_os = "macos"))]
+fn login_item() -> bool {
+    false
+}
+
 /// Turns starting at login on, for this program.
 pub fn enable(exe: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if login_item() {
+        // A launch agent from before the bundle would start a second copy: it goes.
+        let _ = disable_entry();
+        return match sy_os::mac::login_item(Some(true))? {
+            "on" => Ok(()),
+            "needs approval" => Err("Allow it in System Settings → General → Login Items.".into()),
+            other => Err(format!("the login item is {other}")),
+        };
+    }
     if cfg!(windows) {
         let quoted = format!("\"{}\"", exe.display());
         let ok = std::process::Command::new("schtasks")
@@ -98,8 +120,17 @@ pub fn enable(exe: &Path) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Turns starting at login off.
+/// Turns starting at login off: the login item, and any launch agent or entry.
 pub fn disable() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if login_item() {
+        sy_os::mac::login_item(Some(false))?;
+    }
+    disable_entry()
+}
+
+/// Removes the autostart entry this system keeps in a file, or the logon task.
+fn disable_entry() -> Result<(), String> {
     if cfg!(windows) {
         let _ = std::process::Command::new("schtasks")
             .args(["/Delete", "/TN", LABEL, "/F"])
@@ -116,6 +147,10 @@ pub fn disable() -> Result<(), String> {
 
 /// Whether starting at login is on.
 pub fn enabled() -> bool {
+    #[cfg(target_os = "macos")]
+    if login_item() {
+        return sy_os::mac::login_item(None).is_ok_and(|s| s == "on" || s == "needs approval");
+    }
     if cfg!(windows) {
         return std::process::Command::new("schtasks")
             .args(["/Query", "/TN", LABEL])

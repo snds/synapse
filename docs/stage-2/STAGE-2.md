@@ -276,6 +276,7 @@ The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-an
 - **Tested end to end:** a changed file with `draft: yes` gives one proposal, not two. Applying it quotes the value, and undoing it puts every byte back. A plugin that undoes the fix twice gets the file set aside, and releasing it lets fixes be drafted again.
 - **Found and fixed while testing:** your own undo was counted as another writer undoing the fix, so it moved the file toward being set aside.
 - **Not yet:** native notifications. On the Mac they need the service inside the app's bundle (item 16); until then the app hears `proposal` and `contested` as events.
+- **Native notifications built (2026-10-19)** with signing: see item 14.
 
 ### 6. Home and Projects
 
@@ -450,6 +451,13 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
   - **Mac:** keychain items bound to Touch ID need an App ID entitlement, so the app must be signed with an Apple team. A free development team (signing in to Xcode with an Apple ID) may be enough on Sean's own machines; that's tried first. The membership is still stuck with Apple support.
   - **Windows:** waits for D72's Hello spike on the Windows PC, which compares PRF with the other Hello routes.
 - **Gate:** S14 and scenario X8.
+
+**Signed with a free team (2026-10-19):** the Mac app is signed with Sean's free personal team (`scripts/sign-mac.py`, [mac-bundle.md](mac-bundle.md)). Built on it, in `sy-os`'s new `mac` module and the service:
+
+- **Native notifications** (item 5): a drafted fix and a file set aside each post one, with the app's identity, from the service. A click opens the item in the app: the notification's identifier is its `sy-app://` link (D107), so a second one about the same fix replaces the first. The text names the kind of event, never the workspace's text, unless Settings' `notification_details` is on and the service is unlocked (T3). `notifications` turns them off. macOS asks once to allow them. Tested: what each event says and opens (`notices`).
+- **The login item:** from the app's bundle, starting at login registers the helper through `SMAppService`, listed with the app's name in System Settings → General → Login Items; a launch agent left from before is removed so two copies never start. A development build still writes the launch agent. Uninstalling unregisters it (S12).
+- **The lock's signals:** the screen locking and the Mac going to sleep lock the service. They wait on a key: without a provider the lock is unavailable, so nothing happens yet.
+- **Not yet: the Touch ID key.** A data-protection keychain item bound to the current Touch ID set needs the app's identifier entitlement, which only a provisioning profile grants: a team-signed probe gets `-34018`. A free team's profile means registering the app's identifier and the Mac with the team, and free profiles expire after a short time; a paid membership's last a year. Sean decides which.
 
 **Done without signing (2026-10-16):**
 

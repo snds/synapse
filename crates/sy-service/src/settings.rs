@@ -26,6 +26,15 @@ pub struct Settings {
     pub region: Option<String>,
 }
 
+/// An on/off setting in `settings.json` (`"on"` or `"off"`), or `default` when it isn't set.
+pub fn flag(key: &str, default: bool) -> bool {
+    data_dir()
+        .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get(key).and_then(|x| x.as_str()).map(|s| s == "on"))
+        .unwrap_or(default)
+}
+
 /// Sets one key in `settings.json`, keeping the others; `None` removes it. Only the app's own
 /// settings: never the workspace.
 pub fn set(key: &str, value: Option<&str>) -> Result<(), String> {

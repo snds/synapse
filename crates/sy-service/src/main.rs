@@ -149,6 +149,25 @@ fn checker(
     });
 }
 
+/// A native notification for one of the service's events, when Settings allows (items 5, 14).
+/// Without details by default, and always while locked (T3).
+fn notify(shared: &Shared, kind: &str, data: &serde_json::Value) {
+    if !sy_service::settings::flag("notifications", true) {
+        return;
+    }
+    let locked = shared.lock.lock().map_or(true, |l| l.locked());
+    let details = !locked && sy_service::settings::flag("notification_details", false);
+    let Some(notice) = sy_service::notices::for_event(kind, data, details) else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    if let Err(e) = sy_os::mac::notify(&notice.title, &notice.body, &notice.link) {
+        eprintln!("sy-service: no notification: {e}");
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = notice;
+}
+
 /// Brings the app's window up: the installed app on the Mac, by its bundle ID.
 fn open_app() {
     #[cfg(target_os = "macos")]
@@ -211,6 +230,8 @@ fn tray_loop(
     let (ask, requests) = channel::<Vec<String>>();
     let mut service = None;
     let mut first = None;
+    // What the system's lock signals lock, and where they announce it (item 14).
+    let mut lock_target: Option<(Arc<Shared>, Option<Arc<server::Server>>)> = None;
     match open_index(&settings) {
         Ok(ix) => {
             let ix = Arc::new(Mutex::new(ix));
@@ -239,8 +260,11 @@ fn tray_loop(
                     .imports
                     .on_change(move |kind, data| api.broadcast(kind, data));
             }
+            lock_target = Some((shared.clone(), api.clone()));
+            let notify_shared = shared.clone();
             let announce = move |kind: &str, data: serde_json::Value| {
                 eprintln!("sy-service: {kind} {data}");
+                notify(&notify_shared, kind, &data);
                 if let Some(api) = &api3 {
                     api.broadcast(kind, data);
                 }
@@ -308,6 +332,31 @@ fn tray_loop(
         &quit,
     ]);
     let mut tray: Option<TrayIcon> = None;
+
+    // From the app's bundle: notifications (asked for once), and locking when the screen locks
+    // or the Mac sleeps. Both are registered on the main thread, before the loop runs.
+    #[cfg(target_os = "macos")]
+    if sy_os::mac::in_bundle() {
+        if let Err(e) = sy_os::mac::notifications_start() {
+            eprintln!("sy-service: no notifications: {e}");
+        }
+        if let Some((shared, api)) = lock_target.clone() {
+            sy_os::mac::on_lock_signals(move |why| {
+                let Ok(mut lock) = shared.lock.lock() else {
+                    return;
+                };
+                if lock.available() && !lock.locked() {
+                    lock.lock();
+                    eprintln!("sy-service: locked: {why}");
+                    if let Some(api) = &api {
+                        api.broadcast("lock", lock.state());
+                    }
+                }
+            });
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = &lock_target;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;

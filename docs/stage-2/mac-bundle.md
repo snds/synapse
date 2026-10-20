@@ -44,6 +44,6 @@ Deleting the app alone leaves both, so S12 would fail. `sy-service --uninstall` 
 ## Still to come with signing
 
 - Developer ID signing and notarization (they need the paid membership, D94).
-- Registering the helper with `SMAppService`, so macOS lists it under Login Items with the app's name. Unsigned, a launch agent written by the service does the same job.
+- ~~Registering the helper with `SMAppService`~~ Done 2026-10-19 (STAGE-2 item 14): from the signed bundle, starting at login registers the helper as a login item, listed with the app's name.
 - An uninstall entry the app offers itself (Settings, and the Windows installer's uninstall step), which runs `--uninstall`.
 - The updater (the service updates with the app). It also waits on where updates are published: the repo is private, so its releases can't serve an updater.
