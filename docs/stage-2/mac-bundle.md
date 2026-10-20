@@ -35,6 +35,12 @@ While the app is in use, its web view keeps two folders outside the data folder:
 
 Deleting the app alone leaves both, so S12 would fail. `sy-service --uninstall` removes them, with the launch agent and the rest of the list in `uninstall.rs`; the data folder stays unless `--purge`. It refuses while the service runs, since the service would write them again.
 
+## Signing with an Apple Development identity (2026-10-19)
+
+- **`python3 scripts/sign-mac.py`** after the build signs the helper, then the app, with hardened runtime, and checks the whole bundle verifies. It finds the one Apple Development or Developer ID Application identity in the keychain (or `SY_SIGN_IDENTITY`); nothing personal is kept in the repo. Run it outside the Bash sandbox, where the keychain's trust service can be reached. Tauri's own ad-hoc signature covers only the app binary and doesn't seal the bundle, so the script replaces it.
+- **Signed with Sean's free personal team (2026-10-19):** the bundle verifies, the helper carries the team, and the signed service runs. It isn't notarized, so a downloaded copy would be refused; one built on the Mac opens.
+- **The Touch ID key needs a provisioning profile.** A team-signed program asking for a data-protection keychain item bound to the current Touch ID set gets `-34018` ("A required entitlement is not present"): the item needs the app's identifier entitlement, which only comes with a profile. Free-account profiles mean registering the app's identifier and this Mac with the team, and they expire after a short time (7 days on iOS); a paid membership's last a year. Sean decides which (STAGE-2 item 14).
+
 ## Still to come with signing
 
 - Developer ID signing and notarization (they need the paid membership, D94).
