@@ -37,10 +37,10 @@ function Trend({ runs }: { runs: Run[] }) {
   );
 }
 
-/** Proposals: waiting ones first, then what was applied, undone or rejected. */
+/** Proposals: waiting ones first, then what was applied, undone, rejected or replaced. */
 function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const proposals = useQuery(proposalsQuery);
-  const order = { proposed: 0, applied: 1, undone: 2, dismissed: 3 };
+  const order = { proposed: 0, applied: 1, undone: 2, dismissed: 3, superseded: 4 };
   const list = [...(proposals.data ?? [])].sort((a, b) => order[a.state] - order[b.state] || b.id.localeCompare(a.id));
   if (proposals.isPending) return <Notice icon="hourglass_top" title="Reading the proposals…" />;
   if (list.length === 0)
@@ -62,7 +62,7 @@ function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: strin
               selected === p.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
             )}
           >
-            <span className="text-xs font-medium capitalize">{p.state === "proposed" ? "Waiting" : p.state}</span>
+            <span className="text-xs font-medium capitalize">{p.state === "proposed" ? "Waiting" : p.state === "superseded" ? "Replaced" : p.state}</span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{p.title}</span>
               <span className="block truncate font-mono text-[11px] text-muted-foreground">{p.files.join(", ")}</span>

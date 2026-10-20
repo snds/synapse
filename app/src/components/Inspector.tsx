@@ -130,7 +130,7 @@ export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposa
           </SheetSection>
           <SheetSection title="About this fix">
             <dl className="flex flex-col gap-4">
-              <Fact label="State">{p.state === "proposed" ? "Waiting for you" : p.state[0].toUpperCase() + p.state.slice(1)}</Fact>
+              <Fact label="State">{p.state === "proposed" ? "Waiting for you" : p.state === "superseded" ? "Replaced: the note changed after this fix was drafted, so a fresh one was made" : p.state[0].toUpperCase() + p.state.slice(1)}</Fact>
               <Fact label="Drafted">{new Date(p.created).toLocaleString()}</Fact>
               <Fact label="Proposal">
                 <span className="font-mono text-xs break-all">{p.id}</span>

@@ -1077,3 +1077,59 @@ fn a_merge_is_one_proposal_applied_whole_and_undone_whole() {
     );
     assert!(o.join("knowledge/a.md").exists(), "the source is only read");
 }
+
+#[test]
+fn a_fix_that_goes_stale_gives_way_to_a_fresh_one() {
+    // Found by the scripted S2 run: you type in a note while its fix waits, the fix no longer
+    // applies, and it used to stay waiting and stop any new fix for that note.
+    use std::collections::BTreeSet;
+    use sy_service::api::Shared;
+    use sy_service::conform::after_check;
+    use sy_write::store::{State, Store};
+
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "notes/a.md", "---\ndraft: yes\n---\n# Note\n");
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), Store::at(data.path()));
+    let changed: BTreeSet<String> = ["notes/a.md".to_owned()].into();
+    let check = |shared: &Shared| {
+        let mut ix = shared.index.lock().unwrap();
+        ix.update_paths(&["notes/a.md"]).unwrap();
+        sy_check::run(&ix).unwrap()
+    };
+
+    let first = after_check(&shared, &check(&shared), &changed, "t0").events;
+    assert_eq!(first.len(), 1, "{first:?}");
+    let old = first[0].1["id"].as_str().unwrap().to_owned();
+
+    // Typing lands while the fix waits: the note still needs the fix, but not that one.
+    write(
+        r,
+        "notes/a.md",
+        "---\ndraft: yes\n---\n# Note\n\nTyped while the fix waited.\n",
+    );
+    let events = after_check(&shared, &check(&shared), &changed, "t1").events;
+    let kinds: Vec<&str> = events.iter().map(|(k, _)| *k).collect();
+    assert_eq!(kinds, ["superseded", "proposal"], "{events:?}");
+    assert_eq!(events[0].1["id"], old.as_str());
+    let store = shared.store.as_ref().unwrap();
+    assert_eq!(store.load(&old).unwrap().state, State::Superseded);
+    let fresh = store.load(events[1].1["id"].as_str().unwrap()).unwrap();
+    assert_eq!(fresh.state, State::Proposed);
+    let p = fresh.proposal().unwrap();
+    let after = String::from_utf8_lossy(&p.changes[0].after).into_owned();
+    assert!(
+        after.contains("draft: \"yes\"") && after.contains("Typed while the fix waited."),
+        "{after}"
+    );
+
+    // Nothing moved: the fresh fix keeps waiting, and nothing is drafted twice.
+    assert!(
+        after_check(&shared, &check(&shared), &changed, "t2")
+            .events
+            .is_empty()
+    );
+}

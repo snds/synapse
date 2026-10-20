@@ -22,6 +22,9 @@ pub enum State {
     Undone,
     /// Rejected in review: kept, so the same fix isn't offered again as new.
     Dismissed,
+    /// The file changed after the fix was drafted, so it no longer applies; a fresh fix, drafted
+    /// from the file as it is now, takes its place (found by the S2 run, 2026-10-19).
+    Superseded,
 }
 
 /// One file's change, with its text before and after (the writer only changes UTF-8 files).

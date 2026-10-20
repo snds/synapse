@@ -140,6 +140,40 @@ impl Conformance {
     }
 }
 
+/// Waiting proposals that changed files have moved past: a file isn't what the fix was drafted
+/// from any more, so applying would be refused. Each is marked superseded and announced, and its
+/// files come back for a fresh draft. Without this, a fix that went stale (you were typing when it
+/// was applied) kept waiting and stopped any new fix for that file.
+pub fn supersede(
+    store: &Store,
+    root: &std::path::Path,
+    changed: &BTreeSet<String>,
+) -> (Vec<Value>, BTreeSet<String>) {
+    let (mut events, mut files) = (Vec::new(), BTreeSet::new());
+    for mut saved in store.list().unwrap_or_default() {
+        if saved.state != State::Proposed
+            || !saved.changes.iter().any(|c| changed.contains(&c.path))
+        {
+            continue;
+        }
+        let moved = saved.changes.iter().any(|c| {
+            let now = sy_model::text::read_capped(root.join(&c.path))
+                .map(|b| blake3::hash(&b).to_hex().to_string())
+                .ok();
+            now.as_deref() != Some(c.before_hash.as_str())
+        });
+        if !moved {
+            continue;
+        }
+        saved.state = State::Superseded;
+        if store.update(&saved).is_ok() {
+            files.extend(saved.changes.iter().map(|c| c.path.clone()));
+            events.push(saved_json(&saved, false));
+        }
+    }
+    (events, files)
+}
+
 /// The files that proposals still waiting for review change.
 pub fn waiting_files(store: &Store) -> BTreeSet<String> {
     store
@@ -194,6 +228,13 @@ pub fn after_check(
         return out;
     };
     let rules = Rules::load(&root);
+    // Fixes the changes made stale give way to fresh ones, for every file they covered.
+    let (stale, refresh) = supersede(store, &root, changed);
+    for data in stale {
+        out.events.push(("superseded", data));
+    }
+    let widened: BTreeSet<String> = changed.union(&refresh).cloned().collect();
+    let changed = &widened;
     let mut waiting = waiting_files(store);
     if let Some(proposal) = conformance.auto(&snap, report, changed, &waiting, &rules) {
         let files: BTreeSet<String> = proposal.changes.iter().map(|c| c.path.clone()).collect();

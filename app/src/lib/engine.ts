@@ -93,7 +93,7 @@ export type SavedProposal = {
   title: string;
   why: string;
   created: string;
-  state: "proposed" | "applied" | "undone" | "dismissed";
+  state: "proposed" | "applied" | "undone" | "dismissed" | "superseded";
   files: string[];
   written: string[];
   diff?: string;
