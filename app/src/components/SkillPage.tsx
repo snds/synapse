@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, buttonVariants, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Spinner } from "@unicron/ui";
+import { Badge, buttonVariants, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Spinner, cn } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import { Editor, type EditorHandle } from "@/components/Editor";
@@ -51,7 +51,7 @@ export function SkillPage() {
   return (
     <Page place="skills">
       <PaneBar className="px-6">
-        <Link to="/skills" className={buttonVariants({ variant: "ghost" })}>
+        <Link to="/skills" className={cn(buttonVariants({ variant: "ghost" }))}>
           <Icon name="arrow_back" /> Domains & skills
         </Link>
         {skill && (
@@ -66,7 +66,7 @@ export function SkillPage() {
           <RunBadge state={issues ? "failed" : "passed"} label={issues ? `${issues} ${issues === 1 ? "issue" : "issues"}` : "Passes its checks"} />
         )}
         {skill && (
-          <Link to="/library" search={{ file: skill.path }} className={buttonVariants({ variant: "outline" })}>
+          <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "outline" }))}>
             <Icon name="edit_note" /> Open in Library
           </Link>
         )}

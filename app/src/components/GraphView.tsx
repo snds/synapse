@@ -423,7 +423,7 @@ function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node?: Grap
       description={node && <span className="font-mono text-xs break-all">{node.path}</span>}
       actions={
         node && (
-          <Link to="/library" search={{ file: node.path }} className={buttonVariants({ variant: "outline" })}>
+          <Link to="/library" search={{ file: node.path }} className={cn(buttonVariants({ variant: "outline" }))}>
             <Icon name="edit_note" /> Open in the Library
           </Link>
         )

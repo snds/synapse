@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@unicron/ui";
+import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetHeaderActions, SheetTitle } from "@unicron/ui";
 import { toast } from "sonner";
 import { webBaseQuery } from "@/lib/engine";
 import { appLink, linkText, webLink } from "@/lib/links";
@@ -36,11 +36,12 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
         <div className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
             {/* The sheet's own actions sit in one row with its ×, the same size (icon-sm) at the same
-                top, so the two line up (round 2, F16); the kind's row is centred on them. */}
+                top, so the two line up (round 2, F16; Unicron's SheetHeaderActions, snds/unicron#51);
+                the kind's row is centred on them. */}
             {open && (
-              <div className="absolute top-3 right-11 flex items-center gap-1">
+              <SheetHeaderActions>
                 <CopyLink primary size="icon-sm" path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />
-              </div>
+              </SheetHeaderActions>
             )}
             <div className="-mt-1 flex min-h-7 items-center pr-20">
               <p className="type-overline flex-1 text-muted-foreground">{kind}</p>

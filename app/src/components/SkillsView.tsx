@@ -176,10 +176,10 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
       actions={
         skill && (
           <>
-            <Link to="/skill" search={{ path: skill.path }} className={buttonVariants({ variant: "outline" })}>
+            <Link to="/skill" search={{ path: skill.path }} className={cn(buttonVariants({ variant: "outline" }))}>
               <Icon name="article" /> Open the page
             </Link>
-            <Link to="/library" search={{ file: skill.path }} className={buttonVariants({ variant: "ghost" })}>
+            <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "ghost" }))}>
               <Icon name="edit_note" /> Open in Library
             </Link>
             {first && (

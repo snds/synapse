@@ -94,7 +94,7 @@ type Step = { key: string; icon: IconName; from: string; text: string; action: R
 
 function linkTo(p: Project, item: string, label = "Open") {
   return (
-    <Link to="/projects" search={{ project: p.path, item }} className={buttonVariants({ variant: "outline"})}>
+    <Link to="/projects" search={{ project: p.path, item }} className={cn(buttonVariants({ variant: "outline"}))}>
       {label} <Icon name="chevron_right" />
     </Link>
   );
@@ -181,7 +181,7 @@ function HealthCard({ data }: { data: OverviewData }) {
     ) : r === "agent" ? (
       <AgentFix scope={{ checks }} variant="outline" label="Draft" />
     ) : r === "decision" ? (
-      <Link to="/health" className={buttonVariants({ variant: "outline"})}>See them</Link>
+      <Link to="/health" className={cn(buttonVariants({ variant: "outline"}))}>See them</Link>
     ) : null;
   const { files, typed, excluded, unknown } = data.coverage;
   return (
@@ -283,7 +283,7 @@ export function HomeView() {
             sample={sample}
             action={
               latest && (
-                <Link to="/projects" search={{ project: latest.path }} className={buttonVariants({ variant: "ghost"})}>
+                <Link to="/projects" search={{ project: latest.path }} className={cn(buttonVariants({ variant: "ghost"}))}>
                   Open <Icon name="chevron_right" />
                 </Link>
               )
@@ -327,7 +327,7 @@ export function HomeView() {
             title="Health"
             sample={overview.data?.source === "sample"}
             action={
-              <Link to="/health" className={buttonVariants({ variant: "ghost"})}>
+              <Link to="/health" className={cn(buttonVariants({ variant: "ghost"}))}>
                 Open Health <Icon name="chevron_right" />
               </Link>
             }

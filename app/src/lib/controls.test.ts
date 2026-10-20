@@ -41,13 +41,26 @@ test("pane bars are PaneBars, one height", () => {
 
 // Sean's UI review round 2 (2026-10-20, F14): text sizes come from the text roles (type-page-title,
 // type-section-title, type-group-title, type-body, type-body-strong, type-support, type-meta,
-// type-overline in app-extension.css), not hand-picked pixels. 11 and 13 px labels made by hand in
+// type-overline, from Unicron 0.14), not hand-picked pixels. 11 and 13 px labels made by hand in
 // ten places were why nothing read as a heading. Sizes relative to their text (em) stay allowed.
 test("text sizes come from the text roles, not raw pixels", () => {
   const found: string[] = [];
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".tsx"))) {
     const text = readFileSync(join(dir, file), "utf8");
     for (const m of text.matchAll(/\btext-\[(\d+(?:\.\d+)?(?:px|rem))\]/g)) found.push(`${file}: text-[${m[1]}]`);
+  }
+  assert.deepEqual(found, []);
+});
+
+// A link drawn as a button (Link className={buttonVariants(…)}) carries the base's
+// border-transparent and the outline's border-border at once; without a merge the transparent one
+// won in light mode, so links lost their edge beside real buttons (2026-10-20). Real buttons merge
+// their classes; a link has to pass them through cn() too.
+test("links drawn as buttons merge their classes", () => {
+  const found: string[] = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".tsx"))) {
+    const text = readFileSync(join(dir, file), "utf8");
+    if (/className=\{buttonVariants\(/.test(text)) found.push(file);
   }
   assert.deepEqual(found, []);
 });

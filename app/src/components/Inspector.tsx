@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Button, buttonVariants, Icon, Spinner } from "@unicron/ui";
+import { Button, buttonVariants, Icon, Spinner, cn } from "@unicron/ui";
 import { CopyLink, DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
 import { SeverityBadge } from "@/components/Status";
@@ -174,7 +174,7 @@ function IssueActions({ issue: i }: { issue: HealthIssue }) {
   const review = useReview();
   const file = i.nodes[0];
   const open = file && /\.[a-z0-9]+$/i.test(file) && (
-    <Link to="/library" search={{ file }} className={buttonVariants({ variant: remedy === "decision" ? "default" : "outline" })}>
+    <Link to="/library" search={{ file }} className={cn(buttonVariants({ variant: remedy === "decision" ? "default" : "outline" }))}>
       <Icon name="edit_note" /> Open the file
     </Link>
   );
