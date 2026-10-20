@@ -212,6 +212,18 @@ def s2(snapshot):
                           "The session with Obsidian and its Linter waits for Sean (s2-roundtrip.py; its "
                           "test vault is made)."}
     r = json.loads(result.read_text())
+    # The scripted session (scripts/s2-live.py): Obsidian driven while the app writes, step by step.
+    live = snapshot.parent / "s2-vault.live.json"
+    if live.is_file():
+        run = json.loads(live.read_text())
+        steps = run.get("steps", [])
+        failed = [x["step"] for x in steps if not x.get("pass")]
+        return {"pass": bool(run.get("pass")) and bool(r.get("pass")),
+                "measure": f"{sum(1 for x in steps if x.get('pass'))} of {len(steps)} steps; "
+                           f"{r.get('unexpected', '?')} files changed outside the intended edits",
+                "detail": "scripted with Obsidian and its Linter: typing while a fix waits, saving with a fix waiting, "
+                          "an edit in the app, a fight set aside, a rename keeping its ID"
+                          + (f"; failed: {', '.join(failed)}" if failed else "")}
     return {"pass": bool(r.get("pass")), "measure": f"{r.get('unexpected', '?')} files changed outside the intended edits",
             "detail": f"the session on the test vault: {r.get('intended', 0)} intended edits, {r.get('changed', 0)} "
                       f"changed, {r.get('added', 0)} added, {r.get('removed', 0)} removed; the fight guard tested"}

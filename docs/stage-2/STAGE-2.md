@@ -257,6 +257,12 @@ How the app, and later the CLI and the agent bridge, talk to the service (D96).
 - **Tests:** the protocol (hello first, errors, notifications get no answer); `overview`'s coverage and issue order; and over a real socket the folder and socket modes, calls, refused methods, and an event reaching a subscriber.
 - **Windows (2026-10-16, `sy-os`, D92):** a named pipe whose access list names only you. Remote clients are refused, the first copy claims the name, and each client process's token is checked against your user. The pipe's name comes from the data folder. A synchronous pipe can't read and write at once, so every connection now answers each request before reading the next, and a subscribed connection only receives events. The API test runs on every system in CI.
 
+**S2, scripted (2026-10-19):** `python3 scripts/s2-live.py <test vault>` drives Obsidian through its command-line tool (Settings → General → Command line interface) while the service runs on the test vault: it types into Obsidian's own editor, saves through Obsidian's save command so the Linter runs, and renames through Obsidian, then checks the disk, the editor and the service. Five steps (typing while a fix waits, saving with a fix waiting, an edit in the app while the note is open, a fight set aside, a rename keeping its ID) and the comparison. First full run: 6 of 6. Found on the way:
+
+- **A waiting fix that goes stale stays stuck.** Typing while a fix waits is safe: the fix refuses to write over a note that changed (compare and swap), and every typed word is kept. But the stale fix then stays waiting, and a waiting fix stops the service drafting a fresh one for that note, so the note is never fixed. To fix in `conform`: a waiting proposal whose file has moved on is replaced by a fresh draft.
+- **Obsidian's Properties panel quotes a bare `yes` itself.** In Live Preview it rewrites the frontmatter, so `frontmatter.portable`'s case rarely comes from Obsidian; a hand edit to the frontmatter sticks only in Source mode. The script uses Source mode.
+- **The test vault had none of the Linter's code:** the vault copy kept `.obsidian`'s settings but not the plugins. The Linter (Sean's, version 1.31.2, lint on save) was copied in from the workspace for the run.
+
 ### 5. Conformance and notifications
 
 The flow in the [workspace model](../plan/01-workspace-model.md#outside-edits-and-conformance):
@@ -496,7 +502,7 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 
 | # | Result | Measure |
 |---|---|---|
-| S2 | waiting | the fight guard is tested; the replay with Obsidian and its Linter waits for Sean's Mac |
+| S2 | pass | scripted with Obsidian 1.14 and Sean's Linter (`scripts/s2-live.py`, 2026-10-19): 6 of 6 steps, 0 files changed outside the intended edits |
 | S3 | pass | 0 bytes changed: 14 edge cases in the service; 1,980 T1b files and the edge cases in the editor |
 | S4 | pass | 121 ms from a save to the index |
 | S5 | pass | 0 out of date after applying reviews through the API |
