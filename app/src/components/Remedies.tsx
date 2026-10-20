@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Input, Label, Spinner } from "@unicron/ui";
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Input, Label, Spinner } from "@unicron/ui";
 import { toast } from "sonner";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
 import { dollars, tokens } from "@/lib/imports";
-import { blindKey, counted, type Context } from "@/lib/remedy";
+import { blindKey, counted, planOf, shortName, type Context, type Tone } from "@/lib/remedy";
 import { ago } from "@/lib/resume";
 
 /**
@@ -63,14 +63,30 @@ export function DraftAutomatic({ checks, label = "Draft the fixes", variant = "d
   );
 }
 
+/** Each tone's band and ink, spelled out so Tailwind finds the classes. */
+export const TONE_BAND: Record<Tone, string> = {
+  brand: "bg-brand-surface",
+  success: "bg-success-surface",
+  info: "bg-info-surface",
+  warning: "bg-warning-surface",
+  muted: "bg-muted",
+};
+export const TONE_INK: Record<Tone, string> = {
+  brand: "text-brand-text",
+  success: "text-success-text",
+  info: "text-info-text",
+  warning: "text-warning-text",
+  muted: "text-muted-foreground",
+};
+
 /** The run that's drafting now, if any. */
 export const runningJob = (jobs?: AgentFixJob[]) => jobs?.find((j) => j.state === "running");
 
 /**
- * Asks an agent to draft the fixes in `scope` (F22, D114). It opens the cost first: the files, the
- * issues, what's left out and why, and the expected tokens. The run starts only from there.
+ * Drafts fixes for `scope` with Claude (F22, D114). It opens a confirmation first, which says what
+ * needs fixing, what will change, and what you can set (a spending limit); nothing runs before.
  */
-export function AgentFix({ scope, label = "Draft with an agent", variant = "default" }: {
+export function AgentFix({ scope, label = "Draft fixes", variant = "default" }: {
   scope: FixScope;
   label?: string;
   variant?: "default" | "outline" | "ghost";
@@ -81,7 +97,7 @@ export function AgentFix({ scope, label = "Draft with an agent", variant = "defa
   return (
     <>
       <Button variant={variant} disabled={!!running} onClick={() => setOpen(true)}>
-        {running ? <Spinner /> : <Icon name="smart_toy" />} {running ? "An agent is drafting" : `${label}…`}
+        {running ? <Spinner /> : <Icon name="edit_note" />} {running ? "Drafting…" : `${label}…`}
       </Button>
       {open && <ConfirmAgentFix scope={scope} onClose={() => setOpen(false)} />}
     </>
@@ -91,65 +107,89 @@ export function AgentFix({ scope, label = "Draft with an agent", variant = "defa
 function ConfirmAgentFix({ scope, onClose }: { scope: FixScope; onClose: () => void }) {
   const queries = useQueryClient();
   const est = useQuery(agentFixEstimateQuery(scope));
-  const [budget, setBudget] = useState("1");
+  const [perFile, setPerFile] = useState("1");
   const [total, setTotal] = useState("");
   const e = est.data;
+  const plan = e ? planOf(e) : [];
   const start = useMutation({
     mutationFn: () =>
-      api<AgentFixJob>("agent_fix", { ...scope, confirm_tokens: e?.tokens, budget_usd: Number(budget) || 1, total_usd: total ? Number(total) : undefined }),
+      api<AgentFixJob>("agent_fix", { ...scope, confirm_tokens: e?.tokens, budget_usd: Number(perFile) || 1, total_usd: total ? Number(total) : undefined }),
     onSuccess: (job) => {
       void queries.invalidateQueries({ queryKey: ["agent_fix_jobs"] });
-      toast(`An agent is drafting fixes for ${counted(job.files, "file")}. They'll wait for your review when it's done.`);
+      toast(`Drafting fixes for ${counted(job.files, "file")}. They'll be in Health's waiting fixes to review.`);
       onClose();
     },
-    onError: (err) => toast.error(`The agent didn't start: ${String(err)}`),
+    onError: (err) => toast.error(`Drafting didn't start: ${String(err)}`),
   });
-  // Why files were left out, said once per reason.
+  // Files left out, once per reason.
   const reasons = [...new Map((e?.left_out ?? []).map((l) => [l.why, (e?.left_out ?? []).filter((x) => x.why === l.why).length])).entries()];
+  const title = plan.length === 1 ? plan[0].what : e ? `Fix ${counted(e.issues, "issue")} in ${counted(e.files, "file")}` : "Draft fixes";
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{e ? `Draft fixes for ${counted(e.files, "file")}?` : "Draft fixes with an agent?"}</DialogTitle>
+          <DialogTitle>{est.isPending ? "Draft fixes" : title}</DialogTitle>
           <DialogDescription>
             {est.isPending
-              ? "Working out which issues an agent can fix and the app can check…"
+              ? "Finding what can be fixed and checked…"
               : est.isError
-                ? `Couldn't work out the cost: ${String(est.error)}`
+                ? `Couldn't prepare the fixes: ${String(est.error)}`
                 : e && e.files === 0
-                  ? "Nothing here an agent can fix and the app can check."
-                  : e &&
-                    `Claude Code, with no tools, writes the edits for ${counted(e.issues, "issue")}: about ${tokens(e.tokens)} of your Claude use. The checks run on each file before and after, and only edits that fix their issues are kept. Nothing is written until you accept the change.`}
+                  ? "Nothing here can be drafted and checked."
+                  : "Claude drafts the edits. You review every change before anything is saved."}
           </DialogDescription>
         </DialogHeader>
-        {reasons.length > 0 && (
-          <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2">
-            <p className="type-overline text-muted-foreground">Left out</p>
-            <ul className="type-support flex flex-col gap-0.5">
-              {reasons.map(([why, n]) => (
-                <li key={why}>
-                  <span className="tabular-nums">{counted(n, "file")}</span>: {why}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {!!e?.files && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fix-budget">Stop each file at ($)</Label>
-              <Input id="fix-budget" inputMode="decimal" value={budget} onChange={(ev) => setBudget(ev.target.value)} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fix-total">Stop starting files at ($, optional)</Label>
-              <Input id="fix-total" inputMode="decimal" value={total} onChange={(ev) => setTotal(ev.target.value)} placeholder="No cap" />
+        {plan.length > 0 && (
+          <div className="flex flex-col gap-4">
+            {plan.map((p) => (
+              <section key={p.check} aria-label={p.what} className="flex flex-col gap-2">
+                {plan.length > 1 && <p className="type-group-title">{p.what}</p>}
+                <div className="flex flex-col gap-0.5">
+                  <p className="type-overline">What needs fixing</p>
+                  <p className="type-body">
+                    {p.files.slice(0, 3).map(shortName).join(", ")}
+                    {p.files.length > 3 && <span className="text-muted-foreground"> and {counted(p.files.length - 3, "more")}</span>}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <p className="type-overline">What changes</p>
+                  <p className="type-body">{p.change} The rest of each file stays as it is.</p>
+                </div>
+              </section>
+            ))}
+            {reasons.length > 0 && (
+              <div className="flex flex-col gap-0.5">
+                <p className="type-overline">Not included</p>
+                <ul className="type-support flex flex-col gap-0.5">
+                  {reasons.map(([why, n]) => (
+                    <li key={why}>
+                      {counted(n, "file")}: {why}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2.5">
+              <p className="type-support">
+                <span className="font-medium text-foreground">Cost:</span> about {tokens(e!.tokens)} of your Claude use.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="fix-per-file">Limit per file ($)</Label>
+                  <Input id="fix-per-file" inputMode="decimal" value={perFile} onChange={(ev) => setPerFile(ev.target.value)} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="fix-total">Limit in total ($)</Label>
+                  <Input id="fix-total" inputMode="decimal" value={total} onChange={(ev) => setTotal(ev.target.value)} placeholder="None" />
+                </div>
+              </div>
             </div>
           </div>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!e?.files || start.isPending} onClick={() => start.mutate()}>
-            {start.isPending ? <Spinner /> : <Icon name="smart_toy" />} {e?.files ? `Draft ${counted(e.files, "fix", "fixes")}` : "Draft"}
+            {start.isPending ? <Spinner /> : <Icon name="edit_note" />} {e?.files ? `Draft ${counted(e.files, "fix", "fixes")}` : "Draft"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -158,20 +198,20 @@ function ConfirmAgentFix({ scope, onClose }: { scope: FixScope; onClose: () => v
 }
 
 /** The latest run of agent fixes in a line: drafting now, or what it drafted, with its review. */
-export function AgentFixStatus() {
+export function AgentFixStatus({ className }: { className?: string }) {
   const jobs = useQuery(agentFixJobsQuery);
   const review = useReview();
   const last = jobs.data?.[0];
   if (!last) return null;
   if (last.state === "running")
     return (
-      <p className="type-support flex items-center gap-2 text-muted-foreground" role="status">
-        <Spinner /> An agent is drafting fixes for {counted(last.files, "file")}, started {ago(last.started)}.
+      <p className={cn("type-support flex items-center gap-2 text-muted-foreground", className)} role="status">
+        <Spinner /> Drafting fixes for {counted(last.files, "file")}, started {ago(last.started)}.
       </p>
     );
   const refused = last.results.filter((r) => r.state !== "drafted").length;
   return (
-    <p className="type-support flex flex-wrap items-center gap-x-2 text-muted-foreground" role="status">
+    <p className={cn("type-support flex flex-wrap items-center gap-x-2 text-muted-foreground", className)} role="status">
       <span>
         {last.state === "failed" ? `The last run failed: ${last.error ?? "no reason given"}` : `Last run drafted ${last.drafted} of ${counted(last.files, "file")}`}
         {refused > 0 && last.state !== "failed" && `; ${refused} didn't pass the checks`} · {dollars(last.cost_usd)} · {ago(last.started)}

@@ -3,7 +3,7 @@ import { Button, buttonVariants, Icon, type IconName, cn } from "@unicron/ui";
 import { Link } from "@tanstack/react-router";
 import { changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
-import { AgentFix, AgentFixStatus, DraftAutomatic, useRemedyContext, useReview } from "@/components/Remedies";
+import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_INK, useRemedyContext, useReview } from "@/components/Remedies";
 import { Lead, Rich } from "@/components/Rich";
 import { agentFixJobsQuery, overviewQuery, profileQuery, projectsQuery, proposalsQuery, severityCounts, SOURCE, toolJobsQuery, type OverviewData, type Project, type SavedProposal } from "@/lib/engine";
 import { dollars } from "@/lib/imports";
@@ -158,7 +158,7 @@ function NextSteps({ list }: { list: Step[] }) {
 const LINE: Record<Remedy, (n: number) => string> = {
   waiting: (n) => `${counted(n, "issue")} with a drafted fix to review`,
   automatic: (n) => `${counted(n, "issue")} the app can fix`,
-  agent: (n) => `${counted(n, "issue")} an agent can draft`,
+  agent: (n) => `${counted(n, "issue")} Claude can draft`,
   decision: (n) => `${counted(n, "issue")} ${n === 1 ? "needs" : "need"} your decision`,
   migration: (n) => `${counted(n, "issue")} ${n === 1 ? "waits" : "wait"} on the migration`,
 };
@@ -205,7 +205,7 @@ function HealthCard({ data }: { data: OverviewData }) {
         <ul className="flex flex-col divide-y border-t" aria-label="What fixes them">
           {sections.map(({ remedy, groups, count }) => (
             <li key={remedy} className="flex items-center gap-3 py-2">
-              <span className="flex text-muted-foreground"><Icon name={REMEDY[remedy].icon} /></span>
+              <span className={cn("flex", TONE_INK[REMEDY[remedy].tone])}><Icon name={REMEDY[remedy].icon} /></span>
               <span className="type-body flex-1">{LINE[remedy](count)}</span>
               {action(remedy, groups.map((g) => g.check))}
             </li>

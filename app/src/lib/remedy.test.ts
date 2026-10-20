@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Issue } from "../generated/Issue.ts";
-import { blindKey, byRemedy, groupTitle, remedyOf, whyNotAgent } from "./remedy.ts";
+import { blindKey, byRemedy, groupTitle, planOf, remedyOf, shortName, whyNotAgent } from "./remedy.ts";
 
 const issue = (check: string, fix_kind: string, extra: Partial<Issue> = {}): Issue => ({
   check, fix_kind, severity: "high", category: "c", nodes: [`${check}.md`], count: 1, summary: "s", fix: "f", ...extra,
@@ -39,4 +39,19 @@ test("issues group by remedy in order, then by check, worst and largest first", 
   assert.deepEqual(r[2].groups.map((g) => [g.check, g.worst, g.files]), [["walls.persona-content", "critical", 56], ["coverage.should-move", "medium", 1]]);
   assert.equal(groupTitle(r[1].groups[0]), "Skill descriptions over the length limit");
   assert.equal(groupTitle({ check: "x.y", issues: [issue("x.y", "edit", { summary: "One thing." })], files: 1, worst: "high" }), "One thing.");
+});
+
+test("a run's plan says what needs fixing and what changes, by kind of fix", () => {
+  const plan = planOf({
+    asks: [
+      { path: "03-skills/a/SKILL.md", issues: [{ check: "skills.description-length", fix: "Shorten it." }] },
+      { path: "03-skills/b/SKILL.md", issues: [{ check: "skills.description-length", fix: "Shorten it." }, { check: "x.odd", fix: "Do **this**." }] },
+    ],
+  });
+  assert.deepEqual(plan.map((p) => [p.check, p.files.length]), [["skills.description-length", 2], ["x.odd", 1]]);
+  assert.equal(plan[0].what, "Shorten 2 skill descriptions");
+  assert.match(plan[0].change, /1,024 characters/);
+  assert.equal(plan[1].change, "Do this.", "an unknown check says its own fix, without Markdown");
+  assert.equal(shortName("03-skills/tidy/SKILL.md"), "tidy");
+  assert.equal(shortName("06-context/memory/decision-3.md"), "decision-3");
 });

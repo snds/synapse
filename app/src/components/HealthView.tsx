@@ -10,7 +10,7 @@ import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
-import { AgentFix, AgentFixStatus, DraftAutomatic, useRemedyContext } from "@/components/Remedies";
+import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_BAND, TONE_INK, useRemedyContext } from "@/components/Remedies";
 import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
 import { byRemedy, counted, groupTitle, REMEDY, type CheckGroup, type Remedy } from "@/lib/remedy";
 import { plain } from "@/lib/rich";
@@ -361,7 +361,7 @@ function RemedyAction({ remedy, checks, count, onReview, small }: { remedy: Reme
   const variant = small ? "outline" : "default";
   if (remedy === "waiting") return <Button variant={variant} onClick={onReview}><Icon name="rule" /> Review</Button>;
   if (remedy === "automatic") return <DraftAutomatic checks={checks} variant={variant} label={small ? "Draft these" : `Draft ${counted(count, "fix", "fixes")}`} />;
-  if (remedy === "agent") return <AgentFix scope={{ checks }} variant={variant} label={small ? "Draft these" : "Draft with an agent"} />;
+  if (remedy === "agent") return <AgentFix scope={{ checks }} variant={variant} label={small ? "Draft these" : "Draft fixes"} />;
   return null;
 }
 
@@ -385,14 +385,18 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
         const checks = groups.map((g) => g.check);
         return (
           <section key={remedy} aria-labelledby={`remedy-${remedy}`} className="border-b last:border-b-0">
-            <header className="flex flex-wrap items-start gap-x-3 gap-y-2 px-6 pt-5 pb-3">
-              <span className="mt-0.5 flex text-muted-foreground"><Icon name={r.icon} /></span>
+            {/* Each group's header is a tinted band in its own tone, so one group reads apart
+                from the next (Sean's review of round 2). */}
+            <header className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 px-6 pt-4 pb-3", TONE_BAND[r.tone])}>
+              <span className={cn("mt-0.5 flex", TONE_INK[r.tone])}><Icon name={r.icon} /></span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <h2 id={`remedy-${remedy}`} className="type-section-title">
-                  {r.title} <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+                  {r.title} <span className={cn("font-normal tabular-nums", TONE_INK[r.tone])}>{count}</span>
                 </h2>
-                <p className="type-support type-measure text-muted-foreground">{r.does}</p>
-                {remedy === "agent" && <AgentFixStatus />}
+                {/* The band's own ink: muted grey on a tint falls under APCA Bronze in light mode, and
+                    the hue sets the line apart from the title above it. */}
+                <p className={cn("type-support type-measure", TONE_INK[r.tone])}>{r.does}</p>
+                {remedy === "agent" && <AgentFixStatus className={TONE_INK[r.tone]} />}
               </div>
               <RemedyAction remedy={remedy} checks={checks} count={count} onReview={onReview} />
             </header>

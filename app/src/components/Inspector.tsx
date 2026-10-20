@@ -186,7 +186,7 @@ function IssueActions({ issue: i }: { issue: HealthIssue }) {
       </>
     );
   if (remedy === "automatic") return <><DraftAutomatic checks={[i.check]} label="Draft the fix" />{open}</>;
-  if (remedy === "agent") return <><AgentFix scope={{ checks: [i.check], paths: i.nodes }} label="Ask an agent to draft it" />{open}</>;
+  if (remedy === "agent") return <><AgentFix scope={{ checks: [i.check], paths: i.nodes }} label="Draft a fix" />{open}</>;
   return open || null;
 }
 
@@ -199,7 +199,7 @@ function RemedyNote({ issue }: { issue: HealthIssue }) {
       <span className="mt-0.5 flex"><Icon name={REMEDY[remedy].icon} /></span>
       <span>
         <span className="font-medium text-foreground">{REMEDY[remedy].title}.</span> {REMEDY[remedy].does}
-        {why && ` No agent is asked to draft it: ${why}.`}
+        {why && ` Claude isn't asked to draft it: ${why}.`}
       </span>
     </p>
   );

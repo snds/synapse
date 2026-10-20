@@ -10,18 +10,40 @@
  * A file already in a waiting proposal is **waiting** instead: there's a draft to review.
  */
 import type { Issue } from "@/generated/Issue";
+import { plain } from "./rich.ts";
 
 export type Remedy = "waiting" | "automatic" | "agent" | "decision" | "migration";
 
 export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decision", "migration"];
 
-/** Each remedy in words: a heading, and what happens when you act on it. */
-export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top" }> = {
-  waiting: { title: "Drafted, waiting for your review", does: "A fix for these is drafted. Review the change, then accept or reject it.", icon: "rule" },
-  automatic: { title: "Fixes the app makes", does: "Mechanical fixes. The app drafts them as one change for you to review.", icon: "build_circle" },
-  agent: { title: "Fixes an agent can draft", does: "Edits an agent writes on your OK. The checks run before and after, and you review the result.", icon: "smart_toy" },
-  decision: { title: "Needs your decision", does: "Moves and edits only you can decide. Each names its fix.", icon: "person" },
-  migration: { title: "Waits on the migration", does: "Rules the model migration fixes everywhere at once (D88). Nothing to do one by one.", icon: "hourglass_top" },
+/**
+ * Each remedy in words: a heading, what happens when you act on it, and its tone, a tinted band
+ * that sets each group apart from the next (Sean's review of round 2: the groups read together).
+ */
+export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top"; tone: Tone }> = {
+  waiting: { title: "Drafted, waiting for your review", does: "A fix for these is ready. Review the change, then accept or reject it.", icon: "rule", tone: "brand" },
+  automatic: { title: "Fixes the app makes", does: "Mechanical fixes, drafted as one change for you to review.", icon: "build_circle", tone: "success" },
+  agent: { title: "Fixes Claude can draft", does: "Edits drafted on your OK and checked before and after. You review each change.", icon: "smart_toy", tone: "info" },
+  decision: { title: "Needs your decision", does: "Moves and edits only you can decide. Each names its fix.", icon: "person", tone: "warning" },
+  migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass_top", tone: "muted" },
+};
+
+/** A remedy's tint: the extension layer's status surfaces, and neutral for the migration. */
+export type Tone = "brand" | "success" | "info" | "warning" | "muted";
+
+/**
+ * What a fix changes, in words, for the checks an agent drafts most: what the dialog says before
+ * a run. Other checks fall back to the issue's own "how to fix it".
+ */
+export const CHECK_CHANGE: Record<string, { what: (n: number) => string; change: string }> = {
+  "skills.description-length": {
+    what: (n) => `Shorten ${counted(n, "skill description")}`,
+    change: "Each description is cut to 1,024 characters or fewer. Routing detail can move into metadata.triggers.",
+  },
+  "structure.schema": {
+    what: (n) => `Fix the frontmatter in ${counted(n, "file")}`,
+    change: "Each value that doesn't match its schema is corrected to a value that does.",
+  },
 };
 
 /** The overview's remedy hints: older services send none. */
@@ -101,3 +123,35 @@ export function groupTitle(g: CheckGroup<Issue>): string {
 
 /** A count with its noun: `1 file`, `52 files`. */
 export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** One kind of fix in a run: the check, its files, and what the change is. */
+export type Planned = { check: string; files: string[]; what: string; change: string };
+
+/** A run's asks as kinds of fix, largest first, each in words. */
+export function planOf(e: { asks: { path: string; issues: { check: string; fix: string }[] }[] }): Planned[] {
+  const byCheck = new Map<string, { files: string[]; fix: string }>();
+  for (const a of e.asks)
+    for (const i of a.issues) {
+      const g = byCheck.get(i.check) ?? { files: [], fix: i.fix };
+      if (!g.files.includes(a.path)) g.files.push(a.path);
+      byCheck.set(i.check, g);
+    }
+  return [...byCheck.entries()]
+    .map(([check, g]) => {
+      const known = CHECK_CHANGE[check];
+      return {
+        check,
+        files: g.files,
+        what: known ? known.what(g.files.length) : `${groupTitle({ check, issues: [], files: g.files.length, worst: "info" })} (${counted(g.files.length, "file")})`,
+        change: known ? known.change : plain(g.fix),
+      };
+    })
+    .sort((a, b) => b.files.length - a.files.length);
+}
+
+/** A file's short name: its folder for a skill (`03-skills/tidy/SKILL.md` is `tidy`), else its name. */
+export const shortName = (path: string) => {
+  const parts = path.split("/");
+  const file = parts.at(-1) ?? path;
+  return file === "SKILL.md" && parts.length > 1 ? parts.at(-2)! : file.replace(/\.md$/, "");
+};
