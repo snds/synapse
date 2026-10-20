@@ -110,7 +110,7 @@ export function SkillPage() {
           </section>
           <aside aria-label="Contract" className="min-h-0 overflow-y-auto border-l">
             <SkillSections skill={skill} byName={byName} onPick={(s) => void openSkill(s.path)} data={data} withDocument={false} />
-            <p className="px-4 py-3 font-mono text-[11px] text-muted-foreground break-all">{skill.path}</p>
+            <p className="px-4 py-3 font-mono type-meta text-muted-foreground break-all">{skill.path}</p>
           </aside>
         </div>
       )}

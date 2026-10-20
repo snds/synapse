@@ -89,7 +89,8 @@ html[data-own-title-bar] {
    12 and 14px, with 13px headings): nothing read as a heading. These are the roles, built here
    first (Unicron's loop: build in the app's layer, then promote). A step of about 1.2 between
    sizes, so each level reads as a level; weight and ink do the rest. Muted inks are measured at
-   APCA Bronze for their sizes (Lc 75 under 16px). */
+   APCA Bronze for their sizes (Lc 75 under 16px). Titles and body inherit their ink, so a selected
+   row's accent ink still reaches them; support, meta and overline are muted by default. */
 :root {
   --type-page-size: 1.25rem;      --type-page-leading: 1.75rem;
   --type-section-size: 1rem;      --type-section-leading: 1.5rem;
@@ -106,27 +107,27 @@ html[data-own-title-bar] {
 /* The page's own title: a project, a skill, a screen's subject. */
 @utility type-page-title {
   font-size: var(--type-page-size); line-height: var(--type-page-leading);
-  font-weight: 600; letter-spacing: -0.012em; color: var(--foreground); text-wrap: balance;
+  font-weight: 600; letter-spacing: -0.012em; text-wrap: balance;
 }
 /* A section of a page: "Your next steps", "Health". */
 @utility type-section-title {
   font-size: var(--type-section-size); line-height: var(--type-section-leading);
-  font-weight: 600; letter-spacing: -0.006em; color: var(--foreground);
+  font-weight: 600; letter-spacing: -0.006em;
 }
 /* A group or a row's title: a domain, a hub, a card's heading. */
 @utility type-group-title {
   font-size: var(--type-group-size); line-height: var(--type-group-leading);
-  font-weight: 600; color: var(--foreground);
+  font-weight: 600;
 }
 /* Reading text: a baton's field, a skill's description in full. */
 @utility type-body {
   font-size: var(--type-body-size); line-height: var(--type-body-leading);
-  font-weight: 400; color: var(--foreground); text-wrap: pretty;
+  font-weight: 400; text-wrap: pretty;
 }
 /* The one phrase that matters in a row: what to do, what happened. */
 @utility type-body-strong {
   font-size: var(--type-body-size); line-height: var(--type-group-leading);
-  font-weight: 500; color: var(--foreground);
+  font-weight: 500;
 }
 /* What explains the line above it: a reason, a description. */
 @utility type-support {

@@ -53,7 +53,13 @@ export const sampleSkills: GenSkill[] = [
   { path: "03-skills/found-color/SKILL.md", name: "found-color", description: "Color science for interfaces.", tier: "foundation", hub: null, domain: "design", triggers: 9 },
   { path: "03-skills/lead-ui-designer/SKILL.md", name: "lead-ui-designer", description: "The UI design hub.", tier: "hub", hub: null, domain: "design", triggers: 20 },
   { path: "03-skills/uid-color-for-ui/SKILL.md", name: "uid-color-for-ui", description: "Color for interfaces: palettes, roles, contrast.", tier: "spoke", hub: "lead-ui-designer", domain: "design", triggers: 8 },
+  { path: "03-skills/uid-type-for-ui/SKILL.md", name: "uid-type-for-ui", description: "Type for interfaces: roles, scale and measure.", tier: "spoke", hub: "lead-ui-designer", domain: "design", triggers: 7 },
+  { path: "03-skills/uid-motion/SKILL.md", name: "uid-motion", description: "Motion for interfaces: timing, easing and reduced motion.", tier: "spoke", hub: "lead-ui-designer", domain: "design", triggers: 5 },
+  { path: "03-skills/design-critique/SKILL.md", name: "design-critique", description: "A structured critique of a design against its brief.", tier: null, hub: null, domain: "design", triggers: 3 },
   { path: "03-skills/eng-foundations/SKILL.md", name: "eng-foundations", description: "The engineering foundation.", tier: "foundation", hub: null, domain: "engineering", triggers: 10 },
+  { path: "03-skills/design-engineer/SKILL.md", name: "design-engineer", description: "The hub for building interfaces in code.", tier: "hub", hub: null, domain: "engineering", triggers: 14 },
+  { path: "03-skills/de-tokens/SKILL.md", name: "de-tokens", description: "Design tokens in code: names, layers and themes.", tier: "spoke", hub: "design-engineer", domain: "engineering", triggers: 6 },
+  { path: "03-skills/uid-handoff/SKILL.md", name: "uid-handoff", description: "Handing a design to engineering.", tier: "spoke", hub: "design-engineer", domain: "design", triggers: 4 },
   { path: "03-skills/qa/SKILL.md", name: "qa", description: "The quality lens that runs after work.", tier: "cross-cutting", hub: null, domain: null, triggers: 6 },
 ];
 

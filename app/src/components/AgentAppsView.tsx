@@ -155,7 +155,7 @@ function Connect({ app }: { app: AgentApp }) {
               <span className="text-xs text-muted-foreground">
                 {w.mode === "marked-block" ? (w.exists ? "This block goes at the end of your file:" : "A new file with this block:") : "A new file:"}
               </span>
-              <pre className="selectable overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-[11px] whitespace-pre-wrap">{w.shown}</pre>
+              <pre className="selectable overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono type-meta whitespace-pre-wrap text-foreground">{w.shown}</pre>
             </li>
           ))}
         </ul>
@@ -224,11 +224,11 @@ export function AgentAppsSection({ app, onApp }: { app?: string; onApp: (id?: st
       </div>
       <div className="flex flex-col gap-5">
         <section aria-label="Found here">
-          <h2 className="pb-1.5 text-[13px] font-semibold">Found here</h2>
+          <h2 className="pb-1.5 type-group-title">Found here</h2>
           <ul className="divide-y rounded-lg border bg-card" aria-label="Apps found here">{found.map(row)}</ul>
         </section>
         <section aria-label="Not found here">
-          <h2 className="flex items-center gap-2 pb-1.5 text-[13px] font-semibold">
+          <h2 className="flex items-center gap-2 pb-1.5 type-group-title">
             Not found here <Badge variant="outline">{missing.length}</Badge>
           </h2>
           <ul className="divide-y rounded-lg border bg-card" aria-label="Apps not found here">{missing.map(row)}</ul>

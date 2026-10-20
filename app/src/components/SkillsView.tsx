@@ -1,17 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, buttonVariants, Icon, Input, Spinner, cn } from "@unicron/ui";
+import { Badge, Button, buttonVariants, Icon, type IconName, Input, Spinner, cn } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { FileLink } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import { backlinksQuery, fileQuery, simulateQuery, skillsQuery, SOURCE, type Skill } from "@/lib/engine";
 import { remember } from "@/lib/palette";
-
-/** Tiers in loading order: foundations first (AGENTS.md's precedence). */
-const TIER_ORDER = ["foundation", "hub", "spoke", "cross-cutting"];
-const tierRank = (t: string | null) => (t ? (TIER_ORDER.indexOf(t) + 1 || 9) : 10);
+import { counted } from "@/lib/remedy";
+import { lead, plain } from "@/lib/rich";
+import { domainTree, makeup, type DomainTree } from "@/lib/skills";
 
 /** Frontmatter values as a list of names, whatever form they take (a list, or one string). */
 function names(v: unknown): string[] {
@@ -142,7 +141,7 @@ export function SkillSections({ skill, byName, onPick, data, withDocument }: {
           ) : (
             <p className="text-sm text-muted-foreground">{file.data?.readonly ?? "Reading…"}</p>
           )}
-          <p className="font-mono text-[11px] text-muted-foreground break-all">{skill.path}</p>
+          <p className="font-mono type-meta text-muted-foreground break-all">{skill.path}</p>
         </SheetSection>
       )}
     </>
@@ -248,7 +247,153 @@ function Simulator({ request, onRequest }: { request: string; onRequest: (r: str
   );
 }
 
-/** Domains & skills: every skill, grouped by domain, foundations first, and the load simulator. */
+/** One skill as a row: its name and the lead of its description; nested ones are indented. */
+function SkillRow({ s, selected, onSelect, nested, icon, note, strong }: {
+  s: Skill;
+  selected?: string;
+  onSelect: (s: Skill) => void;
+  nested?: boolean;
+  icon?: IconName;
+  /** A hub's name, a step up from its spokes'. */
+  strong?: boolean;
+  /** A short note after the name, such as the domain a spoke comes from. */
+  note?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={selected === s.path ? "true" : undefined}
+      onClick={() => onSelect(s)}
+      className={cn(
+        // Nested rows indent the name only, so every description starts on the same line.
+        "grid w-full grid-cols-[1.25rem_minmax(0,16rem)_minmax(0,1fr)] items-center gap-3 py-2 pr-4 pl-4 text-left outline-none focus-visible:bg-accent",
+        selected === s.path ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+      )}
+    >
+      <span className="flex text-muted-foreground">{icon && <Icon name={icon} />}</span>
+      <span className={cn("flex min-w-0 items-baseline gap-2", nested && "pl-5")}>
+        <span className={cn("truncate font-mono", strong ? "type-body-strong" : "type-body")}>{s.name}</span>
+        {note && <span className="type-meta shrink-0 text-muted-foreground">{note}</span>}
+      </span>
+      <span className="type-support truncate text-muted-foreground">{plain(lead(s.description, 160).lead)}</span>
+    </button>
+  );
+}
+
+/**
+ * A group that opens to its skills: a hub and its spokes, or the cross-cutting and other skills. A
+ * hub's row opens its sheet like any skill's; the count beside it opens its spokes (a separate
+ * button, so neither is nested in the other).
+ */
+function SkillGroup({ head, icon, title, count, skills, selected, onSelect, domain }: {
+  head?: Skill;
+  icon: IconName;
+  title: string;
+  count: string;
+  skills: Skill[];
+  selected?: string;
+  onSelect: (s: Skill) => void;
+  domain: string;
+}) {
+  const [open, setOpen] = useState(() => skills.some((s) => s.path === selected));
+  const id = useId();
+  const chevron = <span className={cn("flex text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron_right" /></span>;
+  return (
+    <>
+      {head ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-stretch">
+          <SkillRow s={head} selected={selected} onSelect={onSelect} icon={icon} strong />
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            aria-label={`${open ? "Hide" : "Show"} ${head.name}'s ${count}`}
+            onClick={() => setOpen(!open)}
+            className="type-meta flex items-center gap-2 pr-4 pl-3 text-muted-foreground tabular-nums outline-none hover:bg-muted/60 focus-visible:bg-accent"
+          >
+            {count} {chevron}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2 pr-4 pl-4 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+        >
+          <span className="flex text-muted-foreground"><Icon name={icon} /></span>
+          <span className="type-body-strong truncate">{title}</span>
+          <span className="type-meta flex items-center gap-2 text-muted-foreground tabular-nums">{count} {chevron}</span>
+        </button>
+      )}
+      {open && (
+        <ul id={id} className="divide-y border-t bg-muted/20" aria-label={head ? `${head.name}'s spokes` : title}>
+          {skills.map((s) => (
+            <li key={s.path}>
+              <SkillRow s={s} selected={selected} onSelect={onSelect} nested note={s.domain && s.domain !== domain ? `from ${s.domain}` : undefined} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/**
+ * One domain (F23): its foundations first and set apart, since they load before anything else in
+ * it; then each hub, which opens to its spokes; then the cross-cutting and other skills, each a
+ * group of their own.
+ */
+function Domain({ t, selected, onSelect }: { t: DomainTree; selected?: string; onSelect: (s: Skill) => void }) {
+  const id = `domain-${t.domain.replaceAll(/\W+/g, "-")}`;
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <h2 id={id} className="type-section-title">{t.domain[0].toUpperCase() + t.domain.slice(1)}</h2>
+        <p className="type-meta text-muted-foreground">{makeup(t)}</p>
+      </div>
+      <div className="overflow-hidden rounded-lg border bg-card">
+        {t.foundations.length > 0 && (
+          // An inset edge, not a border, so the band's icons line up with the rows below it.
+          <div className="border-b bg-brand-surface/40 shadow-[inset_2px_0_0_var(--color-brand-text)]">
+            <p className="type-overline px-4 pt-2.5 pb-1 text-brand-text">Foundations · load first</p>
+            <ul className="divide-y divide-brand-text/10" aria-label={`${t.domain} foundations`}>
+              {t.foundations.map((s) => (
+                <li key={s.path}>
+                  <SkillRow s={s} selected={selected} onSelect={onSelect} icon="foundation" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <ul className="divide-y" aria-label={`${t.domain} skills`}>
+          {t.hubs.map((h) => (
+            <li key={h.hub.path}>
+              {h.spokes.length ? (
+                <SkillGroup head={h.hub} icon="hub" title={h.hub.name} count={counted(h.spokes.length, "spoke")} skills={h.spokes} selected={selected} onSelect={onSelect} domain={t.domain} />
+              ) : (
+                <SkillRow s={h.hub} selected={selected} onSelect={onSelect} icon="hub" />
+              )}
+            </li>
+          ))}
+          {t.crossCutting.length > 0 && (
+            <li>
+              <SkillGroup icon="filter_alt" title="Cross-cutting" count={String(t.crossCutting.length)} skills={t.crossCutting} selected={selected} onSelect={onSelect} domain={t.domain} />
+            </li>
+          )}
+          {t.other.length > 0 && (
+            <li>
+              <SkillGroup icon="more_horiz" title={t.hubs.length || t.crossCutting.length ? "Other skills" : "Skills"} count={String(t.other.length)} skills={t.other} selected={selected} onSelect={onSelect} domain={t.domain} />
+            </li>
+          )}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** Domains & skills: every skill by domain, as its structure (F23), and the load simulator. */
 export function SkillsView() {
   const { skill, q } = useSearch({ from: "/skills" });
   const navigate = useNavigate({ from: "/skills" });
@@ -259,53 +404,28 @@ export function SkillsView() {
   useEffect(() => {
     if (selected) remember({ kind: "skill", id: selected.path, label: selected.name });
   }, [selected]);
-  const groups = new Map<string, Skill[]>();
-  for (const s of list) {
-    const d = s.domain ?? "No domain";
-    groups.set(d, [...(groups.get(d) ?? []), s]);
-  }
-  const domains = [...groups.keys()].sort((a, b) => (a === "No domain" ? 1 : b === "No domain" ? -1 : a.localeCompare(b)));
+  const tree = domainTree(list);
+  const pick = (s: Skill) => navigate({ search: (prev) => ({ ...prev, skill: s.path }), replace: true });
   return (
     <Page place="skills">
       <SkillDetails
         skill={selected}
         byName={byName}
-        onPick={(s) => navigate({ search: (prev) => ({ ...prev, skill: s.path }), replace: true })}
+        onPick={pick}
         onSimulate={(r) => navigate({ search: (prev) => ({ ...prev, q: r }), replace: true })}
         onClose={() => navigate({ search: (prev) => ({ ...prev, skill: undefined }), replace: true })}
       />
       <Simulator request={q ?? ""} onRequest={(r) => navigate({ search: (prev) => ({ ...prev, q: r || undefined }), replace: true })} />
-      <div className="flex items-center gap-2 px-6 pt-3 text-xs text-muted-foreground">
-        <span className="tabular-nums">{list.length}</span> skills in <span className="tabular-nums">{domains.length}</span> domains
+      <div className="flex items-center gap-2 px-6 pt-4">
+        <p className="type-support text-muted-foreground">
+          {counted(list.length, "skill")} in {counted(tree.length, "domain")}. Foundations load first; a hub opens to its spokes.
+        </p>
         <div className="flex-1" />
         {SOURCE === "sample" && <SampleTag />}
       </div>
-      <div className="flex flex-col gap-5 p-6">
-        {domains.map((d) => (
-          <section key={d} aria-label={d}>
-            <h2 className="pb-1.5 text-[13px] font-semibold capitalize">{d}</h2>
-            <ul className="divide-y rounded-lg border bg-card" aria-label={`${d} skills`}>
-              {[...(groups.get(d) ?? [])]
-                .sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.name.localeCompare(b.name))
-                .map((s) => (
-                  <li key={s.path}>
-                    <button
-                      type="button"
-                      aria-current={selected?.path === s.path ? "true" : undefined}
-                      onClick={() => navigate({ search: (prev) => ({ ...prev, skill: s.path }), replace: true })}
-                      className={cn(
-                        "grid w-full grid-cols-[220px_1fr_auto] items-center gap-3 px-4 py-2 text-left outline-none focus-visible:bg-accent",
-                        selected?.path === s.path ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
-                      )}
-                    >
-                      <span className="truncate font-mono text-sm">{s.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">{s.description}</span>
-                      {s.tier ? <Badge variant="outline">{s.tier}</Badge> : <span />}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </section>
+      <div className="flex flex-col gap-6 p-6">
+        {tree.map((t) => (
+          <Domain key={t.domain} t={t} selected={selected?.path} onSelect={pick} />
         ))}
       </div>
     </Page>

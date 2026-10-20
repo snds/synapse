@@ -563,7 +563,7 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
               <div className="flex flex-col gap-2">
                 {(["mine", "theirs"] as const).map((side) => (
                   <div key={side} className={cn("overflow-hidden rounded-md border", choices[n] !== side && choices[n] !== "both" && "opacity-60")}>
-                    <p className="border-b bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">{side === "mine" ? "Yours" : "On disk"}</p>
+                    <p className="border-b bg-muted px-2 py-1 type-meta font-medium text-muted-foreground">{side === "mine" ? "Yours" : "On disk"}</p>
                     <pre className="selectable max-h-40 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">{c[side] || "(removed)"}</pre>
                   </div>
                 ))}
@@ -690,7 +690,7 @@ function Properties({ answer, editor, text }: {
       )}
       {others.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{form ? "Other fields (edit as text)" : "Fields"}</p>
+          <p className="type-overline text-muted-foreground">{form ? "Other fields (edit as text)" : "Fields"}</p>
           <dl className="flex flex-col gap-1 text-xs">
             {others.map((k) => (
               <div key={k} className="flex gap-2">
@@ -718,7 +718,7 @@ function FactsInText({ text, editor }: { text: string; editor: React.RefObject<E
   if (slots.length === 0) return null;
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Facts in this file ({slots.length})</p>
+      <p className="type-overline text-muted-foreground">Facts in this file ({slots.length})</p>
       <ul className="flex flex-col gap-2">
         {slots.map((s, n) => (
           <li key={n} className="flex flex-col gap-1">
@@ -818,7 +818,7 @@ function WhereUsed({ fact }: { fact: string }) {
       <p>Home: <span className="font-mono">{i.home.path}</span> ({i.home.home})</p>
       <p>{i.slots.length} {i.slots.length === 1 ? "slot copies" : "slots copy"} it{i.slots.some((s) => !s[3]) && <span className="text-warning-text">, some out of date</span>}</p>
       <p>{i.views.length} {i.views.length === 1 ? "view shows" : "views show"} it · {i.mentions.length} {i.mentions.length === 1 ? "file mentions" : "files mention"} it</p>
-      <ul className="selectable flex flex-col font-mono text-[11px] text-muted-foreground">
+      <ul className="selectable flex flex-col font-mono type-meta text-muted-foreground">
         {[...i.slots.map((s) => `${s[0]}:${s[1]}`), ...i.views.map((v) => `${v[0]}:${v[1]} (${v[2]})`), ...i.mentions.map((m) => `${m[0]} (${m[1]}×)`)].slice(0, 12).map((l) => <li key={l} className="truncate">{l}</li>)}
       </ul>
       {i.history.length > 0 && <p className="text-muted-foreground">{i.history.length} history {i.history.length === 1 ? "file keeps" : "files keep"} the old value</p>}
@@ -871,7 +871,7 @@ function Links({ path, text, entries, onOpen }: { path: string; text: string; en
   return (
     <div className="flex flex-col gap-4 p-4">
       <section className="flex flex-col gap-1.5">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Linked from {back.data && `(${sources.length})`}</p>
+        <p className="type-overline text-muted-foreground">Linked from {back.data && `(${sources.length})`}</p>
         {back.isPending ? <Spinner /> : sources.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing links here.</p>
         ) : (
@@ -886,7 +886,7 @@ function Links({ path, text, entries, onOpen }: { path: string; text: string; en
         )}
       </section>
       <section className="flex flex-col gap-1.5">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Links out ({out.length})</p>
+        <p className="type-overline text-muted-foreground">Links out ({out.length})</p>
         {out.length === 0 ? (
           <p className="text-sm text-muted-foreground">No wikilinks in this file.</p>
         ) : (

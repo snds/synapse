@@ -440,7 +440,7 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
                 <SeverityBadge severity={f.severity} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm">{f.summary}</span>
-                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                  <span className="block truncate font-mono type-meta text-muted-foreground">
                     {f.category} · {f.nodes[0] ?? ""}
                     {f.nodes.length > 1 && ` and ${f.nodes.length - 1} more`}
                   </span>
@@ -527,7 +527,7 @@ function FindingSheet({ importId, finding, decision, onClose }: { importId: stri
               render={(e) => (
                 <figure className="flex flex-col gap-1">
                   <blockquote className="border-l-2 pl-3 text-sm">{e.quote}</blockquote>
-                  <figcaption className="font-mono text-[11px] text-muted-foreground">
+                  <figcaption className="font-mono type-meta text-muted-foreground">
                     {e.path}
                     {e.line ? `:${e.line}` : ""}
                   </figcaption>
@@ -654,7 +654,7 @@ function GateRow({ g }: { g: Gate }) {
           {g.passed === false && g.examples && g.examples.length > 0 && (
             <ul className="mt-1 flex flex-col gap-0.5">
               {g.examples.slice(0, 8).map((x) => (
-                <li key={x} className="truncate font-mono text-[11px]">
+                <li key={x} className="truncate font-mono type-meta">
                   {x}
                 </li>
               ))}

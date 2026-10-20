@@ -307,7 +307,7 @@ function GraphStage({ data, types, filters, selected, onSelect, flat, height, on
         onUnavailable={onUnavailable}
         handle={handle}
       />
-      <p className="pointer-events-none absolute right-3 bottom-3 rounded-md border bg-card/90 px-2 py-1 text-[11px] text-muted-foreground shadow-sm">
+      <p className="pointer-events-none absolute right-3 bottom-3 rounded-md border bg-card/90 px-2 py-1 type-meta text-muted-foreground shadow-sm">
         {flat ? "Drag to pan · scroll to zoom · F lifts it" : "Drag to turn · right-drag to pan · scroll to zoom · F flattens"}
       </p>
     </div>

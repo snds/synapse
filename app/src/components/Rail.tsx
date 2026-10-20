@@ -72,8 +72,8 @@ function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentP
 
 const itemClass = (current: boolean) =>
   cn(
-    "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-    current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/60",
+    "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left type-support outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+    current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/60",
   );
 
 export function Rail({ place }: { place: Place }) {
@@ -85,7 +85,7 @@ export function Rail({ place }: { place: Place }) {
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">
       {/* The 52px top row: on macOS the window buttons sit at its left, and the row moves the window. */}
       <div className={cn("flex h-13 shrink-0 items-center gap-2 px-4 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
-        <span className="flex size-6 items-center justify-center rounded-md bg-primary text-[13px] text-primary-foreground">
+        <span className="flex size-6 items-center justify-center rounded-md bg-primary type-support text-primary-foreground">
           <Icon name="hub" fill />
         </span>
         <span className="text-sm font-semibold">{brand.name}</span>
@@ -93,7 +93,7 @@ export function Rail({ place }: { place: Place }) {
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2">
         {PLACES.map((g) => (
           <div key={g.group}>
-            <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.group}</p>
+            <p className="px-2 pb-1 type-overline text-muted-foreground">{g.group}</p>
             <ul className="flex flex-col gap-px">
               {g.items.map((it) => (
                 <li key={it.id}>
@@ -101,7 +101,7 @@ export function Rail({ place }: { place: Place }) {
                     <Icon name={it.icon} fill={place === it.id} />
                     <span className="flex-1 truncate">{it.label}</span>
                     {it.id === "health" && urgent > 0 && (
-                      <span className="rounded-full bg-warning-surface px-1.5 text-[11px] font-medium tabular-nums text-warning-text">
+                      <span className="rounded-full bg-warning-surface px-1.5 type-meta font-medium tabular-nums text-warning-text">
                         {urgent}
                         <span className="sr-only"> critical or high-severity issues</span>
                       </span>
@@ -192,8 +192,8 @@ function ProfileRow() {
             <AvatarFallback>{me ? initials(me.name) : ""}</AvatarFallback>
           </Avatar>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{me?.name ?? "\u00a0"}</span>
-            <span className="block truncate text-[11px] text-muted-foreground">{me?.device ?? "\u00a0"}</span>
+            <span className="block truncate type-support font-medium text-sidebar-foreground">{me?.name ?? "\u00a0"}</span>
+            <span className="block truncate type-meta text-muted-foreground">{me?.device ?? "\u00a0"}</span>
           </span>
           <Icon name="unfold_more" />
         </DropdownMenuTrigger>

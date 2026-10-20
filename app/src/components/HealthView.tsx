@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
@@ -12,7 +12,7 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
 import { AgentFix, AgentFixStatus, DraftAutomatic, useRemedyContext } from "@/components/Remedies";
 import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
-import { byRemedy, counted, groupTitle, REMEDY, type Remedy } from "@/lib/remedy";
+import { byRemedy, counted, groupTitle, REMEDY, type CheckGroup, type Remedy } from "@/lib/remedy";
 import { plain } from "@/lib/rich";
 import { withTrend } from "@/lib/imports";
 import { ago } from "@/lib/resume";
@@ -68,7 +68,7 @@ function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: strin
             <span className="text-xs font-medium capitalize">{p.state === "proposed" ? "Waiting" : p.state === "superseded" ? "Replaced" : p.state}</span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{p.title}</span>
-              <span className="block truncate font-mono text-[11px] text-muted-foreground">{p.files.join(", ")}</span>
+              <span className="block truncate font-mono type-meta text-muted-foreground">{p.files.join(", ")}</span>
             </span>
           </button>
         </li>
@@ -136,7 +136,7 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{o.label}</span>
                   <span className="block truncate text-xs text-muted-foreground">{o.does}</span>
-                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                  <span className="block truncate font-mono type-meta text-muted-foreground">
                     {o.tool} {o.run} · {last ? `${outcome(last)} · ${ago(last.started)}` : "not run yet"}
                     {o.info.network && " · uses the network"}
                     {writes && " · writes files"}
@@ -218,7 +218,7 @@ function Scores() {
                   {failed ? `Fails ${r.failed.join(", ")}` : `${r.passed} gates pass`}
                   {r.tracked > 0 && `, ${r.tracked} tracked`}
                 </span>
-                <span className="block truncate font-mono text-[11px] text-muted-foreground">{r.output}</span>
+                <span className="block truncate font-mono type-meta text-muted-foreground">{r.output}</span>
               </span>
               <span className="text-right text-xs text-muted-foreground">
                 <span className="block">{ago(r.at)}</span>
@@ -264,7 +264,7 @@ function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
                 {job.issues.map((i, n) => (
                   <li key={n} className="flex flex-col gap-0.5">
                     <span>{i.summary}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">{i.check}</span>
+                    <span className="font-mono type-meta text-muted-foreground">{i.check}</span>
                   </li>
                 ))}
               </ul>
@@ -303,6 +303,55 @@ function IssueRow({ i, selected, onSelect, nested }: { i: HealthIssue; selected?
         <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
       </span>
     </button>
+  );
+}
+
+/**
+ * Issues that share a check, as one row that opens to them. The row is a toggle button
+ * (`aria-expanded`) and the check's own action sits beside it, so neither is nested in the other
+ * and pressing the action never opens the group.
+ */
+function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }: {
+  g: CheckGroup<HealthIssue>;
+  remedy: Remedy;
+  withAction: boolean;
+  selected?: string;
+  onSelect: (id: string) => void;
+  onReview: () => void;
+}) {
+  const [open, setOpen] = useState(() => g.issues.some((i) => i.id === selected));
+  const id = useId();
+  return (
+    <>
+      <div className="flex items-center gap-3 pr-6">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="grid min-w-0 flex-1 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 py-2.5 pl-6 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+        >
+          <SeverityBadge severity={g.worst} />
+          <span className="min-w-0">
+            <span className="type-body-strong block truncate">{groupTitle(g)}</span>
+            <span className="type-meta block truncate text-muted-foreground">
+              {counted(g.issues.length, "issue")}{g.files > g.issues.length && ` over ${counted(g.files, "file")}`} · <span className="font-mono">{g.check}</span>
+            </span>
+          </span>
+          <span className={cn("flex pr-1 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron_right" /></span>
+        </button>
+        {withAction && <RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small />}
+      </div>
+      {open && (
+        <ul id={id} className="divide-y border-t bg-muted/20" aria-label={groupTitle(g)}>
+          {g.issues.map((i) => (
+            <li key={i.id}>
+              <IssueRow i={i} selected={selected} onSelect={onSelect} nested />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -355,28 +404,7 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
                   </li>
                 ) : (
                   <li key={g.check}>
-                    <details className="group" open={g.issues.some((i) => i.id === selected)}>
-                      {/* The same columns as a single issue's row, so titles line up; the chevron
-                          that opens the group sits at the row's end. */}
-                      <summary className="grid cursor-pointer list-none grid-cols-[96px_minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5 pr-6 pl-6 outline-none select-none hover:bg-muted/60 focus-visible:bg-accent [&::-webkit-details-marker]:hidden">
-                        <SeverityBadge severity={g.worst} />
-                        <span className="min-w-0">
-                          <span className="type-body-strong block truncate">{groupTitle(g)}</span>
-                          <span className="type-meta block truncate text-muted-foreground">
-                            {counted(g.issues.length, "issue")}{g.files > g.issues.length && ` over ${counted(g.files, "file")}`} · <span className="font-mono">{g.check}</span>
-                          </span>
-                        </span>
-                        {groups.length > 1 ? <RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small /> : <span />}
-                        <span className="flex text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"><Icon name="chevron_right" /></span>
-                      </summary>
-                      <ul className="divide-y border-t bg-muted/20">
-                        {g.issues.map((i) => (
-                          <li key={i.id}>
-                            <IssueRow i={i} selected={selected} onSelect={onSelect} nested />
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
+                    <CheckGroupItem g={g} remedy={remedy} withAction={groups.length > 1} selected={selected} onSelect={onSelect} onReview={onReview} />
                   </li>
                 ),
               )}

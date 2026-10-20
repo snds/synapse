@@ -19,6 +19,8 @@ import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
 import { remember } from "@/lib/palette";
 import { ago, composePrompt, gist, longTermIndex, recall } from "@/lib/resume";
+import { Lead, Rich } from "@/components/Rich";
+import { lead, plain } from "@/lib/rich";
 
 /** Days after which a baton counts as stale. */
 const STALE_DAYS = 14;
@@ -88,7 +90,7 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
         {groups.map(([persona, ps]) => (
           <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"}>
             {personas.length > 1 && (
-              <h2 className="flex items-center gap-2 px-4 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <h2 className="type-overline flex items-center gap-2 px-4 pt-4 pb-1 text-muted-foreground">
                 {personaLabel(persona)} <span className="tabular-nums">{ps.length}</span>
               </h2>
             )}
@@ -108,14 +110,14 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
                       )}
                     >
                       <span className="flex items-baseline gap-2">
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
-                        <span className={cn("shrink-0 text-xs tabular-nums", stale ? "text-warning-text" : "text-muted-foreground")}>
+                        <span className="type-body-strong min-w-0 flex-1 truncate">{p.title}</span>
+                        <span className={cn("type-meta shrink-0 tabular-nums", stale ? "text-warning-text" : "text-muted-foreground")}>
                           {stale && <span className="sr-only">Stale: </span>}
                           {ago(new Date(p.modified * 1000).toISOString())}
                         </span>
                       </span>
                       {(p.fields.next_action ?? p.fields.current_focus) && (
-                        <span className="line-clamp-2 text-xs text-muted-foreground">{p.fields.next_action ?? p.fields.current_focus}</span>
+                        <span className="type-support line-clamp-2 text-muted-foreground">{plain(lead(p.fields.next_action ?? p.fields.current_focus ?? "", 160).lead)}</span>
                       )}
                     </button>
                   </li>
@@ -157,16 +159,16 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
       {/* The title takes the full width, however long; the actions sit on their own row. */}
       <header className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold break-words">{project.title}</h2>
+        <h2 className="type-page-title break-words">{project.title}</h2>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <p className="type-meta flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             {project.persona && (
               <Badge variant="outline" title={project.profile ? `Context profile: ${project.profile}` : undefined}>
                 <Icon name="person" data-icon="inline-start" /> {personaLabel(project.persona)}
               </Badge>
             )}
             <span>Baton changed <span className="tabular-nums">{changedOn(project.modified)}</span></span>
-            <span className="min-w-0 truncate font-mono text-[11px]" title={project.path}>{project.path}</span>
+            <span className="min-w-0 truncate font-mono" title={project.path}>{project.path}</span>
           </p>
           <div className="flex gap-2">
             <CopyLink primary path={project.path} extra={{ project: project.path, item: undefined }} label="Copy a link to this project" />
@@ -245,22 +247,21 @@ function LastTime({ project, loading, r }: { project: Project; loading: boolean;
   const [more, setMore] = useState(false);
   return (
     <section aria-label="Last time" data-item={fieldItem("last_action")} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-      <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground" title={`Last time on ${project.title}`}>
-        Last time on {project.title}
-      </p>
+      {/* The title is just above, so the label doesn't repeat it (F24). */}
+      <p className="type-overline text-muted-foreground" title={`Last time on ${project.title}`}>Last time</p>
       {loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Recalling…</p>
       ) : (
         <>
           <div className="flex flex-col gap-1">
-            <p className={cn("text-sm font-medium break-words", !more && "line-clamp-3")}>{r.what ?? "No history entry yet"}</p>
-            <p className="text-xs text-muted-foreground">{[r.when && ago(r.when), r.who].filter(Boolean).join(" · ")}</p>
+            <p className={cn("type-group-title type-measure break-words", !more && "line-clamp-3")}>{r.what ? <Rich text={r.what} /> : "No history entry yet"}</p>
+            <p className="type-meta text-muted-foreground">{[r.when && ago(r.when), r.who].filter(Boolean).join(" · ")}</p>
             {r.detail && (
               <>
-                <p className={cn("text-sm whitespace-pre-wrap break-words", !more && "line-clamp-3")}>{r.detail}</p>
+                <p className={cn("type-body type-measure whitespace-pre-wrap break-words", !more && "line-clamp-3")}><Rich text={r.detail} /></p>
                 {(r.detail.length > 240 || (r.what?.length ?? 0) > 160) && (
-                  <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => setMore(!more)} aria-expanded={more}>
-                    {more ? "Show less" : "Show all"}
+                  <button type="button" className="type-meta self-start text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => setMore(!more)} aria-expanded={more}>
+                    {more ? "Show less" : "Show the rest"}
                   </button>
                 )}
               </>
@@ -268,8 +269,8 @@ function LastTime({ project, loading, r }: { project: Project; loading: boolean;
           </div>
           {(r.heading || r.next) && (
             <dl className="grid gap-3 border-t pt-3 sm:grid-cols-2">
-              {r.heading && <Fact label="Where it was heading"><span className="line-clamp-4">{r.heading}</span></Fact>}
-              {r.next && <Fact label="Next action"><span className="line-clamp-4">{r.next}</span></Fact>}
+              {r.heading && <Fact label="Where it was heading"><Lead text={r.heading} max={180} /></Fact>}
+              {r.next && <Fact label="Next action"><Lead text={r.next} max={180} /></Fact>}
             </dl>
           )}
         </>
@@ -317,9 +318,9 @@ function Timeline({ moments, index }: { moments: Moment[]; index?: string }) {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {oldest && <span className="text-xs text-muted-foreground">Back to {oldest.slice(0, 10)}</span>}
+        {oldest && <span className="type-meta text-muted-foreground">Back to {oldest.slice(0, 10)}</span>}
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="type-support type-measure text-muted-foreground">
         Current is the Live handoff, above. Recent is {TIER.recent.where}; long-term is {TIER["long-term"].where}
         {index && <> (<span className="font-mono break-all">{index}</span>)</>}; the record is {TIER.record.where}.
       </p>
@@ -328,7 +329,7 @@ function Timeline({ moments, index }: { moments: Moment[]; index?: string }) {
       ) : (
         [...months.entries()].map(([month, ms]) => (
           <section key={month} aria-label={month}>
-            <h3 className="pb-2 text-xs font-semibold text-muted-foreground">
+            <h3 className="type-overline pb-2 text-muted-foreground">
               {month === "Undated" ? month : new Date(`${month}-15T12:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "long" })}
             </h3>
             <ol className="relative ml-2 flex flex-col border-l">
@@ -354,7 +355,7 @@ function MomentRow({ m }: { m: Moment }) {
   const text = m.kind === "session" ? gist(m, 4000) : m.body;
   return (
     <li className="relative pb-4 pl-5 last:pb-0">
-      <span aria-hidden className={cn("absolute top-0.5 -left-[9px] flex size-[17px] items-center justify-center rounded-full border bg-background text-[11px]", m.kind === "commit" ? "text-muted-foreground" : "text-foreground")}>
+      <span aria-hidden className={cn("absolute top-0.5 -left-[9px] flex size-[17px] items-center justify-center rounded-full border bg-background type-meta", m.kind === "commit" ? "text-muted-foreground" : "text-foreground")}>
         <Icon name={k.icon} />
       </span>
       <div className="flex flex-col gap-0.5">
@@ -364,10 +365,10 @@ function MomentRow({ m }: { m: Moment }) {
           <span>· {TIER[m.tier]?.label ?? m.tier}</span>
           {m.agent && <span className="break-words">{m.agent}</span>}
         </p>
-        <p className={cn("break-words", m.kind === "commit" ? "text-[13px]" : "text-sm font-medium")}>{m.title}</p>
+        <p className={cn("break-words", m.kind === "commit" ? "type-support" : "text-sm font-medium")}>{m.title}</p>
         {text && (
           <>
-            <p className={cn("text-[13px] whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-2")}>{text}</p>
+            <p className={cn("type-support whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-2")}>{text}</p>
             {text.length > 160 && (
               <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" aria-expanded={open} onClick={() => setOpen(!open)}>
                 {open ? "Show less" : "Show all"}
@@ -375,7 +376,7 @@ function MomentRow({ m }: { m: Moment }) {
             )}
           </>
         )}
-        <p className="font-mono text-[11px] break-all text-muted-foreground">
+        <p className="font-mono type-meta break-all text-muted-foreground">
           {m.source}
           {m.commit && ` · ${m.commit.slice(0, 7)}`}
         </p>

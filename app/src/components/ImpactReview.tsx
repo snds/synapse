@@ -18,7 +18,7 @@ function Section({ title, note, items }: { title: string; note: string; items: s
       </p>
       <p className="text-xs text-muted-foreground">{note}</p>
       {items.length > 0 && (
-        <ul className="selectable flex flex-col font-mono text-[11px] text-muted-foreground">
+        <ul className="selectable flex flex-col font-mono type-meta text-muted-foreground">
           {items.slice(0, 20).map((i) => <li key={i} className="truncate">{i}</li>)}
           {items.length > 20 && <li>and {items.length - 20} more</li>}
         </ul>

@@ -15,7 +15,7 @@ export type Palette3D = {
 };
 
 /** A label over the canvas, in the theme's colors (the classes are Tailwind's, scanned from here). */
-const LABEL = "absolute left-0 top-0 max-w-64 truncate rounded border bg-card/90 px-1.5 py-0.5 text-[11px] text-foreground shadow-sm";
+const LABEL = "absolute left-0 top-0 max-w-64 truncate rounded border bg-card/90 px-1.5 py-0.5 type-meta text-foreground shadow-sm";
 const LABEL_STRONG = `${LABEL} border-foreground/40 font-medium`;
 
 /** How long Flatten and Lift take; none when the system asks for less motion. */

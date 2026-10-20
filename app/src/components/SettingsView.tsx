@@ -23,7 +23,7 @@ type Settings = {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-[13px] font-semibold">{title}</h2>
+      <h2 className="type-group-title">{title}</h2>
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm">{children}</div>
     </section>
   );
@@ -97,7 +97,7 @@ export function SettingsView() {
         <nav aria-label="Settings sections" className="flex flex-col gap-4 overflow-y-auto border-r p-3">
           {SETTINGS_SECTIONS.map((g) => (
             <div key={g.group}>
-              <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.group}</p>
+              <p className="px-2 pb-1 type-overline text-muted-foreground">{g.group}</p>
               <ul className="flex flex-col gap-px">
                 {g.items.map((it) => (
                   <li key={it.id}>
@@ -106,8 +106,8 @@ export function SettingsView() {
                       search={{ section: it.id === "general" ? undefined : it.id }}
                       aria-current={section === it.id ? "page" : undefined}
                       className={cn(
-                        "flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        section === it.id ? "bg-accent font-medium text-accent-foreground" : "hover:bg-muted/60",
+                        "flex h-8 items-center gap-2.5 rounded-md px-2 type-support outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        section === it.id ? "bg-accent font-medium text-accent-foreground" : "text-foreground hover:bg-muted/60",
                       )}
                     >
                       <Icon name={it.icon} fill={section === it.id} />
