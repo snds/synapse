@@ -104,6 +104,34 @@ export function AgentFix({ scope, label = "Draft fixes", variant = "default" }: 
   );
 }
 
+/**
+ * The files a fix covers, by short name. Each name stays whole (a hyphenated name never breaks
+ * across lines), the first few show, and "and 49 more" opens the rest.
+ */
+function FileNames({ files }: { files: string[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? files : files.slice(0, 3);
+  const rest = files.length - shown.length;
+  return (
+    <p className={cn("type-body", all && "max-h-40 overflow-y-auto")}>
+      {shown.map((f, i) => (
+        <span key={f} title={f}>
+          <span className="whitespace-nowrap">{shortName(f)}</span>
+          {i < shown.length - 1 && ", "}
+        </span>
+      ))}
+      {rest > 0 && (
+        <>
+          {" "}
+          <button type="button" className="text-primary underline-offset-2 outline-none hover:underline focus-visible:underline" aria-expanded={all} onClick={() => setAll(true)}>
+            and {rest.toLocaleString()} more
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
 function ConfirmAgentFix({ scope, onClose }: { scope: FixScope; onClose: () => void }) {
   const queries = useQueryClient();
   const est = useQuery(agentFixEstimateQuery(scope));
@@ -146,10 +174,7 @@ function ConfirmAgentFix({ scope, onClose }: { scope: FixScope; onClose: () => v
                 {plan.length > 1 && <p className="type-group-title">{p.what}</p>}
                 <div className="flex flex-col gap-0.5">
                   <p className="type-overline">What needs fixing</p>
-                  <p className="type-body">
-                    {p.files.slice(0, 3).map(shortName).join(", ")}
-                    {p.files.length > 3 && <span className="text-muted-foreground"> and {counted(p.files.length - 3, "more")}</span>}
-                  </p>
+                  <FileNames files={p.files} />
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <p className="type-overline">What changes</p>
@@ -171,7 +196,7 @@ function ConfirmAgentFix({ scope, onClose }: { scope: FixScope; onClose: () => v
             )}
             <div className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2.5">
               <p className="type-support">
-                <span className="font-medium text-foreground">Cost:</span> about {tokens(e!.tokens)} of your Claude use.
+                <span className="font-medium text-foreground">Cost:</span> about {tokens(e!.tokens)} of Claude use.
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">

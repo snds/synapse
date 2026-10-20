@@ -19,8 +19,11 @@ test("each state lights its step", () => {
 });
 
 test("costs and progress read in words", () => {
-  assert.equal(tokens(5_770_000), "5.8 million tokens");
-  assert.equal(tokens(76_800), "77 thousand tokens");
+  assert.equal(tokens(5_770_000), "5.8m tokens");
+  assert.equal(tokens(76_800), "77k tokens");
+  assert.equal(tokens(427_300), "427k tokens");
+  assert.equal(tokens(1_500), "1.5k tokens");
+  assert.equal(tokens(1_400_000_000), "1.4b tokens");
   assert.equal(tokens(900), "900 tokens");
   const i: ImportInfo = { ...base, state: "scanning", passes: [
     { pass: "p1", label: "a", files: 3, state: "complete", cost_usd: 1.5 },

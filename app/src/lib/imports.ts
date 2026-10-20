@@ -148,8 +148,8 @@ export function steps(i: ImportInfo): Step[] {
 
 /** A token count in words. */
 export function tokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} million tokens`;
-  if (n >= 1_000) return `${Math.round(n / 1_000).toLocaleString()} thousand tokens`;
+  // Large numbers as compact digits, never words (Sean, 2026-10-20): 427k, 5.8m, 1.4b.
+  if (n >= 1_000) return `${compact(n)} tokens`;
   return `${n.toLocaleString()} tokens`;
 }
 
@@ -198,4 +198,16 @@ export function withTrend(rows: ScoreRow[]): (ScoreRow & { before?: number })[] 
     const prev = sorted.slice(n + 1).find((x) => x.source === r.source);
     return prev ? { ...r, before: prev.failed.length } : r;
   });
+}
+
+/** A large number as compact digits: 1.5k, 427k, 5.8m, 1.4b. Under 1,000 it's the number itself. */
+export function compact(n: number): string {
+  const step = (d: number, unit: string) => {
+    const v = n / d;
+    return `${v < 10 ? Number(v.toFixed(1)) : Math.round(v)}${unit}`;
+  };
+  if (n >= 1e9) return step(1e9, "b");
+  if (n >= 1e6) return step(1e6, "m");
+  if (n >= 1e3) return step(1e3, "k");
+  return n.toLocaleString();
 }
