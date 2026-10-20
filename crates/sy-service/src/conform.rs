@@ -185,6 +185,54 @@ pub fn waiting_files(store: &Store) -> BTreeSet<String> {
         .collect()
 }
 
+/// Drafts the automatic fixes on request (Sean's UI review round 2, F22), not only after a change:
+/// every mechanical issue in `report`, or only those of `checks`, whose file no waiting proposal
+/// already changes, as one proposal saved for review. Nothing is written until it's accepted.
+/// The answer: the saved proposal (or `null` when there was nothing to draft), how many issues it
+/// fixes, and those left with the reason each has no automatic fix.
+pub fn draft(
+    shared: &Shared,
+    report: &CheckReport,
+    checks: Option<&[String]>,
+    created: &str,
+) -> Result<Value, String> {
+    let store = shared.store.as_ref().ok_or("no proposal store")?;
+    let ix = shared.index.lock().map_err(|e| e.to_string())?;
+    let root = ix.root().to_path_buf();
+    let snap = Snapshot::read(&ix).map_err(|e| e.to_string())?;
+    let rules = Rules::load(&root);
+    let waiting = waiting_files(store);
+    let wanted: Vec<Issue> = report
+        .issues
+        .iter()
+        .filter(|i| i.fix_kind == "mechanical")
+        .filter(|i| checks.is_none_or(|c| c.iter().any(|k| k == &i.check)))
+        .filter(|i| i.nodes.first().is_none_or(|n| !waiting.contains(n)))
+        .cloned()
+        .collect();
+    let fixes = sy_check::fixes::fixes(&snap, &wanted, &rules);
+    let left: Vec<Value> = fixes
+        .left
+        .iter()
+        .map(|l| json!({"check": l.check, "path": l.path, "count": l.count, "why": l.why}))
+        .collect();
+    if fixes.proposal.effective().next().is_none() {
+        return Ok(json!({"proposal": null, "fixed": 0, "left": left}));
+    }
+    let mut proposal = fixes.proposal;
+    proposal.why = format!(
+        "drafted on request: {} automatic {}",
+        fixes.fixed.len(),
+        if fixes.fixed.len() == 1 {
+            "fix"
+        } else {
+            "fixes"
+        }
+    );
+    let saved = store.save(&proposal, created).map_err(|e| e.to_string())?;
+    Ok(json!({"proposal": saved_json(&saved, false), "fixed": fixes.fixed.len(), "left": left}))
+}
+
 /// What a check run that followed changes leads to.
 #[derive(Debug, Default)]
 pub struct After {

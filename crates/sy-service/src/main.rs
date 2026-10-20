@@ -254,6 +254,15 @@ fn tray_loop(
                     .runs
                     .on_done(move |kind, data| api.broadcast(kind, data));
             }
+            // And each agent fix run (round 2, F22): its files stay out of the event while locked.
+            if let Some(api) = api.clone() {
+                let quiet = Arc::downgrade(&shared);
+                shared.fixes.on_done(move |kind, data| {
+                    if let Some(s) = quiet.upgrade() {
+                        api.broadcast(kind, s.event_data(kind, data));
+                    }
+                });
+            }
             // So is each change to an import (Stage 3 item 6).
             if let Some(api) = api.clone() {
                 shared

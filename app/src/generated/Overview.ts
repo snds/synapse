@@ -14,4 +14,12 @@ issues: Array<Issue>,
 /**
  * False until the workspace declares a model version; v3 rules are grouped until then (D88).
  */
-migrated: boolean, };
+migrated: boolean, 
+/**
+ * The checks whose issues the engine fixes by itself (round 2, F21).
+ */
+automatic: Array<string>, 
+/**
+ * The checks whose edits no agent is asked to draft, and why.
+ */
+not_for_agents: { [key in string]: string }, };

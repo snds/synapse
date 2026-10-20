@@ -387,6 +387,11 @@ impl Index {
         &self.root
     }
 
+    /// The layout it reads files with.
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
     /// Every indexed file, by path, as the checks read it.
     pub fn files(&self) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare(

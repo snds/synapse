@@ -14,6 +14,7 @@
 //! - [`settings`], [`status`], [`icon`] and [`autostart`]: what the service program (`main.rs`)
 //!   shares with the app, shows in the tray, and needs to start at login.
 
+pub mod agentfix;
 pub mod api;
 pub mod autostart;
 pub mod conform;

@@ -40,6 +40,7 @@
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -115,6 +116,10 @@ pub struct Overview {
     pub issues: Vec<Issue>,
     /// False until the workspace declares a model version; v3 rules are grouped until then (D88).
     pub migrated: bool,
+    /// The checks whose issues the engine fixes by itself (round 2, F21).
+    pub automatic: Vec<&'static str>,
+    /// The checks whose edits no agent is asked to draft, and why.
+    pub not_for_agents: BTreeMap<&'static str, &'static str>,
 }
 
 /// What the service shares with every connection.
@@ -140,6 +145,8 @@ pub struct Shared {
     pub imports: Arc<crate::imports::Imports>,
     /// Merges into this workspace (Stage 3 item 11, D99).
     pub merges: Arc<crate::merges::Merges>,
+    /// Fixes an agent drafts on your OK (round 2, F22; D114).
+    pub fixes: Arc<crate::agentfix::AgentFixes>,
 }
 
 impl Shared {
@@ -157,6 +164,7 @@ impl Shared {
             runs: Arc::new(crate::runs::Runs::default()),
             imports: Arc::new(crate::imports::Imports::default()),
             merges: Arc::new(crate::merges::Merges::default()),
+            fixes: Arc::new(crate::agentfix::AgentFixes::default()),
         }
     }
 
@@ -216,6 +224,24 @@ pub fn saved_json(s: &Saved, with_diff: bool) -> Value {
         v["diff"] = json!(s.proposal().map(|p| p.diff()).unwrap_or_default());
     }
     v
+}
+
+/// A parameter that is a list of strings, when it's there.
+fn strings(params: &Value, name: &str) -> Option<Vec<String>> {
+    params.get(name).and_then(Value::as_array).map(|a| {
+        a.iter()
+            .filter_map(|c| c.as_str().map(str::to_owned))
+            .collect()
+    })
+}
+
+/// The checks' latest run: the checker's, or a fresh one when it hasn't run yet.
+fn latest_checks(shared: &Shared) -> Result<sy_check::CheckReport, RpcError> {
+    if let Some(r) = shared.checks.lock().map_err(failed)?.clone() {
+        return Ok(r);
+    }
+    let ix = shared.index.lock().map_err(failed)?;
+    sy_check::run(&ix).map_err(failed)
 }
 
 fn failed(e: impl ToString) -> RpcError {
@@ -308,6 +334,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 coverage: ix.coverage().map_err(failed)?,
                 issues,
                 migrated: checks.migrated,
+                automatic: sy_check::fixes::FIXABLE.to_vec(),
+                not_for_agents: crate::agentfix::NOT_FOR_AGENTS.into_iter().collect(),
             };
             serde_json::to_value(overview).map_err(failed)
         }
@@ -335,6 +363,56 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::runs::list(&snap).map_err(failed)?).map_err(failed)
         }
         "tool_jobs" => serde_json::to_value(shared.runs.jobs()).map_err(failed),
+        "agent_fix_estimate" => {
+            let (checks, paths) = (
+                strings(&req.params, "checks"),
+                strings(&req.params, "paths"),
+            );
+            let report = latest_checks(shared)?;
+            let est =
+                crate::agentfix::estimate(shared, &report, checks.as_deref(), paths.as_deref())
+                    .map_err(failed)?;
+            serde_json::to_value(est).map_err(failed)
+        }
+        "agent_fix" => {
+            let (checks, paths) = (
+                strings(&req.params, "checks"),
+                strings(&req.params, "paths"),
+            );
+            let tokens = req
+                .params
+                .get("confirm_tokens")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    RpcError::new(
+                        RpcError::BAD_PARAMS,
+                        "agent_fix needs confirm_tokens: the expected cost you showed",
+                    )
+                })?;
+            let budget = req
+                .params
+                .get("budget_usd")
+                .and_then(Value::as_f64)
+                .unwrap_or(1.0);
+            let total = req.params.get("total_usd").and_then(Value::as_f64);
+            let report = latest_checks(shared)?;
+            let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let job = shared
+                .fixes
+                .start(
+                    shared,
+                    &report,
+                    checks.as_deref(),
+                    paths.as_deref(),
+                    tokens,
+                    budget,
+                    total,
+                    &now,
+                )
+                .map_err(failed)?;
+            serde_json::to_value(job).map_err(failed)
+        }
+        "agent_fix_jobs" => serde_json::to_value(shared.fixes.jobs()).map_err(failed),
         "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
         "import_scores" => serde_json::to_value(shared.imports.scores()).map_err(failed),
         "import_prepare" => {
@@ -531,7 +609,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "surface_plan" | "surface_install" | "surface_uninstall" | "surface_records" => {
             crate::installs::call(shared, &req.method, &req.params).map_err(failed)
         }
-        "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" => {
+        "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" | "draft_fixes" => {
             proposals(shared, &req.method, &req.params)
         }
         "graph" => {
@@ -795,6 +873,13 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
         .ok_or_else(|| failed("this service keeps no proposals"))?;
     let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
     match method {
+        // Automatic fixes drafted on request (F22): all of them, or one check's.
+        "draft_fixes" => {
+            let checks = strings(params, "checks");
+            let report = latest_checks(shared)?;
+            let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            crate::conform::draft(shared, &report, checks.as_deref(), &created).map_err(failed)
+        }
         "proposals" => {
             let list = store.list().map_err(failed)?;
             Ok(json!(

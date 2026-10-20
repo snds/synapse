@@ -137,6 +137,7 @@ fn slug(s: &str) -> String {
 }
 
 /// A folder of saved proposals for one workspace.
+#[derive(Clone)]
 pub struct Store {
     pub dir: PathBuf,
     /// When set, the text of every proposal written is sealed to this key (D97).

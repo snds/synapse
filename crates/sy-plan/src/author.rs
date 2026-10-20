@@ -133,6 +133,11 @@ impl Writer {
     }
 
     pub fn args(&self) -> Vec<String> {
+        self.args_for(&answer_schema())
+    }
+
+    /// The same Claude Code, no tools, answering in `schema`'s shape (the fixer's, D114).
+    pub fn args_for(&self, schema: &Value) -> Vec<String> {
         let mut a: Vec<String> = [
             "-p",
             "--output-format",
@@ -149,7 +154,7 @@ impl Writer {
         .map(str::to_owned)
         .collect();
         a.push("--json-schema".to_owned());
-        a.push(answer_schema().to_string());
+        a.push(schema.to_string());
         if let Some(m) = &self.model {
             a.extend(["--model".to_owned(), m.clone()]);
         }

@@ -237,6 +237,49 @@ fn the_local_api_answers_only_after_hello_and_pushes_events() {
 }
 
 #[test]
+fn automatic_fixes_are_drafted_on_request_once() {
+    // F22: draft_fixes drafts every automatic fix not already waiting, as one proposal; asked
+    // again, it drafts nothing more. Nothing is written until the proposal is accepted.
+    use sy_service::api::{Session, Shared, handle_line};
+    use sy_write::store::Store;
+
+    let ws = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    let broken = "---\ndraft: yes\n---\n# Note\n";
+    write(r, "notes/a.md", broken);
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), Store::at(data.path()));
+    let mut session = Session::default();
+    let mut call = |line: &str| -> serde_json::Value {
+        serde_json::from_str(&handle_line(&shared, &mut session, line).unwrap()).unwrap()
+    };
+    call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#);
+    let first = call(r#"{"jsonrpc":"2.0","id":1,"method":"draft_fixes"}"#);
+    let drafted = &first["result"];
+    assert_eq!(drafted["fixed"], 1, "{first}");
+    assert_eq!(drafted["proposal"]["files"][0], "notes/a.md");
+    assert_eq!(
+        std::fs::read_to_string(r.join("notes/a.md")).unwrap(),
+        broken,
+        "nothing written yet"
+    );
+    let again = call(r#"{"jsonrpc":"2.0","id":2,"method":"draft_fixes"}"#);
+    assert!(
+        again["result"]["proposal"].is_null(),
+        "not drafted twice while it waits: {again}"
+    );
+    let other = call(
+        r#"{"jsonrpc":"2.0","id":3,"method":"draft_fixes","params":{"checks":["skills.spec"]}}"#,
+    );
+    assert!(
+        other["result"]["proposal"].is_null(),
+        "only the checks asked for: {other}"
+    );
+}
+
+#[test]
 fn conformance_drafts_fixes_and_never_fights() {
     use std::collections::BTreeSet;
     use sy_service::api::{Session, Shared, handle_line};
