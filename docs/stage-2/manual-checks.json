@@ -1,0 +1,10 @@
+{
+  "doc": "Exit-test steps only a person can do, recorded when Sean reports them. scripts/scorecard.py reads this file; a test passes only when its automated half also passes.",
+  "S10": {
+    "result": "pass",
+    "date": "2026-10-19",
+    "by": "Sean",
+    "what": "The keyboard-only and VoiceOver walk-through in the Stage 2 checklist, section 2: every screen by keyboard, the Library and graph actions, VoiceOver on each screen.",
+    "found": "Zero issues."
+  }
+}

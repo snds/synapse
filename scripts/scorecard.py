@@ -21,7 +21,7 @@ automated one runs; the rest say what they wait for:
   S7  value round trip        the app's format tests
   S8  agent apps detection    scripts/surface-parity.py
   S9  resident cost           the running service's memory and CPU while idle
-  S10 accessibility           axe-core on every screen, contrast by APCA; the keyboard walk-through waits
+  S10 accessibility           axe-core on every screen, contrast by APCA, and the person's walk-through (manual-checks.json)
   S11 Windows parity          the Windows job of the latest CI run, and the Windows PC
   S12 clean uninstall         waits for packaging (item 16)
   S13 only you reach it       the API test (hello first, the socket's folder and file modes)
@@ -243,6 +243,20 @@ def from_test(name, measure, detail):
     return {"pass": ok, "measure": measure if ok else "fails", "detail": detail if ok else text.strip()[-300:]}
 
 
+def s13():
+    r = from_test("the_local_api_answers_only_after_hello_and_pushes_events", "refused",
+                  "hello first; the socket 0600 in a 0700 folder and the peer's user checked; the Windows pipe "
+                  "admits only this user (CI).")
+    person = manual("S13")
+    if r["pass"]:
+        r["detail"] += (f" From a second account ({person.get('by', 'a person')}, {person.get('date', '?')}): "
+                        f"{person.get('found', person.get('result'))}." if person
+                        else " Not yet tried from a second account.")
+        if person and person.get("result") != "pass":
+            r["pass"], r["measure"] = False, "a second account got in"
+    return r
+
+
 def s7():
     out = run(["node", "--test", "src/lib/format.test.ts"], cwd=REPO / "app", timeout=300)
     m = re.search(r"# pass (\d+)", out.stdout) or re.search(r"pass (\d+)", out.stdout)
@@ -301,6 +315,16 @@ def s9():
                       ", idle for 20 s, on the workspace in its settings"}
 
 
+def manual(test):
+    """A person's result for an exit test (docs/stage-2/manual-checks.json), or None."""
+    path = REPO / "docs" / "stage-2" / "manual-checks.json"
+    try:
+        entry = json.loads(path.read_text()).get(test)
+    except (OSError, ValueError):
+        return None
+    return entry if isinstance(entry, dict) else None
+
+
 def s10():
     build = run(["npx", "vite", "build"], cwd=REPO / "app", timeout=600)
     if build.returncode:
@@ -315,6 +339,12 @@ def s10():
     contrast = (f"APCA Bronze {c[1]} below, Silver+ target {c[2]} below, WCAG fallback {c[3]}, {c[4]} not measurable; "
                 if c else "")
     # A clean automated run is necessary, not sufficient: rules find about a third of real problems.
+    person = manual("S10")
+    if person and person.get("result") == "pass":
+        return {"pass": True, "measure": f"axe: {m[4]} serious; walk-through: {person.get('found', 'passed')}",
+                "detail": f"axe-core, WCAG 2.2 A and AA with contrast by APCA Bronze, on {m[1]} screens in {m[2]} themes: "
+                          f"{contrast}and {person.get('by', 'a person')}'s keyboard and VoiceOver walk-through on "
+                          f"{person.get('date', '?')}."}
     return {"pass": None, "measure": f"axe: {m[4]} serious",
             "detail": f"axe-core, WCAG 2.2 A and AA with contrast by APCA Bronze, on {m[1]} screens in {m[2]} themes: "
                       f"{contrast}the graph has a list version. Every action by keyboard, and a screen-reader pass, "
@@ -342,9 +372,7 @@ def stage2(snapshot):
         "S10": s10(),
         "S11": s11(),
         "S12": waiting("packaging and the uninstaller come with release (item 16)"),
-        "S13": from_test("the_local_api_answers_only_after_hello_and_pushes_events", "refused",
-                         "hello first; the socket 0600 in a 0700 folder and the peer's user checked; the Windows pipe "
-                         "admits only this user (CI). Not yet tried from a second account."),
+        "S13": s13(),
         "S14": from_test("locked_means_locked", "0 readable (test key)",
                          "while locked, proposals stay sealed and the API refuses content; Touch ID and Hello "
                          "wait for signing"),

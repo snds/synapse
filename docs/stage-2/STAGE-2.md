@@ -496,7 +496,7 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 | S7 | pass | 100% identical over 12 locales and 4 time zones |
 | S8 | pass | 0 writes; 39 apps, 10 found here, 0 differences from the Python probe |
 | S9 | pass | 82 MB, 0.0% CPU, idle for 20 s |
-| S10 | waiting | axe-core: 0 findings on 14 screens in 2 themes; the keyboard walk-through waits for a person |
+| S10 | pass | axe-core: 0 serious on 26 screens in 2 themes; Sean's keyboard and VoiceOver walk-through, 2026-10-19: zero issues ([manual-checks.json](manual-checks.json)) |
 | S11 | waiting | CI's Windows job passes; the Windows PC waits for PC time |
 | S12 | waiting | packaging and the uninstaller (item 16) |
 | S13 | pass | hello first, the socket's modes, the peer's user; not yet tried from a second account |
@@ -522,6 +522,7 @@ S1 (daily use) is Sean's own tally over two weeks.
   - **Now:** APCA Bronze 0 below, WCAG fallback 0. Silver+ finds 1,198 elements below its table, almost all because Silver allows no text under 14px and asks Lc 100 at 14px. That's the type scale, for Sean's UI review, not a color fix.
   - **Couldn't be measured: 216 elements,** mostly text beside an icon, graph list rows under the sticky header, and one-character numbers. They use the same color pairs as measured ones. `--out` lists each with its reason.
 - **Not a pass yet:** automated rules find about a third of real problems. The scorecard keeps S10 waiting until a person has done every action by keyboard and a screen-reader pass.
+- **Passed 2026-10-19:** Sean did every action by keyboard and the VoiceOver pass, following the checklist, and found zero issues. The result is in [manual-checks.json](manual-checks.json), which the scorecard reads beside the automated run.
 - **A testing trap found on the way:** a query string before the `#` (a cache-buster) is read by the router as part of a route's own parameters. The app never has one; the checks no longer use one.
 
 ## Decisions (2026-10-16)
