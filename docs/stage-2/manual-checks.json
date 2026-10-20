@@ -6,5 +6,12 @@
     "by": "Sean",
     "what": "The keyboard-only and VoiceOver walk-through in the Stage 2 checklist, section 2: every screen by keyboard, the Library and graph actions, VoiceOver on each screen.",
     "found": "Zero issues."
+  },
+  "S13": {
+    "result": "pass",
+    "date": "2026-10-19",
+    "by": "Sean",
+    "what": "The service's socket tried as the built-in nobody account, on the Personal MacBook Pro with the service running: sudo -u nobody nc -v -U \"~/Library/Application Support/design.snds.sy/run/service.sock\".",
+    "found": "Refused: nc exited 1. nc -v printed no reason. nobody can't enter the home folder (drwxr-x---), and the service's run/ folder (drwx------) and socket (srw-------) are owner-only"
   }
 }

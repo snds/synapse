@@ -499,7 +499,7 @@ D72's unlock, built now (D93), so Stage 4's access process inherits a tested one
 | S10 | pass | axe-core: 0 serious on 26 screens in 2 themes; Sean's keyboard and VoiceOver walk-through, 2026-10-19: zero issues ([manual-checks.json](manual-checks.json)) |
 | S11 | waiting | CI's Windows job passes; the Windows PC waits for PC time |
 | S12 | waiting | packaging and the uninstaller (item 16) |
-| S13 | pass | hello first, the socket's modes, the peer's user; not yet tried from a second account |
+| S13 | pass | hello first, the socket's modes, the peer's user; refused from a second account (`nobody`), 2026-10-19 ([manual-checks.json](manual-checks.json)) |
 | S14 | pass | with a test key; Touch ID and Hello wait for signing |
 
 S1 (daily use) is Sean's own tally over two weeks.
