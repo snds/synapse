@@ -10,7 +10,10 @@ import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
-import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type Run } from "@/lib/engine";
+import { AgentFix, AgentFixStatus, DraftAutomatic, useRemedyContext } from "@/components/Remedies";
+import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
+import { byRemedy, counted, groupTitle, REMEDY, type Remedy } from "@/lib/remedy";
+import { plain } from "@/lib/rich";
 import { withTrend } from "@/lib/imports";
 import { ago } from "@/lib/resume";
 import { busy, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolJob } from "@/lib/tools";
@@ -281,6 +284,110 @@ function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
   );
 }
 
+/** One issue as a row: its severity, what's wrong, and where. */
+function IssueRow({ i, selected, onSelect, nested }: { i: HealthIssue; selected?: string; onSelect: (id: string) => void; nested?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-current={selected === i.id ? "true" : undefined}
+      onClick={() => onSelect(i.id)}
+      className={cn(
+        "grid w-full grid-cols-[96px_minmax(0,1fr)] items-center gap-3 py-2.5 pr-6 text-left outline-none focus-visible:bg-accent",
+        nested ? "pl-12" : "pl-6",
+        selected === i.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+      )}
+    >
+      <SeverityBadge severity={i.severity} />
+      <span className="min-w-0">
+        <span className="type-body-strong block truncate">{plain(i.summary)}</span>
+        <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
+      </span>
+    </button>
+  );
+}
+
+/** The action a remedy offers, for all its issues or one check's. */
+function RemedyAction({ remedy, checks, count, onReview, small }: { remedy: Remedy; checks: string[]; count: number; onReview: () => void; small?: boolean }) {
+  // One check's action is secondary to its section's, so it's an outline button (same height).
+  const variant = small ? "outline" : "default";
+  if (remedy === "waiting") return <Button variant={variant} onClick={onReview}><Icon name="rule" /> Review</Button>;
+  if (remedy === "automatic") return <DraftAutomatic checks={checks} variant={variant} label={small ? "Draft these" : `Draft ${counted(count, "fix", "fixes")}`} />;
+  if (remedy === "agent") return <AgentFix scope={{ checks }} variant={variant} label={small ? "Draft these" : "Draft with an agent"} />;
+  return null;
+}
+
+/**
+ * The issues grouped by what fixes them (F21): drafted and waiting, fixes the app makes, fixes an
+ * agent can draft, your decisions, and the migration. Within each, issues that share a check are
+ * one group you can open, worst first, so 52 long descriptions read as one thing to do.
+ */
+function IssueGroups({ rows, selected, onSelect, onReview }: {
+  rows: HealthIssue[];
+  selected?: string;
+  onSelect: (id: string) => void;
+  onReview: () => void;
+}) {
+  const { hints, ctx } = useRemedyContext();
+  const sections = byRemedy(rows, hints, ctx);
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto" aria-label="Issues by what fixes them">
+      {sections.map(({ remedy, groups, count }) => {
+        const r = REMEDY[remedy];
+        const checks = groups.map((g) => g.check);
+        return (
+          <section key={remedy} aria-labelledby={`remedy-${remedy}`} className="border-b last:border-b-0">
+            <header className="flex flex-wrap items-start gap-x-3 gap-y-2 px-6 pt-5 pb-3">
+              <span className="mt-0.5 flex text-muted-foreground"><Icon name={r.icon} /></span>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <h2 id={`remedy-${remedy}`} className="type-section-title">
+                  {r.title} <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+                </h2>
+                <p className="type-support type-measure text-muted-foreground">{r.does}</p>
+                {remedy === "agent" && <AgentFixStatus />}
+              </div>
+              <RemedyAction remedy={remedy} checks={checks} count={count} onReview={onReview} />
+            </header>
+            <ul className="divide-y border-t" aria-label={r.title}>
+              {groups.map((g) =>
+                g.issues.length === 1 ? (
+                  <li key={g.check}>
+                    <IssueRow i={g.issues[0]} selected={selected} onSelect={onSelect} />
+                  </li>
+                ) : (
+                  <li key={g.check}>
+                    <details className="group" open={g.issues.some((i) => i.id === selected)}>
+                      {/* The same columns as a single issue's row, so titles line up; the chevron
+                          that opens the group sits at the row's end. */}
+                      <summary className="grid cursor-pointer list-none grid-cols-[96px_minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5 pr-6 pl-6 outline-none select-none hover:bg-muted/60 focus-visible:bg-accent [&::-webkit-details-marker]:hidden">
+                        <SeverityBadge severity={g.worst} />
+                        <span className="min-w-0">
+                          <span className="type-body-strong block truncate">{groupTitle(g)}</span>
+                          <span className="type-meta block truncate text-muted-foreground">
+                            {counted(g.issues.length, "issue")}{g.files > g.issues.length && ` over ${counted(g.files, "file")}`} · <span className="font-mono">{g.check}</span>
+                          </span>
+                        </span>
+                        {groups.length > 1 ? <RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small /> : <span />}
+                        <span className="flex text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"><Icon name="chevron_right" /></span>
+                      </summary>
+                      <ul className="divide-y border-t bg-muted/20">
+                        {g.issues.map((i) => (
+                          <li key={i.id}>
+                            <IssueRow i={i} selected={selected} onSelect={onSelect} nested />
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                ),
+              )}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function Notice({ icon, title, children }: { icon: IconName; title: string; children?: React.ReactNode }) {
   return (
     <Empty>
@@ -395,29 +502,12 @@ export function HealthView() {
           <EmptyDescription>The index found nothing at this level.</EmptyDescription>
         </Notice>
       ) : (
-        <ul className="min-h-0 flex-1 divide-y overflow-y-auto" aria-label="Issues">
-          {rows.map((i) => (
-            <li key={i.id}>
-              <button
-                type="button"
-                aria-current={selected?.id === i.id ? "true" : undefined}
-                onClick={() => navigate({ search: (prev) => ({ ...prev, issue: i.id }), replace: true })}
-                className={cn(
-                  "grid w-full grid-cols-[96px_minmax(0,1fr)] items-center gap-3 px-6 py-3 text-left outline-none focus-visible:bg-accent",
-                  selected?.id === i.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
-                )}
-              >
-                <SeverityBadge severity={i.severity} />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{i.summary}</span>
-                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                    {i.check} · {issuePlace(i)}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <IssueGroups
+          rows={rows}
+          selected={selected?.id}
+          onSelect={(id) => navigate({ search: (prev) => ({ ...prev, issue: id }), replace: true })}
+          onReview={() => navigate({ search: (prev) => ({ ...prev, tab: "fixes", issue: undefined }), replace: true })}
+        />
       )}
       </>
       )}

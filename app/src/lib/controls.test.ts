@@ -18,6 +18,8 @@ test("controls use Unicron's one default height", () => {
       const size = /\bsize="(xs|sm|lg)"/.exec(m[2]);
       if (size) found.push(`${file}: <${m[1]} size="${size[1]}">`);
     }
+    // A link drawn as a button asks for its size the same way.
+    for (const m of text.matchAll(/buttonVariants\(\{[^}]*\bsize: "(xs|sm|lg)"/g)) found.push(`${file}: buttonVariants size "${m[1]}"`);
   }
   assert.deepEqual(found, []);
 });

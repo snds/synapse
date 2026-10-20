@@ -35,10 +35,15 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
             footer (the sheet's own gap would space them apart). */}
         <div className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
-            {/* Room on the right for the sheet's ×. */}
-            <div className="flex items-center gap-2 pr-10">
-              <p className="flex-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kind}</p>
-              {open && <CopyLink primary path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />}
+            {/* The sheet's own actions sit in one row with its ×, the same size (icon-sm) at the same
+                top, so the two line up (round 2, F16); the kind's row is centred on them. */}
+            {open && (
+              <div className="absolute top-3 right-11 flex items-center gap-1">
+                <CopyLink primary size="icon-sm" path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />
+              </div>
+            )}
+            <div className="-mt-1 flex min-h-7 items-center pr-20">
+              <p className="type-overline flex-1 text-muted-foreground">{kind}</p>
             </div>
             {badge && <div className="py-1">{badge}</div>}
             {/* Three lines at most, so a long title never pushes the content out of view; the
@@ -74,12 +79,12 @@ export function SheetSection({ title, count, defaultOpen = false, children }: {
 }) {
   return (
     <details open={defaultOpen} className="group border-b last:border-b-0">
-      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 text-[13px] font-medium outline-none select-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+      <summary className="type-group-title flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 outline-none select-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
         <span className="flex text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none">
           <Icon name="chevron_right" />
         </span>
         <span className="flex-1">{title}</span>
-        {count !== undefined && <span className="text-xs font-normal text-muted-foreground tabular-nums">{count.toLocaleString()}</span>}
+        {count !== undefined && <span className="type-meta font-normal text-muted-foreground tabular-nums">{count.toLocaleString()}</span>}
       </summary>
       <div className="flex flex-col gap-3 px-4 pt-1 pb-4">{children}</div>
     </details>
@@ -93,11 +98,11 @@ export function SheetSection({ title, count, defaultOpen = false, children }: {
 export function Fact({ label, item, action, children }: { label: string; item?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div data-item={item} className="flex min-w-0 flex-col gap-1">
-      <dt className="flex min-h-6 items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <dt className="type-overline flex min-h-6 items-center gap-2 text-muted-foreground">
         <span className="flex-1">{label}</span>
         {action}
       </dt>
-      <dd className="min-w-0 text-sm break-words">{children}</dd>
+      <dd className="type-body min-w-0 break-words">{children}</dd>
     </div>
   );
 }
@@ -133,9 +138,11 @@ export function MoreList<T>({ items, render, step = 20, empty }: {
  * field), and the web form for the phone when the item is a file on GitHub (`path`, at `anchor`
  * or at the line `line` finds). Both go on the clipboard, labelled.
  */
-export function CopyLink({ path, anchor, line, extra, primary, label = "Copy a link to this" }: {
+export function CopyLink({ path, anchor, line, extra, primary, size, label = "Copy a link to this" }: {
   /** The one ⌘⇧C presses: the item on screen, not a part of it. */
   primary?: boolean;
+  /** `icon-sm` only in a sheet's header, beside its × (Unicron's own size for it). */
+  size?: "icon-sm";
   path?: string;
   anchor?: string;
   line?: () => Promise<number | undefined>;
@@ -156,5 +163,5 @@ export function CopyLink({ path, anchor, line, extra, primary, label = "Copy a l
       toast.error(`Couldn't copy the link: ${String(e)}`);
     }
   };
-  return <IconButton icon="link" label={label} shortcut={primary ? "⌘⇧C" : undefined} data-copy-link={primary ? "primary" : undefined} onClick={() => void copy()} />;
+  return <IconButton icon="link" size={size} label={label} shortcut={primary ? "⌘⇧C" : undefined} data-copy-link={primary ? "primary" : undefined} onClick={() => void copy()} />;
 }

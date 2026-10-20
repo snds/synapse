@@ -1,4 +1,3 @@
-import type { IconName } from "@unicron/ui";
 // Sample data. Personal projects only; scan findings are stated generically. The app shows it
 // where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
 // no engine at all. Each place it appears is marked "Sample".
@@ -151,6 +150,9 @@ function sampleSkillFile(s: GenSkill): { text: string; frontmatter: Record<strin
   return { text, frontmatter: { name: s.name, description: s.description, metadata } };
 }
 
+/** Runs of agent fixes in the sample: none until one is asked for. */
+const sampleFixJobs: unknown[] = [];
+
 export function sampleApi(method: string, params: unknown): unknown {
   if (worstCase()) {
     const w = worstApi(method, (params ?? {}) as Record<string, unknown>, ordinarySample);
@@ -193,8 +195,38 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "proposals":
       return sampleProposals;
+    case "draft_fixes": {
+      // The sample drafts one automatic fix the first time, then has nothing left to draft.
+      if (sampleProposals.some((x) => x.id === "006-drafted")) return { proposal: null, fixed: 0, left: [] };
+      const drafted = { ...sampleProposals[0], id: "006-drafted", title: "Quote 2 values YAML readers read differently", why: "drafted on request: 2 automatic fixes", files: ["07-projects/18-bootstrap-generator/SPEC.md", "08-knowledge/example-b.md"], state: "proposed" as const };
+      sampleProposals.unshift(drafted);
+      return { proposal: drafted, fixed: 2, left: [] };
+    }
     case "proposal":
       return { ...sampleProposals[0], id: String(p.id), diff: sampleDiff };
+    case "agent_fix_estimate": {
+      // The sample's agent can draft the long descriptions; the broken link needs the rest of the workspace.
+      const asks = sampleOverview.issues
+        .filter((i) => i.check === "skills.description-length" && !sampleProposals.some((x) => x.state === "proposed" && x.files.includes(i.nodes[0])))
+        .filter((i) => !Array.isArray(p.paths) || (p.paths as string[]).includes(i.nodes[0]))
+        .map((i) => ({ path: i.nodes[0], issues: [{ check: i.check, summary: i.summary, fix: i.fix }] }));
+      const left_out = [{ path: "06-context/memory/decision-3.md", check: "links.resolve", why: "the right target is elsewhere in the workspace, which the agent doesn't see, so it could only delete the link" }]
+        .filter(() => !Array.isArray(p.checks) || (p.checks as string[]).includes("links.resolve"));
+      return { files: asks.length, issues: asks.length, tokens: asks.length * 4_100, asks, left_out };
+    }
+    case "agent_fix": {
+      // Sample data runs no agent: the run "ends" at once, drafting every file it was asked about.
+      const files = sampleOverview.issues.filter((i) => i.check === "skills.description-length").map((i) => i.nodes[0])
+        .filter((f) => !Array.isArray(p.paths) || (p.paths as string[]).includes(f));
+      const proposal = { ...sampleProposals[0], id: `00${sampleProposals.length + 1}-agent`, title: `Agent fixes for ${files.length} files`, why: "drafted by an agent on your OK; the checks ran before and after, and each file's issues are gone with nothing serious added", files, state: "proposed" as const };
+      sampleProposals.unshift(proposal);
+      const job = { id: `fix-${sampleFixJobs.length + 1}`, started: new Date().toISOString(), state: "done", files: files.length, tokens: files.length * 4_100,
+        results: files.map((path) => ({ path, state: "drafted", note: "Shortened the description.", cost_usd: 0.04 })), drafted: files.length, cost_usd: files.length * 0.04, proposal, error: null };
+      sampleFixJobs.unshift(job);
+      return job;
+    }
+    case "agent_fix_jobs":
+      return sampleFixJobs;
     case "simulate": {
       const load = ["design-foundations", "found-color", "lead-ui-designer", "uid-color-for-ui"];
       const files = load.map((n, i) => ({ path: `03-skills/${n}/SKILL.md`, tokens: [3120, 2410, 2265, 1456][i] }));
@@ -413,6 +445,12 @@ export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal
     markdown_with_frontmatter: 1003, frontmatter_invalid: 1, edges: 2005, links: 4493, nested_repos: 1,
   },
   migrated: false,
+  automatic: ["facts.drift", "facts.view-current", "frontmatter.portable", "batons.size", "batons.index"],
+  not_for_agents: {
+    "batons.size": "a baton's older history moves word for word, which the workspace app does; a rewrite could lose some",
+    "links.resolve": "the right target is elsewhere in the workspace, which the agent doesn't see, so it could only delete the link",
+    "tools.manifest-honesty": "the fix depends on what the tool does, which the agent doesn't see",
+  },
   issues: [
     {
       check: "walls.persona-content", severity: "critical", category: "wall-leak",
@@ -426,6 +464,30 @@ export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal
       nodes: ["03-skills/example-c/SKILL.md"], count: 1,
       summary: "The description is 1364 characters; the Agent Skills spec allows 1024.",
       fix: "Shorten it, moving routing detail into `metadata.triggers` (D53).", fix_kind: "edit",
+    },
+    {
+      check: "skills.description-length", severity: "high", category: "description-length",
+      nodes: ["03-skills/example-d/SKILL.md"], count: 1,
+      summary: "The description is 1188 characters; the Agent Skills spec allows 1024.",
+      fix: "Shorten it, moving routing detail into `metadata.triggers` (D53).", fix_kind: "edit",
+    },
+    {
+      check: "skills.description-length", severity: "high", category: "description-length",
+      nodes: ["03-skills/example-e/SKILL.md"], count: 1,
+      summary: "The description is 1090 characters; the Agent Skills spec allows 1024.",
+      fix: "Shorten it, moving routing detail into `metadata.triggers` (D53).", fix_kind: "edit",
+    },
+    {
+      check: "links.resolve", severity: "high", category: "broken-link",
+      nodes: ["06-context/memory/decision-3.md"], count: 1,
+      summary: "A link to [[old-decision]] leads to no file.",
+      fix: "Point it at the note it meant, or remove it.", fix_kind: "edit",
+    },
+    {
+      check: "batons.size", severity: "low", category: "baton",
+      nodes: ["07-projects/12-example/SESSION-STATE.md"], count: 1,
+      summary: "The baton is 14 KB, over its 12 KB limit.",
+      fix: "Move its older history to history/, word for word.", fix_kind: "edit",
     },
     {
       check: "frontmatter.portable", severity: "medium", category: "frontmatter",
@@ -454,12 +516,6 @@ export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal
     },
   ],
 };
-
-export const recentJobs: { icon: IconName; name: string; detail: string; when: string }[] = [
-  { icon: "radar", name: "Deep scan", detail: "730 files · 639 findings · 35 min", when: "Oct 14" },
-  { icon: "fact_check", name: "Standards check", detail: "29 standards · 3 research agents", when: "Oct 14" },
-  { icon: "alt_route", name: "Routing oracle", detail: "5,488 requests · 119/119 cases", when: "Oct 14" },
-];
 
 /** A sample project's past: history, sessions and baton commits, as `project_timeline` answers. */
 function samplePast(path: string) {

@@ -81,6 +81,25 @@ export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: fet
 export const toolsQuery = queryOptions({ queryKey: ["tools"], queryFn: () => api<ToolInfo[]>("tools"), staleTime: 60_000 });
 export const toolJobsQuery = queryOptions({ queryKey: ["tool_jobs"], queryFn: () => api<ToolJob[]>("tool_jobs") });
 
+/** Which issues a run of agent fixes covers: checks, files, or all (F22). */
+export type FixScope = { checks?: string[]; paths?: string[] };
+/** One file an agent was asked to fix, and how it went. */
+export type AgentFixed = { path: string; state: "drafted" | "refused" | "failed" | "not-run"; reason?: string; note?: string; cost_usd?: number };
+/** What a run would do and cost: the files and issues asked about, and the ones left out. */
+export type AgentFixEstimate = {
+  files: number; issues: number; tokens: number;
+  asks: { path: string; issues: { check: string; summary: string; fix: string }[] }[];
+  left_out: { path: string; check: string; why: string }[];
+};
+/** One run of agent fixes. */
+export type AgentFixJob = {
+  id: string; started: string; state: "running" | "done" | "failed"; files: number; tokens: number;
+  results: AgentFixed[]; drafted: number; cost_usd: number; proposal: SavedProposal | null; error: string | null;
+};
+export const agentFixEstimateQuery = (scope: FixScope) =>
+  queryOptions({ queryKey: ["agent_fix_estimate", scope], queryFn: () => api<AgentFixEstimate>("agent_fix_estimate", scope), staleTime: 30_000 });
+export const agentFixJobsQuery = queryOptions({ queryKey: ["agent_fix_jobs"], queryFn: () => api<AgentFixJob[]>("agent_fix_jobs") });
+
 /** Imports (Stage 3 item 6). Each change to one arrives as an `import` event. */
 export const importsQuery = queryOptions({ queryKey: ["imports"], queryFn: () => api<ImportInfo[]>("imports"), staleTime: 10_000 });
 export const importScoresQuery = queryOptions({ queryKey: ["import_scores"], queryFn: () => api<ScoreRow[]>("import_scores"), staleTime: 30_000 });
@@ -197,12 +216,14 @@ export function followEngine(queries: QueryClient): void {
   void listen<{ kind: string }>("sy:event", (e) => {
     const kind = e.payload.kind;
     if (kind === "change" || kind === "status") {
-      for (const key of ["overview", "projects", "skills", "history", "files", "file", "backlinks"]) void queries.invalidateQueries({ queryKey: [key] });
+      for (const key of ["overview", "projects", "skills", "history", "files", "file", "backlinks", "agent_fix_estimate"]) void queries.invalidateQueries({ queryKey: [key] });
     }
     if (kind === "proposal" || kind === "applied" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
     // A tool run ended: its result, and its issues in Health's list.
     if (kind === "tool") for (const key of ["tool_jobs", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
     if (kind === "change") void queries.invalidateQueries({ queryKey: ["tools"] });
+    // A run of agent fixes ended: its result, what's left to estimate, and its proposal.
+    if (kind === "agent_fix") for (const key of ["agent_fix_jobs", "agent_fix_estimate", "proposals"]) void queries.invalidateQueries({ queryKey: [key] });
     // An import moved on: its step, and once scanned, its findings.
     if (kind === "import") for (const key of ["imports", "import_findings", "import_scores"]) void queries.invalidateQueries({ queryKey: [key] });
   });

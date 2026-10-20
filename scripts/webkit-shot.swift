@@ -3,7 +3,7 @@
 // icons drew nowhere in WebKit until 0.13.1, while every Chrome check passed).
 //
 //   mkdir -p "$TMPDIR/wk" && swiftc -O scripts/webkit-shot.swift -o "$TMPDIR/wk/webkit-shot"
-//   "$TMPDIR/wk/webkit-shot" http://localhost:1432/#/health out.png [--js '<expression>']
+//   "$TMPDIR/wk/webkit-shot" http://localhost:1432/#/health out.png [--js '<expression>'] [--size 1320x860]
 //
 // (Its own folder: WebKit keeps a cache folder named after the program beside it.)
 //
@@ -19,10 +19,14 @@ guard args.count >= 3, let url = URL(string: args[1]) else {
 }
 let out = args[2]
 let js = args.firstIndex(of: "--js").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "'rendered'"
+// The window's size in points; the app's own window opens at 1320×860.
+let size = args.firstIndex(of: "--size").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+    .map { $0.split(separator: "x").compactMap { Double($0) } }
+    .flatMap { $0.count == 2 ? NSSize(width: $0[0], height: $0[1]) : nil } ?? NSSize(width: 1100, height: 700)
 
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
-let frame = NSRect(x: -20000, y: -20000, width: 1100, height: 700)
+let frame = NSRect(origin: NSPoint(x: -20000, y: -20000), size: size)
 let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
 let web = WKWebView(frame: NSRect(origin: .zero, size: frame.size))
 window.contentView = web

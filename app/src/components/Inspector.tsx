@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Button, Icon, Spinner } from "@unicron/ui";
+import { Button, buttonVariants, Icon, Spinner } from "@unicron/ui";
 import { CopyLink, DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
 import { SeverityBadge } from "@/components/Status";
+import { AgentFix, DraftAutomatic, useRemedyContext, useReview } from "@/components/Remedies";
+import { Rich } from "@/components/Rich";
 import { api, fileQuery, parseDiff, proposalQuery, type HealthIssue, type Project, type SavedProposal } from "@/lib/engine";
 import { fieldItem, fieldLine } from "@/lib/links";
+import { REMEDY, remedyOf, whyNotAgent, type Remedy } from "@/lib/remedy";
 import { says } from "@/lib/resume";
 
 /** When a baton last changed, as a date in the device's locale. */
@@ -60,7 +63,7 @@ export function BatonFields({ project, only, skip, linkable }: { project: Projec
           item={linkable ? fieldItem(k) : undefined}
           action={linkable && <CopyLink path={project.path} line={lineOf(k)} extra={{ project: project.path, item: fieldItem(k) }} label={`Copy a link to “${label}”`} />}
         >
-          <span className="whitespace-pre-wrap">{project.fields[k]}</span>
+          <Rich text={project.fields[k]} className="type-body type-measure block whitespace-pre-wrap" />
         </Fact>
       ))}
     </dl>
@@ -147,7 +150,60 @@ export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposa
 const FIX_KIND: Record<string, string> = {
   mechanical: "Mechanical: the app can draft it as a diff for you to accept.",
   edit: "An edit: it needs a person or an agent to decide the wording.",
+  move: "A move: a file or folder belongs somewhere else.",
 };
+
+/** An issue's remedy, why no agent drafts it when none does, and the proposal it waits in. */
+function useRemedy(i?: HealthIssue): { remedy?: Remedy; why?: string; waitingId?: string } {
+  const { hints, waiting, ctx } = useRemedyContext();
+  if (!i) return {};
+  const remedy = remedyOf(i, hints, ctx);
+  return {
+    remedy,
+    why: remedy === "decision" && i.fix_kind === "edit" ? whyNotAgent(i, hints, ctx) : undefined,
+    waitingId: waiting.find((p) => i.nodes.some((n) => p.files.includes(n)))?.id,
+  };
+}
+
+/**
+ * What you can do about an issue, at the sheet's foot (F20–F22): review the fix already drafted,
+ * have the app draft it, ask an agent to, or open the file to decide yourself.
+ */
+function IssueActions({ issue: i }: { issue: HealthIssue }) {
+  const { remedy, waitingId } = useRemedy(i);
+  const review = useReview();
+  const file = i.nodes[0];
+  const open = file && /\.[a-z0-9]+$/i.test(file) && (
+    <Link to="/library" search={{ file }} className={buttonVariants({ variant: remedy === "decision" ? "default" : "outline" })}>
+      <Icon name="edit_note" /> Open the file
+    </Link>
+  );
+  if (remedy === "waiting")
+    return (
+      <>
+        <Button onClick={() => review(waitingId)}><Icon name="rule" /> Review the drafted fix</Button>
+        {open}
+      </>
+    );
+  if (remedy === "automatic") return <><DraftAutomatic checks={[i.check]} label="Draft the fix" />{open}</>;
+  if (remedy === "agent") return <><AgentFix scope={{ checks: [i.check], paths: i.nodes }} label="Ask an agent to draft it" />{open}</>;
+  return open || null;
+}
+
+/** What happens when you act on an issue, in a line under its fix. */
+function RemedyNote({ issue }: { issue: HealthIssue }) {
+  const { remedy, why } = useRemedy(issue);
+  if (!remedy) return null;
+  return (
+    <p className="type-support flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-muted-foreground">
+      <span className="mt-0.5 flex"><Icon name={REMEDY[remedy].icon} /></span>
+      <span>
+        <span className="font-medium text-foreground">{REMEDY[remedy].title}.</span> {REMEDY[remedy].does}
+        {why && ` No agent is asked to draft it: ${why}.`}
+      </span>
+    </p>
+  );
+}
 
 /** An issue: what's wrong, every file it covers, how to fix it, and the check that found it. */
 export function IssueDetails({ issue, onClose }: { issue?: HealthIssue; onClose: () => void }) {
@@ -163,33 +219,18 @@ export function IssueDetails({ issue, onClose }: { issue?: HealthIssue; onClose:
       badge={i && <SeverityBadge severity={i.severity} className="self-start" />}
       title={i?.summary}
       description={i && <span className="font-mono text-xs">{i.check}</span>}
-      actions={
-        i &&
-        (i.proposal ? (
-          <>
-            <Button onClick={() => toast.success("Applied the change. Undo is in History.")}>
-              <Icon name="check" /> Accept
-            </Button>
-            <Button variant="outline" onClick={() => toast("Proposal rejected")}>
-              Reject
-            </Button>
-          </>
-        ) : (
-          <Button variant="outline" onClick={() => toast("An agent job will draft this fix for review")}>
-            <Icon name="smart_toy" /> Ask an agent to propose a fix
-          </Button>
-        ))
-      }
+      actions={i && <IssueActions issue={i} />}
     >
       {i && (
         <>
           {i.summary.length > 140 && (
             <SheetSection title="What's wrong" defaultOpen>
-              <p className="text-sm whitespace-pre-wrap">{i.summary}</p>
+              <p className="type-body whitespace-pre-wrap"><Rich text={i.summary} /></p>
             </SheetSection>
           )}
           <SheetSection title="How to fix it" defaultOpen>
-            <p className="text-sm">{i.fix}</p>
+            <p className="type-body"><Rich text={i.fix} /></p>
+            <RemedyNote issue={i} />
             {i.proposal && (
               <Diff lines={[{ kind: "file", text: i.proposal.file }, ...i.proposal.lines.map((l) => ({ kind: l.kind, text: l.text }))]} />
             )}

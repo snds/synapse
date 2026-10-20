@@ -1,182 +1,353 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button, buttonVariants, Icon, type IconName } from "@unicron/ui";
+import { Button, buttonVariants, Icon, type IconName, cn } from "@unicron/ui";
 import { Link } from "@tanstack/react-router";
 import { changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
-import { SEVERITIES, SeverityBadge } from "@/components/Status";
-import { overviewQuery, projectsQuery, proposalsQuery, severityCounts, SOURCE, type OverviewData, type Project } from "@/lib/engine";
-import { recentJobs } from "@/mock/data";
+import { AgentFix, AgentFixStatus, DraftAutomatic, useRemedyContext, useReview } from "@/components/Remedies";
+import { Lead, Rich } from "@/components/Rich";
+import { agentFixJobsQuery, overviewQuery, profileQuery, projectsQuery, proposalsQuery, severityCounts, SOURCE, toolJobsQuery, type OverviewData, type Project, type SavedProposal } from "@/lib/engine";
+import { dollars } from "@/lib/imports";
+import { byRemedy, counted, type Remedy, REMEDY } from "@/lib/remedy";
+import { ago, says } from "@/lib/resume";
+import { lead, ownerKind, plain, steps } from "@/lib/rich";
+import { HEALTH_TOOLS } from "@/lib/tools";
 
-/** Words that mean a baton field says nothing. */
-const NOTHING = /^(none|nothing|n\/a|-|—)\.?$/i;
-const says = (v?: string) => !!v && !NOTHING.test(v.trim());
-
-function Section({ title, sample, action, children }: { title: string; sample?: boolean; action?: React.ReactNode; children: React.ReactNode }) {
+/** A Home section: its heading (an overline over a title when it has one), a sample tag, an action. */
+function Section({ id, overline, title, sample, action, children }: {
+  id: string;
+  overline?: string;
+  title: React.ReactNode;
+  sample?: boolean;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h2 className="text-[13px] font-semibold">{title}</h2>
-        {sample && <SampleTag />}
-        <div className="flex-1" />
-        {action}
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        {overline && <p className="type-overline text-muted-foreground">{overline}</p>}
+        {/* The action shares the title's row, centred on it. */}
+        <div className="flex min-h-8 items-center gap-2">
+          <h2 id={id} className="type-section-title flex min-w-0 flex-1 items-center gap-2">
+            <span className="truncate">{title}</span>
+            {sample && <SampleTag />}
+          </h2>
+          {action}
+        </div>
       </div>
       {children}
     </section>
   );
 }
 
-/** The index's own numbers: how much of the workspace it accounts for, and how fast it read it. */
-function Coverage({ data }: { data: OverviewData }) {
-  const { files, typed, excluded, unknown } = data.coverage;
-  const all = typed + excluded + unknown === files;
-  const seconds = (data.report.millis / 1000).toFixed(2);
+/** Who a step is for, as a small tag: you, an agent, or whoever the baton names. */
+function Owner({ owner, kind }: { owner?: string; kind: "you" | "agent" | "other" }) {
+  if (!owner) return <span aria-hidden className="type-meta text-muted-foreground">·</span>;
   return (
-    <p className="text-xs text-muted-foreground">
-      <span className="tabular-nums">{files.toLocaleString()}</span> files
-      {all && " · 100% accounted for"} (<span className="tabular-nums">{typed.toLocaleString()}</span> typed,{" "}
-      <span className="tabular-nums">{excluded.toLocaleString()}</span> excluded,{" "}
-      <span className="tabular-nums">{unknown.toLocaleString()}</span> unclassified) · read in{" "}
-      <span className="tabular-nums">{seconds}</span> s
-      <span className="block truncate font-mono text-[11px]">{data.workspace}</span>
-    </p>
+    <span
+      className={cn(
+        "type-meta inline-flex max-w-40 items-center gap-1 truncate rounded-sm px-1.5 py-px font-medium",
+        kind === "you" ? "bg-brand-surface text-brand-text" : "bg-muted text-muted-foreground",
+      )}
+      title={owner}
+    >
+      {kind === "agent" && <Icon name="smart_toy" />}
+      {kind === "you" ? "You" : owner}
+    </span>
   );
 }
 
-function HealthSummary() {
-  const overview = useQuery(overviewQuery);
-  if (overview.isPending) return <p className="text-xs text-muted-foreground">Reading the workspace…</p>;
-  if (overview.isError) {
-    return (
-      <div className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger-text">
-        <span className="mt-0.5 flex text-[13px]"><Icon name="error" /></span>
-        <span className="flex-1">Couldn't read the workspace: {String(overview.error)}</span>
-        <Button variant="outline" onClick={() => overview.refetch()}>Try again</Button>
-      </div>
-    );
-  }
-  const counts = severityCounts(overview.data.issues);
+/**
+ * The last session (F18): what happened as a lead sentence with the rest a click away, then the
+ * next action as steps, each tagged with who it's for, instead of two blocks of text.
+ */
+function LastSession({ project, person }: { project: Project; person: string }) {
+  const f = project.fields;
+  const next = says(f.next_action) ? steps(f.next_action) : [];
   return (
-    <>
-      <div className="flex flex-wrap gap-2">
-        {SEVERITIES.map((s) => (
-          <SeverityBadge key={s} severity={s} count={counts[s]} />
-        ))}
-      </div>
-      <Coverage data={overview.data} />
-    </>
+    <div className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+      {says(f.last_action) && (
+        <div className="flex flex-col gap-1">
+          <p className="type-overline text-muted-foreground">What happened</p>
+          <Lead text={f.last_action} />
+        </div>
+      )}
+      {next.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="type-overline text-muted-foreground">Next</p>
+          <ol className="flex flex-col gap-2">
+            {next.map((s, n) => (
+              <li key={n} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-2">
+                <Owner owner={s.owner} kind={ownerKind(s.owner, person)} />
+                <Lead text={s.text} max={160} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {!says(f.last_action) && next.length === 0 && <p className="type-support text-muted-foreground">This baton has no last or next action.</p>}
+    </div>
   );
 }
 
-/** What needs you, gathered from the batons and the service: waiting fixes, blockers, open decisions. */
-function needsYou(projects: Project[], waiting: number): { icon: IconName; text: string; detail: string }[] {
-  const out: { icon: IconName; text: string; detail: string }[] = [];
-  if (waiting > 0) out.push({ icon: "rule", text: `${waiting} ${waiting === 1 ? "fix waits" : "fixes wait"} for review`, detail: "Open Health to accept or reject them." });
-  for (const p of projects) {
-    if (says(p.fields.blocked_on)) out.push({ icon: "block", text: `${p.title} is blocked`, detail: p.fields.blocked_on });
-    if (says(p.fields.open_decisions)) out.push({ icon: "help", text: `${p.title} has open decisions`, detail: p.fields.open_decisions });
+/** One thing for you to do: where it's from, what it is, and the button that does it. */
+type Step = { key: string; icon: IconName; from: string; text: string; action: React.ReactNode };
+
+function linkTo(p: Project, item: string, label = "Open") {
+  return (
+    <Link to="/projects" search={{ project: p.path, item }} className={buttonVariants({ variant: "outline"})}>
+      {label} <Icon name="chevron_right" />
+    </Link>
+  );
+}
+
+/**
+ * Your next steps (F19), ranked: drafted fixes to review first (an agent or the app did the work;
+ * it waits on your OK), then the steps batons give you, then what's blocked, then decisions. Each
+ * has its action, and the text is the lead sentence, never the whole field.
+ */
+function nextSteps(projects: Project[], waiting: SavedProposal[], person: string, review: (id: string) => void): Step[] {
+  const out: Step[] = waiting.map((p) => ({
+    key: `review ${p.id}`,
+    icon: "rule",
+    from: `Drafted ${ago(p.created)} · ${counted(p.files.length, "file")}`,
+    text: `Review: ${p.title}`,
+    action: (
+      <Button onClick={() => review(p.id)}>
+        <Icon name="rule" /> Review
+      </Button>
+    ),
+  }));
+  for (const p of projects.slice(0, 6)) {
+    const f = p.fields;
+    for (const [n, s] of (says(f.next_action) ? steps(f.next_action) : []).entries())
+      if (ownerKind(s.owner, person) === "you") out.push({ key: `${p.path} next ${n}`, icon: "arrow_forward", from: p.title, text: plain(lead(s.text, 140).lead), action: linkTo(p, "next-action") });
+    if (says(f.blocked_on)) out.push({ key: `${p.path} blocked`, icon: "block", from: `Blocked · ${p.title}`, text: plain(lead(f.blocked_on, 140).lead), action: linkTo(p, "blocked-on") });
+    if (says(f.open_decisions)) out.push({ key: `${p.path} decide`, icon: "help", from: `Open decisions · ${p.title}`, text: plain(lead(f.open_decisions, 140).lead), action: linkTo(p, "open-decisions", "Decide") });
   }
   return out;
 }
 
+const SHOWN = 7;
+
+function NextSteps({ list }: { list: Step[] }) {
+  if (list.length === 0) return <p className="type-support text-muted-foreground">Nothing waits for you.</p>;
+  return (
+    <>
+      <ol className="divide-y rounded-lg border bg-card" aria-label="Your next steps">
+        {list.slice(0, SHOWN).map((s) => (
+          <li key={s.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+            <span className="flex self-start pt-0.5 text-muted-foreground"><Icon name={s.icon} /></span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="type-meta truncate text-muted-foreground">{s.from}</p>
+              <p className="type-body-strong line-clamp-2">{s.text}</p>
+            </div>
+            {s.action}
+          </li>
+        ))}
+      </ol>
+      {list.length > SHOWN && (
+        <p className="type-support text-muted-foreground">
+          And {counted(list.length - SHOWN, "more step")} in <Link to="/projects" className="text-primary underline-offset-2 hover:underline">Projects</Link>.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Each remedy as a line on Home. */
+const LINE: Record<Remedy, (n: number) => string> = {
+  waiting: (n) => `${counted(n, "issue")} with a drafted fix to review`,
+  automatic: (n) => `${counted(n, "issue")} the app can fix`,
+  agent: (n) => `${counted(n, "issue")} an agent can draft`,
+  decision: (n) => `${counted(n, "issue")} ${n === 1 ? "needs" : "need"} your decision`,
+  migration: (n) => `${counted(n, "issue")} ${n === 1 ? "waits" : "wait"} on the migration`,
+};
+
 /**
- * Home is the session card as a page (D84): what happened, what needs you, what's next. It has no
- * sheet (Sean's review, F1): every highlight and status is on the page, and a project opens in
- * Projects.
+ * Health in words (F20): whether the workspace is healthy, then its issues by what fixes them, each
+ * with its action. The coverage line says how much of the workspace the index read.
+ */
+function HealthCard({ data }: { data: OverviewData }) {
+  const review = useReview();
+  const { waiting, ctx } = useRemedyContext();
+  const c = severityCounts(data.issues);
+  const serious = c.critical + c.high;
+  const sections = byRemedy(data.issues, data, ctx);
+  const action = (r: Remedy, checks: string[]) =>
+    r === "waiting" ? (
+      <Button onClick={() => review(waiting[0]?.id)}>Review</Button>
+    ) : r === "automatic" ? (
+      <DraftAutomatic checks={checks} variant="outline" label="Draft" />
+    ) : r === "agent" ? (
+      <AgentFix scope={{ checks }} variant="outline" label="Draft" />
+    ) : r === "decision" ? (
+      <Link to="/health" className={buttonVariants({ variant: "outline"})}>See them</Link>
+    ) : null;
+  const { files, typed, excluded, unknown } = data.coverage;
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <div className="flex items-start gap-2">
+        <span className={cn("mt-0.5 flex", serious ? "text-danger-text" : "text-success-text")}>
+          <Icon name={serious ? "error" : "check_circle"} />
+        </span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="type-group-title">{serious ? "Not healthy yet" : data.issues.length ? "Healthy, with small things" : "Healthy"}</p>
+          <p className="type-support text-muted-foreground">
+            {serious
+              ? [c.critical && `${c.critical} critical`, c.high && `${c.high} high`].filter(Boolean).join(" and ") + ` ${serious === 1 ? "issue" : "issues"}, of ${data.issues.length} in all.`
+              : data.issues.length
+                ? `No critical or high issues; ${counted(data.issues.length, "smaller one")}.`
+                : "The checks found nothing."}
+          </p>
+        </div>
+      </div>
+      {sections.length > 0 && (
+        <ul className="flex flex-col divide-y border-t" aria-label="What fixes them">
+          {sections.map(({ remedy, groups, count }) => (
+            <li key={remedy} className="flex items-center gap-3 py-2">
+              <span className="flex text-muted-foreground"><Icon name={REMEDY[remedy].icon} /></span>
+              <span className="type-body flex-1">{LINE[remedy](count)}</span>
+              {action(remedy, groups.map((g) => g.check))}
+            </li>
+          ))}
+        </ul>
+      )}
+      <AgentFixStatus />
+      <p className="type-meta text-muted-foreground">
+        {files.toLocaleString()} files{typed + excluded + unknown === files && ", all accounted for"} ({typed.toLocaleString()} typed, {excluded.toLocaleString()} excluded,{" "}
+        {unknown.toLocaleString()} unclassified), read in {(data.report.millis / 1000).toFixed(2)} s
+      </p>
+    </div>
+  );
+}
+
+/** Recent runs: agent fixes and the workspace's tools, newest first. */
+function RecentRuns() {
+  const fixes = useQuery(agentFixJobsQuery);
+  const tools = useQuery(toolJobsQuery);
+  const rows = [
+    ...(fixes.data ?? []).map((j) => ({
+      key: j.id, icon: "smart_toy" as IconName, name: "Agent fixes", at: j.started,
+      detail: j.state === "running" ? `drafting ${counted(j.files, "file")}` : `${j.drafted} of ${counted(j.files, "file")} drafted · ${dollars(j.cost_usd)}`,
+    })),
+    ...(tools.data ?? []).map((j) => ({
+      key: j.id, icon: "build" as IconName, name: HEALTH_TOOLS.find((h) => h.tool === j.tool && h.run === j.run)?.label ?? `${j.tool} ${j.run}`, at: j.started,
+      detail: j.state === "running" ? "running" : j.passed ? "passed" : "failed",
+    })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
+  if (rows.length === 0) return <p className="type-support text-muted-foreground">No runs yet. Agent fixes and the workspace tools you run show here.</p>;
+  return (
+    <ul className="divide-y rounded-lg border bg-card">
+      {rows.map((r) => (
+        <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5">
+          <span className="flex text-muted-foreground"><Icon name={r.icon} /></span>
+          <span className="min-w-0">
+            <span className="type-body-strong block truncate">{r.name}</span>
+            <span className="type-meta block truncate text-muted-foreground">{r.detail}</span>
+          </span>
+          <span className="type-meta text-muted-foreground">{ago(r.at)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Home is the session card as a page (D84): what happened, what's next for you, and how healthy
+ * the workspace is, each with something to do about it (Sean's UI review round 2, F18–F20). It has
+ * no sheet (F1): a project opens in Projects, an issue in Health.
  */
 export function HomeView() {
   const overview = useQuery(overviewQuery);
   const batons = useQuery(projectsQuery);
   const proposals = useQuery(proposalsQuery);
+  const profile = useQuery(profileQuery);
+  const review = useReview();
   const list = batons.data ?? [];
   const latest = list[0];
-  const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
-  const needs = needsYou(list, waiting);
+  const person = profile.data?.name.split(" ")[0] ?? "";
+  const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed");
   const sample = SOURCE === "sample";
   return (
     <Page place="home">
-      <div className="mx-auto grid w-full max-w-6xl gap-7 p-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex min-w-0 flex-col gap-7">
-        <Section title="Last session" sample={sample}>
-          {latest ? (
-            <div className="rounded-lg border bg-card p-4">
-              <p className="text-xs text-muted-foreground">
-                {latest.title} · <span className="tabular-nums">{changedOn(latest.modified)}</span>
-              </p>
-              {says(latest.fields.last_action) && <p className="mt-1.5 line-clamp-4 text-sm">{latest.fields.last_action}</p>}
-              {says(latest.fields.next_action) && (
-                <div className="mt-3 flex items-start gap-2 rounded-md bg-brand-surface px-3 py-2 text-sm text-brand-text">
-                  <Icon name="arrow_forward" />
-                  <span className="line-clamp-4"><span className="font-medium">Next: </span>{latest.fields.next_action}</span>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">{batons.isPending ? "Reading the batons…" : "No baton found in this workspace."}</p>
-          )}
-        </Section>
+      <div className="mx-auto grid w-full max-w-6xl gap-8 p-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-8">
+          <Section id="home-next" title="Your next steps" sample={sample}>
+            <NextSteps list={nextSteps(list, waiting, person, review)} />
+          </Section>
 
-        <Section title="Needs you" sample={sample}>
-          {needs.length ? (
-            <ul className="divide-y rounded-lg border bg-card">
-              {needs.map((n) => (
-                <li key={n.text} className="flex items-start gap-3 px-4 py-2.5">
-                  <span className="mt-0.5 text-muted-foreground"><Icon name={n.icon} /></span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{n.text}</p>
-                    <p className="line-clamp-2 text-xs text-muted-foreground">{n.detail}</p>
-                  </div>
+          <Section
+            id="home-last"
+            overline={latest ? `Last session · ${changedOn(latest.modified)}` : "Last session"}
+            title={latest?.title ?? "No baton yet"}
+            sample={sample}
+            action={
+              latest && (
+                <Link to="/projects" search={{ project: latest.path }} className={buttonVariants({ variant: "ghost"})}>
+                  Open <Icon name="chevron_right" />
+                </Link>
+              )
+            }
+          >
+            {latest ? (
+              <LastSession project={latest} person={person} />
+            ) : (
+              <p className="type-support text-muted-foreground">{batons.isPending ? "Reading the batons…" : "No baton found in this workspace."}</p>
+            )}
+          </Section>
+
+          <Section id="home-projects" title="Projects" sample={sample} action={<span className="type-meta text-muted-foreground tabular-nums">{counted(list.length, "baton")}</span>}>
+            <ul className="divide-y rounded-lg border bg-card" aria-label="Projects">
+              {list.map((p) => (
+                <li key={p.path}>
+                  <Link
+                    to="/projects"
+                    search={{ project: p.path }}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+                  >
+                    <span className="min-w-0">
+                      <span className="type-body-strong block truncate">{p.title}</span>
+                      {(p.fields.current_focus ?? p.fields.next_action) && (
+                        <span className="type-support block truncate text-muted-foreground">
+                          <Rich text={lead(p.fields.current_focus ?? p.fields.next_action ?? "", 140).lead} />
+                        </span>
+                      )}
+                    </span>
+                    <span className="type-meta text-muted-foreground tabular-nums">{changedOn(p.modified)}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="text-xs text-muted-foreground">Nothing waits for you.</p>
-          )}
-        </Section>
-
-        <Section title="Projects" sample={sample} action={<span className="text-xs text-muted-foreground tabular-nums">{list.length} batons</span>}>
-          <ul className="divide-y rounded-lg border bg-card" aria-label="Projects">
-            {list.map((p) => (
-              <li key={p.path}>
-                <Link
-                  to="/projects"
-                  search={{ project: p.path }}
-                  className="grid w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
-                >
-                  <span className="truncate text-sm font-medium">{p.title}</span>
-                  <span className="truncate text-sm text-muted-foreground">{p.fields.next_action ?? p.fields.current_focus ?? ""}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{changedOn(p.modified)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-
+          </Section>
         </div>
-        <div className="flex min-w-0 flex-col gap-7">
-        <Section
-          title="Health"
-          sample={overview.data?.source === "sample"}
-          action={
-            <Link to="/health" className={buttonVariants({ variant: "ghost" })}>
-              Open Health <Icon name="chevron_right" />
-            </Link>
-          }
-        >
-          <HealthSummary />
-        </Section>
 
-        <Section title="Recent agent jobs" sample>
-          <ul className="divide-y rounded-lg border bg-card">
-            {recentJobs.map((j) => (
-              <li key={j.name} className="flex items-center gap-3 px-4 py-2.5">
-                <span className="text-muted-foreground"><Icon name={j.icon} /></span>
-                <span className="text-sm font-medium">{j.name}</span>
-                <span className="flex-1 truncate text-xs text-muted-foreground">{j.detail}</span>
-                <span className="text-xs text-muted-foreground">{j.when}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
+        <div className="flex min-w-0 flex-col gap-8">
+          <Section
+            id="home-health"
+            title="Health"
+            sample={overview.data?.source === "sample"}
+            action={
+              <Link to="/health" className={buttonVariants({ variant: "ghost"})}>
+                Open Health <Icon name="chevron_right" />
+              </Link>
+            }
+          >
+            {overview.isPending ? (
+              <p className="type-support text-muted-foreground">Reading the workspace…</p>
+            ) : overview.isError ? (
+              <div className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-danger-text">
+                <span className="mt-0.5 flex"><Icon name="error" /></span>
+                <span className="type-body flex-1">Couldn't read the workspace: {String(overview.error)}</span>
+                <Button variant="outline" onClick={() => overview.refetch()}>Try again</Button>
+              </div>
+            ) : (
+              <HealthCard data={overview.data} />
+            )}
+          </Section>
+
+          <Section id="home-runs" title="Recent runs">
+            <RecentRuns />
+          </Section>
         </div>
       </div>
     </Page>
