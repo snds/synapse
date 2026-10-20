@@ -26,3 +26,12 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Pipes",
   "Win32_System_Threading",
 ] }
+
+# The Mac (Stage 2 item 14): notifications, the login item, the lock's signals. The same versions
+# the app already builds with through Tauri, so nothing new is downloaded.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace"] }
+objc2-foundation = "0.3.2"
+objc2-user-notifications = "0.3.2"
