@@ -153,6 +153,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/plan/10-harness-compiler.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/access/00-overview.md",
    "kinds": {
     "former_mention": 1,

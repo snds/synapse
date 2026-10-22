@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:role",
+  "title": "Role",
+  "description": "A job, role or domain mix that a workspace must support (docs/plan/10-harness-compiler.md, D124, D125). It names the domains the role works in, at what level, and the outputs it produces. The harness compiler reads it to pick the harnesses that matter, find what each needs that the workspace lacks, and draft what fills it. Generic: it names no path, brand, person or model, the same as a harness.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "version",
+    "title",
+    "domains",
+    "produces"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "type": {
+      "const": "role"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "domains": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Where the role works, and how deep. The level sets the altitude of every skill the compiler drafts in that domain: a hobbyist's teaches, an expert's captures judgment.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "domain",
+          "level"
+        ],
+        "properties": {
+          "domain": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "level": {
+            "enum": [
+              "hobbyist",
+              "intermediate",
+              "advanced",
+              "expert"
+            ]
+          },
+          "seniority": {
+            "enum": [
+              "junior",
+              "mid",
+              "senior",
+              "staff",
+              "principal"
+            ]
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+            },
+            "uniqueItems": true,
+            "description": "The areas of the domain the role covers. A harness whose area is listed here takes this entry's level."
+          }
+        }
+      }
+    },
+    "produces": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The outputs the role makes. `harness` names one in the library; `output` names one with no harness yet, which the compiler reports as uncovered so a person can write one (D116).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "weight"
+        ],
+        "properties": {
+          "harness": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+            "maxLength": 80
+          },
+          "output": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+            "maxLength": 80,
+            "description": "An output with no harness yet, named the way a harness id would be."
+          },
+          "terms": {
+            "$ref": "urn:sy:schema:v1:harness#/$defs/terms",
+            "description": "For an uncovered output: the words that name it, so a later harness can be matched to it."
+          },
+          "weight": {
+            "enum": [
+              "core",
+              "supporting"
+            ],
+            "description": "Core outputs are the job; supporting ones feed it. Core gaps come first in the plan."
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "harness"
+            ],
+            "not": {
+              "required": [
+                "output"
+              ]
+            }
+          },
+          {
+            "required": [
+              "output",
+              "terms"
+            ],
+            "not": {
+              "required": [
+                "harness"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

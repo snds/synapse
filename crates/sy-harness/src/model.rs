@@ -50,7 +50,7 @@ pub struct Criterion {
     pub evidence: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
     Must,
@@ -271,4 +271,74 @@ pub struct CriterionResult {
 pub struct SupplyGap {
     pub criterion: String,
     pub selector: Selector,
+}
+
+/// A job, role or domain mix a workspace must support (`schemas/v1/role.schema.json`): the
+/// harness compiler's input (D124, D125).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Role {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub version: u32,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    pub domains: Vec<RoleDomain>,
+    pub produces: Vec<Produces>,
+}
+
+/// Where a role works, and how deep: the level sets the altitude of what the compiler drafts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleDomain {
+    pub domain: String,
+    pub level: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seniority: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<String>,
+}
+
+/// One output a role makes: a library harness, or an output with no harness yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Produces {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terms: Vec<String>,
+    pub weight: String,
+}
+
+impl Role {
+    /// A role from its file's text: checked against the schema, then read into the types.
+    pub fn parse(text: &str) -> Result<Role, String> {
+        let value: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let schemas = sy_model::schema::Schemas::load()?;
+        schemas
+            .validate("role", &value)
+            .map_err(|errors| errors.join("; "))?;
+        serde_json::from_value(value).map_err(|e| e.to_string())
+    }
+
+    /// blake3 of its canonical JSON, so a supply plan names the role version it compiled.
+    pub fn hash(&self) -> String {
+        let bytes = serde_json::to_vec(self).expect("a role serializes");
+        blake3::hash(&bytes).to_hex().to_string()
+    }
+
+    /// The level and seniority this role works at for a harness's domain and area: the entry that
+    /// lists the area, then the entry for the domain, else intermediate.
+    pub fn level_for(&self, domain: &str, area: &str) -> (String, Option<String>) {
+        self.domains
+            .iter()
+            .find(|d| d.areas.iter().any(|a| a == area))
+            .or_else(|| self.domains.iter().find(|d| d.domain == domain))
+            .map(|d| (d.level.clone(), d.seniority.clone()))
+            .unwrap_or_else(|| ("intermediate".to_owned(), None))
+    }
 }

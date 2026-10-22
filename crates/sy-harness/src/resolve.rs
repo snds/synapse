@@ -15,8 +15,8 @@
 //!   sorted, so the same workspace and harness give the same resolution.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::sync::LazyLock;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 use serde::Serialize;
@@ -29,37 +29,44 @@ use crate::model::{Harness, Selector};
 
 /// A skill as resolution sees it.
 #[derive(Debug, Clone)]
-struct Skill {
-    path: String,
-    name: String,
-    tier: Option<String>,
-    hub: Option<String>,
-    domain: Option<String>,
-    area: Option<String>,
-    prerequisites: Vec<String>,
-    words: Vec<String>,
+pub(crate) struct Skill {
+    pub(crate) path: String,
+    pub(crate) name: String,
+    pub(crate) tier: Option<String>,
+    pub(crate) hub: Option<String>,
+    pub(crate) domain: Option<String>,
+    pub(crate) area: Option<String>,
+    pub(crate) prerequisites: Vec<String>,
+    pub(crate) words: Vec<String>,
     /// Its description, for matching a spoke's topic: a spoke's triggers name the request, its
     /// description often names the method ("OCR", "typography").
-    about: String,
+    pub(crate) about: String,
 }
 
 /// Any other node a selector can land on: knowledge, a framework, a reference.
 #[derive(Debug, Clone)]
-struct Doc {
-    path: String,
-    kind: String,
-    words: Vec<String>,
-    domains: Vec<String>,
-    governs: Vec<String>,
-    fresh: String,
+pub(crate) struct Doc {
+    pub(crate) path: String,
+    pub(crate) kind: String,
+    pub(crate) words: Vec<String>,
+    pub(crate) domains: Vec<String>,
+    pub(crate) governs: Vec<String>,
+    pub(crate) fresh: String,
 }
 
-/// One workspace, read once: its skills, other nodes, domain areas and router.
+/// One workspace, read once: its skills, other nodes, domain areas and router. Cloned by the
+/// compiler to predict a plan's effect without writing anything.
+#[derive(Clone)]
 pub struct Workspace {
-    skills: Vec<Skill>,
-    docs: Vec<Doc>,
-    areas: BTreeMap<String, String>,
-    router: Router,
+    pub(crate) root: PathBuf,
+    pub(crate) layout: Layout,
+    /// The workspace declares a model version (`workspace.json`), so every node needs a
+    /// permanent ID and the model's schemas hold (as `sy check` decides it, D88).
+    pub(crate) migrated: bool,
+    pub(crate) skills: Vec<Skill>,
+    pub(crate) docs: Vec<Doc>,
+    pub(crate) areas: BTreeMap<String, String>,
+    router: Arc<Router>,
 }
 
 /// What became of one selector.
@@ -149,7 +156,7 @@ fn list(fm: &Value, key: &str) -> Vec<String> {
 }
 
 /// Lower case, words only, a plural's final `s` dropped: "Design Tokens" and "design token" match.
-fn norm(phrase: &str) -> String {
+pub(crate) fn norm(phrase: &str) -> String {
     phrase
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -166,19 +173,19 @@ fn norm(phrase: &str) -> String {
 }
 
 /// Whether a term is one of the phrases, or sits inside one as whole words.
-fn hits(words: &[String], term: &str) -> bool {
+pub(crate) fn hits(words: &[String], term: &str) -> bool {
     let t = format!(" {} ", norm(term));
     t.trim() != "" && words.iter().any(|w| format!(" {} ", w).contains(&t))
 }
 
-fn score(words: &[String], terms: &[String]) -> usize {
+pub(crate) fn score(words: &[String], terms: &[String]) -> usize {
     terms.iter().filter(|t| hits(words, t)).count()
 }
 
 impl Workspace {
     /// Reads a workspace through a fresh in-memory index with `layout`.
     pub fn open(root: &Path, layout: Layout) -> Result<Workspace, String> {
-        let mut ix = Index::open_in_memory(root, layout).map_err(|e| e.to_string())?;
+        let mut ix = Index::open_in_memory(root, layout.clone()).map_err(|e| e.to_string())?;
         ix.refresh().map_err(|e| e.to_string())?;
         let mut skills = Vec::new();
         let mut docs = Vec::new();
@@ -267,19 +274,26 @@ impl Workspace {
         }
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         docs.sort_by(|a, b| a.path.cmp(&b.path));
+        let migrated = std::fs::read_to_string(root.join("workspace.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .is_some_and(|v| v.get("model_version").is_some());
         Ok(Workspace {
+            root: root.to_path_buf(),
+            layout,
+            migrated,
             skills,
             docs,
             areas,
-            router: Router::load(root),
+            router: Arc::new(Router::load(root)),
         })
     }
 
-    fn skill(&self, name: &str) -> Option<&Skill> {
+    pub(crate) fn skill(&self, name: &str) -> Option<&Skill> {
         self.skills.iter().find(|s| s.name == name)
     }
 
-    fn is_hub(&self, s: &Skill) -> bool {
+    pub(crate) fn is_hub(&self, s: &Skill) -> bool {
         s.tier.as_deref() == Some("hub")
             || self
                 .skills
@@ -289,7 +303,7 @@ impl Workspace {
 
     /// The area's hub: the model's domain areas, then a hub's own `area`, then the hub whose
     /// triggers or name carry the most area words (in the harness's domain when the hub says one).
-    fn hub_for(&self, area: &str, domain: &str, terms: &[String]) -> Option<&Skill> {
+    pub(crate) fn hub_for(&self, area: &str, domain: &str, terms: &[String]) -> Option<&Skill> {
         if let Some(name) = self.areas.get(area) {
             return self.skill(name);
         }

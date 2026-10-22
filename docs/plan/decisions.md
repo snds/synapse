@@ -3,7 +3,7 @@ title: Synapse — Decision log
 type: plan
 project: 26-synapse
 status: draft
-updated: 2026-10-19
+updated: 2026-10-22
 ---
 
 # Decision log
@@ -135,3 +135,9 @@ Newest decisions go at the bottom. Each row has a permanent anchor, its ID in lo
 | D121 <a name="d121"></a> | 2026-10-22 | **Proposed in the Stage H draft:** explore mode reports, ship mode blocks. | Gates shouldn't kill exploration. | Always blocking |
 | D122 <a name="d122"></a> | 2026-10-22 | **Proposed in the Stage H draft:** harnesses are Stage H, a lettered stage beside the numbered ones (H0–H3 with Stage 4, H4 with Stage 5, H5 with Create and Import); nothing is renumbered. | It doesn't fit the numbered order. | Renumbering Stages 5–7 |
 | D123 <a name="d123"></a> | 2026-10-22 | **Proposed in the Stage H draft:** The app's harness library lives in the repo (`harnesses/`) and ships with Create; a workspace's own harnesses are files of type `harness` in it, and every change is a reviewed proposal in its git. | Harnesses grow per workspace (D116); the library stays generic. | One shared copy every workspace edits |
+| D124 <a name="d124"></a> | 2026-10-22 | **Proposed with the harness compiler ([plan 10](10-harness-compiler.md)); items 18–20 are built on it:** one compiler for every workspace: a role, the harness library and a workspace give a supply plan. Create, Import and existing workspaces all use it. | Fills follow the harnesses, so every workspace is filled to the same target. | A separate skill generator in Create |
+| D125 <a name="d125"></a> | 2026-10-22 | **Proposed (plan 10):** a role is a model node (`role` schema): the domains a job works in with a level each, and the outputs it makes, core or supporting. Generic: no paths, brands, people or models. | The job decides which harnesses matter and the level of every draft. | Free-text role strings; per-person roles in the library |
+| D126 <a name="d126"></a> | 2026-10-22 | **Proposed (plan 10):** fill cheapest first: wire an existing node, then pull, then compose or source a draft. A wire that changes what a node means is offered as an alternative, never chosen. | Reuse what the person has, and never relabel a file silently. | Always draft new; auto-adopt the closest node |
+| D127 <a name="d127"></a> | 2026-10-22 | **Proposed (plan 10):** drafts follow the conventions learned from the workspace's own files, falling back to the model's defaults; in a model v1 workspace they get permanent IDs and the schemas' required fields. | A fill that reads foreign breaks routing and trust. | One template for every workspace |
+| D128 <a name="d128"></a> | 2026-10-22 | **Proposed (plan 10):** the compiler writes nothing into a workspace. Its plan and drafts go to review, and acceptance is proposals. | The same rule as D116. | Writing drafts straight in |
+| D129 <a name="d129"></a> | 2026-10-22 | **Proposed (plan 10):** the reference track is a research brief per draft, run by an agent on the owner's go. The engine makes no model or network calls, and a composed draft must cite. | `wsx` promises 3 and 10, kept together. | Fetching sources in the engine; uncited drafts |

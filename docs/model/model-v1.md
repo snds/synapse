@@ -100,6 +100,7 @@ Each type has a schema in `schemas/v1/`. "Today" means the T1 snapshot.
 | `plugin` | An extension | `plugin.schema.json` | None |
 | `reference` | A standard, spec or preference others follow | `note.schema.json` | `02-shared-references`, `04-preferences` |
 | `harness` | What good work looks like for one kind of output: criteria, the reading each needs (role selectors, never paths) and how each is decided ([Stage H](../stage-h/STAGE-H.md), D115, D118) | `harness.schema.json`; each gate run's record is `verdict.schema.json` | None yet; the app ships a starter library (`harnesses/`, D123) |
+| `role` | A job, role or domain mix a workspace must support: its domains with a level each, and the outputs it makes. The harness compiler reads it to pick harnesses and fill their supply ([plan 10](../plan/10-harness-compiler.md), D125) | `role.schema.json` | None yet; the app ships generic roles (`roles/`) |
 
 ### 3.3 Subtypes
 
