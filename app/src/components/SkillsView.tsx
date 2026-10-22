@@ -275,7 +275,7 @@ function SkillRow({ s, selected, onSelect, nested, icon, note, strong }: {
         <span className={cn("truncate font-mono", strong ? "type-body-strong" : "type-body")}>{s.name}</span>
         {note && <span className="type-meta shrink-0 text-muted-foreground">{note}</span>}
       </span>
-      <span className="type-support truncate text-muted-foreground">{plain(lead(s.description, 160).lead)}</span>
+      <span className="type-support truncate">{plain(lead(s.description, 160).lead)}</span>
     </button>
   );
 }
@@ -417,7 +417,7 @@ export function SkillsView() {
       />
       <Simulator request={q ?? ""} onRequest={(r) => navigate({ search: (prev) => ({ ...prev, q: r || undefined }), replace: true })} />
       <div className="flex items-center gap-2 px-6 pt-4">
-        <p className="type-support text-muted-foreground">
+        <p className="type-support">
           {counted(list.length, "skill")} in {counted(tree.length, "domain")}. Foundations load first; a hub opens to its spokes.
         </p>
         <div className="flex-1" />

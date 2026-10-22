@@ -77,9 +77,19 @@ let collect = """
     }
     return icon ? 'icon' : 'tag:' + el.tagName.toLowerCase();
   };
-  const mutedInk = rgba(getComputedStyle(document.documentElement).getPropertyValue('--muted-foreground'));
-  const fgInk = rgba(getComputedStyle(document.documentElement).getPropertyValue('--foreground'));
+  const root = getComputedStyle(document.documentElement);
+  const mutedInk = rgba(root.getPropertyValue('--muted-foreground'));
+  const fgInk = rgba(root.getPropertyValue('--foreground'));
   const same = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 6;
+  // Each text level's ink as this element sees it: a fill re-points --muted-foreground for its
+  // content, so the comparison is made against the element's own custom properties.
+  const levelOf = (el, ink) => {
+    const cs = getComputedStyle(el), v = (n) => cs.getPropertyValue(n).trim();
+    if (same(ink, rgba(v('--foreground') || 'transparent'))) return 5;
+    if (v('--support-foreground') && same(ink, rgba(v('--support-foreground')))) return 4;
+    if (same(ink, rgba(v('--muted-foreground') || 'transparent'))) return 3;
+    return 0;
+  };
   const W = innerWidth, H = innerHeight, out = [];
   const keep = (r) => r.width >= 2 && r.height >= 4 && r.right > 0 && r.bottom > 0 && r.left < W && r.top < H;
   const record = (el, rect, text, icon) => {
@@ -87,7 +97,7 @@ let collect = """
     const drawn = over([ink[0], ink[1], ink[2], ink[3] * op], bg);
     out.push({ role: roleOf(el, icon), icon, text: text.slice(0, 40), x: rect.left, y: rect.top, w: rect.width, h: rect.height,
       size: parseFloat(cs.fontSize), weight: +cs.fontWeight, upper: cs.textTransform === 'uppercase', tracking: cs.letterSpacing,
-      ink, opacity: op, bg, drawn, muted: same(ink, mutedInk), primary: same(ink, fgInk) });
+      ink, opacity: op, bg, drawn, muted: same(ink, mutedInk), primary: same(ink, fgInk), level: levelOf(el, ink) });
   };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {

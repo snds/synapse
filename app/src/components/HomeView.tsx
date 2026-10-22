@@ -84,7 +84,7 @@ function LastSession({ project, person }: { project: Project; person: string }) 
           </ol>
         </div>
       )}
-      {!says(f.last_action) && next.length === 0 && <p className="type-support text-muted-foreground">This baton has no last or next action.</p>}
+      {!says(f.last_action) && next.length === 0 && <p className="type-support">This baton has no last or next action.</p>}
     </div>
   );
 }
@@ -130,7 +130,7 @@ function nextSteps(projects: Project[], waiting: SavedProposal[], person: string
 const SHOWN = 7;
 
 function NextSteps({ list }: { list: Step[] }) {
-  if (list.length === 0) return <p className="type-support text-muted-foreground">Nothing waits for you.</p>;
+  if (list.length === 0) return <p className="type-support">Nothing waits for you.</p>;
   return (
     <>
       <ol className="divide-y rounded-lg border bg-card" aria-label="Your next steps">
@@ -146,7 +146,7 @@ function NextSteps({ list }: { list: Step[] }) {
         ))}
       </ol>
       {list.length > SHOWN && (
-        <p className="type-support text-muted-foreground">
+        <p className="type-support">
           And {counted(list.length - SHOWN, "more step")} in <Link to="/projects" className="text-primary underline-offset-2 hover:underline">Projects</Link>.
         </p>
       )}
@@ -192,7 +192,7 @@ function HealthCard({ data }: { data: OverviewData }) {
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="type-group-title">{serious ? "Not healthy yet" : data.issues.length ? "Healthy, with small things" : "Healthy"}</p>
-          <p className="type-support text-muted-foreground">
+          <p className="type-support">
             {serious
               ? [c.critical && `${c.critical} critical`, c.high && `${c.high} high`].filter(Boolean).join(" and ") + ` ${serious === 1 ? "issue" : "issues"}, of ${data.issues.length} in all.`
               : data.issues.length
@@ -235,7 +235,7 @@ function RecentRuns() {
       detail: j.state === "running" ? "running" : j.passed ? "passed" : "failed",
     })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
-  if (rows.length === 0) return <p className="type-support text-muted-foreground">No runs yet. Agent fixes and the workspace tools you run show here.</p>;
+  if (rows.length === 0) return <p className="type-support">No runs yet. Agent fixes and the workspace tools you run show here.</p>;
   return (
     <ul className="divide-y rounded-lg border bg-card">
       {rows.map((r) => (
@@ -292,7 +292,7 @@ export function HomeView() {
             {latest ? (
               <LastSession project={latest} person={person} />
             ) : (
-              <p className="type-support text-muted-foreground">{batons.isPending ? "Reading the batons…" : "No baton found in this workspace."}</p>
+              <p className="type-support">{batons.isPending ? "Reading the batons…" : "No baton found in this workspace."}</p>
             )}
           </Section>
 
@@ -308,7 +308,7 @@ export function HomeView() {
                     <span className="min-w-0">
                       <span className="type-body-strong block truncate">{p.title}</span>
                       {(p.fields.current_focus ?? p.fields.next_action) && (
-                        <span className="type-support block truncate text-muted-foreground">
+                        <span className="type-support block truncate">
                           <Rich text={lead(p.fields.current_focus ?? p.fields.next_action ?? "", 140).lead} />
                         </span>
                       )}

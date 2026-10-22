@@ -195,7 +195,7 @@ function RemedyNote({ issue }: { issue: HealthIssue }) {
   const { remedy, why } = useRemedy(issue);
   if (!remedy) return null;
   return (
-    <p className="type-support flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-muted-foreground">
+    <p className="type-support flex items-start gap-2 rounded-md bg-muted px-3 py-2">
       <span className="mt-0.5 flex"><Icon name={REMEDY[remedy].icon} /></span>
       <span>
         <span className="font-medium text-foreground">{REMEDY[remedy].title}.</span> {REMEDY[remedy].does}

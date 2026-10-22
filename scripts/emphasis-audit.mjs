@@ -11,7 +11,12 @@
 // Then it lines the roles up by stroke contrast, so you can see which ones actually read as a level
 // apart and which collapse into one.
 //
-//   node scripts/emphasis-audit.mjs <samples.json>... [--json <out.json>]
+// With --gate it fails (exit 1) unless the text levels read apart as drawn: each level's roles
+// within SPREAD of each other, and each level at least GAP above the next (medians of the
+// drawn stroke contrast). Levels come from the ink: --foreground 5, --support-foreground 4,
+// --muted-foreground 3 (as each element sees them).
+//
+//   node scripts/emphasis-audit.mjs <samples.json>... [--json <out.json>] [--gate]
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -21,7 +26,8 @@ const { APCAcontrast, sRGBtoY } = await import(path.join(here, "..", "app", "nod
 
 const args = process.argv.slice(2)
 const jsonOut = args.includes("--json") ? args[args.indexOf("--json") + 1] : null
-const files = args.filter((a, i) => a !== "--json" && args[i - 1] !== "--json")
+const gate = args.includes("--gate")
+const files = args.filter((a, i) => a !== "--json" && a !== "--gate" && args[i - 1] !== "--json")
 const lc = (fg, bg) => Math.abs(APCAcontrast(sRGBtoY(fg.slice(0, 3)), sRGBtoY(bg.slice(0, 3))))
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b)
@@ -36,7 +42,7 @@ for (const f of files) {
     if (!s.px) continue
     const kind = s.icon ? `icon (${s.muted ? "muted" : s.primary ? "primary" : "other"} ink)` : `${s.role}${s.muted ? " · muted" : s.primary ? "" : " · other ink"}`
     rows.push({
-      screen, theme: doc.theme, kind, role: s.role, icon: s.icon, text: s.text, size: s.size, weight: s.weight, upper: s.upper,
+      screen, theme: doc.theme, kind, level: s.level ?? 0, role: s.role, icon: s.icon, text: s.text, size: s.size, weight: s.weight, upper: s.upper,
       opacity: s.opacity, coded: lc(s.drawn, s.bg), peak: lc(s.px.peak, s.px.bg), stroke: lc(s.px.core, s.px.bg),
       bgDiff: Math.abs(sRGBtoY(s.bg.slice(0, 3)) - sRGBtoY(s.px.bg)),
     })
@@ -72,3 +78,44 @@ for (const theme of ["light", "dark"]) {
   }
 }
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ rows, table }, null, 2))
+
+// ── The gate ──────────────────────────────────────────────────────────────────────────────────
+// Adjacent levels at least GAP apart as drawn (their medians), and never overlapping: the weakest
+// role of a level still draws at least MARGIN above the strongest role of the level below. Roles
+// inside one level may differ by size and weight (14px tabs draw stronger than 12px meta); what
+// has to hold is that no role blurs into the next level. Roles with fewer than MIN runs are left out.
+const GAP = 12, MARGIN = 4, MIN = 3
+if (gate) {
+  let misses = 0
+  for (const theme of ["light", "dark"]) {
+    const levels = {}
+    const byRole = new Map()
+    for (const r of rows.filter((r) => r.theme === theme && r.level >= 3)) {
+      const k = `${r.level}\t${r.icon ? "icon" : r.role}`
+      byRole.set(k, [...(byRole.get(k) ?? []), r.stroke])
+    }
+    for (const [k, xs] of byRole) {
+      if (xs.length < MIN) continue
+      const [lvl, role] = k.split("\t")
+      ;(levels[lvl] ??= []).push({ role, drawn: median(xs), n: xs.length })
+    }
+    console.log(`\n${theme}: drawn text levels (gate: medians ${GAP} apart, no overlap within ${MARGIN})`)
+    const order = Object.keys(levels).sort((a, b) => b - a)
+    for (const lvl of order) {
+      const rs = levels[lvl].sort((a, b) => b.drawn - a.drawn)
+      console.log(`  level ${lvl}: median ${f1(median(rs.map((r) => r.drawn)))}, ${f1(rs[rs.length - 1].drawn)}–${f1(rs[0].drawn)}  ${rs.map((r) => `${r.role} ${f1(r.drawn)}`).join(" · ")}`)
+    }
+    for (let i = 0; i + 1 < order.length; i++) {
+      const up = levels[order[i]].map((r) => r.drawn), down = levels[order[i + 1]].map((r) => r.drawn)
+      const gap = median(up) - median(down), margin = Math.min(...up) - Math.max(...down)
+      const ok = gap >= GAP && margin >= MARGIN
+      if (!ok) misses++
+      console.log(`  level ${order[i]} over ${order[i + 1]}: medians ${f1(gap)} apart, weakest over strongest by ${f1(margin)}  ${ok ? "pass" : "FAIL"}`)
+    }
+  }
+  if (misses) {
+    console.error(`✗ emphasis: ${misses} misses`)
+    process.exit(1)
+  }
+  console.log("✓ emphasis: the text levels read apart as drawn")
+}

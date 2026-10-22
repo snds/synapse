@@ -117,7 +117,7 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
                         </span>
                       </span>
                       {(p.fields.next_action ?? p.fields.current_focus) && (
-                        <span className="type-support line-clamp-2 text-muted-foreground">{plain(lead(p.fields.next_action ?? p.fields.current_focus ?? "", 160).lead)}</span>
+                        <span className="type-support line-clamp-2">{plain(lead(p.fields.next_action ?? p.fields.current_focus ?? "", 160).lead)}</span>
                       )}
                     </button>
                   </li>
@@ -320,7 +320,7 @@ function Timeline({ moments, index }: { moments: Moment[]; index?: string }) {
         </ToggleGroup>
         {oldest && <span className="type-meta text-muted-foreground">Back to {oldest.slice(0, 10)}</span>}
       </div>
-      <p className="type-support type-measure text-muted-foreground">
+      <p className="type-support type-measure">
         Current is the Live handoff, above. Recent is {TIER.recent.where}; long-term is {TIER["long-term"].where}
         {index && <> (<span className="font-mono break-all">{index}</span>)</>}; the record is {TIER.record.where}.
       </p>
@@ -368,7 +368,7 @@ function MomentRow({ m }: { m: Moment }) {
         <p className={cn("break-words", m.kind === "commit" ? "type-support" : "text-sm font-medium")}>{m.title}</p>
         {text && (
           <>
-            <p className={cn("type-support whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-2")}>{text}</p>
+            <p className={cn("type-support whitespace-pre-wrap break-words", !open && "line-clamp-2")}>{text}</p>
             {text.length > 160 && (
               <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" aria-expanded={open} onClick={() => setOpen(!open)}>
                 {open ? "Show less" : "Show all"}

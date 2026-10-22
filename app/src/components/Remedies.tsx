@@ -230,13 +230,13 @@ export function AgentFixStatus({ className }: { className?: string }) {
   if (!last) return null;
   if (last.state === "running")
     return (
-      <p className={cn("type-support flex items-center gap-2 text-muted-foreground", className)} role="status">
+      <p className={cn("type-support flex items-center gap-2", className)} role="status">
         <Spinner /> Drafting fixes for {counted(last.files, "file")}, started {ago(last.started)}.
       </p>
     );
   const refused = last.results.filter((r) => r.state !== "drafted").length;
   return (
-    <p className={cn("type-support flex flex-wrap items-center gap-x-2 text-muted-foreground", className)} role="status">
+    <p className={cn("type-support flex flex-wrap items-center gap-x-2", className)} role="status">
       <span>
         {last.state === "failed" ? `The last run failed: ${last.error ?? "no reason given"}` : `Last run drafted ${last.drafted} of ${counted(last.files, "file")}`}
         {refused > 0 && last.state !== "failed" && `; ${refused} didn't pass the checks`} · {dollars(last.cost_usd)} · {ago(last.started)}
