@@ -29,6 +29,7 @@ ORDER = [
     ("06-security.md", "Security", "06", "Plan"),
     ("07-roadmap.md", "Roadmap", "07", "Plan"),
     ("08-commercial-path.md", "Commercial path", "08", "Plan"),
+    ("09-harnesses.md", "Harnesses (draft)", "09", "Plan"),
     ("decisions.md", "Decision log", "—", "Plan"),
     ("../model/model-v1.md", "Model v1", "M1", "Stage 0"),
     ("../stage-0/scan-v1-report.md", "Deep scan report", "S1", "Stage 0"),
