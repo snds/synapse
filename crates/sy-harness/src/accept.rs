@@ -22,7 +22,7 @@ pub struct Accepted {
 
 /// The requirements a requirement's draft leans on: the drafted hub its spokes or foundation
 /// hang from, and the drafted foundation a drafted hub loads first.
-fn needs(plan: &SupplyPlan, r: &Requirement) -> Vec<String> {
+pub(crate) fn needs(plan: &SupplyPlan, r: &Requirement) -> Vec<String> {
     let drafted = |node: &str| {
         plan.requirements
             .iter()

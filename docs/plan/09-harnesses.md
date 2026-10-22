@@ -56,7 +56,7 @@ Selectors name roles. The resolver turns them into paths in one workspace.
 | `framework(governs: area)` | The operating model with highest doctrine | Framework nodes |
 | `knowledge(domain, triggers)` | Matched knowledge entries, freshest first | Knowledge index and hints |
 | `intent(current)` | The task's approved contract: its numbered asks | The project's intent or plan file |
-| `values(kind)` | The project's own values: tokens, budgets, engine, brand | Project files (`DESIGN.md` and kin) |
+| `values(kind)` | The project's own values: tokens, budgets, engine, brand, content, components (its component code, added 2026-10-22 for the component-spec harness) | Project files (`DESIGN.md` and kin) |
 | `reference(id)` | A standard others follow | Reference nodes |
 
 A selector that resolves to nothing is a **supply gap**. The harness still runs. The gap is shown, and the criterion it serves is marked as at risk.

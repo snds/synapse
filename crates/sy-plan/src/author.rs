@@ -187,7 +187,7 @@ pub struct Outcome {
 }
 
 /// The body from Claude Code's result, and what it cost.
-fn answer(run: &AgentRun) -> Result<(String, Option<f64>), String> {
+pub fn answer(run: &AgentRun) -> Result<(String, Option<f64>), String> {
     let result = run
         .stdout
         .lines()

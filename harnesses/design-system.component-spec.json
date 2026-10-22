@@ -1,0 +1,288 @@
+{
+  "id": "design-system.component-spec",
+  "type": "harness",
+  "version": 1,
+  "title": "A design-system component spec",
+  "summary": "A component's spec, ready for design and code to build from: its purpose and when not to use it, full anatomy with slots, every variant and state with the valid combinations, values only from semantic or component tokens, accessibility per state, a prop API that matches the design, and content guidance.",
+  "scope": {
+    "domain": "design",
+    "area": "design-system",
+    "output": "component-spec",
+    "triggers": [
+      "component spec",
+      "spec this component",
+      "component anatomy",
+      "document this component",
+      "component api"
+    ],
+    "terms": [
+      "design system",
+      "design systems",
+      "component library",
+      "design tokens"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "c1",
+      "level": "must",
+      "statement": "The spec states what the component is for and when not to use it, naming the component to use instead.",
+      "why": "Most component misuse is a near neighbor picked by look; the boundary is the decision designers need.",
+      "supply": [
+        {
+          "hub": {
+            "area": "design-system"
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "design",
+            "triggers": [
+              "when to use",
+              "component usage",
+              "pattern selection"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "judged",
+        "rubric": "Does the spec say what the component is for, give at least one case where it should not be used, and name the alternative for that case? Answer pass, fail or unknown, with one sentence why.",
+        "calibration": {
+          "status": "advisory",
+          "floor": 0.6
+        }
+      },
+      "evidence": [
+        "spec"
+      ]
+    },
+    {
+      "id": "c2",
+      "level": "must",
+      "statement": "The anatomy lists every part, each as a named slot marked required or optional, with what it may contain.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "design-system",
+            "topic": [
+              "anatomy",
+              "slots",
+              "composition",
+              "component architecture"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "ds.spec-anatomy"
+      },
+      "evidence": [
+        "spec",
+        "component"
+      ]
+    },
+    {
+      "id": "c3",
+      "level": "must",
+      "statement": "Every variant and every state is listed, with a matrix of the combinations that are valid and the ones that are not.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "design-system",
+            "topic": [
+              "variants",
+              "states",
+              "component states"
+            ]
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "state matrix",
+              "variant matrix",
+              "component states"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "ds.spec-state-matrix"
+      },
+      "evidence": [
+        "spec",
+        "component"
+      ]
+    },
+    {
+      "id": "c4",
+      "level": "must",
+      "statement": "Every visual value references a semantic or component token, never a primitive or a raw value.",
+      "why": "The three tiers exist so a theme or brand change moves through aliases; a primitive in a spec bypasses them.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "design-system"
+          }
+        },
+        {
+          "values": {
+            "kind": "tokens"
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "design",
+            "triggers": [
+              "design tokens",
+              "token architecture",
+              "semantic tokens"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "values.on-token",
+        "threshold": "semantic-or-component"
+      },
+      "evidence": [
+        "spec",
+        "tokens"
+      ]
+    },
+    {
+      "id": "c5",
+      "level": "must",
+      "statement": "Accessibility is specified per state: role, accessible name, keyboard behavior, focus order and contrast, with the success criteria each meets.",
+      "supply": [
+        {
+          "hub": {
+            "area": "accessibility",
+            "terms": [
+              "accessibility",
+              "a11y",
+              "wcag"
+            ]
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "accessibility",
+            "triggers": [
+              "keyboard",
+              "focus order",
+              "contrast"
+            ]
+          }
+        },
+        {
+          "reference": {
+            "topic": [
+              "wcag",
+              "aria",
+              "accessibility standard"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "a11y.spec-per-state"
+      },
+      "evidence": [
+        "spec",
+        "component"
+      ]
+    },
+    {
+      "id": "c6",
+      "level": "must",
+      "statement": "The prop API matches the design: every variant and state maps to a prop or a derived state, using the names and defaults the code uses.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "design-system",
+            "topic": [
+              "component api",
+              "props",
+              "code connect",
+              "design to code"
+            ]
+          }
+        },
+        {
+          "values": {
+            "kind": "components"
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "ds.design-code-parity"
+      },
+      "evidence": [
+        "spec",
+        "component",
+        "code"
+      ]
+    },
+    {
+      "id": "c7",
+      "level": "should",
+      "statement": "Content guidance covers label length, truncation, localization and the empty and error content.",
+      "supply": [
+        {
+          "knowledge": {
+            "triggers": [
+              "ux writing",
+              "content guidelines",
+              "truncation"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "judged",
+        "rubric": "Does the spec give label length limits, say what happens on overflow, note localization (text expansion, right-to-left) and give the empty and error content? Answer pass, fail or unknown, with one sentence why.",
+        "calibration": {
+          "status": "advisory",
+          "floor": 0.6
+        }
+      },
+      "evidence": [
+        "spec"
+      ]
+    },
+    {
+      "id": "c8",
+      "level": "must-not",
+      "statement": "No behavior the component has is left out of the spec.",
+      "supply": [
+        {
+          "intent": "current"
+        }
+      ],
+      "check": {
+        "class": "person",
+        "who": "owner"
+      },
+      "evidence": [
+        "spec",
+        "component"
+      ]
+    }
+  ],
+  "policy": {
+    "retry_cap": 3,
+    "escape": "blocked:needs-person",
+    "modes": {
+      "explore": "report",
+      "ship": "block"
+    },
+    "proposals_per_day": 5
+  }
+}
