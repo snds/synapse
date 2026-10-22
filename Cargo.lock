@@ -4908,6 +4908,7 @@ dependencies = [
  "sy-model",
  "sy-plan",
  "sy-route",
+ "sy-write",
 ]
 
 [[package]]
