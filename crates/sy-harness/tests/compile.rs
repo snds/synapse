@@ -71,8 +71,11 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// A fresh folder per call: tests run in parallel and share this process.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sy-compile-{}-{name}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("sy-compile-{}-{n}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
 }

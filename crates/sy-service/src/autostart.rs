@@ -76,10 +76,6 @@ fn home() -> Result<PathBuf, String> {
 fn login_item() -> bool {
     sy_os::mac::in_bundle()
 }
-#[cfg(not(target_os = "macos"))]
-fn login_item() -> bool {
-    false
-}
 
 /// Turns starting at login on, for this program.
 pub fn enable(exe: &Path) -> Result<(), String> {
