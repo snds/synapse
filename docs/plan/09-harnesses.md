@@ -10,7 +10,7 @@ updated: 2026-10-22
 
 **TL;DR:** A harness is a portable definition of what good work looks like for one kind of output. It does two jobs. **Before** the work, it hands the agent a short, ordered path to the exact skills, knowledge, frameworks, intent and project values that the output depends on. **After** the work, it checks the output against named criteria and refuses `done` until they pass or a person decides. Harnesses are written once against the workspace model, not against anyone's files. Each user's workspace binds them at run time. Nothing in a harness names a path, a brand, a person or a model.
 
-**Status:** draft, 2026-10-22, for Sean's go. Nothing is built. Research behind it: the workspace note `08-knowledge/research/domain-harness-architecture.md`.
+**Status:** draft, 2026-10-22. Sean's first answers came the same day (§11): harnesses are a standing tool for every piece of work, and they grow with the work through reviewed agent proposals (§4.1). The judge question is open, with options in §3.3. Nothing is built. Research behind it: the workspace note `08-knowledge/research/domain-harness-architecture.md`.
 
 ---
 
@@ -73,6 +73,27 @@ A selector that resolves to nothing is a **supply gap**. The harness still runs.
 
 Order is fixed: measured, then judged, then person. A failed measurement ends the run. A judge never overrules a measurement.
 
+### 3.3 Judges: the open question
+
+**What a judge is.** Some criteria can't be measured by code. "The hierarchy reads in the right order" is one. A judge is a second model that looks at the output and answers pass, fail or unknown for one criterion.
+
+**Why it needs care.** A judge can be very consistent and still wrong. It gives the same answer every time, so it looks trustworthy. It may prefer the first option it sees, longer answers, or text that sounds like its own. Studies in 2025 and 2026 found all three. Consistency is easy to check. Being right needs a person to compare against.
+
+**What calibration means here.** The owner labels a few dozen real outputs for one criterion (an estimate; the right number shows up in the first set). Each label is pass or fail with one sentence of why. The judge grades the same outputs. If they agree well enough after allowing for luck (a kappa score; 0.6 is a common "substantial" floor), the judge's verdicts count. If not, the judge prompt is tuned or the criterion stays with a person.
+
+**The options:**
+
+| Option | How it works | Cost to the owner | Risk |
+|---|---|---|---|
+| A · Trust by default | Any strong model's verdict counts | None | Confident wrong passes; taste drifts toward the model's |
+| B · Calibrate first | A judge counts only after it matches the owner's labels | A labeling session per criterion before it counts | Slow start; fewer criteria covered early |
+| C · No judges | Only measured checks and people | Every taste call goes to a person | Review load; the harness can't scale taste |
+| **D · Grow into it** (recommended) | The judge runs from day one, **advisory**: it shows its verdict but never counts. Each time the owner overrides or confirms it during normal review, that answer becomes a label. Once a criterion has enough labels and the judge clears the floor, the app proposes promoting it to counting. The owner approves. | No separate session; labels come from review the owner already does | Early on, taste calls still need a person |
+
+D fits the rule in §4.1: harnesses grow with the work, and a person approves each change. Promotion to counting is just one more harness change.
+
+**For other users.** The owner is whoever owns the workspace. Labels are theirs and stay in their workspace. Create can ship starter labels for common criteria, marked as someone else's taste, which never count until the owner's own labels confirm them.
+
 ## 4. Lifecycle
 
 1. **Resolve.** Bind the harness to this workspace: selectors become paths, checks become runnable commands. The result is a **plan**, keyed by the harness version, the workspace index hash and the task. Same key, same plan.
@@ -83,7 +104,46 @@ Order is fixed: measured, then judged, then person. A failed measurement ends th
 3. **Work.** The agent produces. The harness is not in the loop.
 4. **Gate.** Run the checks in order. Write the **verdict**: each criterion's class, result, evidence and the hashes of the harness and checks used.
 5. **Return.** On a fail, the agent gets the failed criteria, why, and the supply path for each, so the retry reads the right thing. On the cap, or if the agent takes the escape hatch, the verdict is `blocked` and a person decides.
-6. **Learn.** Supply gaps, unbound criteria, repeated fails and judge disagreements become Health findings. They feed the same proposal flow as every other fix.
+6. **Learn.** Supply gaps, unbound criteria, repeated fails, overrides and judge disagreements become harness proposals, beside any the agent filed. A person reviews them (§4.1).
+
+### 4.1 Harnesses grow with the work
+
+Sean's rule (2026-10-22): harnesses grow like knowledge does. Agents may propose changes. A person approves every change.
+
+**Who proposes.**
+
+- **The agent doing the work,** at any time, unprompted. It may find a criterion that is wrong, missing, too loose, too strict, or a better way to do the work that the harness does not allow.
+- **The engine,** from patterns it can count: a criterion people keep overriding, a supply gap that keeps blocking, a judge that keeps disagreeing with its owner, a check that never fails anything.
+
+**What a proposal must carry.** The bar is that the agent shows it understood the work, not only the rule.
+
+| Field | Question it answers |
+|---|---|
+| Task and intent | What was asked, and which approved intent or plan it served |
+| What the work required | The agent's own reading of what good looks like here, in a sentence or two |
+| The friction | Which criterion, supply or check got in the way, with the run and verdict that show it |
+| The change | The exact edit: add, change, retire, rebind, or allow an alternative path |
+| Reach | Every other harness, project and workspace that uses this one, from the index |
+| Proof | How the new rule would be checked: a test case, a planted defect, or "goes to a person" |
+| Self-interest | Whether the proposal would turn the proposer's own failed run into a pass |
+
+A proposal missing a field is returned to the agent before it reaches anyone. The engine fills in Reach and Self-interest itself; the agent cannot set them.
+
+**What happens to the current run.** A proposal never waives a gate. The agent has two honest choices:
+
+1. **Finish inside the harness** and file the proposal alongside. The verdict records both.
+2. **Stop and ask:** the verdict is `blocked: proposal-pending`. The person can approve a one-time exception for this run, approve the change itself, or decline.
+
+A run that fails and files a proposal is still a failed run until a person says otherwise. That is how proposals stay out of the cheating playbook.
+
+**Review.** Proposals arrive in the app's existing proposal flow (the same one agent fixes use, D114), with the diff, the reach and a self-interest flag on top. Accepting one bumps the harness version. Verdicts record which version judged them, so old verdicts keep meaning what they meant.
+
+**Guards.**
+
+- Proposals that relax a gate the proposer just failed are flagged, and need evidence beyond that one run.
+- Retiring a `must` criterion needs a reason in plain words, kept with the change.
+- Proposals are capped per harness per day, so one stuck agent can't flood the queue.
+- Every change is a file diff in git, reviewable and reversible.
 
 ## 5. Where it lands in the engine
 
@@ -109,6 +169,7 @@ One small MCP server, the same on every surface:
 | `harness.open(id, criterion)` | Level 3 for one criterion |
 | `harness.gate(id, run)` | The verdict |
 | `harness.escalate(id, run, reason)` | `blocked`, with the reason for a person |
+| `harness.propose(id, run, change)` | A proposal with the §4.1 fields, queued for review; returned if a field is missing |
 
 The agent can read the harness. It cannot edit criteria, checks or thresholds. Those change only through the app's reviewed proposal flow.
 
@@ -173,23 +234,23 @@ New scorecard rows, numbered after the current list:
 |---|---|---|
 | H0 · Model | Schemas, types, three example harnesses (visual QA, UI screen, research finding) | Schemas validate; examples resolve on T1c and on two `corpus/t2` workspaces |
 | H1 · Resolve and brief | `sy harness resolve` and `brief`, built on the router | Brief determinism 100%; supply resolution at least 90% on T1c |
-| H2 · Gate | Measured checks on outputs; verdict records; retry cap; escape hatch | Planted defects: zero misses, zero false fires; tamper test refuses an edited threshold |
+| H2 · Gate | Measured checks on outputs; verdict records; retry cap; escape hatch; harness proposals and versioning (§4.1) | Planted defects: zero misses, zero false fires; tamper test refuses an edited threshold; a proposal missing a field is returned; a self-serving relaxation is flagged |
 | H3 · Shims | Stop gate for apps with hooks; rules block; MCP server; CI recipe | Surface parity: same verdict from each shim on the same run |
 | H4 · Judges | Calibration sets from the owner; cross-family judge; order swap | Criteria under the kappa floor stay advisory, and the brief says so |
 | H5 · Create and Import | Generic library in Create; mining in Import; scorecard rows | Coverage and supply resolution reported for every T2 workspace |
 
 H0 to H3 need no agent. H4 needs the agent bridge (Stage 5). H5 rides with Create and Import.
 
-## 11. Decisions proposed
+## 11. Decisions
 
-Numbers are assigned on Sean's go.
+Numbers are assigned once each is final.
 
-| Proposal | Why | Rejected |
-|---|---|---|
-| A harness is a model node with its own schema | It has to travel to every user's workspace | A skill with extra frontmatter (cannot refuse; mixes advice and law) |
-| Supply is role selectors, never paths | User independence | Paths with per-user overrides |
-| One verdict vocabulary: measured, judged, person, attested, unbound, blocked | Only the first three count; the rest stay visible | Pass/fail only (hides gaps) |
-| The CLI is the gate; surface hooks only call it | One mechanism, many shims, as the workspace already requires | Logic inside each app's hook |
-| Agents read harnesses but never edit them | The gaming evidence | Agent-editable criteria |
-| Judges count only after calibration against the owner's labels | Reliability is not validity | Trusting a strong model by default |
-| Explore and ship modes | Gates should not kill exploration | Always blocking |
+| Proposal | Status | Why | Rejected |
+|---|---|---|---|
+| A harness is a model node with its own schema, used for all work | **Approved (Sean, 2026-10-22).** Harnesses are a standing tool every workspace uses for every piece of work. | It has to travel to every user's workspace | A skill with extra frontmatter (cannot refuse; mixes advice and law) |
+| Supply is role selectors, never paths | Proposed | User independence | Paths with per-user overrides |
+| One verdict vocabulary: measured, judged, person, attested, unbound, blocked | Proposed | Only the first three count; the rest stay visible | Pass/fail only (hides gaps) |
+| The CLI is the gate; surface hooks only call it | Proposed | One mechanism, many shims, as the workspace already requires | Logic inside each app's hook |
+| Agents never edit a harness; they propose changes | **Amended (Sean, 2026-10-22).** Agents never edit a harness directly, but may propose changes at any time, spontaneously, with the evidence in §4.1. A person approves every change. | The gaming evidence | Agent-editable criteria |
+| Judges count only after they agree with the owner (§3.3) | **Open: Sean asked for more context.** Options in §3.3; D recommended. | Reliability is not validity | Trusting a strong model by default |
+| Explore and ship modes | Proposed | Gates should not kill exploration | Always blocking |
