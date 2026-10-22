@@ -18,6 +18,7 @@ sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
+sy-write = { path = "../sy-write" }
 
 
 [dev-dependencies]

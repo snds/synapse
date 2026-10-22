@@ -90,6 +90,9 @@ Commands:
                         with a research brief. Writes nothing into the workspace; --out saves
                         the plan and the drafts for review. Built-in roles: design-system-lead,
                         product-designer, ux-researcher
+  harness accept <workspace> --role <id or role.json> [--only r1,r3] [--db <file>] [--json]
+                        the same plan as saved proposals, one per requirement, each with its
+                        diff: apply them in order with sy apply, undo any with sy undo
 
   score <source> <output> [--source-dialect <d>] [--output-dialect <d>] [--plan <plan.json>]
         [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] [--json]
@@ -1563,61 +1566,157 @@ fn import(args: &[String]) -> (u8, String) {
 
 /// `sy create <spec.json> --out <new folder> [--only <id>] [--json]` (Stage 3 item 9): a new
 /// workspace from a profile, written by the writer, then the Create gate (the rule checks).
-/// `sy harness compile <workspace> --role <id or file> [--dialect <d>] [--out <new folder>] [--json]`:
-/// the harness compiler (docs/plan/10-harness-compiler.md). Nothing is written into the workspace
-/// (D128); --out takes a new or empty folder outside it.
 fn harness(args: &[String]) -> (u8, String) {
-    if args.first().map(String::as_str) != Some("compile") {
-        return (
+    match args.first().map(String::as_str) {
+        Some("compile") => harness_compile(&args[1..]),
+        Some("accept") => harness_accept(&args[1..]),
+        _ => (
             2,
-            "usage: sy harness compile <workspace> --role <id or role.json> [--out <new folder>]"
+            "usage: sy harness compile|accept <workspace> --role <id or role.json> …; run 'sy --help'"
                 .to_owned(),
-        );
+        ),
     }
-    let args = &args[1..];
-    let json = args.iter().any(|a| a == "--json");
-    let pos = positionals(args, &["--role", "--dialect", "--out"]);
+}
+
+/// The role, the library and the workspace as `compile` and `accept` take them, compiled.
+fn harness_plan(
+    cmd: &str,
+    args: &[String],
+) -> Result<(std::path::PathBuf, sy_harness::SupplyPlan), (u8, String)> {
+    let pos = positionals(args, &["--role", "--dialect", "--out", "--only", "--db"]);
     let [root] = pos.as_slice() else {
-        return (
-            2,
-            "sy harness compile: name the workspace folder".to_owned(),
-        );
+        return Err((2, format!("sy harness {cmd}: name the workspace folder")));
     };
     let root = std::path::Path::new(root);
     let Some(role_arg) = flag(args, "--role") else {
-        return (
+        return Err((
             2,
-            "sy harness compile: --role names a built-in role or a role file".to_owned(),
-        );
+            format!("sy harness {cmd}: --role names a built-in role or a role file"),
+        ));
     };
-    let roles = match sy_harness::library::roles() {
-        Ok(r) => r,
-        Err(e) => return (1, format!("sy harness compile: the built-in roles: {e}")),
-    };
+    let roles = sy_harness::library::roles()
+        .map_err(|e| (1, format!("sy harness {cmd}: the built-in roles: {e}")))?;
     let role = match roles.into_iter().find(|r| r.id == role_arg) {
         Some(r) => r,
-        None => match std::fs::read_to_string(role_arg)
+        None => std::fs::read_to_string(role_arg)
             .map_err(|e| e.to_string())
             .and_then(|t| sy_harness::Role::parse(&t))
-        {
-            Ok(r) => r,
-            Err(e) => return (1, format!("sy harness compile: {role_arg}: {e}")),
-        },
+            .map_err(|e| (1, format!("sy harness {cmd}: {role_arg}: {e}")))?,
     };
-    let library = match sy_harness::library::harnesses() {
-        Ok(l) => l,
-        Err(e) => return (1, format!("sy harness compile: the harness library: {e}")),
-    };
+    let library = sy_harness::library::harnesses()
+        .map_err(|e| (1, format!("sy harness {cmd}: the harness library: {e}")))?;
     let dialect = flag(args, "--dialect")
         .map_or_else(|| sy_plan::dialect::detect(root).dialect, str::to_owned);
-    let ws = match sy_plan::dialect::layout(&dialect)
+    let ws = sy_plan::dialect::layout(&dialect)
         .and_then(|layout| sy_harness::resolve::Workspace::open(root, layout))
-    {
-        Ok(w) => w,
-        Err(e) => return (1, format!("sy harness compile: {e}")),
-    };
+        .map_err(|e| (1, format!("sy harness {cmd}: {e}")))?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let plan = sy_harness::compile(&role, &library, &ws, &date);
+    Ok((
+        root.to_path_buf(),
+        sy_harness::compile(&role, &library, &ws, &date),
+    ))
+}
+
+/// `sy harness accept <workspace> --role <id or file> [--only r1,r3] [--db <file>] [--json]`: the
+/// plan's requirements as saved proposals, one each, for `sy apply` and `sy undo` (Stage H item
+/// 21). Nothing is written into the workspace here.
+fn harness_accept(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let (root, plan) = match harness_plan("accept", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let only: Vec<String> = flag(args, "--only")
+        .map(|o| {
+            o.split(',')
+                .map(|x| x.trim().to_owned())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(unknown) = only
+        .iter()
+        .find(|id| !plan.requirements.iter().any(|r| &r.id == *id))
+    {
+        return (
+            2,
+            format!(
+                "sy harness accept: the plan has no requirement {unknown}; 'sy harness compile' lists them"
+            ),
+        );
+    }
+    let accepted = match sy_harness::accept::proposals(&plan, &root, &only) {
+        Ok(a) => a,
+        Err(e) => return (1, format!("sy harness accept: {e}")),
+    };
+    let (_, store) = match open_store("harness accept", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let mut rows = Vec::new();
+    for a in &accepted {
+        let saved = match store.save(&a.proposal, &now()) {
+            Ok(s) => s,
+            Err(e) => return (1, format!("sy harness accept: {e}")),
+        };
+        rows.push((a, saved));
+    }
+    let ws = root.display().to_string();
+    if json {
+        let list: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|(a, saved)| {
+                serde_json::json!({
+                    "requirement": a.requirement,
+                    "needs": a.needs,
+                    "proposal": saved_json(saved),
+                })
+            })
+            .collect();
+        return (0, serde_json::to_string_pretty(&list).unwrap_or_default());
+    }
+    if rows.is_empty() {
+        return (
+            0,
+            "Nothing to accept: the role's harnesses have their supply.".to_owned(),
+        );
+    }
+    let mut out = format!(
+        "{} proposals for role {} v{}, one per requirement. Review each diff, then apply in order:\n",
+        rows.len(),
+        plan.role.id,
+        plan.role.version
+    );
+    for (a, saved) in &rows {
+        out.push_str(&format!(
+            "  {} {}: {}{}\n    sy apply {ws} {}\n",
+            a.requirement,
+            saved.id,
+            saved.title,
+            if a.needs.is_empty() {
+                String::new()
+            } else {
+                format!(" (after {})", a.needs.join(", "))
+            },
+            saved.id
+        ));
+    }
+    out.push_str(&format!(
+        "Each one undoes on its own: sy undo {ws} <proposal>."
+    ));
+    (0, out)
+}
+
+/// `sy harness compile <workspace> --role <id or file> [--dialect <d>] [--out <new folder>] [--json]`:
+/// the harness compiler (docs/plan/10-harness-compiler.md). Nothing is written into the workspace
+/// (D128); --out takes a new or empty folder outside it.
+fn harness_compile(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let (root, plan) = match harness_plan("compile", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let root = root.as_path();
     if let Some(out) = flag(args, "--out") {
         let dest = std::path::Path::new(out);
         // The nearest folder of --out that exists, so a new nested folder can't slip inside.
@@ -2618,6 +2717,60 @@ mod tests {
             .0,
             1
         );
+    }
+
+    #[test]
+    fn harness_accept_saves_one_proposal_per_requirement_that_apply_and_undo() {
+        let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/t2/researcher");
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        let copy = std::process::Command::new("cp")
+            .args(["-R", src, ws.to_str().unwrap()])
+            .status()
+            .unwrap();
+        assert!(copy.success());
+        let ws = ws.to_str().unwrap();
+        let db = dir.path().join("index.db");
+        let db = db.to_str().unwrap();
+        let (code, out) = run(&args(&[
+            "harness",
+            "accept",
+            ws,
+            "--role",
+            "ux-researcher",
+            "--only",
+            "r9",
+        ]));
+        assert_eq!(code, 2, "an unknown requirement: {out}");
+        let (code, out) = run(&args(&[
+            "harness",
+            "accept",
+            ws,
+            "--role",
+            "ux-researcher",
+            "--db",
+            db,
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        let list: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let list = list.as_array().unwrap();
+        assert_eq!(list.len(), 4, "the researcher's four requirements: {out}");
+        let id = list[0]["proposal"]["id"].as_str().unwrap().to_owned();
+        let before = std::fs::read_dir(ws).unwrap().count();
+        assert_eq!(run(&args(&["apply", ws, &id, "--db", db])).0, 0);
+        assert!(
+            std::path::Path::new(ws)
+                .join("01-frameworks/01-research-operating-model.md")
+                .exists()
+        );
+        assert_eq!(run(&args(&["undo", ws, &id, "--db", db])).0, 0);
+        assert!(
+            !std::path::Path::new(ws)
+                .join("01-frameworks/01-research-operating-model.md")
+                .exists()
+        );
+        assert_eq!(std::fs::read_dir(ws).unwrap().count(), before);
     }
 
     #[test]

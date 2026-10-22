@@ -1,10 +1,13 @@
-//! The harness compiler (docs/plan/10-harness-compiler.md): its exit tests HC1–HC6 on the T2
+//! The harness compiler (docs/plan/10-harness-compiler.md): its exit tests HC0–HC7 on the T2
 //! workspaces, and on T1c when `SY_T1C_ROOT` names it (`-- --nocapture` prints the plan).
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use std::time::Duration;
+
+use sy_harness::accept::proposals;
 use sy_harness::compile::{SupplyPlan, compile, wire_text};
 use sy_harness::library;
 use sy_harness::resolve::Workspace;
@@ -451,4 +454,136 @@ fn compiles_on_t1c() {
             );
         }
     }
+}
+
+/// Every file under `root` and its bytes.
+fn tree(root: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for e in fs::read_dir(&dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(rel, fs::read(&p).unwrap());
+            }
+        }
+    }
+    out
+}
+
+/// HC7: accepted one by one through the proposal flow, a plan lands as predicted; undone in
+/// reverse, every byte is back. A wire keeps its file's line endings.
+#[test]
+fn accepted_proposals_apply_as_predicted_and_undo_cleanly() {
+    let lib = library::harnesses().unwrap();
+    let mut fx = fixtures();
+    fx.retain(|(w, _)| w != "wsx:minimal" && w != "wsx:priya-nair");
+    for role in library::roles().unwrap() {
+        for (ws, root) in &fx {
+            let dir = scratch(&format!("accept-{}-{}", role.id, ws.replace(':', "-")));
+            copy(root, &dir);
+            // A note on citing sources, written on Windows: the plan wires it, CRLF kept.
+            let note = dir.join("08-knowledge/general/citing-sources.md");
+            fs::create_dir_all(note.parent().unwrap()).unwrap();
+            fs::write(
+                &note,
+                "---\r\ntitle: Citing sources\r\ntriggers: [citations, sources]\r\n---\r\n\r\nHow we cite.\r\n",
+            )
+            .unwrap();
+            let before = tree(&dir);
+            let p = plan(&role, &dir);
+            let accepted = proposals(&p, &dir, &[]).unwrap();
+            assert_eq!(
+                accepted.len(),
+                p.requirements.len(),
+                "{} on {ws}: one proposal per requirement",
+                role.id
+            );
+            let mut done: Vec<sy_write::Applied> = Vec::new();
+            let mut seen: Vec<String> = Vec::new();
+            for a in &accepted {
+                for n in &a.needs {
+                    assert!(seen.contains(n), "{}: {n} comes first", a.requirement);
+                }
+                done.push(sy_write::apply(&dir, &a.proposal, Duration::ZERO).unwrap());
+                seen.push(a.requirement.clone());
+            }
+            if role
+                .produces
+                .iter()
+                .any(|o| o.harness.as_deref() == Some("research.finding"))
+            {
+                let wired = fs::read_to_string(&note).unwrap();
+                assert!(wired.contains("tags: [research]\r\n"), "{ws}: {wired:?}");
+                assert!(
+                    !wired.replace("\r\n", "").contains('\n'),
+                    "CRLF kept: {wired:?}"
+                );
+            }
+            let after = open(&dir);
+            for hs in &p.harnesses {
+                let h = lib.iter().find(|h| h.id == hs.id).unwrap();
+                let r = resolve(h, &after);
+                assert_eq!(
+                    (r.resolved, r.gaps),
+                    (hs.after.resolved, hs.after.gaps),
+                    "{} on {ws}: {} accepted matches the prediction",
+                    role.id,
+                    hs.id
+                );
+            }
+            for a in done.iter().rev() {
+                sy_write::undo(&dir, a).unwrap();
+            }
+            assert_eq!(
+                tree(&dir),
+                before,
+                "{} on {ws}: undo puts every byte back",
+                role.id
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+/// Accepting part of a plan proposes only that part, and a stale draft is refused.
+#[test]
+fn accepting_part_of_a_plan_and_a_stale_plan() {
+    let role = library::roles()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == "ux-researcher")
+        .unwrap();
+    let dir = scratch("accept-part");
+    copy(&repo().join("corpus/t2/design-system-designer"), &dir);
+    let p = plan(&role, &dir);
+    let spoke = p.requirements.iter().find(|r| r.node == "spokes").unwrap();
+    let hub = p.requirements.iter().find(|r| r.node == "hub").unwrap();
+    let one = proposals(&p, &dir, std::slice::from_ref(&spoke.id)).unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(
+        one[0].needs,
+        vec![hub.id.clone()],
+        "a spoke's new hub comes first"
+    );
+    assert!(
+        one[0]
+            .proposal
+            .why
+            .contains(&format!("Accept {} first.", hub.id))
+    );
+    // Someone wrote the hub's file since the plan was made: the plan is stale.
+    let d = hub.fill.draft.as_ref().unwrap();
+    fs::create_dir_all(dir.join(&d.path).parent().unwrap()).unwrap();
+    fs::write(dir.join(&d.path), "mine\n").unwrap();
+    let err = proposals(&p, &dir, std::slice::from_ref(&hub.id)).unwrap_err();
+    assert!(err.contains("compile the plan again"), "{err}");
+    let _ = fs::remove_dir_all(&dir);
 }

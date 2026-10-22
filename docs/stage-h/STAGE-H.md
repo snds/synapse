@@ -2,7 +2,7 @@
 
 **Goal:** every piece of work runs against a harness that hands the agent the right reading before it starts and refuses `done` until the output meets named criteria or a person decides. The design is [plan 09](../plan/09-harnesses.md); the research behind it is the workspace note `08-knowledge/research/domain-harness-architecture.md`.
 
-**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), and so are items 18–20, the harness compiler ([plan 10](../plan/10-harness-compiler.md)), added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
+**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), and so are items 18–21, the harness compiler ([plan 10](../plan/10-harness-compiler.md)) and accepting its plans, added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
 
 **Why a lettered stage:** the numbered stages run in order. This one doesn't. H0–H3 need no agent and run beside Stage 4; H4 needs Stage 5's agent bridge; H5 rides with Create and Import (Stage 3's track). The phase IDs (H0–H5) come from the plan, so the stage takes their letter (D122).
 
@@ -73,10 +73,10 @@ The stage is done when these pass. HE1–HE10 cover H0–H3 and can pass while S
 | 18 | **Roles** (built): the `role` schema, examples, three generic roles (D125) | HC | `schemas/v1`, `roles/` | 4 | 1 |
 | 19 | **The compiler** (built): select, lower and merge gaps, learned conventions, wire before write, native drafts, research briefs, prediction (D124, D126, D127) | HC | `sy-harness` | 18 | 4 |
 | 20 | **`sy harness compile`** (built): text, `--json`, `--out` never inside the workspace (D128) | HC | `sy` | 19 | 1 |
-| 21 | **Accept a supply plan** as proposals, one by one; HC7 | HC | `sy-harness`, `sy-write`, `sy-service` | 20, 12 | 3 |
+| 21 | **Accept a supply plan** (built): `sy harness accept`, one proposal per requirement; HC7 | HC | `sy-harness`, `sy` | 20 | 3 |
 | 22 | **The reference track:** briefs run by an agent on the owner's go; drafts gated by `research.finding`; HC8 (D129) | HC | Stage 5's bridge or the `write-skills` runner | 21 | 4 |
 | 23 | **Pull and roles from profiles:** registry pulls pinned and read-only; Create's profile as roles; harness skeletons for uncovered outputs | HC | `sy-harness`, `sy-plan` | 21, 16 | 4 |
-| | **Total** | | | | **83 days, about 17 weeks** (H0–H3: 52 days, about 10; the compiler, items 18–23: 17 days, 6 of them built) |
+| | **Total** | | | | **83 days, about 17 weeks** (H0–H3: 52 days, about 10; the compiler, items 18–23: 17 days, 9 of them built) |
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,6 @@ flowchart LR
   I13 --> I15["15 Judges (Stage 5)"]
   I13 --> I16["16 Create, Import"] --> I17["17 Scorecard"]
   I4 --> I18["18 Roles"] --> I19["19 Compiler"] --> I20["20 compile CLI"] --> I21["21 Accept"]
-  I12 --> I21
   I21 --> I22["22 Reference track"]
   I21 --> I23["23 Pull, roles from profiles"]
   I16 --> I23
@@ -147,7 +146,7 @@ Option D (D117): a judge from a different model family, one criterion per call, 
 
 Create ships the generic library per domain, which the user accepts per domain; Import mines a source's lenses and checks into criteria and marks the rest `unbound`. The scorecard adds plan 09's rows: coverage, supply resolution, brief determinism, check calibration, judge agreement, pass^k, brief cost and tamper.
 
-### 18–23. The harness compiler (HC; 18–20 built)
+### 18–23. The harness compiler (HC; 18–21 built)
 
 The design is [plan 10](../plan/10-harness-compiler.md). In short:
 
@@ -157,7 +156,7 @@ The design is [plan 10](../plan/10-harness-compiler.md). In short:
 - **Drafts read native:** each follows the workspace's own conventions, learned from its files, at the role's level, written to the criteria it serves, with Create's outline marker and a research brief.
 - **The plan predicts** each harness's supply after acceptance, and writes nothing (D128).
 
-**Results:** on Sean's live workspace the design-system lead role compiles to 7 requirements, taking `research.finding` from 1 of 6 to 6 of 6 and both design harnesses to full: a research hub, a literature review spoke, two research notes and a reference, plus an OCR spoke and a state-matrix note. Its core output, a component spec, has no harness yet. On six generated workspaces (four `wsx`-made, two `sy create`-made) every role reaches full supply, and the drafts written into a copy pass `sy check` and resolve as predicted. Exit tests HC0–HC6 pass (`cargo test -p sy-harness --test compile`); HC7 and HC8 come with items 21 and 22.
+**Results:** on Sean's live workspace the design-system lead role compiles to 7 requirements, taking `research.finding` from 1 of 6 to 6 of 6 and both design harnesses to full: a research hub, a literature review spoke, two research notes and a reference, plus an OCR spoke and a state-matrix note. Its core output, a component spec, has no harness yet. On six generated workspaces (four `wsx`-made, two `sy create`-made) every role reaches full supply, and the drafts written into a copy pass `sy check` and resolve as predicted. Exit tests HC0–HC7 pass (`cargo test -p sy-harness --test compile`). **Accepting** (item 21): `sy harness accept` saves one proposal per requirement; on a copy of the live workspace the 7 apply to full supply under a fresh index and undo to a clean tree. HC8 comes with item 22.
 
 ## H0 results (2026-10-22)
 
@@ -215,7 +214,7 @@ What it says:
 
 ## What you'll be asked for
 
-- **The compiler:** your go on items 21–23, and on D124–D129. Then, for your own workspace, accept or change the design-system lead plan's research fill (a new `lead-research` hub, or one of the alternatives) and say whether a component-spec harness is next.
+- **The compiler:** your go on items 22–23, and on D124–D129. Then, for your own workspace, accept or change the design-system lead plan's research fill (a new `lead-research` hub, or one of the alternatives) and say whether a component-spec harness is next.
 
 - **Your go** for this stage past H0, and to confirm or change D118–D123.
 - **Review of the three starters' criteria:** they're Sean's taste written down, and H2 builds checks against them.
