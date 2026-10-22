@@ -1,0 +1,266 @@
+{
+  "id": "ui.screen",
+  "type": "harness",
+  "version": 1,
+  "title": "A UI screen",
+  "summary": "A designed or built screen in the target system: its components, its tokens, its contrast, its text levels, its states, and whether it reads in the right order.",
+  "scope": {
+    "domain": "design",
+    "area": "ui",
+    "output": "screen",
+    "triggers": [
+      "design a screen",
+      "mock up",
+      "ui screen",
+      "lay out a page",
+      "build a ui"
+    ],
+    "terms": [
+      "ui design",
+      "visual design",
+      "interface design",
+      "ui"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "c1",
+      "level": "must",
+      "statement": "The screen is built from the target system's components, not hand-drawn lookalikes.",
+      "supply": [
+        {
+          "hub": {
+            "area": "ui"
+          }
+        },
+        {
+          "values": {
+            "kind": "tokens"
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "design",
+            "triggers": [
+              "component library",
+              "library components",
+              "design system components"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "design.library-instances"
+      },
+      "evidence": [
+        "component-report"
+      ]
+    },
+    {
+      "id": "c2",
+      "level": "must",
+      "statement": "Every color, space and type value comes from the target system's tokens.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "ui"
+          }
+        },
+        {
+          "values": {
+            "kind": "tokens"
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "design",
+            "triggers": [
+              "tokens",
+              "design tokens",
+              "token architecture"
+            ]
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "08-knowledge/design/tokens.md"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "values.on-token"
+      },
+      "evidence": [
+        "token-report"
+      ]
+    },
+    {
+      "id": "c3",
+      "level": "must",
+      "statement": "Text meets APCA Bronze: Lc 75 under 16 px, Lc 60 at 16 px and above.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "ui"
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "accessibility",
+            "triggers": [
+              "contrast",
+              "apca",
+              "color contrast"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "a11y.contrast-apca",
+        "threshold": "bronze"
+      },
+      "evidence": [
+        "contrast-report"
+      ]
+    },
+    {
+      "id": "c4",
+      "level": "must",
+      "statement": "The text levels read apart as drawn: each level at least Lc 12 from the next, and none overlapping.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "ui",
+            "topic": [
+              "type hierarchy",
+              "typography",
+              "text emphasis"
+            ]
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "design",
+            "triggers": [
+              "text emphasis",
+              "emphasis levels"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "emphasis.drawn-levels",
+        "threshold": 12
+      },
+      "evidence": [
+        "capture"
+      ]
+    },
+    {
+      "id": "c5",
+      "level": "must",
+      "statement": "Every state the screen can be in is drawn: empty, loading, error and full.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "ui",
+            "topic": [
+              "empty state",
+              "loading state",
+              "error state"
+            ]
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "empty state",
+              "state matrix",
+              "error state"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "ux.state-matrix"
+      },
+      "evidence": [
+        "state-captures"
+      ]
+    },
+    {
+      "id": "c6",
+      "level": "should",
+      "statement": "Every control can be reached and used with the keyboard alone.",
+      "supply": [
+        {
+          "knowledge": {
+            "domain": "accessibility",
+            "triggers": [
+              "keyboard",
+              "focus order",
+              "screen reader"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "a11y.keyboard-path"
+      },
+      "evidence": [
+        "axe-report"
+      ]
+    },
+    {
+      "id": "c7",
+      "level": "should",
+      "statement": "The hierarchy reads in the intended order: what matters most is seen first.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "ui"
+          }
+        },
+        {
+          "framework": {
+            "governs": "ui",
+            "terms": [
+              "ui",
+              "hierarchy",
+              "aesthetic"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "judged",
+        "rubric": "Looking at the captures, does the eye land first on the screen's main task, then its supporting content? Answer pass, fail or unknown, with one sentence why.",
+        "calibration": {
+          "status": "advisory",
+          "floor": 0.6
+        },
+        "views": 2
+      },
+      "evidence": [
+        "capture"
+      ]
+    }
+  ],
+  "policy": {
+    "retry_cap": 3,
+    "escape": "blocked:needs-person",
+    "modes": {
+      "explore": "report",
+      "ship": "block"
+    },
+    "proposals_per_day": 5
+  }
+}

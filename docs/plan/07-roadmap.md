@@ -27,6 +27,8 @@ flowchart LR
   S2 --> S4["Stage 4: Personas and access"]
   S3 --> S5["Stage 5: Agents, plugins, 3D"]
   S4 --> S6["Stage 6: Fleet"]
+  S2 --> SH["Stage H: Harnesses (H0–H3 beside Stage 4)"]
+  SH -.->|"H4 judges"| S5
   S5 --> G{"Commercial go?"}
   S6 --> G
   G -->|yes| S7["Stage 7: Product readiness"]
@@ -229,6 +231,7 @@ Only after the go decision. Adds hosted sign-in (SSO and passkeys) for commercia
 | Track | What | When |
 |---|---|---|
 | Measurement | Corpus, scorecards, gates | From Stage 0. Gates tighten each stage. |
+| Harnesses ([Stage H](../stage-h/STAGE-H.md)) | Portable definitions of good work: the reading before, the gate after (D115–D123) | H0–H3 beside Stage 4; H4 with Stage 5; H5 with Create and Import. H0 built 2026-10-22. |
 | Security | Threat review and scenarios | Start of every stage |
 | Vaultwarden | Deploy, back up, trial, cut over ([access/05-vaultwarden](access/05-vaultwarden.md)) | Any time. Independent of code. |
 | Sensitive-data cleanup (D65) | Generalize the files that hold employer or private specifics (56 found by the first scan), move the specifics into the persona store as sealed facts, then decide on history rewriting and repo visibility | **After Stage 3,** once the round trip shows a stable, idempotent workspace. Sean's decision, 2026-10-14. |

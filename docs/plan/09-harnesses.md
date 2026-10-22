@@ -2,7 +2,7 @@
 title: Harnesses
 type: plan
 project: 26-synapse
-status: draft
+status: approved in part; staged as Stage H
 updated: 2026-10-22
 ---
 
@@ -10,7 +10,7 @@ updated: 2026-10-22
 
 **TL;DR:** A harness is a portable definition of what good work looks like for one kind of output. It does two jobs. **Before** the work, it hands the agent a short, ordered path to the exact skills, knowledge, frameworks, intent and project values that the output depends on. **After** the work, it checks the output against named criteria and refuses `done` until they pass or a person decides. Harnesses are written once against the workspace model, not against anyone's files. Each user's workspace binds them at run time. Nothing in a harness names a path, a brand, a person or a model.
 
-**Status:** draft, 2026-10-22. Sean's first answers came the same day (§11): harnesses are a standing tool for every piece of work, and they grow with the work through reviewed agent proposals (§4.1). The judge question is open, with options in §3.3. Nothing is built. Research behind it: the workspace note `08-knowledge/research/domain-harness-architecture.md`.
+**Status:** 2026-10-22. Sean's answers came the same day (§11): harnesses are a standing tool for every piece of work (D115); they grow with the work through reviewed agent proposals (§4.1, D116); judges grow into counting, option D (§3.3, D117). The work is planned as [Stage H](../stage-h/STAGE-H.md), and H0 is built. Research behind it: the workspace note `08-knowledge/research/domain-harness-architecture.md`.
 
 ---
 
@@ -73,7 +73,7 @@ A selector that resolves to nothing is a **supply gap**. The harness still runs.
 
 Order is fixed: measured, then judged, then person. A failed measurement ends the run. A judge never overrules a measurement.
 
-### 3.3 Judges: the open question
+### 3.3 Judges: option D (D117)
 
 **What a judge is.** Some criteria can't be measured by code. "The hierarchy reads in the right order" is one. A judge is a second model that looks at the output and answers pass, fail or unknown for one criterion.
 
@@ -90,7 +90,7 @@ Order is fixed: measured, then judged, then person. A failed measurement ends th
 | C · No judges | Only measured checks and people | Every taste call goes to a person | Review load; the harness can't scale taste |
 | **D · Grow into it** (recommended) | The judge runs from day one, **advisory**: it shows its verdict but never counts. Each time the owner overrides or confirms it during normal review, that answer becomes a label. Once a criterion has enough labels and the judge clears the floor, the app proposes promoting it to counting. The owner approves. | No separate session; labels come from review the owner already does | Early on, taste calls still need a person |
 
-D fits the rule in §4.1: harnesses grow with the work, and a person approves each change. Promotion to counting is just one more harness change.
+D fits the rule in §4.1: harnesses grow with the work, and a person approves each change. Promotion to counting is just one more harness change. **Sean chose D on 2026-10-22 (D117).**
 
 **For other users.** The owner is whoever owns the workspace. Labels are theirs and stay in their workspace. Create can ship starter labels for common criteria, marked as someone else's taste, which never count until the owner's own labels confirm them.
 
@@ -247,10 +247,10 @@ Numbers are assigned once each is final.
 
 | Proposal | Status | Why | Rejected |
 |---|---|---|---|
-| A harness is a model node with its own schema, used for all work | **Approved (Sean, 2026-10-22).** Harnesses are a standing tool every workspace uses for every piece of work. | It has to travel to every user's workspace | A skill with extra frontmatter (cannot refuse; mixes advice and law) |
-| Supply is role selectors, never paths | Proposed | User independence | Paths with per-user overrides |
-| One verdict vocabulary: measured, judged, person, attested, unbound, blocked | Proposed | Only the first three count; the rest stay visible | Pass/fail only (hides gaps) |
-| The CLI is the gate; surface hooks only call it | Proposed | One mechanism, many shims, as the workspace already requires | Logic inside each app's hook |
-| Agents never edit a harness; they propose changes | **Amended (Sean, 2026-10-22).** Agents never edit a harness directly, but may propose changes at any time, spontaneously, with the evidence in §4.1. A person approves every change. | The gaming evidence | Agent-editable criteria |
-| Judges count only after they agree with the owner (§3.3) | **Open: Sean asked for more context.** Options in §3.3; D recommended. | Reliability is not validity | Trusting a strong model by default |
-| Explore and ship modes | Proposed | Gates should not kill exploration | Always blocking |
+| A harness is a model node with its own schema, used for all work (D115) | **Approved (Sean, 2026-10-22).** Harnesses are a standing tool every workspace uses for every piece of work. | It has to travel to every user's workspace | A skill with extra frontmatter (cannot refuse; mixes advice and law) |
+| Supply is role selectors, never paths (D118) | Proposed; H0 is built on it | User independence | Paths with per-user overrides |
+| One verdict vocabulary: measured, judged, person, attested, unbound, blocked (D119) | Proposed | Only the first three count; the rest stay visible | Pass/fail only (hides gaps) |
+| The CLI is the gate; surface hooks only call it (D120) | Proposed | One mechanism, many shims, as the workspace already requires | Logic inside each app's hook |
+| Agents never edit a harness; they propose changes (D116) | **Amended (Sean, 2026-10-22).** Agents never edit a harness directly, but may propose changes at any time, spontaneously, with the evidence in §4.1. A person approves every change. | The gaming evidence | Agent-editable criteria |
+| Judges grow into counting (§3.3, D117) | **Approved: option D (Sean, 2026-10-22).** Advisory from day one; promoted by an approved proposal once it agrees with the owner. | Reliability is not validity | Trusting a strong model by default |
+| Explore and ship modes (D121) | Proposed | Gates should not kill exploration | Always blocking |

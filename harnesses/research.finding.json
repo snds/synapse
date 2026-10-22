@@ -1,0 +1,183 @@
+{
+  "id": "research.finding",
+  "type": "harness",
+  "version": 1,
+  "title": "A research finding",
+  "summary": "A finding written up from sources: every claim cited and resolvable, dated, with its confidence stated, short quotes only, each claim supported by what it cites.",
+  "scope": {
+    "domain": "research",
+    "area": "research",
+    "output": "finding",
+    "triggers": [
+      "research this",
+      "find out",
+      "literature review",
+      "what does the evidence say",
+      "research finding"
+    ],
+    "terms": [
+      "research",
+      "literature review",
+      "evidence synthesis",
+      "research methods"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "c1",
+      "level": "must",
+      "statement": "Every claim cites a source, and every cited source resolves.",
+      "supply": [
+        {
+          "hub": {
+            "area": "research"
+          }
+        },
+        {
+          "knowledge": {
+            "domain": "research",
+            "triggers": [
+              "citations",
+              "sources",
+              "evidence"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "research.citations-resolve"
+      },
+      "evidence": [
+        "sources"
+      ]
+    },
+    {
+      "id": "c2",
+      "level": "must",
+      "statement": "Every source has a date, and every dated claim says as of when.",
+      "supply": [
+        {
+          "knowledge": {
+            "domain": "research",
+            "triggers": [
+              "as of",
+              "dated claims",
+              "freshness"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "research.dates"
+      },
+      "evidence": [
+        "sources"
+      ]
+    },
+    {
+      "id": "c3",
+      "level": "must",
+      "statement": "The finding states its confidence: low, medium or high.",
+      "supply": [
+        {
+          "framework": {
+            "governs": "research",
+            "terms": [
+              "research",
+              "evidence",
+              "rigor"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "research.confidence-stated"
+      },
+      "evidence": [
+        "finding"
+      ]
+    },
+    {
+      "id": "c4",
+      "level": "must-not",
+      "statement": "No quote runs longer than 15 words.",
+      "supply": [
+        {
+          "reference": {
+            "topic": [
+              "copyright",
+              "quotes",
+              "citation"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "research.quote-length",
+        "threshold": 15
+      },
+      "evidence": [
+        "finding"
+      ]
+    },
+    {
+      "id": "c5",
+      "level": "must",
+      "statement": "Each claim is supported by the source it cites.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "research",
+            "topic": [
+              "literature review",
+              "synthesis",
+              "evidence"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "judged",
+        "rubric": "For one claim and the passage it cites, does the passage support the claim as written? Answer pass, fail or unknown, with one sentence why.",
+        "calibration": {
+          "status": "advisory",
+          "floor": 0.6
+        }
+      },
+      "evidence": [
+        "sources",
+        "finding"
+      ]
+    },
+    {
+      "id": "c6",
+      "level": "should",
+      "statement": "A finding that changes a decision names the decision it changes.",
+      "supply": [
+        {
+          "intent": "current"
+        }
+      ],
+      "check": {
+        "class": "unbound",
+        "note": "No check yet: it needs the decision log in the model (H2)."
+      },
+      "evidence": [
+        "finding"
+      ]
+    }
+  ],
+  "policy": {
+    "retry_cap": 3,
+    "escape": "blocked:needs-person",
+    "modes": {
+      "explore": "report",
+      "ship": "block"
+    },
+    "proposals_per_day": 5
+  }
+}

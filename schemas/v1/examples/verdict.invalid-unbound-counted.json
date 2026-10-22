@@ -1,0 +1,72 @@
+{
+  "type": "verdict",
+  "run": "run-2026-10-22-ui-screen-0001",
+  "harness": {
+    "id": "ui.screen",
+    "version": 1,
+    "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "workspace": {
+    "index_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "dialect": "wsx"
+  },
+  "task": {
+    "request": "Design the empty state for the Projects screen",
+    "intent": "stage-2 F24"
+  },
+  "mode": "ship",
+  "attempt": 1,
+  "retry_cap": 3,
+  "result": "fail",
+  "criteria": [
+    {
+      "id": "c2",
+      "level": "must",
+      "class": "measured",
+      "result": "fail",
+      "counted": true,
+      "check": {
+        "id": "values.on-token",
+        "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "evidence": [
+        {
+          "kind": "token-report",
+          "ref": "runs/run-2026-10-22-ui-screen-0001/token-report.json",
+          "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      ],
+      "note": "Two raw hex values in the empty state's illustration."
+    },
+    {
+      "id": "c7",
+      "level": "should",
+      "class": "judged",
+      "result": "pass",
+      "counted": false,
+      "judge": {
+        "status": "advisory",
+        "model": "another family"
+      }
+    },
+    {
+      "id": "c5",
+      "level": "must",
+      "class": "unbound",
+      "result": "not-run",
+      "counted": true
+    }
+  ],
+  "supply_gaps": [
+    {
+      "criterion": "c2",
+      "selector": {
+        "values": {
+          "kind": "tokens"
+        }
+      }
+    }
+  ],
+  "proposals": [],
+  "at": "2026-10-22T15:04:00-07:00"
+}

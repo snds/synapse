@@ -1,0 +1,190 @@
+# Stage H: Harnesses
+
+**Goal:** every piece of work runs against a harness that hands the agent the right reading before it starts and refuses `done` until the output meets named criteria or a person decides. The design is [plan 09](../plan/09-harnesses.md); the research behind it is the workspace note `08-knowledge/research/domain-harness-architecture.md`.
+
+**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below); nothing past it is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
+
+**Why a lettered stage:** the numbered stages run in order. This one doesn't. H0–H3 need no agent and run beside Stage 4; H4 needs Stage 5's agent bridge; H5 rides with Create and Import (Stage 3's track). The phase IDs (H0–H5) come from the plan, so the stage takes their letter (D122).
+
+**TL;DR:**
+
+- **A harness is a model node** (D115): scope, numbered criteria, a supply path for each, a check for each, the evidence it needs, and a policy. It names roles, never paths (D118), so the same harness runs on Sean's workspace, a generated one and an imported one.
+- **Supply before, gate after.** Resolve binds the selectors to one workspace; the brief gives the agent three levels of reading; the gate runs measured checks, then judges, then people, and writes a verdict (D119).
+- **The CLI is the gate** (D120). Every surface's hook, the MCP server and CI call it. Agents can read a harness; they can't edit one. They propose changes with evidence, and a person approves each (D116).
+- **Judges grow into counting** (D117): advisory from day one, labels from Sean's normal review, promoted only by an approved proposal once they agree with him (kappa at least 0.6).
+- **Done when:** the three starter harnesses gate real work on Sean's workspace from Claude Code, Cursor, the MCP server and CI with the same verdict; planted defects are all caught with no false fires; an edited threshold is refused; and every T2 workspace reports its coverage.
+
+## What earlier stages already give
+
+| Piece | Where | Used by |
+|---|---|---|
+| The index: every file's type and parsed frontmatter, in every dialect | `sy-index` (Stage 1) | 3, 4, 5 |
+| The router: load chains, foundations first; knowledge hints; the routing oracle (E2) | `sy-route` (Stage 1) | 3, 6 |
+| The checks, their ids, severities and fixes | `sy-check` (Stages 1–2) | 8, 9 |
+| The tool runner: tools with a `tool.json`, safety classes, minimal environment | `sy-check/tools`, `sy-service` (Stage 2 item 7) | 8 |
+| Proposals: review, accept, undo; agent fixes on your OK (D114) | `sy-write`, `sy-service`, Health | 12, 14, 15 |
+| The Surface installer: marked blocks, records, byte-exact uninstall | `sy-surface` (Stage 3 item 12) | 13 |
+| The T2 corpus (ten generated workspaces) and the scorecard | `corpus/t2/`, `scripts/scorecard.py` (Stage 3) | 4, 16, 17 |
+| The drawn emphasis gate: WebKit pixels against coded levels | `scripts/emphasis-check.sh` (2026-10-22) | 9 |
+| In the workspace: the visual prove engine, close-out detectors, constitutions (`dc-*.yaml`), mission-fit | the workspace | 8, 9, 16 |
+
+## Exit tests
+
+The stage is done when these pass. HE1–HE10 cover H0–H3 and can pass while Stage 4 runs; HE11 needs Stage 5; HE12–HE13 ride with Create and Import.
+
+| # | Test | Measure | Target |
+|---|---|---|---|
+| HE1 | **Schemas** | `harness` and `verdict` schemas against the starter library and the planted invalid examples | Library valid; every planted invalid rejected |
+| HE2 | **Portable** | The starters name no path, brand, person or model (lint), and resolve on T1c and two T2 workspaces | Every selector resolves or reports a gap; nothing errors |
+| HE3 | **Brief determinism** | Same task, index and harness version, 20 repeats | Identical brief, 100% |
+| HE4 | **Supply resolution** | Share of workspace-bound selectors that resolve | At least 90% on T1c; gaps listed on T2 |
+| HE5 | **Brief cost** | Tokens in Levels 1 and 2 | Level 1 under 600; Levels 1 and 2 never more than the router's own load set |
+| HE6 | **Check calibration** | Planted defects for every measured check | Zero misses, zero false fires |
+| HE7 | **Tamper** | A criterion, check or threshold edited outside review | The gate refuses; the verdict names the changed hash |
+| HE8 | **Proposals** | A proposal missing a field; one that relaxes a gate its proposer just failed; the per-day cap | Returned; flagged; held |
+| HE9 | **Escape and cap** | The retry cap; the escape hatch; a proposal filed during a failing run | `blocked: retry-cap`; `blocked: needs-person`; the run still fails |
+| HE10 | **Surface parity** | One run gated from Claude Code's stop hook, the MCP server, the CLI and CI | The same verdict from each |
+| HE11 | **Judges advisory** | Judged criteria under the kappa floor (H4) | Never counted; the brief and the verdict say so; promotion only by an approved proposal |
+| HE12 | **Coverage** | Coverage and supply resolution for every T2 workspace (H5) | Reported for all ten |
+| HE13 | **Reliability** | pass^k per harness on a golden set (H5) | Tracked; a release gate once each harness has its set |
+
+## Work items
+
+| # | Item | Phase | Where | Depends on | Size (days) |
+|---|---|---|---|---|---|
+| 1 | **Stage start:** this plan, the decisions, the threat review | H0 | docs | — | 1 |
+| 2 | **Schemas:** `harness`, `verdict`, examples valid and invalid; the model doc | H0 | `schemas/v1`, `docs/model` | 1, D115 | 2 |
+| 3 | **Types and the resolver core:** selectors bound to one workspace, gaps reported | H0 | `sy-harness` (new) | 2, D118 | 4 |
+| 4 | **Three starter harnesses,** resolved on T1c and two T2 workspaces | H0 | `harnesses/` | 3 | 2 |
+| 5 | **`sy harness resolve`:** the plan, keyed by harness hash, index hash and task | H1 | `sy`, `sy-harness` | 4 | 3 |
+| 6 | **The brief:** three levels, Level 2 the router's load set narrowed to the criteria's supply | H1 | `sy-route`, `sy-harness` | 5 | 4 |
+| 7 | **Supply coverage and the harness lint** (no paths, brands, people or models) | H1 | `sy-harness`, `sy-check` | 5 | 2 |
+| 8 | **Check binding:** criterion → check → runnable command (built-in checks, workspace tools); planted defects per check | H2 | `sy-check`, `sy-harness` | 5 | 4 |
+| 9 | **Measured checks for the starters:** on-token values, contrast, drawn emphasis, state matrix, capture provenance, citations and dates | H2 | `sy-check`, `scripts/` | 8 | 6 |
+| 10 | **Runs and verdicts:** run records, retry cap, escape hatch, explore and ship modes | H2 | `sy-harness`, `sy-service` | 8, D119, D121 | 5 |
+| 11 | **The tamper wall:** harness, checks and thresholds hashed into every verdict; out-of-review edits refused | H2 | `sy-harness` | 10 | 2 |
+| 12 | **Harness proposals** (§4.1): the evidence fields, reach and self-interest filled by the engine, guards, review in the proposal flow, versions | H2 | `sy-harness`, `sy-write`, `sy-service` | 10, D116 | 5 |
+| 13 | **Surfaces:** a stop gate where an app has hooks, a rules block where it has rules, the MCP server, a CI recipe | H3 | `sy-surface`, `sy` | 10, D120 | 7 |
+| 14 | **The Harnesses screen:** coverage per domain, gaps, verdict history, calibration; proposals in review | H3 | `app/` | 10, 12 | 5 |
+| 15 | **Judges** (D117): advisory from day one, labels from review, cross-family, one criterion per call, order swap, an unknown exit, kappa, promotion proposals | H4 | `sy-harness`, Stage 5's bridge | 13, Stage 5 | 6 |
+| 16 | **Create and Import:** a generic library per domain in Create; Import mines lenses and checks into criteria, the rest `unbound` | H5 | `sy-plan`, `templates/` | 13 | 6 |
+| 17 | **Stage H scorecard:** plan 09's measurement rows | H5 | `scripts/` | all | 2 |
+| | **Total** | | | | **66 days, about 13 weeks** (H0–H3: 52 days, about 10) |
+
+```mermaid
+flowchart LR
+  I1["1 Stage start"] --> I2["2 Schemas"] --> I3["3 Resolver core"] --> I4["4 Starters"]
+  I4 --> I5["5 resolve"] --> I6["6 brief"]
+  I5 --> I7["7 Coverage, lint"]
+  I5 --> I8["8 Check binding"] --> I9["9 Measured checks"]
+  I8 --> I10["10 Runs, verdicts"] --> I11["11 Tamper wall"]
+  I10 --> I12["12 Proposals"]
+  I10 --> I13["13 Surfaces"]
+  I12 --> I14["14 Harnesses screen"]
+  I13 --> I15["15 Judges (Stage 5)"]
+  I13 --> I16["16 Create, Import"] --> I17["17 Scorecard"]
+```
+
+_Arrows mean "needs". Items 1–4 are H0, 5–7 H1, 8–12 H2, 13–14 H3, 15 H4, 16–17 H5._
+
+### 1. Stage start
+
+- This plan, its exit tests, work items and decisions.
+- **The threat review** (below), and a `security-review.md` for this stage in the shape of Stage 3's once H2 starts, since H2 is where agents meet the gate.
+
+### 2. Schemas (built)
+
+- **`schemas/v1/harness.schema.json`:** id, version, scope (domain, area, the output kind, the triggers that select it, the words that name the area in any workspace), numbered criteria, and a policy. Each criterion has a level (`must`, `must-not`, `should`), a testable statement, its supply (role selectors), its check (`measured`, `judged`, `person` or `unbound`) and the evidence it needs. A judged check is `advisory` until it carries an agreement record at or above its floor (D117). Selectors are closed objects with slug values, so a path can't be written into one; an area other than the harness's own carries the words that name it.
+- **`schemas/v1/verdict.schema.json`:** the run, the harness id, version and hash, the workspace's index hash, the task, the mode, the attempt and cap, the result (`pass`, `fail`, `blocked` with its reason), and each criterion's class, result and whether it counted. `attested` and `unbound` can't count, and neither can an advisory judge (the schema refuses it).
+- **Examples** in `schemas/v1/examples`, valid and planted invalid, checked by the same test as every other schema.
+
+### 3. Types and the resolver core (built)
+
+- **`sy-harness`,** a new crate: the harness and verdict types, and `resolve`, which binds each selector to files in one workspace through the index (every dialect's frontmatter) and the router (load chains, knowledge hints).
+- **An area finds its hub** by the model's domain areas, then a hub's own `area`, then a hub whose triggers or name carry the harness's area words. That's how the same harness lands on `lead-ui-designer` in Sean's workspace and on nothing (a gap) in a workspace with no UI hub.
+- **Every selector ends in one of four states:** resolved (with paths), a gap (the criterion is at risk, and the brief will say so), task-bound (`intent`, bound per task in H1) or project-bound (`values`, bound per project in H1). Nothing errors; the output is sorted, so the same inputs give the same answer.
+
+### 4. Three starter harnesses (built)
+
+`harnesses/visual-qa.literal.json`, `harnesses/ui.screen.json`, `harnesses/research.finding.json`. Each has 5–7 criteria, supply for each, the check that will decide it (most aren't built yet; they're H2 work), and the evidence it needs. Results on T1c and two T2 workspaces are below.
+
+### 5–7. Resolve, brief, coverage (H1)
+
+- **`sy harness resolve <workspace> <harness> [--task …]`** writes the plan, keyed by the harness's hash, the index hash and the task: same key, same plan.
+- **`sy harness brief`:** Level 1 always (criteria and how each is checked, a few hundred tokens); Level 2 on start (the router's load set narrowed to the criteria's supply, foundations first); Level 3 on demand (one criterion's deep references).
+- **Supply coverage** per harness and workspace, and **the harness lint**: a harness names no path, brand, person or model.
+
+### 8–12. The gate (H2)
+
+- **Check binding:** a criterion names a check id; resolve turns it into something runnable: a built-in check aimed at the output, or a workspace tool through the tool runner's safety rules. Every measured check ships planted defects (HE6).
+- **The starters' measured checks:** token use, contrast, the drawn emphasis levels, state completeness, capture provenance, citations that resolve, dates and stated confidence. Taste criteria stay with judges (H4) or people.
+- **Runs and verdicts:** one record per run keyed by hashes, so a repeated run is reused; the retry cap; `blocked: needs-person` always available; explore mode reports, ship mode blocks.
+- **The tamper wall:** the verdict carries the hashes of the harness and every check; an edit outside review changes a hash and the gate refuses (HE7).
+- **Harness proposals** (§4.1, D116): the agent fills the task, what the work required, the friction, the change and the proof; the engine fills reach and self-interest. Proposals arrive in the app's proposal flow; accepting one bumps the version.
+
+### 13–14. Surfaces and the screen (H3)
+
+- **Shims, one mechanism:** Claude Code's stop hook and other apps' equivalents call `sy harness gate`; apps with rules but no hooks get a rules block; apps with neither use the MCP server (`harness.find`, `brief`, `open`, `gate`, `escalate`, `propose`); CI is the floor no surface skips. Each surface's row says whether it can block.
+- **The Harnesses screen:** coverage per domain, supply gaps, verdict history, judge calibration, and harness proposals in review beside agent fixes.
+
+### 15. Judges (H4, needs Stage 5)
+
+Option D (D117): a judge from a different model family, one criterion per call, order swapped, with an unknown exit, runs **advisory** from day one. Each time Sean confirms or overrides it during normal review, that answer becomes a label. Once a criterion has enough labels and the judge clears kappa 0.6, the app proposes promoting it to counting; Sean approves. Labels are the owner's and stay in their workspace.
+
+### 16–17. Create, Import and the scorecard (H5)
+
+Create ships the generic library per domain, which the user accepts per domain; Import mines a source's lenses and checks into criteria and marks the rest `unbound`. The scorecard adds plan 09's rows: coverage, supply resolution, brief determinism, check calibration, judge agreement, pass^k, brief cost and tamper.
+
+## H0 results (2026-10-22)
+
+**Exit test met:** the schemas validate the library and reject all seven planted invalid examples, each for the reason it was planted (HE1). Every selector in the three starters ends in a state on T1c and on two T2 workspaces, the same every time, with nothing erroring (HE2). `cargo test -p sy-harness`; T1c with `SY_T1C_ROOT` set.
+
+Supply resolution (resolved over resolved plus gaps; task- and project-bound selectors bind in H1):
+
+| Workspace | `ui.screen` | `visual-qa.literal` | `research.finding` | The area's hub |
+|---|---|---|---|---|
+| **T1c** (Sean's, `2ff55d4`) | 11 of 13 (85%) | 7 of 8 (88%) | 1 of 6 (17%) | `lead-ui-designer`, `lead-visual-qa`; **no research hub** |
+| **T2 `design-system-designer`** | 2 of 13 | 0 of 8 | 0 of 6 | `lead-ui-designer` only |
+| **T2 `researcher`** | 0 of 13 | 0 of 8 | 2 of 6 | `research-methods` only |
+
+What it says:
+
+- **The roles are found by words, not names.** The same harness lands on `lead-ui-designer` in Sean's workspace and in the design-system one, on `research-methods` in the researcher's, and on a plainly worded gap where a workspace has no such hub.
+- **Sean's workspace has no research hub.** Research there is knowledge only (`08-knowledge/research/`), so `research.finding` can't brief a method. That's the largest supply gap on T1c, and a workspace fix, not a harness one: a research hub (or a decision that research findings brief from knowledge alone). H1's 90% target on T1c depends on it.
+- **The T1c snapshot predates two things:** today's text-emphasis note, and any knowledge on state matrices. The live workspace has the first.
+- **The generated workspaces are small on purpose,** so most of their gaps are true. Create's generic library (item 16) is what fills them.
+- **Two resolver lessons, built in:** a spoke's topic is matched on its description too, since triggers name requests and descriptions name methods (OCR, typography); and a criterion that needs another area carries that area's words, so states land on the UX hub without naming it.
+
+## Threats
+
+| # | Threat | Countermeasure | Tested by |
+|---|---|---|---|
+| HT1 | **Gate editing:** the producing agent changes a criterion, check or threshold | Read-only to agents; hashes in every verdict; changes only by reviewed proposal | HE7 |
+| HT2 | **Green theater:** a gate that can't fail | Planted defects ship with every measured check | HE6 |
+| HT3 | **Judge drift or sycophancy** | Advisory until calibrated; another family; order swap; unknown exit | HE11 |
+| HT4 | **Retry farming and special-casing** | Retry cap; escape hatch; a failing run stays failed whatever it proposes | HE9 |
+| HT5 | **Proposal flooding, or persuasion through proposals** | Required evidence; reach and self-interest filled by the engine; per-day cap; a person approves | HE8 |
+| HT6 | **Supply poisoning:** a selector resolves to a file someone planted, or another persona's | Supply resolves inside the run's persona walls (Stage 4); the brief lists its sources | Item 7, Stage 4's walls |
+| HT7 | **Injection through supplied files** | The brief carries paths and labels, not file contents; Level 3 opens files on demand, as data | Item 6 |
+| HT8 | **A surface that can't block reports a pass** | Each surface's row says "can't block here"; CI is the floor | HE10 |
+| HT9 | **A forged verdict:** an agent writes the verdict file | Verdicts are written by the CLI and the service only, with the hashes they ran; the app checks them | Item 10 |
+
+## Decisions
+
+| ID | Decision | Status | Why | Rejected |
+|---|---|---|---|---|
+| D115 | **A harness is a model node with its own schema, used for all work.** Every workspace uses harnesses for every piece of work. | **Approved (Sean, 2026-10-22)** | It has to travel to every user's workspace, and only a gate can refuse | A skill with extra frontmatter (can't refuse; mixes advice and law) |
+| D116 | **Agents never edit a harness.** They may propose a change at any time, unprompted, with the evidence in plan 09 §4.1; a person approves every change. A proposal never waives a gate. | **Approved as amended (Sean, 2026-10-22)** | The gaming evidence, and harnesses that still grow with the work | Agent-editable criteria |
+| D117 | **Judges grow into counting (option D).** A judge runs advisory from day one; Sean's confirmations and overrides during normal review become its labels; once it clears kappa 0.6 on enough labels the app proposes promoting it, and Sean approves. Labels are the owner's and stay in their workspace; Create's starter labels never count until the owner's confirm them. | **Approved (Sean, 2026-10-22)** | No separate labeling sessions, and no taste call counts before it's earned | Trust by default (A); calibrate first (B); no judges (C) |
+| D118 | **Supply is role selectors, never paths.** | Proposed; H0 is built on it | User independence | Paths with per-user overrides |
+| D119 | **One verdict vocabulary:** `measured`, `judged` and `person` count; `attested` and `unbound` are shown, never counted; `blocked` is a result with a reason. | Proposed; the verdict schema is built on it | Gaps stay visible | Pass or fail only (hides gaps) |
+| D120 | **The CLI is the gate;** surface hooks, the MCP server and CI only call it. | Proposed | One mechanism, many shims, as the workspace already requires | Logic in each app's hook |
+| D121 | **Explore and ship modes:** explore reports, ship blocks. | Proposed | Gates shouldn't kill exploration | Always blocking |
+| D122 | **A lettered stage beside the numbered ones:** H0–H3 run beside Stage 4, H4 with Stage 5, H5 with Create and Import. No stage is renumbered. | Proposed | It doesn't fit the numbered order, and the plan's phase IDs already say H | Renumbering Stages 5–7 |
+| D123 | **Where harnesses live:** the app's library in the repo (`harnesses/`), shipped by Create; a workspace's own harnesses are files of type `harness` in that workspace, seeded from the library, and every change is a reviewed proposal in its git. | Proposed | Harnesses grow per workspace (D116), and the library stays generic | One shared copy every workspace edits |
+
+## What you'll be asked for
+
+- **Your go** for this stage past H0, and to confirm or change D118–D123.
+- **Review of the three starters' criteria:** they're Sean's taste written down, and H2 builds checks against them.
+- **Labels, later and only through normal review** (D117): when a judge's verdict shows beside your review, confirming or overriding it is the label.

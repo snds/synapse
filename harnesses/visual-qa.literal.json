@@ -1,0 +1,186 @@
+{
+  "id": "visual-qa.literal",
+  "type": "harness",
+  "version": 1,
+  "title": "A literal visual match",
+  "summary": "A capture of the build checked against its reference: provenance, a measured match within a threshold scouted from the reference, readable text, planted defects caught, and no difference waved through.",
+  "scope": {
+    "domain": "quality",
+    "area": "visual-qa",
+    "output": "capture-match",
+    "triggers": [
+      "visual qa",
+      "does this look right",
+      "pixel review",
+      "match the design",
+      "literal match"
+    ],
+    "terms": [
+      "visual qa",
+      "pixel review",
+      "last mile craft",
+      "does this look right"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "c1",
+      "level": "must",
+      "statement": "The capture is of the build under review, with its provenance: app, build, viewport, theme and time.",
+      "supply": [
+        {
+          "hub": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "capture provenance",
+              "measured verdict",
+              "visual qa"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "capture.provenance"
+      },
+      "evidence": [
+        "capture"
+      ]
+    },
+    {
+      "id": "c2",
+      "level": "must",
+      "statement": "Every region matches the reference within the threshold scouted from the reference itself.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "spokes": {
+            "area": "visual-qa",
+            "topic": [
+              "prove engine",
+              "pixel diff",
+              "visual diff"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "vqa.literal-diff",
+        "threshold": "scouted"
+      },
+      "evidence": [
+        "capture",
+        "reference",
+        "diff"
+      ]
+    },
+    {
+      "id": "c3",
+      "level": "must",
+      "statement": "Text in the capture reads the same as in the reference.",
+      "supply": [
+        {
+          "spokes": {
+            "area": "visual-qa",
+            "topic": [
+              "ocr",
+              "text match"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "vqa.ocr-match"
+      },
+      "evidence": [
+        "capture",
+        "reference"
+      ]
+    },
+    {
+      "id": "c4",
+      "level": "must",
+      "statement": "The check catches every defect planted in a copy of the reference.",
+      "supply": [
+        {
+          "knowledge": {
+            "triggers": [
+              "planted defect",
+              "calibration",
+              "false fire"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "vqa.planted-defect"
+      },
+      "evidence": [
+        "fixtures"
+      ]
+    },
+    {
+      "id": "c5",
+      "level": "must-not",
+      "statement": "No difference is waved through as expected without the owner's sign-off.",
+      "supply": [
+        {
+          "framework": {
+            "governs": "qa",
+            "terms": [
+              "qa",
+              "quality",
+              "review"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "person",
+        "who": "owner"
+      },
+      "evidence": [
+        "diff"
+      ]
+    },
+    {
+      "id": "c6",
+      "level": "should",
+      "statement": "Captures cover light and dark, and the narrowest and widest supported windows.",
+      "supply": [
+        {
+          "hub": {
+            "area": "visual-qa"
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "capture.matrix"
+      },
+      "evidence": [
+        "capture"
+      ]
+    }
+  ],
+  "policy": {
+    "retry_cap": 3,
+    "escape": "blocked:needs-person",
+    "modes": {
+      "explore": "report",
+      "ship": "block"
+    },
+    "proposals_per_day": 5
+  }
+}

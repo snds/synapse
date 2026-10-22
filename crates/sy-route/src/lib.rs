@@ -570,6 +570,21 @@ impl Router {
     }
 
     /// `prompt_route.py`'s `collect()` and `followthrough_lines()`.
+    /// Knowledge as the workspace's own indexes name it: every trigger phrase from the knowledge
+    /// hints and from the knowledge index's `Triggers:` lists, each with the line that points at
+    /// its file. Harness resolution (Stage H) matches its selectors' words against these.
+    pub fn knowledge_terms(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .knowledge_hints
+            .iter()
+            .map(|(t, hint)| (t.text.clone(), hint.clone()))
+            .collect();
+        for e in &self.index {
+            out.extend(e.triggers.iter().map(|t| (t.text.clone(), e.hint.clone())));
+        }
+        out
+    }
+
     pub fn hints(&self, utterance: &str) -> Hints {
         // wsx's router injects no hint lines.
         if self.wsx.is_some() {

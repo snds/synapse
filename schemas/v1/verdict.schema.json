@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:verdict",
+  "title": "Harness verdict",
+  "description": "What one gate run decided (Stage H). Written by the CLI or the service only, with the hashes of the harness and checks it ran, so an edited gate shows as a changed hash. Only measured, counting-judged and person results count (D119).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "run",
+    "harness",
+    "workspace",
+    "task",
+    "mode",
+    "attempt",
+    "retry_cap",
+    "result",
+    "criteria",
+    "at"
+  ],
+  "properties": {
+    "type": {
+      "const": "verdict"
+    },
+    "run": {
+      "type": "string",
+      "pattern": "^run-[a-z0-9-]{4,64}$"
+    },
+    "harness": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "required": [
+        "index_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "index_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dialect": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "request"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "intent": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "mode": {
+      "enum": [
+        "explore",
+        "ship"
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "retry_cap": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail",
+        "blocked"
+      ]
+    },
+    "blocked": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "enum": [
+            "needs-person",
+            "proposal-pending",
+            "retry-cap",
+            "missing-input",
+            "missing-access"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    },
+    "supply_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "criterion",
+          "selector"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "pattern": "^c[0-9]{1,2}$"
+          },
+          "selector": {
+            "$ref": "urn:sy:schema:v1:harness#/$defs/selector"
+          }
+        }
+      }
+    },
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 80
+      }
+    },
+    "at": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "blocked"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "blocked"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "level",
+        "class",
+        "result",
+        "counted"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^c[0-9]{1,2}$"
+        },
+        "level": {
+          "enum": [
+            "must",
+            "must-not",
+            "should"
+          ]
+        },
+        "class": {
+          "enum": [
+            "measured",
+            "judged",
+            "person",
+            "attested",
+            "unbound"
+          ]
+        },
+        "result": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not-run"
+          ]
+        },
+        "counted": {
+          "type": "boolean"
+        },
+        "check": {
+          "type": "object",
+          "required": [
+            "id",
+            "hash"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "judge": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "advisory",
+                "counting"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "ref"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+              },
+              "ref": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "class": {
+                "enum": [
+                  "attested",
+                  "unbound"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "counted": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "class": {
+                "const": "judged"
+              },
+              "judge": {
+                "properties": {
+                  "status": {
+                    "const": "advisory"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            },
+            "required": [
+              "judge"
+            ]
+          },
+          "then": {
+            "properties": {
+              "counted": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "class": {
+                "const": "judged"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "judge"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

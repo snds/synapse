@@ -1,0 +1,532 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:harness",
+  "title": "Harness",
+  "description": "A portable definition of good work for one kind of output (docs/plan/09-harnesses.md, Stage H). Before the work it names what the agent must read (supply, as role selectors, never paths); after it, how each criterion is decided (check). Written against the model and bound to a workspace when it runs, so it names no path, brand, person or model (D115, D118).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "version",
+    "title",
+    "scope",
+    "criteria",
+    "policy"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+      "maxLength": 80,
+      "description": "Domain-ish prefix, then the output: `ui.screen`, `research.finding`."
+    },
+    "type": {
+      "const": "harness"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Bumped by every approved change (D116). Verdicts record the version that judged them."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "domain",
+        "area",
+        "output",
+        "triggers",
+        "terms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "domain": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+          "description": "The model domain the output belongs to."
+        },
+        "area": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+          "description": "The domain area; it finds its hub in each workspace."
+        },
+        "output": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+          "description": "The kind of output: `screen`, `finding`, `capture-match`."
+        },
+        "triggers": {
+          "$ref": "#/$defs/terms",
+          "description": "Request phrases that select this harness."
+        },
+        "terms": {
+          "$ref": "#/$defs/terms",
+          "description": "Words that name the area in any workspace; a hub whose triggers or name carry them is the area's hub where the model doesn't say."
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/criterion"
+      },
+      "minItems": 1,
+      "maxItems": 20
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "retry_cap",
+        "escape",
+        "modes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "retry_cap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "escape": {
+          "const": "blocked:needs-person",
+          "description": "Always offered: the agent may stop and hand the run to a person."
+        },
+        "modes": {
+          "type": "object",
+          "required": [
+            "explore",
+            "ship"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "explore": {
+              "const": "report"
+            },
+            "ship": {
+              "const": "block"
+            }
+          }
+        },
+        "proposals_per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 5
+        }
+      }
+    }
+  },
+  "$defs": {
+    "term": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9 '&+-]{0,63}$",
+      "description": "A word or phrase in lower case. No slashes or dots, so a path can't be written here."
+    },
+    "terms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/term"
+      },
+      "minItems": 1,
+      "maxItems": 24,
+      "uniqueItems": true
+    },
+    "checkId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+      "maxLength": 80,
+      "description": "A check the engine or a workspace tool provides: `values.on-token`."
+    },
+    "criterion": {
+      "type": "object",
+      "required": [
+        "id",
+        "level",
+        "statement",
+        "check"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^c[0-9]{1,2}$"
+        },
+        "level": {
+          "enum": [
+            "must",
+            "must-not",
+            "should"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 300,
+          "description": "One testable sentence."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "supply": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "maxItems": 8
+        },
+        "check": {
+          "$ref": "#/$defs/check"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "maxItems": 8,
+          "description": "What the output must leave behind for the check to run."
+        }
+      }
+    },
+    "selector": {
+      "description": "A role in the model, bound to files in each workspace by the resolver (D118). One key per selector.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "foundation"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "foundation": {
+              "$ref": "#/$defs/areaRef"
+            }
+          },
+          "description": "The foundations the area's hub loads first."
+        },
+        {
+          "type": "object",
+          "required": [
+            "hub"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "hub": {
+              "$ref": "#/$defs/areaRef"
+            }
+          },
+          "description": "The area's lead skill."
+        },
+        {
+          "type": "object",
+          "required": [
+            "spokes"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "spokes": {
+              "type": "object",
+              "required": [
+                "area",
+                "topic"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "area": {
+                  "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+                },
+                "topic": {
+                  "$ref": "#/$defs/terms"
+                },
+                "terms": {
+                  "$ref": "#/$defs/terms"
+                }
+              }
+            }
+          },
+          "description": "The area's specialty skills on a topic."
+        },
+        {
+          "type": "object",
+          "required": [
+            "framework"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "framework": {
+              "type": "object",
+              "required": [
+                "governs"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "governs": {
+                  "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+                },
+                "terms": {
+                  "$ref": "#/$defs/terms"
+                }
+              }
+            }
+          },
+          "description": "The operating model that governs the area."
+        },
+        {
+          "type": "object",
+          "required": [
+            "knowledge"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "knowledge": {
+              "type": "object",
+              "required": [
+                "triggers"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "domain": {
+                  "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+                },
+                "triggers": {
+                  "$ref": "#/$defs/terms"
+                }
+              }
+            }
+          },
+          "description": "Knowledge entries with these triggers, freshest first."
+        },
+        {
+          "type": "object",
+          "required": [
+            "intent"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "intent": {
+              "const": "current"
+            }
+          },
+          "description": "The task's approved intent or plan, bound per task."
+        },
+        {
+          "type": "object",
+          "required": [
+            "values"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "values": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "tokens",
+                    "budgets",
+                    "engine",
+                    "brand",
+                    "content"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "The project's own values, bound per project."
+        },
+        {
+          "type": "object",
+          "required": [
+            "reference"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "reference": {
+              "type": "object",
+              "required": [
+                "topic"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "topic": {
+                  "$ref": "#/$defs/terms"
+                }
+              }
+            }
+          },
+          "description": "A standard others follow, by topic."
+        }
+      ]
+    },
+    "areaRef": {
+      "type": "object",
+      "required": [
+        "area"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+        },
+        "terms": {
+          "$ref": "#/$defs/terms",
+          "description": "For an area other than the harness's own: the words that name it, so its hub is found without a name."
+        }
+      }
+    },
+    "check": {
+      "description": "How a criterion is decided. Measured, then judged, then person; a judge never overrules a measurement (D119).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "class",
+            "check"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "measured"
+            },
+            "check": {
+              "$ref": "#/$defs/checkId"
+            },
+            "threshold": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "class",
+            "rubric",
+            "calibration"
+          ],
+          "properties": {
+            "class": {
+              "const": "judged"
+            },
+            "rubric": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 400
+            },
+            "views": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            "calibration": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "advisory",
+                    "counting"
+                  ],
+                  "description": "Advisory until an approved proposal promotes it (D117)."
+                },
+                "floor": {
+                  "type": "number",
+                  "minimum": 0.4,
+                  "maximum": 1,
+                  "default": 0.6,
+                  "description": "Chance-corrected agreement (kappa) with the owner's labels."
+                },
+                "agreement": {
+                  "type": "object",
+                  "required": [
+                    "kappa",
+                    "labels",
+                    "as_of"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kappa": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "labels": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "as_of": {
+                      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+                    }
+                  }
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "counting"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "agreement"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "class",
+            "who"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "person"
+            },
+            "who": {
+              "const": "owner",
+              "description": "Whoever owns the workspace. A harness never names a person."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "class",
+            "note"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "unbound"
+            },
+            "note": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200,
+              "description": "Why no check exists yet. Shown in coverage, never counted."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

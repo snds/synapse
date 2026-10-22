@@ -4895,6 +4895,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sy-harness"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "regex",
+ "serde",
+ "serde_json",
+ "sy-index",
+ "sy-model",
+ "sy-plan",
+ "sy-route",
+]
+
+[[package]]
 name = "sy-index"
 version = "0.1.0"
 dependencies = [
