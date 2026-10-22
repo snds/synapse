@@ -93,6 +93,11 @@ Commands:
   harness accept <workspace> --role <id or role.json> [--only r1,r3] [--db <file>] [--json]
                         the same plan as saved proposals, one per requirement, each with its
                         diff: apply them in order with sy apply, undo any with sy undo
+  harness research <workspace> --role <id or role.json> [--only r1,r3] [--yes]
+                   [--budget-usd <n>] [--total-usd <n>] [--model <m>] [--db <file>] [--json]
+                        the reference track: the cost first; with --yes, an agent with web
+                        search and fetch only writes each draft from cited, dated sources,
+                        every answer is gated, and each that passes is saved as a proposal
 
   score <source> <output> [--source-dialect <d>] [--output-dialect <d>] [--plan <plan.json>]
         [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] [--json]
@@ -1570,6 +1575,7 @@ fn harness(args: &[String]) -> (u8, String) {
     match args.first().map(String::as_str) {
         Some("compile") => harness_compile(&args[1..]),
         Some("accept") => harness_accept(&args[1..]),
+        Some("research") => harness_research(&args[1..]),
         _ => (
             2,
             "usage: sy harness compile|accept <workspace> --role <id or role.json> …; run 'sy --help'"
@@ -1583,7 +1589,20 @@ fn harness_plan(
     cmd: &str,
     args: &[String],
 ) -> Result<(std::path::PathBuf, sy_harness::SupplyPlan), (u8, String)> {
-    let pos = positionals(args, &["--role", "--dialect", "--out", "--only", "--db"]);
+    let pos = positionals(
+        args,
+        &[
+            "--role",
+            "--dialect",
+            "--out",
+            "--only",
+            "--db",
+            "--budget-usd",
+            "--total-usd",
+            "--model",
+            "--agent-program",
+        ],
+    );
     let [root] = pos.as_slice() else {
         return Err((2, format!("sy harness {cmd}: name the workspace folder")));
     };
@@ -1707,6 +1726,137 @@ fn harness_accept(args: &[String]) -> (u8, String) {
     (0, out)
 }
 
+/// `sy harness research <workspace> --role <id or file> [--only r1,r3] [--yes] [--budget-usd <n>]
+/// [--total-usd <n>] [--model <m>] [--db <file>] [--json]`: the reference track (Stage H item 22,
+/// D129). The cost first; with --yes, Claude Code with web search and fetch only writes each
+/// draft from sources, the gate checks every answer, and each one that passes is saved as a
+/// proposal. Nothing is written into the workspace here.
+fn harness_research(args: &[String]) -> (u8, String) {
+    use sy_harness::research;
+    let json = args.iter().any(|a| a == "--json");
+    let (root, plan) = match harness_plan("research", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let only: Vec<String> = flag(args, "--only")
+        .map(|o| {
+            o.split(',')
+                .map(|x| x.trim().to_owned())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let targets = research::targets(&plan, &only);
+    if targets.is_empty() {
+        return (
+            0,
+            "Nothing to research: the plan has no drafts with a research brief.".to_owned(),
+        );
+    }
+    let num = |name: &str| flag(args, name).and_then(|v| v.parse::<f64>().ok());
+    let budget = num("--budget-usd").unwrap_or(1.5);
+    let total = num("--total-usd");
+    if !args.iter().any(|a| a == "--yes") {
+        let list: Vec<String> = targets
+            .iter()
+            .map(|r| {
+                format!(
+                    "  {} {}",
+                    r.id,
+                    r.fill.draft.as_ref().map(|d| d.path.as_str()).unwrap_or("")
+                )
+            })
+            .collect();
+        return (
+            3,
+            format!(
+                "{} drafts to research from sources, about {} tokens of agent use. Each stops at ${budget}{}. The agent has web search and fetch only: no files, no shell, no MCP servers.\n{}\nNothing has run. Run again with --yes to start.",
+                targets.len(),
+                targets.len() as u64 * research::TOKENS_PER_DRAFT,
+                total
+                    .map(|t| format!("; the run stops starting drafts at ${t}"))
+                    .unwrap_or_default(),
+                list.join("\n")
+            ),
+        );
+    }
+    let mut r = research::Researcher::new();
+    r.budget_usd = Some(budget);
+    r.model = flag(args, "--model").map(str::to_owned);
+    if let Some(p) = flag(args, "--agent-program") {
+        r.program = p.into();
+    }
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let outcomes = research::run(&plan, &only, &research::claude(&r), total, &date);
+    let accepted = research::proposals(&plan, &outcomes);
+    // Refused answers, kept for reading outside the workspace when --out names a folder.
+    if let Some(out) = flag(args, "--out") {
+        let dir = std::path::Path::new(out).join("refused");
+        for o in outcomes.iter().filter(|o| o.answer.is_some()) {
+            let file = dir.join(format!("{}.md", o.requirement));
+            if let Err(e) = std::fs::create_dir_all(&dir)
+                .and_then(|_| std::fs::write(&file, o.answer.as_deref().unwrap_or_default()))
+            {
+                return (1, format!("sy harness research: {}: {e}", file.display()));
+            }
+        }
+    }
+    let (_, store) = match open_store("harness research", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let mut saved_ids = Vec::new();
+    for a in &accepted {
+        match store.save(&a.proposal, &now()) {
+            Ok(s) => saved_ids.push((a.requirement.clone(), s)),
+            Err(e) => return (1, format!("sy harness research: {e}")),
+        }
+    }
+    let cost: f64 = outcomes.iter().filter_map(|o| o.cost_usd).sum();
+    if json {
+        let list: Vec<serde_json::Value> = outcomes
+            .iter()
+            .map(|o| {
+                let saved = saved_ids
+                    .iter()
+                    .find(|(id, _)| id == &o.requirement)
+                    .map(|(_, s)| saved_json(s));
+                serde_json::json!({"outcome": o, "proposal": saved})
+            })
+            .collect();
+        return (
+            0,
+            serde_json::to_string_pretty(&serde_json::json!({"cost_usd": cost, "drafts": list}))
+                .unwrap_or_default(),
+        );
+    }
+    let ws = root.display().to_string();
+    let mut out = String::new();
+    for o in &outcomes {
+        out.push_str(&format!(
+            "{} {} {}{}{}\n",
+            o.requirement,
+            o.path,
+            o.state,
+            o.reason
+                .as_ref()
+                .map(|r| format!(": {r}"))
+                .unwrap_or_default(),
+            o.cost_usd
+                .map(|c| format!(" (${c:.2})"))
+                .unwrap_or_default()
+        ));
+    }
+    for (id, s) in &saved_ids {
+        out.push_str(&format!(
+            "  {id}: proposal {}: sy apply {ws} {}\n",
+            s.id, s.id
+        ));
+    }
+    out.push_str(&format!("Spent ${cost:.2}."));
+    (0, out)
+}
+
 /// `sy harness compile <workspace> --role <id or file> [--dialect <d>] [--out <new folder>] [--json]`:
 /// the harness compiler (docs/plan/10-harness-compiler.md). Nothing is written into the workspace
 /// (D128); --out takes a new or empty folder outside it.
@@ -1748,6 +1898,14 @@ fn harness_compile(args: &[String]) -> (u8, String) {
                 dest.join("supply-plan.json"),
                 serde_json::to_string_pretty(&plan).expect("a plan serializes") + "\n",
             )?;
+            for h in plan.uncovered.iter().filter_map(|u| u.skeleton.as_ref()) {
+                let dir = dest.join("harness-drafts");
+                std::fs::create_dir_all(&dir)?;
+                std::fs::write(
+                    dir.join(format!("{}.json", h.id)),
+                    serde_json::to_string_pretty(h).expect("a harness serializes") + "\n",
+                )?;
+            }
             for d in plan
                 .requirements
                 .iter()

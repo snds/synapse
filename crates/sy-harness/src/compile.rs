@@ -105,6 +105,10 @@ pub struct Uncovered {
     pub weight: String,
     pub terms: Vec<String>,
     pub note: String,
+    /// A harness outline for the output, schema-valid, with one unbound criterion to write with
+    /// the owner and propose (D116). None when the role named a harness id that isn't there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skeleton: Option<Harness>,
 }
 
 /// What a workspace needs so a role's harnesses can supply their criteria.
@@ -1126,6 +1130,66 @@ fn lower(h: &Harness, sel: &Selector, need: Need, weight: &str, role: &Role) -> 
     })
 }
 
+/// A harness outline for an output no harness covers: the output's id and words, its area's hub
+/// as supply, and one unbound criterion that says it's still to be written. Checked against the
+/// schema, so a proposal of it is a valid harness from the start.
+fn skeleton(role: &Role, output: &str, terms: &[String]) -> Option<Harness> {
+    use crate::model::{Check, Criterion, Modes, Policy, Scope};
+    let (area, tail) = output.split_once('.')?;
+    let domain = role
+        .domains
+        .iter()
+        .find(|d| d.areas.iter().any(|a| a == area) || d.domain == area)
+        .or(role.domains.first())
+        .map(|d| d.domain.clone())?;
+    let h = Harness {
+        id: output.to_owned(),
+        kind: "harness".to_owned(),
+        version: 1,
+        title: format!("A {}", tail.replace('-', " ")),
+        summary: Some(format!(
+            "Outline drafted by the harness compiler for the {} role: write its criteria with the owner, then propose it.",
+            role.title
+        )),
+        scope: Scope {
+            domain,
+            area: area.to_owned(),
+            output: tail.to_owned(),
+            triggers: terms.to_vec(),
+            terms: terms.to_vec(),
+        },
+        criteria: vec![Criterion {
+            id: "c1".to_owned(),
+            level: Level::Must,
+            statement: format!(
+                "To be written: what must be true of a good {} before it counts as done.",
+                tail.replace('-', " ")
+            ),
+            why: None,
+            supply: vec![Selector::Hub {
+                area: area.to_owned(),
+                terms: terms.to_vec(),
+            }],
+            check: Check::Unbound {
+                note:
+                    "An outline: write the criteria with the owner and propose the harness (D116)."
+                        .to_owned(),
+            },
+            evidence: Vec::new(),
+        }],
+        policy: Policy {
+            retry_cap: 3,
+            escape: "blocked:needs-person".to_owned(),
+            modes: Modes {
+                explore: "report".to_owned(),
+                ship: "block".to_owned(),
+            },
+            proposals_per_day: Some(5),
+        },
+    };
+    Harness::parse(&serde_json::to_string(&h).ok()?).ok()
+}
+
 /// Harnesses the role needs: those it names, then a library harness matched to an output by its
 /// words. Core before supporting, each once.
 fn select<'a>(
@@ -1175,8 +1239,13 @@ fn select<'a>(
                 note: if p.harness.is_some() {
                     "the role names a harness the library doesn't have".to_owned()
                 } else {
-                    "no harness covers this output yet: write one and propose it (D116)".to_owned()
+                    "no harness covers this output yet: an outline is drafted to write and propose (D116)"
+                        .to_owned()
                 },
+                skeleton: p
+                    .output
+                    .as_deref()
+                    .and_then(|out| skeleton(role, out, &p.terms)),
             }),
         }
     }
@@ -1272,7 +1341,17 @@ pub fn compile(role: &Role, library: &[Harness], ws: &Workspace, date: &str) -> 
             .prefix
             .clone()
             .unwrap_or_else(|| "lead-".to_owned());
-        hubs.insert(area.clone(), (format!("{prefix}{}", slug(&area)), None));
+        // A hub named for the area (`lead-accessibility-architect` for accessibility) is the
+        // area's hub already in all but its label: adopting the area changes no route.
+        let named = ws
+            .skills
+            .iter()
+            .filter(|s| ws.is_hub(s) && s.area.is_none() && hits(&[norm(&s.name)], &area))
+            .min_by(|a, b| a.name.len().cmp(&b.name.len()).then(a.name.cmp(&b.name)));
+        match named {
+            Some(s) => hubs.insert(area.clone(), (s.name.clone(), Some(s.path.clone()))),
+            None => hubs.insert(area.clone(), (format!("{prefix}{}", slug(&area)), None)),
+        };
     }
     let foundation_of: BTreeMap<String, String> = gaps
         .iter()
@@ -1330,18 +1409,29 @@ pub fn compile(role: &Role, library: &[Harness], ws: &Workspace, date: &str) -> 
         };
         match g.node {
             "hub" => {
-                // A hub of another domain whose words carry the area could take the area on,
-                // but that changes what it means: offered, not chosen.
-                let mut cands: Vec<(usize, &Skill)> = ws
-                    .skills
-                    .iter()
-                    .filter(|s| ws.is_hub(s))
-                    .map(|s| (score(&s.words, &g.words), s))
-                    .filter(|(n, _)| enough(*n, &g.words))
-                    .collect();
-                cands.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.name.cmp(&b.1.name)));
-                for (_, s) in cands.into_iter().take(2) {
-                    fill.alternatives.push(Wire {
+                if let (name, Some(path)) = hubs[&area].clone() {
+                    fill.action = "wire".to_owned();
+                    fill.wires.push(Wire {
+                        path: path.clone(),
+                        field: "area".to_owned(),
+                        add: vec![area.clone()],
+                        why: format!("{name} is named for the {area} area; adopting it as the area's hub changes no route"),
+                    });
+                    skip.insert(path);
+                    fill.nearby = near(ws, &g.words, &skip);
+                } else {
+                    // A hub of another domain whose words carry the area could take the area on,
+                    // but that changes what it means: offered, not chosen.
+                    let mut cands: Vec<(usize, &Skill)> = ws
+                        .skills
+                        .iter()
+                        .filter(|s| ws.is_hub(s))
+                        .map(|s| (score(&s.words, &g.words), s))
+                        .filter(|(n, _)| enough(*n, &g.words))
+                        .collect();
+                    cands.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.name.cmp(&b.1.name)));
+                    for (_, s) in cands.into_iter().take(2) {
+                        fill.alternatives.push(Wire {
                         path: s.path.clone(),
                         field: "area".to_owned(),
                         add: vec![area.clone()],
@@ -1350,110 +1440,112 @@ pub fn compile(role: &Role, library: &[Harness], ws: &Workspace, date: &str) -> 
                             s.name
                         ),
                     });
-                    skip.insert(s.path.clone());
-                }
-                let name = hubs[&area].0.clone();
-                let path = place(
-                    ws,
-                    hub_conv.path.as_deref(),
-                    &[
-                        "03-skills/{name}/SKILL.md",
-                        ".claude/skills/{name}/SKILL.md",
-                        "skills/{name}/SKILL.md",
-                    ],
-                    "skill",
-                    &skill_fill(&name),
-                    &taken,
-                );
-                fill.nearby = near(ws, &g.words, &skip);
-                let spokes: Vec<String> = gaps
-                    .iter()
-                    .filter(|(o, _)| o.node == "spokes" && o.area.as_deref() == Some(&area))
-                    .map(|(o, _)| spoke_name(ws, &name, &area, &o.topic))
-                    .collect();
-                let existing: Vec<String> = fill
-                    .nearby
-                    .iter()
-                    .filter(|n| n.path.ends_with("/SKILL.md"))
-                    .map(|n| n.path.clone())
-                    .collect();
-                let mut prompt = String::from("each spoke, with one line on when to use it");
-                if !spokes.is_empty() {
-                    prompt.push_str(&format!("; planned: {}", spokes.join(", ")));
-                }
-                if !existing.is_empty() {
-                    prompt.push_str(
-                        "; and route to the existing skills under Related where they serve",
+                        skip.insert(s.path.clone());
+                    }
+                    let name = hubs[&area].0.clone();
+                    let path = place(
+                        ws,
+                        hub_conv.path.as_deref(),
+                        &[
+                            "03-skills/{name}/SKILL.md",
+                            ".claude/skills/{name}/SKILL.md",
+                            "skills/{name}/SKILL.md",
+                        ],
+                        "skill",
+                        &skill_fill(&name),
+                        &taken,
                     );
-                }
-                let triggers = if g.triggers.is_empty() {
-                    g.words.clone()
-                } else {
-                    g.triggers.clone()
-                };
-                let desc = format!(
-                    "Leads {area} work: {}. Use for {}.",
-                    joined(&g.words),
-                    joined(&triggers)
-                );
-                let mut fm: Vec<(&str, Val)> = vec![
-                    ("name", Val::Text(name.clone())),
-                    ("description", Val::Text(desc.clone())),
-                    ("aliases", Val::List(vec![name.clone()])),
-                    ("tier", Val::Text("hub".into())),
-                    ("domain", Val::Text(domain.clone())),
-                    ("area", Val::Text(area.clone())),
-                    ("triggers", Val::List(triggers.clone())),
-                ];
-                let prereq: Vec<String> = foundation_of.get(&area).cloned().into_iter().collect();
-                if !prereq.is_empty() || hub_conv.keys.iter().any(|k| k == "prerequisites") {
-                    fm.push(("prerequisites", Val::List(prereq.clone())));
-                }
-                fm.extend(level_fields(hub_conv, &g.level));
-                fm.extend(dates(hub_conv, date));
-                fm.extend(identity(
-                    ws,
-                    hub_conv,
-                    role,
-                    path.as_deref().unwrap_or_default(),
-                ));
-                if let Some(path) = path {
-                    taken.insert(path.clone());
-                    fill.draft = Some(render(
+                    fill.nearby = near(ws, &g.words, &skip);
+                    let spokes: Vec<String> = gaps
+                        .iter()
+                        .filter(|(o, _)| o.node == "spokes" && o.area.as_deref() == Some(&area))
+                        .map(|(o, _)| spoke_name(ws, &name, &area, &o.topic))
+                        .collect();
+                    let existing: Vec<String> = fill
+                        .nearby
+                        .iter()
+                        .filter(|n| n.path.ends_with("/SKILL.md"))
+                        .map(|n| n.path.clone())
+                        .collect();
+                    let mut prompt = String::from("each spoke, with one line on when to use it");
+                    if !spokes.is_empty() {
+                        prompt.push_str(&format!("; planned: {}", spokes.join(", ")));
+                    }
+                    if !existing.is_empty() {
+                        prompt.push_str(
+                            "; and route to the existing skills under Related where they serve",
+                        );
+                    }
+                    let triggers = if g.triggers.is_empty() {
+                        g.words.clone()
+                    } else {
+                        g.triggers.clone()
+                    };
+                    let desc = format!(
+                        "Leads {area} work: {}. Use for {}.",
+                        joined(&g.words),
+                        joined(&triggers)
+                    );
+                    let mut fm: Vec<(&str, Val)> = vec![
+                        ("name", Val::Text(name.clone())),
+                        ("description", Val::Text(desc.clone())),
+                        ("aliases", Val::List(vec![name.clone()])),
+                        ("tier", Val::Text("hub".into())),
+                        ("domain", Val::Text(domain.clone())),
+                        ("area", Val::Text(area.clone())),
+                        ("triggers", Val::List(triggers.clone())),
+                    ];
+                    let prereq: Vec<String> =
+                        foundation_of.get(&area).cloned().into_iter().collect();
+                    if !prereq.is_empty() || hub_conv.keys.iter().any(|k| k == "prerequisites") {
+                        fm.push(("prerequisites", Val::List(prereq.clone())));
+                    }
+                    fm.extend(level_fields(hub_conv, &g.level));
+                    fm.extend(dates(hub_conv, date));
+                    fm.extend(identity(
+                        ws,
                         hub_conv,
-                        DraftSpec {
-                            kind: "hub",
-                            path: path.clone(),
-                            name: name.clone(),
-                            heading: title(&name),
-                            fm,
-                            level: g.level.clone(),
-                            needs,
-                            nearby: &fill.nearby,
-                            spokes_prompt: Some(prompt),
-                            hub_link: None,
-                        },
                         role,
+                        path.as_deref().unwrap_or_default(),
                     ));
-                    planned.push(Planned::Skill(Skill {
-                        path,
-                        name: name.clone(),
-                        tier: Some("hub".into()),
-                        hub: None,
-                        domain: Some(domain.clone()),
-                        area: Some(area.clone()),
-                        prerequisites: prereq,
-                        words: triggers
-                            .iter()
-                            .map(|t| norm(t))
-                            .chain([norm(&name)])
-                            .collect(),
-                        about: norm(&desc),
-                    }));
-                } else {
-                    fill.note = Some("no folder in this layout holds skills".into());
+                    if let Some(path) = path {
+                        taken.insert(path.clone());
+                        fill.draft = Some(render(
+                            hub_conv,
+                            DraftSpec {
+                                kind: "hub",
+                                path: path.clone(),
+                                name: name.clone(),
+                                heading: title(&name),
+                                fm,
+                                level: g.level.clone(),
+                                needs,
+                                nearby: &fill.nearby,
+                                spokes_prompt: Some(prompt),
+                                hub_link: None,
+                            },
+                            role,
+                        ));
+                        planned.push(Planned::Skill(Skill {
+                            path,
+                            name: name.clone(),
+                            tier: Some("hub".into()),
+                            hub: None,
+                            domain: Some(domain.clone()),
+                            area: Some(area.clone()),
+                            prerequisites: prereq,
+                            words: triggers
+                                .iter()
+                                .map(|t| norm(t))
+                                .chain([norm(&name)])
+                                .collect(),
+                            about: norm(&desc),
+                        }));
+                    } else {
+                        fill.note = Some("no folder in this layout holds skills".into());
+                    }
+                    fill.research = Some(research("hub", Some(&area), &g.level.0, needs));
                 }
-                fill.research = Some(research("hub", Some(&area), &g.level.0, needs));
             }
             "foundation" => {
                 let found: Vec<&Skill> = ws
@@ -1950,6 +2042,19 @@ fn spoke_name(ws: &Workspace, hub: &str, area: &str, topic: &[String]) -> String
         0.5,
     )
     .map(|p| format!("{p}-"))
+    // No spokes yet: the hub's own prefix (`ds-advisor` → `ds-`), unless it's the generic one
+    // every hub here shares (`lead-`), then the area's.
+    .or_else(|| {
+        let own = hub.split_once('-').map(|(p, _)| format!("{p}-"))?;
+        let hubs: Vec<&str> = ws
+            .skills
+            .iter()
+            .filter(|s| ws.is_hub(s))
+            .map(|s| s.name.as_str())
+            .collect();
+        let shared = hubs.iter().filter(|n| n.starts_with(&own)).count();
+        (shared * 4 < hubs.len().max(1)).then_some(own)
+    })
     .unwrap_or_else(|| format!("{}-", slug(area)));
     format!(
         "{prefix}{}",

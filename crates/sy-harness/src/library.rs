@@ -3,7 +3,8 @@
 
 use crate::model::{Harness, Role};
 
-const HARNESSES: [&str; 3] = [
+const HARNESSES: [&str; 4] = [
+    include_str!("../../../harnesses/design-system.component-spec.json"),
     include_str!("../../../harnesses/research.finding.json"),
     include_str!("../../../harnesses/ui.screen.json"),
     include_str!("../../../harnesses/visual-qa.literal.json"),

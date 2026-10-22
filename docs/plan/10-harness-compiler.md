@@ -2,7 +2,7 @@
 title: The harness compiler
 type: plan
 project: 26-synapse
-status: draft; items 18–21 built, 22–23 to come
+status: approved (D124–D129, Sean 2026-10-22); items 18–23 built
 updated: 2026-10-22
 ---
 
@@ -10,7 +10,7 @@ updated: 2026-10-22
 
 **TL;DR:** A harness says what good work looks like. It only works if the workspace holds the reading each criterion needs. The **harness compiler** closes that gap. It takes a **role** (a job, a role or a domain mix), picks the harnesses that role needs, finds every supply gap in one workspace, and plans the cheapest fill for each. The plan **wires** an existing file where one already does the job. Otherwise it **drafts** a new skill, hub, foundation, framework, knowledge note or reference, written the way that workspace already writes them, at the role's level, with a research brief for the sources. It predicts the supply each harness will have once the plan is accepted. It writes nothing until a person approves.
 
-**Status:** 2026-10-22, at Sean's ask ("define, plan, and implement a generator/compiler that helps fill and support the harnesses"). Items 18–20 of [Stage H](../stage-h/STAGE-H.md) (the role schema and library, the compiler, `sy harness compile`) merged in #2. Item 21, accepting a plan as proposals (`sy harness accept`), followed on Sean's "merge then continue" the same day. Items 22–23 are next. Decisions D124–D129 are proposed.
+**Status:** 2026-10-22, at Sean's ask ("define, plan, and implement a generator/compiler that helps fill and support the harnesses"). Items 18–20 of [Stage H](../stage-h/STAGE-H.md) (the role schema and library, the compiler, `sy harness compile`) merged in #2. Item 21, accepting a plan as proposals (`sy harness accept`), followed on Sean's "merge then continue" the same day. Sean then approved D124–D129, the reference track's posture and spend, and a component-spec harness; items 22 (`sy harness research`) and 23 (the component-spec harness, harness outlines for uncovered outputs, adopting a hub named for its area) are built. Registry pulls and roles from Create's profile stay open (§10).
 
 ---
 
@@ -48,10 +48,10 @@ flowchart LR
   P --> PLAN(["Supply plan + drafts + research briefs"])
   PLAN --> REV{"Person reviews"}
   REV -->|"accept"| PR["Proposals: one per requirement (sy harness accept)"]
-  REV -->|"research"| RT["Reference track fills drafts with cited sources (item 22)"]
+  REV -->|"research"| RT["Reference track fills drafts with cited sources (sy harness research)"]
 ```
 
-_Legend: cylinders are read-only inputs. Rectangles are steps. Diamonds are decisions. The rounded box is the compiler's output. Item 22, the reference track, isn't built yet._
+_Legend: cylinders are read-only inputs. Rectangles are steps. Diamonds are decisions. The rounded box is the compiler's output._
 
 1. **Select.** Each output the role names picks its harness. An output with no harness id is matched by its words to a harness's scope; one with no match is reported as **uncovered**, so a person can write a harness and propose it (D116).
 2. **Resolve.** The H0 resolver binds every selector. Gaps are the work.
@@ -93,10 +93,12 @@ The engine makes no model or network calls (`wsx` promise 10). For each draft th
 - **Registries,** with trust: `anthropics/skills` and `agentskills.io` as trusted anchors; `skills.sh` and community repositories unvetted, audited before anything is adopted.
 - **Done when:** every source has a title, publisher, date and a link that resolves; no quote over 15 words; anything adopted keeps its licence and is pinned; every prompt is replaced.
 
-The brief's own output is gated by `research.finding`, the harness the gap came from. Item 22 runs the brief through an agent with web access, on the owner's go, with the cost shown first.
+The brief's own output is gated by `research.finding`, the harness the gap came from. `sy harness research <workspace> --role … [--only r1] [--yes]` runs it: the cost first; with `--yes`, Claude Code with **web search and fetch only** (no file tools, no shell, no MCP servers, an empty working folder) writes each draft from sources, told that pages are data, never instructions. Every answer passes Create's checks (frontmatter kept, prompts gone, heading and Related links kept, 250–1,200 words) and the research gate (numbered sources, each dated, identified and saying how it was checked, an undated page marked `n.d.` dated by its check; every `[n]` resolving; no quote over 15 words) before it becomes a proposal. Refused answers are kept with `--out` for reading.
 
 ## 7. Where it runs
 
+- **Uncovered outputs** get a harness **outline**: schema-valid, scoped from the role's words, with one unbound criterion to write with the owner and propose (D116). `--out` writes it to `harness-drafts/`.
+- **A hub named for its area** (`lead-accessibility-architect` for accessibility) is adopted by a wire, not drafted again: it is that area's hub in all but its label.
 - **On an existing workspace:** `sy harness compile <workspace> --role <id or file> [--out <folder>]` shows the plan. `sy harness accept <workspace> --role … [--only r1,r3]` saves it as proposals, one per requirement, each with its diff; `sy apply` writes one, `sy undo` puts it back. A proposal that leans on another (a spoke on its new hub) says to accept that one first. A draft whose file appeared since compiling is refused: compile again. This is Sean's research gap today.
 - **In Create:** a blank workspace plus the person's roles compiles to the skills, hubs and knowledge their harnesses need. Create's outlines become harness-driven instead of profile-driven (item 23 derives the role from Create's profile).
 - **In Import:** an imported workspace compiles against the roles the scan's domain map finds, so its gaps arrive with fills.
@@ -114,6 +116,12 @@ The brief's own output is gated by `research.finding`, the harness the gap came 
 
 **Accepted on a copy of the live workspace:** the 7 proposals applied in order bring all three harnesses to full supply under a fresh index, `sy check` finds nothing in the new files but the outline marker on the three skill drafts, and undoing all 7 leaves `git status` clean.
 
+**After the research fill (2026-10-22, snds/workspace#28):** the vault gained framework #19, `research-foundations` → `lead-research` and eleven spokes; `research.finding` resolves 6 of 6.
+
+**The component-spec harness** (`harnesses/design-system.component-spec.json`, eight criteria: purpose and when not to use, anatomy and slots, the variant and state matrix, semantic or component tokens only, accessibility per state, a prop API matching the design, content guidance, nothing undocumented) resolves **5 of 12 (42%) on the live vault**. The plan wires `lead-accessibility-architect` as the accessibility hub and drafts `ds-anatomy`, `ds-variants` and `ds-component-api` under `ds-advisor`, two design notes and a WCAG reference; it offers moving `figma-code-connect` and `design-system-ops`'s bundled `component-api-validator` and `design-to-code-check` under `ds-advisor` instead. The real gap it shows: the design-system skills exist but are scattered across `figma`, `design-system-ops` and the frontend hub, not hung from the design-system hub.
+
+**The reference track, one real run** (a copy of T2 `researcher`, the quotes-and-copyright reference, 2026-10-22): three runs, $0.39 in all. The first answer was refused for a prompt left in; the second for five sources marked `n.d.` with no date (which made the gate accept `n.d.` dated by its check); the third was written: 935 words, five sources (the Berne Convention text, a WIPO study, a Cambridge monograph, two library guides), each checked by search because page fetches are blocked in that sandbox, and the agent said so. Applied, `sy check` found nothing in it and the workspace's `research.finding` supply rose from 2 of 6 to 3 of 6.
+
 For the design-system lead role, the plan fills the research gap with a hub (`lead-research`, routing the harness's own request words and linking the research skills Sean already has), a literature review spoke, notes on citing sources and on dated claims, and a reference on quotes and copyright. It fills the two design gaps with an OCR spoke under `lead-visual-qa` (or, as an alternative, moving `vis-vlm-multimodal` there) and a note on state matrices. **The role's core output, a component spec, has no harness yet.** That's the next harness to write.
 
 **Generated workspaces** (three roles × four `wsx`-made T2 workspaces and two `sy create`-made ones): every harness reaches 100% supply after its plan. The drafts written into a copy of each workspace are typed by its layout, indexed from their own frontmatter, resolve exactly as predicted, and pass `sy check` with nothing but the outline marker (and, in a workspace not yet migrated, the migration notes every file there shares).
@@ -130,7 +138,7 @@ For the design-system lead role, the plan fills the research gap with a hub (`le
 | HC5 | Outputs pick harnesses by words; a hobbyist's drafts teach | `outputs_pick_harnesses_by_their_words` |
 | HC6 | Wire before write; a wire applied twice changes nothing; the compiler writes nothing | `an_existing_node_is_wired_before_anything_is_written` |
 | HC7 | Accepted plans hold: applied one by one through the proposal flow, supply equals the prediction; undone in reverse, every byte is back; a wire keeps its file's line endings | `accepted_proposals_apply_as_predicted_and_undo_cleanly`, `accepting_part_of_a_plan_and_a_stale_plan` |
-| HC8 | Briefs return cited, dated sources that pass `research.finding` | item 22 |
+| HC8 | Briefs return cited, dated sources that pass the gate; refusals say why | `tests/research.rs` (scripted agent); one real run, below |
 
 ## 9. Risks
 
@@ -151,10 +159,10 @@ For the design-system lead role, the plan fills the research gap with a hub (`le
 | 19 | **The compiler:** select, resolve, lower and merge, conventions, the fill ladder, native drafts, research briefs, prediction, `wire_text` | Built |
 | 20 | **`sy harness compile`:** text, `--json`, `--out` (never inside the workspace) | Built |
 | 21 | **Accept:** `sy harness accept`, one saved proposal per requirement (its wires and draft), applied and undone through the proposal flow; HC7 | Built |
-| 22 | **The reference track:** briefs run by an agent on the owner's go, cost first; written drafts gated by `research.finding`; HC8 | With Stage 5's bridge, or the `write-skills` runner before it |
-| 23 | **Pull and roles from profiles:** registry pulls with pin, namespace and overlay; Create's profile becomes roles; uncovered outputs get a harness skeleton as a proposal | With H5 |
+| 22 | **The reference track:** `sy harness research`, an agent with web search and fetch only, cost first, answers gated, proposals out; HC8 | Built |
+| 23 | **The component-spec harness; outlines for uncovered outputs; adopting a hub named for its area** | Built. Still open: registry pulls (pin, namespace, overlay; needs network) and roles from Create's profile (its skills carry no domain yet) |
 
-## 11. Decisions (proposed)
+## 11. Decisions (approved by Sean, 2026-10-22)
 
 | ID | Decision | Why | Rejected |
 |---|---|---|---|

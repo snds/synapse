@@ -10,6 +10,7 @@ pub mod accept;
 pub mod compile;
 pub mod library;
 pub mod model;
+pub mod research;
 pub mod resolve;
 
 pub use compile::{SupplyPlan, compile};

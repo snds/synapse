@@ -335,7 +335,8 @@
                     "budgets",
                     "engine",
                     "brand",
-                    "content"
+                    "content",
+                    "components"
                   ]
                 }
               }
