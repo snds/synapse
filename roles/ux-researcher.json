@@ -1,0 +1,28 @@
+{
+  "id": "ux-researcher",
+  "type": "role",
+  "version": 1,
+  "title": "UX researcher",
+  "summary": "Plans and runs studies with users and turns sources and sessions into findings a team can act on.",
+  "domains": [
+    {
+      "domain": "research",
+      "level": "expert",
+      "seniority": "senior",
+      "areas": ["research"]
+    },
+    {
+      "domain": "design",
+      "level": "intermediate",
+      "areas": ["ux"]
+    }
+  ],
+  "produces": [
+    { "harness": "research.finding", "weight": "core" },
+    {
+      "output": "research.study-plan",
+      "terms": ["research plan", "study plan", "interview guide"],
+      "weight": "core"
+    }
+  ]
+}

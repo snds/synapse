@@ -1,6 +1,6 @@
 [package]
 name = "sy-harness"
-description = "Harnesses (Stage H): the model types, and resolving a harness's supply to one workspace."
+description = "Harnesses (Stage H): the model types, resolving a harness's supply to one workspace, and compiling a role's supply plan."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,7 +16,9 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
+sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
 
+
 [dev-dependencies]
-sy-plan = { path = "../sy-plan" }
+sy-check = { path = "../sy-check" }

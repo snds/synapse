@@ -168,7 +168,7 @@ pub fn profile_yaml(spec: &Spec) -> String {
 }
 
 /// The writing frame for a skill at a level: `wsx`'s altitudes.
-fn altitude(
+pub fn altitude(
     level: &str,
     seniority: Option<&str>,
 ) -> (String, &'static str, Vec<(&'static str, &'static str)>) {

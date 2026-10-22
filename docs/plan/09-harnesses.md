@@ -238,8 +238,9 @@ New scorecard rows, numbered after the current list:
 | H3 · Shims | Stop gate for apps with hooks; rules block; MCP server; CI recipe | Surface parity: same verdict from each shim on the same run |
 | H4 · Judges | Calibration sets from the owner; cross-family judge; order swap | Criteria under the kappa floor stay advisory, and the brief says so |
 | H5 · Create and Import | Generic library in Create; mining in Import; scorecard rows | Coverage and supply resolution reported for every T2 workspace |
+| HC · Compiler | A role picks its harnesses; every supply gap is filled cheapest first, by a wire or a native draft with a research brief ([plan 10](10-harness-compiler.md)) | Every gap planned, the prediction holding on disk, drafts passing the checks (HC0–HC8) |
 
-H0 to H3 need no agent. H4 needs the agent bridge (Stage 5). H5 rides with Create and Import.
+H0 to H3 need no agent. H4 needs the agent bridge (Stage 5). H5 rides with Create and Import. HC needs only H0; its reference track runs with an agent.
 
 ## 11. Decisions
 

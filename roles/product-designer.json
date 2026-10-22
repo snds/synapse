@@ -1,0 +1,25 @@
+{
+  "id": "product-designer",
+  "type": "role",
+  "version": 1,
+  "title": "Product designer",
+  "summary": "Designs product screens and flows end to end, checks them against what was built, and backs decisions with evidence.",
+  "domains": [
+    {
+      "domain": "design",
+      "level": "advanced",
+      "seniority": "senior",
+      "areas": ["ui", "visual-qa", "ux"]
+    },
+    {
+      "domain": "research",
+      "level": "intermediate",
+      "areas": ["research"]
+    }
+  ],
+  "produces": [
+    { "harness": "ui.screen", "weight": "core" },
+    { "harness": "visual-qa.literal", "weight": "supporting" },
+    { "harness": "research.finding", "weight": "supporting" }
+  ]
+}

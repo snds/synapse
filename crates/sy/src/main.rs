@@ -82,6 +82,15 @@ Commands:
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
                         new folder, then the Create gate: no critical or high issue
 
+  harness compile <workspace> --role <id or role.json> [--dialect <d>] [--out <new folder>]
+                  [--json]
+                        the harness compiler (Stage H): the role's harnesses against this
+                        workspace, each gap as a requirement, and the cheapest fill for each:
+                        wire an existing file, or a draft in the workspace's own conventions
+                        with a research brief. Writes nothing into the workspace; --out saves
+                        the plan and the drafts for review. Built-in roles: design-system-lead,
+                        product-designer, ux-researcher
+
   score <source> <output> [--source-dialect <d>] [--output-dialect <d>] [--plan <plan.json>]
         [--baseline <baseline.json>] [--scan <folder>] [--out <folder>] [--json]
                         the scorecard (Stage 3): metrics 1–8 and 13, each failed gate with the
@@ -122,6 +131,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("import") => import(&args[1..]),
         Some("score") => score(&args[1..]),
         Some("create") => create(&args[1..]),
+        Some("harness") => harness(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1553,6 +1563,172 @@ fn import(args: &[String]) -> (u8, String) {
 
 /// `sy create <spec.json> --out <new folder> [--only <id>] [--json]` (Stage 3 item 9): a new
 /// workspace from a profile, written by the writer, then the Create gate (the rule checks).
+/// `sy harness compile <workspace> --role <id or file> [--dialect <d>] [--out <new folder>] [--json]`:
+/// the harness compiler (docs/plan/10-harness-compiler.md). Nothing is written into the workspace
+/// (D128); --out takes a new or empty folder outside it.
+fn harness(args: &[String]) -> (u8, String) {
+    if args.first().map(String::as_str) != Some("compile") {
+        return (
+            2,
+            "usage: sy harness compile <workspace> --role <id or role.json> [--out <new folder>]"
+                .to_owned(),
+        );
+    }
+    let args = &args[1..];
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &["--role", "--dialect", "--out"]);
+    let [root] = pos.as_slice() else {
+        return (
+            2,
+            "sy harness compile: name the workspace folder".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let Some(role_arg) = flag(args, "--role") else {
+        return (
+            2,
+            "sy harness compile: --role names a built-in role or a role file".to_owned(),
+        );
+    };
+    let roles = match sy_harness::library::roles() {
+        Ok(r) => r,
+        Err(e) => return (1, format!("sy harness compile: the built-in roles: {e}")),
+    };
+    let role = match roles.into_iter().find(|r| r.id == role_arg) {
+        Some(r) => r,
+        None => match std::fs::read_to_string(role_arg)
+            .map_err(|e| e.to_string())
+            .and_then(|t| sy_harness::Role::parse(&t))
+        {
+            Ok(r) => r,
+            Err(e) => return (1, format!("sy harness compile: {role_arg}: {e}")),
+        },
+    };
+    let library = match sy_harness::library::harnesses() {
+        Ok(l) => l,
+        Err(e) => return (1, format!("sy harness compile: the harness library: {e}")),
+    };
+    let dialect = flag(args, "--dialect")
+        .map_or_else(|| sy_plan::dialect::detect(root).dialect, str::to_owned);
+    let ws = match sy_plan::dialect::layout(&dialect)
+        .and_then(|layout| sy_harness::resolve::Workspace::open(root, layout))
+    {
+        Ok(w) => w,
+        Err(e) => return (1, format!("sy harness compile: {e}")),
+    };
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let plan = sy_harness::compile(&role, &library, &ws, &date);
+    if let Some(out) = flag(args, "--out") {
+        let dest = std::path::Path::new(out);
+        // The nearest folder of --out that exists, so a new nested folder can't slip inside.
+        let mut probe = if dest.is_absolute() {
+            dest.to_path_buf()
+        } else {
+            std::path::Path::new(".").join(dest)
+        };
+        while !probe.exists() && probe.pop() {}
+        let inside = std::fs::canonicalize(root)
+            .ok()
+            .zip(std::fs::canonicalize(&probe).ok())
+            .is_some_and(|(r, d)| d.starts_with(r));
+        if inside {
+            return (
+                1,
+                "sy harness compile: --out can't be inside the workspace; the plan goes to review first".to_owned(),
+            );
+        }
+        if dest.exists() && std::fs::read_dir(dest).map_or(true, |mut d| d.next().is_some()) {
+            return (
+                1,
+                format!("sy harness compile: {out} isn't a new or empty folder"),
+            );
+        }
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(dest)?;
+            std::fs::write(
+                dest.join("supply-plan.json"),
+                serde_json::to_string_pretty(&plan).expect("a plan serializes") + "\n",
+            )?;
+            for d in plan
+                .requirements
+                .iter()
+                .filter_map(|r| r.fill.draft.as_ref())
+            {
+                let p = dest.join("drafts").join(&d.path);
+                if let Some(parent) = p.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(p, &d.content)?;
+            }
+            Ok(())
+        };
+        if let Err(e) = write() {
+            return (1, format!("sy harness compile: {out}: {e}"));
+        }
+    }
+    if json {
+        return (
+            0,
+            serde_json::to_string_pretty(&plan).expect("a plan serializes"),
+        );
+    }
+    let pct = |c: sy_harness::compile::Count| format!("{:.0}%", c.share() * 100.0);
+    let mut out = format!(
+        "Role {} (v{}) on {} ({}):\n",
+        plan.role.id,
+        plan.role.version,
+        root.display(),
+        plan.layout
+    );
+    for h in &plan.harnesses {
+        out.push_str(&format!(
+            "  {} ({}, {}): supply {} → {} after the plan ({} of {} gaps filled)\n",
+            h.id,
+            h.weight,
+            h.level,
+            pct(h.before),
+            pct(h.after),
+            h.before.gaps - h.after.gaps,
+            h.before.gaps
+        ));
+    }
+    for u in &plan.uncovered {
+        out.push_str(&format!("  {} ({}): {}\n", u.output, u.weight, u.note));
+    }
+    out.push_str(&format!("{} requirements:\n", plan.requirements.len()));
+    for r in &plan.requirements {
+        let what = match (&r.fill.draft, r.fill.wires.first()) {
+            (Some(d), _) => d.path.clone(),
+            (None, Some(w)) => format!("{} {} += {}", w.path, w.field, w.add.join(", ")),
+            _ => r.fill.note.clone().unwrap_or_default(),
+        };
+        out.push_str(&format!(
+            "  {} {} {} [{}]: {} {}; serves {}\n",
+            r.id,
+            r.weight,
+            r.node,
+            r.words.join(", "),
+            r.fill.action,
+            what,
+            r.needed_by
+                .iter()
+                .map(|n| format!("{} {}", n.harness, n.criterion))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+        for a in &r.fill.alternatives {
+            out.push_str(&format!(
+                "      or wire {} {} += {} ({})\n",
+                a.path,
+                a.field,
+                a.add.join(", "),
+                a.why
+            ));
+        }
+    }
+    (0, out)
+}
+
 fn create(args: &[String]) -> (u8, String) {
     if args.first().map(String::as_str) == Some("write-skills") {
         return write_skills(&args[1..]);
@@ -2374,6 +2550,73 @@ mod tests {
         assert_eq!(
             run(&args(&["route", "/nonexistent-workspace", "audit this"])).0,
             2
+        );
+    }
+
+    #[test]
+    fn harness_compile_writes_only_outside_the_workspace() {
+        let ws = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/t2/researcher");
+        assert_eq!(
+            run(&args(&["harness", "compile", ws])).0,
+            2,
+            "a role is required"
+        );
+        let (code, out) = run(&args(&[
+            "harness",
+            "compile",
+            ws,
+            "--role",
+            "ux-researcher",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("research.finding (core, expert): supply 33% → 100%"),
+            "{out}"
+        );
+        // Not inside the workspace, even in a folder that doesn't exist yet.
+        let inside = format!("{ws}/not-yet/plan");
+        let (code, out) = run(&args(&[
+            "harness",
+            "compile",
+            ws,
+            "--role",
+            "ux-researcher",
+            "--out",
+            &inside,
+        ]));
+        assert_eq!(code, 1, "{out}");
+        assert!(!std::path::Path::new(&format!("{ws}/not-yet")).exists());
+        let dir = tempfile::tempdir().unwrap();
+        let out_dir = dir.path().join("plan");
+        let (code, out) = run(&args(&[
+            "harness",
+            "compile",
+            ws,
+            "--role",
+            "ux-researcher",
+            "--out",
+            out_dir.to_str().unwrap(),
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out_dir.join("supply-plan.json").exists());
+        assert!(
+            out_dir
+                .join("drafts/08-knowledge/research/citations-evidence-sources.md")
+                .exists()
+        );
+        // A folder that already holds something is refused.
+        assert_eq!(
+            run(&args(&[
+                "harness",
+                "compile",
+                ws,
+                "--role",
+                "ux-researcher",
+                "--out",
+                out_dir.to_str().unwrap()
+            ]))
+            .0,
+            1
         );
     }
 

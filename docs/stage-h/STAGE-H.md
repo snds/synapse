@@ -2,7 +2,7 @@
 
 **Goal:** every piece of work runs against a harness that hands the agent the right reading before it starts and refuses `done` until the output meets named criteria or a person decides. The design is [plan 09](../plan/09-harnesses.md); the research behind it is the workspace note `08-knowledge/research/domain-harness-architecture.md`.
 
-**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below); nothing past it is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
+**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), and so are items 18–20, the harness compiler ([plan 10](../plan/10-harness-compiler.md)), added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
 
 **Why a lettered stage:** the numbered stages run in order. This one doesn't. H0–H3 need no agent and run beside Stage 4; H4 needs Stage 5's agent bridge; H5 rides with Create and Import (Stage 3's track). The phase IDs (H0–H5) come from the plan, so the stage takes their letter (D122).
 
@@ -12,6 +12,7 @@
 - **Supply before, gate after.** Resolve binds the selectors to one workspace; the brief gives the agent three levels of reading; the gate runs measured checks, then judges, then people, and writes a verdict (D119).
 - **The CLI is the gate** (D120). Every surface's hook, the MCP server and CI call it. Agents can read a harness; they can't edit one. They propose changes with evidence, and a person approves each (D116).
 - **Judges grow into counting** (D117): advisory from day one, labels from Sean's normal review, promoted only by an approved proposal once they agree with him (kappa at least 0.6).
+- **The compiler fills what harnesses need** (items 18–23, [plan 10](../plan/10-harness-compiler.md)): a role (job, role or domain mix) picks its harnesses; every supply gap becomes a requirement; each is filled cheapest first, wiring an existing file or drafting a new one in the workspace's own conventions with a research brief; the plan predicts supply after, and writes nothing until a person approves.
 - **Done when:** the three starter harnesses gate real work on Sean's workspace from Claude Code, Cursor, the MCP server and CI with the same verdict; planted defects are all caught with no false fires; an edited threshold is refused; and every T2 workspace reports its coverage.
 
 ## What earlier stages already give
@@ -69,7 +70,13 @@ The stage is done when these pass. HE1–HE10 cover H0–H3 and can pass while S
 | 15 | **Judges** (D117): advisory from day one, labels from review, cross-family, one criterion per call, order swap, an unknown exit, kappa, promotion proposals | H4 | `sy-harness`, Stage 5's bridge | 13, Stage 5 | 6 |
 | 16 | **Create and Import:** a generic library per domain in Create; Import mines lenses and checks into criteria, the rest `unbound` | H5 | `sy-plan`, `templates/` | 13 | 6 |
 | 17 | **Stage H scorecard:** plan 09's measurement rows | H5 | `scripts/` | all | 2 |
-| | **Total** | | | | **66 days, about 13 weeks** (H0–H3: 52 days, about 10) |
+| 18 | **Roles** (built): the `role` schema, examples, three generic roles (D125) | HC | `schemas/v1`, `roles/` | 4 | 1 |
+| 19 | **The compiler** (built): select, lower and merge gaps, learned conventions, wire before write, native drafts, research briefs, prediction (D124, D126, D127) | HC | `sy-harness` | 18 | 4 |
+| 20 | **`sy harness compile`** (built): text, `--json`, `--out` never inside the workspace (D128) | HC | `sy` | 19 | 1 |
+| 21 | **Accept a supply plan** as proposals, one by one; HC7 | HC | `sy-harness`, `sy-write`, `sy-service` | 20, 12 | 3 |
+| 22 | **The reference track:** briefs run by an agent on the owner's go; drafts gated by `research.finding`; HC8 (D129) | HC | Stage 5's bridge or the `write-skills` runner | 21 | 4 |
+| 23 | **Pull and roles from profiles:** registry pulls pinned and read-only; Create's profile as roles; harness skeletons for uncovered outputs | HC | `sy-harness`, `sy-plan` | 21, 16 | 4 |
+| | **Total** | | | | **83 days, about 17 weeks** (H0–H3: 52 days, about 10; the compiler, items 18–23: 17 days, 6 of them built) |
 
 ```mermaid
 flowchart LR
@@ -83,9 +90,14 @@ flowchart LR
   I12 --> I14["14 Harnesses screen"]
   I13 --> I15["15 Judges (Stage 5)"]
   I13 --> I16["16 Create, Import"] --> I17["17 Scorecard"]
+  I4 --> I18["18 Roles"] --> I19["19 Compiler"] --> I20["20 compile CLI"] --> I21["21 Accept"]
+  I12 --> I21
+  I21 --> I22["22 Reference track"]
+  I21 --> I23["23 Pull, roles from profiles"]
+  I16 --> I23
 ```
 
-_Arrows mean "needs". Items 1–4 are H0, 5–7 H1, 8–12 H2, 13–14 H3, 15 H4, 16–17 H5._
+_Arrows mean "needs". Items 1–4 are H0, 5–7 H1, 8–12 H2, 13–14 H3, 15 H4, 16–17 H5, and 18–23 the compiler (HC), which needs only H0 to start._
 
 ### 1. Stage start
 
@@ -135,6 +147,18 @@ Option D (D117): a judge from a different model family, one criterion per call, 
 
 Create ships the generic library per domain, which the user accepts per domain; Import mines a source's lenses and checks into criteria and marks the rest `unbound`. The scorecard adds plan 09's rows: coverage, supply resolution, brief determinism, check calibration, judge agreement, pass^k, brief cost and tamper.
 
+### 18–23. The harness compiler (HC; 18–20 built)
+
+The design is [plan 10](../plan/10-harness-compiler.md). In short:
+
+- **A role** names the domains a job works in, at a level each, and the outputs it makes. Its outputs pick harnesses; an output with no harness is reported as uncovered.
+- **Every gap becomes a requirement** (a hub, foundation, spokes, framework, knowledge or reference), with the criteria that need it. Gaps asking for the same thing merge.
+- **Fill cheapest first:** wire an existing file that already does the job (a field added), else draft. A wire that changes what a node means (another area's hub, a spoke moved) is offered as an alternative, never chosen.
+- **Drafts read native:** each follows the workspace's own conventions, learned from its files, at the role's level, written to the criteria it serves, with Create's outline marker and a research brief.
+- **The plan predicts** each harness's supply after acceptance, and writes nothing (D128).
+
+**Results:** on Sean's live workspace the design-system lead role compiles to 7 requirements, taking `research.finding` from 1 of 6 to 6 of 6 and both design harnesses to full: a research hub, a literature review spoke, two research notes and a reference, plus an OCR spoke and a state-matrix note. Its core output, a component spec, has no harness yet. On six generated workspaces (four `wsx`-made, two `sy create`-made) every role reaches full supply, and the drafts written into a copy pass `sy check` and resolve as predicted. Exit tests HC0–HC6 pass (`cargo test -p sy-harness --test compile`); HC7 and HC8 come with items 21 and 22.
+
 ## H0 results (2026-10-22)
 
 **Exit test met:** the schemas validate the library and reject all seven planted invalid examples, each for the reason it was planted (HE1). Every selector in the three starters ends in a state on T1c and on two T2 workspaces, the same every time, with nothing erroring (HE2). `cargo test -p sy-harness`; T1c with `SY_T1C_ROOT` set.
@@ -181,9 +205,17 @@ What it says:
 | D120 | **The CLI is the gate;** surface hooks, the MCP server and CI only call it. | Proposed | One mechanism, many shims, as the workspace already requires | Logic in each app's hook |
 | D121 | **Explore and ship modes:** explore reports, ship blocks. | Proposed | Gates shouldn't kill exploration | Always blocking |
 | D122 | **A lettered stage beside the numbered ones:** H0–H3 run beside Stage 4, H4 with Stage 5, H5 with Create and Import. No stage is renumbered. | Proposed | It doesn't fit the numbered order, and the plan's phase IDs already say H | Renumbering Stages 5–7 |
+| D124 | **One compiler for every workspace** (plan 10): role + library + workspace → supply plan, used by Create, Import and existing workspaces | Proposed; items 18–20 are built on it | Fills follow the harnesses | A separate skill generator in Create |
+| D125 | **A role is a model node:** domains with levels, outputs with weights; generic, no paths or people | Proposed; built | The job decides which harnesses matter and every draft's level | Free-text roles |
+| D126 | **Fill cheapest first:** wire, then pull, then compose or source; meaning-changing wires are alternatives only | Proposed; built | Reuse what the person has; never relabel silently | Always draft new; auto-adopt the closest node |
+| D127 | **Drafts follow the workspace's learned conventions;** model v1 workspaces get IDs and schema fields | Proposed; built | A fill that reads foreign breaks routing and trust | One template for all |
+| D128 | **The compiler writes nothing;** acceptance is proposals | Proposed; built | The same rule as D116 | Writing drafts straight in |
+| D129 | **The reference track is a brief** run by an agent on the owner's go; no model or network calls in the engine; composed drafts must cite | Proposed | `wsx` promises 3 and 10, together | Fetching in the engine; uncited drafts |
 | D123 | **Where harnesses live:** the app's library in the repo (`harnesses/`), shipped by Create; a workspace's own harnesses are files of type `harness` in that workspace, seeded from the library, and every change is a reviewed proposal in its git. | Proposed | Harnesses grow per workspace (D116), and the library stays generic | One shared copy every workspace edits |
 
 ## What you'll be asked for
+
+- **The compiler:** your go on items 21–23, and on D124–D129. Then, for your own workspace, accept or change the design-system lead plan's research fill (a new `lead-research` hub, or one of the alternatives) and say whether a component-spec harness is next.
 
 - **Your go** for this stage past H0, and to confirm or change D118–D123.
 - **Review of the three starters' criteria:** they're Sean's taste written down, and H2 builds checks against them.

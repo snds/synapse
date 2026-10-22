@@ -1,0 +1,30 @@
+{
+  "id": "design-system-lead",
+  "type": "role",
+  "version": 1,
+  "title": "Design-system lead",
+  "summary": "Leads a design system for product teams: the components, tokens and screens built from them, their visual quality, and the research that grounds the decisions.",
+  "domains": [
+    {
+      "domain": "design",
+      "level": "expert",
+      "seniority": "principal",
+      "areas": ["ui", "visual-qa", "ux"]
+    },
+    {
+      "domain": "research",
+      "level": "advanced",
+      "areas": ["research"]
+    }
+  ],
+  "produces": [
+    { "harness": "ui.screen", "weight": "core" },
+    { "harness": "visual-qa.literal", "weight": "core" },
+    { "harness": "research.finding", "weight": "supporting" },
+    {
+      "output": "design-system.component-spec",
+      "terms": ["component spec", "component anatomy", "variants", "design tokens"],
+      "weight": "core"
+    }
+  ]
+}
