@@ -262,7 +262,7 @@ fn rank(tier: Option<&str>) -> u8 {
         .map_or(4, |(_, r)| *r)
 }
 
-fn frontmatter(text: &str) -> (serde_json::Map<String, Value>, &str) {
+pub(crate) fn frontmatter(text: &str) -> (serde_json::Map<String, Value>, &str) {
     let t = text.strip_prefix('\u{feff}').unwrap_or(text);
     let Some(rest) = t
         .strip_prefix("---\n")

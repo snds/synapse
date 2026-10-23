@@ -116,7 +116,12 @@ export type SavedProposal = {
   files: string[];
   written: string[];
   diff?: string;
+  /** What a reviewer needs beside the diff, or why nothing (plan 12, D136); with `diff`. */
+  context?: ReviewContext;
 };
+
+/** Review context: whether the change needs any, why, and the parts that bear on it. */
+export type ReviewContext = { needed: boolean; reason: string; parts: { title: string; items: string[] }[] };
 
 /** The load simulator's answer: the route, each loaded file's token estimate, and the total. */
 export type Simulation = { route: Route; files: { path: string; tokens: number }[]; tokens: number; estimator: string };

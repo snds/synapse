@@ -993,22 +993,32 @@ fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool)
         Ok(s) => s,
         Err(e) => return (1, format!("sy {cmd}: {e}")),
     };
-    if json {
-        return (
-            0,
-            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
-        );
-    }
+    // Review context (plan 12, D136): what a reviewer needs beside the diff, or why nothing.
     let ws = args.first().map_or("<workspace>", String::as_str);
+    let edits: Vec<sy_route::review::Edit> = p
+        .effective()
+        .map(|c| sy_route::review::Edit {
+            path: &c.path,
+            before: &c.before,
+            after: &c.after,
+        })
+        .collect();
+    let context = sy_route::review::context(std::path::Path::new(ws), &edits);
+    if json {
+        let mut v = saved_json(&saved);
+        v["context"] = serde_json::to_value(&context).unwrap_or_default();
+        return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
     (
         0,
         format!(
-            "{}\nProposal {}: {} ({} files).\nWhy: {}\nApply it: sy apply {ws} {}",
+            "{}\nProposal {}: {} ({} files).\nWhy: {}\n{}\nApply it: sy apply {ws} {}",
             p.diff().trim_end(),
             saved.id,
             saved.title,
             saved.changes.len(),
             saved.why,
+            context.lines().join("\n"),
             saved.id
         ),
     )

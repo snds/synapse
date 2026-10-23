@@ -12,6 +12,7 @@
 pub mod baseline;
 pub mod hubs;
 pub mod matching;
+pub mod review;
 pub mod suite;
 pub mod wsx;
 

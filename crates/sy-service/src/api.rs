@@ -890,7 +890,20 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
         }
         "proposal" => {
             let saved = open(shared, store.load(param(params, "id")?).map_err(failed)?)?;
-            Ok(saved_json(&saved, true))
+            let mut v = saved_json(&saved, true);
+            // Review context (plan 12, D136), built against the workspace as it is now.
+            if let Ok(p) = saved.proposal() {
+                let edits: Vec<sy_route::review::Edit> = p
+                    .effective()
+                    .map(|c| sy_route::review::Edit {
+                        path: &c.path,
+                        before: &c.before,
+                        after: &c.after,
+                    })
+                    .collect();
+                v["context"] = json!(sy_route::review::context(&root, &edits));
+            }
+            Ok(v)
         }
         "apply" => {
             let mut saved = open(shared, store.load(param(params, "id")?).map_err(failed)?)?;

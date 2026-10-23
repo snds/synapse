@@ -595,7 +595,7 @@ fn shared_terms(a: &HashMap<String, f64>, b: &HashMap<String, f64>) -> Vec<Strin
 }
 
 /// A heading's anchor, as GitHub and Obsidian make it.
-fn slug(heading: &str) -> String {
+pub(crate) fn slug(heading: &str) -> String {
     heading
         .to_lowercase()
         .chars()
@@ -608,7 +608,7 @@ fn slug(heading: &str) -> String {
 
 /// Every Markdown file in the workspace, as (relative path, text), skipping git, archives and
 /// build output.
-fn markdown_files(root: &Path) -> Vec<(String, String)> {
+pub(crate) fn markdown_files(root: &Path) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

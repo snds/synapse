@@ -119,7 +119,25 @@ export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposa
               <p className="text-sm whitespace-pre-wrap">{p.title}</p>
             </SheetSection>
           )}
+          {detail.data?.context?.needed && (
+            <SheetSection title="What to weigh" defaultOpen>
+              <p className="text-sm text-muted-foreground">{detail.data.context.reason}</p>
+              {detail.data.context.parts.map((part) => (
+                <div key={part.title} className="mt-3">
+                  <p className="text-sm font-medium">{part.title}</p>
+                  <ul className="mt-1 list-disc pl-5 text-sm">
+                    {part.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </SheetSection>
+          )}
           <SheetSection title="The change" defaultOpen>
+            {detail.data?.context && !detail.data.context.needed && (
+              <p className="mb-2 text-sm text-muted-foreground">{detail.data.context.reason}</p>
+            )}
             {detail.isPending ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the proposal…</p>
             ) : detail.isError ? (
