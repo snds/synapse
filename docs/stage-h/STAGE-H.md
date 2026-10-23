@@ -2,7 +2,7 @@
 
 **Goal:** every piece of work runs against a harness that hands the agent the right reading before it starts and refuses `done` until the output meets named criteria or a person decides. The design is [plan 09](../plan/09-harnesses.md); the research behind it is the workspace note `08-knowledge/research/domain-harness-architecture.md`.
 
-**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), H1 (items 5–7: resolve, the brief, coverage and the lint) was built 2026-10-23 at Sean's go ("Go on Stage H, start H1"), and H2 (items 8–12: the gate) the same day ("Go for H2"). So are items 18–23, the harness compiler ([plan 10](../plan/10-harness-compiler.md)): accepting its plans, the reference track and the component-spec harness, added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
+**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), H1 (items 5–7: resolve, the brief, coverage and the lint) was built 2026-10-23 at Sean's go ("Go on Stage H, start H1"), H2 (items 8–12: the gate) the same day ("Go for H2"), and H3 (items 13–14: surfaces and the Harnesses screen) after it ("merge and continue"). So are items 18–23, the harness compiler ([plan 10](../plan/10-harness-compiler.md)): accepting its plans, the reference track and the component-spec harness, added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
 
 **Why a lettered stage:** the numbered stages run in order. This one doesn't. H0–H3 need no agent and run beside Stage 4; H4 needs Stage 5's agent bridge; H5 rides with Create and Import (Stage 3's track). The phase IDs (H0–H5) come from the plan, so the stage takes their letter (D122).
 
@@ -65,8 +65,8 @@ The stage is done when these pass. HE1–HE10 cover H0–H3 and can pass while S
 | 10 | **Runs and verdicts:** run records, retry cap, escape hatch, explore and ship modes (built) | H2 | `sy-harness`, `sy-service` | 8, D119, D121 | 5 |
 | 11 | **The tamper wall:** harness, checks and thresholds hashed into every verdict; out-of-review edits refused (built) | H2 | `sy-harness` | 10 | 2 |
 | 12 | **Harness proposals** (§4.1): the evidence fields, reach and self-interest filled by the engine, guards, review in the proposal flow, versions (built) | H2 | `sy-harness`, `sy-write`, `sy-service` | 10, D116 | 5 |
-| 13 | **Surfaces:** a stop gate where an app has hooks, a rules block where it has rules, the MCP server, a CI recipe | H3 | `sy-surface`, `sy` | 10, D120 | 7 |
-| 14 | **The Harnesses screen:** coverage per domain, gaps, verdict history, calibration; proposals in review | H3 | `app/` | 10, 12 | 5 |
+| 13 | **Surfaces:** a stop gate where an app has hooks, a rules block where it has rules, the MCP server, a CI recipe (built) | H3 | `sy-surface`, `sy` | 10, D120 | 7 |
+| 14 | **The Harnesses screen:** coverage per domain, gaps, verdict history, calibration; proposals in review (built) | H3 | `app/` | 10, 12 | 5 |
 | 15 | **Judges** (D117): advisory from day one, labels from review, cross-family, one criterion per call, order swap, an unknown exit, kappa, promotion proposals | H4 | `sy-harness`, Stage 5's bridge | 13, Stage 5 | 6 |
 | 16 | **Create and Import:** a generic library per domain in Create; Import mines lenses and checks into criteria, the rest `unbound` | H5 | `sy-plan`, `templates/` | 13 | 6 |
 | 17 | **Stage H scorecard:** plan 09's measurement rows | H5 | `scripts/` | all | 2 |
@@ -139,7 +139,9 @@ _Arrows mean "needs". Items 1–4 are H0, 5–7 H1, 8–12 H2, 13–14 H3, 15 H4
 - **The tamper wall:** the verdict carries the hashes of the harness and every check; an edit outside review changes a hash and the gate refuses (HE7).
 - **Harness proposals** (§4.1, D116): the agent fills the task, what the work required, the friction, the change and the proof; the engine fills reach and self-interest. Proposals arrive in the app's proposal flow; accepting one bumps the version.
 
-### 13–14. Surfaces and the screen (H3)
+### 13–14. Surfaces and the screen (H3, built 2026-10-23)
+
+**As built:** `sy harness start`, `finish`, `hook stop`, `mcp`, `ci` and `surfaces` (`crates/sy-harness/src/surface.rs`); the rules block line in the Surface installer; the service's `harnesses` and `harness_decide` methods; the app's Harnesses place (`app/src/components/HarnessesView.tsx`); the [CI recipe](ci-recipe.md). Results under "H3 results". The plan as written:
 
 - **Shims, one mechanism:** Claude Code's stop hook and other apps' equivalents call `sy harness gate`; apps with rules but no hooks get a rules block; apps with neither use the MCP server (`harness.find`, `brief`, `open`, `gate`, `escalate`, `propose`); CI is the floor no surface skips. Each surface's row says whether it can block.
 - **The Harnesses screen:** coverage per domain, supply gaps, verdict history, judge calibration, and harness proposals in review beside agent fixes.
@@ -223,6 +225,24 @@ What it says:
 - **Evidence is a folder:** one file per evidence name the criteria list (`finding.md`, `sources.json`, `capture.json` …), shapes documented in `checks.rs`. Each verdict line records each file's hash.
 - **Two residual risks** (security review, HT9): run records and the approvals file are unsigned JSON, and `decide` trusts a terminal. H3 closes both with the service's signature and decisions in the app's review.
 
+## H3 results (2026-10-23)
+
+**Exit test met:** HE10. `cargo test -p sy-harness --test surface`.
+
+- **HE10 Surface parity:** one run, passing and failing, gated from the CLI's path, Claude Code's stop hook, the MCP server and CI gives the same verdict: the same result, criteria, harness hash and index hash; only the run id, time and attempt differ.
+- **The stop hook** (Claude Code): `sy harness start` opens a run for a session and prints its brief. When the agent tries to finish, `sy harness hook stop` gates it. A failed ship-mode verdict blocks the stop with what failed, why and what to read. A pass ends the run. A blocked verdict (out of retries, needs a person, evidence missing), explore mode, or no active run lets the agent stop, with a message for the person. A broken gate never traps the agent (D141).
+- **The MCP server** (`sy harness mcp <workspace>`): JSON-RPC on stdio with `harness_find`, `harness_brief`, `harness_open`, `harness_gate`, `harness_escalate` and `harness_propose`. The names use `_` for plan 09's `.`, which some apps refuse in tool names. A proposal filed through it is checked and saved like one from the CLI.
+- **The rules block:** the Surface installer's block now asks the agent to brief before and gate before saying it's done. It can't stop the agent.
+- **CI:** `sy harness ci` gates every run the workspace lists in `harness-runs.json`; the [recipe](ci-recipe.md) runs it on pull requests.
+- **Which apps can block (HT8):** `sy harness surfaces` and the Harnesses screen give each catalog app's row. Only Claude Code blocks: it's the one app whose stop-hook answer is built and tested. Cursor and Codex have hooks, but their formats differ; until their stop gates are built they use the MCP server and report. Every app that can't block names CI as the floor. `--setup <app> <workspace>` prints the hook and MCP entries to add to that app's own settings: the Surface installer still writes rules only, as settings, hooks and MCP entries wait for the agent bridge (Stage 5, D142).
+- **The Harnesses screen:** each harness's supply here and how each criterion is decided (measured, not built yet, a judge, a person); recent runs with their verdicts; a person's decision on a waiting criterion, taken in the app (D140); harness changes waiting for review, linking to Health; and each agent app's reach. It reads the service's `harnesses` method; in a plain browser it shows sample data.
+
+**Not done in H3, and why:**
+
+- **Signing run records and approvals** (HT9) needs the device key (D72), whose providers wait on code signing. Until then the residual risk stands as the security review says (D142).
+- **Stop gates for Cursor's and Codex's own hook formats:** later work; both reach the gate through MCP today.
+- **Judge calibration on the screen:** judges arrive in H4.
+
 ## Threats
 
 | # | Threat | Countermeasure | Tested by |
@@ -256,14 +276,16 @@ What it says:
 | D128 | **The compiler writes nothing;** acceptance is proposals | **Approved (Sean, 2026-10-22)** | The same rule as D116 | Writing drafts straight in |
 | D129 | **The reference track is a brief** run by an agent on the owner's go; no model or network calls in the engine; composed drafts must cite | **Approved (Sean, 2026-10-22)** | `wsx` promises 3 and 10, together | Fetching in the engine; uncited drafts |
 | D138 | **The brief's load set is the task's plus the harness hub's chain,** merged foundations first (D133); Level 2 is that load set narrowed to the criteria's supply, and HE5 holds Level 2 inside it, so a brief costs at most Level 1 more than the router | **Confirmed (Sean, 2026-10-23)** | Choosing a harness selects its area; the router alone misses the hub for most wordings, and Level 2 would brief nothing | Level 2 from the task's load set alone; the whole supply as Level 2 (no router bound) |
-| D139 | **A workspace's own harnesses are `harnesses/<id>.json` at its root,** used by the gate in place of the library's; a version counts as reviewed when an applied proposal wrote it, recorded beside the run records outside the workspace | Proposed; H2 is built on it | One place every dialect shares, so a harness proposal is an ordinary file diff; the review, not the file, is the authority | A folder per dialect; hashes kept in the harness file itself (an agent could edit both) |
-| D140 | **A person's decision on a criterion is taken at a terminal or in the app's review, never from an agent's shell;** until the service signs records (H3), the CLI refuses without a terminal and asks for the criterion id | Proposed; H2 is built on it | `person` counts (D119), so it has to come from a person | A flag on `gate` (an agent could pass it); `attested` only (no person could ever pass a person criterion) |
+| D139 | **A workspace's own harnesses are `harnesses/<id>.json` at its root,** used by the gate in place of the library's; a version counts as reviewed when an applied proposal wrote it, recorded beside the run records outside the workspace | **Approved (Sean, 2026-10-23)** | One place every dialect shares, so a harness proposal is an ordinary file diff; the review, not the file, is the authority | A folder per dialect; hashes kept in the harness file itself (an agent could edit both) |
+| D140 | **A person's decision on a criterion is taken at a terminal or in the app's review, never from an agent's shell;** until the service signs records (H3), the CLI refuses without a terminal and asks for the criterion id | **Approved (Sean, 2026-10-23)** | `person` counts (D119), so it has to come from a person | A flag on `gate` (an agent could pass it); `attested` only (no person could ever pass a person criterion) |
+| D141 | **The stop hook blocks only a failed ship-mode run.** A pass ends the run; a blocked verdict, explore mode, no active run, or a gate that can't run lets the agent stop, with a message for the person | Proposed; H3 is built on it | The retry cap and the escape hatch end in `blocked`, so a hook that blocked on those would trap the agent; a person decides those | Block on anything but a pass; never block (rules only) |
+| D142 | **Until the agent bridge (Stage 5), Synapse shows the hook and MCP entries and never writes them; until the device key (D72), run records and approvals are unsigned** | Proposed | The installer's settings writes and signing each need groundwork that isn't here, and neither should be faked | Writing settings files now; signing with a key kept in a file an agent can read |
 | D123 | **Where harnesses live:** the app's library in the repo (`harnesses/`), shipped by Create; a workspace's own harnesses are files of type `harness` in that workspace, seeded from the library, and every change is a reviewed proposal in its git. | Proposed | Harnesses grow per workspace (D116), and the library stays generic | One shared copy every workspace edits |
 
 ## What you'll be asked for
 
 - **The compiler:** approved (D124–D129, 2026-10-22). Next asks: review the component-spec harness's criteria, and accept its plan for the vault. Then, for your own workspace, accept or change the design-system lead plan's research fill (a new `lead-research` hub, or one of the alternatives) and say whether a component-spec harness is next.
 
-- **Your go** for H3 (surfaces and the Harnesses screen), and to confirm or change D118–D123, D139 (workspace harnesses at `harnesses/<id>.json`, reviewed when an applied proposal wrote them) and D140 (person decisions at a terminal or in the app only).
+- **Your go** for what's next on this stage: H4 (judges) needs Stage 5's agent bridge, and H5 (Create and Import, the scorecard) rides with Stage 3's track. Confirm or change D118–D123, D141 (the stop hook blocks only a failed ship run) and D142 (hook and MCP entries shown, not written; signing waits on the device key).
 - **Review of the three starters' criteria:** they're Sean's taste written down, and H2 builds checks against them.
 - **Labels, later and only through normal review** (D117): when a judge's verdict shows beside your review, confirming or overriding it is the label.

@@ -1,4 +1,4 @@
-# Stage H security review (H2, the gate)
+# Stage H security review (H2 and H3: the gate and its surfaces)
 
 _Written 2026-10-23, when H2 was built, since H2 is where agents meet the gate (STAGE-H item 1). Each threat from the stage plan, what H2 built against it, how it's tested, and what's still open._
 
@@ -13,8 +13,8 @@ _Written 2026-10-23, when H2 was built, since H2 is where agents meet the gate (
 | HT5 | **Proposal flooding, or persuasion through proposals** | Every §4.1 field is required, or the proposal is returned before anyone sees it. The engine fills reach and self-interest; self-interest replays the proposer's own run against the changed harness. A change that relaxes a gate its proposer just failed is flagged (⚑) and asks for evidence from other runs. Retiring a `must` or `must-not` needs a reason. Past the per-day cap a proposal is held. A person applies each one. | HE8 | **Built** |
 | HT6 | **Supply poisoning** | Unchanged from H1: supply resolves through the index; persona walls come with Stage 4 | Item 7, Stage 4 | Open (Stage 4) |
 | HT7 | **Injection through supplied files** | The checks read the run's evidence as data: JSON parsed, Markdown matched by patterns. Nothing in evidence is executed or fetched; there is no network in the gate | Code review; HE6 | **Built** |
-| HT8 | **A surface that can't block reports a pass** | H3 | HE10 | Waits for H3 |
-| HT9 | **A forged verdict or approval:** an agent writes a run record, a decision or the approvals file | Verdicts are written by the CLI and the service only, outside the workspace (`<state>/<workspace>.runs/`), and checked against the verdict schema. `sy harness decide` refuses without a terminal and asks for the criterion id to confirm. | `decide` refuses a pipe (checked by hand, 2026-10-23) | **Partial.** An agent with a shell can still write those JSON files, or fake a terminal. H3: the service signs run records, decisions and approvals with its own key, and person decisions move to the app's review |
+| HT8 | **A surface that can't block reports a pass** | Each app's row says whether it can block (`sy harness surfaces`, the Harnesses screen); only Claude Code's stop hook blocks, and every other row names CI as the floor. All surfaces end in the same gate | HE10 (`tests/surface.rs`) | **Built (H3)** |
+| HT9 | **A forged verdict or approval:** an agent writes a run record, a decision or the approvals file | Verdicts are written by the CLI and the service only, outside the workspace (`<state>/<workspace>.runs/`), and checked against the verdict schema. `sy harness decide` refuses without a terminal and asks for the criterion id to confirm. | `decide` refuses a pipe (checked by hand, 2026-10-23) | **Partial.** An agent with a shell can still write those JSON files, or fake a terminal. H3 moved person decisions into the app's review (the Harnesses screen). Signing waits on the device key (D72), whose providers wait on code signing (D142) |
 
 ## What stays as it was
 

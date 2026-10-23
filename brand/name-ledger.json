@@ -237,7 +237,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 24
+    "pinned": 25
    }
   },
   {
@@ -334,6 +334,20 @@
    "path": "docs/stage-4/STAGE-4.md",
    "kinds": {
     "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-h/STAGE-H.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-h/ci-recipe.md",
+   "kinds": {
+    "path": 1
    }
   },
   {
@@ -617,7 +631,7 @@
    "kinds": {
     "former_mention": 1,
     "mention": 4,
-    "path": 16
+    "path": 18
    }
   },
   {
@@ -627,7 +641,7 @@
     "former_mention": 3,
     "former_path": 1,
     "mention": 15,
-    "path": 56
+    "path": 60
    }
   },
   {

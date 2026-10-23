@@ -2,6 +2,7 @@
 // where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
 // no engine at all. Each place it appears is marked "Sample".
 
+import { sampleHarnesses } from "@/mock/harnesses";
 import type { Issue } from "@/generated/Issue";
 import type { Project as GenProject } from "@/generated/Project";
 import type { Skill as GenSkill } from "@/generated/Skill";
@@ -183,6 +184,10 @@ function ordinarySample(method: string, params: unknown): unknown {
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),
         critical: 1, high: 52 - Math.min(i, 3), medium: 1, low: 1, info: 6,
       }));
+    case "harnesses":
+      return sampleHarnesses;
+    case "harness_decide":
+      return { recorded: true };
     case "tools":
       return sampleTools;
     case "tool_jobs":

@@ -1,4 +1,5 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { HarnessesView } from "@/components/HarnessesView";
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
 import { ImportView } from "@/components/ImportView";
@@ -91,6 +92,14 @@ const graph = createRoute({
   component: lazyRouteComponent(() => import("@/components/GraphView"), "GraphView"),
 });
 
+/** Harnesses (Stage H item 14): the harness or run open in the sheet. */
+const harnesses = createRoute({
+  getParentRoute: () => root,
+  path: "/harnesses",
+  validateSearch: (s: Record<string, unknown>): { harness?: string; run?: string } => ({ harness: str(s.harness), run: str(s.run) }),
+  component: HarnessesView,
+});
+
 const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
@@ -132,7 +141,7 @@ const skillPage = createRoute({
   component: lazyRouteComponent(() => import("@/components/SkillPage"), "SkillPage"),
 });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, library, graph, projects, skills, skillPage, apps, settings, importPlace, mergePlace, createPlace, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, harnesses, library, graph, projects, skills, skillPage, apps, settings, importPlace, mergePlace, createPlace, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {

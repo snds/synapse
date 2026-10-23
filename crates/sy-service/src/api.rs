@@ -532,6 +532,25 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .and_then(|s| s.region);
             serde_json::to_value(crate::region::effective(setting.as_deref())).map_err(failed)
         }
+        "harnesses" => harnesses(shared),
+        "harness_decide" => {
+            // A person's decision, taken in the app's review (D140).
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let runs = harness_runs(&root)?;
+            let result = param(&req.params, "result")?;
+            let at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            sy_harness::gate::decide(
+                &runs,
+                param(&req.params, "run")?,
+                param(&req.params, "criterion")?,
+                result,
+                "owner",
+                &at,
+                req.params.get("note").and_then(Value::as_str),
+            )
+            .map_err(failed)?;
+            Ok(json!({"recorded": true}))
+        }
         "projects" => {
             let ix = shared.index.lock().map_err(failed)?;
             serde_json::to_value(crate::views::projects(&ix).map_err(failed)?).map_err(failed)
@@ -858,6 +877,129 @@ fn param<'a>(params: &'a Value, name: &str) -> Result<&'a str, RpcError> {
         .get(name)
         .and_then(Value::as_str)
         .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, format!("{name} is needed")))
+}
+
+/// A workspace's harness run records, beside its index in the app's state (as the CLI keeps them).
+fn harness_runs(root: &std::path::Path) -> Result<sy_harness::gate::Runs, RpcError> {
+    sy_index::Index::default_path(root)
+        .map(|p| sy_harness::gate::Runs::at(&p.with_extension("runs")))
+        .ok_or_else(|| failed("no state folder for this workspace"))
+}
+
+/// The Harnesses screen (Stage H item 14): each harness's supply here and how each criterion is
+/// decided, the latest runs and their verdicts, how each agent app reaches the gate, the built-in
+/// checks' self-tests, and the harness proposals waiting for review.
+fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
+    let (root, layout) = {
+        let ix = shared.index.lock().map_err(failed)?;
+        (ix.root().to_path_buf(), ix.layout().clone())
+    };
+    let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+    let runs = harness_runs(&root)?;
+    let approvals = sy_harness::gate::Approvals::load(&runs.dir);
+    let mut ids: Vec<String> = sy_harness::library::harnesses()
+        .map_err(failed)?
+        .into_iter()
+        .map(|h| h.id)
+        .collect();
+    if let Ok(rd) = std::fs::read_dir(root.join(sy_harness::gate::WORKSPACE_HARNESSES)) {
+        for e in rd.flatten() {
+            if let Some(id) = e.file_name().to_str().and_then(|n| n.strip_suffix(".json"))
+                && !ids.iter().any(|i| i == id)
+            {
+                ids.push(id.to_owned());
+            }
+        }
+    }
+    let mut list = Vec::new();
+    for id in &ids {
+        let Ok((h, source)) = sy_harness::gate::harness_for(&root, id) else {
+            continue;
+        };
+        let cov = sy_harness::lint::coverage(std::slice::from_ref(&h), &ws).remove(0);
+        let resolution = sy_harness::resolve(&h, &ws);
+        let criteria: Vec<Value> = h
+            .criteria
+            .iter()
+            .map(|c| {
+                let (class, check, built, counts) = match &c.check {
+                    sy_harness::Check::Measured { check, .. } => {
+                        let built = sy_harness::checks::bind(check).is_some();
+                        ("measured", check.clone(), built, built)
+                    }
+                    sy_harness::Check::Judged { calibration, .. } => (
+                        "judged",
+                        "a judge".to_owned(),
+                        false,
+                        calibration.status == sy_harness::model::JudgeStatus::Counting,
+                    ),
+                    sy_harness::Check::Person { who } => {
+                        ("person", format!("the {who}"), true, true)
+                    }
+                    sy_harness::Check::Unbound { note } => ("unbound", note.clone(), false, false),
+                };
+                let gaps: Vec<String> = resolution
+                    .criteria
+                    .iter()
+                    .find(|s| s.id == c.id)
+                    .into_iter()
+                    .flat_map(|s| s.supply.iter())
+                    .filter(|b| b.state == sy_harness::State::Gap)
+                    .map(|b| b.note.clone())
+                    .collect();
+                json!({"id": c.id, "level": c.level, "statement": c.statement, "class": class,
+                    "check": check, "built": built, "counts": counts, "gaps": gaps})
+            })
+            .collect();
+        list.push(json!({
+            "id": h.id, "title": h.title, "version": h.version, "domain": h.scope.domain,
+            "source": source, "reviewed": sy_harness::gate::tampered(&h, &approvals).is_none(),
+            "coverage": cov, "criteria": criteria,
+        }));
+    }
+    let mut recent: Vec<Value> = runs
+        .list()
+        .into_iter()
+        .filter_map(|r| {
+            let v = r.attempts.last()?.verdict.clone();
+            Some(json!({"run": r.run, "harness": r.harness, "task": r.task, "attempts": r.attempts.len(),
+                "result": v["result"], "blocked": v["blocked"], "at": v["at"], "mode": v["mode"],
+                "criteria": v["criteria"], "proposals": r.proposals, "decisions": r.decisions}))
+        })
+        .collect();
+    recent.sort_by(|a, b| {
+        b["at"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(a["at"].as_str().unwrap_or(""))
+    });
+    recent.truncate(50);
+    let catalog: Value = serde_json::from_str(sy_surface::CATALOG).map_err(failed)?;
+    let checks: Vec<Value> = sy_harness::checks::all()
+        .iter()
+        .map(|c| {
+            let bad = c.self_test();
+            json!({"id": c.id, "rule": c.rule, "reads": c.reads,
+                "planted": c.fixtures().iter().filter(|f| f.3 == "fail").count(), "ok": bad.is_empty(), "problems": bad})
+        })
+        .collect();
+    let proposals: Vec<Value> = match shared.store.as_ref() {
+        Some(store) => store
+            .list()
+            .map_err(failed)?
+            .iter()
+            .filter(|p| {
+                p.state != State::Applied
+                    && p.title.trim_start_matches("⚑ ").starts_with("Harness ")
+            })
+            .map(|p| saved_json(p, false))
+            .collect(),
+        None => Vec::new(),
+    };
+    Ok(
+        json!({"harnesses": list, "runs": recent, "surfaces": sy_harness::surface::reach(&catalog),
+        "checks": checks, "proposals": proposals}),
+    )
 }
 
 /// The proposal methods: list, show, apply, undo, dismiss, and release a set-aside file.
