@@ -275,6 +275,18 @@ pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, Str
     Ok(hash)
 }
 
+/// Withdraws every trust a person gave a workspace tool, so its checks go to a person again.
+/// Returns how many trusted hashes were removed. It only tightens the gate, so it needs no
+/// terminal: an agent may suspend a tool on its owner's word, never trust one.
+pub fn revoke_tool(runs: &Runs, name: &str) -> Result<usize, String> {
+    let mut a = Approvals::load(&runs.dir);
+    let n = a.tools.remove(name).map(|l| l.len()).unwrap_or(0);
+    if n > 0 {
+        a.save(&runs.dir)?;
+    }
+    Ok(n)
+}
+
 /// Runs a trusted workspace tool's run for one check: the run named after the check id, else
 /// `gate`, with `{evidence}` and `{threshold}` filled in. Read-only, no network, a minimal
 /// environment. Exit 0 passes, 1 fails, anything else is unknown.

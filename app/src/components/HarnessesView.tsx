@@ -162,7 +162,8 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
 
 /**
  * A workspace tool that implements checks (D143). Trusting it is a person's call: it then decides
- * those checks for every harness gated here, until its manifest or script changes.
+ * those checks for every harness gated here, until its manifest or script changes or a person
+ * revokes it.
  */
 function ToolRow({ t }: { t: WorkspaceCheck }) {
   const queries = useQueryClient();
@@ -176,6 +177,14 @@ function ToolRow({ t }: { t: WorkspaceCheck }) {
     },
     onError: (e) => toast.error(`Not trusted: ${String(e)}`),
   });
+  const revoke = useMutation({
+    mutationFn: () => api("harness_trust_tool", { tool: t.tool, revoke: true }),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: ["harnesses"] });
+      toast(`Revoked ${t.tool}. Its checks go to a person until it's trusted again.`);
+    },
+    onError: (e) => toast.error(`Not revoked: ${String(e)}`),
+  });
   return (
     <li className="flex flex-col gap-2 px-4 py-2">
       <div className="flex items-center gap-3">
@@ -184,7 +193,13 @@ function ToolRow({ t }: { t: WorkspaceCheck }) {
           <span className="block truncate text-xs text-muted-foreground">{t.implements.join(", ")}</span>
         </span>
         {t.trusted ? (
-          <Badge variant="secondary">Trusted</Badge>
+          <>
+            <Badge variant="secondary">Trusted</Badge>
+            {/* Withdrawing only tightens the gate, so it needs no confirmation (D144). */}
+            <Button variant="ghost" disabled={revoke.isPending} onClick={() => revoke.mutate()}>
+              Revoke
+            </Button>
+          </>
         ) : (
           !confirming && (
             <Button variant="outline" onClick={() => setConfirming(true)}>

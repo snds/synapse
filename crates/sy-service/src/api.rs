@@ -534,13 +534,20 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "harnesses" => harnesses(shared),
         "harness_trust_tool" => {
-            // A person trusts a workspace tool to decide the checks it implements (D140, D143).
+            // A person trusts a workspace tool to decide the checks it implements (D140, D143), or
+            // withdraws that trust (`revoke`).
             let (root, layout) = {
                 let ix = shared.index.lock().map_err(failed)?;
                 (ix.root().to_path_buf(), ix.layout().clone())
             };
-            let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
             let runs = harness_runs(&root)?;
+            if req.params.get("revoke").and_then(Value::as_bool) == Some(true) {
+                // Withdrawing only sends its checks back to a person (D144).
+                let n = sy_harness::gate::revoke_tool(&runs, param(&req.params, "tool")?)
+                    .map_err(failed)?;
+                return Ok(json!({"trusted": false, "revoked": n}));
+            }
+            let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
             let hash = sy_harness::gate::trust_tool(&ws, &runs, param(&req.params, "tool")?)
                 .map_err(failed)?;
             Ok(json!({"trusted": true, "hash": hash}))

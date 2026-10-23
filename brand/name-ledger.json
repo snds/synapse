@@ -495,6 +495,21 @@
   },
   {
    "root": "vault",
+   "path": "03-skills/visual-prove-engine/SKILL.md",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "03-skills/visual-prove-engine/scripts/evidence.py",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
    "path": "06-context/memory/MEMORY.md",
    "kinds": {
     "mention": 1
@@ -641,7 +656,7 @@
     "former_mention": 3,
     "former_path": 1,
     "mention": 15,
-    "path": 60
+    "path": 79
    }
   },
   {
@@ -666,6 +681,14 @@
    "kinds": {
     "mention": 2,
     "path": 18
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/26-synapse/visual-qa-trial.md",
+   "kinds": {
+    "mention": 5,
+    "path": 3
    }
   },
   {
