@@ -533,6 +533,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::region::effective(setting.as_deref())).map_err(failed)
         }
         "harnesses" => harnesses(shared),
+        "harness_trust_tool" => {
+            // A person trusts a workspace tool to decide the checks it implements (D140, D143).
+            let (root, layout) = {
+                let ix = shared.index.lock().map_err(failed)?;
+                (ix.root().to_path_buf(), ix.layout().clone())
+            };
+            let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+            let runs = harness_runs(&root)?;
+            let hash = sy_harness::gate::trust_tool(&ws, &runs, param(&req.params, "tool")?)
+                .map_err(failed)?;
+            Ok(json!({"trusted": true, "hash": hash}))
+        }
         "harness_decide" => {
             // A person's decision, taken in the app's review (D140).
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
@@ -996,10 +1008,16 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
             .collect(),
         None => Vec::new(),
     };
-    Ok(
-        json!({"harnesses": list, "runs": recent, "surfaces": sy_harness::surface::reach(&catalog),
-        "checks": checks, "proposals": proposals}),
-    )
+    let tools: Vec<Value> = sy_harness::gate::workspace_checks(&ws, &approvals)
+        .into_iter()
+        .map(|(tool, implements, hash, trusted)| {
+            json!({"tool": tool, "implements": implements, "hash": hash, "trusted": trusted})
+        })
+        .collect();
+    Ok(json!({
+        "harnesses": list, "runs": recent, "surfaces": sy_harness::surface::reach(&catalog),
+        "checks": checks, "tools": tools, "proposals": proposals,
+    }))
 }
 
 /// The proposal methods: list, show, apply, undo, dismiss, and release a set-aside file.

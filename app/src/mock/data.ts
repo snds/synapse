@@ -188,6 +188,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleHarnesses;
     case "harness_decide":
       return { recorded: true };
+    case "harness_trust_tool":
+      return { trusted: true, hash: "" };
     case "tools":
       return sampleTools;
     case "tool_jobs":

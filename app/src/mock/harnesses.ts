@@ -65,5 +65,9 @@ export const sampleHarnesses: Harnesses = {
     { id: "research.quote-length", rule: "No quote runs longer than the threshold in words.", reads: ["finding"], planted: 1, ok: true, problems: [] },
     { id: "a11y.contrast-apca", rule: "Text meets APCA Bronze: Lc 75 under 16 px, Lc 60 at 16 px and above.", reads: ["contrast-report"], planted: 2, ok: true, problems: [] },
   ],
+  tools: [
+    { tool: "vqa", implements: ["vqa.literal-diff", "vqa.planted-defect"], hash: "05d6115fb823c1d0a6b1e0f3a9d2c4b5e6f708192a3b4c5d6e7f8091a2b3c4d5", trusted: false },
+    { tool: "research-check", implements: ["research.depth", "research.retro"], hash: "27da09e3278c0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293", trusted: true },
+  ],
   proposals: [],
 };

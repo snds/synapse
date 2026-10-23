@@ -70,6 +70,8 @@ pub struct Workspace {
     pub(crate) sizes: BTreeMap<String, u64>,
     /// The index's content hash ([`sy_index::Index::content_hash`]): a plan's key.
     pub(crate) index_hash: String,
+    /// The workspace's tools (`tool.json` manifests), for checks a built-in doesn't cover.
+    pub(crate) tools: Vec<sy_check::tools::Tool>,
     pub(crate) router: Arc<Router>,
 }
 
@@ -196,6 +198,13 @@ impl Workspace {
         let mut areas = BTreeMap::new();
         let mut sizes = BTreeMap::new();
         let index_hash = ix.content_hash().map_err(|e| e.to_string())?;
+        let tools = match (
+            sy_check::Snapshot::read(&ix),
+            sy_model::schema::Schemas::load(),
+        ) {
+            (Ok(snap), Ok(schemas)) => sy_check::tools::discover(&snap, &schemas).0,
+            _ => Vec::new(),
+        };
         for f in ix.files().map_err(|e| e.to_string())? {
             sizes.insert(f.path.clone(), f.size);
             let Some(kind) = f.node_type.clone() else {
@@ -294,6 +303,7 @@ impl Workspace {
             areas,
             sizes,
             index_hash,
+            tools,
             router: Arc::new(Router::load(root)),
         })
     }

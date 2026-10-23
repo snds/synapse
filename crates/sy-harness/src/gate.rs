@@ -38,6 +38,9 @@ pub const WORKSPACE_HARNESSES: &str = "harnesses";
 pub struct Approvals {
     /// id → (version, hash) of each reviewed version.
     pub approved: BTreeMap<String, Vec<Approved>>,
+    /// A workspace tool's name → the hashes a person trusted it at, to decide checks (D143).
+    #[serde(default)]
+    pub tools: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -176,6 +179,193 @@ pub fn read_evidence(dir: &Path) -> Result<(Evidence, String, BTreeMap<String, S
         ev.insert(stem.to_owned(), value);
     }
     Ok((ev, h.finalize().to_hex().to_string(), each))
+}
+
+/// A workspace tool that implements a check (D143): its hash covers its manifest and its script,
+/// so an edit to either is a different tool.
+pub fn tool_hash(root: &Path, t: &sy_check::tools::Tool) -> String {
+    let mut h = blake3::Hasher::new();
+    for rel in [&t.manifest_path, &t.entry_path] {
+        h.update(rel.as_bytes());
+        h.update(&[0]);
+        h.update(&std::fs::read(root.join(rel)).unwrap_or_default());
+        h.update(&[0]);
+    }
+    h.finalize().to_hex().to_string()
+}
+
+/// How a check id is decided here.
+pub enum Bound<'a> {
+    /// The engine's own check.
+    BuiltIn(&'static checks::Check),
+    /// A workspace tool a person trusted at this hash.
+    Tool(&'a sy_check::tools::Tool, String),
+    /// A workspace tool implements it, but no one trusted this version.
+    Untrusted(&'a sy_check::tools::Tool, String),
+    None,
+}
+
+/// Binds a check id: a built-in first, else a workspace tool whose manifest lists it in
+/// `implements` (item 8's workspace half).
+pub fn bind<'a>(ws: &'a Workspace, approvals: &Approvals, id: &str) -> Bound<'a> {
+    if let Some(k) = checks::bind(id) {
+        return Bound::BuiltIn(k);
+    }
+    let Some(t) = ws
+        .tools
+        .iter()
+        .find(|t| t.manifest.implements.iter().any(|i| i == id))
+    else {
+        return Bound::None;
+    };
+    let hash = tool_hash(&ws.root, t);
+    if approvals
+        .tools
+        .get(&t.manifest.name)
+        .is_some_and(|l| l.contains(&hash))
+    {
+        Bound::Tool(t, hash)
+    } else {
+        Bound::Untrusted(t, hash)
+    }
+}
+
+/// Every workspace tool that implements a check id, with its hash and whether it's trusted.
+pub fn workspace_checks(
+    ws: &Workspace,
+    approvals: &Approvals,
+) -> Vec<(String, Vec<String>, String, bool)> {
+    ws.tools
+        .iter()
+        .filter(|t| !t.manifest.implements.is_empty())
+        .map(|t| {
+            let hash = tool_hash(&ws.root, t);
+            let trusted = approvals
+                .tools
+                .get(&t.manifest.name)
+                .is_some_and(|l| l.contains(&hash));
+            (
+                t.manifest.name.clone(),
+                t.manifest.implements.clone(),
+                hash,
+                trusted,
+            )
+        })
+        .collect()
+}
+
+/// Records that a person trusts a workspace tool, at its current hash, to decide the checks it
+/// implements. The caller makes sure a person is deciding (D140).
+pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, String> {
+    let t = ws
+        .tools
+        .iter()
+        .find(|t| t.manifest.name == name)
+        .ok_or_else(|| format!("no tool {name} in this workspace"))?;
+    if t.manifest.implements.is_empty() {
+        return Err(format!("{name} implements no check"));
+    }
+    let hash = tool_hash(&ws.root, t);
+    let mut a = Approvals::load(&runs.dir);
+    let list = a.tools.entry(name.to_owned()).or_default();
+    if !list.contains(&hash) {
+        list.push(hash.clone());
+    }
+    a.save(&runs.dir)?;
+    Ok(hash)
+}
+
+/// Runs a trusted workspace tool's run for one check: the run named after the check id, else
+/// `gate`, with `{evidence}` and `{threshold}` filled in. Read-only, no network, a minimal
+/// environment. Exit 0 passes, 1 fails, anything else is unknown.
+fn run_tool(
+    ws: &Workspace,
+    t: &sy_check::tools::Tool,
+    id: &str,
+    evidence: &Path,
+    threshold: Option<&Value>,
+) -> (String, Option<String>) {
+    let run = if t.manifest.run.contains_key(id) {
+        id
+    } else {
+        "gate"
+    };
+    // Files the run names inside the evidence folder must be there: a tool that crashes on a
+    // missing file would otherwise read as a fail.
+    let raw: Vec<String> = match t.manifest.run.get(run) {
+        Some(sy_check::tools::RunSpec::Args(a)) => a.clone(),
+        Some(sy_check::tools::RunSpec::Full { args, .. }) => args.clone(),
+        None => Vec::new(),
+    };
+    let lacking: Vec<String> = raw
+        .iter()
+        .filter_map(|a| a.strip_prefix("{evidence}/"))
+        .filter(|rel| !evidence.join(rel).exists())
+        .map(str::to_owned)
+        .collect();
+    if !lacking.is_empty() {
+        return (
+            "not-run".to_owned(),
+            Some(format!("missing evidence: {}", lacking.join(", "))),
+        );
+    }
+    let mut values = BTreeMap::new();
+    values.insert("evidence".to_owned(), evidence.display().to_string());
+    if let Some(v) = threshold {
+        values.insert(
+            "threshold".to_owned(),
+            v.as_str().map_or_else(|| v.to_string(), str::to_owned),
+        );
+    }
+    let plan = match t.plan(Some(run), &values) {
+        Ok(p) => p,
+        Err(e) => return ("unknown".to_owned(), Some(e)),
+    };
+    let policy = sy_check::tools::Policy {
+        allow_write: false,
+        trusted: true,
+        minimal_env: true,
+    };
+    match sy_check::tools::execute(&ws.root, &plan, policy) {
+        Err(e) => ("unknown".to_owned(), Some(e)),
+        Ok(r) => {
+            let tail = |s: &str| {
+                s.lines()
+                    .rev()
+                    .filter(|l| !l.trim().is_empty())
+                    .take(3)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            };
+            match (r.timed_out, r.exit_code) {
+                (false, Some(0)) => ("pass".to_owned(), None),
+                (false, Some(1)) => (
+                    "fail".to_owned(),
+                    Some(format!(
+                        "{}: {}",
+                        t.manifest.name,
+                        tail(&format!("{}\n{}", r.stdout, r.stderr))
+                    )),
+                ),
+                (true, _) => (
+                    "unknown".to_owned(),
+                    Some(format!("{} timed out", t.manifest.name)),
+                ),
+                (_, code) => (
+                    "unknown".to_owned(),
+                    Some(format!(
+                        "{} exited {:?}: {}",
+                        t.manifest.name,
+                        code,
+                        tail(&r.stderr)
+                    )),
+                ),
+            }
+        }
+    }
 }
 
 /// A person's decision on one criterion of one run.
@@ -386,7 +576,11 @@ pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
         .criteria
         .iter()
         .filter_map(|c| match &c.check {
-            Check::Measured { check, .. } => checks::bind(check).map(|k| k.hash()),
+            Check::Measured { check, .. } => match bind(g.ws, g.approvals, check) {
+                Bound::BuiltIn(k) => Some(k.hash()),
+                Bound::Tool(_, h) | Bound::Untrusted(_, h) => Some(h),
+                Bound::None => None,
+            },
             _ => None,
         })
         .collect();
@@ -473,17 +667,34 @@ pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
             )
         } else {
             match &c.check {
-                Check::Measured { check, threshold } => match checks::bind(check) {
-                    None => (
+                Check::Measured { check, threshold } => match bind(g.ws, g.approvals, check) {
+                    Bound::None => (
                         "measured",
                         "not-run".to_owned(),
                         false,
                         Some(format!(
-                            "no built-in check `{check}` here yet; a person decides"
+                            "no built-in check `{check}` and no workspace tool implements it; a person decides"
                         )),
                         None,
                     ),
-                    Some(k) => {
+                    Bound::Untrusted(t, hash) => (
+                        "measured",
+                        "not-run".to_owned(),
+                        false,
+                        Some(format!(
+                            "{} implements `{check}`, but no one trusted it at hash {} (`sy harness trust-tool`); a person decides",
+                            t.manifest.name,
+                            &hash[..12]
+                        )),
+                        None,
+                    ),
+                    Bound::Tool(t, hash) => {
+                        let (result, note) =
+                            run_tool(g.ws, t, check, g.evidence, threshold.as_ref());
+                        let cref = Some(json!({"id": check, "hash": hash}));
+                        ("measured", result, true, note, cref)
+                    }
+                    Bound::BuiltIn(k) => {
                         let lacking: Vec<&str> = k
                             .reads
                             .iter()

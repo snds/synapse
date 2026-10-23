@@ -15,6 +15,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sy-check = { path = "../sy-check" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-plan = { path = "../sy-plan" }
@@ -24,5 +25,4 @@ tempfile = "3.27.0"
 
 
 [dev-dependencies]
-sy-check = { path = "../sy-check" }
 sy-surface = { path = "../sy-surface" }
