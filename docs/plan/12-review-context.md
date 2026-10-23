@@ -2,7 +2,7 @@
 title: Review context
 type: plan
 project: 26-synapse
-status: built 2026-10-23 for hub depth and every proposal; D136 proposed, work proceeding on it
+status: built 2026-10-23 for hub depth and every proposal; D136 confirmed by Sean 2026-10-23
 updated: 2026-10-23
 ---
 
@@ -77,4 +77,4 @@ or small edits (three changed lines or fewer) that touch no routing field and re
 
 | # | Decision | Why | Alternatives |
 |---|---|---|---|
-| D136 | **Proposed; first part built:** every change put up for review carries engine-built lateral context when the change needs it, and a one-line "no context needed" with the reason when it doesn't. The judgment reads the change (moves, routing fields, dependents, decisions, others' edits); context is capped to what bears on the decision | Sean, 2026-10-23: supporting information where an improvement needs it, flexibly, not as a hard rule | Always attach everything nearby; never attach; let each proposer decide alone |
+| D136 | **Confirmed by Sean 2026-10-23; built:** every change put up for review carries engine-built lateral context when the change needs it, and a one-line "no context needed" with the reason when it doesn't. The judgment reads the change (moves, routing fields, dependents, decisions, others' edits); context is capped to what bears on the decision | Sean, 2026-10-23: supporting information where an improvement needs it, flexibly, not as a hard rule | Always attach everything nearby; never attach; let each proposer decide alone |

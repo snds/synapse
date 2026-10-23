@@ -104,6 +104,8 @@ pub struct Tally {
     pub passed: usize,
     pub failed: usize,
     pub warned: usize,
+    /// Findings an accepted exception covers: listed, not counted as failed or warned.
+    pub accepted: usize,
 }
 
 /// How each skill is reached.
@@ -149,6 +151,8 @@ pub struct Metrics {
     pub micros_max: u128,
     pub hand_cases: usize,
     pub hand_passed: usize,
+    /// Hub sections an accepted exception keeps as they are.
+    pub accepted_sections: usize,
 }
 
 /// The limits that turn a number into a failure.
@@ -220,8 +224,18 @@ pub struct Report {
     pub metrics: Metrics,
     pub families: BTreeMap<String, Tally>,
     pub findings: Vec<Finding>,
+    /// Findings the workspace's exceptions accept ([`crate::exceptions`]), with the exception.
+    pub accepted: Vec<Accepted>,
     /// `pass`, `warn` or `fail`.
     pub status: String,
+}
+
+/// A finding an exception accepts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Accepted {
+    pub finding: Finding,
+    pub exception: String,
+    pub reason: String,
 }
 
 impl Report {
@@ -434,6 +448,16 @@ impl Run<'_> {
 
 /// Runs the whole suite on one workspace.
 pub fn run(root: &Path, cases: &[HandCase], budget: &Budget) -> Report {
+    run_with(root, cases, budget, &[])
+}
+
+/// [`run`], with the workspace's accepted exceptions applied.
+pub fn run_with(
+    root: &Path,
+    cases: &[HandCase],
+    budget: &Budget,
+    exceptions: &[crate::exceptions::Exception],
+) -> Report {
     let router = Router::load(root);
     let entries = entries(root, &router);
     let by_name: HashMap<&str, &Entry> =
@@ -973,12 +997,20 @@ pub fn run(root: &Path, cases: &[HandCase], budget: &Budget) -> Report {
     }
 
     // hub depth (plan 11 §7): a hub's sections that read like a spoke's, notes only
-    for h in crate::hubs::review(root, &crate::hubs::Limits::default()).hubs {
+    let hub_review = crate::hubs::review_with(root, &crate::hubs::Limits::default(), exceptions);
+    let hub_unused = hub_review.unused_exceptions.clone();
+    m.accepted_sections = hub_review
+        .hubs
+        .iter()
+        .flat_map(|h| &h.sections)
+        .filter(|s| s.accepted.is_some())
+        .count();
+    for h in hub_review.hubs {
         if h.movable > 0 {
             let parts: Vec<String> = h
                 .sections
                 .iter()
-                .filter(|s| s.kind.movable())
+                .filter(|s| s.kind.movable() && s.accepted.is_none())
                 .map(|s| {
                     format!(
                         "{} ({} words{})",
@@ -1153,6 +1185,57 @@ pub fn run(root: &Path, cases: &[HandCase], budget: &Budget) -> Report {
         );
     }
 
+    // Accepted exceptions: a finding one covers is listed with it, and counts as neither a
+    // failure nor a warning. One that covers nothing is reported, so the file stays current.
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut accepted = Vec::new();
+    let mut kept = Vec::new();
+    for f in std::mem::take(&mut r.findings) {
+        match exceptions.iter().find(|e| {
+            e.covers_finding(
+                &f.family,
+                f.skill.as_deref(),
+                &f.message,
+                f.utterance.as_deref(),
+            )
+        }) {
+            Some(e) => {
+                used.insert(e.id.clone());
+                let t = r.families.entry(f.family.clone()).or_default();
+                match f.severity {
+                    Severity::Fail => t.failed = t.failed.saturating_sub(1),
+                    Severity::Warn => t.warned = t.warned.saturating_sub(1),
+                    Severity::Info => {}
+                }
+                t.accepted += 1;
+                accepted.push(Accepted {
+                    finding: f,
+                    exception: e.id.clone(),
+                    reason: e.reason.clone(),
+                });
+            }
+            None => kept.push(f),
+        }
+    }
+    r.findings = kept;
+    for e in exceptions {
+        let hub_kind = e.family.as_deref() == Some("hubs") || e.section.is_some();
+        let stale = if hub_kind {
+            hub_unused.contains(&e.id)
+        } else {
+            !used.contains(&e.id)
+        };
+        if stale {
+            r.note(
+                "exceptions",
+                Severity::Info,
+                e.skill.as_deref(),
+                None,
+                format!("exception `{}` matches nothing any more; remove it", e.id),
+            );
+        }
+    }
+
     let mut findings = r.findings;
     findings.sort_by(|a, b| {
         b.severity
@@ -1173,6 +1256,7 @@ pub fn run(root: &Path, cases: &[HandCase], budget: &Budget) -> Report {
         metrics: m,
         families: r.families,
         findings,
+        accepted,
         status: status.to_owned(),
     }
 }

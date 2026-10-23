@@ -10,6 +10,7 @@
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 4.
 
 pub mod baseline;
+pub mod exceptions;
 pub mod hubs;
 pub mod matching;
 pub mod review;
