@@ -104,6 +104,27 @@ pub struct Section {
     pub names: usize,
     /// A contract section over the heavy limit.
     pub heavy: bool,
+    /// What a reviewer needs beside the flag (movable sections only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<Context>,
+}
+
+/// The lateral context a movable section's review needs, or why it needs none (Sean, 2026-10-23:
+/// a change for review brings the context it needs to be judged, and says when it needs none).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Context {
+    pub needed: bool,
+    /// Why it is or isn't needed, in one line.
+    pub reason: String,
+    /// What the section shares with its target: the longest common passages (a duplicate) or the
+    /// terms that carry the shared subject (territory); for a homeless section, the nearest spoke.
+    pub evidence: Vec<String>,
+    /// Skills whose load chain brings this hub in, so this section loads with each of them.
+    pub loaded_with: usize,
+    /// Workspace files that point at this section (its anchor or heading) or at the target.
+    pub referrers: Vec<String>,
+    /// Decision and memory notes that name the hub or the target.
+    pub governed_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -389,7 +410,36 @@ pub fn review(root: &Path, limits: &Limits) -> Report {
                 Kind::Territory => best_s.1.clone(),
                 _ => None,
             };
+            // Evidence now, while the vectors are at hand; the workspace-wide parts come after.
+            let evidence = match kind {
+                Kind::Duplicate => other_vecs
+                    .iter()
+                    .find(|(n, _, _)| Some(*n) == best_w.1.as_deref())
+                    .map(|(_, _, sh)| shared_runs(&text, sh))
+                    .unwrap_or_default(),
+                Kind::Territory => other_vecs
+                    .iter()
+                    .find(|(n, _, _)| Some(*n) == best_s.1.as_deref())
+                    .map(|(_, v, _)| {
+                        vec![format!(
+                            "shared subject: {}",
+                            shared_terms(&sv, v).join(", ")
+                        )]
+                    })
+                    .unwrap_or_default(),
+                Kind::Homeless => vec![format!(
+                    "nearest: {} at {:.2}; the spokes together at {:.2}",
+                    best_s.1.as_deref().unwrap_or("none"),
+                    best_s.0,
+                    area
+                )],
+                _ => Vec::new(),
+            };
+            let context = kind
+                .movable()
+                .then(|| judge(kind, wn, best_w.0, best_w.1.as_deref(), evidence));
             out.push(Section {
+                context,
                 heading,
                 words: wn,
                 kind,
@@ -416,11 +466,174 @@ pub fn review(root: &Path, limits: &Limits) -> Report {
             sections: out,
         });
     }
+    // The workspace-wide context, only when some section needs it.
+    if hubs
+        .iter()
+        .flat_map(|h| &h.sections)
+        .any(|s| s.context.as_ref().is_some_and(|c| c.needed))
+    {
+        let notes = markdown_files(root);
+        for h in &mut hubs {
+            let loaded_with = all
+                .iter()
+                .filter(|e| e.view.name != h.name && e.view.chain.contains(&h.name))
+                .count();
+            for s in &mut h.sections {
+                let Some(c) = s.context.as_mut().filter(|c| c.needed) else {
+                    continue;
+                };
+                c.loaded_with = loaded_with;
+                let anchor = slug(&s.heading);
+                let target = s.target.clone();
+                for (rel, text) in &notes {
+                    if rel.ends_with(&format!("{}/SKILL.md", h.name)) {
+                        continue;
+                    }
+                    let lower = text.to_lowercase();
+                    let names_hub = lower.contains(&h.name);
+                    let points = names_hub
+                        && (lower.contains(&format!("#{anchor}"))
+                            || lower.contains(&s.heading.to_lowercase()));
+                    if points && c.referrers.len() < 8 {
+                        c.referrers.push(rel.clone());
+                    }
+                    let decision = rel.contains("decision") || lower.contains("\ntype: decision");
+                    let names_target = target.as_ref().is_some_and(|t| {
+                        lower.contains(&format!("[[{t}]]")) || lower.contains(&format!("`{t}`"))
+                    });
+                    let names_hub_strictly = lower.contains(&format!("[[{}]]", h.name))
+                        || lower.contains(&format!("`{}`", h.name));
+                    if decision && (names_hub_strictly || names_target) && c.governed_by.len() < 6 {
+                        c.governed_by.push(rel.clone());
+                    }
+                }
+            }
+        }
+    }
     hubs.sort_by_key(|h| std::cmp::Reverse(h.movable));
     Report {
         limits: limits.clone(),
         hubs,
     }
+}
+
+/// Whether a movable section needs context to be judged. An exact, short copy of what the
+/// target already says needs none: removing it changes nothing else. A move of meaning does.
+fn judge(
+    kind: Kind,
+    words: usize,
+    wording: f64,
+    target: Option<&str>,
+    evidence: Vec<String>,
+) -> Context {
+    let (needed, reason) = match kind {
+        Kind::Duplicate if wording >= 0.9 && words < 150 => (
+            false,
+            format!("no context needed: the same words are already in {}, so removing the copy changes nothing else", target.unwrap_or("the target")),
+        ),
+        Kind::Duplicate => (true, "part of it is copied: the reviewer needs the shared passages and what else points here before merging".to_owned()),
+        Kind::Territory => (true, "a move of meaning: the reviewer needs the shared subject, what loads the hub, and the notes that govern either side".to_owned()),
+        Kind::Homeless => (true, "no spoke owns it: the reviewer needs the nearest spoke and what points here to choose a new spoke or a reference file".to_owned()),
+        _ => (false, String::new()),
+    };
+    Context {
+        needed,
+        reason,
+        evidence,
+        loaded_with: 0,
+        referrers: Vec::new(),
+        governed_by: Vec::new(),
+    }
+}
+
+/// The longest passages a section shares with a target, from their common five-word runs.
+fn shared_runs(text: &str, target: &HashSet<String>) -> Vec<String> {
+    let w = words(text);
+    let hit: Vec<bool> = (0..w.len().saturating_sub(4))
+        .map(|i| target.contains(&w[i..i + 5].join(" ")))
+        .collect();
+    let mut covered = vec![false; w.len()];
+    for (i, h) in hit.iter().enumerate() {
+        if *h {
+            for c in covered.iter_mut().skip(i).take(5) {
+                *c = true;
+            }
+        }
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0;
+    while i < w.len() {
+        if covered[i] {
+            let start = i;
+            while i < w.len() && covered[i] {
+                i += 1;
+            }
+            runs.push((start, i));
+        } else {
+            i += 1;
+        }
+    }
+    runs.sort_by_key(|(a, b)| std::cmp::Reverse(b - a));
+    runs.into_iter()
+        .take(3)
+        .map(|(a, b)| {
+            let end = b.min(a + 25);
+            let more = if b > end { " …" } else { "" };
+            format!("\u{201c}{}{more}\u{201d}", w[a..end].join(" "))
+        })
+        .collect()
+}
+
+/// The terms that carry most of the cosine between two vectors.
+fn shared_terms(a: &HashMap<String, f64>, b: &HashMap<String, f64>) -> Vec<String> {
+    let mut t: Vec<(&String, f64)> = a
+        .iter()
+        .filter_map(|(k, x)| b.get(k).map(|y| (k, x * y)))
+        .collect();
+    t.sort_by(|x, y| y.1.total_cmp(&x.1));
+    t.into_iter().take(8).map(|(k, _)| k.clone()).collect()
+}
+
+/// A heading's anchor, as GitHub and Obsidian make it.
+fn slug(heading: &str) -> String {
+    heading
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Every Markdown file in the workspace, as (relative path, text), skipping git, archives and
+/// build output.
+fn markdown_files(root: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in read.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !matches!(
+                    name.as_str(),
+                    ".git" | "_archive" | "node_modules" | "target" | ".obsidian"
+                ) {
+                    stack.push(p);
+                }
+            } else if name.ends_with(".md")
+                && let (Ok(text), Ok(rel)) = (std::fs::read_to_string(&p), p.strip_prefix(root))
+            {
+                out.push((rel.to_string_lossy().replace('\\', "/"), text));
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 #[cfg(test)]
@@ -437,6 +650,27 @@ mod tests {
             ["(intro)", "Spokes"]
         );
         assert!(s[1].1.contains("## not a heading"));
+    }
+
+    #[test]
+    fn context_is_judged() {
+        let exact = judge(Kind::Duplicate, 60, 1.0, Some("spoke-a"), Vec::new());
+        assert!(
+            !exact.needed && exact.reason.starts_with("no context needed"),
+            "{exact:?}"
+        );
+        assert!(judge(Kind::Duplicate, 400, 0.3, Some("spoke-a"), Vec::new()).needed);
+        assert!(judge(Kind::Territory, 300, 0.0, Some("spoke-a"), Vec::new()).needed);
+        assert!(judge(Kind::Homeless, 300, 0.0, None, Vec::new()).needed);
+        assert_eq!(
+            slug("Icon Positioning in Figma Components (Critical)"),
+            "icon-positioning-in-figma-components-critical"
+        );
+        let target: HashSet<String> = shingles("one two three four five six seven");
+        assert_eq!(
+            shared_runs("zero one two three four five six seven eight", &target),
+            ["\u{201c}one two three four five six seven\u{201d}"]
+        );
     }
 
     #[test]

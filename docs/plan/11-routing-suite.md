@@ -2,7 +2,7 @@
 title: The routing suite
 type: plan
 project: 26-synapse
-status: built 2026-10-23; D133 approved and built; D130–D132 and D134 proposed
+status: built 2026-10-23; D133 and D135 approved and built; D130–D132 and D134 proposed
 updated: 2026-10-23
 ---
 
@@ -105,7 +105,7 @@ subject. Each section gets a kind:
 | homeless | 250+ words, not a contract, and unlike any spoke and the area as a whole | yes |
 | standard | anything else | no |
 
-`sy routing test` adds each hub's movable words as an architecture note. The kinds are a
+`sy routing test` adds each hub's movable words as an architecture note. Each movable section carries its review context ([plan 12](12-review-context.md)): the shared passages or subject, how many skills load the hub, what points at the section and the decision notes that govern it, or a one-line "no context needed" when it's an exact short copy. The kinds are a
 reviewer's starting point, never an edit: nothing is moved without a reviewed change.
 
 **Calibration.** On the vault as it stood before the design rearchitecture (2026-10-22, `f278851`), it
@@ -127,4 +127,4 @@ sections read as homeless or territory, so a reviewer still decides each one.
 
 | # | Decision | Why | Alternatives |
 |---|---|---|---|
-| D135 | **Proposed; built on it:** hub depth is a report (`sy routing hubs`, notes in `sy routing test`), never a gate and never an automatic move | Its kinds need a reviewer; a move changes what loads | A gate on hub size; moving sections automatically |
+| D135 | **Approved by Sean 2026-10-23; built:** hub depth is a report (`sy routing hubs`, notes in `sy routing test`), never a gate and never an automatic move | Its kinds need a reviewer; a move changes what loads | A gate on hub size; moving sections automatically |

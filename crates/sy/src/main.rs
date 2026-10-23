@@ -1613,6 +1613,30 @@ fn routing_hubs(args: &[String]) -> (u8, String) {
                 s.shared_wording * 100.0,
                 s.subject
             ));
+            if let Some(c) = &s.context {
+                out.push(format!("            {}", c.reason));
+                if c.needed {
+                    for e in &c.evidence {
+                        out.push(format!("            · {e}"));
+                    }
+                    out.push(format!(
+                        "            · loads with {} skills that chain through this hub",
+                        c.loaded_with
+                    ));
+                    if !c.referrers.is_empty() {
+                        out.push(format!(
+                            "            · pointed at by: {}",
+                            c.referrers.join(", ")
+                        ));
+                    }
+                    if !c.governed_by.is_empty() {
+                        out.push(format!(
+                            "            · governed by: {}",
+                            c.governed_by.join(", ")
+                        ));
+                    }
+                }
+            }
         }
     }
     (0, out.join("\n"))
