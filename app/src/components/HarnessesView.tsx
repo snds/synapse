@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, SampleTag } from "@/components/Page";
 import { api, SOURCE } from "@/lib/engine";
-import { harnessesQuery, supply, verdictWords, type HarnessCriterion, type HarnessRow, type RunRow } from "@/lib/harnesses";
+import { useState } from "react";
+import { harnessesQuery, supply, verdictWords, type HarnessCriterion, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
 
 /** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
 function tone(result: string): string {
@@ -159,6 +160,57 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
   );
 }
 
+/**
+ * A workspace tool that implements checks (D143). Trusting it is a person's call: it then decides
+ * those checks for every harness gated here, until its manifest or script changes.
+ */
+function ToolRow({ t }: { t: WorkspaceCheck }) {
+  const queries = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const trust = useMutation({
+    mutationFn: () => api("harness_trust_tool", { tool: t.tool }),
+    onSuccess: () => {
+      setConfirming(false);
+      void queries.invalidateQueries({ queryKey: ["harnesses"] });
+      toast(`Trusted ${t.tool}. An edit to it needs trusting again.`);
+    },
+    onError: (e) => toast.error(`Not trusted: ${String(e)}`),
+  });
+  return (
+    <li className="flex flex-col gap-2 px-4 py-2">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm">{t.tool}</span>
+          <span className="block truncate text-xs text-muted-foreground">{t.implements.join(", ")}</span>
+        </span>
+        {t.trusted ? (
+          <Badge variant="secondary">Trusted</Badge>
+        ) : (
+          !confirming && (
+            <Button variant="outline" onClick={() => setConfirming(true)}>
+              <Icon name="verified_user" /> Trust…
+            </Button>
+          )
+        )}
+      </div>
+      {confirming && (
+        <div className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+          <p>
+            {t.tool} at <span className="font-mono text-xs">{t.hash.slice(0, 12)}</span> would decide {t.implements.join(", ")} for every harness gated here. Read its manifest and
+            script first.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button disabled={trust.isPending} onClick={() => trust.mutate()}>
+              <Icon name="verified_user" /> Trust it
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
 function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
@@ -267,6 +319,19 @@ export function HarnessesView() {
                         <Icon name="rule" /> Review
                       </Button>
                     </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            {d.tools.length > 0 && (
+              <Section title="Workspace checks" count={d.tools.length}>
+                <p className="pb-2 text-xs text-muted-foreground">
+                  Tools in this workspace that implement checks a built-in doesn't. Until you trust one, its checks go to a person.
+                </p>
+                <ul className="divide-y rounded-lg border bg-card">
+                  {d.tools.map((t) => (
+                    <ToolRow key={t.tool} t={t} />
                   ))}
                 </ul>
               </Section>

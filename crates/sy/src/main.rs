@@ -106,9 +106,13 @@ Commands:
                         each built-in harness's supply here, and the criteria nothing supplies
   harness lint [<harness.json>…] [--people a,b] [--json]
                         a harness names no path, brand, person or model; exit 1 on a finding
-  harness checks [--json]
+  harness checks [<workspace>] [--json]
                         the built-in measured checks, what each reads, and each one's self-test on
-                        its planted defects
+                        its planted defects; with a workspace, its tools that implement checks and
+                        whether each is trusted
+  harness trust-tool <workspace> <tool>
+                        a person trusts a workspace tool, at its current hash, to decide the checks
+                        it implements; at a terminal only
   harness gate <workspace> <harness> --evidence <folder> [--task <request>] [--intent <i>]
                [--mode explore|ship] [--run <id>] [--escape <reason>] [--json]
                         runs the harness's checks on the evidence and writes the verdict: measured,
@@ -2024,9 +2028,10 @@ fn harness(args: &[String]) -> (u8, String) {
         Some("mcp") => harness_mcp(&args[1..]),
         Some("ci") => harness_ci(&args[1..]),
         Some("surfaces") => harness_surfaces(&args[1..]),
+        Some("trust-tool") => harness_trust_tool(&args[1..]),
         _ => (
             2,
-            "usage: sy harness resolve|brief|coverage|lint|checks|gate|decide|runs|propose|start|finish|hook|mcp|ci|surfaces|compile|accept|research …; run 'sy --help'"
+            "usage: sy harness resolve|brief|coverage|lint|checks|gate|decide|runs|propose|start|finish|hook|mcp|ci|surfaces|trust-tool|compile|accept|research …; run 'sy --help'"
                 .to_owned(),
         ),
     }
@@ -2294,6 +2299,40 @@ fn harness_gated(
 /// `sy harness checks [--json]`: the built-in checks, what each reads, and each one's self-test
 /// on its planted defects (HE6). Exit 1 when a check misses a defect or fires on good work.
 fn harness_checks(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--runs", "--dialect"]);
+    if let Some(root) = pos.first() {
+        let rootp = std::path::Path::new(root);
+        let ws = match harness_workspace("checks", rootp, args) {
+            Ok(w) => w,
+            Err(e) => return e,
+        };
+        let runs = match harness_runs_dir("checks", rootp, args) {
+            Ok(r) => r,
+            Err(e) => return e,
+        };
+        let approvals = sy_harness::gate::Approvals::load(&runs.dir);
+        let list = sy_harness::gate::workspace_checks(&ws, &approvals);
+        if args.iter().any(|a| a == "--json") {
+            let v: Vec<serde_json::Value> = list
+                .iter()
+                .map(|(n, i, h, t)| serde_json::json!({"tool": n, "implements": i, "hash": h, "trusted": t}))
+                .collect();
+            return (0, serde_json::to_string_pretty(&v).expect("serializes"));
+        }
+        let mut out = format!("{} workspace tools implement checks here:\n", list.len());
+        for (n, i, h, t) in &list {
+            out.push_str(&format!(
+                "  {} {n} ({}): {}\n",
+                if *t { "trusted  " } else { "untrusted" },
+                &h[..12],
+                i.join(", ")
+            ));
+        }
+        if list.iter().any(|x| !x.3) {
+            out.push_str("An untrusted tool's checks go to a person. Trust one at a terminal: sy harness trust-tool <workspace> <tool>\n");
+        }
+        return (0, out);
+    }
     let all = sy_harness::checks::all();
     let failing: Vec<String> = all.iter().flat_map(|c| c.self_test()).collect();
     let code = u8::from(!failing.is_empty());
@@ -2869,6 +2908,68 @@ fn harness_surfaces(args: &[String]) -> (u8, String) {
         ));
     }
     (0, out)
+}
+
+/// `sy harness trust-tool <workspace> <tool>`: a person trusts a workspace tool, at its current
+/// hash, to decide the checks it implements (D143). Asked at a terminal only (D140); an edit to
+/// the tool's manifest or script needs trusting again.
+fn harness_trust_tool(args: &[String]) -> (u8, String) {
+    use std::io::IsTerminal;
+    let pos = positionals(args, &["--runs", "--dialect"]);
+    let [root, name] = pos.as_slice() else {
+        return (
+            2,
+            "sy harness trust-tool: <workspace> <tool name>".to_owned(),
+        );
+    };
+    if !std::io::stdin().is_terminal() {
+        return (
+            1,
+            "sy harness trust-tool: a person decides, at a terminal or in the app; this isn't one"
+                .to_owned(),
+        );
+    }
+    let rootp = std::path::Path::new(root);
+    let ws = match harness_workspace("trust-tool", rootp, args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let runs = match harness_runs_dir("trust-tool", rootp, args) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let approvals = sy_harness::gate::Approvals::load(&runs.dir);
+    let Some((_, implements, hash, _)) = sy_harness::gate::workspace_checks(&ws, &approvals)
+        .into_iter()
+        .find(|x| x.0 == *name)
+    else {
+        return (
+            1,
+            format!("sy harness trust-tool: no tool {name} implements a check here"),
+        );
+    };
+    eprint!(
+        "{name} (hash {}) would decide {} for every harness gated here. Read its manifest and script first. Type the tool's name to trust it: ",
+        &hash[..12],
+        implements.join(", ")
+    );
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line).is_err() || line.trim() != *name {
+        return (
+            1,
+            "sy harness trust-tool: not confirmed; nothing recorded".to_owned(),
+        );
+    }
+    match sy_harness::gate::trust_tool(&ws, &runs, name) {
+        Ok(h) => (
+            0,
+            format!(
+                "Trusted {name} at {}. An edit to it needs trusting again.",
+                &h[..12]
+            ),
+        ),
+        Err(e) => (1, format!("sy harness trust-tool: {e}")),
+    }
 }
 
 /// `sy harness lint [<harness.json>…] [--people a,b] [--json]`: a harness names no path,
