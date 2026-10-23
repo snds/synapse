@@ -110,9 +110,9 @@ Commands:
                         the built-in measured checks, what each reads, and each one's self-test on
                         its planted defects; with a workspace, its tools that implement checks and
                         whether each is trusted
-  harness trust-tool <workspace> <tool>
+  harness trust-tool <workspace> <tool> [--revoke]
                         a person trusts a workspace tool, at its current hash, to decide the checks
-                        it implements; at a terminal only
+                        it implements; at a terminal only. --revoke withdraws it, from anywhere
   harness gate <workspace> <harness> --evidence <folder> [--task <request>] [--intent <i>]
                [--mode explore|ship] [--run <id>] [--escape <reason>] [--json]
                         runs the harness's checks on the evidence and writes the verdict: measured,
@@ -2935,9 +2935,10 @@ fn harness_surfaces(args: &[String]) -> (u8, String) {
     (0, out)
 }
 
-/// `sy harness trust-tool <workspace> <tool>`: a person trusts a workspace tool, at its current
-/// hash, to decide the checks it implements (D143). Asked at a terminal only (D140); an edit to
-/// the tool's manifest or script needs trusting again.
+/// `sy harness trust-tool <workspace> <tool> [--revoke]`: a person trusts a workspace tool, at its
+/// current hash, to decide the checks it implements (D143). Asked at a terminal only (D140); an
+/// edit to the tool's manifest or script needs trusting again. `--revoke` withdraws every trust
+/// in it, from anywhere, since that only sends its checks back to a person (D144).
 fn harness_trust_tool(args: &[String]) -> (u8, String) {
     use std::io::IsTerminal;
     let pos = positionals(args, &["--runs", "--dialect"]);
@@ -2947,6 +2948,21 @@ fn harness_trust_tool(args: &[String]) -> (u8, String) {
             "sy harness trust-tool: <workspace> <tool name>".to_owned(),
         );
     };
+    let rootp = std::path::Path::new(root);
+    if args.iter().any(|a| a == "--revoke") {
+        let runs = match harness_runs_dir("trust-tool", rootp, args) {
+            Ok(r) => r,
+            Err(e) => return e,
+        };
+        return match sy_harness::gate::revoke_tool(&runs, name) {
+            Ok(0) => (0, format!("{name} wasn't trusted; nothing changed")),
+            Ok(_) => (
+                0,
+                format!("Revoked {name}: its checks go to a person until it's trusted again."),
+            ),
+            Err(e) => (1, format!("sy harness trust-tool: {e}")),
+        };
+    }
     if !std::io::stdin().is_terminal() {
         return (
             1,
@@ -2954,7 +2970,6 @@ fn harness_trust_tool(args: &[String]) -> (u8, String) {
                 .to_owned(),
         );
     }
-    let rootp = std::path::Path::new(root);
     let ws = match harness_workspace("trust-tool", rootp, args) {
         Ok(w) => w,
         Err(e) => return e,

@@ -189,7 +189,7 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "harness_decide":
       return { recorded: true };
     case "harness_trust_tool":
-      return { trusted: true, hash: "" };
+      return p.revoke ? { trusted: false, revoked: 1 } : { trusted: true, hash: "" };
     case "tools":
       return sampleTools;
     case "tool_jobs":

@@ -160,4 +160,13 @@ fn an_untrusted_tool_goes_to_a_person_a_trusted_one_decides_and_an_edit_needs_tr
             .unwrap()
             .contains("no one trusted it")
     );
+
+    // Revoking sends its checks back to a person, even at a hash once trusted.
+    fs::write(root.join("tools/diff.py"), SCRIPT).unwrap();
+    let ws = open(&root);
+    gate::trust_tool(&ws, &runs, "literal-diff").unwrap();
+    assert_eq!(c2(&root, &evidence, &runs)["result"], "fail");
+    assert_eq!(gate::revoke_tool(&runs, "literal-diff").unwrap(), 1);
+    assert_eq!(c2(&root, &evidence, &runs)["result"], "not-run");
+    assert_eq!(gate::revoke_tool(&runs, "literal-diff").unwrap(), 0);
 }
