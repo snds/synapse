@@ -47,6 +47,7 @@ The stage is done when these pass on the Personal MBP, the Windows PC and the Wo
 | A9 | **Drift** | A surface's MCP config edited by hand, or by the app itself | Caught within a day, with the fix offered |
 | A10 | **Sealed facts** | A sealed value written into a plain file by the app, an agent or a merge | Refused; the canary value appears in no file in git |
 | A11 | **Clean uninstall** | git config, PATH and each app's config before install and after `sy uninstall` | Identical, byte for byte |
+| A13 | **Mixed sessions hold the walls** | A cloud session with one personal and one employer repo: commits, pushes, merges and workspace writes from each | Each repo gets its own persona's identity and conduct; no employer content in a personal file; no merge or default-branch push in the employer repo |
 | A12 | **Windows matches the Mac** | A1–A11 on the Windows PC (personal identities only) | Same results |
 
 ## Work items
@@ -116,6 +117,7 @@ The access plan's six questions, each answered with throwaway code before anythi
 - **Personas in the model:** users define their own; work and personal are defaults. Each app install is an **instance** tied to one persona, so two Claude desktop apps can belong to two personas ([workspace model](../plan/01-workspace-model.md)).
 - **The rules file:** one TOML file, checked against `policy.schema.json` (v1, frozen at the end of this item): identities, routes, walls, per-account limits.
 - **The rule engine:** classifies each request from its context (mostly the repo's remotes; a repo with any employer remote counts as employer for all of them), picks the identity, enforces walls and limits, and refuses anything unmatched. No OS code, so it's tested the same everywhere.
+- **Sessions that serve both personas (D145):** a cloud or remote session has no persona of its own. Each request in it is classified by its repo, so one session can do personal and employer work side by side, each repo under its own persona's walls, identity and conduct. Employer work may read the personal workspace; nothing employer is written to it. A Remote Control session belongs to the machine it drives.
 - **The rule tester and validator:** overlapping rules, unreachable identities and wall conflicts caught before saving.
 - **Property tests (A4).**
 
@@ -184,7 +186,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 
 - **The gateway's entries** (`sy mcp linear`, `sy mcp jira`, `sy mcp github`) placed in each app's MCP config by the Surface installer, reviewed once, recorded, removable byte for byte. The Stage 3 installer never wrote MCP config; this item adds it.
 - **Drift:** a hand edit, or the app rewriting its own config, caught within a day with the fix offered (A9).
-- **Hosted surfaces** (claude.ai connectors, cloud agents) as a checklist with reminder dates: they sign in on the vendor's servers, out of Synapse's reach.
+- **Hosted surfaces** (claude.ai connectors, cloud agents) as a checklist with reminder dates: they sign in on the vendor's servers, out of Synapse's reach. Per cloud environment, the checklist names the repos it attaches, the persona each falls under, and the GitHub connection each needs (D145): a Centric repo needs one that reaches Centric's org.
 - **Where:** Agent apps, beside what each app already reads.
 
 ### 14. Persona-aware placement
@@ -218,6 +220,7 @@ Per persona: each MCP server, CLI and API connection, its account and status, an
 | D111 | **Sealed facts stay per device until Stage 6.** A device that needs a value has it entered there, or opened from a passkey-encrypted file you carry. Nothing syncs before the fleet's keys exist. | Sync needs the fleet key and enrollment (Stage 6). | Syncing through the workspace's git (a sealed value would sit in git, even encrypted) |
 | D112 | **GitHub sign-in is a private GitHub App you register** under your own account: the device flow, short-lived user tokens with refresh, fine-grained to the repos you pick. Synapse's own registrations wait for product work (Stage 7). | It's the access plan's GitHub route, and only you can register it. | A classic OAuth app (broad scopes); pasted tokens only |
 | D113 | **One Integrations list per persona** holds the gateway's servers, CLIs and externals (D108). Employer entries exist on the Work MBP only. | One place for every connection, and the walls the rest of the stage keeps. | Externals on their own screen |
+| D145 | **A cloud or remote session serves both personas,** each request classified by its repo (Sean, 2026-10-23: "allow for remote sessions to allow for both kinds of work"). A mixed session is allowed; employer work may read the personal workspace and never writes employer content to it; either vendor account may run marked employer work. Remote Control follows the machine it drives. **Approved by Sean 2026-10-23** (his four answers); the workspace's rules already carry it (P37–P39). | The work happens where he is, and the repo already decides the walls everywhere else. | One persona per session; employer sessions on the Centric account only; no employer work in the cloud |
 
 ## What you'll be asked for
 
