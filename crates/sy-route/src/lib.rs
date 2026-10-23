@@ -11,6 +11,7 @@
 
 pub mod baseline;
 pub mod matching;
+pub mod suite;
 pub mod wsx;
 
 use std::collections::{HashMap, HashSet};
@@ -162,11 +163,28 @@ struct Skill {
     governed_by: Vec<String>,
     /// Its registry-tier hint: the load chain as file paths.
     hint: String,
+    /// Its `SKILL.md`, relative to the workspace.
+    path: String,
+}
+
+/// One skill as the router holds it, for the routing suite ([`suite`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillView {
+    pub name: String,
+    pub tier: Option<String>,
+    /// The triggers as written.
+    pub triggers: Vec<String>,
+    /// Its load chain, foundations first, ending with the skill (just the skill when none).
+    pub chain: Vec<String>,
+    pub related: Vec<String>,
+    pub governed_by: Vec<String>,
+    pub path: String,
 }
 
 /// A knowledge-index line with a `Triggers:` list, and the file it points to.
 #[derive(Debug)]
 struct IndexEntry {
+    name: String,
     triggers: Vec<Term>,
     hint: String,
 }
@@ -328,6 +346,10 @@ impl Router {
 
         let mut skills = Vec::new();
         for (name, rec) in registry.skills.unwrap_or_default().0 {
+            let path = rec
+                .get("path")
+                .and_then(Value::as_str)
+                .map_or_else(|| format!("03-skills/{name}/SKILL.md"), str::to_owned);
             let path_hint = chain_of(&name)
                 .iter()
                 .map(|n| format!("03-skills/{n}/SKILL.md"))
@@ -342,6 +364,7 @@ impl Router {
                 governed_by: python_iter(rec.get("governed_by")),
                 hint: format!("skill `{name}` (load chain, foundation-first): {path_hint}"),
                 tier: rec.get("tier").and_then(|v| v.as_str()).map(str::to_owned),
+                path,
                 name,
             });
         }
@@ -391,6 +414,7 @@ impl Router {
                         .map(|c| Term::new(c[1].to_owned()))
                         .collect();
                     entries.push(IndexEntry {
+                        name: name.clone(),
                         triggers,
                         hint: knowledge_line(&knowledge_target(root, &name)),
                     });
@@ -433,6 +457,7 @@ impl Router {
                 governed_by: Vec::new(),
                 hint: format!("skill `{}`: {}", w.name, w.path),
                 tier: Some(w.kind.clone()),
+                path: w.path.clone(),
             })
             .collect();
         Router {
@@ -458,6 +483,43 @@ impl Router {
         self.by_name
             .get(name)
             .and_then(|&i| self.skills[i].tier.as_deref())
+    }
+
+    /// Every skill as the router holds it, in registry order.
+    pub fn skill_views(&self) -> Vec<SkillView> {
+        self.skills
+            .iter()
+            .map(|s| SkillView {
+                name: s.name.clone(),
+                tier: s.tier.clone(),
+                triggers: s.triggers.iter().map(|t| t.text.clone()).collect(),
+                chain: self.chain(&s.name),
+                related: s.related.clone(),
+                governed_by: s.governed_by.clone(),
+                path: s.path.clone(),
+            })
+            .collect()
+    }
+
+    /// The curated routes: (trigger as written, hint).
+    pub fn curated_terms(&self) -> Vec<(String, String)> {
+        self.curated
+            .iter()
+            .map(|(t, h)| (t.text.clone(), h.clone()))
+            .collect()
+    }
+
+    /// The knowledge index's entries with `Triggers:` lists: (entry name, its triggers).
+    pub fn index_terms(&self) -> Vec<(String, Vec<String>)> {
+        self.index
+            .iter()
+            .map(|e| {
+                (
+                    e.name.clone(),
+                    e.triggers.iter().map(|t| t.text.clone()).collect(),
+                )
+            })
+            .collect()
     }
 
     /// How many skills the registry lists.

@@ -4979,6 +4979,7 @@ dependencies = [
  "blake3",
  "regex",
  "serde",
+ "serde-saphyr",
  "serde_json",
  "sha2 0.11.1",
  "sy-model",
