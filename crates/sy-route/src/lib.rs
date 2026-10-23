@@ -10,6 +10,7 @@
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 4.
 
 pub mod baseline;
+pub mod hubs;
 pub mod matching;
 pub mod suite;
 pub mod wsx;
@@ -585,6 +586,11 @@ impl Router {
             }
         }
 
+        // D133: foundations first across chains. Each chain already puts its foundation first;
+        // when two chains merge, one chain's foundation could follow the other's hub or spoke.
+        // A stable partition keeps every chain's own order. Suggestions and lenses above keep the
+        // merge order, so they answer as before.
+        let load = foundations_first(&load, |s| self.tier(s) == Some("foundation"));
         let paths = load
             .iter()
             .filter(|n| self.skill_files.contains(*n) || self.by_name.contains_key(*n))
@@ -690,6 +696,16 @@ impl Router {
         out.followthrough = followthrough(utterance, out.any_layer0);
         out
     }
+}
+
+/// D133: the foundations in a load set, then everything else, each group in its own order. Both
+/// groups keep the relative order they had, so every chain's own order (foundation, hub, spoke)
+/// still holds.
+pub fn foundations_first(load: &[String], is_foundation: impl Fn(&str) -> bool) -> Vec<String> {
+    let (mut first, rest): (Vec<String>, Vec<String>) =
+        load.iter().cloned().partition(|s| is_foundation(s));
+    first.extend(rest);
+    first
 }
 
 /// Longest match wins: a one-word trigger whose every occurrence lies inside a matched multiword

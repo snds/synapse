@@ -241,7 +241,9 @@ pub fn compare(baseline: &[Row], root: &Path, is_foundation: &dyn Fn(&str) -> bo
     };
     for row in baseline {
         let now = router.answer(&row.request.utterance);
-        let load_same = now.load == row.expect.load;
+        // A baseline taken before D133 may load a foundation late across chains; the same skills
+        // with foundations moved first are the same answer.
+        let load_same = now.load == crate::foundations_first(&row.expect.load, is_foundation);
         if load_same {
             e.load_exact += 1;
         }
@@ -362,14 +364,14 @@ mod tests {
         assert!(b.stable);
         assert_eq!(b.rows.len(), 11);
         assert!(b.inputs.values().all(Option::is_some), "{:?}", b.inputs);
-        // Chains merge in registry order, so alpha's foundation follows zeta: the source's own
-        // late foundation, which an import is not blamed for.
+        // Chains merge in registry order (zeta, then alpha's chain); D133 moves alpha's
+        // foundation ahead of zeta.
         let both = b
             .rows
             .iter()
             .find(|r| r.request.source == "workspace-case")
             .unwrap();
-        assert_eq!(both.expect.load, ["zeta", "found", "alpha"]);
+        assert_eq!(both.expect.load, ["found", "zeta", "alpha"]);
 
         let router = Router::load(ws.path());
         let found = |s: &str| router.tier(s) == Some("foundation");
@@ -382,8 +384,20 @@ mod tests {
             ),
             (11, 11, 0)
         );
-        assert!(same.baseline_foundations_late > 0);
+        assert_eq!(same.baseline_foundations_late, 0);
         assert!(same.differing.is_empty());
+
+        // A baseline taken before D133 loaded the foundation late; it is the source's own
+        // finding, and the same skills with foundations first still count as the same answer.
+        let mut old = b.rows.clone();
+        for r in &mut old {
+            if r.expect.load == ["found", "zeta", "alpha"] {
+                r.expect.load = vec!["zeta".into(), "found".into(), "alpha".into()];
+            }
+        }
+        let pre = compare(&old, ws.path(), &found);
+        assert_eq!((pre.load_exact, pre.foundations_out_of_order), (11, 0));
+        assert!(pre.baseline_foundations_late > 0);
 
         // An output that drops alpha's own trigger routes differently.
         let out = workspace();

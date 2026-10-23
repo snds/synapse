@@ -20,6 +20,10 @@ Commands:
                         (own triggers, description phrases, chains, reach, everyday sentences,
                         architecture) plus its routing cases file; exits 1 on a failure, and
                         on a warning too with --strict. --all lists every finding
+  routing hubs <workspace> [--json] [--all]
+                        hub depth (plan 11 §7): each hub's sections sorted into routing,
+                        standard, duplicate, spoke territory or homeless depth, with the words
+                        that could move out and the hub's size after. Read-only
   check <workspace> --layout <file> | --dialect <name> [--db <file>] [--json] [--all] [--tools] [--fix]
                         run the built-in checks; exits 1 on critical or high issues.
                         --tools also runs each checking tool's read-only, offline run.
@@ -1368,7 +1372,10 @@ fn route(args: &[String]) -> (u8, String) {
 /// `02-shared-references/skill-routing-cases.jsonl` when it has one.
 fn routing(args: &[String]) -> (u8, String) {
     use sy_route::suite::{self, Severity};
-    let usage = "sy routing test: name the workspace folder. Run 'sy --help'.".to_owned();
+    let usage = "sy routing test|hubs: name the workspace folder. Run 'sy --help'.".to_owned();
+    if args.first().map(String::as_str) == Some("hubs") {
+        return routing_hubs(&args[1..]);
+    }
     if args.first().map(String::as_str) != Some("test") {
         return (2, usage);
     }
@@ -1542,6 +1549,97 @@ fn routing(args: &[String]) -> (u8, String) {
         ));
     }
     (code, out.join("\n"))
+}
+
+/// `sy routing hubs <workspace> [--json] [--all]`: hub depth (plan 11 §7). Read-only; exits 0.
+fn routing_hubs(args: &[String]) -> (u8, String) {
+    use sy_route::hubs::{self, Kind};
+    let positional: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let [root] = positional[..] else {
+        return (
+            2,
+            "sy routing hubs: name the workspace folder. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    if !root.is_dir() {
+        return (
+            2,
+            format!("sy routing hubs: {} is not a folder", root.display()),
+        );
+    }
+    let report = hubs::review(root, &hubs::Limits::default());
+    if args.iter().any(|a| a == "--json") {
+        return (0, serde_json::to_string_pretty(&report).unwrap_or_default());
+    }
+    let all = args.iter().any(|a| a == "--all");
+    let kind = |k: Kind| match k {
+        Kind::Routing => "routing",
+        Kind::Contract => "contract",
+        Kind::Standard => "standard",
+        Kind::Duplicate => "duplicate",
+        Kind::Territory => "territory",
+        Kind::Homeless => "homeless",
+    };
+    let mut out = vec![format!(
+        "Hub depth on {}: {} hubs with spokes; {} carry words that could move to a spoke",
+        root.display(),
+        report.hubs.len(),
+        report.hubs.iter().filter(|h| h.movable > 0).count()
+    )];
+    for h in &report.hubs {
+        if h.movable == 0 && !h.sections.iter().any(|s| s.heavy) && !all {
+            continue;
+        }
+        out.push(String::new());
+        out.push(format!(
+            "{}: {} words, {} spokes; {} could move, {} words after",
+            h.name, h.words, h.spokes, h.movable, h.after
+        ));
+        for s in &h.sections {
+            if !s.kind.movable() && !s.heavy && !all {
+                continue;
+            }
+            let to = s
+                .target
+                .as_deref()
+                .map(|t| format!(" → {t}"))
+                .unwrap_or_default();
+            out.push(format!(
+                "  {:<9} {:>5}w  {}{to}  (wording {:.0}%, subject {:.2})",
+                if s.heavy { "heavy" } else { kind(s.kind) },
+                s.words,
+                s.heading,
+                s.shared_wording * 100.0,
+                s.subject
+            ));
+            if let Some(c) = &s.context {
+                out.push(format!("            {}", c.reason));
+                if c.needed {
+                    for e in &c.evidence {
+                        out.push(format!("            · {e}"));
+                    }
+                    out.push(format!(
+                        "            · loads with {} skills that chain through this hub",
+                        c.loaded_with
+                    ));
+                    if !c.referrers.is_empty() {
+                        out.push(format!(
+                            "            · pointed at by: {}",
+                            c.referrers.join(", ")
+                        ));
+                    }
+                    if !c.governed_by.is_empty() {
+                        out.push(format!(
+                            "            · governed by: {}",
+                            c.governed_by.join(", ")
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    (0, out.join("\n"))
 }
 
 /// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.

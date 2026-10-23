@@ -2,7 +2,7 @@
 title: The routing suite
 type: plan
 project: 26-synapse
-status: built 2026-10-23; D130–D134 proposed for Sean
+status: built 2026-10-23; D133 and D135 approved and built; D130–D132 and D134 proposed
 updated: 2026-10-23
 ---
 
@@ -63,7 +63,7 @@ Budgets (`Budget::default()`): p95 16,000 tokens, max 32,000, 50 ms per answer, 
 | Everyday sentences that load a skill | 2 of 60 (`battery`, `pasta`) | 0 of 82 |
 | Routing cases | 143 of 143 | 143 of 143 |
 | Tokens per answer p50 / p95 / max | 4,552 / 13,181 / 22,741 | 7,223 / 13,387 / 28,687 |
-| Answers loading a foundation late, across chains | 361 | 515 (more answers now load spokes) |
+| Answers loading a foundation late, across chains | 361 | 515 (more answers now load spokes); 0 after D133 |
 | Time per answer, max | 3–5 ms | 2–3 ms |
 
 p50 rose because answers now reach spokes, which load their hub and foundation too: the right reading costs more than the hub alone, and p95 barely moved. The workspace-side changes are recorded in the vault (`07-projects/19-workspace-brain/reports/routing-architecture-all-domains_v1.0_2026-10-23.md`).
@@ -75,7 +75,7 @@ p50 rose because answers now reach spokes, which load their hub and foundation t
 | D130 | **Proposed; built on it:** the suite writes its cases from the workspace (triggers, description phrases, chains) and adds a fixed, workspace-free noise corpus; a workspace's own cases file is read when present | Works on any workspace with no list to maintain, and finds what nobody thought to write down | A fixed request list per workspace |
 | D131 | **Proposed; built on it:** gates are the routing contract (own triggers reach, chains in order, nothing unreachable, one hub per area, the owner's cases, the p95 and time budgets); recall, collisions and architecture taste warn or note | A failure must mean the router is wrong, not that a workspace is young | Everything gates; nothing gates |
 | D132 | **Proposed; built on it:** hubs declare `area`, read by the suite, the compiler and the resolver; a contested area fails | One home per subspecialty, machine-checked | Infer areas from names |
-| D133 | **Proposed:** foundations load first across chains, not just within each (the open "foundations across chains" decision). The suite counts the cases (515 on Sean's workspace) | The contract says foundations first; today it holds per chain only | Keep per-chain order (the oracle's answers unchanged) |
+| D133 | **Approved by Sean 2026-10-23; built:** foundations load first across chains, not just within each (a stable partition after the merge; suggestions and lenses keep the merge order). The suite's count went from 515 to 0 | The contract says foundations first; today it holds per chain only | Keep per-chain order (the oracle's answers unchanged) |
 | D134 | **Proposed:** `sy routing test` runs in Health and in a workspace's CI where the app is installed, and its metrics join the scorecard (metric 21) | Routing regressions show up when a skill is added, not weeks later | Run it by hand only |
 
 ## 6. Not yet
@@ -83,3 +83,48 @@ p50 rose because answers now reach spokes, which load their hub and foundation t
 - **Description recall** is a metric, not a gate. Half the quoted phrases still miss; some are full sentences an author wrote as examples. Whether every quoted ask should become a trigger is the owner's call.
 - **Requests mined from session logs** (metric 4's second source) wait for the scan's agent passes.
 - **Hint lines** (Layer 0's curated, knowledge and index tiers) are covered only by the cases file's `expect_routes` and `expect_knowledge`; a generated family for them would mirror own-trigger.
+
+## 7. Hub depth
+
+**Why.** A hub loads in full before any of its spokes. When it also carries a subspecialty's
+depth, an agent answers from the hub, the spoke never loads, and the two copies drift. Word count
+alone doesn't show it: on Sean's workspace 20 hubs are over 1,500 words, and almost all of that is
+hub material (spoke tables, principles, the execution protocol #13 asks for, cross-hub references).
+
+**What it does.** `sy routing hubs <workspace> [--json] [--all]` reads each hub with spokes,
+section by section, and compares every section with the hub's spokes and the foundations it loads:
+five-word shingles for shared wording, TF-IDF cosine (over every skill in the workspace) for shared
+subject. Each section gets a kind:
+
+| Kind | Rule (defaults in `hubs::Limits`) | Movable |
+|---|---|---|
+| routing | names two or more spokes, on a quarter of its lines or more | no |
+| contract | a heading every hub carries (principles, protocol, grammar, boundaries, references, commands …); a contract that hands stages to two or more spokes stays one | no; over 600 words it's reported as heavy |
+| duplicate | 15% or more of its five-word runs are in one spoke or foundation (reference lists aside) | yes |
+| territory | more like one spoke than the spokes together, and either cosine 0.30 with a 0.15 lead over the next spoke, or 600+ words with cosine 0.20 and twice the next | yes |
+| homeless | 250+ words, not a contract, and unlike any spoke and the area as a whole | yes |
+| standard | anything else | no |
+
+`sy routing test` adds each hub's movable words as an architecture note. Each movable section carries its review context ([plan 12](12-review-context.md)): the shared passages or subject, how many skills load the hub, what points at the section and the decision notes that govern it, or a one-line "no context needed" when it's an exact short copy. The kinds are a
+reviewer's starting point, never an edit: nothing is moved without a reviewed change.
+
+**Calibration.** On the vault as it stood before the design rearchitecture (2026-10-22, `f278851`), it
+finds the case the audit found by hand: `ds-advisor`'s 2,689-word "Foundational Design Principles"
+as `design-foundations`' territory. A test (`tests/hubs.rs`) plants one section of each kind.
+
+**On Sean's workspace (2026-10-23).** 5 hubs were flagged. One move was made:
+`material-symbols-project`'s 581-word Figma icon-positioning technique went to a reference file the
+hub reads on demand (1,159 → 671 words). The other flags were reviewed and kept as hub material:
+
+- `lead-visual-qa`'s delta-analysis method is the one every visual-QA spoke shares;
+- `lead-game-developer`'s architecture principles belong to the Legion context the hub is scoped to;
+- `lead-motion-designer`'s directive is area-wide;
+- the boilerplate standards pointers are shared on purpose.
+
+Two heavy contracts are listed for later: `figma`'s execution protocol (1,122 words) and
+`lead-accessibility-architect`'s principles (810). **Precision is the limit:** method and philosophy
+sections read as homeless or territory, so a reviewer still decides each one.
+
+| # | Decision | Why | Alternatives |
+|---|---|---|---|
+| D135 | **Approved by Sean 2026-10-23; built:** hub depth is a report (`sy routing hubs`, notes in `sy routing test`), never a gate and never an automatic move | Its kinds need a reviewer; a move changes what loads | A gate on hub size; moving sections automatically |
