@@ -545,6 +545,13 @@ impl Router {
         }
     }
 
+    /// One skill's load chain as the registry precomputes it (ancestors, then the skill), or the
+    /// skill alone when it has none. A harness's brief adds its hub's chain to the request's load
+    /// set (Stage H, H1).
+    pub fn load_chain(&self, name: &str) -> Vec<String> {
+        self.chain(name)
+    }
+
     /// `skill-loadset.py`'s `load_set()`. No minimum length: a one-word request still loads.
     pub fn load_set(&self, utterance: &str) -> LoadSet {
         if let Some(w) = &self.wsx {

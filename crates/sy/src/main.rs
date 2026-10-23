@@ -95,6 +95,17 @@ Commands:
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
                         new folder, then the Create gate: no critical or high issue
 
+  harness resolve <workspace> <harness> [--task <request>] [--dialect <d>] [--json]
+                        the plan (Stage H): each criterion's supply bound to this workspace, keyed
+                        by the harness's hash, the index's hash and the task
+  harness brief <workspace> <harness> [--task <request>] [--open <criterion>] [--json]
+                        what the agent reads: Level 1 (the criteria and their checks), Level 2
+                        (the router's load set narrowed to the criteria's supply, foundations
+                        first); --open gives one criterion's Level 3
+  harness coverage <workspace> [--json]
+                        each built-in harness's supply here, and the criteria nothing supplies
+  harness lint [<harness.json>…] [--people a,b] [--json]
+                        a harness names no path, brand, person or model; exit 1 on a finding
   harness compile <workspace> --role <id or role.json> [--dialect <d>] [--out <new folder>]
                   [--json]
                         the harness compiler (Stage H): the role's harnesses against this
@@ -1958,12 +1969,290 @@ fn harness(args: &[String]) -> (u8, String) {
         Some("compile") => harness_compile(&args[1..]),
         Some("accept") => harness_accept(&args[1..]),
         Some("research") => harness_research(&args[1..]),
+        Some("resolve") => harness_resolve(&args[1..]),
+        Some("brief") => harness_brief(&args[1..]),
+        Some("coverage") => harness_coverage(&args[1..]),
+        Some("lint") => harness_lint(&args[1..]),
         _ => (
             2,
-            "usage: sy harness compile|accept <workspace> --role <id or role.json> …; run 'sy --help'"
+            "usage: sy harness resolve|brief|coverage|lint|compile|accept|research …; run 'sy --help'"
                 .to_owned(),
         ),
     }
+}
+
+/// A harness by built-in id or file.
+fn harness_named(cmd: &str, arg: &str) -> Result<sy_harness::Harness, (u8, String)> {
+    let library = sy_harness::library::harnesses()
+        .map_err(|e| (1, format!("sy harness {cmd}: the harness library: {e}")))?;
+    match library.into_iter().find(|h| h.id == arg) {
+        Some(h) => Ok(h),
+        None => std::fs::read_to_string(arg)
+            .map_err(|e| e.to_string())
+            .and_then(|t| sy_harness::Harness::parse(&t))
+            .map_err(|e| {
+                (
+                    1,
+                    format!("sy harness {cmd}: {arg} is neither a built-in harness nor a harness file: {e}"),
+                )
+            }),
+    }
+}
+
+fn harness_workspace(
+    cmd: &str,
+    root: &std::path::Path,
+    args: &[String],
+) -> Result<sy_harness::Workspace, (u8, String)> {
+    let dialect = flag(args, "--dialect")
+        .map_or_else(|| sy_plan::dialect::detect(root).dialect, str::to_owned);
+    sy_plan::dialect::layout(&dialect)
+        .and_then(|layout| sy_harness::Workspace::open(root, layout))
+        .map_err(|e| (1, format!("sy harness {cmd}: {e}")))
+}
+
+/// The workspace, the harness and the task for `resolve` and `brief`, planned.
+fn harness_planned(
+    cmd: &str,
+    args: &[String],
+) -> Result<(sy_harness::Workspace, sy_harness::Plan), (u8, String)> {
+    let pos = positionals(args, &["--task", "--dialect", "--open"]);
+    let [root, name] = pos.as_slice() else {
+        return Err((
+            2,
+            format!(
+                "sy harness {cmd}: name the workspace folder and the harness (an id or a file)"
+            ),
+        ));
+    };
+    let h = harness_named(cmd, name)?;
+    let ws = harness_workspace(cmd, std::path::Path::new(root), args)?;
+    let task = flag(args, "--task").unwrap_or("");
+    let plan = sy_harness::plan(&h, &ws, task);
+    Ok((ws, plan))
+}
+
+/// `sy harness resolve <workspace> <harness> [--task …] [--dialect <d>] [--json]`: the plan,
+/// keyed by the harness's hash, the index's hash and the task (Stage H item 5).
+fn harness_resolve(args: &[String]) -> (u8, String) {
+    let (_, plan) = match harness_planned("resolve", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    if args.iter().any(|a| a == "--json") {
+        return (
+            0,
+            serde_json::to_string_pretty(&plan).expect("a plan serializes"),
+        );
+    }
+    let r = &plan.resolution;
+    let mut out = format!(
+        "{} v{} · plan {}\n  harness {} · index {} · task {}\n  hub {}; {} resolved, {} gaps, {} task-bound, {} project-bound; supply resolution {:.0}%\n",
+        plan.key.harness,
+        plan.key.version,
+        &plan.key.key[..16],
+        &plan.key.harness_hash[..16],
+        &plan.key.index_hash[..16],
+        if plan.key.task.is_empty() {
+            "(none)"
+        } else {
+            plan.key.task.as_str()
+        },
+        r.hub.as_deref().unwrap_or("none"),
+        r.resolved,
+        r.gaps,
+        r.task_bound,
+        r.project_bound,
+        r.supply_resolution() * 100.0
+    );
+    for (c, line) in r.criteria.iter().zip(&plan.checks) {
+        out.push_str(&format!("  {} ({}): {}\n", c.id, line.class, line.by));
+        for b in &c.supply {
+            let state = match b.state {
+                sy_harness::State::Resolved => "ok ",
+                sy_harness::State::Gap => "gap",
+                sy_harness::State::TaskBound => "task",
+                sy_harness::State::ProjectBound => "proj",
+            };
+            let what = serde_json::to_string(&b.selector).expect("a selector serializes");
+            if b.paths.is_empty() {
+                out.push_str(&format!("    {state} {what}: {}\n", b.note));
+            } else {
+                out.push_str(&format!("    {state} {what}: {}\n", b.paths.join(", ")));
+            }
+        }
+    }
+    (0, out)
+}
+
+/// `sy harness brief <workspace> <harness> [--task …] [--open <criterion>] [--json]`: Level 1
+/// and Level 2 of the plan, or Level 3 for one criterion (Stage H item 6).
+fn harness_brief(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let (ws, plan) = match harness_planned("brief", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    if let Some(c) = flag(args, "--open") {
+        let Some(deep) = plan.open(&ws, c) else {
+            return (
+                1,
+                format!(
+                    "sy harness brief: {} has no criterion {c}",
+                    plan.key.harness
+                ),
+            );
+        };
+        if json {
+            return (0, serde_json::to_string_pretty(&deep).expect("serializes"));
+        }
+        let mut out = format!(
+            "Level 3 · {} {c} (~{} tokens)\n",
+            plan.key.harness, deep.tokens
+        );
+        for r in &deep.reading {
+            out.push_str(&format!("  read {} (~{})\n", r.path, r.tokens));
+        }
+        for n in &deep.notes {
+            out.push_str(&format!("  note {n}\n"));
+        }
+        return (0, out);
+    }
+    let brief = plan.brief(&ws);
+    if json {
+        return (
+            0,
+            serde_json::to_string_pretty(&brief).expect("a brief serializes"),
+        );
+    }
+    let mut out = format!(
+        "{}\nLevel 1 ~{} tokens · Level 2 ~{} tokens · the router's load set ~{} tokens · plan {}\n\n## Read first (Level 2)\n\n",
+        brief.level1.trim_end(),
+        brief.level1_tokens,
+        brief.level2_tokens,
+        brief.load_set_tokens,
+        &brief.key.key[..16]
+    );
+    if brief.level2.is_empty() {
+        out.push_str("Nothing the router loads for this request is in the criteria's supply; open Level 3 per criterion.\n");
+    }
+    for r in &brief.level2 {
+        out.push_str(&format!(
+            "- {} (~{}; {})\n",
+            r.path,
+            r.tokens,
+            r.for_criteria.join(", ")
+        ));
+    }
+    if !brief.dropped.is_empty() {
+        out.push_str(&format!(
+            "\nLeft out (loaded by the router, not needed by a criterion): {}\n",
+            brief.dropped.join(", ")
+        ));
+    }
+    if !brief.level3.is_empty() {
+        out.push_str(&format!(
+            "\nLevel 3 on demand: {} (sy harness brief … --open <criterion>)\n",
+            brief.level3.join(", ")
+        ));
+    }
+    (0, out)
+}
+
+/// `sy harness coverage <workspace> [--dialect <d>] [--json]`: each built-in harness's supply
+/// here, and the criteria nothing here supplies (Stage H item 7).
+fn harness_coverage(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--dialect"]);
+    let [root] = pos.as_slice() else {
+        return (
+            2,
+            "sy harness coverage: name the workspace folder".to_owned(),
+        );
+    };
+    let library = match sy_harness::library::harnesses() {
+        Ok(l) => l,
+        Err(e) => return (1, format!("sy harness coverage: the harness library: {e}")),
+    };
+    let ws = match harness_workspace("coverage", std::path::Path::new(root), args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let cov = sy_harness::lint::coverage(&library, &ws);
+    if args.iter().any(|a| a == "--json") {
+        return (
+            0,
+            serde_json::to_string_pretty(&cov).expect("coverage serializes"),
+        );
+    }
+    let mut out = format!("Supply coverage on {root}:\n");
+    for c in &cov {
+        out.push_str(&format!(
+            "  {} v{}: {:.0}% ({} of {} workspace-bound selectors; {} task-bound, {} project-bound){}\n",
+            c.harness,
+            c.version,
+            c.supply_resolution * 100.0,
+            c.resolved,
+            c.resolved + c.gaps,
+            c.task_bound,
+            c.project_bound,
+            if c.unsupplied.is_empty() {
+                String::new()
+            } else {
+                format!("; nothing here supplies {}", c.unsupplied.join(", "))
+            }
+        ));
+    }
+    (0, out)
+}
+
+/// `sy harness lint [<harness.json>…] [--people a,b] [--json]`: a harness names no path,
+/// brand, person or model (Stage H item 7, D118). With no file, the built-in library.
+fn harness_lint(args: &[String]) -> (u8, String) {
+    let people: Vec<String> = flag(args, "--people")
+        .map(|p| p.split(',').map(|s| s.trim().to_owned()).collect())
+        .unwrap_or_default();
+    let files = positionals(args, &["--people"]);
+    let harnesses: Vec<(String, sy_harness::Harness)> = if files.is_empty() {
+        match sy_harness::library::harnesses() {
+            Ok(l) => l.into_iter().map(|h| (h.id.clone(), h)).collect(),
+            Err(e) => return (1, format!("sy harness lint: the harness library: {e}")),
+        }
+    } else {
+        let mut v = Vec::new();
+        for f in &files {
+            match harness_named("lint", f) {
+                Ok(h) => v.push(((*f).to_owned(), h)),
+                Err(e) => return e,
+            }
+        }
+        v
+    };
+    let found: Vec<(String, Vec<sy_harness::lint::Finding>)> = harnesses
+        .iter()
+        .map(|(name, h)| (name.clone(), sy_harness::lint::lint(h, &people)))
+        .collect();
+    let bad = found.iter().any(|(_, f)| !f.is_empty());
+    if args.iter().any(|a| a == "--json") {
+        let v: serde_json::Value = found
+            .iter()
+            .map(|(n, f)| (n.clone(), serde_json::to_value(f).expect("serializes")))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        return (
+            u8::from(bad),
+            serde_json::to_string_pretty(&v).expect("serializes"),
+        );
+    }
+    let mut out = String::new();
+    for (name, f) in &found {
+        if f.is_empty() {
+            out.push_str(&format!("  ok {name}\n"));
+        }
+        for x in f {
+            out.push_str(&format!("  {name}{}: {} `{}`\n", x.at, x.kind, x.text));
+        }
+    }
+    (u8::from(bad), out)
 }
 
 /// The role, the library and the workspace as `compile` and `accept` take them, compiled.
