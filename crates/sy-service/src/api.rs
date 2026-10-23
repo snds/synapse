@@ -1061,7 +1061,24 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
                         after: &c.after,
                     })
                     .collect();
-                v["context"] = json!(sy_route::review::context(&root, &edits));
+                let mut context = sy_route::review::context(&root, &edits);
+                // A harness change brings its own: what changes, where it relaxes the gate, and
+                // which recent runs it would change (plan 12 §3).
+                if sy_harness::review::touches_harness(&edits) {
+                    let layout = shared.index.lock().map_err(failed)?.layout().clone();
+                    if let (Ok(ws), Ok(runs)) = (
+                        sy_harness::Workspace::open(&root, layout),
+                        harness_runs(&root),
+                    ) {
+                        let at = chrono::Local::now()
+                            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                        context = sy_harness::review::merge(
+                            context,
+                            sy_harness::review::context(&ws, &runs, &edits, &at),
+                        );
+                    }
+                }
+                v["context"] = json!(context);
             }
             Ok(v)
         }

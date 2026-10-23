@@ -23,6 +23,7 @@ pub mod model;
 pub mod propose;
 pub mod research;
 pub mod resolve;
+pub mod review;
 pub mod surface;
 
 pub use brief::{Brief, Plan, plan};

@@ -2,7 +2,7 @@
 title: Review context
 type: plan
 project: 26-synapse
-status: built 2026-10-23 for hub depth and every proposal; D136 confirmed by Sean 2026-10-23
+status: built 2026-10-23 for hub depth, every proposal, the compiler's plans and harness proposals; D136 confirmed by Sean 2026-10-23
 updated: 2026-10-23
 ---
 
@@ -65,13 +65,22 @@ what bears on the decision; nearby but irrelevant material stays out.
    every fix in Health shows it: check fixes, drafted fixes and agent fixes (D114) alike. The app
    shows a "What to weigh" section above the change when it's needed, and the one-line reason
    when it isn't. `sy propose` and `sy facts … impact` print it beside the diff and in `--json`.
-3. **The compiler's plans** (next): `sy harness accept` writes its proposals for review; they get
-   the same context when they reach the store.
+3. **The compiler's plans** (built 2026-10-23): `sy harness accept` prints each proposal's
+   context beside it, and `--json` carries it; in the app they're ordinary proposals, so Health
+   shows it as for any other.
 
 **No context needed** reads: regenerated files, formatting only, new files nothing points at yet,
 or small edits (three changed lines or fewer) that touch no routing field and remove no heading.
-4. **Harness proposals** (plan 09 §4.1): Reach and Self-interest are already engine-filled; review
-   context adds the rest, and the agent can't set the engine's parts.
+4. **Harness proposals** (plan 09 §4.1; built 2026-10-23): any proposal that writes a
+   `harnesses/<id>.json` always needs context, and gets three parts from `sy-harness::review` on
+   top of the router's: **what changes** (criteria added, retired or changed, with each check and
+   threshold before and after, and the version); **where it relaxes the gate** (a `must` or
+   `must-not` retired or made a `should`, a measured check handed to a judge, a person or nobody,
+   more retries; thresholds are listed, not judged, since whether a higher number is looser depends
+   on the check); and **runs it would change** (the last 20 runs of that harness whose evidence is
+   still there, replayed against the change without saving, and the ones whose verdict differs).
+   `sy harness propose`, the service's `proposal` answer and so the app's "What to weigh" all show
+   it. The agent can't set any of it.
 
 ## 4. Decision
 
