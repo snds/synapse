@@ -83,3 +83,48 @@ p50 rose because answers now reach spokes, which load their hub and foundation t
 - **Description recall** is a metric, not a gate. Half the quoted phrases still miss; some are full sentences an author wrote as examples. Whether every quoted ask should become a trigger is the owner's call.
 - **Requests mined from session logs** (metric 4's second source) wait for the scan's agent passes.
 - **Hint lines** (Layer 0's curated, knowledge and index tiers) are covered only by the cases file's `expect_routes` and `expect_knowledge`; a generated family for them would mirror own-trigger.
+
+## 7. Hub depth
+
+**Why.** A hub loads in full before any of its spokes. When it also carries a subspecialty's
+depth, an agent answers from the hub, the spoke never loads, and the two copies drift. Word count
+alone doesn't show it: on Sean's workspace 20 hubs are over 1,500 words, and almost all of that is
+hub material (spoke tables, principles, the execution protocol #13 asks for, cross-hub references).
+
+**What it does.** `sy routing hubs <workspace> [--json] [--all]` reads each hub with spokes,
+section by section, and compares every section with the hub's spokes and the foundations it loads:
+five-word shingles for shared wording, TF-IDF cosine (over every skill in the workspace) for shared
+subject. Each section gets a kind:
+
+| Kind | Rule (defaults in `hubs::Limits`) | Movable |
+|---|---|---|
+| routing | names two or more spokes, on a quarter of its lines or more | no |
+| contract | a heading every hub carries (principles, protocol, grammar, boundaries, references, commands …); a contract that hands stages to two or more spokes stays one | no; over 600 words it's reported as heavy |
+| duplicate | 15% or more of its five-word runs are in one spoke or foundation (reference lists aside) | yes |
+| territory | more like one spoke than the spokes together, and either cosine 0.30 with a 0.15 lead over the next spoke, or 600+ words with cosine 0.20 and twice the next | yes |
+| homeless | 250+ words, not a contract, and unlike any spoke and the area as a whole | yes |
+| standard | anything else | no |
+
+`sy routing test` adds each hub's movable words as an architecture note. The kinds are a
+reviewer's starting point, never an edit: nothing is moved without a reviewed change.
+
+**Calibration.** On the vault as it stood before the design rearchitecture (2026-10-22, `f278851`), it
+finds the case the audit found by hand: `ds-advisor`'s 2,689-word "Foundational Design Principles"
+as `design-foundations`' territory. A test (`tests/hubs.rs`) plants one section of each kind.
+
+**On Sean's workspace (2026-10-23).** 5 hubs were flagged. One move was made:
+`material-symbols-project`'s 581-word Figma icon-positioning technique went to a reference file the
+hub reads on demand (1,159 → 671 words). The other flags were reviewed and kept as hub material:
+
+- `lead-visual-qa`'s delta-analysis method is the one every visual-QA spoke shares;
+- `lead-game-developer`'s architecture principles belong to the Legion context the hub is scoped to;
+- `lead-motion-designer`'s directive is area-wide;
+- the boilerplate standards pointers are shared on purpose.
+
+Two heavy contracts are listed for later: `figma`'s execution protocol (1,122 words) and
+`lead-accessibility-architect`'s principles (810). **Precision is the limit:** method and philosophy
+sections read as homeless or territory, so a reviewer still decides each one.
+
+| # | Decision | Why | Alternatives |
+|---|---|---|---|
+| D135 | **Proposed; built on it:** hub depth is a report (`sy routing hubs`, notes in `sy routing test`), never a gate and never an automatic move | Its kinds need a reviewer; a move changes what loads | A gate on hub size; moving sections automatically |

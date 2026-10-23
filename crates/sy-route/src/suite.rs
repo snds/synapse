@@ -17,7 +17,7 @@
 //! - **lint** (gate and warn): stopword and one-letter triggers, filler phrases, collisions
 //!   across chains.
 //! - **architecture** (warn): one hub per area, one domain per name prefix, spokes with a hub,
-//!   thin hubs, likely duplicate spokes under different hubs.
+//!   thin hubs, likely duplicate spokes under different hubs, and hub depth ([`crate::hubs`]).
 //! - **cases** (gate): the workspace's own expectations (`skill-routing-cases.jsonl` shape).
 //! - **efficiency** (gate past a budget): tokens loaded per answer and time per answer.
 //!
@@ -241,14 +241,16 @@ impl Report {
 
 /// A skill with what its file says beyond the router's view.
 #[derive(Debug, Clone)]
-struct Entry {
-    view: SkillView,
-    hub: Option<String>,
+pub(crate) struct Entry {
+    pub(crate) view: SkillView,
+    pub(crate) hub: Option<String>,
     area: Option<String>,
-    domain: Option<String>,
+    pub(crate) domain: Option<String>,
     description: String,
+    /// The text after the frontmatter.
+    pub(crate) body: String,
     /// Body words (frontmatter excluded).
-    words: usize,
+    pub(crate) words: usize,
     /// Estimated tokens of the whole file.
     tokens: usize,
 }
@@ -291,7 +293,7 @@ fn text_field(m: &serde_json::Map<String, Value>, k: &str) -> Option<String> {
     }
 }
 
-fn entries(root: &Path, router: &Router) -> Vec<Entry> {
+pub(crate) fn entries(root: &Path, router: &Router) -> Vec<Entry> {
     router
         .skill_views()
         .into_iter()
@@ -304,6 +306,7 @@ fn entries(root: &Path, router: &Router) -> Vec<Entry> {
                 domain: text_field(&fm, "domain"),
                 description: text_field(&fm, "description").unwrap_or_default(),
                 words: body.split_whitespace().count(),
+                body: body.to_owned(),
                 tokens: text.len() / 4,
                 view,
             }
@@ -966,6 +969,40 @@ pub fn run(root: &Path, cases: &[HandCase], budget: &Budget) -> Report {
             if overlap >= budget.duplicate_overlap {
                 r.note("architecture", Severity::Info, Some(&a.view.name), None, format!("may duplicate `{}` (under {}): {:.0}% of the shorter description's words shared", b.view.name, b.hub.as_deref().unwrap_or("no hub"), overlap * 100.0));
             }
+        }
+    }
+
+    // hub depth (plan 11 §7): a hub's sections that read like a spoke's, notes only
+    for h in crate::hubs::review(root, &crate::hubs::Limits::default()).hubs {
+        if h.movable > 0 {
+            let parts: Vec<String> = h
+                .sections
+                .iter()
+                .filter(|s| s.kind.movable())
+                .map(|s| {
+                    format!(
+                        "{} ({} words{})",
+                        s.heading,
+                        s.words,
+                        s.target
+                            .as_deref()
+                            .map(|t| format!(", like {t}"))
+                            .unwrap_or_default()
+                    )
+                })
+                .collect();
+            r.note(
+                "architecture",
+                Severity::Info,
+                Some(&h.name),
+                None,
+                format!(
+                    "hub depth: {} of {} words may belong in a spoke: {}; see `sy routing hubs`",
+                    h.movable,
+                    h.words,
+                    parts.join("; ")
+                ),
+            );
         }
     }
 
