@@ -4900,6 +4900,7 @@ name = "sy-harness"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "chrono",
  "regex",
  "serde",
  "serde_json",
@@ -5000,6 +5001,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sy-check",
+ "sy-harness",
  "sy-index",
  "sy-model",
  "sy-os",

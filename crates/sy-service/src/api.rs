@@ -916,6 +916,17 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
             saved.state = State::Applied;
             saved.written = done.written.iter().map(|c| c.path.clone()).collect();
             store.update(&saved).map_err(failed)?;
+            // A reviewed harness proposal: its new hash is what the gate now accepts (Stage H item 11).
+            if let Some(runs) = sy_index::Index::default_path(&root) {
+                let runs = sy_harness::gate::Runs::at(&runs.with_extension("runs"));
+                let at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                sy_harness::propose::record_applied(&root, &runs, &saved.written, &saved.id, &at)
+                    .map_err(|e| {
+                    failed(format!(
+                        "applied, but the harness approval wasn't recorded: {e}"
+                    ))
+                })?;
+            }
             let now = std::time::Instant::now();
             let mut c = shared.conformance.lock().map_err(failed)?;
             for w in &done.written {
