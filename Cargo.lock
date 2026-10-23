@@ -4909,6 +4909,7 @@ dependencies = [
  "sy-model",
  "sy-plan",
  "sy-route",
+ "sy-surface",
  "sy-write",
  "tempfile",
 ]

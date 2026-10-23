@@ -122,6 +122,20 @@ Commands:
                         an agent's harness proposal with the plan 09 §4.1 evidence: returned when a
                         field is missing, held past the day's cap, else saved for review with the
                         engine's reach and self-interest; applying it bumps the version
+  harness start <workspace> <harness> --task <request> --evidence <folder> [--session <id>]
+                        opens a run for an agent session and prints its brief; the session's stop
+                        hook gates it when the agent tries to finish
+  harness hook stop <workspace>
+                        Claude Code's Stop hook (JSON on stdin): a failed verdict keeps the agent
+                        working with what to fix; a blocked one lets it stop and says why
+  harness mcp <workspace>
+                        the harness MCP server on stdio: harness_find, harness_brief, harness_open,
+                        harness_gate, harness_escalate, harness_propose
+  harness ci <workspace> [--list <harness-runs.json>] [--json]
+                        the CI floor: gates every run the workspace lists; exit 1 unless all pass
+  harness surfaces [--json] [--setup <app> <workspace>]
+                        how each agent app reaches the gate, and whether it can block; --setup
+                        prints the hook and MCP entries to add to that app's own settings
   harness compile <workspace> --role <id or role.json> [--dialect <d>] [--out <new folder>]
                   [--json]
                         the harness compiler (Stage H): the role's harnesses against this
@@ -2004,9 +2018,15 @@ fn harness(args: &[String]) -> (u8, String) {
         Some("decide") => harness_decide(&args[1..]),
         Some("runs") => harness_runs(&args[1..]),
         Some("propose") => harness_propose(&args[1..]),
+        Some("start") => harness_start(&args[1..]),
+        Some("finish") => harness_finish(&args[1..]),
+        Some("hook") => harness_hook(&args[1..]),
+        Some("mcp") => harness_mcp(&args[1..]),
+        Some("ci") => harness_ci(&args[1..]),
+        Some("surfaces") => harness_surfaces(&args[1..]),
         _ => (
             2,
-            "usage: sy harness resolve|brief|coverage|lint|checks|gate|decide|runs|propose|compile|accept|research …; run 'sy --help'"
+            "usage: sy harness resolve|brief|coverage|lint|checks|gate|decide|runs|propose|start|finish|hook|mcp|ci|surfaces|compile|accept|research …; run 'sy --help'"
                 .to_owned(),
         ),
     }
@@ -2556,67 +2576,299 @@ fn harness_propose(args: &[String]) -> (u8, String) {
         Ok(r) => r,
         Err(e) => return e,
     };
-    let now = now();
-    let date = now[..10].to_owned();
-    let outcome = match sy_harness::propose::propose(&filed, &h, &ws, rootp, &runs, &now) {
-        Ok(o) => o,
-        Err(missing) => {
-            return (
-                2,
-                format!(
-                    "Returned, not queued; fill these in and file again:\n  {}",
-                    missing.join("\n  ")
-                ),
-            );
-        }
+    let (_, store) = match open_store("harness propose", args) {
+        Ok(x) => x,
+        Err(e) => return e,
     };
-    match outcome {
-        sy_harness::propose::Outcome::Held { why } => {
-            let _ = sy_harness::propose::log(&runs, &h.id, &date, "held", "");
-            (0, format!("Held: {why}"))
-        }
-        sy_harness::propose::Outcome::Queued {
-            proposal,
-            reach,
-            self_interest,
+    let filing = match sy_harness::propose::file(&filed, &h, &ws, rootp, &runs, &store, &now()) {
+        Ok(f) => f,
+        Err(e) => return (1, format!("sy harness propose: {e}")),
+    };
+    match filing {
+        sy_harness::propose::Filing::Returned(missing) => (
+            2,
+            format!(
+                "Returned, not queued; fill these in and file again:\n  {}",
+                missing.join("\n  ")
+            ),
+        ),
+        sy_harness::propose::Filing::Held(why) => (0, format!("Held: {why}")),
+        sy_harness::propose::Filing::Saved {
+            id,
+            title,
+            why,
             flags,
-            after,
+            self_interest,
+            reach,
+            version,
+            diff,
         } => {
-            let (_, store) = match open_store("harness propose", args) {
-                Ok(x) => x,
-                Err(e) => return e,
-            };
-            let saved = match store.save(&proposal, &now) {
-                Ok(s) => s,
-                Err(e) => return (1, format!("sy harness propose: {e}")),
-            };
-            let _ = sy_harness::propose::log(&runs, &h.id, &date, "queued", &saved.id);
-            if let Some(mut r) = runs.load(&filed.run) {
-                r.proposals.push(saved.id.clone());
-                if let Err(e) = runs.save(&r) {
-                    return (
-                        1,
-                        format!(
-                            "sy harness propose: saved {}, but the run wasn't updated: {e}",
-                            saved.id
-                        ),
-                    );
-                }
-            }
             if args.iter().any(|a| a == "--json") {
-                return (0, serde_json::to_string_pretty(&serde_json::json!({
-                    "id": saved.id, "title": proposal.title, "reach": reach, "self_interest": self_interest,
-                    "flags": flags, "version": after.version, "diff": proposal.diff()})).expect("serializes"));
+                return (
+                    0,
+                    serde_json::to_string_pretty(&serde_json::json!({
+                    "id": id, "title": title, "reach": reach, "self_interest": self_interest,
+                    "flags": flags, "version": version, "diff": diff}))
+                    .expect("serializes"),
+                );
             }
             (
                 0,
                 format!(
-                    "Saved {} for review: {}\n{}\n\nThe run {} keeps its verdict. Review: sy proposals {root}; apply: sy apply {root} {}",
-                    saved.id, proposal.title, proposal.why, filed.run, saved.id
+                    "Saved {id} for review: {title}\n{why}\n\nThe run {} keeps its verdict. Review: sy proposals {root}; apply: sy apply {root} {id}",
+                    filed.run
                 ),
             )
         }
     }
+}
+
+/// `sy harness start <workspace> <harness> --task … --evidence <folder> [--session <id>]
+/// [--mode explore|ship]`: opens a run for an agent session and makes it the one the session's stop
+/// hook gates (Stage H item 13). Prints the brief the agent reads first.
+fn harness_start(args: &[String]) -> (u8, String) {
+    let pos = positionals(
+        args,
+        &[
+            "--task",
+            "--evidence",
+            "--session",
+            "--mode",
+            "--runs",
+            "--dialect",
+        ],
+    );
+    let [root, name] = pos.as_slice() else {
+        return (
+            2,
+            "sy harness start: name the workspace folder and the harness".to_owned(),
+        );
+    };
+    let rootp = std::path::Path::new(root);
+    let (Some(task), Some(evidence)) = (flag(args, "--task"), flag(args, "--evidence")) else {
+        return (2, "sy harness start: --task says what's asked, --evidence where the work's evidence will be".to_owned());
+    };
+    let mode = flag(args, "--mode").unwrap_or("ship");
+    let h = match harness_gated("start", rootp, name) {
+        Ok(h) => h,
+        Err(e) => return e,
+    };
+    let ws = match harness_workspace("start", rootp, args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let runs = match harness_runs_dir("start", rootp, args) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let session = flag(args, "--session").unwrap_or("default");
+    let ev = std::path::absolute(evidence).unwrap_or_else(|_| evidence.into());
+    let run = match sy_harness::surface::start(&h, &ws, &runs, session, task, &ev, mode, &now()) {
+        Ok(r) => r,
+        Err(e) => return (1, format!("sy harness start: {e}")),
+    };
+    let b = sy_harness::plan(&h, &ws, task).brief(&ws);
+    let mut out = format!(
+        "Started {run} for session {session}: put the evidence in {}.\n\n{}",
+        ev.display(),
+        b.level1
+    );
+    out.push_str("\n## Read first (Level 2)\n\n");
+    for r in &b.level2 {
+        out.push_str(&format!("- {} ({})\n", r.path, r.for_criteria.join(", ")));
+    }
+    (0, out)
+}
+
+/// `sy harness finish <workspace> [--session <id>]`: the session has no active run any more.
+fn harness_finish(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--session", "--runs"]);
+    let Some(root) = pos.first() else {
+        return (2, "sy harness finish: name the workspace folder".to_owned());
+    };
+    let runs = match harness_runs_dir("finish", std::path::Path::new(root), args) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    match sy_harness::surface::finish(&runs, flag(args, "--session").unwrap_or("default")) {
+        Ok(()) => (0, "No active run for the session.".to_owned()),
+        Err(e) => (1, format!("sy harness finish: {e}")),
+    }
+}
+
+/// `sy harness hook stop <workspace>`: Claude Code's Stop hook. Reads the hook's JSON on stdin and
+/// answers on stdout: a failed ship-mode verdict blocks the stop with what to fix; anything else
+/// lets the agent stop, with a message when there was a run.
+fn harness_hook(args: &[String]) -> (u8, String) {
+    use std::io::Read;
+    let pos = positionals(args, &["--runs", "--dialect"]);
+    let ["stop", root] = pos.as_slice() else {
+        return (2, "sy harness hook: stop <workspace>".to_owned());
+    };
+    let rootp = std::path::Path::new(root);
+    let mut text = String::new();
+    let _ = std::io::stdin().read_to_string(&mut text);
+    let input: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::json!({}));
+    let ws = match harness_workspace("hook", rootp, args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let runs = match harness_runs_dir("hook", rootp, args) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    match sy_harness::surface::stop_hook(&input, rootp, &ws, &runs, &now()) {
+        Ok(Some(v)) => (0, v.to_string()),
+        Ok(None) => (0, String::new()),
+        // A broken gate never traps the agent: it may stop, and the person sees why.
+        Err(e) => (
+            0,
+            serde_json::json!({"systemMessage": format!("Harness gate couldn't run: {e}")})
+                .to_string(),
+        ),
+    }
+}
+
+/// `sy harness mcp <workspace>`: the harness MCP server on stdio (plan 09 §5.1).
+fn harness_mcp(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--runs", "--dialect", "--db"]);
+    let Some(root) = pos.first() else {
+        return (2, "sy harness mcp: name the workspace folder".to_owned());
+    };
+    let rootp = std::path::Path::new(root);
+    let ws = match harness_workspace("mcp", rootp, args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let runs = match harness_runs_dir("mcp", rootp, args) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let (_, store) = match open_store("harness mcp", args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let server = sy_harness::surface::Mcp {
+        root: rootp,
+        ws: &ws,
+        runs: &runs,
+        store: &store,
+        now,
+    };
+    match server.serve(std::io::stdin().lock(), std::io::stdout().lock()) {
+        Ok(()) => (0, String::new()),
+        Err(e) => (1, format!("sy harness mcp: {e}")),
+    }
+}
+
+/// `sy harness ci <workspace> [--list <harness-runs.json>] [--json]`: the CI floor. Gates every run
+/// the workspace lists, in ship mode with a fresh run store; exit 1 unless every one passes.
+fn harness_ci(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--list", "--runs", "--dialect"]);
+    let Some(root) = pos.first() else {
+        return (2, "sy harness ci: name the workspace folder".to_owned());
+    };
+    let rootp = std::path::Path::new(root);
+    let list_path = flag(args, "--list")
+        .map_or_else(|| rootp.join("harness-runs.json"), std::path::PathBuf::from);
+    let list: Vec<sy_harness::surface::CiRun> = match std::fs::read_to_string(&list_path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).map_err(|e| e.to_string()))
+        .and_then(|v| serde_json::from_value(v["runs"].clone()).map_err(|e| e.to_string()))
+    {
+        Ok(l) => l,
+        Err(e) => return (2, format!("sy harness ci: {}: {e}", list_path.display())),
+    };
+    let ws = match harness_workspace("ci", rootp, args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let tmp = match tempfile::tempdir() {
+        Ok(t) => t,
+        Err(e) => return (1, format!("sy harness ci: {e}")),
+    };
+    let runs = match flag(args, "--runs") {
+        Some(d) => sy_harness::gate::Runs::at(std::path::Path::new(d)),
+        None => {
+            // A fresh store, with the workspace's reviewed hashes when this machine has them.
+            let fresh = sy_harness::gate::Runs::at(tmp.path());
+            if let Ok(own) = harness_runs_dir("ci", rootp, &[]) {
+                let _ = sy_harness::gate::Approvals::load(&own.dir).save(&fresh.dir);
+            }
+            fresh
+        }
+    };
+    let results = sy_harness::surface::ci(rootp, &ws, &runs, &list, &now());
+    let ok = results
+        .iter()
+        .all(|(_, o)| o.as_ref().is_ok_and(|o| o.verdict["result"] == "pass"));
+    if args.iter().any(|a| a == "--json") {
+        let v: Vec<serde_json::Value> = results
+            .iter()
+            .map(|(r, o)| match o {
+                Ok(o) => serde_json::json!({"run": r, "verdict": o.verdict}),
+                Err(e) => serde_json::json!({"run": r, "error": e}),
+            })
+            .collect();
+        return (
+            u8::from(!ok),
+            serde_json::to_string_pretty(&v).expect("serializes"),
+        );
+    }
+    let mut out = String::new();
+    for (r, o) in &results {
+        match o {
+            Ok(o) => out.push_str(&format!("{}\n", sy_harness::surface::summary(o))),
+            Err(e) => out.push_str(&format!("{} on {}: {e}\n", r.harness, r.evidence)),
+        }
+    }
+    out.push_str(if ok {
+        "CI: every listed run passes.\n"
+    } else {
+        "CI: not every listed run passes.\n"
+    });
+    (u8::from(!ok), out)
+}
+
+/// `sy harness surfaces [--json]`: for each agent app, how it reaches the gate and whether it can
+/// stop an agent from finishing (HT8).
+fn harness_surfaces(args: &[String]) -> (u8, String) {
+    let catalog: serde_json::Value =
+        serde_json::from_str(sy_surface::CATALOG).expect("the catalog parses");
+    let r = sy_harness::surface::reach(&catalog);
+    if let Some(id) = flag(args, "--setup") {
+        let pos = positionals(args, &["--setup"]);
+        let Some(root) = pos.first() else {
+            return (
+                2,
+                "sy harness surfaces --setup <app> <workspace>".to_owned(),
+            );
+        };
+        let Some(x) = r.iter().find(|x| x.surface == id) else {
+            return (
+                1,
+                format!("sy harness surfaces: no app {id} in the catalog"),
+            );
+        };
+        let root = std::path::absolute(root).unwrap_or_else(|_| root.into());
+        let sy =
+            std::env::current_exe().map_or_else(|_| "sy".to_owned(), |p| p.display().to_string());
+        return (0, sy_harness::surface::setup(x, &root, &sy));
+    }
+    if args.iter().any(|a| a == "--json") {
+        return (0, serde_json::to_string_pretty(&r).expect("serializes"));
+    }
+    let mut out = String::new();
+    for x in &r {
+        out.push_str(&format!(
+            "  {:<16} {:<10} {} {}\n",
+            x.surface,
+            x.mechanism,
+            if x.can_block { "blocks " } else { "reports" },
+            x.note
+        ));
+    }
+    (0, out)
 }
 
 /// `sy harness lint [<harness.json>…] [--people a,b] [--json]`: a harness names no path,

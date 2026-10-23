@@ -102,7 +102,14 @@ pub fn block(workspace: &Path) -> String {
         ),
         None => format!("Your workspace is at `{root}`. Read what you need from it."),
     };
-    format!("{BEGIN}\n{line}\n{END}\n")
+    // Harnesses (Stage H item 13): where an app reads rules only, this is how it reaches the gate.
+    // It can't stop the agent; the rules ask it to.
+    let gate = format!(
+        "When a harness covers your task (`sy harness brief {root} <harness> --task \"…\"` lists what it checks and what to read), \
+         run `sy harness gate {root} <harness> --evidence <folder> --task \"…\"` before you say it's done. \
+         A fail or blocked verdict means it isn't done."
+    );
+    format!("{BEGIN}\n{line}\n{gate}\n{END}\n")
 }
 
 /// Where a block starts and ends in a text (the end includes its line ending).

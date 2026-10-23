@@ -438,3 +438,67 @@ pub fn record_applied(
     }
     Ok(n)
 }
+
+/// What filing a proposal came to.
+#[derive(Debug, Clone, Serialize)]
+pub enum Filing {
+    /// Missing or wrong fields: back to the agent, nothing saved.
+    Returned(Vec<String>),
+    /// Past the day's cap.
+    Held(String),
+    Saved {
+        id: String,
+        title: String,
+        why: String,
+        flags: Vec<String>,
+        self_interest: bool,
+        reach: Reach,
+        version: u32,
+        diff: String,
+    },
+}
+
+/// Files a proposal the way every surface does: checked, then held or saved to the workspace's
+/// proposal store, logged against the day's cap, and listed on its run. The run keeps its verdict.
+pub fn file(
+    f: &Filed,
+    h: &Harness,
+    ws: &Workspace,
+    root: &Path,
+    runs: &Runs,
+    store: &sy_write::store::Store,
+    now: &str,
+) -> Result<Filing, String> {
+    let date = &now[..10.min(now.len())];
+    match propose(f, h, ws, root, runs, now) {
+        Err(missing) => Ok(Filing::Returned(missing)),
+        Ok(Outcome::Held { why }) => {
+            log(runs, &h.id, date, "held", "")?;
+            Ok(Filing::Held(why))
+        }
+        Ok(Outcome::Queued {
+            proposal,
+            reach,
+            self_interest,
+            flags,
+            after,
+        }) => {
+            let saved = store.save(&proposal, now)?;
+            log(runs, &h.id, date, "queued", &saved.id)?;
+            if let Some(mut r) = runs.load(&f.run) {
+                r.proposals.push(saved.id.clone());
+                runs.save(&r)?;
+            }
+            Ok(Filing::Saved {
+                id: saved.id,
+                title: proposal.title.clone(),
+                why: proposal.why.clone(),
+                flags,
+                self_interest,
+                reach,
+                version: after.version,
+                diff: proposal.diff(),
+            })
+        }
+    }
+}

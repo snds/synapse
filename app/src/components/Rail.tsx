@@ -14,7 +14,7 @@ import { overviewQuery, profileQuery, severityCounts } from "@/lib/engine";
  * to apps, accounts, agents and plugins lives in Settings; making a workspace (Create, Import) is
  * the "Add a workspace" control below Settings.
  */
-export type Place = "home" | "library" | "graph" | "skills" | "health" | "projects" | "settings" | "create" | "import" | "merge";
+export type Place = "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "settings" | "create" | "import" | "merge";
 
 export const PLACES: { group: string; items: { id: Place; label: string; icon: IconName }[] }[] = [
   { group: "Workspace", items: [
@@ -23,6 +23,7 @@ export const PLACES: { group: string; items: { id: Place; label: string; icon: I
     { id: "graph", label: "Graph", icon: "hub" },
     { id: "skills", label: "Domains & skills", icon: "category" },
     { id: "health", label: "Health", icon: "monitor_heart" },
+    { id: "harnesses", label: "Harnesses", icon: "verified" },
     { id: "projects", label: "Projects", icon: "view_kanban" },
   ] },
 ];

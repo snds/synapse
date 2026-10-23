@@ -25,3 +25,4 @@ tempfile = "3.27.0"
 
 [dev-dependencies]
 sy-check = { path = "../sy-check" }
+sy-surface = { path = "../sy-surface" }
