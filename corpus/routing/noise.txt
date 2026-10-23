@@ -1,0 +1,86 @@
+# Everyday sentences that ask for no skill. The routing suite (plan 11) routes each one and
+# reports any skill it loads: a trigger that fires here is an everyday word. One sentence per
+# line; `#` lines are comments. No workspace's own terms belong here.
+Good morning! How are you doing today?
+Thanks, that's all for now.
+Let me think about it and get back to you.
+I'll be out of the office on Friday.
+Can you remind me what we talked about yesterday?
+That sounds good to me.
+Sorry, I meant the other one.
+Never mind, ignore my last message.
+What time is it in Tokyo right now?
+I'm going to grab lunch, back in an hour.
+The weather is lovely this afternoon.
+My cat knocked a glass off the table again.
+We're having pasta for dinner tonight.
+The game starts at seven, so I need to leave by six.
+Happy birthday to my sister!
+I just got back from a long walk.
+Could you say that again more slowly?
+Okay, sounds like a plan.
+I'm not sure I follow, can you explain it differently?
+Let's pick this up again tomorrow morning.
+Please keep it short this time.
+Great, thank you so much for the help.
+Hmm, interesting. Tell me more.
+I need a minute to read through this.
+Is it going to rain this weekend?
+My train is running about ten minutes late.
+I had a really good coffee this morning.
+We should catch up sometime next week.
+What did you mean by that?
+Yes, go ahead.
+No, that's not what I asked for.
+I'll check with my partner and let you know.
+The kids are finally asleep.
+Remind me to call my mom later.
+That's funny, I didn't expect that.
+Can we slow down a little?
+I'm feeling a bit tired today.
+Let me know when you're done.
+Wait, go back to the earlier point.
+I appreciate you taking the time.
+How long will this take, roughly?
+Just checking in to see how things are going.
+I'll be on a flight most of tomorrow.
+Pick whichever you think is best.
+I'm happy with that answer.
+It's been a long week.
+See you on Monday.
+I forgot my umbrella at home.
+The meeting got moved to Thursday afternoon.
+Can you keep that in mind for later?
+I don't have a strong opinion either way.
+Sounds fair enough.
+Let me grab a pen and write this down.
+We went hiking in the mountains last summer.
+My phone battery is almost dead.
+I'm listening to an old album I used to love.
+Thanks for being patient with me.
+Hold on, someone is at the door.
+What would you do in my position?
+I think that's everything for today.
+I dread Mondays a little.
+She took the bad news in stride.
+How did your parents react when you told them?
+I don't have permission to park there.
+I'm reading a mystery novel full of suspense.
+Let's play a board game tonight.
+My laptop battery dies so fast these days.
+We're trying to shrink our carbon footprint at home.
+The lighting in that restaurant was lovely.
+I left my keys somewhere in the kitchen.
+# Work chatter: ordinary words at work that ask for no specialist.
+This is blocking me, can we talk later?
+Give it a shot and let me know how it goes.
+I'll take a shot at the first draft tonight.
+That framing makes sense to me.
+Let's move on to the next item on the agenda.
+Can you circle back on this tomorrow?
+I'm heads-down until lunch, ping me after.
+Thanks for the quick turnaround.
+Let's keep the scope small for now.
+Who should I ask about this?
+I'll send the notes after the call.
+Can we push the sync to next week?

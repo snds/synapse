@@ -1,0 +1,85 @@
+---
+title: The routing suite
+type: plan
+project: 26-synapse
+status: built 2026-10-23; D130–D134 proposed for Sean
+updated: 2026-10-23
+---
+
+# The routing suite
+
+**TL;DR:** `sy routing test <workspace>` checks that a workspace's router sends each request to the skill that owns it, in the right order, without loading what the request didn't ask for, and cheaply. It works on any workspace the router reads, in either dialect, because it **writes most of its cases from the workspace itself**: every trigger, every phrase a description quotes, every load chain. Then it adds everyday sentences that must load nothing, architecture lints from the design-skill rearchitecture, the workspace's own routing cases, and budgets for tokens and time. The E2 oracle (Stage 1) proves the Rust router answers like the Python one; this suite proves the answers are *right*.
+
+**Status:** built 2026-10-23 at Sean's ask ("create a comprehensive testing suite for the router that would work for any potential routing … make sure [the app] can route agents correctly and efficiently"). It runs on Sean's workspace, the ten T2 workspaces and generated ones. D130–D134 are proposed; work proceeded on them.
+
+---
+
+## 1. Why
+
+The design-skill rearchitecture (2026-10-22) found that most design subspecialties were present but unreachable: in 19 everyday asks, 2 reached their owner. Nothing had measured it. The E2 oracle compares two routers with each other, so a wrong answer both give passes. The workspace's own corpus (`skill-routing-cases.jsonl`) checks the asks someone thought to write down. Neither asks whether *every* skill can be reached, or whether ordinary English sets the router off.
+
+## 2. What it checks
+
+Each family writes its cases from the workspace, so it needs no list for a new workspace. A **gate** fails the run; a **warning** fails it only with `--strict`; a **note** never fails it.
+
+| Family | Cases | Gate |
+|---|---|---|
+| **own-trigger** | Every trigger, bare and inside three neutral carrier sentences, must reach its own skill | gate |
+| **chain** | Every load chain ends with its skill, names each step once, names only skills that exist, puts foundations before hubs before spokes, and contains the spoke's hub; the same request twice gives the same answer. Answers that load a foundation after another chain's hub or spoke are counted | gate; the cross-chain count is a warning |
+| **reach** | Each skill is reached by its own triggers, through another skill's chain, as a lens, by a curated route, or only through its hub's prose | unreachable is a gate; hub-prose-only is a warning |
+| **description** | Each phrase a description quotes ("Trigger on …") is asked; it should load the skill | warning (recall metric) |
+| **noise** | Everyday sentences and work chatter (`corpus/routing/noise.txt`, no workspace's own terms) must load nothing; each carrier with a nonsense word in place of the trigger must load nothing | over the rate budget is a gate |
+| **metamorphic** | Politeness ("Please — … Thanks!") and upper case don't change what matches | warning |
+| **lint** | Stopword and one-letter triggers; filler-only phrases; one trigger loading unrelated chains | stopword is a gate; filler a warning; collisions a note |
+| **architecture** | One hub per `area`; one domain per spoke-name prefix; every spoke has a hub that exists; hubs with spokes declare an area; hubs over the thin-hub budget; likely duplicate spokes under different hubs | contested area and a missing hub are gates; the rest warn or note |
+| **cases** | The workspace's routing cases: `expect_skills`, `forbid_skills`, `expect_routes`, `forbid_routes`, `expect_knowledge`, `forbid_knowledge`, `min_layer0` | gate |
+| **efficiency** | Estimated tokens (bytes ÷ 4) each answer loads, p50, p95 and max, with the widest answers named; microseconds per answer | p95 tokens and max time are gates; max tokens warns |
+
+Budgets (`Budget::default()`): p95 16,000 tokens, max 32,000, 50 ms per answer, 5% of everyday sentences, thin hubs 1,500 words, 50% description overlap for a likely duplicate. `--max-tokens` sets the p95.
+
+**Dialects.** A `wsx` workspace's router loads no chains, by design (its rules, ported for C12). The suite reports that once, as a warning that spokes load without their hub, instead of failing each spoke.
+
+**Privacy.** The report names triggers, which can be private. It's printed for the workspace's owner and never sent anywhere. The noise corpus holds no workspace's terms.
+
+## 3. How it's tested
+
+`crates/sy-route/tests/suite.rs`:
+
+- **A clean workspace passes** with no warning: every trigger reaches its skill, every quoted phrase too, nothing is hub-prose-only, its case passes.
+- **Fourteen planted defects are each caught** by the family that owns them: a contested area, a hub-prose spoke, an unreachable spoke, a hubless spoke, a spoke loaded before its hub, a chain naming a missing skill, a spoke whose hub isn't in its chain, a stopword trigger, a filler trigger, an everyday trigger over the noise budget, a prefix across two domains, a likely duplicate, an unreached description phrase, a failing case, and an over-budget p95.
+- **Generated workspaces** (25 rounds, a deterministic generator): own-trigger recall is 100%, nothing fires on noise, no chain fails, and two runs agree.
+- **The T2 corpus** (ten `wsx` workspaces): no failure, own-trigger recall 100%.
+
+`crates/sy/src/main.rs` tests the command: the exit codes, `--json`, and a cases file that fails the run.
+
+## 4. Results on Sean's workspace
+
+| | Before (2026-10-23, after the design rearchitecture) | After the all-domains pass |
+|---|---|---|
+| Triggers | 1,806 | 2,586 |
+| Own triggers that reach their skill | 100% | 100% |
+| Skills reached only through hub prose | 129 | 0 |
+| Description phrases that reach their skill | 155 of 476 (33%) | 234 of 476 (49%) |
+| Everyday sentences that load a skill | 2 of 60 (`battery`, `pasta`) | 0 of 82 |
+| Routing cases | 143 of 143 | 143 of 143 |
+| Tokens per answer p50 / p95 / max | 4,552 / 13,181 / 22,741 | 7,223 / 13,387 / 28,687 |
+| Answers loading a foundation late, across chains | 361 | 515 (more answers now load spokes) |
+| Time per answer, max | 3–5 ms | 2–3 ms |
+
+p50 rose because answers now reach spokes, which load their hub and foundation too: the right reading costs more than the hub alone, and p95 barely moved. The workspace-side changes are recorded in the vault (`07-projects/19-workspace-brain/reports/routing-architecture-all-domains_v1.0_2026-10-23.md`).
+
+## 5. Decisions
+
+| # | Decision | Why | Alternatives |
+|---|---|---|---|
+| D130 | **Proposed; built on it:** the suite writes its cases from the workspace (triggers, description phrases, chains) and adds a fixed, workspace-free noise corpus; a workspace's own cases file is read when present | Works on any workspace with no list to maintain, and finds what nobody thought to write down | A fixed request list per workspace |
+| D131 | **Proposed; built on it:** gates are the routing contract (own triggers reach, chains in order, nothing unreachable, one hub per area, the owner's cases, the p95 and time budgets); recall, collisions and architecture taste warn or note | A failure must mean the router is wrong, not that a workspace is young | Everything gates; nothing gates |
+| D132 | **Proposed; built on it:** hubs declare `area`, read by the suite, the compiler and the resolver; a contested area fails | One home per subspecialty, machine-checked | Infer areas from names |
+| D133 | **Proposed:** foundations load first across chains, not just within each (the open "foundations across chains" decision). The suite counts the cases (515 on Sean's workspace) | The contract says foundations first; today it holds per chain only | Keep per-chain order (the oracle's answers unchanged) |
+| D134 | **Proposed:** `sy routing test` runs in Health and in a workspace's CI where the app is installed, and its metrics join the scorecard (metric 21) | Routing regressions show up when a skill is added, not weeks later | Run it by hand only |
+
+## 6. Not yet
+
+- **Description recall** is a metric, not a gate. Half the quoted phrases still miss; some are full sentences an author wrote as examples. Whether every quoted ask should become a trigger is the owner's call.
+- **Requests mined from session logs** (metric 4's second source) wait for the scan's agent passes.
+- **Hint lines** (Layer 0's curated, knowledge and index tiers) are covered only by the cases file's `expect_routes` and `expect_knowledge`; a generated family for them would mirror own-trigger.

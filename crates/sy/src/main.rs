@@ -15,6 +15,11 @@ Commands:
   route <workspace> \"<request>\" [--json] [--hints]
                         the skills a request loads (foundations first), in skill-loadset.py's
                         formats; exits 2 when nothing loads. --hints adds the Layer 0 lines
+  routing test <workspace> [--cases <file>] [--json] [--strict] [--all] [--max-tokens <n>]
+                        the routing suite (plan 11): cases written from the workspace itself
+                        (own triggers, description phrases, chains, reach, everyday sentences,
+                        architecture) plus its routing cases file; exits 1 on a failure, and
+                        on a warning too with --strict. --all lists every finding
   check <workspace> --layout <file> | --dialect <name> [--db <file>] [--json] [--all] [--tools] [--fix]
                         run the built-in checks; exits 1 on critical or high issues.
                         --tools also runs each checking tool's read-only, offline run.
@@ -126,6 +131,7 @@ fn run(args: &[String]) -> (u8, String) {
     match args.first().map(String::as_str) {
         Some("index") => index(&args[1..]),
         Some("route") => route(&args[1..]),
+        Some("routing") => routing(&args[1..]),
         Some("check") => check(&args[1..]),
         Some("tool") => tool(&args[1..]),
         Some("names") => names(&args[1..]),
@@ -1355,6 +1361,187 @@ fn route(args: &[String]) -> (u8, String) {
         return (code, String::new());
     }
     (0, text)
+}
+
+/// `sy routing test <workspace> [--cases <file>] [--json] [--strict] [--all] [--max-tokens <n>]`:
+/// the routing suite (plan 11). The cases file defaults to the workspace's own
+/// `02-shared-references/skill-routing-cases.jsonl` when it has one.
+fn routing(args: &[String]) -> (u8, String) {
+    use sy_route::suite::{self, Severity};
+    let usage = "sy routing test: name the workspace folder. Run 'sy --help'.".to_owned();
+    if args.first().map(String::as_str) != Some("test") {
+        return (2, usage);
+    }
+    let rest = &args[1..];
+    let valued = ["--cases", "--max-tokens"];
+    let mut positional = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        if valued.contains(&rest[i].as_str()) {
+            i += 2;
+            continue;
+        }
+        if !rest[i].starts_with("--") {
+            positional.push(&rest[i]);
+        }
+        i += 1;
+    }
+    let [root] = positional[..] else {
+        return (2, usage);
+    };
+    let root = std::path::Path::new(root);
+    if !root.is_dir() {
+        return (
+            2,
+            format!("sy routing test: {} is not a folder", root.display()),
+        );
+    }
+    let cases_path = flag(rest, "--cases")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(suite::CASES));
+    let cases = match std::fs::read_to_string(&cases_path) {
+        Ok(text) => match suite::read_cases(&text) {
+            Ok(c) => c,
+            Err(e) => return (2, format!("sy routing test: {}: {e}", cases_path.display())),
+        },
+        Err(_) if flag(rest, "--cases").is_none() => Vec::new(),
+        Err(e) => return (2, format!("sy routing test: {}: {e}", cases_path.display())),
+    };
+    let mut budget = suite::Budget::default();
+    if let Some(n) = flag(rest, "--max-tokens") {
+        match n.parse() {
+            Ok(n) => budget.tokens_p95 = n,
+            Err(_) => {
+                return (
+                    2,
+                    format!("sy routing test: --max-tokens takes a number, not {n}"),
+                );
+            }
+        }
+    }
+    let report = suite::run(root, &cases, &budget);
+    let strict = rest.iter().any(|a| a == "--strict");
+    let code = if report.failed() > 0 || (strict && report.warned() > 0) {
+        1
+    } else {
+        0
+    };
+    if rest.iter().any(|a| a == "--json") {
+        return (
+            code,
+            serde_json::to_string_pretty(&report).unwrap_or_default(),
+        );
+    }
+    let m = &report.metrics;
+    let pct = |x: f64| format!("{:.1}%", x * 100.0);
+    let mut out = vec![
+        format!(
+            "Routing suite on {} ({} dialect): {}",
+            root.display(),
+            report.dialect,
+            report.status.to_uppercase()
+        ),
+        format!(
+            "  {} skills, {} triggers; {} failures, {} warnings",
+            m.skills,
+            m.triggers,
+            report.failed(),
+            report.warned()
+        ),
+        format!("  own triggers reach their skill: {}", pct(m.own_recall)),
+        format!(
+            "  description phrases reach their skill: {}",
+            m.description_recall
+                .map_or("no quoted phrases".to_owned(), |r| format!(
+                    "{} of {} ({})",
+                    (r * m.description_phrases as f64).round(),
+                    m.description_phrases,
+                    pct(r)
+                ))
+        ),
+        format!(
+            "  reach: {} direct, {} through a chain, {} as a lens, {} by a curated route, {} only through hub prose, {} unreachable",
+            m.reach.direct,
+            m.reach.via_chain,
+            m.reach.as_lens,
+            m.reach.curated,
+            m.reach.hub_prose,
+            m.reach.unreachable
+        ),
+        format!(
+            "  everyday sentences that load a skill: {}",
+            pct(m.noise_fire_rate)
+        ),
+        format!(
+            "  your routing cases: {} of {}",
+            m.hand_passed, m.hand_cases
+        ),
+        format!(
+            "  tokens per answer p50 / p95 / max: {} / {} / {} (budget p95 {}); longest chain {}",
+            m.tokens_p50, m.tokens_p95, m.tokens_max, report.budget.tokens_p95, m.chain_max
+        ),
+        format!(
+            "  time per answer p95 / max: {} / {} µs",
+            m.micros_p95, m.micros_max
+        ),
+        format!(
+            "  answers loading a foundation late (across chains): {}",
+            m.foundation_late
+        ),
+        String::new(),
+        "Family        run   pass  fail  warn".to_owned(),
+    ];
+    for (name, t) in &report.families {
+        out.push(format!(
+            "{name:<12} {:>5} {:>6} {:>5} {:>5}",
+            t.run, t.passed, t.failed, t.warned
+        ));
+    }
+    let all = rest.iter().any(|a| a == "--all");
+    let mut shown: std::collections::BTreeMap<(Severity, &str), usize> = Default::default();
+    let mut hidden: std::collections::BTreeMap<(Severity, String), usize> = Default::default();
+    for f in &report.findings {
+        let n = shown.entry((f.severity, f.family.as_str())).or_default();
+        if !all && *n >= 12 {
+            *hidden.entry((f.severity, f.family.clone())).or_default() += 1;
+            continue;
+        }
+        if *n == 0 {
+            out.push(String::new());
+            out.push(format!(
+                "{} — {}",
+                f.family,
+                match f.severity {
+                    Severity::Fail => "failures",
+                    Severity::Warn => "warnings",
+                    Severity::Info => "notes",
+                }
+            ));
+        }
+        *n += 1;
+        let who = f
+            .skill
+            .as_deref()
+            .map(|s| format!("{s}: "))
+            .unwrap_or_default();
+        let ask = f
+            .utterance
+            .as_deref()
+            .map(|u| format!(" — \"{u}\""))
+            .unwrap_or_default();
+        out.push(format!("  {who}{}{ask}", f.message));
+    }
+    for ((sev, fam), n) in hidden {
+        out.push(format!(
+            "  (+{n} more {fam} {}; --all lists them)",
+            match sev {
+                Severity::Fail => "failures",
+                Severity::Warn => "warnings",
+                Severity::Info => "notes",
+            }
+        ));
+    }
+    (code, out.join("\n"))
 }
 
 /// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.
@@ -2808,6 +2995,45 @@ mod tests {
             run(&args(&["route", "/nonexistent-workspace", "audit this"])).0,
             2
         );
+    }
+
+    #[test]
+    fn routing_test_reports_and_gates() {
+        assert_eq!(run(&args(&["routing"])).0, 2);
+        assert_eq!(run(&args(&["routing", "test"])).0, 2);
+        assert_eq!(
+            run(&args(&["routing", "test", "/nonexistent-workspace"])).0,
+            2
+        );
+        let ws = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/t2/minimal");
+        let (code, text) = run(&args(&["routing", "test", ws]));
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            text.contains("own triggers reach their skill: 100.0%"),
+            "{text}"
+        );
+        let (code, json) = run(&args(&["routing", "test", ws, "--json"]));
+        assert_eq!(code, 0);
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["dialect"], "wsx");
+        assert!(v["families"]["own-trigger"]["run"].as_u64().unwrap() > 0);
+        // A cases file that expects the wrong skill fails the run.
+        let dir = tempfile::tempdir().unwrap();
+        let cases = dir.path().join("cases.jsonl");
+        std::fs::write(
+            &cases,
+            r#"{"id": "x", "utterance": "nothing routes here", "expect_skills": ["close-out"]}"#,
+        )
+        .unwrap();
+        let (code, text) = run(&args(&[
+            "routing",
+            "test",
+            ws,
+            "--cases",
+            cases.to_str().unwrap(),
+        ]));
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains("x: expected skill `close-out`"), "{text}");
     }
 
     #[test]
