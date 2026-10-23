@@ -416,6 +416,27 @@ impl Index {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// The index's hash: blake3 over every file's path and content hash, in path order. Two
+    /// indexes of the same bytes agree; any change to a file's text, or a file added or removed,
+    /// changes it. Modified times don't count. A harness plan is keyed by it (Stage H, H1).
+    pub fn content_hash(&self) -> Result<String> {
+        let mut st = self
+            .conn
+            .prepare("SELECT path, hash FROM files ORDER BY path")?;
+        let mut h = blake3::Hasher::new();
+        let rows = st.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<Vec<u8>>>(1)?))
+        })?;
+        for row in rows {
+            let (path, hash) = row?;
+            h.update(path.as_bytes());
+            h.update(&[0]);
+            h.update(hash.as_deref().unwrap_or_default());
+            h.update(&[0]);
+        }
+        Ok(h.finalize().to_hex().to_string())
+    }
+
     /// Every edge and link, by source path, in the order the file declares them.
     pub fn edges(&self) -> Result<Vec<EdgeRow>> {
         let mut st = self.conn.prepare(

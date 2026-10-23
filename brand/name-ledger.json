@@ -446,9 +446,72 @@
   },
   {
    "root": "vault",
+   "path": "01-frameworks/19-research-operating-model.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "02-shared-references/externals-spec.md",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "vault",
+   "path": "02-shared-references/routing-exceptions.jsonl",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "03-skills/dsci-bi-platforms/SKILL.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "03-skills/research-retro/SKILL.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "06-context/memory/MEMORY.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "06-context/memory/decision-externals.md",
+   "kinds": {
+    "mention": 5
+   }
+  },
+  {
+   "root": "vault",
    "path": "06-context/memory/decision-pattern-candidate-detection.md",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "06-context/memory/decision-research-network.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "06-context/memory/decision-routing-every-domain.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {
@@ -480,6 +543,21 @@
   },
   {
    "root": "vault",
+   "path": "07-projects/19-workspace-brain/reports/design-skill-architecture_v1.0_2026-10-22.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/19-workspace-brain/reports/routing-architecture-all-domains_v1.0_2026-10-23.md",
+   "kinds": {
+    "mention": 4,
+    "path": 5
+   }
+  },
+  {
+   "root": "vault",
    "path": "07-projects/24-mailbird/SESSION-STATE.md",
    "kinds": {
     "mention": 1
@@ -501,6 +579,29 @@
   },
   {
    "root": "vault",
+   "path": "07-projects/25-fontface/history/2026-10.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/25-fontface/notes/glass-contrast-scripts_2026-10-20.md",
+   "kinds": {
+    "mention": 1,
+    "path": 5
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/25-fontface/notes/unicron-migration-plan_2026-10-20.md",
+   "kinds": {
+    "mention": 26,
+    "path": 8
+   }
+  },
+  {
+   "root": "vault",
    "path": "07-projects/26-synapse/README.md",
    "kinds": {
     "former_mention": 2,
@@ -516,7 +617,7 @@
    "kinds": {
     "former_mention": 1,
     "mention": 4,
-    "path": 12
+    "path": 16
    }
   },
   {
@@ -525,8 +626,8 @@
    "kinds": {
     "former_mention": 3,
     "former_path": 1,
-    "mention": 11,
-    "path": 15
+    "mention": 15,
+    "path": 56
    }
   },
   {
@@ -542,15 +643,15 @@
    "root": "vault",
    "path": "07-projects/26-synapse/roadmap.html",
    "kinds": {
-    "path": 6
+    "path": 15
    }
   },
   {
    "root": "vault",
    "path": "07-projects/26-synapse/stage-2-checklist.md",
    "kinds": {
-    "mention": 1,
-    "path": 17
+    "mention": 2,
+    "path": 18
    }
   },
   {
@@ -566,6 +667,20 @@
    "path": "07-projects/28-lockdown/SESSION-STATE.md",
    "kinds": {
     "mention": 5
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/28-lockdown/build-roadmap.py",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/28-lockdown/roadmap.html",
+   "kinds": {
+    "path": 2
    }
   },
   {
@@ -594,7 +709,7 @@
    "root": "vault",
    "path": "08-knowledge/_INDEX.md",
    "kinds": {
-    "route": 1
+    "route": 2
    }
   },
   {
@@ -603,6 +718,42 @@
    "kinds": {
     "mention": 4,
     "path": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "08-knowledge/research/citing-sources.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "08-knowledge/research/dated-claims.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "08-knowledge/research/intent-in-agentic-systems.md",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "09-tools/externals.py",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "vault",
+   "path": "09-tools/skill-loadset.py",
+   "kinds": {
+    "mention": 1
    }
   },
   {

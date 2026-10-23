@@ -2,7 +2,7 @@
 
 **Goal:** every piece of work runs against a harness that hands the agent the right reading before it starts and refuses `done` until the output meets named criteria or a person decides. The design is [plan 09](../plan/09-harnesses.md); the research behind it is the workspace note `08-knowledge/research/domain-harness-architecture.md`.
 
-**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), and so are items 18–23, the harness compiler ([plan 10](../plan/10-harness-compiler.md)): accepting its plans, the reference track and the component-spec harness, added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
+**Status:** **draft, 2026-10-22, for Sean's go.** H0 is built (below), and H1 (items 5–7: resolve, the brief, coverage and the lint) was built 2026-10-23 at Sean's go ("Go on Stage H, start H1"). So are items 18–23, the harness compiler ([plan 10](../plan/10-harness-compiler.md)): accepting its plans, the reference track and the component-spec harness, added the same day at Sean's ask; nothing else past H0 is. Sean approved harnesses as a standing tool for all work (D115), amended agent editing to reviewed proposals (D116) and chose option D for judges (D117), all on 2026-10-22. The other decisions are proposed; work would proceed on them unless Sean says otherwise.
 
 **Why a lettered stage:** the numbered stages run in order. This one doesn't. H0–H3 need no agent and run beside Stage 4; H4 needs Stage 5's agent bridge; H5 rides with Create and Import (Stage 3's track). The phase IDs (H0–H5) come from the plan, so the stage takes their letter (D122).
 
@@ -39,7 +39,7 @@ The stage is done when these pass. HE1–HE10 cover H0–H3 and can pass while S
 | HE2 | **Portable** | The starters name no path, brand, person or model (lint), and resolve on T1c and two T2 workspaces | Every selector resolves or reports a gap; nothing errors |
 | HE3 | **Brief determinism** | Same task, index and harness version, 20 repeats | Identical brief, 100% |
 | HE4 | **Supply resolution** | Share of workspace-bound selectors that resolve | At least 90% on T1c; gaps listed on T2 |
-| HE5 | **Brief cost** | Tokens in Levels 1 and 2 | Level 1 under 600; Levels 1 and 2 never more than the router's own load set |
+| HE5 | **Brief cost** | Tokens in Levels 1 and 2 | Level 1 under 600; Level 2 never more than the router's own load set (the task's, with the harness hub's chain, D138), so the brief adds at most Level 1 |
 | HE6 | **Check calibration** | Planted defects for every measured check | Zero misses, zero false fires |
 | HE7 | **Tamper** | A criterion, check or threshold edited outside review | The gate refuses; the verdict names the changed hash |
 | HE8 | **Proposals** | A proposal missing a field; one that relaxes a gate its proposer just failed; the per-day cap | Returned; flagged; held |
@@ -57,9 +57,9 @@ The stage is done when these pass. HE1–HE10 cover H0–H3 and can pass while S
 | 2 | **Schemas:** `harness`, `verdict`, examples valid and invalid; the model doc | H0 | `schemas/v1`, `docs/model` | 1, D115 | 2 |
 | 3 | **Types and the resolver core:** selectors bound to one workspace, gaps reported | H0 | `sy-harness` (new) | 2, D118 | 4 |
 | 4 | **Three starter harnesses,** resolved on T1c and two T2 workspaces | H0 | `harnesses/` | 3 | 2 |
-| 5 | **`sy harness resolve`:** the plan, keyed by harness hash, index hash and task | H1 | `sy`, `sy-harness` | 4 | 3 |
-| 6 | **The brief:** three levels, Level 2 the router's load set narrowed to the criteria's supply | H1 | `sy-route`, `sy-harness` | 5 | 4 |
-| 7 | **Supply coverage and the harness lint** (no paths, brands, people or models) | H1 | `sy-harness`, `sy-check` | 5 | 2 |
+| 5 | **`sy harness resolve`:** the plan, keyed by harness hash, index hash and task (built) | H1 | `sy`, `sy-harness` | 4 | 3 |
+| 6 | **The brief:** three levels, Level 2 the router's load set narrowed to the criteria's supply (built) | H1 | `sy-route`, `sy-harness` | 5 | 4 |
+| 7 | **Supply coverage and the harness lint** (no paths, brands, people or models) (built) | H1 | `sy-harness`, `sy-check` | 5 | 2 |
 | 8 | **Check binding:** criterion → check → runnable command (built-in checks, workspace tools); planted defects per check | H2 | `sy-check`, `sy-harness` | 5 | 4 |
 | 9 | **Measured checks for the starters:** on-token values, contrast, drawn emphasis, state matrix, capture provenance, citations and dates | H2 | `sy-check`, `scripts/` | 8 | 6 |
 | 10 | **Runs and verdicts:** run records, retry cap, escape hatch, explore and ship modes | H2 | `sy-harness`, `sy-service` | 8, D119, D121 | 5 |
@@ -119,11 +119,15 @@ _Arrows mean "needs". Items 1–4 are H0, 5–7 H1, 8–12 H2, 13–14 H3, 15 H4
 
 `harnesses/visual-qa.literal.json`, `harnesses/ui.screen.json`, `harnesses/research.finding.json`. Each has 5–7 criteria, supply for each, the check that will decide it (most aren't built yet; they're H2 work), and the evidence it needs. Results on T1c and two T2 workspaces are below.
 
-### 5–7. Resolve, brief, coverage (H1)
+### 5–7. Resolve, brief, coverage (H1, built 2026-10-23)
 
-- **`sy harness resolve <workspace> <harness> [--task …]`** writes the plan, keyed by the harness's hash, the index hash and the task: same key, same plan.
-- **`sy harness brief`:** Level 1 always (criteria and how each is checked, a few hundred tokens); Level 2 on start (the router's load set narrowed to the criteria's supply, foundations first); Level 3 on demand (one criterion's deep references).
-- **Supply coverage** per harness and workspace, and **the harness lint**: a harness names no path, brand, person or model.
+- **`sy harness resolve <workspace> <harness> [--task …]`** gives the plan, keyed by the harness's hash, the index's content hash and the task: same key, same plan. The index hash is blake3 over every file's path and content hash, so a changed file, an added file or an edited harness is a new key; modified times don't count. The plan is computed, not stored: H2's run records (item 10) reuse it by key.
+- **`sy harness brief <workspace> <harness> [--task …] [--open <criterion>]`:**
+  - **Level 1, always:** the criteria, what checks each, and what this workspace is missing for it. A judge's question waits for Level 3, so Level 1 stays short; an advisory judge says it's shown, not counted.
+  - **Level 2, on start:** the router's load set narrowed to the criteria's supply, in the router's order, so foundations stay first. Choosing the harness selects its area, so the load set is the task's plus the harness hub's own chain (D138); the files the criteria don't need are listed as left out.
+  - **Level 3, on demand (`--open c3`):** one criterion's supply beyond Level 2 (its spokes, knowledge, frameworks and references), what's missing and why, what binds per task or project, and a judge's question.
+- **`sy harness coverage <workspace>`:** each built-in harness's supply resolution, and the criteria nothing in the workspace supplies.
+- **`sy harness lint [<harness.json>…] [--people a,b]`:** a harness names no path (a file extension, a folder with a slash, a home or drive prefix), brand, model or person; a person check's `who` must be a role (owner, reviewer …). Brand names that are everyday words (a text cursor, a linear scale) are left off the list so prose doesn't fire it. It's in `sy-harness` and the CLI; `sy check` picks it up for a workspace's own harness files once they exist (D123).
 
 ### 8–12. The gate (H2)
 
@@ -178,6 +182,28 @@ What it says:
 - **The generated workspaces are small on purpose,** so most of their gaps are true. Create's generic library (item 16) is what fills them.
 - **Two resolver lessons, built in:** a spoke's topic is matched on its description too, since triggers name requests and descriptions name methods (OCR, typography); and a criterion that needs another area carries that area's words, so states land on the UX hub without naming it.
 
+## H1 results (2026-10-23)
+
+**Exit tests met:** HE2 (the lint), HE3, HE4 and HE5. `cargo test -p sy-harness --test brief`; the T1c parts with `SY_T1C_ROOT` set. T1c here is the live workspace at `ed51b5e`.
+
+- **HE2 Portable:** the four library harnesses lint clean. Planted paths (a skill path, `tokens.json`), a brand, two model names, a person in a statement and a person's name as a check's `who` are each caught at their place in the harness; prose with "and/or" and "a text cursor" is not.
+- **HE3 Brief determinism:** on two T2 workspaces and T1c, every harness with three tasks (none, a screen, a capture check), the plan and the brief from 20 fresh reads of the workspace are byte-identical to the first. A different task, an edited file or an edited harness gives a different key.
+- **HE4 Supply resolution:** 93% on T1c (25 of 27 workspace-bound selectors in the three H0 starters): `research.finding` 100% (the vault gained its research hub since H0), `ui.screen` 92%, `visual-qa.literal` 88%. The component-spec harness is at 75% (9 of 12); its gaps are the compiler's to fill (item 23). On T2 the gaps are listed per criterion, as H0's table showed.
+- **HE5 Brief cost:** Level 1 runs 215–442 tokens on T1c and at most 525 on T2 (the component spec, where almost every criterion lists what's missing). Level 2 is always inside the load set:
+
+| T1c, no task | Level 1 | Level 2 | The load set | Left out |
+|---|---|---|---|---|
+| `ui.screen` | ~284 | ~4,651 | ~13,519 | 2 files |
+| `visual-qa.literal` | ~239 | ~9,934 | ~19,038 | 3 files |
+| `research.finding` | ~215 | ~1,633 | ~2,467 | 1 file |
+| `design-system.component-spec` | ~442 | ~8,216 | ~8,216 | none |
+
+What it says:
+
+- **The router alone often misses the hub.** "Design a settings screen" loads nothing on T1c, and the harness's own triggers load the design foundations and two Figma skills but not `lead-ui-designer`. Adding the hub's chain once the harness is chosen (D138) is what gives Level 2 its hub; the Figma skills are then left out because no criterion names them.
+- **Level 2 saves about half on the design harnesses** with no task, and nothing on the component spec, whose criteria need all of its load set; there the brief costs Level 1 more than the router, the bound HE5 allows.
+- **Level 3 is where the depth is:** `ui.screen` c7 opens five foundation spokes and two frameworks (~11,600 tokens), read only when the work reaches the hierarchy judgment.
+
 ## Threats
 
 | # | Threat | Countermeasure | Tested by |
@@ -210,12 +236,13 @@ What it says:
 | D127 | **Drafts follow the workspace's learned conventions;** model v1 workspaces get IDs and schema fields | **Approved (Sean, 2026-10-22)** | A fill that reads foreign breaks routing and trust | One template for all |
 | D128 | **The compiler writes nothing;** acceptance is proposals | **Approved (Sean, 2026-10-22)** | The same rule as D116 | Writing drafts straight in |
 | D129 | **The reference track is a brief** run by an agent on the owner's go; no model or network calls in the engine; composed drafts must cite | **Approved (Sean, 2026-10-22)** | `wsx` promises 3 and 10, together | Fetching in the engine; uncited drafts |
+| D138 | **The brief's load set is the task's plus the harness hub's chain,** merged foundations first (D133); Level 2 is that load set narrowed to the criteria's supply, and HE5 holds Level 2 inside it, so a brief costs at most Level 1 more than the router | Proposed; H1 is built on it | Choosing a harness selects its area; the router alone misses the hub for most wordings, and Level 2 would brief nothing | Level 2 from the task's load set alone; the whole supply as Level 2 (no router bound) |
 | D123 | **Where harnesses live:** the app's library in the repo (`harnesses/`), shipped by Create; a workspace's own harnesses are files of type `harness` in that workspace, seeded from the library, and every change is a reviewed proposal in its git. | Proposed | Harnesses grow per workspace (D116), and the library stays generic | One shared copy every workspace edits |
 
 ## What you'll be asked for
 
 - **The compiler:** approved (D124–D129, 2026-10-22). Next asks: review the component-spec harness's criteria, and accept its plan for the vault. Then, for your own workspace, accept or change the design-system lead plan's research fill (a new `lead-research` hub, or one of the alternatives) and say whether a component-spec harness is next.
 
-- **Your go** for this stage past H0, and to confirm or change D118–D123.
+- **Your go** for this stage past H1, and to confirm or change D118–D123 and D138 (the brief's load set adds the harness hub's chain).
 - **Review of the three starters' criteria:** they're Sean's taste written down, and H2 builds checks against them.
 - **Labels, later and only through normal review** (D117): when a judge's verdict shows beside your review, confirming or overriding it is the label.

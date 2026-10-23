@@ -66,7 +66,11 @@ pub struct Workspace {
     pub(crate) skills: Vec<Skill>,
     pub(crate) docs: Vec<Doc>,
     pub(crate) areas: BTreeMap<String, String>,
-    router: Arc<Router>,
+    /// Every indexed file's size in bytes, for the brief's token estimates.
+    pub(crate) sizes: BTreeMap<String, u64>,
+    /// The index's content hash ([`sy_index::Index::content_hash`]): a plan's key.
+    pub(crate) index_hash: String,
+    pub(crate) router: Arc<Router>,
 }
 
 /// What became of one selector.
@@ -190,7 +194,10 @@ impl Workspace {
         let mut skills = Vec::new();
         let mut docs = Vec::new();
         let mut areas = BTreeMap::new();
+        let mut sizes = BTreeMap::new();
+        let index_hash = ix.content_hash().map_err(|e| e.to_string())?;
         for f in ix.files().map_err(|e| e.to_string())? {
+            sizes.insert(f.path.clone(), f.size);
             let Some(kind) = f.node_type.clone() else {
                 continue;
             };
@@ -285,6 +292,8 @@ impl Workspace {
             skills,
             docs,
             areas,
+            sizes,
+            index_hash,
             router: Arc::new(Router::load(root)),
         })
     }
