@@ -1052,7 +1052,10 @@ fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool)
             after: &c.after,
         })
         .collect();
-    let context = sy_route::review::context(std::path::Path::new(ws), &edits);
+    let mut context = sy_route::review::context(std::path::Path::new(ws), &edits);
+    if sy_harness::review::touches_harness(&edits) {
+        context = harness_review_context(std::path::Path::new(ws), &edits, context);
+    }
     if json {
         let mut v = saved_json(&saved);
         v["context"] = serde_json::to_value(&context).unwrap_or_default();
@@ -2642,19 +2645,41 @@ fn harness_propose(args: &[String]) -> (u8, String) {
             version,
             diff,
         } => {
+            // Review context (plan 12 §3): what changes, where it relaxes the gate, and which
+            // recent runs it would change.
+            let context = store
+                .load(&id)
+                .ok()
+                .and_then(|saved| saved.proposal().ok())
+                .map(|p| {
+                    let edits: Vec<sy_route::review::Edit> = p
+                        .effective()
+                        .map(|c| sy_route::review::Edit {
+                            path: &c.path,
+                            before: &c.before,
+                            after: &c.after,
+                        })
+                        .collect();
+                    let base = sy_route::review::context(rootp, &edits);
+                    sy_harness::review::merge(
+                        base,
+                        sy_harness::review::context(&ws, &runs, &edits, &now()),
+                    )
+                });
             if args.iter().any(|a| a == "--json") {
                 return (
                     0,
                     serde_json::to_string_pretty(&serde_json::json!({
                     "id": id, "title": title, "reach": reach, "self_interest": self_interest,
-                    "flags": flags, "version": version, "diff": diff}))
+                    "flags": flags, "version": version, "diff": diff, "context": context}))
                     .expect("serializes"),
                 );
             }
             (
                 0,
                 format!(
-                    "Saved {id} for review: {title}\n{why}\n\nThe run {} keeps its verdict. Review: sy proposals {root}; apply: sy apply {root} {id}",
+                    "Saved {id} for review: {title}\n{why}\n{}\n\nThe run {} keeps its verdict. Review: sy proposals {root}; apply: sy apply {root} {id}",
+                    context.map(|c| c.lines().join("\n")).unwrap_or_default(),
                     filed.run
                 ),
             )
@@ -2972,6 +2997,25 @@ fn harness_trust_tool(args: &[String]) -> (u8, String) {
     }
 }
 
+/// Adds a harness change's own review context (plan 12 §3): what changes, where it relaxes the
+/// gate, and which recent runs it would change.
+fn harness_review_context(
+    root: &std::path::Path,
+    edits: &[sy_route::review::Edit],
+    base: sy_route::review::ReviewContext,
+) -> sy_route::review::ReviewContext {
+    let ws = match harness_workspace("review", root, &[]) {
+        Ok(w) => w,
+        Err(_) => return base,
+    };
+    let runs = match harness_runs_dir("review", root, &[]) {
+        Ok(r) => r,
+        Err(_) => return base,
+    };
+    let extra = sy_harness::review::context(&ws, &runs, edits, &now());
+    sy_harness::review::merge(base, extra)
+}
+
 /// `sy harness lint [<harness.json>…] [--people a,b] [--json]`: a harness names no path,
 /// brand, person or model (Stage H item 7, D118). With no file, the built-in library.
 fn harness_lint(args: &[String]) -> (u8, String) {
@@ -3116,17 +3160,29 @@ fn harness_accept(args: &[String]) -> (u8, String) {
             Ok(s) => s,
             Err(e) => return (1, format!("sy harness accept: {e}")),
         };
-        rows.push((a, saved));
+        // Review context (plan 12 §3, item 3): the same judgment every proposal gets.
+        let edits: Vec<sy_route::review::Edit> = a
+            .proposal
+            .effective()
+            .map(|c| sy_route::review::Edit {
+                path: &c.path,
+                before: &c.before,
+                after: &c.after,
+            })
+            .collect();
+        let context = sy_route::review::context(&root, &edits);
+        rows.push((a, saved, context));
     }
     let ws = root.display().to_string();
     if json {
         let list: Vec<serde_json::Value> = rows
             .iter()
-            .map(|(a, saved)| {
+            .map(|(a, saved, context)| {
                 serde_json::json!({
                     "requirement": a.requirement,
                     "needs": a.needs,
                     "proposal": saved_json(saved),
+                    "context": context,
                 })
             })
             .collect();
@@ -3144,9 +3200,9 @@ fn harness_accept(args: &[String]) -> (u8, String) {
         plan.role.id,
         plan.role.version
     );
-    for (a, saved) in &rows {
+    for (a, saved, context) in &rows {
         out.push_str(&format!(
-            "  {} {}: {}{}\n    sy apply {ws} {}\n",
+            "  {} {}: {}{}\n",
             a.requirement,
             saved.id,
             saved.title,
@@ -3155,8 +3211,11 @@ fn harness_accept(args: &[String]) -> (u8, String) {
             } else {
                 format!(" (after {})", a.needs.join(", "))
             },
-            saved.id
         ));
+        for l in context.lines() {
+            out.push_str(&format!("    {l}\n"));
+        }
+        out.push_str(&format!("    sy apply {ws} {}\n", saved.id));
     }
     out.push_str(&format!(
         "Each one undoes on its own: sy undo {ws} <proposal>."
