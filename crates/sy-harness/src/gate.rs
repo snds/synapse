@@ -1,0 +1,771 @@
+//! The gate (Stage H, H2; items 8, 10 and 11): runs a harness's checks on the evidence a run hands
+//! in, and writes the verdict.
+//!
+//! **Order (D119):** measured checks first, then judges, then people. Measured and person results
+//! count; an advisory judge, an `attested` word and an `unbound` criterion are shown, never
+//! counted. A `must` or `must-not` that fails fails the run; a `should` that fails is reported and
+//! doesn't. A `must` the engine can't decide (no built-in check, a person not yet asked, a judge
+//! not yet built) makes the run `blocked: needs-person`; missing evidence makes it
+//! `blocked: missing-input`.
+//!
+//! **Runs:** one record per run, outside the workspace (`<state>/…runs/<run>.json`). Each gate call
+//! on a run is an attempt; the same harness, checks and evidence as the last attempt reuse its
+//! verdict. A fail on the attempt after the retry cap is `blocked: retry-cap`, and the run takes no
+//! more attempts. `escape` is the agent's honest way out: `blocked: needs-person`, with its reason.
+//! Explore mode reports; ship mode blocks (the caller's exit code, D121).
+//!
+//! **The tamper wall:** the verdict carries the harness's hash and every check's. A harness is
+//! gated only as reviewed: the library's own, or a workspace copy whose hash an applied proposal
+//! recorded ([`Approvals`]). Anything else, or a harness that changed in the middle of a run, is
+//! refused with a blocked verdict naming the hashes (HE7).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::brief::{Plan, plan};
+use crate::checks::{self, Evidence};
+use crate::model::{Check, Harness, JudgeStatus, Level};
+use crate::resolve::{State, Workspace};
+
+/// Where a workspace keeps its own harnesses (D139): `harnesses/<id>.json` at its root.
+pub const WORKSPACE_HARNESSES: &str = "harnesses";
+
+/// The reviewed hashes of a workspace's own harnesses, recorded when a harness proposal is applied.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Approvals {
+    /// id → (version, hash) of each reviewed version.
+    pub approved: BTreeMap<String, Vec<Approved>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Approved {
+    pub version: u32,
+    pub hash: String,
+    pub at: String,
+    /// The proposal that brought it in.
+    pub proposal: String,
+}
+
+impl Approvals {
+    pub fn load(runs: &Path) -> Approvals {
+        std::fs::read_to_string(runs.join("approvals.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, runs: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(runs).map_err(|e| e.to_string())?;
+        write_atomic(
+            &runs.join("approvals.json"),
+            &(serde_json::to_string_pretty(self).expect("serializes") + "\n"),
+        )
+    }
+
+    /// Records a harness file an applied proposal wrote.
+    pub fn record(&mut self, h: &Harness, proposal: &str, at: &str) {
+        let list = self.approved.entry(h.id.clone()).or_default();
+        let hash = h.hash();
+        if !list.iter().any(|a| a.hash == hash) {
+            list.push(Approved {
+                version: h.version,
+                hash,
+                at: at.to_owned(),
+                proposal: proposal.to_owned(),
+            });
+        }
+    }
+}
+
+fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Which harness the gate uses for an id in a workspace: its own copy when it has one (D139),
+/// else the library's. Returns the harness and where it came from.
+pub fn harness_for(root: &Path, id: &str) -> Result<(Harness, String), String> {
+    let own = root.join(WORKSPACE_HARNESSES).join(format!("{id}.json"));
+    if own.is_file() {
+        let text = std::fs::read_to_string(&own).map_err(|e| format!("{}: {e}", own.display()))?;
+        let h = Harness::parse(&text).map_err(|e| format!("{}: {e}", own.display()))?;
+        return Ok((h, format!("{WORKSPACE_HARNESSES}/{id}.json")));
+    }
+    let lib = crate::library::harnesses()?;
+    lib.into_iter()
+        .find(|h| h.id == id)
+        .map(|h| (h, "the library".to_owned()))
+        .ok_or_else(|| format!("no harness {id} in this workspace or the library"))
+}
+
+/// Why a harness can't be gated: its hash isn't a reviewed one.
+pub fn tampered(h: &Harness, approvals: &Approvals) -> Option<String> {
+    let hash = h.hash();
+    let library = crate::library::harnesses().unwrap_or_default();
+    if library.iter().any(|l| l.hash() == hash) {
+        return None;
+    }
+    if approvals
+        .approved
+        .get(&h.id)
+        .is_some_and(|l| l.iter().any(|a| a.hash == hash))
+    {
+        return None;
+    }
+    let reviewed: Vec<String> = library
+        .iter()
+        .filter(|l| l.id == h.id)
+        .map(|l| format!("v{} {}", l.version, &l.hash()[..12]))
+        .chain(
+            approvals
+                .approved
+                .get(&h.id)
+                .into_iter()
+                .flatten()
+                .map(|a| format!("v{} {}", a.version, &a.hash[..12])),
+        )
+        .collect();
+    Some(format!(
+        "harness {} v{} has hash {}, which no review approved (reviewed: {}): edited outside review",
+        h.id,
+        h.version,
+        &hash[..12],
+        if reviewed.is_empty() {
+            "none".to_owned()
+        } else {
+            reviewed.join(", ")
+        }
+    ))
+}
+
+/// Reads a run's evidence folder: each `<name>.json` parsed, each `<name>.md` as text. Returns the
+/// evidence, its hash (names and bytes, in name order) and each file's own hash.
+pub fn read_evidence(dir: &Path) -> Result<(Evidence, String, BTreeMap<String, String>), String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+    let mut ev = Evidence::new();
+    let mut each = BTreeMap::new();
+    let mut h = blake3::Hasher::new();
+    for p in files {
+        let (Some(stem), Some(ext)) = (
+            p.file_stem().and_then(|s| s.to_str()),
+            p.extension().and_then(|s| s.to_str()),
+        ) else {
+            continue;
+        };
+        let bytes = sy_model::text::read_capped(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let value = match ext {
+            "json" => serde_json::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?,
+            "md" | "txt" => Value::String(text),
+            _ => continue,
+        };
+        h.update(stem.as_bytes());
+        h.update(&[0]);
+        h.update(&bytes);
+        h.update(&[0]);
+        each.insert(stem.to_owned(), blake3::hash(&bytes).to_hex().to_string());
+        ev.insert(stem.to_owned(), value);
+    }
+    Ok((ev, h.finalize().to_hex().to_string(), each))
+}
+
+/// A person's decision on one criterion of one run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Decision {
+    pub result: String,
+    pub by: String,
+    pub at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// One attempt on a run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Attempt {
+    pub attempt: u32,
+    /// The plan key, the evidence hash and the check hashes: the same key reuses the verdict.
+    pub key: String,
+    pub verdict: Value,
+}
+
+/// A run's record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunRecord {
+    pub run: String,
+    pub harness: String,
+    pub harness_hash: String,
+    pub task: String,
+    #[serde(default)]
+    pub attempts: Vec<Attempt>,
+    #[serde(default)]
+    pub decisions: BTreeMap<String, Decision>,
+    #[serde(default)]
+    pub proposals: Vec<String>,
+    /// The evidence folder of the latest attempt, so a proposal can be replayed against it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+}
+
+/// A workspace's run records, in its state folder.
+pub struct Runs {
+    pub dir: PathBuf,
+}
+
+impl Runs {
+    pub fn at(dir: &Path) -> Runs {
+        Runs {
+            dir: dir.to_path_buf(),
+        }
+    }
+
+    fn path(&self, run: &str) -> PathBuf {
+        self.dir.join(format!("{run}.json"))
+    }
+
+    pub fn load(&self, run: &str) -> Option<RunRecord> {
+        if !valid_run(run) {
+            return None;
+        }
+        std::fs::read_to_string(self.path(run))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+    }
+
+    pub fn save(&self, r: &RunRecord) -> Result<(), String> {
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        write_atomic(
+            &self.path(&r.run),
+            &(serde_json::to_string_pretty(r).expect("serializes") + "\n"),
+        )
+    }
+
+    /// Every run record, newest file name last.
+    pub fn list(&self) -> Vec<RunRecord> {
+        let mut v: Vec<RunRecord> = std::fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|n| n.starts_with("run-") && n.ends_with(".json"))
+            })
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .filter_map(|t| serde_json::from_str(&t).ok())
+            .collect();
+        v.sort_by(|a, b| a.run.cmp(&b.run));
+        v
+    }
+}
+
+fn valid_run(run: &str) -> bool {
+    run.len() >= 8
+        && run.len() <= 68
+        && run.starts_with("run-")
+        && run[4..]
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// What the gate is asked to do.
+pub struct Gate<'a> {
+    pub harness: &'a Harness,
+    pub ws: &'a Workspace,
+    pub task: &'a str,
+    pub intent: Option<&'a str>,
+    pub evidence: &'a Path,
+    /// `explore` or `ship`.
+    pub mode: &'a str,
+    /// An existing run to attempt again; a new run when none.
+    pub run: Option<&'a str>,
+    /// Take the escape hatch with this reason.
+    pub escape: Option<&'a str>,
+    pub approvals: &'a Approvals,
+    pub now: &'a str,
+    /// Decide without saving or reusing, and without the tamper wall: a proposal's replay of the
+    /// proposer's own run against the changed harness (self-interest, §4.1).
+    pub dry: bool,
+}
+
+/// One criterion that didn't pass, and what to read before retrying (plan 09 §4, step 5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Return {
+    pub criterion: String,
+    pub level: Level,
+    pub statement: String,
+    pub result: String,
+    pub why: Vec<String>,
+    /// The criterion's supply here, to read before the retry.
+    pub read: Vec<String>,
+    /// What this workspace can't supply for it.
+    pub missing: Vec<String>,
+}
+
+/// The gate's answer: the verdict, what to fix, and whether it was reused.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Outcome {
+    pub verdict: Value,
+    pub returns: Vec<Return>,
+    pub reused: bool,
+    /// Ship mode and a result other than pass: the caller blocks.
+    pub blocks: bool,
+}
+
+fn new_run(p: &Plan, now: &str) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut h = blake3::Hasher::new();
+    h.update(p.key.key.as_bytes());
+    h.update(now.as_bytes());
+    h.update(&std::process::id().to_le_bytes());
+    h.update(&nanos.to_le_bytes());
+    h.update(&SEQ.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+    format!("run-{}", &h.finalize().to_hex()[..16])
+}
+
+fn level_str(l: Level) -> &'static str {
+    match l {
+        Level::Must => "must",
+        Level::MustNot => "must-not",
+        Level::Should => "should",
+    }
+}
+
+/// Runs the gate, saves the attempt and returns the verdict.
+pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
+    let h = g.harness;
+    let existing = match g.run {
+        Some(r) if !valid_run(r) => return Err(format!("{r} isn't a run id (run-…)")),
+        Some(r) => Some(
+            runs.load(r)
+                .ok_or_else(|| format!("no run {r} in this workspace"))?,
+        ),
+        None => None,
+    };
+    // A retry keeps its run's task unless it names one.
+    let task = match (&existing, g.task.trim()) {
+        (Some(r), "") => r.task.clone(),
+        _ => g.task.to_owned(),
+    };
+    let p = plan(h, g.ws, &task);
+    let (evidence, evidence_hash, each) = read_evidence(g.evidence)?;
+    let run_id = match g.run {
+        Some(r) => r.to_owned(),
+        None => new_run(&p, g.now),
+    };
+    let mut record = existing.unwrap_or(RunRecord {
+        run: run_id.clone(),
+        harness: h.id.clone(),
+        harness_hash: h.hash(),
+        task: p.key.task.clone(),
+        attempts: Vec::new(),
+        decisions: BTreeMap::new(),
+        proposals: Vec::new(),
+        evidence: None,
+    });
+    if record.harness != h.id && !g.dry {
+        return Err(format!(
+            "{run_id} is a run of {}, not {}",
+            record.harness, h.id
+        ));
+    }
+    let attempt = record.attempts.len() as u32 + 1;
+    let check_hashes: Vec<String> = h
+        .criteria
+        .iter()
+        .filter_map(|c| match &c.check {
+            Check::Measured { check, .. } => checks::bind(check).map(|k| k.hash()),
+            _ => None,
+        })
+        .collect();
+    let mut k = blake3::Hasher::new();
+    for part in [
+        p.key.key.as_str(),
+        evidence_hash.as_str(),
+        g.mode,
+        g.escape.unwrap_or(""),
+    ]
+    .into_iter()
+    .chain(check_hashes.iter().map(String::as_str))
+    {
+        k.update(part.as_bytes());
+        k.update(&[0]);
+    }
+    let decisions_json = serde_json::to_string(&record.decisions).expect("serializes");
+    k.update(decisions_json.as_bytes());
+    // Whether the harness is a reviewed one: a later approval means a fresh attempt.
+    k.update(&[u8::from(tampered(h, g.approvals).is_some())]);
+    let key = k.finalize().to_hex().to_string();
+
+    // The last attempt's verdict stands when nothing changed, and a capped run takes no more.
+    if let Some(last) = record.attempts.last().filter(|_| !g.dry) {
+        let capped = last.verdict.pointer("/blocked/reason") == Some(&json!("retry-cap"));
+        if last.key == key || capped {
+            let returns = returns_for(&last.verdict, h, &p);
+            return Ok(Outcome {
+                blocks: g.mode == "ship" && last.verdict["result"] != "pass",
+                verdict: last.verdict.clone(),
+                returns,
+                reused: true,
+            });
+        }
+    }
+
+    let tamper = (!g.dry)
+        .then(|| tampered(h, g.approvals))
+        .flatten()
+        .or_else(|| {
+            if g.dry {
+                return None;
+            }
+            (record.harness_hash != h.hash()).then(|| {
+                format!(
+                    "harness {} changed during {run_id}: hash {} at the start, {} now",
+                    h.id,
+                    &record.harness_hash[..12],
+                    &h.hash()[..12]
+                )
+            })
+        });
+
+    let mut criteria = Vec::new();
+    // (criterion, why) for each decided-against or undecidable must.
+    let mut failed_must = false;
+    let mut missing_input = Vec::new();
+    let mut needs_person = Vec::new();
+    for c in &h.criteria {
+        let binding_must = c.level != Level::Should;
+        let mut r = json!({"id": c.id, "level": level_str(c.level)});
+        let decision = record.decisions.get(&c.id);
+        let (class, result, counted, note, check_ref): (
+            &str,
+            String,
+            bool,
+            Option<String>,
+            Option<Value>,
+        ) = if tamper.is_some() {
+            (
+                "measured",
+                "not-run".to_owned(),
+                false,
+                Some("not run: the harness isn't the reviewed one".to_owned()),
+                None,
+            )
+        } else if let Some(d) = decision {
+            (
+                "person",
+                d.result.clone(),
+                true,
+                Some(format!("decided by the {} at {}", d.by, d.at)),
+                None,
+            )
+        } else {
+            match &c.check {
+                Check::Measured { check, threshold } => match checks::bind(check) {
+                    None => (
+                        "measured",
+                        "not-run".to_owned(),
+                        false,
+                        Some(format!(
+                            "no built-in check `{check}` here yet; a person decides"
+                        )),
+                        None,
+                    ),
+                    Some(k) => {
+                        let lacking: Vec<&str> = k
+                            .reads
+                            .iter()
+                            .copied()
+                            .filter(|n| !evidence.contains_key(*n))
+                            .collect();
+                        let cref = Some(json!({"id": check, "hash": k.hash()}));
+                        if !lacking.is_empty() {
+                            (
+                                "measured",
+                                "not-run".to_owned(),
+                                true,
+                                Some(format!("missing evidence: {}", lacking.join(", "))),
+                                cref,
+                            )
+                        } else {
+                            let o = k.run(&evidence, threshold.as_ref());
+                            let note = (!o.problems.is_empty()).then(|| o.problems.join("; "));
+                            ("measured", o.result, true, note, cref)
+                        }
+                    }
+                },
+                Check::Judged { calibration, .. } => {
+                    r["judge"] = json!({"status": match calibration.status {
+                        JudgeStatus::Advisory => "advisory",
+                        JudgeStatus::Counting => "counting",
+                    }});
+                    (
+                        "judged",
+                        "not-run".to_owned(),
+                        false,
+                        Some("judges run in H4; shown, not counted".to_owned()),
+                        None,
+                    )
+                }
+                Check::Person { who } => (
+                    "person",
+                    "not-run".to_owned(),
+                    true,
+                    Some(format!("waits for the {who}'s decision")),
+                    None,
+                ),
+                Check::Unbound { note } => (
+                    "unbound",
+                    "not-run".to_owned(),
+                    false,
+                    Some(note.clone()),
+                    None,
+                ),
+            }
+        };
+        if binding_must && tamper.is_none() {
+            match (class, result.as_str(), counted) {
+                (_, "fail", true) => failed_must = true,
+                ("measured", "not-run", true) => missing_input.push(c.id.clone()),
+                ("measured", "unknown", true) => missing_input.push(c.id.clone()),
+                ("measured", "not-run", false) | ("person", "not-run", _) => {
+                    needs_person.push(c.id.clone());
+                }
+                ("judged", _, _) if matches!(&c.check, Check::Judged { calibration, .. } if calibration.status == JudgeStatus::Counting) =>
+                {
+                    needs_person.push(c.id.clone());
+                }
+                _ => {}
+            }
+        }
+        r["class"] = json!(class);
+        r["result"] = json!(result);
+        r["counted"] = json!(counted);
+        if let Some(cr) = check_ref {
+            r["check"] = cr;
+        }
+        if !c.evidence.is_empty() {
+            r["evidence"] = json!(
+                c.evidence
+                    .iter()
+                    .filter(|e| evidence.contains_key(*e))
+                    .map(|e| json!({"kind": e, "ref": e, "hash": each[e]}))
+                    .collect::<Vec<_>>()
+            );
+        }
+        if let Some(n) = note {
+            r["note"] = json!(truncate(&n, 300));
+        }
+        criteria.push(r);
+    }
+
+    let (result, blocked): (&str, Option<(String, String)>) = if let Some(t) = &tamper {
+        ("blocked", Some(("needs-person".to_owned(), t.clone())))
+    } else if let Some(reason) = g.escape {
+        (
+            "blocked",
+            Some((
+                "needs-person".to_owned(),
+                format!("the agent stopped: {reason}"),
+            )),
+        )
+    } else if failed_must {
+        if attempt > h.policy.retry_cap as u32 {
+            (
+                "blocked",
+                Some((
+                    "retry-cap".to_owned(),
+                    format!(
+                        "failed {attempt} times; the cap is {} retries",
+                        h.policy.retry_cap
+                    ),
+                )),
+            )
+        } else {
+            ("fail", None)
+        }
+    } else if !missing_input.is_empty() {
+        (
+            "blocked",
+            Some((
+                "missing-input".to_owned(),
+                format!("evidence missing for {}", missing_input.join(", ")),
+            )),
+        )
+    } else if !needs_person.is_empty() {
+        (
+            "blocked",
+            Some((
+                "needs-person".to_owned(),
+                format!("a person decides {}", needs_person.join(", ")),
+            )),
+        )
+    } else {
+        ("pass", None)
+    };
+
+    let mut verdict = json!({
+        "type": "verdict",
+        "run": run_id,
+        "harness": {"id": h.id, "version": h.version, "hash": h.hash()},
+        "workspace": {"index_hash": p.key.index_hash},
+        "task": {"request": if p.key.task.is_empty() { "(no task given)".to_owned() } else { truncate(&p.key.task, 500) }},
+        "mode": g.mode,
+        "attempt": attempt,
+        "retry_cap": h.policy.retry_cap,
+        "result": result,
+        "criteria": criteria,
+        "at": g.now,
+    });
+    if let Some(i) = g.intent {
+        verdict["task"]["intent"] = json!(truncate(i, 200));
+    }
+    if let Some((reason, note)) = blocked {
+        verdict["blocked"] = json!({"reason": reason, "note": truncate(&note, 300)});
+    }
+    let gaps: Vec<Value> = p
+        .resolution
+        .criteria
+        .iter()
+        .flat_map(|c| {
+            c.supply
+                .iter()
+                .filter(|b| b.state == State::Gap)
+                .map(move |b| json!({"criterion": c.id, "selector": b.selector}))
+        })
+        .collect();
+    if !gaps.is_empty() {
+        verdict["supply_gaps"] = json!(gaps);
+    }
+    if !record.proposals.is_empty() {
+        verdict["proposals"] = json!(record.proposals);
+    }
+    let schemas = sy_model::schema::Schemas::load()?;
+    schemas
+        .validate("verdict", &verdict)
+        .map_err(|e| format!("the verdict doesn't fit its schema: {}", e.join("; ")))?;
+
+    if g.dry {
+        return Ok(Outcome {
+            blocks: g.mode == "ship" && result != "pass",
+            returns: returns_for(&verdict, h, &p),
+            verdict,
+            reused: false,
+        });
+    }
+    record.attempts.push(Attempt {
+        attempt,
+        key,
+        verdict: verdict.clone(),
+    });
+    record.evidence = Some(g.evidence.display().to_string());
+    runs.save(&record)?;
+    let returns = returns_for(&verdict, h, &p);
+    Ok(Outcome {
+        blocks: g.mode == "ship" && result != "pass",
+        verdict,
+        returns,
+        reused: false,
+    })
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_owned()
+    } else {
+        s.chars().take(n - 1).collect::<String>() + "…"
+    }
+}
+
+fn returns_for(verdict: &Value, h: &Harness, p: &Plan) -> Vec<Return> {
+    let mut out = Vec::new();
+    for r in verdict["criteria"].as_array().into_iter().flatten() {
+        let result = r["result"].as_str().unwrap_or("");
+        if result == "pass" || r["class"] == "unbound" || r["class"] == "judged" {
+            continue;
+        }
+        let id = r["id"].as_str().unwrap_or("");
+        let Some(c) = h.criteria.iter().find(|c| c.id == id) else {
+            continue;
+        };
+        let supply = p.resolution.criteria.iter().find(|s| s.id == id);
+        let read = supply
+            .into_iter()
+            .flat_map(|s| s.supply.iter())
+            .filter(|b| b.state == State::Resolved)
+            .flat_map(|b| b.paths.iter().cloned())
+            .collect::<Vec<_>>();
+        let missing = supply
+            .into_iter()
+            .flat_map(|s| s.supply.iter())
+            .filter(|b| b.state == State::Gap)
+            .map(|b| b.note.clone())
+            .collect();
+        let mut read_unique = Vec::new();
+        for x in read {
+            if !read_unique.contains(&x) {
+                read_unique.push(x);
+            }
+        }
+        out.push(Return {
+            criterion: id.to_owned(),
+            level: c.level,
+            statement: c.statement.clone(),
+            result: result.to_owned(),
+            why: r["note"]
+                .as_str()
+                .map(|n| n.split("; ").map(str::to_owned).collect())
+                .unwrap_or_default(),
+            read: read_unique,
+            missing,
+        });
+    }
+    out
+}
+
+/// Records a person's decision on one criterion of a run. The caller makes sure a person is
+/// deciding (the CLI asks at a terminal; the app asks in review).
+pub fn decide(
+    runs: &Runs,
+    run: &str,
+    criterion: &str,
+    result: &str,
+    by: &str,
+    now: &str,
+    note: Option<&str>,
+) -> Result<(), String> {
+    if !matches!(result, "pass" | "fail") {
+        return Err("a decision is pass or fail".to_owned());
+    }
+    let mut r = runs.load(run).ok_or_else(|| format!("no run {run}"))?;
+    let known = r.attempts.last().is_some_and(|a| {
+        a.verdict["criteria"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(|x| x["id"] == criterion))
+    });
+    if !known {
+        return Err(format!("{run} has no criterion {criterion}"));
+    }
+    r.decisions.insert(
+        criterion.to_owned(),
+        Decision {
+            result: result.to_owned(),
+            by: by.to_owned(),
+            at: now.to_owned(),
+            note: note.map(str::to_owned),
+        },
+    );
+    runs.save(&r)
+}
