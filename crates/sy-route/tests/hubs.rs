@@ -139,4 +139,27 @@ fn planted_sections_are_sorted() {
     );
     assert_eq!(kind("Selling at fairs").0, Kind::Homeless);
     assert!(h.movable >= 800 && h.after < h.words, "{h:?}");
+
+    // An accepted exception keeps a section as it is: listed, not counted.
+    let ex = sy_route::exceptions::read(
+        r#"{"id": "fairs", "skill": "lead-pottery", "section": "Selling at fairs", "reason": "the studio's own sales notes", "accepted_by": "Sean", "date": "2026-10-23"}
+{"id": "stale", "skill": "lead-pottery", "section": "No such section", "reason": "gone", "accepted_by": "Sean", "date": "2026-10-01"}"#,
+    )
+    .unwrap();
+    let rep2 = sy_route::hubs::review_with(r, &Limits::default(), &ex);
+    let h2 = rep2.hubs.iter().find(|h| h.name == "lead-pottery").unwrap();
+    let fairs = h2
+        .sections
+        .iter()
+        .find(|s| s.heading == "Selling at fairs")
+        .unwrap();
+    assert!(
+        fairs
+            .accepted
+            .as_deref()
+            .is_some_and(|a| a.starts_with("fairs:"))
+            && fairs.context.is_none()
+    );
+    assert_eq!(h2.movable + fairs.words, h.movable);
+    assert_eq!(rep2.unused_exceptions, ["stale"]);
 }

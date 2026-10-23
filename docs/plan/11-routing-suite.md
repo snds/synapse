@@ -2,7 +2,7 @@
 title: The routing suite
 type: plan
 project: 26-synapse
-status: built 2026-10-23; D133 and D135 approved and built; D130–D132 and D134 proposed
+status: built 2026-10-23; D133, D135 and D137 approved and built; D130–D132 and D134 proposed
 updated: 2026-10-23
 ---
 
@@ -128,3 +128,39 @@ sections read as homeless or territory, so a reviewer still decides each one.
 | # | Decision | Why | Alternatives |
 |---|---|---|---|
 | D135 | **Approved by Sean 2026-10-23; built:** hub depth is a report (`sy routing hubs`, notes in `sy routing test`), never a gate and never an automatic move | Its kinds need a reviewer; a move changes what loads | A gate on hub size; moving sections automatically |
+
+## 8. Accepted exceptions
+
+**Why.** A reviewed finding that the owner keeps (a heavy contract section, a trigger that is an
+everyday word on purpose) shouldn't be raised again on every run. Sean, 2026-10-23: "allow for
+exceptions that can be noted and accepted by the routing scripts".
+
+**How.** A workspace keeps `02-shared-references/routing-exceptions.jsonl` beside its routing
+cases (`--exceptions <file>` names another). Each line is one exception:
+
+| Field | Meaning |
+|---|---|
+| `id` | Its name, unique in the file |
+| `family` | A suite family (`noise`, `description`, `architecture` …) or `hubs` for a hub section; optional |
+| `skill` | The skill or hub it covers; optional |
+| `section` | A hub section's heading, exactly; optional |
+| `contains` | Text the finding's message or request contains; optional |
+| `reason`, `accepted_by`, `date` | Why it's accepted, who accepted it, when. All three are required |
+
+At least one of `skill`, `section` or `contains` is required, so no exception covers everything.
+`sy routing test` lists a finding an exception covers under "accepted", with the reason. Accepted
+findings count as neither failures nor warnings; families tally them separately. `sy routing hubs`
+lists an accepted section as accepted, outside the movable and heavy counts. An exception that
+matches nothing any more is reported (`matches nothing any more; remove it`), so the file stays
+current. The file is the workspace's own and reviewed like any change (D116's rule): the scripts
+only read it.
+
+**On Sean's workspace (2026-10-23).** Ten hub sections are accepted: `figma`'s execution protocol
+and `lead-accessibility-architect`'s principles (accepted by Sean), and the eight the hub-depth
+review kept (accepted by Claude's review, reported to Sean). One flag stays open:
+`material-symbols-project`'s partly copied "Shared config.json".
+
+| # | Decision | Why | Alternatives |
+|---|---|---|---|
+| D137 | **Approved by Sean 2026-10-23; built:** the routing scripts read the workspace's accepted exceptions. A finding or hub section one covers is listed as accepted, with its reason, and counts as neither a failure nor a warning; an exception that matches nothing is reported for removal. Every exception carries a reason, who accepted it and when | Reviewed findings the owner keeps shouldn't come back every run, and accepting one stays visible and reversible | Suppress by editing the thresholds; no exceptions; exceptions without provenance |
+

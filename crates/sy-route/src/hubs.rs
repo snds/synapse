@@ -107,6 +107,10 @@ pub struct Section {
     /// What a reviewer needs beside the flag (movable sections only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<Context>,
+    /// An accepted exception that covers it ([`crate::exceptions`]): `id: reason`. An accepted
+    /// section is listed, never counted as movable or heavy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<String>,
 }
 
 /// The lateral context a movable section's review needs, or why it needs none (Sean, 2026-10-23:
@@ -143,6 +147,8 @@ pub struct Hub {
 pub struct Report {
     pub limits: Limits,
     pub hubs: Vec<Hub>,
+    /// Exceptions for hub sections that matched no section: stale, to remove.
+    pub unused_exceptions: Vec<String>,
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -293,6 +299,16 @@ fn classify(heading: &str, s: Signals, l: &Limits) -> Kind {
 
 /// Reviews every hub with spokes in one workspace.
 pub fn review(root: &Path, limits: &Limits) -> Report {
+    review_with(root, limits, &[])
+}
+
+/// [`review`], with the workspace's accepted exceptions applied.
+pub fn review_with(
+    root: &Path,
+    limits: &Limits,
+    exceptions: &[crate::exceptions::Exception],
+) -> Report {
+    let mut used: HashSet<&str> = HashSet::new();
     let router = Router::load(root);
     let all: Vec<Entry> = entries(root, &router);
     let stop: HashSet<&str> = STOP.split_whitespace().collect();
@@ -435,10 +451,16 @@ pub fn review(root: &Path, limits: &Limits) -> Report {
                 )],
                 _ => Vec::new(),
             };
-            let context = kind
-                .movable()
+            let accepted = exceptions
+                .iter()
+                .find(|e| e.covers_section(&h.view.name, &heading));
+            if let Some(e) = accepted {
+                used.insert(e.id.as_str());
+            }
+            let context = (kind.movable() && accepted.is_none())
                 .then(|| judge(kind, wn, best_w.0, best_w.1.as_deref(), evidence));
             out.push(Section {
+                accepted: accepted.map(|e| format!("{}: {}", e.id, e.reason)),
                 context,
                 heading,
                 words: wn,
@@ -449,12 +471,12 @@ pub fn review(root: &Path, limits: &Limits) -> Report {
                 second: (second * 100.0).round() / 100.0,
                 area: (area * 100.0).round() / 100.0,
                 names,
-                heavy: kind == Kind::Contract && wn > limits.heavy_words,
+                heavy: kind == Kind::Contract && wn > limits.heavy_words && accepted.is_none(),
             });
         }
         let movable: usize = out
             .iter()
-            .filter(|s| s.kind.movable())
+            .filter(|s| s.kind.movable() && s.accepted.is_none())
             .map(|s| s.words)
             .sum();
         hubs.push(Hub {
@@ -511,9 +533,18 @@ pub fn review(root: &Path, limits: &Limits) -> Report {
         }
     }
     hubs.sort_by_key(|h| std::cmp::Reverse(h.movable));
+    let unused_exceptions = exceptions
+        .iter()
+        .filter(|e| {
+            (e.family.as_deref() == Some("hubs") || e.section.is_some())
+                && !used.contains(e.id.as_str())
+        })
+        .map(|e| e.id.clone())
+        .collect();
     Report {
         limits: limits.clone(),
         hubs,
+        unused_exceptions,
     }
 }
 
@@ -595,7 +626,7 @@ fn shared_terms(a: &HashMap<String, f64>, b: &HashMap<String, f64>) -> Vec<Strin
 }
 
 /// A heading's anchor, as GitHub and Obsidian make it.
-fn slug(heading: &str) -> String {
+pub(crate) fn slug(heading: &str) -> String {
     heading
         .to_lowercase()
         .chars()
@@ -608,7 +639,7 @@ fn slug(heading: &str) -> String {
 
 /// Every Markdown file in the workspace, as (relative path, text), skipping git, archives and
 /// build output.
-fn markdown_files(root: &Path) -> Vec<(String, String)> {
+pub(crate) fn markdown_files(root: &Path) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

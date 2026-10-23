@@ -557,3 +557,81 @@ fn the_t2_corpus_has_no_failure() {
     }
     assert_eq!(seen, 10);
 }
+
+#[test]
+fn accepted_exceptions_are_listed_not_raised() {
+    use sy_route::exceptions;
+    let ws = workspace(
+        &[
+            S {
+                name: "craft-foundations",
+                tier: "foundation",
+                hub: None,
+                area: None,
+                domain: "craft",
+                triggers: &["craft principles"],
+                description: "Principles.",
+            },
+            S {
+                name: "lead-woodwork",
+                tier: "hub",
+                hub: None,
+                area: Some("woodwork"),
+                domain: "craft",
+                triggers: &["woodworking"],
+                description: "The hub.",
+            },
+            S {
+                name: "wood-lunch",
+                tier: "spoke",
+                hub: Some("lead-woodwork"),
+                area: None,
+                domain: "craft",
+                triggers: &["lunch"],
+                description: "An everyday trigger the owner keeps.",
+            },
+        ],
+        &[
+            ("craft-foundations", &["craft-foundations"]),
+            ("lead-woodwork", &["craft-foundations", "lead-woodwork"]),
+            (
+                "wood-lunch",
+                &["craft-foundations", "lead-woodwork", "wood-lunch"],
+            ),
+        ],
+        &[],
+    );
+    let ex = exceptions::read(
+        r#"{"id": "lunch", "family": "noise", "skill": "wood-lunch", "reason": "a lunch-break skill; the word is the point", "accepted_by": "Sean", "date": "2026-10-23"}
+{"id": "gone", "skill": "no-such-skill", "reason": "was true once", "accepted_by": "Sean", "date": "2026-10-01"}"#,
+    )
+    .unwrap();
+    let before = suite::run(ws.path(), &[], &Budget::default());
+    assert!(has(&before, "noise", Severity::Warn, "wood-lunch"));
+    let after = suite::run_with(ws.path(), &[], &Budget::default(), &ex);
+    assert!(
+        !has(&after, "noise", Severity::Warn, "wood-lunch"),
+        "{:#?}",
+        after.findings
+    );
+    assert!(
+        after
+            .accepted
+            .iter()
+            .any(|a| a.exception == "lunch" && a.finding.family == "noise")
+    );
+    assert_eq!(
+        after.families["noise"].warned + after.families["noise"].accepted,
+        before.families["noise"].warned
+    );
+    assert!(
+        has(
+            &after,
+            "exceptions",
+            Severity::Info,
+            "exception `gone` matches nothing"
+        ),
+        "{:#?}",
+        after.findings
+    );
+}

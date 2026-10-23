@@ -15,15 +15,19 @@ Commands:
   route <workspace> \"<request>\" [--json] [--hints]
                         the skills a request loads (foundations first), in skill-loadset.py's
                         formats; exits 2 when nothing loads. --hints adds the Layer 0 lines
-  routing test <workspace> [--cases <file>] [--json] [--strict] [--all] [--max-tokens <n>]
+  routing test <workspace> [--cases <file>] [--exceptions <file>] [--json] [--strict] [--all]
+                       [--max-tokens <n>]
                         the routing suite (plan 11): cases written from the workspace itself
                         (own triggers, description phrases, chains, reach, everyday sentences,
                         architecture) plus its routing cases file; exits 1 on a failure, and
                         on a warning too with --strict. --all lists every finding
-  routing hubs <workspace> [--json] [--all]
+  routing hubs <workspace> [--exceptions <file>] [--json] [--all]
                         hub depth (plan 11 §7): each hub's sections sorted into routing,
                         standard, duplicate, spoke territory or homeless depth, with the words
-                        that could move out and the hub's size after. Read-only
+                        that could move out and the hub's size after. Read-only.
+                        Both read the workspace's accepted exceptions
+                        (02-shared-references/routing-exceptions.jsonl, or --exceptions): a
+                        finding or section one covers is listed as accepted, not raised again
   check <workspace> --layout <file> | --dialect <name> [--db <file>] [--json] [--all] [--tools] [--fix]
                         run the built-in checks; exits 1 on critical or high issues.
                         --tools also runs each checking tool's read-only, offline run.
@@ -993,22 +997,32 @@ fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool)
         Ok(s) => s,
         Err(e) => return (1, format!("sy {cmd}: {e}")),
     };
-    if json {
-        return (
-            0,
-            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
-        );
-    }
+    // Review context (plan 12, D136): what a reviewer needs beside the diff, or why nothing.
     let ws = args.first().map_or("<workspace>", String::as_str);
+    let edits: Vec<sy_route::review::Edit> = p
+        .effective()
+        .map(|c| sy_route::review::Edit {
+            path: &c.path,
+            before: &c.before,
+            after: &c.after,
+        })
+        .collect();
+    let context = sy_route::review::context(std::path::Path::new(ws), &edits);
+    if json {
+        let mut v = saved_json(&saved);
+        v["context"] = serde_json::to_value(&context).unwrap_or_default();
+        return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
     (
         0,
         format!(
-            "{}\nProposal {}: {} ({} files).\nWhy: {}\nApply it: sy apply {ws} {}",
+            "{}\nProposal {}: {} ({} files).\nWhy: {}\n{}\nApply it: sy apply {ws} {}",
             p.diff().trim_end(),
             saved.id,
             saved.title,
             saved.changes.len(),
             saved.why,
+            context.lines().join("\n"),
             saved.id
         ),
     )
@@ -1380,7 +1394,7 @@ fn routing(args: &[String]) -> (u8, String) {
         return (2, usage);
     }
     let rest = &args[1..];
-    let valued = ["--cases", "--max-tokens"];
+    let valued = ["--cases", "--max-tokens", "--exceptions"];
     let mut positional = Vec::new();
     let mut i = 0;
     while i < rest.len() {
@@ -1426,7 +1440,11 @@ fn routing(args: &[String]) -> (u8, String) {
             }
         }
     }
-    let report = suite::run(root, &cases, &budget);
+    let exceptions = match load_exceptions(root, rest) {
+        Ok(e) => e,
+        Err(e) => return (2, format!("sy routing test: {e}")),
+    };
+    let report = suite::run_with(root, &cases, &budget, &exceptions);
     let strict = rest.iter().any(|a| a == "--strict");
     let code = if report.failed() > 0 || (strict && report.warned() > 0) {
         1
@@ -1484,6 +1502,12 @@ fn routing(args: &[String]) -> (u8, String) {
             m.hand_passed, m.hand_cases
         ),
         format!(
+            "  accepted exceptions: {} finding(s) and {} hub section(s), by {} exception(s)",
+            report.accepted.len(),
+            m.accepted_sections,
+            exceptions.len()
+        ),
+        format!(
             "  tokens per answer p50 / p95 / max: {} / {} / {} (budget p95 {}); longest chain {}",
             m.tokens_p50, m.tokens_p95, m.tokens_max, report.budget.tokens_p95, m.chain_max
         ),
@@ -1538,6 +1562,22 @@ fn routing(args: &[String]) -> (u8, String) {
             .unwrap_or_default();
         out.push(format!("  {who}{}{ask}", f.message));
     }
+    if all && !report.accepted.is_empty() {
+        out.push(String::new());
+        out.push("accepted — exceptions".to_owned());
+        for a in &report.accepted {
+            let who = a
+                .finding
+                .skill
+                .as_deref()
+                .map(|s| format!("{s}: "))
+                .unwrap_or_default();
+            out.push(format!(
+                "  {who}{} (accepted: {}, {})",
+                a.finding.message, a.exception, a.reason
+            ));
+        }
+    }
     for ((sev, fam), n) in hidden {
         out.push(format!(
             "  (+{n} more {fam} {}; --all lists them)",
@@ -1554,7 +1594,18 @@ fn routing(args: &[String]) -> (u8, String) {
 /// `sy routing hubs <workspace> [--json] [--all]`: hub depth (plan 11 §7). Read-only; exits 0.
 fn routing_hubs(args: &[String]) -> (u8, String) {
     use sy_route::hubs::{self, Kind};
-    let positional: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let mut positional: Vec<&String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--exceptions" {
+            i += 2;
+            continue;
+        }
+        if !args[i].starts_with("--") {
+            positional.push(&args[i]);
+        }
+        i += 1;
+    }
     let [root] = positional[..] else {
         return (
             2,
@@ -1568,7 +1619,11 @@ fn routing_hubs(args: &[String]) -> (u8, String) {
             format!("sy routing hubs: {} is not a folder", root.display()),
         );
     }
-    let report = hubs::review(root, &hubs::Limits::default());
+    let exceptions = match load_exceptions(root, args) {
+        Ok(e) => e,
+        Err(e) => return (2, format!("sy routing hubs: {e}")),
+    };
+    let report = hubs::review_with(root, &hubs::Limits::default(), &exceptions);
     if args.iter().any(|a| a == "--json") {
         return (0, serde_json::to_string_pretty(&report).unwrap_or_default());
     }
@@ -1597,6 +1652,12 @@ fn routing_hubs(args: &[String]) -> (u8, String) {
             h.name, h.words, h.spokes, h.movable, h.after
         ));
         for s in &h.sections {
+            if let Some(a) = &s.accepted {
+                if all {
+                    out.push(format!("  accepted  {:>5}w  {}  ({a})", s.words, s.heading));
+                }
+                continue;
+            }
             if !s.kind.movable() && !s.heavy && !all {
                 continue;
             }
@@ -1639,7 +1700,43 @@ fn routing_hubs(args: &[String]) -> (u8, String) {
             }
         }
     }
+    let accepted: usize = report
+        .hubs
+        .iter()
+        .flat_map(|h| &h.sections)
+        .filter(|s| s.accepted.is_some())
+        .count();
+    if accepted > 0 {
+        out.push(String::new());
+        out.push(format!(
+            "{accepted} section(s) accepted as they are by the workspace's exceptions (--all lists them)"
+        ));
+    }
+    for id in &report.unused_exceptions {
+        out.push(format!(
+            "exception `{id}` matches no section any more; remove it"
+        ));
+    }
     (0, out.join("\n"))
+}
+
+/// The workspace's accepted exceptions: `--exceptions <file>`, else its exceptions file when it
+/// has one (none is fine).
+fn load_exceptions(
+    root: &std::path::Path,
+    args: &[String],
+) -> Result<Vec<sy_route::exceptions::Exception>, String> {
+    let named = flag(args, "--exceptions");
+    let path = named
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(sy_route::exceptions::EXCEPTIONS));
+    match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            sy_route::exceptions::read(&text).map_err(|e| format!("{}: {e}", path.display()))
+        }
+        Err(_) if named.is_none() => Ok(Vec::new()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
 }
 
 /// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.

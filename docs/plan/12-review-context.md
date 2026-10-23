@@ -2,7 +2,7 @@
 title: Review context
 type: plan
 project: 26-synapse
-status: first part built 2026-10-23 (hub depth); D136 proposed
+status: built 2026-10-23 for hub depth and every proposal; D136 confirmed by Sean 2026-10-23
 updated: 2026-10-23
 ---
 
@@ -48,19 +48,28 @@ what bears on the decision; nearby but irrelevant material stays out.
 | **Loads:** how many skills' chains bring a hub in, so a section loads with each of them | the router's chains | 2026-10-23 |
 | **Referrers:** files that point at the section's anchor or heading | a workspace scan (the index later) | 2026-10-23 |
 | **Governing notes:** decision and memory notes that name the hub or the target | a workspace scan (the index later) | 2026-10-23 |
-| **Routing impact:** the requests whose load set changes, and the token delta, before and after | `sy routing test` on both trees | next |
-| **Dependents:** fact views and slots (the impact review), harness reach (plan 09 §4.1) | `sy facts impact`, `sy-harness` | exists; to attach |
-| **Recent edits:** other sessions' commits to the same files | git | next |
+| **Routing impact:** an added trigger another skill already owns or that fires on an everyday sentence; a removed trigger that stops one of the owner's routing cases or leaves the skill with none; a hub, area or chain field that changes once the registry is rebuilt | `sy-route::review` | 2026-10-23 |
+| **What points at removed text:** files linking to a removed heading's anchor or a removed file | `sy-route::review` | 2026-10-23 |
+| **Decisions that name it:** decision notes naming a changed skill | `sy-route::review` | 2026-10-23 |
+| **Recent commits:** the last three commits in 14 days to each changed file | git | 2026-10-23 |
+| **Dependents:** fact views and slots (the impact review), harness reach (plan 09 §4.1) | `sy facts impact`, `sy-harness` | exist; shown in their own flows |
+| **Routing impact by replay:** every request whose load set changes, before and after a rebuild, with the token delta | `sy routing test` on both trees | later |
 
 ## 3. Where it applies
 
 1. **Hub depth** (built): each movable section of `sy routing hubs` carries a `context` with
    `needed`, `reason`, evidence, loads, referrers and governing notes; the text output shows them
    under the flag.
-2. **Every proposal** (next): `sy-write`'s `Proposal` gains a `context` filled by the engine from
-   the changes, with the same judgment, shown above the diff in Health and the CLI.
-3. **The compiler's plans and agent fixes** (next): an accepted supply plan's proposals and an agent
-   fix (D114) carry it too.
+2. **Every proposal** (built): `sy_route::review::context(root, edits)` reads a proposal's changes
+   and returns `needed`, `reason` and the parts. The service's `proposal` answer carries it, so
+   every fix in Health shows it: check fixes, drafted fixes and agent fixes (D114) alike. The app
+   shows a "What to weigh" section above the change when it's needed, and the one-line reason
+   when it isn't. `sy propose` and `sy facts … impact` print it beside the diff and in `--json`.
+3. **The compiler's plans** (next): `sy harness accept` writes its proposals for review; they get
+   the same context when they reach the store.
+
+**No context needed** reads: regenerated files, formatting only, new files nothing points at yet,
+or small edits (three changed lines or fewer) that touch no routing field and remove no heading.
 4. **Harness proposals** (plan 09 §4.1): Reach and Self-interest are already engine-filled; review
    context adds the rest, and the agent can't set the engine's parts.
 
@@ -68,4 +77,4 @@ what bears on the decision; nearby but irrelevant material stays out.
 
 | # | Decision | Why | Alternatives |
 |---|---|---|---|
-| D136 | **Proposed; first part built:** every change put up for review carries engine-built lateral context when the change needs it, and a one-line "no context needed" with the reason when it doesn't. The judgment reads the change (moves, routing fields, dependents, decisions, others' edits); context is capped to what bears on the decision | Sean, 2026-10-23: supporting information where an improvement needs it, flexibly, not as a hard rule | Always attach everything nearby; never attach; let each proposer decide alone |
+| D136 | **Confirmed by Sean 2026-10-23; built:** every change put up for review carries engine-built lateral context when the change needs it, and a one-line "no context needed" with the reason when it doesn't. The judgment reads the change (moves, routing fields, dependents, decisions, others' edits); context is capped to what bears on the decision | Sean, 2026-10-23: supporting information where an improvement needs it, flexibly, not as a hard rule | Always attach everything nearby; never attach; let each proposer decide alone |
