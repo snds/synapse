@@ -497,7 +497,15 @@
    "root": "vault",
    "path": "03-skills/visual-prove-engine/SKILL.md",
    "kinds": {
-    "mention": 2
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "vault",
+   "path": "03-skills/visual-prove-engine/scripts/evidence.py",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -673,6 +681,14 @@
    "kinds": {
     "mention": 2,
     "path": 18
+   }
+  },
+  {
+   "root": "vault",
+   "path": "07-projects/26-synapse/visual-qa-trial.md",
+   "kinds": {
+    "mention": 5,
+    "path": 3
    }
   },
   {
