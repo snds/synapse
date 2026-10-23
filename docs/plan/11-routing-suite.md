@@ -2,7 +2,7 @@
 title: The routing suite
 type: plan
 project: 26-synapse
-status: built 2026-10-23; D130–D134 proposed for Sean
+status: built 2026-10-23; D133 approved and built; D130–D132 and D134 proposed
 updated: 2026-10-23
 ---
 
@@ -63,7 +63,7 @@ Budgets (`Budget::default()`): p95 16,000 tokens, max 32,000, 50 ms per answer, 
 | Everyday sentences that load a skill | 2 of 60 (`battery`, `pasta`) | 0 of 82 |
 | Routing cases | 143 of 143 | 143 of 143 |
 | Tokens per answer p50 / p95 / max | 4,552 / 13,181 / 22,741 | 7,223 / 13,387 / 28,687 |
-| Answers loading a foundation late, across chains | 361 | 515 (more answers now load spokes) |
+| Answers loading a foundation late, across chains | 361 | 515 (more answers now load spokes); 0 after D133 |
 | Time per answer, max | 3–5 ms | 2–3 ms |
 
 p50 rose because answers now reach spokes, which load their hub and foundation too: the right reading costs more than the hub alone, and p95 barely moved. The workspace-side changes are recorded in the vault (`07-projects/19-workspace-brain/reports/routing-architecture-all-domains_v1.0_2026-10-23.md`).
@@ -75,7 +75,7 @@ p50 rose because answers now reach spokes, which load their hub and foundation t
 | D130 | **Proposed; built on it:** the suite writes its cases from the workspace (triggers, description phrases, chains) and adds a fixed, workspace-free noise corpus; a workspace's own cases file is read when present | Works on any workspace with no list to maintain, and finds what nobody thought to write down | A fixed request list per workspace |
 | D131 | **Proposed; built on it:** gates are the routing contract (own triggers reach, chains in order, nothing unreachable, one hub per area, the owner's cases, the p95 and time budgets); recall, collisions and architecture taste warn or note | A failure must mean the router is wrong, not that a workspace is young | Everything gates; nothing gates |
 | D132 | **Proposed; built on it:** hubs declare `area`, read by the suite, the compiler and the resolver; a contested area fails | One home per subspecialty, machine-checked | Infer areas from names |
-| D133 | **Proposed:** foundations load first across chains, not just within each (the open "foundations across chains" decision). The suite counts the cases (515 on Sean's workspace) | The contract says foundations first; today it holds per chain only | Keep per-chain order (the oracle's answers unchanged) |
+| D133 | **Approved by Sean 2026-10-23; built:** foundations load first across chains, not just within each (a stable partition after the merge; suggestions and lenses keep the merge order). The suite's count went from 515 to 0 | The contract says foundations first; today it holds per chain only | Keep per-chain order (the oracle's answers unchanged) |
 | D134 | **Proposed:** `sy routing test` runs in Health and in a workspace's CI where the app is installed, and its metrics join the scorecard (metric 21) | Routing regressions show up when a skill is added, not weeks later | Run it by hand only |
 
 ## 6. Not yet
