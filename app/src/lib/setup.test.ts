@@ -1,7 +1,17 @@
 // Workspace setup (D146): the doctor's report read into lines, and the pin in words. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseDoctor, pinState } from "./setup.ts";
+import { orderRequests, parseDoctor, permissionHolds, pinState, type SetupRequest } from "./setup.ts";
+
+test("waiting requests come first, and a permission holds only for its scripts", () => {
+  const r = (id: string, state: SetupRequest["state"], created: number): SetupRequest =>
+    ({ id, installer: "plugin", arg: null, action: "install", why: "w", from: "codex", created, state, note: null });
+  assert.deepEqual(orderRequests([r("a", "applied", 9), r("b", "waiting", 1), r("c", "waiting", 5)]).map((x) => x.id), ["c", "b", "a"]);
+  const p = { installer: "plugin", fingerprint: "f1", granted: 1 };
+  assert.equal(permissionHolds(p, "f1"), true);
+  assert.equal(permissionHolds(p, "f2"), false);
+  assert.equal(permissionHolds(p, null), false);
+});
 
 test("the doctor's lines sort problems first and name their installer", () => {
   const lines = parseDoctor(

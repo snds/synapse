@@ -1,14 +1,41 @@
 /**
- * Workspace setup (D146): the service's `setup` answer, and the doctor's read-only report read
- * into lines, each tied to the installer that fixes it when the line names one.
+ * Workspace setup (D147): the service's `setup` answer, previews and runs, and the doctor's
+ * read-only report read into lines, each tied to the installer that fixes it when it names one.
  */
+
+export type SetupRequest = {
+  id: string; installer: string; arg: string | null; action: "install" | "uninstall"; why: string; from: string;
+  created: number; state: "waiting" | "applied" | "nothing" | "refused" | "dismissed"; note: string | null;
+};
+export type SetupPermission = { installer: string; fingerprint: string; granted: number };
+export type SetupRun = { at: number; label: string; by: "person" | "standing"; request: string | null; exit_code: number; ok: boolean; output: string };
+export type SetupPlan = { label: string; action: string; changes: boolean; risk: "backed-up" | "walls"; plan_sha: string | null; text: string };
 
 export type SetupStatus = {
   declared: boolean;
+  /** The workspace's installers take approvals from the app (D147). */
+  approvals: boolean;
   installers: string[];
   pin: { pinned: string | null; checkout: string | null; branch: string | null; main: string | null; pinned_on_main: boolean | null };
   last_scheduled: string | null;
+  fingerprint: string | null;
+  requests: SetupRequest[];
+  permissions: SetupPermission[];
+  runs: SetupRun[];
 };
+
+/** What to preview: an installer, its argument and the action. */
+export type SetupTarget = { name: string; arg?: string; action?: "install" | "uninstall"; request?: string };
+
+/** A standing permission holds only for the installer scripts it was given for. */
+export function permissionHolds(p: SetupPermission, fingerprint: string | null): boolean {
+  return !!fingerprint && p.fingerprint === fingerprint;
+}
+
+/** Requests waiting for you first, then the rest, newest first within each. */
+export function orderRequests(rs: SetupRequest[]): SetupRequest[] {
+  return [...rs].sort((a, b) => Number(b.state === "waiting") - Number(a.state === "waiting") || b.created - a.created);
+}
 
 export type DoctorLine = {
   level: "drift" | "failed" | "missing" | "note" | "repaired" | "info";

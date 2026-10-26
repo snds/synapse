@@ -254,15 +254,244 @@ fn installer_names_come_from_the_workspaces_own_tuple() {
     assert!(setup::names("nothing here").is_empty());
     assert!(setup::valid_arg("claude") && setup::valid_arg("host.example:8080"));
     assert!(!setup::valid_arg("a b") && !setup::valid_arg("x;rm") && !setup::valid_arg(""));
-    assert_eq!(
-        setup::command("shims", "install", Some("codex")),
-        "bash 00-bootstrap/doctor/workspace-doctor.sh --install-shims=codex"
+}
+
+/// A workspace whose installers follow D147's contract in miniature: `plugin` (backed-up) and
+/// `pin` (walls) each write one file, `--plan` previews it, `--approval` checks and spends the
+/// approval before writing.
+fn installer_workspace() -> (tempfile::TempDir, tempfile::TempDir, Env) {
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    fs::create_dir_all(r.join("00-bootstrap/doctor")).unwrap();
+    fs::write(r.join(setup::DOCTOR), "#!/bin/sh\n").unwrap();
+    fs::write(r.join("00-bootstrap/doctor/approval.py"), "# stand-in\n").unwrap();
+    fs::write(r.join("00-bootstrap/doctor/pin_lib.py"), "# stand-in\n").unwrap();
+    fs::write(
+        r.join(setup::INSTALLERS),
+        r#"import hashlib, json, os, sys
+NAMES = ("pin", "plugin")
+# --approval FILE: the app's approval (D147)
+action, spec, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+name = spec.split("=")[0]
+label = f"--{action}-{spec}"
+target = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".out")
+changes = not os.path.exists(target)
+text = f"+++ {target}\n" if changes else ""
+sha = hashlib.sha256(f"{label}\n{text}".encode()).hexdigest()
+if rest == ["--plan"]:
+    print(json.dumps({"schema_version": 1, "label": label, "action": action, "changes": changes,
+                      "risk": "backed-up" if name == "plugin" else "walls",
+                      "plan_sha": sha if changes else None, "text": text}))
+    sys.exit(0 if changes else 3)
+if rest[:1] == ["--approval"]:
+    rec = json.load(open(rest[1]))
+    os.remove(rest[1])
+    if os.stat(os.path.dirname(rest[1])).st_mode & 0o077 or rec["label"] != label or rec["plan_sha"] != sha:
+        print("installer refused: the changes differ from the approved plan", file=sys.stderr)
+        sys.exit(4)
+    open(target, "w").write(rec["by"])
+    print(f"installed: {target}")
+    sys.exit(0)
+sys.exit(2)
+"#,
+    )
+    .unwrap();
+    let (h, mut env) = home(None, "");
+    env.home = Some(h.path().to_path_buf());
+    (ws, h, env)
+}
+
+#[test]
+fn an_agent_can_only_file_a_request() {
+    let (ws, _h, _env) = installer_workspace();
+    let dir = tempfile::tempdir().unwrap();
+    assert!(
+        setup::request(
+            ws.path(),
+            dir.path(),
+            "rm",
+            None,
+            "install",
+            "why",
+            "claude"
+        )
+        .unwrap_err()
+        .contains("not one of")
+    );
+    assert!(
+        setup::request(
+            ws.path(),
+            dir.path(),
+            "plugin",
+            Some("a b"),
+            "install",
+            "why",
+            "claude"
+        )
+        .unwrap_err()
+        .contains("plain")
+    );
+    assert!(
+        setup::request(
+            ws.path(),
+            dir.path(),
+            "plugin",
+            None,
+            "install",
+            " ",
+            "claude"
+        )
+        .unwrap_err()
+        .contains("say why")
+    );
+    let r = setup::request(
+        ws.path(),
+        dir.path(),
+        "plugin",
+        None,
+        "install",
+        "hooks drifted",
+        "codex",
+    )
+    .unwrap();
+    assert_eq!((r.state.as_str(), r.from.as_str()), ("waiting", "codex"));
+    assert_eq!(setup::requests(dir.path()).len(), 1);
+    assert!(
+        !ws.path().join("00-bootstrap/doctor/plugin.out").exists(),
+        "a request runs nothing"
     );
 }
 
 #[test]
+fn a_person_applies_exactly_the_previewed_plan() {
+    let (ws, h, env) = installer_workspace();
+    let dir = tempfile::tempdir().unwrap();
+    let plan = setup::plan(ws.path(), &env, "plugin", None, "install").unwrap();
+    assert!(plan.changes && plan.risk == "backed-up");
+    let sha = plan.plan_sha.unwrap();
+    let run = setup::apply(
+        ws.path(),
+        dir.path(),
+        &env,
+        "plugin",
+        None,
+        "install",
+        setup::Approve {
+            plan_sha: &sha,
+            by: "person",
+            request: None,
+        },
+    )
+    .unwrap();
+    assert!(run.ok, "{}", run.output);
+    assert_eq!(
+        fs::read_to_string(ws.path().join("00-bootstrap/doctor/plugin.out")).unwrap(),
+        "person"
+    );
+    let approvals = h.path().join(".config/snds-workspace/control/approvals");
+    assert_eq!(
+        fs::read_dir(&approvals).unwrap().count(),
+        0,
+        "no approval left behind"
+    );
+    let stale = setup::apply(
+        ws.path(),
+        dir.path(),
+        &env,
+        "plugin",
+        None,
+        "install",
+        setup::Approve {
+            plan_sha: &sha,
+            by: "person",
+            request: None,
+        },
+    )
+    .unwrap();
+    assert!(
+        !stale.ok && stale.exit_code == 4,
+        "the plan changed: {}",
+        stale.output
+    );
+    assert_eq!(setup::runs(dir.path(), 10).len(), 2);
+    assert!(
+        !setup::plan(ws.path(), &env, "plugin", None, "install")
+            .unwrap()
+            .changes
+    );
+    assert!(
+        setup::apply(
+            ws.path(),
+            dir.path(),
+            &env,
+            "plugin",
+            None,
+            "install",
+            setup::Approve {
+                plan_sha: "zz",
+                by: "person",
+                request: None,
+            },
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn standing_permissions_run_backed_up_requests_while_the_scripts_match() {
+    let (ws, _h, env) = installer_workspace();
+    let dir = tempfile::tempdir().unwrap();
+    assert!(
+        setup::permit(ws.path(), dir.path(), &env, "pin", true)
+            .unwrap_err()
+            .contains("asks every time")
+    );
+    setup::permit(ws.path(), dir.path(), &env, "plugin", true).unwrap();
+    let pin = setup::request(
+        ws.path(),
+        dir.path(),
+        "pin",
+        None,
+        "install",
+        "rules moved",
+        "claude",
+    )
+    .unwrap();
+    let plugin = setup::request(
+        ws.path(),
+        dir.path(),
+        "plugin",
+        None,
+        "install",
+        "hooks drifted",
+        "claude",
+    )
+    .unwrap();
+    // The scripts change: the permission pauses.
+    let src = ws.path().join(setup::INSTALLERS);
+    let original = fs::read_to_string(&src).unwrap();
+    fs::write(&src, format!("{original}\n# edited\n")).unwrap();
+    assert!(setup::tick(ws.path(), dir.path(), &env).is_empty());
+    fs::write(&src, original).unwrap();
+    let made = setup::tick(ws.path(), dir.path(), &env);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].by, "standing");
+    let state = |id: &str| {
+        setup::requests(dir.path())
+            .into_iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .state
+    };
+    assert_eq!(state(&plugin.id), "applied");
+    assert_eq!(state(&pin.id), "waiting", "walls wait for the person");
+    setup::permit(ws.path(), dir.path(), &env, "plugin", false).unwrap();
+    assert!(setup::permissions(dir.path()).is_empty());
+}
+
+#[test]
 fn setup_status_compares_the_pin_with_the_checkout_and_main() {
-    let ws = tempfile::tempdir().unwrap();
+    let (ws, h, mut env) = installer_workspace();
     let r = ws.path();
     let git = |a: &[&str]| {
         let ok = std::process::Command::new("git")
@@ -280,13 +509,6 @@ fn setup_status_compares_the_pin_with_the_checkout_and_main() {
         String::from_utf8_lossy(&ok.stdout).trim().to_owned()
     };
     git(&["init", "-q", "-b", "main"]);
-    fs::create_dir_all(r.join("00-bootstrap/doctor")).unwrap();
-    fs::write(r.join(setup::DOCTOR), "#!/bin/sh\n").unwrap();
-    fs::write(
-        r.join(setup::INSTALLERS),
-        "NAMES = (\"pin\", \"identity\")\n",
-    )
-    .unwrap();
     git(&["add", "."]);
     git(&[
         "-c",
@@ -311,7 +533,6 @@ fn setup_status_compares_the_pin_with_the_checkout_and_main() {
         "--allow-empty",
         "--no-verify",
     ]);
-    let (h, mut env) = home(None, "");
     let lib = h.path().join(".config/snds-workspace/lib");
     fs::create_dir_all(lib.join(&first)).unwrap();
     #[cfg(unix)]
@@ -324,10 +545,11 @@ fn setup_status_compares_the_pin_with_the_checkout_and_main() {
     )
     .unwrap();
     env.home = Some(h.path().to_path_buf());
-    let s = setup::status(r, &env);
-    assert!(s.declared);
-    assert_eq!(s.installers, ["pin", "identity"]);
+    let s = setup::status(r, &env, None);
+    assert!(s.declared && s.approvals);
+    assert_eq!(s.installers, ["pin", "plugin"]);
     assert_eq!(s.last_scheduled.as_deref(), Some("2026-10-25T22:11:06Z"));
+    assert!(s.fingerprint.is_some());
     #[cfg(unix)]
     {
         assert_eq!(s.pin.pinned.as_deref(), Some(first.as_str()));

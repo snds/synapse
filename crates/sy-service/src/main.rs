@@ -269,6 +269,27 @@ fn tray_loop(
                     .imports
                     .on_change(move |kind, data| api.broadcast(kind, data));
             }
+            // Workspace setup (D147): agents' requests that hold a standing permission run here,
+            // live and with no window open; the rest wait for your click. The window hears of each.
+            {
+                let (ix, api) = (ix.clone(), api.clone());
+                std::thread::spawn(move || {
+                    let env = sy_access::Env::from_process();
+                    loop {
+                        std::thread::sleep(Duration::from_secs(30));
+                        let (Some(dir), Ok(root)) = (
+                            sy_access::setup::data_dir(),
+                            ix.lock().map(|i| i.root().to_path_buf()),
+                        ) else {
+                            continue;
+                        };
+                        let made = sy_access::setup::tick(&root, &dir, &env);
+                        if let (false, Some(api)) = (made.is_empty(), &api) {
+                            api.broadcast("setup", serde_json::json!({"runs": made.len()}));
+                        }
+                    }
+                });
+            }
             lock_target = Some((shared.clone(), api.clone()));
             let notify_shared = shared.clone();
             let announce = move |kind: &str, data: serde_json::Value| {

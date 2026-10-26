@@ -72,20 +72,6 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-access/src/setup.rs",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
-   "path": "crates/sy-service/src/setup.rs",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "docs/model/model-v1.md",
    "kinds": {
     "mention": 13,
@@ -258,7 +244,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 30
+    "pinned": 31
    }
   },
   {

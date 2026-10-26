@@ -1,5 +1,5 @@
 import type { AccessOverview, Resolution } from "@/lib/access";
-import type { SetupStatus } from "@/lib/setup";
+import type { SetupPlan, SetupStatus } from "@/lib/setup";
 
 /** Personas & access in a plain browser (D146): a made-up person with a personal and an employer identity. */
 export const sampleAccess: AccessOverview = {
@@ -72,10 +72,26 @@ export function sampleResolve(p: Record<string, unknown>): Resolution {
   return { ...base, repo_class: "unknown", reasons: ["the repo's owner class is unknown: no rule names its owner, so no identity is chosen"] };
 }
 
-/** Workspace setup in a plain browser: a pin taken from a branch that hasn't merged. */
+/** Workspace setup in a plain browser: a pin taken from a branch that hasn't merged, and two requests. */
 export const sampleSetup: SetupStatus = {
   declared: true,
+  approvals: true,
   installers: ["pin", "shims", "git-hooks", "identity", "claude-overlay", "claude-permissions", "sandbox-roots", "plugin", "projects-pointer", "home-beacon", "launchd", "mcp"],
   pin: { pinned: "181f8bb1bff1ca4b", checkout: "181f8bb1bff1ca4b", branch: "fix/a-branch", main: "06016739949f42d7", pinned_on_main: false },
   last_scheduled: "2026-10-25T22:11:06Z",
+  fingerprint: "f1",
+  requests: [
+    { id: "req-2", installer: "projects-pointer", arg: null, action: "install", why: "The Projects pointer drifted from the workspace's copy.", from: "codex", created: 1793040000, state: "waiting", note: null },
+    { id: "req-1", installer: "plugin", arg: null, action: "install", why: "Hooks plugin is behind.", from: "claude", created: 1793030000, state: "applied", note: "installed by standing permission" },
+  ],
+  permissions: [{ installer: "plugin", fingerprint: "f1", granted: 1793000000 }],
+  runs: [{ at: 1793030030, label: "--install-plugin", by: "standing", request: "req-1", exit_code: 0, ok: true, output: "installed" }],
 };
+
+export function samplePlan(p: Record<string, unknown>): SetupPlan {
+  const name = String(p.name ?? "");
+  const label = `--${p.action ?? "install"}-${name}${p.arg ? `=${p.arg}` : ""}`;
+  const text = `--- ~/Projects/AGENTS.md\n+++ ~/Projects/AGENTS.md\n@@ -1,3 +1,3 @@\n # ~/Projects — machine-local pointer\n-Repos live here; the contract is ./Workspace/AGENTS.md.\n+Repos live here; the contract is ./workspace/AGENTS.md.\n`;
+  const backed = ["plugin", "projects-pointer", "home-beacon", "user-skills", "launchd"].includes(name);
+  return { label, action: String(p.action ?? "install"), changes: true, risk: backed ? "backed-up" : "walls", plan_sha: "a".repeat(64), text };
+}

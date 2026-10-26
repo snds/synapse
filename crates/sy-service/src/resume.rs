@@ -51,7 +51,7 @@ pub fn claude() -> Option<PathBuf> {
 }
 
 /// A string as one single-quoted POSIX shell word.
-pub(crate) fn sh_quote(s: &str) -> String {
+fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
@@ -83,13 +83,13 @@ fn script(mode: Mode, claude: &Path, cwd: &Path, prompt_file: &Path) -> String {
 }
 
 #[cfg(unix)]
-pub(crate) fn private(path: &Path, mode: u32) -> std::io::Result<()> {
+fn private(path: &Path, mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
 #[cfg(windows)]
-pub(crate) fn private(_path: &Path, _mode: u32) -> std::io::Result<()> {
+fn private(_path: &Path, _mode: u32) -> std::io::Result<()> {
     Ok(())
 }
 
@@ -116,16 +116,10 @@ pub fn launch(data: &Path, mode: Mode, cwd: &Path, prompt: &str) -> Result<Strin
     std::fs::write(&script_file, script(mode, &claude, cwd, &prompt_file))
         .map_err(|e| e.to_string())?;
     private(&script_file, 0o700).map_err(|e| e.to_string())?;
-    open_terminal(&script_file)?;
-    Ok(cwd.display().to_string())
-}
 
-/// Runs a script in a new terminal window the person sees and types into: Terminal on the Mac,
-/// PowerShell on Windows. The window is started by the OS, not as a child of the service.
-pub(crate) fn open_terminal(script_file: &Path) -> Result<(), String> {
     let mut cmd = if cfg!(target_os = "macos") {
         let mut c = std::process::Command::new("open");
-        c.args(["-a", "Terminal"]).arg(script_file);
+        c.args(["-a", "Terminal"]).arg(&script_file);
         c
     } else if cfg!(windows) {
         let mut c = std::process::Command::new("cmd");
@@ -139,11 +133,11 @@ pub(crate) fn open_terminal(script_file: &Path) -> Result<(), String> {
             "Bypass",
             "-File",
         ])
-        .arg(script_file);
+        .arg(&script_file);
         c
     } else {
         let mut c = std::process::Command::new("x-terminal-emulator");
-        c.arg("-e").arg(script_file);
+        c.arg("-e").arg(&script_file);
         c
     };
     let status = cmd
@@ -152,7 +146,7 @@ pub(crate) fn open_terminal(script_file: &Path) -> Result<(), String> {
     if !status.success() {
         return Err(format!("couldn't open a terminal ({status})"));
     }
-    Ok(())
+    Ok(cwd.display().to_string())
 }
 
 /// Opens a web address in your default browser: a project's repository, ticket or tracker (F9).
