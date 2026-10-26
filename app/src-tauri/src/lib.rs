@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 58] = [
+const ALLOWED: [&str; 62] = [
     "overview",
     "draft_fixes",
     "agent_fix_estimate",
@@ -136,6 +136,12 @@ const ALLOWED: [&str; 58] = [
     // Create (Stage 3 item 9): a profile's files and gate, then the write.
     "create_plan",
     "create_write",
+    // Personas & access, read-only (D146): what the device holds, and the handoff hook's answer.
+    "access",
+    "access_resolve",
+    // Workspace setup (D146): installer status, and a terminal you approve each installer in.
+    "setup",
+    "setup_open",
 ];
 
 /// One call to the service's local API, for a method on the list.

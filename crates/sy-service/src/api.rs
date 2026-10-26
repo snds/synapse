@@ -700,6 +700,60 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                     .map_err(failed)
             }
         }
+        // Workspace setup (D146): the installers, the pinned rules against the checkout, the last
+        // scheduled doctor run. Read-only; the doctor's own check runs through `tool_run`.
+        "setup" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(sy_access::setup::status(
+                &root,
+                &sy_access::Env::from_process(),
+            ))
+            .map_err(failed)
+        }
+        // Opens a terminal that runs one installer, for you to read and approve there.
+        "setup_open" => {
+            let name = param(&req.params, "name")?;
+            let action = req
+                .params
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("install");
+            let arg = req
+                .params
+                .get("arg")
+                .and_then(Value::as_str)
+                .filter(|a| !a.is_empty());
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let data = crate::settings::data_dir()
+                .ok_or_else(|| RpcError::new(RpcError::INVALID, "no data folder"))?;
+            Ok(json!(
+                crate::setup::open(&root, &data, name, action, arg).map_err(failed)?
+            ))
+        }
+        // Personas & access, read-only (D146): the workspace's identities and owner rules, and
+        // what this device holds. No secret is read or returned.
+        "access" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(sy_access::overview(&root, &sy_access::Env::from_process()))
+                .map_err(failed)
+        }
+        // The handoff hook (D146): which connection a repo gets, never a token.
+        "access_resolve" => {
+            let repo = param(&req.params, "repo")?;
+            let family = req
+                .params
+                .get("family")
+                .and_then(Value::as_str)
+                .unwrap_or("*");
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(sy_access::resolve(
+                &root,
+                repo,
+                family,
+                &sy_access::Env::from_process(),
+            ))
+            .map_err(failed)
+        }
         // Open GitHub issues and pull requests, through your own gh, only when you ask.
         "project_tickets" => {
             let repo = param(&req.params, "repo")?;

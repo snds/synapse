@@ -4855,6 +4855,7 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "sy-access",
  "sy-check",
  "sy-harness",
  "sy-index",
@@ -4863,6 +4864,15 @@ dependencies = [
  "sy-route",
  "sy-surface",
  "sy-write",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-access"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 
@@ -5001,6 +5011,7 @@ dependencies = [
  "notify",
  "serde",
  "serde_json",
+ "sy-access",
  "sy-check",
  "sy-harness",
  "sy-index",

@@ -3,6 +3,7 @@
 // no engine at all. Each place it appears is marked "Sample".
 
 import { sampleHarnesses } from "@/mock/harnesses";
+import { sampleAccess, sampleResolve, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
 import type { Project as GenProject } from "@/generated/Project";
 import type { Skill as GenSkill } from "@/generated/Skill";
@@ -186,6 +187,14 @@ function ordinarySample(method: string, params: unknown): unknown {
       }));
     case "harnesses":
       return sampleHarnesses;
+    case "access":
+      return sampleAccess;
+    case "access_resolve":
+      return sampleResolve(p);
+    case "setup":
+      return sampleSetup;
+    case "setup_open":
+      return `bash 00-bootstrap/doctor/workspace-doctor.sh --${p.action ?? "install"}-${p.name}${p.arg ? `=${p.arg}` : ""}`;
     case "harness_decide":
       return { recorded: true };
     case "harness_trust_tool":

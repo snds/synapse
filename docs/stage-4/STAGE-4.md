@@ -169,6 +169,17 @@ Every decision: granted or refused, which program and surface asked, the target,
 
 ### 10. Personas & access screens
 
+#### Connections, first slice (D146)
+
+**Built 2026-10-26, read-only, ahead of the access process** ([D146](../plan/decisions.md#d146), proposed). Synapse becomes the one place any agent asks which connection a repo gets, before it can hand one out.
+
+- **Settings → Personas & access** shows this device, the workspace's identities and owner rules as `devices.json` and `context-remotes.json` declare them, the rules and walls in plain sentences, and what this device holds: the logins `gh`'s config files name (the default folder, and `GH_CONFIG_DIR` when a process sets another) and git's global identity and credential helpers. Gaps are listed first, each with the command to run in your own terminal.
+- **The handoff hook:** `sy access resolve <workspace> --repo <path|owner/name> [--family claude|cursor|codex|human|*] [--json]`, and the service's `access_resolve`. It asks the workspace's own resolver (`profile_resolve.py identity`), joins the answer to the identity's account and whether that account is signed in here, and returns the identity, account, commit author, conduct profile and credential route. Exit 0 ready, 1 refused by a wall, 2 undetermined (an owner no rule names, another host, no resolver), 3 the account isn't signed in here. `grant` is always `none`.
+- **Workspace setup** (Settings → This device): the workspace's installers, live and on their own. It shows the pinned rules (`lib/current`) against the checkout and the remote main branch, the scheduled doctor's last run, and the doctor's read-only `--check` through Health's tool runner, each drift line with a button for the installer it names. **Open in Terminal** writes a one-installer script to the app's data folder and has the OS open it in Terminal, where the installer shows its diff and asks; the service methods are `setup` and `setup_open`, the installer list is read from `installers.py`'s `NAMES`, and an argument must be plain (`[A-Za-z0-9._:-]`). Windows gets the command to run in Git Bash for now.
+- **What it never does:** read a token's value (a token written into `hosts.yml` is reported as a plain-text token, its value skipped), store anything, copy a rule, sign in, switch accounts or write git or `gh` config.
+- **Code:** `crates/sy-access` (library; the access process of item 4 joins it later), `sy access`, the service's `access` and `access_resolve`, `app/src/components/PersonasSection.tsx`.
+- **First run on the Personal MBP (2026-10-26):** the employer identity's account isn't signed in to `gh` here, so employer repos resolve to `not-signed-in`; and git's global HTTPS helper is `gh auth git-credential`, so a terminal push gets the active account whatever the owner.
+
 The access plan's screens, in the app's place for them (D84): **Identities** (provider, class, devices, token status, last use; add, reconnect, remove), **Rules** with the tester ("Repos owned by snds on GitHub → Personal GitHub"), **Activity**. Overview's issues live in Health. **Devices** waits for Stage 6. By design, no secret is ever shown and there's no copy-token button.
 
 ### 11. Install and uninstall

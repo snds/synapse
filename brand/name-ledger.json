@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-10-23",
+ "updated": "2026-10-26",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -61,6 +61,27 @@
    "path": "corpus/README.md",
    "kinds": {
     "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-access/src/lib.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-access/src/setup.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/setup.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -237,7 +258,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 25
+    "pinned": 30
    }
   },
   {
@@ -333,7 +354,7 @@
    "root": "repo",
    "path": "docs/stage-4/STAGE-4.md",
    "kinds": {
-    "mention": 4
+    "mention": 5
    }
   },
   {

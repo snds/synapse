@@ -175,6 +175,14 @@ Commands:
                         write a plan into a new, empty folder, all or nothing (D103); copies
                         are read from --source and checked against their hashes
 
+  access show <workspace> [--json]
+                        Personas & access, read-only (D146): this device, the workspace's
+                        identities and owner rules, the gh logins and git setup here, and gaps
+  access resolve <workspace> --repo <path|owner/name> [--family claude|cursor|codex|human|*] [--json]
+                        the handoff hook: which identity, account and credential route a repo
+                        gets, from the workspace's own resolver. Never a token. Exits 0 ready,
+                        1 refused by a wall, 2 undetermined, 3 the account isn't signed in here
+
 Options:
   --version   print the version
   --help      print this help";
@@ -199,6 +207,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("score") => score(&args[1..]),
         Some("create") => create(&args[1..]),
         Some("harness") => harness(&args[1..]),
+        Some("access") => access(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4266,6 +4275,112 @@ fn plan(args: &[String]) -> (u8, String) {
             }
         }
         _ => (2, "usage: sy plan from <folder> --layout <file> | check <plan.json> | diff <plan.json> <folder> | write <plan.json> <new folder> [--source <dir>]".to_owned()),
+    }
+}
+
+/// `sy access show|resolve` (D146): read-only. A resolution prints to stdout whatever its verdict,
+/// so an agent reads the reason beside the exit code.
+fn access(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &["--repo", "--family"]);
+    let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
+        return (
+            2,
+            "sy access: show <workspace>, or resolve <workspace> --repo <path>. Run 'sy --help'."
+                .to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let env = sy_access::Env::from_process();
+    match *cmd {
+        "show" => {
+            let o = sy_access::overview(root, &env);
+            if json {
+                return (0, serde_json::to_string_pretty(&o).unwrap_or_default());
+            }
+            if !o.declared {
+                return (
+                    0,
+                    "This workspace declares no identities (devices.json and context-remotes.json)."
+                        .to_owned(),
+                );
+            }
+            let mut out = Vec::new();
+            if let Some(d) = &o.device {
+                out.push(format!(
+                    "Device: {} ({}), default identity {}",
+                    d.label.as_deref().unwrap_or("unknown"),
+                    d.id.as_deref().unwrap_or("not in the table"),
+                    d.default_identity.as_deref().unwrap_or("none")
+                ));
+            }
+            for i in &o.identities {
+                for a in &i.accounts {
+                    out.push(format!(
+                        "  {} ({}): {} on {}, {}",
+                        i.id,
+                        i.class,
+                        a.login,
+                        a.host,
+                        if a.signed_in {
+                            "signed in to gh here"
+                        } else {
+                            "not signed in here"
+                        }
+                    ));
+                }
+            }
+            for w in &o.owners {
+                out.push(format!(
+                    "  {}/{} → {} ({})",
+                    w.host,
+                    w.owner,
+                    w.identities.join(", "),
+                    w.class
+                ));
+            }
+            for f in &o.findings {
+                out.push(format!("[{}] {}: {}", f.severity, f.title, f.detail));
+                if let Some(fix) = &f.fix {
+                    out.push(format!("    fix, in your own terminal: {fix}"));
+                }
+            }
+            (0, out.join("\n"))
+        }
+        "resolve" => {
+            let Some(repo) = flag(args, "--repo") else {
+                return (
+                    2,
+                    "sy access resolve: name the repo with --repo <path|owner/name>.".to_owned(),
+                );
+            };
+            let r = sy_access::resolve(root, repo, flag(args, "--family").unwrap_or("*"), &env);
+            let code = u8::try_from(r.exit_code()).unwrap_or(2);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
+            } else if r.verdict == "ready" {
+                println!(
+                    "{}: {} as {} on {} ({}, {}); commits as {}. No token is handed out: the workspace's route supplies it.",
+                    r.repo,
+                    r.identity.as_deref().unwrap_or("?"),
+                    r.account.as_deref().unwrap_or("?"),
+                    r.host.as_deref().unwrap_or("?"),
+                    r.repo_class.as_deref().unwrap_or("?"),
+                    r.profile.as_deref().unwrap_or("no profile"),
+                    r.author
+                        .as_ref()
+                        .and_then(|a| a.email.as_deref())
+                        .unwrap_or("?"),
+                );
+            } else {
+                println!("{}: {}. {}", r.repo, r.verdict, r.reasons.join("; "));
+            }
+            (code, String::new())
+        }
+        other => (
+            2,
+            format!("sy access: no command {other}. Run 'sy --help'."),
+        ),
     }
 }
 

@@ -34,6 +34,7 @@ pub mod runs;
 pub mod schedule;
 pub mod server;
 pub mod settings;
+pub mod setup;
 pub mod status;
 pub mod uninstall;
 pub mod views;

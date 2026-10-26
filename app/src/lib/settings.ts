@@ -1,6 +1,6 @@
 import type { IconName } from "@unicron/ui";
 
-export type SettingsSection = "general" | "security" | "personas" | "integrations" | "apps" | "agents" | "plugins";
+export type SettingsSection = "general" | "security" | "setup" | "personas" | "integrations" | "apps" | "agents" | "plugins";
 
 /**
  * Settings' sections (F4): this device's own settings, then what connects the workspace to
@@ -10,6 +10,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
   { group: "This device", items: [
     { id: "general", label: "General", icon: "tune" },
     { id: "security", label: "Security", icon: "lock" },
+    { id: "setup", label: "Workspace setup", icon: "build" },
   ] },
   { group: "Connections", items: [
     { id: "personas", label: "Personas & access", icon: "shield_person" },
