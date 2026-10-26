@@ -22,6 +22,9 @@
 //! | `axe-report` | `axe-report.json` | `{"violations": [{"id"}], "keyboard": {"unreachable": [..]}}` |
 //! | `sources` | `sources.json` | `{"sources": [{"id", "title", "url" or "path", "date"}]}` |
 //! | `finding` | `finding.md` | Markdown; claims cite sources as `[1]` or `[^1]`; a `Confidence: low/medium/high` line |
+//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..]}], "interactive", "triggers"}` |
+//! | `states` | `states.json` | `{"states": [{"id", "kind", "trigger", "derived_from": [..], "capture", "skip", "viewport": {"width", "height"}, "dpr"}]}` |
+//! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "verdict", "recommendation"}]}` |
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -573,6 +576,311 @@ fn quote_length(e: &Evidence, t: Option<&Value>) -> Outcome {
 
 // ---- the table ---------------------------------------------------------------------------------
 
+// ---- context-bound review (D146) -----------------------------------------------------------
+
+/// What a source can be: the context a review infers the desired result from.
+const SOURCE_KINDS: [&str; 8] = [
+    "code",
+    "reference",
+    "northstar",
+    "plan",
+    "spec",
+    "design",
+    "prior-review",
+    "other",
+];
+/// The kinds of state a review covers.
+const STATE_KINDS: [&str; 11] = [
+    "default",
+    "hover",
+    "focus",
+    "active",
+    "disabled",
+    "triggered",
+    "intermediate",
+    "loading",
+    "empty",
+    "error",
+    "other",
+];
+/// What a finding is, so a visual call is never confused with its cause.
+const FINDING_CLASSES: [&str; 4] = ["visual", "implementation", "technical", "solution-risk"];
+const SEVERITIES: [&str; 3] = ["blocker", "major", "minor"];
+/// Device pixels a detail needs before a call on it can be an issue rather than inconclusive.
+const MIN_DETAIL_DEVICE_PX: f64 = 4.0;
+
+fn ids_of(v: Option<&Vec<Value>>) -> BTreeSet<String> {
+    v.into_iter()
+        .flatten()
+        .map(|x| s(x, "id").to_owned())
+        .filter(|x| !x.is_empty())
+        .collect()
+}
+
+fn str_list(v: &Value, key: &str) -> Vec<String> {
+    arr(v, key)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Every id a finding or a state may cite: the sources and the expectations.
+fn context_ids(e: &Evidence) -> BTreeSet<String> {
+    let c = e.get("context");
+    let mut ids = ids_of(c.and_then(|c| arr(c, "sources")));
+    ids.extend(ids_of(c.and_then(|c| arr(c, "expectations"))));
+    ids
+}
+
+fn review_context(e: &Evidence, _: Option<&Value>) -> Outcome {
+    let Some(c) = e.get("context") else {
+        return Outcome::unknown("no context".to_owned());
+    };
+    let mut out = Vec::new();
+    let sources = arr(c, "sources").cloned().unwrap_or_default();
+    if sources.is_empty() {
+        out.push("no source the desired result is inferred from".to_owned());
+    }
+    for (i, src) in sources.iter().enumerate() {
+        let id = s(src, "id");
+        if id.is_empty() {
+            out.push(format!("source {} has no id", i + 1));
+        }
+        if !SOURCE_KINDS.contains(&s(src, "kind")) {
+            out.push(format!(
+                "source {id}: kind `{}` isn't one of {SOURCE_KINDS:?}",
+                s(src, "kind")
+            ));
+        }
+        if s(src, "path").is_empty() && s(src, "url").is_empty() {
+            out.push(format!("source {id} says neither a path nor a URL"));
+        }
+    }
+    let known = ids_of(Some(&sources));
+    let exp = arr(c, "expectations").cloned().unwrap_or_default();
+    if exp.is_empty() {
+        out.push("no expectation is inferred from the sources".to_owned());
+    }
+    for x in &exp {
+        let cites = str_list(x, "sources");
+        if cites.is_empty() {
+            out.push(format!("expectation {} cites no source", s(x, "id")));
+        }
+        for c in cites.iter().filter(|c| !known.contains(*c)) {
+            out.push(format!(
+                "expectation {} cites unknown source {c}",
+                s(x, "id")
+            ));
+        }
+    }
+    Outcome::of(out)
+}
+
+fn review_states(e: &Evidence, _: Option<&Value>) -> Outcome {
+    let (Some(c), Some(st)) = (e.get("context"), e.get("states")) else {
+        return Outcome::unknown("no context or no states".to_owned());
+    };
+    let states = arr(st, "states").cloned().unwrap_or_default();
+    let known = context_ids(e);
+    let mut out = Vec::new();
+    let covered = |kind: &str| states.iter().any(|x| s(x, "kind") == kind);
+    if !covered("default") {
+        out.push("no default state".to_owned());
+    }
+    for x in &states {
+        let id = s(x, "id");
+        let kind = s(x, "kind");
+        if !STATE_KINDS.contains(&kind) {
+            out.push(format!(
+                "state {id}: kind `{kind}` isn't one of {STATE_KINDS:?}"
+            ));
+        }
+        if kind != "default" && x.get("trigger").is_none_or(Value::is_null) {
+            out.push(format!("state {id} ({kind}) doesn't say how it's reached"));
+        }
+        if s(x, "capture").is_empty() && s(x, "skip").is_empty() {
+            out.push(format!(
+                "state {id} has no capture and no reason it's skipped"
+            ));
+        }
+        let from = str_list(x, "derived_from");
+        if from.is_empty() {
+            out.push(format!("state {id} doesn't say what it was derived from"));
+        }
+        for f in from.iter().filter(|f| !known.contains(*f)) {
+            out.push(format!("state {id} is derived from unknown {f}"));
+        }
+    }
+    let count = |k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(0);
+    if count("interactive") > 0 {
+        for k in ["hover", "focus", "active", "disabled"] {
+            if !covered(k) {
+                out.push(format!(
+                    "the context has interactive elements but no {k} state is covered (capture it or skip it with a reason)"
+                ));
+            }
+        }
+    }
+    if count("triggers") > 0 {
+        for k in ["triggered", "intermediate"] {
+            if !covered(k) {
+                out.push(format!(
+                    "the context has triggers but no {k} state is covered (capture it or skip it with a reason)"
+                ));
+            }
+        }
+    }
+    Outcome::of(out)
+}
+
+fn review_resolution(e: &Evidence, t: Option<&Value>) -> Outcome {
+    let (Some(st), Some(fs)) = (e.get("states"), e.get("findings")) else {
+        return Outcome::unknown("no states or no findings".to_owned());
+    };
+    let min = t.and_then(Value::as_f64).unwrap_or(MIN_DETAIL_DEVICE_PX);
+    let states = arr(st, "states").cloned().unwrap_or_default();
+    let mut out = Vec::new();
+    for x in states.iter().filter(|x| !s(x, "capture").is_empty()) {
+        let vp = x.get("viewport");
+        if ["width", "height"]
+            .iter()
+            .any(|k| vp.and_then(|v| v.get(*k)).and_then(Value::as_u64).is_none())
+            || x.get("dpr").and_then(Value::as_f64).is_none()
+        {
+            out.push(format!(
+                "state {}'s capture doesn't say its viewport and density",
+                s(x, "id")
+            ));
+        }
+    }
+    for f in arr(fs, "findings").into_iter().flatten() {
+        let id = s(f, "id");
+        let Some(state) = states.iter().find(|x| s(x, "id") == s(f, "state")) else {
+            out.push(format!(
+                "finding {id} names state `{}`, which isn't in the inventory",
+                s(f, "state")
+            ));
+            continue;
+        };
+        if s(state, "capture").is_empty() {
+            out.push(format!(
+                "finding {id} rests on state {}, which has no capture",
+                s(state, "id")
+            ));
+            continue;
+        }
+        let Some(detail) = f.get("detail_px").and_then(Value::as_f64) else {
+            out.push(format!(
+                "finding {id} doesn't say the size of the detail it rests on (detail_px)"
+            ));
+            continue;
+        };
+        let dpr = state.get("dpr").and_then(Value::as_f64).unwrap_or(1.0);
+        if s(f, "verdict") == "issue" && detail * dpr < min {
+            out.push(format!(
+                "finding {id} is called an issue on a {detail} px detail at density {dpr}: {:.1} device px, under {min}; recapture at a higher density or call it inconclusive",
+                detail * dpr
+            ));
+        }
+    }
+    Outcome::of(out)
+}
+
+fn review_findings(e: &Evidence, _: Option<&Value>) -> Outcome {
+    let Some(fs) = e.get("findings") else {
+        return Outcome::unknown("no findings".to_owned());
+    };
+    let known = context_ids(e);
+    let mut out = Vec::new();
+    for f in arr(fs, "findings").into_iter().flatten() {
+        let id = s(f, "id");
+        let class = s(f, "class");
+        if !FINDING_CLASSES.contains(&class) {
+            out.push(format!(
+                "finding {id}: class `{class}` isn't one of {FINDING_CLASSES:?}"
+            ));
+        }
+        if !SEVERITIES.contains(&s(f, "severity")) {
+            out.push(format!(
+                "finding {id}: severity `{}` isn't one of {SEVERITIES:?}",
+                s(f, "severity")
+            ));
+        }
+        if !["issue", "inconclusive"].contains(&s(f, "verdict")) {
+            out.push(format!(
+                "finding {id}: verdict must be issue or inconclusive"
+            ));
+        }
+        for k in ["expected", "observed", "recommendation"] {
+            if s(f, k).trim().is_empty() {
+                out.push(format!("finding {id} has no {k}"));
+            }
+        }
+        let from = str_list(f, "expected_from");
+        if from.is_empty() {
+            out.push(format!(
+                "finding {id} doesn't say where its expected result comes from"
+            ));
+        }
+        for x in from.iter().filter(|x| !known.contains(*x)) {
+            out.push(format!("finding {id} cites unknown {x}"));
+        }
+        if class == "visual" && arr(f, "region").is_none_or(|r| r.len() != 4) {
+            out.push(format!(
+                "finding {id} is visual but names no region [x, y, w, h]"
+            ));
+        }
+    }
+    Outcome::of(out)
+}
+
+fn good_context() -> Value {
+    json!({
+        "subject": "the settings screen",
+        "sources": [
+            {"id": "s1", "kind": "code", "path": "src/settings/Settings.tsx"},
+            {"id": "s2", "kind": "reference", "path": "refs/settings-light.png"},
+            {"id": "s3", "kind": "plan", "path": "docs/settings.md"}
+        ],
+        "expectations": [
+            {"id": "x1", "statement": "Save is the primary action, disabled until a change", "sources": ["s1", "s3"]},
+            {"id": "x2", "statement": "Layout matches the reference", "sources": ["s2"]}
+        ],
+        "interactive": 2,
+        "triggers": 1
+    })
+}
+
+fn good_states() -> Value {
+    let st = |id: &str, kind: &str, trig: Value| {
+        json!({"id": id, "kind": kind, "trigger": trig, "derived_from": ["s1"],
+               "capture": format!("states/{id}.png"), "viewport": {"width": 1440, "height": 900}, "dpr": 2})
+    };
+    json!({"states": [
+        st("default", "default", Value::Null),
+        st("save-hover", "hover", json!({"hover": "button.save"})),
+        st("save-focus", "focus", json!({"focus": "button.save"})),
+        st("save-active", "active", json!({"press": "button.save"})),
+        st("save-disabled", "disabled", json!({"url": "/settings"})),
+        st("saved", "triggered", json!({"steps": [{"type": "#name", "text": "A"}, {"click": "button.save"}]})),
+        {"id": "saving", "kind": "intermediate", "trigger": {"steps": [{"click": "button.save"}]},
+         "derived_from": ["s3"], "capture": "", "skip": "the save completes in under one frame on this build"}
+    ]})
+}
+
+fn good_findings() -> Value {
+    json!({"findings": [
+        {"id": "f1", "state": "save-focus", "region": [1180, 820, 96, 40], "expected": "a 2 px focus ring",
+         "expected_from": ["x1"], "observed": "no focus ring", "class": "visual", "severity": "major",
+         "detail_px": 2, "verdict": "issue", "recommendation": "draw the focus token's ring"},
+        {"id": "f2", "state": "saved", "expected": "a confirmation after saving", "expected_from": ["s3"],
+         "observed": "the toast is removed before it paints", "class": "implementation", "severity": "minor",
+         "detail_px": 12, "verdict": "issue", "recommendation": "keep the toast for its full duration"}
+    ]})
+}
+
 fn good_capture() -> Value {
     json!({
         "app": "sample", "build": "1.4.0+5", "viewport": {"width": 1440, "height": 900},
@@ -1024,6 +1332,144 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                             )),
                         )]),
                         t.clone(),
+                        "fail",
+                    ),
+                ]
+            },
+        },
+        Check {
+            id: "review.context",
+            reads: &["context"],
+            rule: "The desired result is inferred from named sources, and every expectation cites one.",
+            run: review_context,
+            fixtures: || {
+                vec![
+                    ("good", ev(&[("context", good_context())]), None, "pass"),
+                    (
+                        "no sources",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| c["sources"] = json!([])),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "an expectation from nowhere",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["expectations"][1]["sources"] = json!(["s9"])
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                ]
+            },
+        },
+        Check {
+            id: "review.states",
+            reads: &["context", "states"],
+            rule: "Every state the context implies is captured or skipped with a reason, and says how it's reached.",
+            run: review_states,
+            fixtures: || {
+                let both = |st: Value| ev(&[("context", good_context()), ("states", st)]);
+                vec![
+                    ("good", both(good_states()), None, "pass"),
+                    (
+                        "interactive, but no focus state",
+                        both(with(good_states(), |v| {
+                            v["states"]
+                                .as_array_mut()
+                                .unwrap()
+                                .retain(|x| x["kind"] != "focus");
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "a triggered state with no trigger",
+                        both(with(good_states(), |v| {
+                            v["states"][5]["trigger"] = Value::Null
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "neither captured nor skipped",
+                        both(with(good_states(), |v| {
+                            v["states"][6].as_object_mut().unwrap().remove("skip");
+                        })),
+                        None,
+                        "fail",
+                    ),
+                ]
+            },
+        },
+        Check {
+            id: "review.resolution",
+            reads: &["states", "findings"],
+            rule: "Each finding rests on a capture with enough device pixels for its detail; else it's inconclusive.",
+            run: review_resolution,
+            fixtures: || {
+                let both = |st: Value, f: Value| ev(&[("states", st), ("findings", f)]);
+                vec![
+                    ("good", both(good_states(), good_findings()), None, "pass"),
+                    (
+                        "a 2 px call at density 1",
+                        both(
+                            with(good_states(), |v| v["states"][2]["dpr"] = json!(1)),
+                            good_findings(),
+                        ),
+                        Some(json!(4)),
+                        "fail",
+                    ),
+                    (
+                        "a finding on a skipped state",
+                        both(
+                            good_states(),
+                            with(good_findings(), |v| {
+                                v["findings"][1]["state"] = json!("saving")
+                            }),
+                        ),
+                        None,
+                        "fail",
+                    ),
+                ]
+            },
+        },
+        Check {
+            id: "review.findings",
+            reads: &["context", "findings"],
+            rule: "Every finding says whether it's visual, implementation, technical or a solution risk, with its expected result's source.",
+            run: review_findings,
+            fixtures: || {
+                let both = |f: Value| ev(&[("context", good_context()), ("findings", f)]);
+                vec![
+                    ("good", both(good_findings()), None, "pass"),
+                    (
+                        "unclassified",
+                        both(with(good_findings(), |v| {
+                            v["findings"][0]["class"] = json!("looks off")
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "expected from nowhere",
+                        both(with(good_findings(), |v| {
+                            v["findings"][1]["expected_from"] = json!([])
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "visual with no region",
+                        both(with(good_findings(), |v| {
+                            v["findings"][0].as_object_mut().unwrap().remove("region");
+                        })),
+                        None,
                         "fail",
                     ),
                 ]
