@@ -6,6 +6,8 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AgentAppsSection } from "@/components/AgentAppsView";
+import { PersonasSection } from "@/components/PersonasSection";
+import { SetupSection } from "@/components/SetupSection";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings";
 import { Page, SampleTag } from "@/components/Page";
 import { useShell, type Theme } from "@/components/Shell";
@@ -31,7 +33,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** The sections whose screens come with later stages, and what each will hold (app plan, Screens). */
 const LATER: Partial<Record<SettingsSection, { stage: string; what: string }>> = {
-  personas: { stage: "Stage 4", what: "Your personas, their accounts and app installs, and the walls and limits between them." },
   integrations: { stage: "Stage 4", what: "Per persona: each MCP server, CLI and API connection, the account it uses, and its status." },
   agents: { stage: "Stage 5", what: "Connected agents, the job queue, each job's inputs, outputs and cost, and what each agent may do." },
   plugins: { stage: "Stage 5", what: "Installed plugins, what each may do, on and off, and updates waiting for your review." },
@@ -123,6 +124,8 @@ export function SettingsView() {
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 p-6">
         {SOURCE === "sample" && <SampleTag />}
         {section === "apps" && <AgentAppsSection app={app} onApp={(id) => navigate({ search: (prev) => ({ ...prev, app: id }), replace: true })} />}
+        {section === "personas" && <PersonasSection />}
+        {section === "setup" && <SetupSection />}
         {LATER[section] && <Later section={section} />}
         {s && section === "general" && (
           <>

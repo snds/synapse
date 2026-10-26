@@ -700,6 +700,90 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                     .map_err(failed)
             }
         }
+        // Workspace setup (D147): the installers, the pinned rules, agents' requests, standing
+        // permissions and the runs. The doctor's own check runs through `tool_run`.
+        "setup" | "setup_plan" | "setup_apply" | "setup_permit" | "setup_dismiss" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let env = sy_access::Env::from_process();
+            let dir = sy_access::setup::data_dir()
+                .ok_or_else(|| RpcError::new(RpcError::INVALID, "no data folder"))?;
+            let p = &req.params;
+            let text = |k: &str| p.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+            let action = text("action").unwrap_or("install");
+            match req.method.as_str() {
+                "setup" => serde_json::to_value(sy_access::setup::status(&root, &env, Some(&dir)))
+                    .map_err(failed),
+                // What an installer would do; writes nothing.
+                "setup_plan" => serde_json::to_value(
+                    sy_access::setup::plan(&root, &env, param(p, "name")?, text("arg"), action)
+                        .map_err(failed)?,
+                )
+                .map_err(failed),
+                // Your click: an approval for exactly the plan you saw, then the run.
+                "setup_apply" => {
+                    let run = sy_access::setup::apply(
+                        &root,
+                        &dir,
+                        &env,
+                        param(p, "name")?,
+                        text("arg"),
+                        action,
+                        sy_access::setup::Approve {
+                            plan_sha: param(p, "plan_sha")?,
+                            by: "person",
+                            request: text("request"),
+                        },
+                    )
+                    .map_err(failed)?;
+                    if let Some(id) = text("request") {
+                        let state = if run.ok { "applied" } else { "refused" };
+                        let _ = sy_access::setup::settle(&dir, id, state, None);
+                    }
+                    serde_json::to_value(run).map_err(failed)
+                }
+                // A standing permission, given or taken back.
+                "setup_permit" => serde_json::to_value(
+                    sy_access::setup::permit(
+                        &root,
+                        &dir,
+                        &env,
+                        param(p, "name")?,
+                        p.get("on").and_then(Value::as_bool).unwrap_or(false),
+                    )
+                    .map_err(failed)?,
+                )
+                .map_err(failed),
+                _ => {
+                    sy_access::setup::settle(&dir, param(p, "id")?, "dismissed", None)
+                        .map_err(failed)?;
+                    Ok(json!(true))
+                }
+            }
+        }
+        // Personas & access, read-only (D146): the workspace's identities and owner rules, and
+        // what this device holds. No secret is read or returned.
+        "access" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(sy_access::overview(&root, &sy_access::Env::from_process()))
+                .map_err(failed)
+        }
+        // The handoff hook (D146): which connection a repo gets, never a token.
+        "access_resolve" => {
+            let repo = param(&req.params, "repo")?;
+            let family = req
+                .params
+                .get("family")
+                .and_then(Value::as_str)
+                .unwrap_or("*");
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(sy_access::resolve(
+                &root,
+                repo,
+                family,
+                &sy_access::Env::from_process(),
+            ))
+            .map_err(failed)
+        }
         // Open GitHub issues and pull requests, through your own gh, only when you ask.
         "project_tickets" => {
             let repo = param(&req.params, "repo")?;

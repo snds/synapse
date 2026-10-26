@@ -21,5 +21,6 @@ sy-write = { path = "../sy-write" }
 sy-surface = { path = "../sy-surface" }
 sy-plan = { path = "../sy-plan" }
 sy-harness = { path = "../sy-harness" }
+sy-access = { path = "../sy-access" }
 # The scorecard's copy imports go in temporary folders.
 tempfile = "3.27.0"
