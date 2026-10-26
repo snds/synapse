@@ -175,6 +175,20 @@ Commands:
                         write a plan into a new, empty folder, all or nothing (D103); copies
                         are read from --source and checked against their hashes
 
+  access show <workspace> [--json]
+                        Personas & access, read-only (D146): this device, the workspace's
+                        identities and owner rules, the gh logins and git setup here, and gaps
+  access resolve <workspace> --repo <path|owner/name> [--family claude|cursor|codex|human|*] [--json]
+                        the handoff hook: which identity, account and credential route a repo
+                        gets, from the workspace's own resolver. Never a token. Exits 0 ready,
+                        1 refused by a wall, 2 undetermined, 3 the account isn't signed in here
+  setup request <workspace> <installer>[=ARG] --why <text> [--uninstall] [--from <app>] [--json]
+                        ask the app to run one of the workspace's installers (D147). It runs
+                        nothing: the app previews it, then you approve it there, or a standing
+                        permission you gave for that installer runs it
+  setup status <workspace> [--json]
+                        the installers, the pinned rules, waiting requests, permissions, runs
+
 Options:
   --version   print the version
   --help      print this help";
@@ -199,6 +213,8 @@ fn run(args: &[String]) -> (u8, String) {
         Some("score") => score(&args[1..]),
         Some("create") => create(&args[1..]),
         Some("harness") => harness(&args[1..]),
+        Some("access") => access(&args[1..]),
+        Some("setup") => setup(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4266,6 +4282,199 @@ fn plan(args: &[String]) -> (u8, String) {
             }
         }
         _ => (2, "usage: sy plan from <folder> --layout <file> | check <plan.json> | diff <plan.json> <folder> | write <plan.json> <new folder> [--source <dir>]".to_owned()),
+    }
+}
+
+/// `sy setup request|status` (D147): an agent asks for an installer run, and reads where things
+/// stand. Nothing here runs an installer: the app does, on your approval or standing permission.
+fn setup(args: &[String]) -> (u8, String) {
+    use sy_access::setup as su;
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &["--why", "--from"]);
+    let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
+        return (
+            2,
+            "sy setup: request <workspace> <installer> --why <text>, or status <workspace>. Run 'sy --help'."
+                .to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let Some(dir) = su::data_dir() else {
+        return (2, "sy setup: no data folder".to_owned());
+    };
+    match *cmd {
+        "request" => {
+            let Some(spec) = pos.get(2) else {
+                return (2, "sy setup request: name the installer.".to_owned());
+            };
+            let (name, arg) = spec
+                .split_once('=')
+                .map_or((*spec, None), |(n, a)| (n, Some(a)));
+            let action = if args.iter().any(|a| a == "--uninstall") {
+                "uninstall"
+            } else {
+                "install"
+            };
+            let from = flag(args, "--from").unwrap_or("an agent");
+            match su::request(
+                root,
+                &dir,
+                name,
+                arg,
+                action,
+                flag(args, "--why").unwrap_or(""),
+                from,
+            ) {
+                Ok(r) if json => (0, serde_json::to_string_pretty(&r).unwrap_or_default()),
+                Ok(r) => (
+                    0,
+                    format!(
+                        "Asked ({}): {action} {spec}. The app shows it to you to approve, or runs it on a standing permission.",
+                        r.id
+                    ),
+                ),
+                Err(e) => (2, format!("sy setup request: {e}")),
+            }
+        }
+        "status" => {
+            let s = su::status(root, &sy_access::Env::from_process(), Some(&dir));
+            if json {
+                return (0, serde_json::to_string_pretty(&s).unwrap_or_default());
+            }
+            let waiting: Vec<String> = s
+                .requests
+                .iter()
+                .filter(|r| r.state == "waiting")
+                .map(|r| format!("  {} {}: {}", r.action, r.installer, r.why))
+                .collect();
+            (
+                0,
+                format!(
+                    "Installers: {}\nPinned {} · checkout {} · on main: {}\nWaiting requests: {}\n{}",
+                    s.installers.join(", "),
+                    s.pin
+                        .pinned
+                        .as_deref()
+                        .map_or("nothing", |p| &p[..p.len().min(7)]),
+                    s.pin
+                        .checkout
+                        .as_deref()
+                        .map_or("?", |p| &p[..p.len().min(7)]),
+                    s.pin
+                        .pinned_on_main
+                        .map_or("unknown", |b| if b { "yes" } else { "no" }),
+                    waiting.len(),
+                    waiting.join("\n")
+                ),
+            )
+        }
+        other => (2, format!("sy setup: no command {other}. Run 'sy --help'.")),
+    }
+}
+
+/// `sy access show|resolve` (D146): read-only. A resolution prints to stdout whatever its verdict,
+/// so an agent reads the reason beside the exit code.
+fn access(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &["--repo", "--family"]);
+    let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
+        return (
+            2,
+            "sy access: show <workspace>, or resolve <workspace> --repo <path>. Run 'sy --help'."
+                .to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let env = sy_access::Env::from_process();
+    match *cmd {
+        "show" => {
+            let o = sy_access::overview(root, &env);
+            if json {
+                return (0, serde_json::to_string_pretty(&o).unwrap_or_default());
+            }
+            if !o.declared {
+                return (
+                    0,
+                    "This workspace declares no identities (devices.json and context-remotes.json)."
+                        .to_owned(),
+                );
+            }
+            let mut out = Vec::new();
+            if let Some(d) = &o.device {
+                out.push(format!(
+                    "Device: {} ({}), default identity {}",
+                    d.label.as_deref().unwrap_or("unknown"),
+                    d.id.as_deref().unwrap_or("not in the table"),
+                    d.default_identity.as_deref().unwrap_or("none")
+                ));
+            }
+            for i in &o.identities {
+                for a in &i.accounts {
+                    out.push(format!(
+                        "  {} ({}): {} on {}, {}",
+                        i.id,
+                        i.class,
+                        a.login,
+                        a.host,
+                        if a.signed_in {
+                            "signed in to gh here"
+                        } else {
+                            "not signed in here"
+                        }
+                    ));
+                }
+            }
+            for w in &o.owners {
+                out.push(format!(
+                    "  {}/{} → {} ({})",
+                    w.host,
+                    w.owner,
+                    w.identities.join(", "),
+                    w.class
+                ));
+            }
+            for f in &o.findings {
+                out.push(format!("[{}] {}: {}", f.severity, f.title, f.detail));
+                if let Some(fix) = &f.fix {
+                    out.push(format!("    fix, in your own terminal: {fix}"));
+                }
+            }
+            (0, out.join("\n"))
+        }
+        "resolve" => {
+            let Some(repo) = flag(args, "--repo") else {
+                return (
+                    2,
+                    "sy access resolve: name the repo with --repo <path|owner/name>.".to_owned(),
+                );
+            };
+            let r = sy_access::resolve(root, repo, flag(args, "--family").unwrap_or("*"), &env);
+            let code = u8::try_from(r.exit_code()).unwrap_or(2);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
+            } else if r.verdict == "ready" {
+                println!(
+                    "{}: {} as {} on {} ({}, {}); commits as {}. No token is handed out: the workspace's route supplies it.",
+                    r.repo,
+                    r.identity.as_deref().unwrap_or("?"),
+                    r.account.as_deref().unwrap_or("?"),
+                    r.host.as_deref().unwrap_or("?"),
+                    r.repo_class.as_deref().unwrap_or("?"),
+                    r.profile.as_deref().unwrap_or("no profile"),
+                    r.author
+                        .as_ref()
+                        .and_then(|a| a.email.as_deref())
+                        .unwrap_or("?"),
+                );
+            } else {
+                println!("{}: {}. {}", r.repo, r.verdict, r.reasons.join("; "));
+            }
+            (code, String::new())
+        }
+        other => (
+            2,
+            format!("sy access: no command {other}. Run 'sy --help'."),
+        ),
     }
 }
 

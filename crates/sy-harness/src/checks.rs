@@ -576,7 +576,7 @@ fn quote_length(e: &Evidence, t: Option<&Value>) -> Outcome {
 
 // ---- the table ---------------------------------------------------------------------------------
 
-// ---- context-bound review (D146) -----------------------------------------------------------
+// ---- context-bound review (D148) -----------------------------------------------------------
 
 /// What a source can be: the context a review infers the desired result from.
 const SOURCE_KINDS: [&str; 8] = [

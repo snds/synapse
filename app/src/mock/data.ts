@@ -3,6 +3,7 @@
 // no engine at all. Each place it appears is marked "Sample".
 
 import { sampleHarnesses } from "@/mock/harnesses";
+import { sampleAccess, samplePlan, sampleResolve, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
 import type { Project as GenProject } from "@/generated/Project";
 import type { Skill as GenSkill } from "@/generated/Skill";
@@ -186,6 +187,20 @@ function ordinarySample(method: string, params: unknown): unknown {
       }));
     case "harnesses":
       return sampleHarnesses;
+    case "access":
+      return sampleAccess;
+    case "access_resolve":
+      return sampleResolve(p);
+    case "setup":
+      return sampleSetup;
+    case "setup_plan":
+      return samplePlan(p);
+    case "setup_apply":
+      return { at: 1793041000, label: `--${p.action ?? "install"}-${p.name}`, by: "person", request: p.request ?? null, exit_code: 0, ok: true, output: "installed" };
+    case "setup_permit":
+      return p.on ? [{ installer: p.name, fingerprint: "f1", granted: 1793041000 }] : [];
+    case "setup_dismiss":
+      return true;
     case "harness_decide":
       return { recorded: true };
     case "harness_trust_tool":
