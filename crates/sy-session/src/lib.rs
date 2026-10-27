@@ -679,6 +679,7 @@ pub fn render(r: &SessionReport) -> String {
 
 pub mod registry;
 pub mod score;
+pub mod work;
 
 #[cfg(test)]
 mod tests;

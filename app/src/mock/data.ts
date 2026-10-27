@@ -281,7 +281,7 @@ function ordinarySample(method: string, params: unknown): unknown {
       ];
     case "project_work":
       return {
-        tracker: { kind: "github", label: "sample/app", url: "https://github.com/sample/app", why: "No working OAE lane, so the repo's tracker leads: sample/app's issues are the work list.", unfinished: null },
+        tracker: { kind: "checklist", label: "Checklist", url: null, why: "The project names no tracker, so Synapse's simple checklist is the work list.", unfinished: null },
         reports: [{
           repo: "/Users/sample/Projects/app",
           base: "origin/main",
@@ -325,10 +325,31 @@ function ordinarySample(method: string, params: unknown): unknown {
           { at: 1_760_640_900, repo: "/Users/sample/Projects/app/.git", kind: "paused", session: "cursor-91be", what: "cursor-91be: writes to src/tray.rs paused. cc-7f3a continues on someone is there." },
           { at: 1_760_637_700, repo: "/Users/sample/Projects/app/.git", kind: "claim", session: "cc-7f3a", what: "cc-7f3a claimed paths: src/tray.rs" },
         ],
+        work: {
+          source: "checklist",
+          from: "07-projects/26-app/checklist.md",
+          goals: [{ id: "g-stage2", title: "Stage 2: app and tray", done: "every screen reads the service" }],
+          items: [
+            { id: "i-service", title: "The service and its local API", status: "done", goal: "g-stage2", needs: [], priority: null, pr: "sample/app#28", ask: null, url: null, line: 5, blocked_by: [], next: false, dependents: 0 },
+            { id: "i-screens", title: "Build the screens on the service's API", status: "doing", goal: "g-stage2", needs: ["i-service"], priority: null, pr: null, ask: null, url: null, line: 6, blocked_by: [], next: true, dependents: 1 },
+            { id: "i-signing", title: "Sign the Mac and Windows builds", status: "waiting", goal: "g-stage2", needs: [], priority: null, pr: null, ask: "sean", url: null, line: 7, blocked_by: [], next: false, dependents: 0 },
+            { id: "i-tray", title: "Tray colors follow health", status: "open", goal: "g-stage2", needs: ["i-screens"], priority: null, pr: null, ask: null, url: null, line: 8, blocked_by: ["i-screens"], next: false, dependents: 0 },
+          ],
+          problems: [],
+        },
+        has_view: true,
         unread: [],
       };
     case "session_pin":
       return true;
+    case "work_add":
+      return { id: "009-add-item", title: `Add an item to 07-projects/26-app/checklist.md`, why: "requested, placed after what it needs, then by goal and priority (plan 13 §4.2)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/checklist.md"], written: [],
+        diff: `--- a/07-projects/26-app/checklist.md\n+++ b/07-projects/26-app/checklist.md\n@@ -7,3 +7,4 @@\n - [ ] Sign the Mac and Windows builds <!-- sy:item id=i-signing status=waiting ask=sean -->\n - [ ] Tray colors follow health <!-- sy:item id=i-tray needs=i-screens -->\n+- [ ] ${String(p.title)} <a name="i-new"></a> <!-- sy:item id=i-new goal=g-stage2 -->\n` };
+    case "work_view":
+      return { id: "010-update-view", title: "Update the next items in 07-projects/26-app/SESSION-STATE.md", why: "the checklist work list changed (plan 13 §4.3)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/SESSION-STATE.md"], written: [],
+        diff: "--- a/07-projects/26-app/SESSION-STATE.md\n+++ b/07-projects/26-app/SESSION-STATE.md\n@@ -12,3 +12,3 @@\n <!-- sy:view next-items -->\n-- [The service and its local API](checklist.md#i-service)\n+- [Build the screens on the service's API](checklist.md#i-screens)\n <!-- /sy:view -->\n" };
+    case "project_worklist":
+      return { source: "github", from: String(p.repo), goals: [], items: [], problems: [] };
     case "project_tickets":
       return [
         { kind: "issue", number: 12, title: "The tray icon stays amber after the last issue is fixed", url: "https://github.com/sample/app/issues/12", updated: "2026-10-16T20:00:00Z", labels: ["bug"] },

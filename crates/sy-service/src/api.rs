@@ -22,7 +22,10 @@
 //!   lock screen shows them.
 //! - **Projects (F9):** `project_timeline`, `project_connections` and `project_work` (the tracker
 //!   that leads, what would collide in its checkouts, and its registered sessions, plan 13 W0–W1)
-//!   for a baton; `session_pin` puts a session first, a person's word; `project_tickets`
+//!   for a baton; `session_pin` puts a session first, a person's word;
+//!   `project_worklist` reads a repository's open issues as the work list (W2), through gh, when
+//!   asked; `work_add` and `work_view` save a checklist item or the baton's next-items view as a
+//!   proposal, with its diff; `project_tickets`
 //!   reads a GitHub repository's open issues and pull requests through your own `gh`; and
 //!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
 //!   `open_url` opens a project's repository or ticket in your browser (http and https only).
@@ -788,6 +791,67 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 &sy_access::Env::from_process(),
             ))
             .map_err(failed)
+        }
+        // A project's work list from GitHub's open issues, through your own gh, only when asked.
+        "project_worklist" => {
+            let repo = param(&req.params, "repo")?;
+            serde_json::to_value(sy_session::work::github(repo).map_err(failed)?).map_err(failed)
+        }
+        // A checklist item, or the baton's next-items view brought up to date: saved as proposals
+        // for review, with their diffs, never written here (plan 13 §4).
+        "work_add" | "work_view" => {
+            let (root, path, title) = {
+                let ix = shared.index.lock().map_err(failed)?;
+                let path = crate::views::baton(&ix, param(&req.params, "path")?).map_err(failed)?;
+                let title = crate::views::projects(&ix)
+                    .map_err(failed)?
+                    .into_iter()
+                    .find(|p| p.path == path)
+                    .map(|p| p.title)
+                    .unwrap_or_default();
+                (ix.root().to_path_buf(), path, title)
+            };
+            let proposal = if req.method == "work_add" {
+                let text = |k: &str| req.params.get(k).and_then(Value::as_str).map(str::to_owned);
+                let new = sy_session::work::NewItem {
+                    title: param(&req.params, "title")?.to_owned(),
+                    id: text("id").filter(|x| !x.is_empty()),
+                    goal: text("goal").filter(|x| !x.is_empty()),
+                    needs: text("needs")
+                        .map(|n| {
+                            n.split(',')
+                                .map(|x| x.trim().to_owned())
+                                .filter(|x| !x.is_empty())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    priority: req
+                        .params
+                        .get("priority")
+                        .and_then(Value::as_u64)
+                        .map(|p| p as u32),
+                    ask: text("ask").filter(|x| !x.is_empty()),
+                };
+                Some(
+                    sy_session::work::propose_add(&root, &path, &title, &new)
+                        .map_err(failed)?
+                        .0,
+                )
+            } else {
+                let repo = req.params.get("repo").and_then(Value::as_str);
+                let list = crate::sessions::list_for(&root, &path, repo).map_err(failed)?;
+                sy_session::work::propose_view(&root, &path, &list).map_err(failed)?
+            };
+            let Some(proposal) = proposal else {
+                return Ok(Value::Null);
+            };
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let saved = store.save(&proposal, &created).map_err(failed)?;
+            Ok(saved_json(&saved, true))
         }
         // A person puts a session first, or not (plan 13 §6.3). The window is a person's click;
         // agents reach the registry through the CLI, which asks at a terminal for this.

@@ -5038,6 +5038,7 @@ dependencies = [
  "directories",
  "serde",
  "serde_json",
+ "sy-write",
  "tempfile",
  "ts-rs",
 ]

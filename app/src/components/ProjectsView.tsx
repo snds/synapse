@@ -8,12 +8,13 @@ import {
   NativeSelectOption, Spinner, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { CopyLink, Fact, SheetSection } from "@/components/DetailSheet";
+import { Diff } from "@/components/Diff";
 import { BatonFields, changedOn } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
-  api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery,
-  type Connection, type Moment, type Note, type Project, type ProjectWork, type SessionRow, type Ticket,
+  api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
+  type Connection, type Moment, type Note, type Project, type ProjectWork, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
@@ -191,6 +192,9 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
       <div className="overflow-hidden rounded-lg border bg-card">
         <SheetSection title="Now" defaultOpen>
           <BatonFields project={project} skip={["last_action"]} linkable />
+        </SheetSection>
+        <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
+          <WorkSection project={project} work={work.data} loading={work.isPending} />
         </SheetSection>
         <SheetSection title="Active work" count={findings || undefined} defaultOpen>
           <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
@@ -394,6 +398,206 @@ const LINK_ICON: Record<string, IconName> = { status: "fact_check", github: "cod
 const LINK_KIND: Record<string, string> = { status: "Published", github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", jira: "Jira", linear: "Linear", checkout: "On this device" };
 
 const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
+
+const isOpen = (i: WorkItem) => i.status === "open" || i.status === "doing" || i.status === "waiting";
+
+const ITEM_MARK: Record<string, { icon: IconName; words: string }> = {
+  done: { icon: "check_circle", words: "Done" },
+  dropped: { icon: "block", words: "Dropped" },
+  waiting: { icon: "hourglass_empty", words: "Waiting" },
+  doing: { icon: "progress_activity", words: "In progress" },
+  open: { icon: "radio_button_unchecked", words: "Open" },
+};
+
+/**
+ * The project's work list (plan 13, W2): the checklist, or a repository's open issues read through
+ * gh when asked. Next items lead; each says what it waits on and how many wait on it. Adding an item
+ * and updating the baton's next-items view are proposals: the diff shows first, then Apply.
+ */
+function WorkSection({ project, work, loading }: { project: Project; work?: ProjectWork; loading: boolean }) {
+  const [askedGithub, setAskedGithub] = useState(false);
+  const repo = work?.tracker.kind === "github" ? work.tracker.label : null;
+  const gh = useQuery({ ...worklistQuery(repo ?? ""), enabled: askedGithub && !!repo });
+  if (loading) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the work list…</p>;
+  if (!work) return null;
+  const t = work.tracker;
+  if (t.kind !== "checklist" && t.kind !== "github") {
+    return <p className="text-sm text-muted-foreground">{TRACKER_KIND[t.kind] ?? t.kind} leads this project's work ({t.why}) Reading it in Synapse comes with Stage 4's sign-in.</p>;
+  }
+  const list = t.kind === "checklist" ? work.work : gh.data;
+  return (
+    <div className="flex flex-col gap-4">
+      {t.kind === "github" && !askedGithub && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 text-sm">The open issues in <span className="font-mono break-all">{repo}</span> are this project's work list.</p>
+          <Button variant="outline" onClick={() => setAskedGithub(true)}><Icon name="download" /> Read them with gh</Button>
+        </div>
+      )}
+      {t.kind === "github" && askedGithub && gh.isPending && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Asking GitHub…</p>}
+      {t.kind === "github" && gh.isError && <p className="text-sm text-danger-text">{String(gh.error)}</p>}
+      {list && <WorkItems list={list} />}
+      {list && (
+        <ViewUpdate project={project} hasView={work.has_view} repo={repo} />
+      )}
+      {t.kind === "checklist" && <AddItem project={project} list={list ?? null} />}
+    </div>
+  );
+}
+
+function WorkItems({ list }: { list: WorkList }) {
+  if (list.items.length === 0) {
+    return <p className="text-sm text-muted-foreground">{list.source === "github" ? "No open issues." : "No items yet. Add the first one below; it starts the checklist beside the baton."}</p>;
+  }
+  // Next first, then the rest by how live they are, each group in the list's own order.
+  const stage = (i: WorkItem) => (i.next ? 0 : ({ open: 1, doing: 1, waiting: 2, done: 3, dropped: 4 } as Record<string, number>)[i.status] ?? 1);
+  const ordered = list.items.map((i, n) => ({ i, n })).sort((a, b) => stage(a.i) - stage(b.i) || a.n - b.n).map((x) => x.i);
+  return (
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1.5">
+        {ordered.map((i) => <WorkRow key={`${i.id ?? i.title}-${i.line}`} item={i} />)}
+      </ul>
+      {list.problems.map((p) => (
+        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-warning-surface text-warning-text" : "text-muted-foreground")}>
+          <Icon name={p.level === "error" ? "error" : p.level === "warning" ? "warning" : "info"} data-icon="inline-start" />
+          <span><span className="font-medium">{p.level === "error" ? "Error: " : p.level === "warning" ? "Warning: " : "Note: "}</span>{p.what}</span>
+        </p>
+      ))}
+      <p className="text-xs text-muted-foreground">From <span className="font-mono break-all">{list.from}</span>. Next items lead: open, with nothing left to wait on.</p>
+    </div>
+  );
+}
+
+function WorkRow({ item: i }: { item: WorkItem }) {
+  const mark = ITEM_MARK[i.status] ?? ITEM_MARK.open;
+  const facts = [
+    i.next ? "Next" : mark.words,
+    i.blocked_by.length > 0 && `waits on ${i.blocked_by.join(", ")}`,
+    i.dependents > 0 && `${i.dependents} ${i.dependents === 1 ? "item waits" : "items wait"} on it`,
+    i.ask && `asks ${i.ask}`,
+  ].filter(Boolean);
+  return (
+    <li className={cn("flex items-start gap-2 text-sm", !isOpen(i) && "text-muted-foreground")}>
+      <span className={cn("mt-0.5", i.next ? "text-primary" : "text-muted-foreground")}><Icon name={i.next ? "arrow_forward" : mark.icon} /></span>
+      <span className="min-w-0 flex-1">
+        {i.url ? (
+          <button type="button" className="text-left break-words text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.url!)}>{i.title}</button>
+        ) : (
+          <span className={cn("break-words", i.status === "done" && "line-through")}>{i.title}</span>
+        )}
+        {i.id && <span className="ml-2 font-mono text-xs text-muted-foreground">{i.id}</span>}
+        <span className="block text-xs text-muted-foreground">
+          {facts.join(" · ")}
+          {i.pr && <> · <button type="button" className="text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.pr!.startsWith("http") ? i.pr! : `https://github.com/${i.pr!.replace("#", "/pull/")}`)}>PR {i.pr.replace(/^https:\/\/github.com\//, "")}</button></>}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+/** A saved proposal's diff, with Apply and Dismiss: nothing is written until Apply. */
+function ProposalReview({ proposal, onDone }: { proposal: SavedProposal; onDone: () => void }) {
+  const queries = useQueryClient();
+  const settle = useMutation({
+    mutationFn: (how: "apply" | "dismiss") => api<SavedProposal>(how, { id: proposal.id }),
+    onSuccess: (_, how) => {
+      if (how === "apply") {
+        toast.success(proposal.title, {
+          action: { label: "Undo", onClick: () => void api("undo", { id: proposal.id }).then(() => { toast("Put back as it was"); void queries.invalidateQueries({ queryKey: ["work"] }); }, (e) => toast.error(String(e))) },
+        });
+      }
+      for (const key of ["work", "worklist", "proposals", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
+      onDone();
+    },
+    onError: (e) => toast.error(`Nothing was written: ${String(e)}`),
+  });
+  return (
+    <div className="flex flex-col gap-2 rounded-md border p-3">
+      <p className="text-sm font-medium break-words">{proposal.title}</p>
+      <p className="text-xs text-muted-foreground break-words">{proposal.why}</p>
+      <Diff lines={parseDiff(proposal.diff ?? "")} />
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={settle.isPending} onClick={() => settle.mutate("apply")}><Icon name="check" /> Apply</Button>
+        <Button variant="outline" disabled={settle.isPending} onClick={() => settle.mutate("dismiss")}>Dismiss</Button>
+      </div>
+    </div>
+  );
+}
+
+function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boolean; repo: string | null }) {
+  const [proposal, setProposal] = useState<SavedProposal | null>(null);
+  const propose = useMutation({
+    mutationFn: () => api<SavedProposal | null>("work_view", { path: project.path, ...(repo ? { repo } : {}) }),
+    onSuccess: (p) => (p ? setProposal(p) : toast("The baton's next items are up to date")),
+    onError: (e) => toast.error(String(e)),
+  });
+  if (!hasView) {
+    return (
+      <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <p>To show the next items in the baton, put these two lines where its next action should show, once. Synapse keeps what's between them current, after you review each change.</p>
+        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
+      </div>
+    );
+  }
+  if (proposal) return <ProposalReview proposal={proposal} onDone={() => setProposal(null)} />;
+  return (
+    <div>
+      <Button variant="outline" disabled={propose.isPending} onClick={() => propose.mutate()}>
+        <Icon name="sync" /> Update the baton's next items
+      </Button>
+    </div>
+  );
+}
+
+function AddItem({ project, list }: { project: Project; list: WorkList | null }) {
+  const [title, setTitle] = useState("");
+  const [needs, setNeeds] = useState("");
+  const [goal, setGoal] = useState("");
+  const [proposal, setProposal] = useState<SavedProposal | null>(null);
+  const propose = useMutation({
+    mutationFn: () => api<SavedProposal>("work_add", { path: project.path, title, needs, goal }),
+    onSuccess: (p) => setProposal(p),
+    onError: (e) => toast.error(String(e)),
+  });
+  if (proposal) {
+    return <ProposalReview proposal={proposal} onDone={() => { setProposal(null); setTitle(""); setNeeds(""); }} />;
+  }
+  const ids = (list?.items ?? []).filter((i) => i.id && isOpen(i)).map((i) => i.id!);
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-md border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (title.trim()) propose.mutate();
+      }}
+    >
+      <p className="text-sm font-medium">Add an item</p>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="work-title">What needs doing</Label>
+        <Input id="work-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="One line" />
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <div className="flex min-w-48 flex-1 flex-col gap-1">
+          <Label htmlFor="work-needs">Needs (item ids, comma-separated)</Label>
+          <Input id="work-needs" value={needs} onChange={(e) => setNeeds(e.target.value)} placeholder={ids.slice(0, 2).join(", ") || "none"} list="work-ids" />
+          <datalist id="work-ids">{ids.map((id) => <option key={id} value={id} />)}</datalist>
+        </div>
+        {(list?.goals.length ?? 0) > 0 && (
+          <div className="flex min-w-48 flex-col gap-1">
+            <Label htmlFor="work-goal">Goal</Label>
+            <NativeSelect id="work-goal" value={goal} onChange={(e) => setGoal(e.target.value)}>
+              <NativeSelectOption value="">The current goal</NativeSelectOption>
+              {list!.goals.map((g) => <NativeSelectOption key={g.id} value={g.id}>{g.title}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">Synapse places it after what it needs, then by goal and age, and shows the change before writing anything.</p>
+      <div>
+        <Button type="submit" disabled={!title.trim() || propose.isPending}><Icon name="add" /> Propose it</Button>
+      </div>
+    </form>
+  );
+}
 
 const FACTOR_LABEL: Record<string, string> = {
   word: "Your word", attended: "Someone is there", critical: "Critical path", goal: "Goal order",

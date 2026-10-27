@@ -41,6 +41,11 @@ pub struct ProjectWork {
     pub sessions: Vec<SessionRow>,
     /// What happened to them lately: begins, claims, pauses, releases. Newest first.
     pub events: Vec<sy_session::registry::Event>,
+    /// The checklist, when it's the work list (W2). A GitHub list is read only when asked
+    /// (`project_worklist`), like tickets.
+    pub work: Option<sy_session::work::WorkList>,
+    /// Whether the baton has the next-items view's markers.
+    pub has_view: bool,
     /// Checkouts that couldn't be read, with the reason.
     pub unread: Vec<String>,
 }
@@ -77,13 +82,37 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
         }
     }
     let (sessions, events) = registered(&reports);
+    let work = (tracker.kind == "checklist").then(|| checklist(root, baton));
+    let has_view = text.contains(&format!("<!-- sy:view {} -->", sy_session::work::NEXT_VIEW));
     Ok(ProjectWork {
         tracker,
         reports,
         sessions,
         events,
+        work,
+        has_view,
         unread,
     })
+}
+
+/// The project's checklist, empty when it has none yet.
+pub fn checklist(root: &Path, baton: &str) -> sy_session::work::WorkList {
+    let rel = sy_session::work::checklist_path(baton);
+    let text = std::fs::read_to_string(root.join(&rel)).unwrap_or_default();
+    sy_session::work::parse(&text, &rel)
+}
+
+/// The work list the project's tracker leads with, for the next-items view: the checklist, or a
+/// GitHub repository's open issues (through gh, so only when asked).
+pub fn list_for(
+    root: &Path,
+    baton: &str,
+    repo: Option<&str>,
+) -> Result<sy_session::work::WorkList, String> {
+    match repo {
+        Some(r) => sy_session::work::github(r),
+        None => Ok(checklist(root, baton)),
+    }
 }
 
 /// The registry's sessions and events for these repositories. An unreadable registry shows none.

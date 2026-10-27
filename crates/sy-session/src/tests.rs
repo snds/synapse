@@ -532,3 +532,369 @@ fn a_place_out_of_reach_wins_over_an_unattended_session_but_not_an_attended_one(
     assert!(v.paused.is_empty() && v.notices.is_empty());
     assert!(score::check_paths(&store, &a, &["/elsewhere/x".to_owned()]).is_err());
 }
+
+// ------------------------------------------------------------------ W2: the work list
+
+use crate::work::{self, NewItem};
+
+const LIST: &str = "# Checklist — Demo\n\n## Goal: Ship it <!-- sy:goal id=g-ship done=\"tests pass\" -->\n\n- [x] Snapshot <a name=\"i-snap\"></a> <!-- sy:item id=i-snap pr=acme/x#5 -->\n- [ ] Library <a name=\"i-lib\"></a> <!-- sy:item id=i-lib needs=i-snap ask=sean -->\n- [ ] Interview <!-- sy:item id=i-int needs=i-lib,bridge-v2 -->\n- [ ] Polish <!-- sy:item id=i-pol status=doing priority=2 -->\n\n## Goal: Later <!-- sy:goal id=g-later -->\n\n- [ ] Plugins <!-- sy:item id=i-plug -->\n- [ ] A loose line with no id\n";
+
+#[test]
+fn a_checklist_reads_into_goals_items_and_what_is_next() {
+    let w = work::parse(LIST, "p/checklist.md");
+    assert_eq!(
+        w.goals.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
+        ["g-ship", "g-later"]
+    );
+    assert_eq!(w.goals[0].done.as_deref(), Some("tests pass"));
+    let ids: Vec<_> = w
+        .items
+        .iter()
+        .map(|i| i.id.clone().unwrap_or_default())
+        .collect();
+    assert_eq!(ids, ["i-snap", "i-lib", "i-int", "i-pol", "i-plug", ""]);
+    let get = |id: &str| {
+        w.items
+            .iter()
+            .find(|i| i.id.as_deref() == Some(id))
+            .unwrap()
+    };
+    assert_eq!(get("i-snap").status, "done");
+    assert_eq!(
+        get("i-snap").title,
+        "Snapshot",
+        "the anchor isn't part of the title"
+    );
+    assert_eq!(get("i-lib").ask.as_deref(), Some("sean"));
+    assert!(get("i-lib").next, "its need is done");
+    assert_eq!(
+        get("i-int").blocked_by,
+        ["i-lib", "bridge-v2"],
+        "open needs and outside work"
+    );
+    assert!(!get("i-int").next);
+    assert_eq!(get("i-pol").status, "doing");
+    assert_eq!(
+        get("i-plug").goal.as_deref(),
+        Some("g-later"),
+        "the heading above it"
+    );
+    assert_eq!(get("i-lib").dependents, 1, "i-int waits on it");
+    let next: Vec<_> = w.next().map(|i| i.title.as_str()).collect();
+    assert_eq!(
+        next,
+        ["Library", "Polish", "Plugins", "A loose line with no id"]
+    );
+    assert!(
+        w.problems
+            .iter()
+            .any(|p| p.level == "note" && p.what.contains("no id"))
+    );
+}
+
+#[test]
+fn loops_repeats_and_backwards_order_are_problems() {
+    let text = "- [ ] A <!-- sy:item id=a needs=b -->\n- [ ] B <!-- sy:item id=b needs=a -->\n- [ ] C <!-- sy:item id=a -->\n";
+    let w = work::parse(text, "c.md");
+    let levels: Vec<_> = w
+        .problems
+        .iter()
+        .map(|p| (p.level.as_str(), p.what.as_str()))
+        .collect();
+    assert!(
+        levels
+            .iter()
+            .any(|(l, w)| *l == "error" && w.contains("loop")),
+        "{levels:?}"
+    );
+    assert!(
+        levels
+            .iter()
+            .any(|(l, w)| *l == "error" && w.contains("more than one")),
+        "{levels:?}"
+    );
+    assert!(
+        levels
+            .iter()
+            .any(|(l, w)| *l == "warning" && w.contains("listed before")),
+        "{levels:?}"
+    );
+    assert!(
+        work::add(
+            text,
+            "x",
+            &NewItem {
+                title: "D".into(),
+                ..NewItem::default()
+            }
+        )
+        .is_err(),
+        "errors first"
+    );
+}
+
+#[test]
+fn a_new_item_goes_after_what_it_needs_then_by_goal_and_priority() {
+    let ids = |t: &str| {
+        work::parse(t, "c.md")
+            .items
+            .iter()
+            .map(|i| i.id.clone().unwrap_or_default())
+            .collect::<Vec<_>>()
+    };
+    // Needs i-int: after it, still in the first goal's section, before Polish (priority 2)? No:
+    // it has no priority, so it sorts after Polish within the goal.
+    let (t, id) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Wire it".into(),
+            needs: vec!["i-int".into()],
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(id, "i-wire-it");
+    assert_eq!(
+        ids(&t),
+        [
+            "i-snap",
+            "i-lib",
+            "i-int",
+            "i-pol",
+            "i-wire-it",
+            "i-plug",
+            ""
+        ]
+    );
+    assert!(t.contains("- [ ] Wire it <a name=\"i-wire-it\"></a> <!-- sy:item id=i-wire-it goal=g-ship needs=i-int -->"));
+    // Priority 1 comes before Polish's 2, but never before what it needs.
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Urgent".into(),
+            priority: Some(1),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&t),
+        [
+            "i-snap", "i-urgent", "i-lib", "i-int", "i-pol", "i-plug", ""
+        ]
+    );
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Urgent".into(),
+            priority: Some(1),
+            needs: vec!["i-lib".into()],
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&t),
+        [
+            "i-snap", "i-lib", "i-urgent", "i-int", "i-pol", "i-plug", ""
+        ]
+    );
+    // A later goal's item goes in its section, after the items already there (ties keep age).
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Docs".into(),
+            goal: Some("g-later".into()),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&t),
+        ["i-snap", "i-lib", "i-int", "i-pol", "i-plug", "", "i-docs"]
+    );
+    // An item something already needs goes before it; one that would have to go both ways is refused.
+    let pre = format!("{LIST}- [ ] Z <!-- sy:item id=z needs=i-new goal=g-ship -->\n");
+    let (t, _) = work::add(
+        &pre,
+        "Demo",
+        &NewItem {
+            title: "New".into(),
+            id: Some("i-new".into()),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    let order = ids(&t);
+    assert!(order.iter().position(|x| x == "i-new") < order.iter().position(|x| x == "z"));
+    assert!(
+        work::add(
+            &pre,
+            "Demo",
+            &NewItem {
+                title: "New".into(),
+                id: Some("i-new".into()),
+                needs: vec!["z".into()],
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    // Taken ids, odd ids, unknown goals and multi-line titles are refused.
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X".into(),
+                id: Some("i-lib".into()),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X".into(),
+                id: Some("a b".into()),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X".into(),
+                goal: Some("g-none".into()),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X\nY".into(),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    // A second item with the same title gets its own id.
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Library".into(),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert!(ids(&t).contains(&"i-library".to_owned()));
+}
+
+#[test]
+fn the_first_item_starts_a_checklist_and_proposals_go_through_the_writer() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    write(
+        root,
+        "07-projects/demo/SESSION-STATE.md",
+        "# Demo\n\n- **Next action**:\n<!-- sy:view next-items -->\n<!-- /sy:view -->\n",
+    );
+    let baton = "07-projects/demo/SESSION-STATE.md";
+    let (p, id) = work::propose_add(
+        root,
+        baton,
+        "Demo",
+        &NewItem {
+            title: "First thing".into(),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(id, "i-first-thing");
+    assert_eq!(p.changes[0].path, "07-projects/demo/checklist.md");
+    assert!(p.changes[0].before.is_empty(), "a new file");
+    sy_write::apply(root, &p, std::time::Duration::ZERO).unwrap();
+    let text = std::fs::read_to_string(root.join("07-projects/demo/checklist.md")).unwrap();
+    assert!(
+        text.starts_with("# Checklist — Demo\n\n- [ ] First thing"),
+        "{text}"
+    );
+
+    let list = work::parse(&text, "07-projects/demo/checklist.md");
+    let v = work::propose_view(root, baton, &list)
+        .unwrap()
+        .expect("the view changes");
+    sy_write::apply(root, &v, std::time::Duration::ZERO).unwrap();
+    let b = std::fs::read_to_string(root.join(baton)).unwrap();
+    assert!(b.contains("<!-- sy:view next-items -->\n- [First thing](checklist.md#i-first-thing)\n<!-- /sy:view -->"), "{b}");
+    assert!(
+        work::propose_view(root, baton, &list).unwrap().is_none(),
+        "up to date: nothing to propose"
+    );
+
+    write(root, "07-projects/other/SESSION-STATE.md", "# Other\n");
+    let e = work::propose_view(root, "07-projects/other/SESSION-STATE.md", &list).unwrap_err();
+    assert!(
+        e.contains("<!-- sy:view next-items -->"),
+        "says how to add the markers: {e}"
+    );
+}
+
+#[test]
+fn github_issues_become_the_work_list_with_their_blockers_and_prs() {
+    let issues = r#"{"data":{"repository":{"issues":{"nodes":[
+      {"number":3,"title":"Base work","url":"https://github.com/a/b/issues/3","body":"","labels":{"nodes":[]},"milestone":{"title":"v1"},"blockedBy":{"nodes":[]}},
+      {"number":5,"title":"Built on it","url":"https://github.com/a/b/issues/5","body":"Context.\n- Blocked by #3\nDepends on #99","labels":{"nodes":[]},"milestone":{"title":"v1"},"blockedBy":{"nodes":[{"number":1,"state":"CLOSED"}]}},
+      {"number":7,"title":"Native link","url":"https://github.com/a/b/issues/7","body":"","labels":{"nodes":[{"name":"blocked"}]},"milestone":null,"blockedBy":{"nodes":[{"number":5,"state":"OPEN"}]}}
+    ]}}}}"#;
+    let prs = r#"[{"number":9,"url":"https://github.com/a/b/pull/9","closingIssuesReferences":[{"number":3}]}]"#;
+    let w = work::from_github("a/b", issues, prs).unwrap();
+    assert_eq!(w.source, "github");
+    let get = |id: &str| {
+        w.items
+            .iter()
+            .find(|i| i.id.as_deref() == Some(id))
+            .unwrap()
+    };
+    assert_eq!(
+        get("#3").pr.as_deref(),
+        Some("https://github.com/a/b/pull/9")
+    );
+    assert_eq!(get("#3").status, "doing", "a pull request closes it");
+    assert_eq!(
+        get("#5").needs,
+        ["#3"],
+        "closed and unknown issues are already met"
+    );
+    assert_eq!(get("#7").needs, ["#5"]);
+    assert_eq!(get("#7").status, "waiting", "labelled blocked");
+    assert_eq!(get("#3").dependents, 2);
+    let next: Vec<_> = w.next().map(|i| i.id.clone().unwrap()).collect();
+    assert_eq!(next, ["#3"]);
+    assert_eq!(w.goals[0].title, "v1");
+    let lines = work::next_lines(&w, |i| i.url.clone());
+    assert_eq!(lines, "- [Base work](https://github.com/a/b/issues/3)");
+    let err = work::from_github(
+        "a/b",
+        r#"{"errors":[{"message":"Could not resolve"}]}"#,
+        "[]",
+    )
+    .unwrap_err();
+    assert!(err.contains("Could not resolve"));
+    assert!(work::github("not a repo").is_err());
+}
