@@ -295,8 +295,40 @@ function ordinarySample(method: string, params: unknown): unknown {
             { kind: "same-number", level: "collision", places: ["claude/tray-colors", "origin/claude/settings"], files: ["docs/decisions.md"], id: "D12", what: "D12 is added in claude/tray-colors and origin/claude/settings (docs/decisions.md).", fix: "Keep D12 in the place that merges first; the others take the next free number after rebasing." },
           ],
         }],
+        sessions: [
+          {
+            session: { id: "cc-7f3a", repo: "/Users/sample/Projects/app/.git", worktree: "/Users/sample/Projects/app/.claude/worktrees/tray-colors", branch: "claude/tray-colors", surface: "claude-code", agent: "claude", model: null, item: null, pr: null, started: 1_760_637_600, heartbeat: 1_760_641_200, attended: 1_760_641_000, pinned: false, ended: null },
+            state: "active",
+            claims: [{ session: "cc-7f3a", kind: "paths", values: ["src/tray.rs"], at: 1_760_637_700 }],
+            score: { factors: [
+              { key: "word", value: 0, words: "no" }, { key: "attended", value: 1, words: "a prompt in the last 15 minutes" },
+              { key: "critical", value: 0, words: "not known until the work list (W2)" }, { key: "goal", value: 0, words: "not known until the work list (W2)" },
+              { key: "done", value: 0, words: "no pull request" }, { key: "risk", value: 0, words: "nothing uncommitted there" },
+              { key: "unreachable", value: 0, words: "registered, so it can be paused" }, { key: "first", value: 1_760_637_700, words: "since 2025-10-16 18:01 UTC" },
+            ] },
+            paused: [],
+          },
+          {
+            session: { id: "cursor-91be", repo: "/Users/sample/Projects/app/.git", worktree: "/Users/sample/Projects/app", branch: "main", surface: "cursor", agent: "codex", model: "gpt-5", item: null, pr: null, started: 1_760_639_000, heartbeat: 1_760_640_900, attended: null, pinned: false, ended: null },
+            state: "active",
+            claims: [],
+            score: { factors: [
+              { key: "word", value: 0, words: "no" }, { key: "attended", value: 0, words: "no recent prompt" },
+              { key: "critical", value: 0, words: "not known until the work list (W2)" }, { key: "goal", value: 0, words: "not known until the work list (W2)" },
+              { key: "done", value: 0, words: "no pull request" }, { key: "risk", value: 0, words: "nothing uncommitted there" },
+              { key: "unreachable", value: 0, words: "registered, so it can be paused" }, { key: "first", value: 1_760_639_000, words: "since 2025-10-16 18:43 UTC" },
+            ] },
+            paused: [{ session: "cursor-91be", path: "src/tray.rs", holder: "cc-7f3a", why: "cc-7f3a continues on someone is there (cc-7f3a: a prompt in the last 15 minutes; cursor-91be: no recent prompt)." }],
+          },
+        ],
+        events: [
+          { at: 1_760_640_900, repo: "/Users/sample/Projects/app/.git", kind: "paused", session: "cursor-91be", what: "cursor-91be: writes to src/tray.rs paused. cc-7f3a continues on someone is there." },
+          { at: 1_760_637_700, repo: "/Users/sample/Projects/app/.git", kind: "claim", session: "cc-7f3a", what: "cc-7f3a claimed paths: src/tray.rs" },
+        ],
         unread: [],
       };
+    case "session_pin":
+      return true;
     case "project_tickets":
       return [
         { kind: "issue", number: 12, title: "The tray icon stays amber after the last issue is fixed", url: "https://github.com/sample/app/issues/12", updated: "2026-10-16T20:00:00Z", labels: ["bug"] },

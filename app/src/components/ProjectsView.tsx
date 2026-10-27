@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -13,7 +13,7 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery,
-  type Connection, type Moment, type Note, type Project, type ProjectWork, type Ticket,
+  type Connection, type Moment, type Note, type Project, type ProjectWork, type SessionRow, type Ticket,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
@@ -395,6 +395,94 @@ const LINK_KIND: Record<string, string> = { status: "Published", github: "GitHub
 
 const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
 
+const FACTOR_LABEL: Record<string, string> = {
+  word: "Your word", attended: "Someone is there", critical: "Critical path", goal: "Goal order",
+  done: "Close to done", risk: "Work at risk", unreachable: "Can't be paused", first: "First claim",
+};
+const STATE_ICON: Record<string, IconName> = { active: "radio_button_checked", quiet: "schedule", lost: "help", ended: "check_circle" };
+
+/**
+ * Registered sessions (plan 13, W1): each with its state, what it holds, what's paused for it, and
+ * its score's factors in the order they decide. "Put first" is your word (§6.3), a person's click.
+ */
+function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["events"] }) {
+  const queries = useQueryClient();
+  const pin = useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => api<boolean>("session_pin", { id, on }),
+    onSuccess: (_, { on }) => {
+      toast.success(on ? "That session goes first now" : "That session no longer goes first");
+      void queries.invalidateQueries({ queryKey: ["work"] });
+    },
+    onError: (e) => toast.error(String(e)),
+  });
+  if (rows.length === 0) {
+    return <p className="text-sm text-muted-foreground">No sessions are registered in these repositories. Agents register through Synapse's hooks (<span className="font-mono">sy sessions hooks</span>) or <span className="font-mono">sy sessions begin</span>.</p>;
+  }
+  return (
+    <section aria-label="Registered sessions" className="flex flex-col gap-2">
+      <p className="text-sm font-medium">Sessions</p>
+      <ul className="flex flex-col gap-2">
+        {rows.map((r) => {
+          const s = r.session;
+          const live = r.state === "active" || r.state === "quiet";
+          return (
+            <li key={s.id} className="flex flex-col gap-1.5 rounded-md border p-3 text-sm">
+              <div className="flex flex-wrap items-start gap-2">
+                <span className="mt-0.5 text-muted-foreground"><Icon name={STATE_ICON[r.state] ?? "help"} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-mono break-all">{s.id}</span>
+                  {s.pinned && <Badge variant="outline" className="ml-2">First: your word</Badge>}
+                  <span className="block text-xs text-muted-foreground break-all">
+                    {r.state} · {s.surface}{s.model && ` (${s.model})`} · {s.branch ?? "detached"} · {s.worktree}
+                  </span>
+                </span>
+                {live && (
+                  <Button variant="outline" disabled={pin.isPending} onClick={() => pin.mutate({ id: s.id, on: !s.pinned })}>
+                    <Icon name={s.pinned ? "keep_off" : "keep"} /> {s.pinned ? "Don't put first" : "Put first"}
+                  </Button>
+                )}
+              </div>
+              {r.claims.length > 0 && (
+                <p className="text-xs text-muted-foreground break-words">
+                  Holds {r.claims.map((c) => (c.kind === "main" ? "main" : `${c.kind} ${c.values.join(", ")}`)).join("; ")}
+                </p>
+              )}
+              {r.paused.map((p) => (
+                <p key={p.path} className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+                  <Icon name="pause_circle" data-icon="inline-start" />
+                  <span className="min-w-0 break-words"><span className="font-medium">Writes paused on <span className="font-mono">{p.path}</span>.</span> {p.why}</span>
+                </p>
+              ))}
+              {live && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-muted-foreground">Score, in the order it decides</summary>
+                  <ol className="mt-1 flex flex-col gap-0.5 pl-4 list-decimal">
+                    {r.score.factors.map((f) => (
+                      <li key={f.key}><span className="font-medium">{FACTOR_LABEL[f.key] ?? f.key}:</span> {f.words}</li>
+                    ))}
+                  </ol>
+                </details>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {events.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Recent session events ({events.length})</summary>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {events.map((e, i) => (
+              <li key={`${e.at}-${i}`} className="break-words">
+                <span className="text-muted-foreground tabular-nums">{ago(new Date(e.at * 1000).toISOString())}</span> · {e.what}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
 const TRACKER_KIND: Record<string, string> = { ...LINK_KIND, checklist: "Synapse's checklist" };
 
 /**
@@ -476,8 +564,9 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
           </ul>
         </section>
       ))}
+      <Sessions rows={work.sessions} events={work.events} />
       {work.unread.map((u) => <p key={u} className="text-xs text-warning-text">Couldn't read {u}</p>)}
-      <p className="text-xs text-muted-foreground">Read-only, from git: worktrees on this device and remote branches with a commit in the last 14 days. Nothing is paused or changed yet.</p>
+      <p className="text-xs text-muted-foreground">Places come from git: worktrees on this device and remote branches with a commit in the last 14 days. Sessions are the agents registered through Synapse's hooks or the sy command; only their writes can be paused.</p>
     </div>
   );
 }

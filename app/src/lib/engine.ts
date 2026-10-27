@@ -11,6 +11,7 @@ import type { Overview } from "@/generated/Overview";
 import type { Past } from "@/generated/Past";
 import type { Profile } from "@/generated/Profile";
 import type { ProjectWork } from "@/generated/ProjectWork";
+import type { SessionRow } from "@/generated/SessionRow";
 import type { Project } from "@/generated/Project";
 import type { Route } from "@/generated/Route";
 import type { Run } from "@/generated/Run";
@@ -24,7 +25,7 @@ import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
 import { parseAppLink, type Target } from "@/lib/links";
 import { toast } from "sonner";
 
-export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, Skill, Ticket };
+export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, SessionRow, Skill, Ticket };
 export type { Moment } from "@/generated/Moment";
 export type { Note } from "@/generated/Note";
 

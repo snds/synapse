@@ -40,6 +40,10 @@ pub struct Place {
     pub uncommitted: Vec<String>,
     /// Its last commit, as an ISO 8601 time.
     pub last_commit: Option<String>,
+    /// The same, in seconds since 1970, for comparing.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub when: u64,
 }
 
 /// Something that would collide.
@@ -93,6 +97,29 @@ pub struct Options {
 
 /// The report for the repository that `repo` is in (any of its worktrees).
 pub fn check(repo: &Path, opts: &Options) -> Result<SessionReport, String> {
+    let w = places(repo, opts)?;
+    let mut collisions = same_files(&w.places);
+    collisions.extend(base_moved(&w.top, &w.base, &w.base_sha, &w.places)?);
+    collisions.extend(same_numbers(&w.top, &w.base, &w.base_sha, &w.places)?);
+    Ok(SessionReport {
+        repo: w.top.display().to_string(),
+        base: w.base,
+        places: w.places,
+        collisions,
+    })
+}
+
+/// The places in a repository and what each changed, without the findings: what a write check needs.
+pub struct Places {
+    /// The worktree `repo` is in.
+    pub top: PathBuf,
+    pub base: String,
+    pub base_sha: String,
+    pub places: Vec<Place>,
+}
+
+/// Every place in the repository that `repo` is in, measured against the base.
+pub fn places(repo: &Path, opts: &Options) -> Result<Places, String> {
     let top = git(repo, &["rev-parse", "--show-toplevel"])?;
     let top = PathBuf::from(top.trim());
     let base = match &opts.base {
@@ -151,15 +178,11 @@ pub fn check(repo: &Path, opts: &Options) -> Result<SessionReport, String> {
             places.push(p);
         }
     }
-
-    let mut collisions = same_files(&places);
-    collisions.extend(base_moved(&top, &base, &base_sha, &places)?);
-    collisions.extend(same_numbers(&top, &base, &base_sha, &places)?);
-    Ok(SessionReport {
-        repo: top.display().to_string(),
+    Ok(Places {
+        top,
         base,
+        base_sha,
         places,
-        collisions,
     })
 }
 
@@ -262,10 +285,13 @@ fn measure(
         _ => BTreeSet::new(),
     };
     changed.extend(uncommitted.iter().cloned());
-    let last_commit = git(top, &["log", "-1", "--format=%cI", head])
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
+    let stamp = git(top, &["log", "-1", "--format=%ct%x1f%cI", head]).unwrap_or_default();
+    let (when, last_commit) = stamp
+        .trim()
+        .split_once('\x1f')
+        .map_or((0, None), |(t, iso)| {
+            (t.parse().unwrap_or(0), Some(iso.to_owned()))
+        });
     Ok(Place {
         name,
         kind: kind.to_owned(),
@@ -276,6 +302,7 @@ fn measure(
         changed: changed.into_iter().collect(),
         uncommitted: uncommitted.into_iter().collect(),
         last_commit,
+        when,
     })
 }
 
@@ -503,7 +530,7 @@ pub fn ids_in(diff: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn head_of(top: &Path, p: &Place) -> Result<String, String> {
+pub(crate) fn head_of(top: &Path, p: &Place) -> Result<String, String> {
     let r = match (&p.kind[..], &p.path, &p.branch) {
         ("worktree", Some(dir), _) if Path::new(dir).is_dir() => {
             return git(Path::new(dir), &["rev-parse", "HEAD"]).map(|s| s.trim().to_owned());
@@ -515,11 +542,11 @@ fn head_of(top: &Path, p: &Place) -> Result<String, String> {
     rev(top, &r).ok_or_else(|| format!("{r}: no such branch here"))
 }
 
-fn merge_base(top: &Path, a: &str, b: &str) -> Result<String, String> {
+pub(crate) fn merge_base(top: &Path, a: &str, b: &str) -> Result<String, String> {
     git(top, &["merge-base", a, b]).map(|s| s.trim().to_owned())
 }
 
-fn rev(top: &Path, r: &str) -> Option<String> {
+pub(crate) fn rev(top: &Path, r: &str) -> Option<String> {
     git(
         top,
         &[
@@ -559,7 +586,7 @@ fn and_list(names: &[String]) -> String {
 }
 
 /// Runs git in `dir`, read-only, with a time limit and no prompts.
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -649,6 +676,9 @@ pub fn render(r: &SessionReport) -> String {
     }
     s
 }
+
+pub mod registry;
+pub mod score;
 
 #[cfg(test)]
 mod tests;
