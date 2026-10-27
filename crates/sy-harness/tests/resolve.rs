@@ -58,7 +58,7 @@ fn report(name: &str, r: &Resolution) {
 #[test]
 fn the_library_is_valid_and_each_file_is_its_id() {
     let lib = library();
-    assert_eq!(lib.len(), 4, "the four starters");
+    assert_eq!(lib.len(), 5, "the five starters");
     for (file, h) in &lib {
         assert_eq!(file, &format!("{}.json", h.id));
         assert_eq!(h.hash(), h.clone().hash(), "the hash is stable");

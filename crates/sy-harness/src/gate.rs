@@ -181,17 +181,44 @@ pub fn read_evidence(dir: &Path) -> Result<(Evidence, String, BTreeMap<String, S
     Ok((ev, h.finalize().to_hex().to_string(), each))
 }
 
-/// A workspace tool that implements a check (D143): its hash covers its manifest and its script,
-/// so an edit to either is a different tool.
+/// A workspace tool that implements a check (D143): its hash covers its manifest, its entry, and
+/// every other file in the manifest's folder and below, so an edit to any code the tool can run is a
+/// different tool. Markdown, caches and hidden folders are left out: they never run.
 pub fn tool_hash(root: &Path, t: &sy_check::tools::Tool) -> String {
+    let mut files = vec![t.manifest_path.clone(), t.entry_path.clone()];
+    if let Some(dir) = Path::new(&t.manifest_path).parent() {
+        tool_files(root, dir, &mut files);
+    }
+    files.sort();
+    files.dedup();
     let mut h = blake3::Hasher::new();
-    for rel in [&t.manifest_path, &t.entry_path] {
+    for rel in &files {
         h.update(rel.as_bytes());
         h.update(&[0]);
         h.update(&std::fs::read(root.join(rel)).unwrap_or_default());
         h.update(&[0]);
     }
     h.finalize().to_hex().to_string()
+}
+
+/// The files under `dir` (relative to `root`, `/`-separated) that a tool's hash covers.
+fn tool_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "__pycache__" || name == "node_modules" {
+            continue;
+        }
+        let rel = dir.join(&name);
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_dir() {
+            tool_files(root, &rel, out);
+        } else if kind.is_file() && !name.ends_with(".md") && !name.ends_with(".pyc") {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
 }
 
 /// How a check id is decided here.

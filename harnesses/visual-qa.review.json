@@ -1,0 +1,179 @@
+{
+  "id": "visual-qa.review",
+  "type": "harness",
+  "version": 1,
+  "title": "A context-bound visual review",
+  "summary": "A whole-project visual review whose desired result is inferred from the context bound to the project (code, references, northstars, plans, specs), covering every state the context implies, judged at enough resolution, with each finding classed as visual, implementation, technical or a solution risk.",
+  "scope": {
+    "domain": "quality",
+    "area": "visual-qa",
+    "output": "visual-review",
+    "triggers": [
+      "visual qa",
+      "visual review",
+      "review this visually",
+      "qa this project",
+      "does this look right"
+    ],
+    "terms": [
+      "visual qa",
+      "visual review",
+      "state coverage",
+      "northstar",
+      "fidelity"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "c1",
+      "level": "must",
+      "statement": "The desired result is inferred from the context bound to the project, and every expectation names its source.",
+      "supply": [
+        {
+          "hub": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "capture provenance",
+              "measured verdict",
+              "visual qa"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "review.context"
+      },
+      "evidence": [
+        "context"
+      ]
+    },
+    {
+      "id": "c2",
+      "level": "must",
+      "statement": "Every state the context implies (default, interaction, triggered, intermediate and the rest) is captured, or skipped with a reason, and each says how it's reached.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "spokes": {
+            "area": "visual-qa",
+            "topic": [
+              "prove engine",
+              "pixel diff",
+              "visual diff"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "review.states"
+      },
+      "evidence": [
+        "context",
+        "states"
+      ]
+    },
+    {
+      "id": "c3",
+      "level": "must",
+      "statement": "Each finding rests on a capture with enough resolution for the detail it judges; a call the capture can't support is inconclusive.",
+      "supply": [
+        {
+          "hub": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "capture provenance",
+              "measured verdict",
+              "visual qa"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "review.resolution",
+        "threshold": 4
+      },
+      "evidence": [
+        "states",
+        "findings"
+      ]
+    },
+    {
+      "id": "c4",
+      "level": "must",
+      "statement": "Each finding says whether it is visual, implementation, technical or a solution risk, where its expected result comes from, what was seen and what to do.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "spokes": {
+            "area": "visual-qa",
+            "topic": [
+              "prove engine",
+              "pixel diff",
+              "visual diff"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "review.findings"
+      },
+      "evidence": [
+        "context",
+        "findings"
+      ]
+    },
+    {
+      "id": "c5",
+      "level": "must-not",
+      "statement": "No finding is dropped or downgraded without the owner's sign-off.",
+      "supply": [
+        {
+          "framework": {
+            "governs": "qa",
+            "terms": [
+              "qa",
+              "quality",
+              "review"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "person",
+        "who": "owner"
+      },
+      "evidence": [
+        "findings"
+      ]
+    }
+  ],
+  "policy": {
+    "retry_cap": 3,
+    "escape": "blocked:needs-person",
+    "modes": {
+      "explore": "report",
+      "ship": "block"
+    },
+    "proposals_per_day": 5
+  }
+}

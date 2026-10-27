@@ -169,4 +169,23 @@ fn an_untrusted_tool_goes_to_a_person_a_trusted_one_decides_and_an_edit_needs_tr
     assert_eq!(gate::revoke_tool(&runs, "literal-diff").unwrap(), 1);
     assert_eq!(c2(&root, &evidence, &runs)["result"], "not-run");
     assert_eq!(gate::revoke_tool(&runs, "literal-diff").unwrap(), 0);
+
+    // Every file the tool can run is in its hash, not just the entry: a helper module beside it
+    // untrusts it; a Markdown note doesn't.
+    let ws = open(&root);
+    gate::trust_tool(&ws, &runs, "literal-diff").unwrap();
+    assert_eq!(c2(&root, &evidence, &runs)["result"], "fail");
+    fs::write(root.join("tools/README.md"), "notes\n").unwrap();
+    assert_eq!(
+        c2(&root, &evidence, &runs)["result"],
+        "fail",
+        "a note leaves it trusted"
+    );
+    fs::create_dir_all(root.join("tools/scripts")).unwrap();
+    fs::write(root.join("tools/scripts/helper.py"), "X = 1\n").unwrap();
+    let helper = c2(&root, &evidence, &runs);
+    assert_eq!(
+        helper["result"], "not-run",
+        "a new helper module untrusts it: {helper}"
+    );
 }
