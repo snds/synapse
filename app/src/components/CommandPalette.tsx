@@ -153,8 +153,8 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
         },
         {
           heading: "Settings",
-          offers: top(SETTINGS_SECTIONS.flatMap((g) => g.items), q, (s) => [s.label, "settings"], 4).map(({ item, score }) => ({
-            offer: offer({ id: `settings:${item.id}`, label: `Settings: ${item.label}`, icon: item.icon, run: () => void navigate({ to: "/settings", search: { section: item.id === "general" ? undefined : item.id } }) }),
+          offers: top(SETTINGS_SECTIONS.flatMap((g) => g.items), q, (s) => [s.label, "settings", s.keywords], 4).map(({ item, score }) => ({
+            offer: offer({ id: `settings:${item.id}`, label: `Settings: ${item.label}`, icon: item.icon, run: () => void navigate({ to: "/settings", search: { section: item.id === "profile" ? undefined : item.id } }) }),
             score,
           })),
         },

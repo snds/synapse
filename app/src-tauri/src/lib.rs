@@ -105,6 +105,9 @@ const ALLOWED: [&str; 65] = [
     "activity",
     "settings",
     "set_region",
+    // Preferences with a scope (D149): read the list, set one entry.
+    "prefs",
+    "set_pref",
     "autostart",
     "files",
     "file",

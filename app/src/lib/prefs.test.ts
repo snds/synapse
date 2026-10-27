@@ -1,0 +1,78 @@
+// Preferences with a scope (D149) and the region model (D152). Run with `npm test`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { entryAt, putEntry, resolve, type PrefContext, type PrefEntry } from "./prefs.ts";
+import { effective, fromRegion, REGION_DEFAULTS } from "./region.ts";
+
+const laptop: PrefContext = { device: "laptop", surface: "desktop", persona: "work" };
+
+test("the most specific matching scope wins", () => {
+  let list: PrefEntry[] = [];
+  list = putEntry(list, "appearance.theme", { kind: "everywhere" }, "light");
+  assert.equal(resolve(list, "appearance.theme", laptop, "system").value, "light");
+  list = putEntry(list, "appearance.theme", { kind: "persona", id: "work" }, "dark");
+  assert.equal(resolve(list, "appearance.theme", laptop, "system").value, "dark");
+  list = putEntry(list, "appearance.theme", { kind: "device", id: "laptop" }, "system");
+  const r = resolve(list, "appearance.theme", laptop, "light");
+  assert.equal(r.value, "system");
+  assert.deepEqual(r.from, { kind: "device", id: "laptop" });
+  assert.equal(r.overrides.length, 2);
+});
+
+test("another device's or persona's entry never applies here", () => {
+  let list: PrefEntry[] = [];
+  list = putEntry(list, "appearance.theme", { kind: "device", id: "desk" }, "dark");
+  list = putEntry(list, "appearance.theme", { kind: "persona", id: "personal" }, "light");
+  const r = resolve(list, "appearance.theme", laptop, "system");
+  assert.equal(r.value, "system");
+  assert.equal(r.from, null);
+});
+
+test("clearing a scope's entry falls back to the next one out", () => {
+  let list: PrefEntry[] = [];
+  list = putEntry(list, "region.language", { kind: "everywhere" }, "en-US");
+  list = putEntry(list, "region.language", { kind: "device", id: "laptop" }, "de-DE");
+  list = putEntry(list, "region.language", { kind: "device", id: "laptop" }, undefined);
+  assert.equal(entryAt(list, "region.language", { kind: "device", id: "laptop" }), undefined);
+  assert.equal(resolve(list, "region.language", laptop, null).value, "en-US");
+});
+
+const SYSTEM = { locale: "en-US", time_zone: "America/Los_Angeles" };
+
+test("by default everything follows the system", () => {
+  const e = effective(REGION_DEFAULTS, SYSTEM);
+  assert.equal(e.locale, "en-US");
+  assert.equal(e.timeZone, "America/Los_Angeles");
+  assert.equal(e.currency, "USD");
+  assert.equal(e.units, "us");
+});
+
+test("a US citizen in the UK keeps US English and formats with London's clock", () => {
+  const p = { ...REGION_DEFAULTS, language: "en-US", time_zone: "Europe/London" };
+  const e = effective(p, SYSTEM);
+  assert.equal(e.locale, "en-US");
+  assert.equal(e.timeZone, "Europe/London");
+  assert.equal(e.currency, "USD");
+});
+
+test("a German in Kyiv: German, German formats, Kyiv's time, hryvnia beside", () => {
+  let p = fromRegion("UA", { ...REGION_DEFAULTS, language: "de-DE" });
+  assert.equal(p.language, "de-DE", "moving doesn't change what you read");
+  assert.equal(p.time_zone, "Europe/Kyiv");
+  p = { ...p, formats: "DE", extra: [{ region: "UA", time_zone: "Europe/Kyiv" }] };
+  const e = effective(p, SYSTEM);
+  assert.equal(e.locale, "de-DE");
+  assert.equal(e.currency, "EUR");
+  assert.equal(e.first, "mon");
+  assert.equal(e.hour12, false);
+});
+
+test("each format can be changed on its own", () => {
+  const p = { ...REGION_DEFAULTS, formats: "GB", hour_cycle: "h12" as const, currency: "EUR", units: "metric" as const, first_day: "sun" as const };
+  const e = effective(p, SYSTEM);
+  assert.equal(e.locale, "en-GB");
+  assert.equal(e.hour12, true);
+  assert.equal(e.currency, "EUR");
+  assert.equal(e.units, "metric");
+  assert.equal(e.first, "sun");
+});

@@ -610,6 +610,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 "lock": shared.lock.lock().map_err(failed)?.state(),
             }))
         }
+        "prefs" => crate::prefs::load().map_err(failed),
+        "set_pref" => {
+            // One setting in one scope (D149); a null value clears that scope's entry.
+            let key = req
+                .params
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "set_pref needs a key"))?;
+            let value = req.params.get("value").cloned().filter(|v| !v.is_null());
+            crate::prefs::set(key, req.params.get("scope"), value)
+                .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))
+        }
         "set_region" => {
             // A BCP 47 tag overrides the system's region on this device; null goes back to it.
             let region = req.params.get("region").and_then(Value::as_str);

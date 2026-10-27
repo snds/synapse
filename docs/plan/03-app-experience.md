@@ -67,7 +67,7 @@ _Legend: each box is a place in the app. Arrows show where you can go from where
 | **Create** | The guided generator. See journey 4. |
 | **Import** | The guided importer. See journey 3. |
 | **Plugins** | Installed plugins, their permissions, on/off, updates waiting for review |
-| **Settings** | Workspaces, devices, schedules, notifications, appearance, updates. **Security:** unlock with Touch ID or Windows Hello, lock timeouts for the app, secret classes and sealed notes, linked devices, recovery. **Region and formats:** detected from the OS on first run, without prompts, and changeable per device or persona. |
+| **Settings** | Redesigned 2026-10-27 around the person: [plan 13](13-settings.md) (D149–D153 proposed). Workspaces, devices, schedules, notifications, appearance, updates. **Security:** unlock with Touch ID or Windows Hello, lock timeouts for the app, secret classes and sealed notes, linked devices, recovery. **Region and formats:** detected from the OS on first run, without prompts, and changeable per device or persona. |
 
 ## Links to every item
 

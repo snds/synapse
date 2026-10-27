@@ -288,7 +288,7 @@ const STATE_WORDS: Record<SaveState, string> = {
  * One file in the editor. It saves itself when typing pauses (and on ⌘S), always against the hash
  * it opened, so a file changed elsewhere comes back as a merge instead of being overwritten.
  */
-function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, detailsToggle }: {
+export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, detailsToggle }: {
   detailsToggle?: React.ReactNode;
   path: string;
   entries: Entry[];
