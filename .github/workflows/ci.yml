@@ -34,7 +34,9 @@ jobs:
     # Every push already ran these; the nightly is for the other systems.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 60, not 40: since the image moved to Ubuntu 26.04 the package mirror can stall for minutes
+    # (2026-10-26: the apt step alone took 33 minutes and the job was cancelled).
+    timeout-minutes: 60
     env:
       # Line tables only: full debug info for the whole workspace plus Tauri filled the runner's
       # disk (No space left on device, building sy-app).
@@ -50,8 +52,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Tauri's system libraries (Linux)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          # A stalled download gives up after 20 s and retries, instead of hanging; recommended
+          # extras (fonts, docs) aren't needed to build.
+          apt_opts="-o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          sudo apt-get $apt_opts update
+          sudo apt-get $apt_opts install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
