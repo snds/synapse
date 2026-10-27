@@ -12,6 +12,7 @@
 //! that wrote each one, and when).
 
 use serde_json::{Map, Value, json};
+use std::path::Path;
 
 /// The scopes an entry can have. `everywhere` has no id; the others name the persona, device or
 /// surface they apply to.
@@ -117,13 +118,31 @@ pub fn load() -> Result<Value, String> {
     }))
 }
 
-/// Writes one change through a temporary file, so a crash never leaves half a file.
-pub fn set(key: &str, scope_v: Option<&Value>, value: Option<Value>) -> Result<Value, String> {
-    let scope = scope(scope_v)?;
-    let path = file()?;
+/// Writes a file through a temporary one, so a crash never leaves half a file.
+fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn save(saved: &Map<String, Value>) -> Result<(), String> {
+    write_atomic(
+        &file()?,
+        &serde_json::to_string_pretty(saved).map_err(|e| e.to_string())?,
+    )
+}
+
+/// Sets one entry, then keeps the workspace's backup current when the person keeps one.
+pub fn set(
+    key: &str,
+    scope_v: Option<&Value>,
+    value: Option<Value>,
+    root: Option<&Path>,
+) -> Result<Value, String> {
+    let scope = scope(scope_v)?;
     let mut saved = read()?;
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -137,11 +156,172 @@ pub fn set(key: &str, scope_v: Option<&Value>, value: Option<Value>) -> Result<V
         &crate::profile::current().device,
         at,
     )?;
-    let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    save(&saved)?;
+    if let Some(root) = root {
+        sync_started(root)?;
+    }
     load()
+}
+
+// ---- The backup in the workspace (D149, Sean 2026-10-27) ----
+//
+// Preferences sync through the app's own sync. A person may also keep a backup of them in the
+// workspace, so a workspace imported from an old account still brings its preferences back. The
+// backup is written the same way every time: entries sorted, one layout, no clock of its own, so
+// an unchanged list leaves the file byte for byte as it was and git sees no change.
+
+/// Where the backup lives in a workspace. Identifiers carry `sy`, never the app's name (D37).
+pub const BACKUP: &str = ".sy/preferences.json";
+
+/// The key that turns the backup on.
+pub const BACKUP_KEY: &str = "backup.workspace";
+
+fn sort_key(e: &Value) -> (String, String, String) {
+    let s = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_owned();
+    (
+        s(e.get("key")),
+        s(e.get("scope").and_then(|x| x.get("kind"))),
+        s(e.get("scope").and_then(|x| x.get("id"))),
+    )
+}
+
+/// The backup's exact text for a list: the same list always gives the same bytes.
+pub fn canonical(list: &[Value]) -> String {
+    let mut sorted = list.to_vec();
+    sorted.sort_by_key(sort_key);
+    let doc = json!({"format": 1, "entries": sorted});
+    // serde_json keeps map keys sorted (no preserve_order feature), so nested values are stable too.
+    serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n"
+}
+
+/// Whether the person keeps a backup: an entry for the key, set to true, in any scope.
+pub fn backup_on(list: &[Value]) -> bool {
+    list.iter().any(|e| {
+        e.get("key").and_then(Value::as_str) == Some(BACKUP_KEY)
+            && e.get("value") == Some(&Value::Bool(true))
+    })
+}
+
+/// Writes the backup only when its text would change. True when it wrote.
+pub fn write_backup(root: &Path, list: &[Value]) -> Result<bool, String> {
+    let path = root.join(BACKUP);
+    let text = canonical(list);
+    if std::fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+        return Ok(false);
+    }
+    write_atomic(&path, &text)?;
+    Ok(true)
+}
+
+/// Run when a sync starts (and, until the app's own sync exists, when the app opens and after each
+/// change): refreshes the backup if the person keeps one. Idempotent.
+pub fn sync_started(root: &Path) -> Result<bool, String> {
+    let list = entries(&read()?);
+    if backup_on(&list) {
+        write_backup(root, &list)
+    } else {
+        Ok(false)
+    }
+}
+
+/// The entries a workspace's backup holds, if it has one.
+pub fn backup_entries(root: &Path) -> Option<Vec<Value>> {
+    let text = std::fs::read_to_string(root.join(BACKUP)).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    v.get("entries").and_then(Value::as_array).cloned()
+}
+
+/// The backup's entries this app lacks (no entry for that key and scope) and those it holds
+/// differently, compared by key, scope and value only.
+pub fn differences(app: &[Value], backup: &[Value]) -> (Vec<Value>, Vec<Value>) {
+    let same_place =
+        |a: &Value, b: &Value| a.get("key") == b.get("key") && a.get("scope") == b.get("scope");
+    let mut missing = Vec::new();
+    let mut changed = Vec::new();
+    for b in backup {
+        match app.iter().find(|a| same_place(a, b)) {
+            None => missing.push(b.clone()),
+            Some(a) if a.get("value") != b.get("value") => changed.push(b.clone()),
+            Some(_) => {}
+        }
+    }
+    (missing, changed)
+}
+
+/// Which source the person chose for a workspace, remembered per workspace path.
+fn chosen(saved: &Map<String, Value>, root: &Path) -> Option<String> {
+    saved
+        .get("prefs_sources")
+        .and_then(|m| m.get(root.to_string_lossy().as_ref()))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// What the app shows about this workspace's backup, and whether to ask which source to use: the
+/// backup holds preferences this app doesn't have, and the person hasn't chosen yet.
+pub fn status(root: &Path) -> Result<Value, String> {
+    let saved = read()?;
+    let app = entries(&saved);
+    let backup = backup_entries(root);
+    let (missing, changed) = backup
+        .as_deref()
+        .map(|b| differences(&app, b))
+        .unwrap_or_default();
+    let choice = chosen(&saved, root);
+    let current = backup.as_deref().map(canonical) == Some(canonical(&app));
+    Ok(json!({
+        "path": BACKUP,
+        "on": backup_on(&app),
+        "exists": backup.is_some(),
+        "count": backup.as_ref().map_or(0, Vec::len),
+        "current": current,
+        "missing": missing,
+        "changed": changed,
+        "choice": choice,
+        "ask": backup.is_some() && choice.is_none() && !(missing.is_empty() && changed.is_empty()),
+    }))
+}
+
+/// Applies a choice of source to a list: `workspace` takes the backup whole, `combine` adds what
+/// the app lacks and keeps the app's own values, `app` keeps the app's list.
+pub fn apply_choice(app: Vec<Value>, backup: &[Value], choice: &str) -> Result<Vec<Value>, String> {
+    match choice {
+        "workspace" => Ok(backup.to_vec()),
+        "combine" => {
+            let (missing, _) = differences(&app, backup);
+            Ok(app.into_iter().chain(missing).collect())
+        }
+        "app" => Ok(app),
+        other => Err(format!(
+            "{other} isn't a source: use workspace, combine or app"
+        )),
+    }
+}
+
+/// The person's choice for this workspace: applied, remembered, and the backup refreshed to match.
+pub fn choose(root: &Path, choice: &str) -> Result<Value, String> {
+    let mut saved = read()?;
+    let backup = backup_entries(root).unwrap_or_default();
+    let list = apply_choice(entries(&saved), &backup, choice)?;
+    saved.insert("prefs".to_owned(), Value::Array(list));
+    let mut sources = saved
+        .get("prefs_sources")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    sources.insert(root.to_string_lossy().into_owned(), json!(choice));
+    saved.insert("prefs_sources".to_owned(), Value::Object(sources));
+    save(&saved)?;
+    sync_started(root)?;
+    status(root)
+}
+
+/// Writes the backup now (the "Back up now" button), whether or not it's kept on.
+pub fn backup_now(root: &Path) -> Result<Value, String> {
+    let written = write_backup(root, &entries(&read()?))?;
+    let mut s = status(root)?;
+    s["written"] = json!(written);
+    Ok(s)
 }
 
 #[cfg(test)]
@@ -244,5 +424,73 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn entry(key: &str, kind: &str, value: Value) -> Value {
+        let scope = if kind == "everywhere" {
+            json!({"kind": "everywhere"})
+        } else {
+            json!({"kind": kind, "id": "x"})
+        };
+        json!({"key": key, "scope": scope, "value": value, "device": "d", "at": 1})
+    }
+
+    #[test]
+    fn the_backup_text_is_the_same_whatever_the_order() {
+        let a = entry("region.language", "everywhere", json!("de-DE"));
+        let b = entry("appearance.theme", "device", json!("dark"));
+        assert_eq!(canonical(&[a.clone(), b.clone()]), canonical(&[b, a]));
+    }
+
+    #[test]
+    fn an_unchanged_list_leaves_the_backup_untouched() {
+        let root = std::env::temp_dir().join(format!("sy-prefs-backup-{}", std::process::id()));
+        let list = vec![entry("appearance.theme", "everywhere", json!("dark"))];
+        assert!(write_backup(&root, &list).unwrap());
+        assert!(!write_backup(&root, &list).unwrap(), "same list, no write");
+        assert_eq!(backup_entries(&root).unwrap().len(), 1);
+        let changed = vec![entry("appearance.theme", "everywhere", json!("light"))];
+        assert!(write_backup(&root, &changed).unwrap());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn differences_name_what_the_app_lacks_and_what_it_holds_differently() {
+        let app = vec![entry("appearance.theme", "everywhere", json!("light"))];
+        let backup = vec![
+            entry("appearance.theme", "everywhere", json!("dark")),
+            entry("region.language", "everywhere", json!("de-DE")),
+        ];
+        let (missing, changed) = differences(&app, &backup);
+        assert_eq!(missing.len(), 1);
+        assert_eq!(changed.len(), 1);
+    }
+
+    #[test]
+    fn each_source_applies_as_named() {
+        let app = vec![entry("appearance.theme", "everywhere", json!("light"))];
+        let backup = vec![
+            entry("appearance.theme", "everywhere", json!("dark")),
+            entry("region.language", "everywhere", json!("de-DE")),
+        ];
+        assert_eq!(
+            apply_choice(app.clone(), &backup, "workspace").unwrap(),
+            backup
+        );
+        let combined = apply_choice(app.clone(), &backup, "combine").unwrap();
+        assert_eq!(combined.len(), 2);
+        assert_eq!(
+            combined[0]["value"],
+            json!("light"),
+            "the app's own value stays"
+        );
+        assert_eq!(apply_choice(app.clone(), &backup, "app").unwrap(), app);
+        assert!(apply_choice(app, &backup, "other").is_err());
+    }
+
+    #[test]
+    fn the_backup_is_on_only_when_its_key_is_true() {
+        assert!(!backup_on(&[entry(BACKUP_KEY, "everywhere", json!(false))]));
+        assert!(backup_on(&[entry(BACKUP_KEY, "everywhere", json!(true))]));
     }
 }

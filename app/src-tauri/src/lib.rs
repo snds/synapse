@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 67] = [
+const ALLOWED: [&str; 70] = [
     "overview",
     "draft_fixes",
     "agent_fix_estimate",
@@ -108,6 +108,10 @@ const ALLOWED: [&str; 67] = [
     // Preferences with a scope (D149): read the list, set one entry.
     "prefs",
     "set_pref",
+    // Its backup in the workspace, and which source a workspace's preferences come from.
+    "prefs_backup_status",
+    "prefs_backup_now",
+    "prefs_choose",
     "autostart",
     "files",
     "file",

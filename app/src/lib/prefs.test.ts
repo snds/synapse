@@ -1,7 +1,7 @@
 // Preferences with a scope (D149) and the region model (D152). Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { entryAt, putEntry, resolve, type PrefContext, type PrefEntry } from "./prefs.ts";
+import { applyChoice, differences, entryAt, putEntry, resolve, type PrefContext, type PrefEntry } from "./prefs.ts";
 import { effective, fromRegion, REGION_DEFAULTS } from "./region.ts";
 
 const laptop: PrefContext = { device: "laptop", surface: "desktop", persona: "work" };
@@ -75,4 +75,20 @@ test("each format can be changed on its own", () => {
   assert.equal(e.currency, "EUR");
   assert.equal(e.units, "metric");
   assert.equal(e.first, "sun");
+});
+
+test("a workspace's backup: what the app lacks, what differs, and each source", () => {
+  const app: PrefEntry[] = [{ key: "appearance.theme", scope: { kind: "everywhere" }, value: "light" }];
+  const backup: PrefEntry[] = [
+    { key: "appearance.theme", scope: { kind: "everywhere" }, value: "dark" },
+    { key: "region.language", scope: { kind: "everywhere" }, value: "de-DE" },
+  ];
+  const d = differences(app, backup);
+  assert.equal(d.missing.length, 1);
+  assert.equal(d.changed.length, 1);
+  assert.deepEqual(applyChoice(app, backup, "workspace"), backup);
+  const both = applyChoice(app, backup, "combine");
+  assert.equal(both.length, 2);
+  assert.equal(both[0].value, "light", "combining keeps the app's own values");
+  assert.deepEqual(applyChoice(app, backup, "app"), app);
 });

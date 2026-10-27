@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Group, More, PersonaDot, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
+import { SyncAndBackup } from "@/components/settings/PrefsBackup";
 import { useAccounts, usePersonas, usePref, useWrite } from "@/components/settings/store";
 import type { Theme } from "@/components/Shell";
 import { TitleBarDragStrip } from "@/components/TitleBar";
@@ -81,6 +82,7 @@ export function ProfileSection() {
         <Row label="Your personas" description={`${personas.data?.length ?? 0} set up. Each has its own name, email, accounts and walls.`}
           control={<Button variant="outline" nativeButton={false} render={<Link to="/settings" search={{ section: "personas" }} />}>Manage personas</Button>} />
       </Group>
+      <SyncAndBackup />
     </SettingsPage>
   );
 }

@@ -1,5 +1,5 @@
 import type { PrefEntry, Scope } from "@/lib/prefs";
-import { putEntry } from "@/lib/prefs";
+import { applyChoice, differences, putEntry, type BackupChoice, type BackupStatus } from "@/lib/prefs";
 import { personasFrom, accountsFrom, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { sampleAccess } from "@/mock/access";
 
@@ -11,6 +11,33 @@ let prefs: PrefEntry[] = [
   { key: "region.language", scope: { kind: "everywhere" }, value: "en-US", device: "laptop", at: 1793000000 },
   { key: "persona.focus", scope: { kind: "device", id: "Sample Mac" }, value: "pat", device: "Sample Mac", at: 1793000000 },
 ];
+/**
+ * A backup this sample workspace brought from an older account (D149): dark, German, a notice on.
+ * The app lacks these, so it asks which source to use, once per page load.
+ */
+let backup: PrefEntry[] | null = [
+  { key: "appearance.theme", scope: { kind: "everywhere" }, value: "dark", device: "Old Mac", at: 1760000000 },
+  { key: "region.language", scope: { kind: "everywhere" }, value: "de-DE", device: "Old Mac", at: 1760000000 },
+  { key: "notify.sync", scope: { kind: "everywhere" }, value: true, device: "Old Mac", at: 1760000000 },
+];
+let choice: BackupChoice | null = null;
+const canonical = (list: PrefEntry[]) => JSON.stringify([...list].sort((a, b) => (a.key + a.scope.kind).localeCompare(b.key + b.scope.kind)));
+const backupOn = () => prefs.some((e) => e.key === "backup.workspace" && e.value === true);
+function backupStatus(): BackupStatus {
+  const d = backup ? differences(prefs, backup) : { missing: [], changed: [] };
+  return {
+    path: ".sy/preferences.json", on: backupOn(), exists: !!backup, count: backup?.length ?? 0,
+    current: !!backup && canonical(backup) === canonical(prefs), ...d, choice,
+    ask: !!backup && !choice && d.missing.length + d.changed.length > 0,
+  };
+}
+/** Idempotent, as the service's: an unchanged list writes nothing. */
+function writeBackup(): boolean {
+  if (backup && canonical(backup) === canonical(prefs)) return false;
+  backup = prefs.map((e) => ({ ...e }));
+  return true;
+}
+
 let personas: Persona[] = personasFrom(sampleAccess);
 let accounts: GitAccount[] = [
   ...accountsFrom(sampleAccess),
@@ -31,7 +58,17 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
       return { entries: prefs, device: "Sample Mac" };
     case "set_pref":
       prefs = putEntry(prefs, String(p.key), p.scope as Scope, p.value ?? undefined, "Sample Mac");
+      if (backupOn()) writeBackup();
       return { entries: prefs, device: "Sample Mac" };
+    case "prefs_backup_status":
+      return backupStatus();
+    case "prefs_backup_now":
+      return { ...backupStatus(), written: writeBackup() };
+    case "prefs_choose":
+      choice = p.choice as BackupChoice;
+      prefs = applyChoice(prefs, backup ?? [], choice);
+      if (backupOn()) writeBackup();
+      return backupStatus();
     case "personas":
       return personas;
     case "persona_save": {

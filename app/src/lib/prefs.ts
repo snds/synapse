@@ -82,3 +82,40 @@ export const SURFACE_LABEL: Record<Surface, string> = {
 export type ScopeKinds = Scope["kind"][];
 export const ANY_SCOPE: ScopeKinds = ["everywhere", "persona", "device", "surface"];
 export const DEVICE_ONLY: ScopeKinds = ["device"];
+
+/**
+ * The backup of preferences in a workspace (D149): what the service reports, and whether to ask
+ * which source to use. `missing` are entries the app lacks; `changed` are ones it holds differently.
+ */
+export type BackupStatus = {
+  path: string;
+  on: boolean;
+  exists: boolean;
+  count: number;
+  current: boolean;
+  missing: PrefEntry[];
+  changed: PrefEntry[];
+  choice: BackupChoice | null;
+  ask: boolean;
+  written?: boolean;
+};
+export type BackupChoice = "workspace" | "combine" | "app";
+
+/** The backup's entries the app lacks, and those it holds differently: key, scope and value only. */
+export function differences(app: PrefEntry[], backup: PrefEntry[]): { missing: PrefEntry[]; changed: PrefEntry[] } {
+  const missing: PrefEntry[] = [];
+  const changed: PrefEntry[] = [];
+  for (const b of backup) {
+    const a = app.find((x) => x.key === b.key && sameScope(x.scope, b.scope));
+    if (!a) missing.push(b);
+    else if (JSON.stringify(a.value) !== JSON.stringify(b.value)) changed.push(b);
+  }
+  return { missing, changed };
+}
+
+/** A choice of source applied to the app's list, as the service applies it. */
+export function applyChoice(app: PrefEntry[], backup: PrefEntry[], choice: BackupChoice): PrefEntry[] {
+  if (choice === "workspace") return backup;
+  if (choice === "combine") return [...app, ...differences(app, backup).missing];
+  return app;
+}

@@ -2,7 +2,7 @@
 title: Settings, redesigned around the person
 type: plan
 project: 26-synapse
-status: built 2026-10-27 in the app (sample data for the parts the engine can't write yet); D149–D153 proposed for Sean's review
+status: built 2026-10-27 in the app (sample data for the parts the engine can't write yet); D149–D153 proposed for Sean's review; D149's sync answered by Sean 2026-10-27
 updated: 2026-10-27
 ---
 
@@ -90,10 +90,22 @@ knows which one it is and what settings pertinent to it."
 - **Built:** the service keeps the list (`prefs`, `set_pref`; `crates/sy-service/src/prefs.rs`) under
   `prefs` in the app's `settings.json`; the app resolves it (`app/src/lib/prefs.ts`). Theme, region,
   notifications, name and persona focus use it now.
-- **Open:** where the list syncs from. The entries already carry what a synced copy needs. Options:
-  the workspace (`.synapse/prefs.json`, synced by git like everything else), or the app's own sync
-  when Stage 6's devices link. Recommended: the workspace, since it is already the one source of
-  truth and travels to every device.
+- **Where it syncs (Sean, 2026-10-27):** through the app's own sync, which arrives when devices
+  link (Stage 6). A **backup in the workspace** is optional, a switch on Profile → Sync and backup.
+  It lives at `.sy/preferences.json` and lets a workspace imported from an old account bring its
+  preferences back.
+- **The backup is idempotent.** Each time a sync starts (until Stage 6, when the app opens and after
+  each change) the service writes the list sorted, in one layout, with no clock of its own. An
+  unchanged list leaves the file byte for byte as it was, so git sees no change.
+- **A workspace that brings preferences the app lacks asks once.** When a workspace's backup holds
+  entries this app doesn't have, or holds differently, and no choice is recorded for that workspace,
+  the app asks: **use the workspace's** (take the backup whole), **combine** (add what the app lacks,
+  keep the app's own values where they differ), or **keep this app's**. The choice is remembered per
+  workspace, applied, and the backup refreshed to match. Profile → Sync and backup shows the choice
+  and offers "Restore what's missing" later.
+- **Built:** `prefs.rs` (`canonical`, `write_backup`, `sync_started`, `status`, `choose`), the
+  service's `prefs_backup_status`, `prefs_backup_now` and `prefs_choose`, and the app's
+  `PrefsBackup.tsx`.
 
 ## 4. Region & language (D152)
 
