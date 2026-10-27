@@ -12,8 +12,8 @@ import { BatonFields, changedOn } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
-  api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery,
-  type Connection, type Moment, type Note, type Project, type Ticket,
+  api, connectionsQuery, openUrl, overviewQuery, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery,
+  type Connection, type Moment, type Note, type Project, type ProjectWork, type Ticket,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
@@ -135,6 +135,8 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
 function ProjectDetail({ project, item, startResume, onResumeStarted }: { project: Project; item?: string; startResume: boolean; onResumeStarted: () => void }) {
   const past = useQuery(pastQuery(project.path));
   const links = useQuery(connectionsQuery(project.path));
+  const work = useQuery(workQuery(project.path));
+  const findings = work.data?.reports.reduce((n, r) => n + r.collisions.length, 0);
   // A link's item (D107): one of the baton's fields, or a line on the project's status page.
   const field = item !== undefined && (fieldKey(item) in project.fields || item === "last-action");
   const statusPage = links.data?.find((c) => c.kind === "status")?.url ?? undefined;
@@ -189,6 +191,9 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
       <div className="overflow-hidden rounded-lg border bg-card">
         <SheetSection title="Now" defaultOpen>
           <BatonFields project={project} skip={["last_action"]} linkable />
+        </SheetSection>
+        <SheetSection title="Active work" count={findings || undefined} defaultOpen>
+          <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
         </SheetSection>
         <SheetSection title="Timeline" count={past.data ? moments.length : undefined} defaultOpen>
           {past.isPending ? (
@@ -389,6 +394,93 @@ const LINK_ICON: Record<string, IconName> = { status: "fact_check", github: "cod
 const LINK_KIND: Record<string, string> = { status: "Published", github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", jira: "Jira", linear: "Linear", checkout: "On this device" };
 
 const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
+
+const TRACKER_KIND: Record<string, string> = { ...LINK_KIND, checklist: "Synapse's checklist" };
+
+/**
+ * Where the project's work is happening (plan 13, W0): the tracker that leads, every worktree and
+ * recent remote branch of its checkouts, and what would collide. Read-only, from git alone. A
+ * finding has a glyph and words, never color alone (D84).
+ */
+function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boolean; error?: string }) {
+  if (loading) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Looking at the project's checkouts…</p>;
+  if (error) return <p className="text-sm text-danger-text">{error}</p>;
+  if (!work) return null;
+  const t = work.tracker;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-start gap-2 text-sm">
+        <span className="mt-0.5 text-muted-foreground"><Icon name={t.kind === "checklist" ? "checklist" : (LINK_ICON[t.kind] ?? "link")} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="font-medium">Work list: </span>
+          {t.url ? (
+            <button type="button" className="text-left break-all text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(t.url!)}>
+              {t.label}
+            </button>
+          ) : (
+            <span className="break-all">{t.label}</span>
+          )}
+          <span className="text-muted-foreground"> · {TRACKER_KIND[t.kind] ?? t.kind}</span>
+          <span className="block text-xs text-muted-foreground">{t.why}</span>
+          {t.unfinished && (
+            <span className="mt-1 flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+              <Icon name="warning" data-icon="inline-start" /> {t.unfinished}
+            </span>
+          )}
+        </span>
+      </div>
+      {work.reports.length === 0 && (
+        <p className="text-sm text-muted-foreground">No checkout of this project's repositories was found on this device, so there's no work to compare.</p>
+      )}
+      {work.reports.map((r) => (
+        <section key={r.repo} aria-label={`Work in ${r.repo}`} className="flex flex-col gap-3 rounded-md border p-3">
+          <p className="text-sm">
+            <span className="font-mono break-all">{r.repo}</span>
+            <span className="text-muted-foreground"> · compared with {r.base}</span>
+          </p>
+          {r.collisions.length === 0 ? (
+            <p className="flex items-center gap-1.5 text-sm text-success-text"><Icon name="check_circle" /> Nothing would collide.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {r.collisions.map((c) => (
+                <li key={`${c.kind}-${c.id ?? ""}-${c.places.join()}-${c.files.join()}`} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-sm", c.level === "collision" ? "bg-danger-surface text-danger-text" : "bg-warning-surface text-warning-text")}>
+                  <Icon name={c.level === "collision" ? "error" : "warning"} />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{c.level === "collision" ? "Collision: " : "Warning: "}</span>
+                    <span className="break-words">{c.what}</span>
+                    {c.kind !== "same-number" && (
+                      <span className="block font-mono text-xs break-all">{c.files.slice(0, 6).join(", ")}{c.files.length > 6 && ` … and ${c.files.length - 6} more`}</span>
+                    )}
+                    <span className="block text-xs">Move: {c.fix}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul className="flex flex-col gap-1">
+            {r.places.map((p) => (
+              <li key={p.name} className="flex items-start gap-2 text-sm">
+                <span className="mt-0.5 text-muted-foreground"><Icon name={p.kind === "remote" ? "cloud" : "folder"} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="break-all">{p.name}</span>
+                  <span className="block text-xs text-muted-foreground break-all">
+                    {p.kind === "remote" ? "Remote branch, no worktree here" : "Worktree"}
+                    {` · ${p.ahead} ahead, ${p.behind} behind`}
+                    {p.changed.length > 0 && ` · ${p.changed.length} ${p.changed.length === 1 ? "file" : "files"} changed`}
+                    {p.uncommitted.length > 0 && ` (${p.uncommitted.length} not committed)`}
+                    {p.last_commit && ` · last commit ${ago(p.last_commit)}`}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {work.unread.map((u) => <p key={u} className="text-xs text-warning-text">Couldn't read {u}</p>)}
+      <p className="text-xs text-muted-foreground">Read-only, from git: worktrees on this device and remote branches with a commit in the last 14 days. Nothing is paused or changed yet.</p>
+    </div>
+  );
+}
 
 /** What the project points at, to open; a GitHub repository's open tickets, to add to a resume. */
 function Connections({ links, loading, chosen, onTicket }: {

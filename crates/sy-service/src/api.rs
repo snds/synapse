@@ -20,7 +20,8 @@
 //!   details.
 //! - **You (Sean's UI review, F6):** `profile`, your name and this device's, open while locked as a
 //!   lock screen shows them.
-//! - **Projects (F9):** `project_timeline` and `project_connections` for a baton; `project_tickets`
+//! - **Projects (F9):** `project_timeline`, `project_connections` and `project_work` (the tracker
+//!   that leads and what would collide in its checkouts, plan 13 W0) for a baton; `project_tickets`
 //!   reads a GitHub repository's open issues and pull requests through your own `gh`; and
 //!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
 //!   `open_url` opens a project's repository or ticket in your browser (http and https only).
@@ -680,7 +681,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             Ok(json!(crate::project::web_base(&root)))
         }
         // A project's past and connections (F9). The index lock is let go before git or gh runs.
-        "project_timeline" | "project_connections" => {
+        "project_timeline" | "project_connections" | "project_work" => {
             let (root, path, title) = {
                 let ix = shared.index.lock().map_err(failed)?;
                 let path = crate::views::baton(&ix, param(&req.params, "path")?).map_err(failed)?;
@@ -694,6 +695,9 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             };
             if req.method == "project_timeline" {
                 serde_json::to_value(crate::project::past(&root, &path, &title).map_err(failed)?)
+                    .map_err(failed)
+            } else if req.method == "project_work" {
+                serde_json::to_value(crate::sessions::work(&root, &path).map_err(failed)?)
                     .map_err(failed)
             } else {
                 serde_json::to_value(crate::project::connections(&root, &path).map_err(failed)?)

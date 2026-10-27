@@ -279,6 +279,24 @@ function ordinarySample(method: string, params: unknown): unknown {
         { kind: "jira", label: "APP-42", url: "https://sample.atlassian.net/browse/APP-42", repo: null, path: null },
         { kind: "checkout", label: "app", url: "https://github.com/sample/app", repo: "sample/app", path: "/Users/sample/Projects/app" },
       ];
+    case "project_work":
+      return {
+        tracker: { kind: "github", label: "sample/app", url: "https://github.com/sample/app", why: "No working OAE lane, so the repo's tracker leads: sample/app's issues are the work list.", unfinished: null },
+        reports: [{
+          repo: "/Users/sample/Projects/app",
+          base: "origin/main",
+          places: [
+            { name: "main", kind: "worktree", path: "/Users/sample/Projects/app", branch: "main", ahead: 0, behind: 0, changed: [], uncommitted: [], last_commit: "2026-10-16T18:00:00Z" },
+            { name: "claude/tray-colors", kind: "worktree", path: "/Users/sample/Projects/app/.claude/worktrees/tray-colors", branch: "claude/tray-colors", ahead: 2, behind: 1, changed: ["src/tray.rs", "docs/decisions.md"], uncommitted: ["src/tray.rs"], last_commit: "2026-10-16T19:00:00Z" },
+            { name: "origin/claude/settings", kind: "remote", path: null, branch: "claude/settings", ahead: 1, behind: 0, changed: ["docs/decisions.md", "src/settings.rs"], uncommitted: [], last_commit: "2026-10-16T20:00:00Z" },
+          ],
+          collisions: [
+            { kind: "same-file", level: "collision", places: ["claude/tray-colors", "origin/claude/settings"], files: ["docs/decisions.md"], id: null, what: "1 file is changed in claude/tray-colors and origin/claude/settings.", fix: "Let one place finish and merge first; the other waits, or moves its change to other files." },
+            { kind: "same-number", level: "collision", places: ["claude/tray-colors", "origin/claude/settings"], files: ["docs/decisions.md"], id: "D12", what: "D12 is added in claude/tray-colors and origin/claude/settings (docs/decisions.md).", fix: "Keep D12 in the place that merges first; the others take the next free number after rebasing." },
+          ],
+        }],
+        unread: [],
+      };
     case "project_tickets":
       return [
         { kind: "issue", number: 12, title: "The tray icon stays amber after the last issue is fixed", url: "https://github.com/sample/app/issues/12", updated: "2026-10-16T20:00:00Z", labels: ["bug"] },
