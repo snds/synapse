@@ -96,7 +96,11 @@ const graph = createRoute({
 const harnesses = createRoute({
   getParentRoute: () => root,
   path: "/harnesses",
-  validateSearch: (s: Record<string, unknown>): { harness?: string; run?: string } => ({ harness: str(s.harness), run: str(s.run) }),
+  validateSearch: (s: Record<string, unknown>): { harness?: string; run?: string; tab?: "runs" | "checks" | "gates" } => ({
+    harness: str(s.harness),
+    run: str(s.run),
+    tab: s.tab === "runs" || s.tab === "checks" || s.tab === "gates" ? s.tab : undefined,
+  }),
   component: HarnessesView,
 });
 

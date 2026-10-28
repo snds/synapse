@@ -207,6 +207,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return true;
     case "harness_decide":
       return { recorded: true };
+    case "harness_intent":
+      return [];
     case "harness_trust_tool":
       return p.revoke ? { trusted: false, revoked: 1 } : { trusted: true, hash: "" };
     case "tools":

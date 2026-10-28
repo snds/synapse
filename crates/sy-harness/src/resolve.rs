@@ -189,6 +189,11 @@ pub(crate) fn score(words: &[String], terms: &[String]) -> usize {
 }
 
 impl Workspace {
+    /// The workspace's tools (`tool.json` manifests).
+    pub fn tools(&self) -> &[sy_check::tools::Tool] {
+        &self.tools
+    }
+
     /// Reads a workspace through a fresh in-memory index with `layout`.
     pub fn open(root: &Path, layout: Layout) -> Result<Workspace, String> {
         let mut ix = Index::open_in_memory(root, layout.clone()).map_err(|e| e.to_string())?;

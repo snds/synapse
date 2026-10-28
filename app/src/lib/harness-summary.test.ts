@@ -35,7 +35,10 @@ test("the summary counts what waits for you, and only that", () => {
     harnesses: [], surfaces: [], proposals: [],
     runs: [run({}), run({ run: "run-2", result: "pass", blocked: null })],
     checks: [{ id: "a", rule: "r", reads: [], planted: 2, ok: true, problems: [] }],
-    tools: [{ tool: "vqa", implements: ["x"], hash: "h", trusted: false }, { tool: "t", implements: ["y"], hash: "h", trusted: true }],
+    tools: [
+      { tool: "vqa", implements: ["x"], hash: "h", trusted: false, trusted_by: null, why: "" },
+      { tool: "t", implements: ["y"], hash: "h", trusted: true, trusted_by: "merge", why: "" },
+    ],
   };
   const n = needsYou(d);
   assert.equal(n.decisions.length, 1);
