@@ -85,6 +85,17 @@ jobs:
         run: |
           cargo build -q -p sy
           python scripts/t3-check.py target/debug/sy
+      - name: Intent gate (every harness change since the base explains each loosening)
+        if: github.event_name == 'pull_request'
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          git fetch -q --depth=1 origin "$base"
+          status=0
+          for f in harnesses/*.json; do
+            git show "$base:$f" > /tmp/before.json 2>/dev/null || continue
+            target/debug/sy harness intent-diff /tmp/before.json "$f" || status=1
+          done
+          exit $status
       - name: Scorecard on the other formats (T4, Stage 3 item 7)
         run: target/debug/sy score --corpus T4
       - name: Generated workspaces (T2) and seeded breakage on them (T3 on T2, Stage 3 item 8)

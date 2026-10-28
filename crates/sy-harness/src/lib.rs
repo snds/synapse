@@ -11,12 +11,14 @@
 //! measured checks with their planted defects, [`gate`] runs them on a run's evidence and writes
 //! the verdict behind the tamper wall, and [`propose`] turns an agent's harness proposal into a
 //! reviewed one (H2). [`surface`] is how every agent app reaches the gate: Claude Code's stop hook,
-//! the MCP server, CI, and each app's row saying whether it can block (H3).
+//! the MCP server, CI, and each app's row saying whether it can block (H3). [`intent`] keeps a
+//! harness's and a checker's original intent through their edits, so a merged change is trusted.
 pub mod accept;
 pub mod brief;
 pub mod checks;
 pub mod compile;
 pub mod gate;
+pub mod intent;
 pub mod library;
 pub mod lint;
 pub mod model;
@@ -28,5 +30,5 @@ pub mod surface;
 
 pub use brief::{Brief, Plan, plan};
 pub use compile::{SupplyPlan, compile};
-pub use model::{Check, Criterion, Harness, Level, Role, Selector, Verdict};
+pub use model::{Amendment, Check, Criterion, Harness, Level, Role, Selector, Verdict};
 pub use resolve::{Binding, Resolution, State, Workspace, resolve};

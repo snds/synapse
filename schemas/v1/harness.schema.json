@@ -120,6 +120,39 @@
           "default": 5
         }
       }
+    },
+    "amendments": {
+      "description": "Why the gate loosened or changed meaning, version by version, append-only. The intent gate passes such a change only when it's listed here (Stage H, the intent gate).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "why",
+          "changes"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version this amendment brought in."
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The reason, in a sentence a reviewer can check."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+:[a-z-]+$"
+            },
+            "description": "The changes it explains, as the intent gate keys them: c4:threshold, policy:retries, scope:triggers."
+          }
+        }
+      }
     }
   },
   "$defs": {
