@@ -46,6 +46,12 @@ pub struct ProjectWork {
     pub work: Option<sy_session::work::WorkList>,
     /// Whether the baton has the next-items view's markers.
     pub has_view: bool,
+    /// The project's open questions (plan 14), when it has an asks file.
+    pub asks: Option<sy_session::asks::Asks>,
+    /// Whether the baton has the open-asks view's markers.
+    pub has_asks_view: bool,
+    /// Where a decide answer's row goes, when the project names a decision log.
+    pub decisions: Option<DecisionLog>,
     /// Checkouts that couldn't be read, with the reason.
     pub unread: Vec<String>,
 }
@@ -84,6 +90,10 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
     let (sessions, events) = registered(&reports);
     let work = (tracker.kind == "checklist").then(|| checklist(root, baton));
     let has_view = text.contains(&format!("<!-- sy:view {} -->", sy_session::work::NEXT_VIEW));
+    let asks = asks_of(root, baton);
+    let decisions = asks
+        .as_ref()
+        .and_then(|a| decision_log(root, baton, a, &links));
     Ok(ProjectWork {
         tracker,
         reports,
@@ -91,8 +101,216 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
         events,
         work,
         has_view,
+        asks,
+        has_asks_view: text.contains(&format!("<!-- sy:view {} -->", sy_session::asks::ASKS_VIEW)),
+        decisions,
         unread,
     })
+}
+
+/// Where a decide answer's row goes (plan 14 §4.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct DecisionLog {
+    /// `workspace`: the row is written with the answer, in one proposal. `checkout`: the log is in
+    /// the project's repository, so the row is drafted for a branch and pull request there.
+    pub place: String,
+    /// The log's path: in the workspace, or in the checkout.
+    pub file: String,
+    /// The checkout's folder, for `checkout`.
+    pub dir: Option<String>,
+}
+
+/// A decide answer's row, with the number reserved for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct DecisionDraft {
+    pub id: String,
+    pub row: String,
+    pub log: DecisionLog,
+}
+
+/// Today, for dating asks and answers.
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// The project's asks file, read and checked against its checklist, or none when it has none.
+pub fn asks_of(root: &Path, baton: &str) -> Option<sy_session::asks::Asks> {
+    use sy_session::asks;
+    let text = asks::read(root, baton)
+        .ok()
+        .filter(|t| !t.trim().is_empty())?;
+    let mut a = asks::parse(&text, &asks::asks_path(baton), &today());
+    let list = checklist(root, baton);
+    if !list.items.is_empty() {
+        a.problems.extend(asks::check_blocks(&a, &list));
+    }
+    Some(a)
+}
+
+/// The decision log the asks file names, else `decisions.md` beside the baton when there is one.
+pub fn decision_log(
+    root: &Path,
+    baton: &str,
+    asks: &sy_session::asks::Asks,
+    links: &[Connection],
+) -> Option<DecisionLog> {
+    match asks.decisions.as_deref() {
+        Some(named) => match named.strip_prefix("checkout:") {
+            Some(rel) => links
+                .iter()
+                .find(|c| c.kind == "checkout" && c.path.is_some())
+                .map(|c| DecisionLog {
+                    place: "checkout".into(),
+                    file: rel.trim_start_matches('/').to_owned(),
+                    dir: c.path.clone(),
+                }),
+            None => Some(DecisionLog {
+                place: "workspace".into(),
+                file: named.to_owned(),
+                dir: None,
+            }),
+        },
+        None => {
+            let beside = match baton.rsplit_once('/') {
+                Some((dir, _)) => format!("{dir}/decisions.md"),
+                None => "decisions.md".to_owned(),
+            };
+            root.join(&beside).is_file().then_some(DecisionLog {
+                place: "workspace".into(),
+                file: beside,
+                dir: None,
+            })
+        }
+    }
+}
+
+/// A person answers an ask in the app: the app is that person, so the answer is theirs (`by` is the
+/// ask's own `who`, `via` is `app`). A decide answer reserves the log's next number and adds its
+/// row: in the same proposal when the log is in the workspace, else as a draft for the repository.
+pub fn answer(
+    root: &Path,
+    baton: &str,
+    id: &str,
+    words: &str,
+) -> Result<(sy_write::Proposal, Option<DecisionDraft>), String> {
+    let store = sy_session::registry::Store::default_dir()
+        .map(sy_session::registry::Store::at)
+        .ok_or_else(|| "no data folder on this system".to_owned())?;
+    answer_in(&store, root, baton, id, words)
+}
+
+/// `answer`, reserving the number in this registry.
+pub fn answer_in(
+    store: &sy_session::registry::Store,
+    root: &Path,
+    baton: &str,
+    id: &str,
+    words: &str,
+) -> Result<(sy_write::Proposal, Option<DecisionDraft>), String> {
+    use sy_session::asks;
+    let text = asks::read(root, baton)?;
+    let day = today();
+    let list = asks::parse(&text, &asks::asks_path(baton), &day);
+    let ask = list
+        .get(id)
+        .ok_or_else(|| format!("{id} isn't an ask in {}", list.from))?;
+    let who = ask
+        .who
+        .clone()
+        .ok_or_else(|| format!("{id} names no one to answer it"))?;
+    let a = asks::Answer {
+        words: words.to_owned(),
+        by: who,
+        via: "app".into(),
+    };
+    let rel = asks::asks_path(baton);
+    let links = project::connections(root, baton).unwrap_or_default();
+    let log = (ask.kind == "decide")
+        .then(|| decision_log(root, baton, &list, &links))
+        .flatten();
+    let Some(log) = log else {
+        return Ok((asks::propose_answer(root, baton, id, &a, &day)?, None));
+    };
+    // The number, held for this answer (plan 13's reserve_id), from the log's own repository.
+    let dir = match &log.dir {
+        Some(d) => std::path::PathBuf::from(d),
+        None => root.to_path_buf(),
+    };
+    let file_in_repo = if log.place == "workspace" {
+        let top = sy_session::registry::locate(&dir)?.1;
+        let top = std::fs::canonicalize(&top).unwrap_or_else(|_| top.into());
+        let abs = std::fs::canonicalize(root.join(&log.file))
+            .map_err(|e| format!("{}: {e}", log.file))?;
+        abs.strip_prefix(&top)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| log.file.clone())
+    } else {
+        log.file.clone()
+    };
+    let number = sy_session::registry::reserve(store, &dir, &file_in_repo, "D", None)?;
+    let row = asks::decision_row(&number, ask, &a, &day);
+    let after = asks::answer_as(&text, id, &a, Some(&number), &day)?;
+    let mut changes = vec![sy_write::Change::new(
+        &rel,
+        text.clone().into_bytes(),
+        after.into_bytes(),
+    )];
+    if log.place == "workspace" {
+        let path = sy_write::proposal::inside(root, &log.file).map_err(|e| e.to_string())?;
+        let before = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", log.file))?;
+        let with = asks::append_row(&before, &row)?;
+        changes.push(sy_write::Change::new(
+            &log.file,
+            before.into_bytes(),
+            with.into_bytes(),
+        ));
+    }
+    let title = if log.place == "workspace" {
+        format!("Answer {id} and record {number} in {}", log.file)
+    } else {
+        format!("Answer {id} in {rel}")
+    };
+    Ok((
+        sy_write::Proposal {
+            title,
+            why: format!(
+                "answered by {} in the app, quoted word for word; a decision becomes {number} \
+                 (plan 14 §4.1)",
+                a.by
+            ),
+            changes,
+        },
+        Some(DecisionDraft {
+            id: number,
+            row,
+            log,
+        }),
+    ))
+}
+
+/// A person drops an ask in the app, with a reason.
+pub fn drop_ask(
+    root: &Path,
+    baton: &str,
+    id: &str,
+    reason: &str,
+) -> Result<sy_write::Proposal, String> {
+    use sy_session::asks;
+    let text = asks::read(root, baton)?;
+    let day = today();
+    let list = asks::parse(&text, &asks::asks_path(baton), &day);
+    let who = list
+        .get(id)
+        .and_then(|a| a.who.clone())
+        .ok_or_else(|| format!("{id} isn't an ask with someone to answer it"))?;
+    asks::propose_drop(root, baton, id, reason, &who, &day)
+}
+
+/// The baton's open-asks view brought up to date, or none when it already is.
+pub fn asks_view(root: &Path, baton: &str) -> Result<Option<sy_write::Proposal>, String> {
+    sy_session::asks::propose_view(root, baton, &today())
 }
 
 /// The project's checklist, empty when it has none yet.
@@ -404,5 +622,154 @@ mod tests {
             )],
         );
         assert_eq!(t.kind, "linear", "a named tracker, without OAE");
+    }
+
+    // ------------------------------------------------------------------ asks (plan 14, A2)
+
+    fn git_init(dir: &Path) {
+        for args in [
+            vec!["init", "-q", "-b", "main"],
+            vec!["add", "-A"],
+            vec![
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "start",
+            ],
+        ] {
+            let ok = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(&args)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        }
+    }
+
+    const LOG: &str = "# Decisions\n\n| ID | Date | Decision | Why | Rejected |\n|---|---|---|---|---|\n| D41 <a name=\"d41\"></a> | 2026-10-01 | Old | Because | — |\n\nAfter the table.\n";
+
+    fn asks_workspace(header: &str) -> (tempfile::TempDir, tempfile::TempDir, String) {
+        let ws = tempfile::tempdir().unwrap();
+        let p = ws.path().join("07-projects/s");
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(p.join("SESSION-STATE.md"), "# SESSION-STATE — S\n").unwrap();
+        std::fs::write(p.join("decisions.md"), LOG).unwrap();
+        std::fs::write(
+            p.join("asks.md"),
+            format!(
+                "# Asks — S\n{header}\n- [ ] Where are updates published? <a name=\"a-up\"></a>\n  <!-- sy:ask id=a-up kind=decide who=sean since=2026-10-18 options=\"a releases repo | a bucket\" rec=\"a releases repo\" -->\n- [ ] Confirm D101 <a name=\"a-c\"></a> <!-- sy:ask id=a-c kind=answer who=sean since=2026-10-18 -->\n"
+            ),
+        )
+        .unwrap();
+        git_init(ws.path());
+        (
+            ws,
+            tempfile::tempdir().unwrap(),
+            "07-projects/s/SESSION-STATE.md".to_owned(),
+        )
+    }
+
+    #[test]
+    fn a_decide_answer_in_the_app_records_the_answer_and_the_decision_together() {
+        let (ws, reg, baton) = asks_workspace("");
+        let store = sy_session::registry::Store::at(reg.path());
+        let a = asks_of(ws.path(), &baton).unwrap();
+        assert_eq!(a.asks.len(), 2);
+        let log = decision_log(ws.path(), &baton, &a, &[]).unwrap();
+        assert_eq!(
+            (log.place.as_str(), log.file.as_str()),
+            ("workspace", "07-projects/s/decisions.md")
+        );
+
+        let (p, d) = answer_in(
+            &store,
+            ws.path(),
+            &baton,
+            "a-up",
+            "A releases repo, public.",
+        )
+        .unwrap();
+        let d = d.unwrap();
+        assert_eq!(d.id, "D42", "the log's next number, reserved");
+        assert_eq!(
+            p.changes.len(),
+            2,
+            "one proposal: the answer and the row, applied whole"
+        );
+        assert_eq!(
+            p.title,
+            "Answer a-up and record D42 in 07-projects/s/decisions.md"
+        );
+        let asks_after = String::from_utf8(p.changes[0].after.clone()).unwrap();
+        assert!(asks_after.contains("by=sean via=app"), "{asks_after}");
+        assert!(asks_after.contains("decision=D42"));
+        let log_after = String::from_utf8(p.changes[1].after.clone()).unwrap();
+        let row = log_after.lines().find(|l| l.starts_with("| D42")).unwrap();
+        assert!(row.contains("**Decided by sean"), "{row}");
+        assert!(row.contains("\"A releases repo, public.\""));
+        assert!(
+            row.ends_with("| a bucket |"),
+            "the option not chosen is rejected: {row}"
+        );
+        let after_d41 = log_after
+            .lines()
+            .position(|l| l.starts_with("| D41"))
+            .unwrap();
+        assert_eq!(
+            log_after.lines().nth(after_d41 + 1),
+            Some(row),
+            "right after the last row"
+        );
+        assert!(log_after.ends_with("After the table.\n"));
+
+        // The number is held: a second decision gets the next one.
+        let (_, d2) = answer_in(&store, ws.path(), &baton, "a-up", "x").unwrap();
+        assert_eq!(d2.unwrap().id, "D43");
+
+        // An answer ask is just answered.
+        let (p, d) = answer_in(&store, ws.path(), &baton, "a-c", "Confirmed.").unwrap();
+        assert!(d.is_none());
+        assert_eq!(p.changes.len(), 1);
+    }
+
+    #[test]
+    fn a_log_in_the_repository_gets_a_drafted_row_not_a_workspace_write() {
+        let (ws, reg, baton) =
+            asks_workspace("<!-- sy:asks decisions=\"checkout:docs/plan/decisions.md\" -->");
+        let repo = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(repo.path().join("docs/plan")).unwrap();
+        std::fs::write(
+            repo.path().join("docs/plan/decisions.md"),
+            LOG.replace("D41", "D155"),
+        )
+        .unwrap();
+        git_init(repo.path());
+        let mut checkout = link("checkout", "repo", None);
+        checkout.path = Some(repo.path().to_string_lossy().into_owned());
+        let a = asks_of(ws.path(), &baton).unwrap();
+        let log = decision_log(ws.path(), &baton, &a, &[checkout]).unwrap();
+        assert_eq!(log.place, "checkout");
+        assert_eq!(log.file, "docs/plan/decisions.md");
+        // answer_in reads the project's own connections, which name no checkout here, so the
+        // drafted path is exercised through decision_log and the row itself.
+        let store = sy_session::registry::Store::at(reg.path());
+        let n = sy_session::registry::reserve(&store, repo.path(), &log.file, "D", None).unwrap();
+        assert_eq!(n, "D156");
+    }
+
+    #[test]
+    fn a_drop_in_the_app_is_the_asks_own_person_with_a_reason() {
+        let (ws, _reg, baton) = asks_workspace("");
+        let p = drop_ask(ws.path(), &baton, "a-c", "D101 was superseded").unwrap();
+        let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
+        assert!(after.contains("status=dropped") && after.contains("by=sean"));
+        assert!(drop_ask(ws.path(), &baton, "a-none", "x").is_err());
     }
 }

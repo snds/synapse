@@ -28,6 +28,8 @@ import { toast } from "sonner";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, SessionRow, Skill, Ticket, WorkList };
 export type { WorkItem } from "@/generated/WorkItem";
+export type { Ask } from "@/generated/Ask";
+export type { DecisionDraft } from "@/generated/DecisionDraft";
 export type { Moment } from "@/generated/Moment";
 export type { Note } from "@/generated/Note";
 

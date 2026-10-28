@@ -38,10 +38,14 @@ answered: string | null,
  */
 reason: string | null, 
 /**
+ * The decision its answer became, such as `D156` (§4.1).
+ */
+decision: string | null, 
+/**
  * Its first line in the file, from 1.
  */
 line: number, 
 /**
  * Days since it was asked, when `since` is a date.
  */
-age_days: bigint | null, };
+age_days: number | null, };

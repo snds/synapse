@@ -10,4 +10,10 @@ from: string,
 /**
  * In the file's order.
  */
-asks: Array<Ask>, problems: Array<Problem>, };
+asks: Array<Ask>, problems: Array<Problem>, 
+/**
+ * Where a decide answer's row goes, as the file's header names it
+ * (`<!-- sy:asks decisions="…" -->`): a path in the workspace, or `checkout:<path>` for a file
+ * in the project's repository.
+ */
+decisions: string | null, };

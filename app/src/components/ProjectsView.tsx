@@ -15,7 +15,7 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
-  type Connection, type Moment, type Note, type Project, type ProjectWork, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
+  type Ask, type Connection, type DecisionDraft, type Moment, type Note, type Project, type ProjectWork, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
@@ -193,6 +193,9 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
       <div className="overflow-hidden rounded-lg border bg-card">
         <SheetSection title="Now" defaultOpen>
           <BatonFields project={project} skip={["last_action"]} linkable />
+        </SheetSection>
+        <SheetSection title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
+          <AsksSection project={project} work={work.data} loading={work.isPending} />
         </SheetSection>
         <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
           <WorkSection project={project} work={work.data} loading={work.isPending} />
@@ -436,7 +439,7 @@ function WorkSection({ project, work, loading }: { project: Project; work?: Proj
       )}
       {t.kind === "github" && askedGithub && gh.isPending && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Asking GitHub…</p>}
       {t.kind === "github" && gh.isError && <p className="text-sm text-danger-text">{String(gh.error)}</p>}
-      {list && <WorkItems list={list} />}
+      {list && <WorkItems list={list} asks={work.asks?.asks ?? []} />}
       {list && (
         <ViewUpdate project={project} hasView={work.has_view} repo={repo} />
       )}
@@ -445,7 +448,7 @@ function WorkSection({ project, work, loading }: { project: Project; work?: Proj
   );
 }
 
-function WorkItems({ list }: { list: WorkList }) {
+function WorkItems({ list, asks = [] }: { list: WorkList; asks?: Ask[] }) {
   if (list.items.length === 0) {
     return <p className="text-sm text-muted-foreground">{list.source === "github" ? "No open issues." : "No items yet. Add the first one below; it starts the checklist beside the baton."}</p>;
   }
@@ -455,20 +458,15 @@ function WorkItems({ list }: { list: WorkList }) {
   return (
     <div className="flex flex-col gap-2">
       <ul className="flex flex-col gap-1.5">
-        {ordered.map((i) => <WorkRow key={`${i.id ?? i.title}-${i.line}`} item={i} />)}
+        {ordered.map((i) => <WorkRow key={`${i.id ?? i.title}-${i.line}`} item={i} asks={asks.filter((a) => a.status === "open" && !!i.id && a.blocks.includes(i.id))} />)}
       </ul>
-      {list.problems.map((p) => (
-        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-warning-surface text-warning-text" : "text-muted-foreground")}>
-          <Icon name={p.level === "error" ? "error" : p.level === "warning" ? "warning" : "info"} data-icon="inline-start" />
-          <span><span className="font-medium">{p.level === "error" ? "Error: " : p.level === "warning" ? "Warning: " : "Note: "}</span>{p.what}</span>
-        </p>
-      ))}
+      <Problems problems={list.problems} />
       <p className="text-xs text-muted-foreground">From <span className="font-mono break-all">{list.from}</span>. Next items lead: open, with nothing left to wait on.</p>
     </div>
   );
 }
 
-function WorkRow({ item: i }: { item: WorkItem }) {
+function WorkRow({ item: i, asks = [] }: { item: WorkItem; asks?: Ask[] }) {
   const mark = ITEM_MARK[i.status] ?? ITEM_MARK.open;
   const facts = [
     i.next ? "Next" : mark.words,
@@ -488,10 +486,237 @@ function WorkRow({ item: i }: { item: WorkItem }) {
         {i.id && <span className="ml-2 font-mono text-xs text-muted-foreground">{i.id}</span>}
         <span className="block text-xs text-muted-foreground">
           {facts.join(" · ")}
+          {asks.map((a) => (
+            <span key={a.id ?? a.line} className="block">
+              <Icon name={a.kind === "wait" ? "hourglass_empty" : "help"} data-icon="inline-start" /> {a.kind === "wait" ? `Waits on ${a.who ?? "someone outside"}` : `Waits on an ask${a.who ? ` for ${a.who}` : ""}`}: {a.question}
+            </span>
+          ))}
           {i.pr && <> · <button type="button" className="text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.pr!.startsWith("http") ? i.pr! : `https://github.com/${i.pr!.replace("#", "/pull/")}`)}>PR {i.pr.replace(/^https:\/\/github.com\//, "")}</button></>}
         </span>
       </span>
     </li>
+  );
+}
+
+function Problems({ problems }: { problems: WorkList["problems"] }) {
+  return (
+    <>
+      {problems.map((p) => (
+        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-warning-surface text-warning-text" : "text-muted-foreground")}>
+          <Icon name={p.level === "error" ? "error" : p.level === "warning" ? "warning" : "info"} data-icon="inline-start" />
+          <span><span className="font-medium">{p.level === "error" ? "Error: " : p.level === "warning" ? "Warning: " : "Note: "}</span>{p.what}</span>
+        </p>
+      ))}
+    </>
+  );
+}
+
+const ASK_KIND: Record<string, { label: string; icon: IconName }> = {
+  decide: { label: "Decide", icon: "alt_route" },
+  answer: { label: "Answer", icon: "help" },
+  do: { label: "Do", icon: "task_alt" },
+  wait: { label: "Waiting outside", icon: "hourglass_empty" },
+};
+
+/** The open asks that need a person, as the baton's view orders them: blocking work first, then the oldest. */
+function needing(asks: Ask[]): Ask[] {
+  return asks
+    .map((a, n) => ({ a, n }))
+    .filter(({ a }) => a.status === "open" && a.kind !== "wait")
+    .sort((x, y) => Number(x.a.blocks.length === 0) - Number(y.a.blocks.length === 0) || (x.a.since ?? "9999").localeCompare(y.a.since ?? "9999") || x.n - y.n)
+    .map(({ a }) => a);
+}
+
+const age = (a: Ask) => (a.age_days == null ? null : a.age_days === 0 ? "asked today" : a.age_days === 1 ? "1 day" : `${a.age_days} days`);
+
+/**
+ * The project's asks (plan 14, A2): questions waiting on a person, from asks.md beside the baton.
+ * Answering here is your own answer, quoted word for word. A decision's answer also gets the
+ * decision log's next number and its row. Every change is a proposal: the diff first, then Apply.
+ */
+function AsksSection({ project, work, loading }: { project: Project; work?: ProjectWork; loading: boolean }) {
+  if (loading) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the asks…</p>;
+  if (!work) return null;
+  const asks = work.asks;
+  if (!asks) {
+    return <p className="text-sm text-muted-foreground">No asks file yet. When an agent or you file a question with <span className="font-mono">sy asks add</span>, it starts <span className="font-mono">asks.md</span> beside the baton, and it shows here.</p>;
+  }
+  const needs = needing(asks.asks);
+  const waiting = asks.asks.filter((a) => a.status === "open" && a.kind === "wait");
+  const closed = asks.asks.filter((a) => a.status !== "open");
+  return (
+    <div className="flex flex-col gap-4">
+      {needs.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing is waiting on your answer.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">{needs.map((a) => <AskRow key={a.id ?? a.line} project={project} ask={a} work={work} />)}</ul>
+      )}
+      {waiting.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="type-meta text-muted-foreground">Waiting on someone outside</p>
+          <ul className="flex flex-col gap-3">{waiting.map((a) => <AskRow key={a.id ?? a.line} project={project} ask={a} work={work} />)}</ul>
+        </div>
+      )}
+      {closed.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Answered and dropped ({closed.length})</summary>
+          <ul className="mt-2 flex flex-col gap-3">{closed.map((a) => <AskRow key={a.id ?? a.line} project={project} ask={a} work={work} />)}</ul>
+        </details>
+      )}
+      <Problems problems={asks.problems} />
+      <AsksViewUpdate project={project} hasView={work.has_asks_view} />
+      <p className="text-xs text-muted-foreground">From <span className="font-mono break-all">{asks.from}</span>.{work.decisions ? <> A decision's answer goes into <span className="font-mono break-all">{work.decisions.file}</span>{work.decisions.place === "checkout" ? " in the project's repository" : ""}.</> : " No decision log is named, so a decision's answer is recorded here only."}</p>
+    </div>
+  );
+}
+
+function AskRow({ project, ask: a, work }: { project: Project; ask: Ask; work: ProjectWork }) {
+  const [mode, setMode] = useState<"answer" | "drop" | null>(null);
+  const [proposal, setProposal] = useState<SavedProposal | null>(null);
+  const [decision, setDecision] = useState<DecisionDraft | null>(null);
+  const kind = ASK_KIND[a.kind] ?? { label: a.kind, icon: "help" as IconName };
+  const titles = new Map((work.work?.items ?? []).map((i) => [i.id, i.title]));
+  const facts = [
+    kind.label,
+    a.who && (a.kind === "wait" ? `on ${a.who}` : `for ${a.who}`),
+    a.status === "open" ? age(a) : a.status,
+    a.blocks.length > 0 && `blocks ${a.blocks.map((b) => titles.get(b) ?? b).join(", ")}`,
+  ].filter(Boolean);
+  const done = () => { setProposal(null); setDecision(null); setMode(null); };
+  return (
+    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground")}>
+      <span className="mt-0.5 text-muted-foreground"><Icon name={a.status === "open" ? kind.icon : a.status === "dropped" ? "block" : "check_circle"} /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p>
+          <span className={cn("break-words", a.status === "dropped" && "line-through")}>{a.question}</span>
+          {a.id && <span className="ml-2 font-mono text-xs text-muted-foreground">{a.id}</span>}
+          <span className="block text-xs text-muted-foreground">{facts.join(" · ")}</span>
+        </p>
+        {a.status === "open" && a.options.length > 0 && (
+          <p className="text-xs text-muted-foreground">Options: {a.options.join(" · ")}{a.rec && <> — recommended: <span className="text-foreground">{a.rec}</span></>}</p>
+        )}
+        {a.answer && (
+          <blockquote className="border-l-2 pl-2 text-xs break-words">
+            “{a.answer}” <span className="text-muted-foreground">— {a.by}{a.via ? `, via ${a.via}` : ""}{a.answered ? `, ${a.answered}` : ""}{a.decision ? ` · became ${a.decision}` : ""}</span>
+          </blockquote>
+        )}
+        {a.reason && <p className="text-xs">Dropped: {a.reason}</p>}
+        {proposal ? (
+          <>
+            {decision && <DecisionNote d={decision} />}
+            <ProposalReview proposal={proposal} onDone={done} />
+          </>
+        ) : mode === "answer" ? (
+          <AnswerForm project={project} ask={a} onProposed={(p, d) => { setProposal(p); setDecision(d); }} onCancel={() => setMode(null)} />
+        ) : mode === "drop" ? (
+          <DropForm project={project} ask={a} onProposed={setProposal} onCancel={() => setMode(null)} />
+        ) : (
+          a.status === "open" && a.id && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setMode("answer")}>
+                <Icon name={a.kind === "do" ? "check" : "edit"} /> {a.kind === "do" ? "Mark it done" : a.kind === "wait" ? "Record the reply" : "Answer"}
+              </Button>
+              <Button variant="ghost" onClick={() => setMode("drop")}>Drop it</Button>
+            </div>
+          )
+        )}
+      </div>
+    </li>
+  );
+}
+
+function AnswerForm({ project, ask: a, onProposed, onCancel }: { project: Project; ask: Ask; onProposed: (p: SavedProposal, d: DecisionDraft | null) => void; onCancel: () => void }) {
+  const [words, setWords] = useState("");
+  const propose = useMutation({
+    mutationFn: () => api<{ proposal: SavedProposal; decision: DecisionDraft | null }>("ask_answer", { path: project.path, id: a.id, answer: words }),
+    onSuccess: (r) => onProposed(r.proposal, r.decision),
+    onError: (e) => toast.error(String(e)),
+  });
+  const field = `answer-${a.id}`;
+  return (
+    <form className="flex flex-col gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); if (words.trim()) propose.mutate(); }}>
+      <Label htmlFor={field}>{a.kind === "do" ? "What was done" : a.kind === "wait" ? `${a.who ?? "Their"} reply` : "Your answer"}</Label>
+      {a.options.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {a.options.map((o) => (
+            <Button key={o} type="button" variant={words === o ? "default" : "outline"} onClick={() => setWords(o)}>{o}{o === a.rec ? " (recommended)" : ""}</Button>
+          ))}
+        </div>
+      )}
+      <Textarea id={field} value={words} onChange={(e) => setWords(e.target.value)} placeholder={a.options.length > 0 ? "Pick an option, or say it in your own words" : "In your own words"} rows={2} />
+      <p className="text-xs text-muted-foreground">
+        Recorded word for word as {a.kind === "wait" ? `${a.who}'s` : "your"} answer, given here in the app.{a.kind === "decide" ? " A decision also gets the log's next number and its row." : ""} You see the change before anything is written.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!words.trim() || propose.isPending}><Icon name="check" /> Propose it</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+function DropForm({ project, ask: a, onProposed, onCancel }: { project: Project; ask: Ask; onProposed: (p: SavedProposal) => void; onCancel: () => void }) {
+  const [reason, setReason] = useState("");
+  const propose = useMutation({
+    mutationFn: () => api<SavedProposal>("ask_drop", { path: project.path, id: a.id, reason }),
+    onSuccess: onProposed,
+    onError: (e) => toast.error(String(e)),
+  });
+  const field = `drop-${a.id}`;
+  return (
+    <form className="flex flex-col gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) propose.mutate(); }}>
+      <Label htmlFor={field}>Why drop it?</Label>
+      <Input id={field} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="One line; it stays in the file" />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!reason.trim() || propose.isPending}>Propose it</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Where a decision's row goes: with the answer when the log is in the workspace, else into the repository by hand. */
+function DecisionNote({ d }: { d: DecisionDraft }) {
+  if (d.log.place === "workspace") {
+    return <p className="text-xs text-muted-foreground">Applying also adds <span className="font-medium text-foreground">{d.id}</span> to <span className="font-mono break-all">{d.log.file}</span>; both files change together, or neither.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md bg-muted p-2 text-xs">
+      <p>
+        <span className="font-medium">{d.id}</span> is held for this decision. Its log is in the project's repository, <span className="font-mono break-all">{d.log.dir}/{d.log.file}</span>, so the row goes in there through a branch and pull request. Applying below records the answer.
+      </p>
+      <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono">{d.row}</pre>
+      <div>
+        <Button variant="outline" onClick={() => void navigator.clipboard.writeText(d.row).then(() => toast("Row copied"), (e) => toast.error(String(e)))}>
+          <Icon name="content_copy" /> Copy the row
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AsksViewUpdate({ project, hasView }: { project: Project; hasView: boolean }) {
+  const [proposal, setProposal] = useState<SavedProposal | null>(null);
+  const propose = useMutation({
+    mutationFn: () => api<SavedProposal | null>("asks_view", { path: project.path }),
+    onSuccess: (p) => (p ? setProposal(p) : toast("The baton's open asks are up to date")),
+    onError: (e) => toast.error(String(e)),
+  });
+  if (!hasView) {
+    return (
+      <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <p>To show the open asks in the baton, put these two lines where its open decisions should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
+        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
+      </div>
+    );
+  }
+  if (proposal) return <ProposalReview proposal={proposal} onDone={() => setProposal(null)} />;
+  return (
+    <div>
+      <Button variant="outline" disabled={propose.isPending} onClick={() => propose.mutate()}>
+        <Icon name="sync" /> Update the baton's open asks
+      </Button>
+    </div>
   );
 }
 
