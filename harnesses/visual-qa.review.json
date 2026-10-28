@@ -1,7 +1,7 @@
 {
   "id": "visual-qa.review",
   "type": "harness",
-  "version": 1,
+  "version": 3,
   "title": "A context-bound visual review",
   "summary": "A whole-project visual review whose desired result is inferred from the context bound to the project (code, references, northstars, plans, specs), covering every state the context implies, judged at enough resolution, with each finding classed as visual, implementation, technical or a solution risk.",
   "scope": {
@@ -27,7 +27,7 @@
     {
       "id": "c1",
       "level": "must",
-      "statement": "The desired result is inferred from the context bound to the project, and every expectation names its source.",
+      "statement": "The desired result is inferred from the bound context: each expectation names its source and layer (fidelity, state, motion, IA and content, solution), every layer is covered or skipped with a reason, every reference is opened, and the project's stage is named.",
       "supply": [
         {
           "hub": {
@@ -55,7 +55,7 @@
     {
       "id": "c2",
       "level": "must",
-      "statement": "Every state the context implies (default, interaction, triggered, intermediate and the rest) is captured, or skipped with a reason, and each says how it's reached.",
+      "statement": "Every interactive element and trigger the context lists has each state it implies (hover, focus, active, disabled where it can be; triggered, and intermediate where it animates), captured and looked at, or skipped with a reason; each says how it's reached.",
       "supply": [
         {
           "foundation": {
@@ -85,7 +85,7 @@
     {
       "id": "c3",
       "level": "must",
-      "statement": "Each finding rests on a capture with enough resolution for the detail it judges; a call the capture can't support is inconclusive.",
+      "statement": "Each finding rests on a capture with enough resolution for the detail it judges, at the scale it was looked at; a call the capture can't support is inconclusive.",
       "supply": [
         {
           "hub": {
@@ -115,7 +115,7 @@
     {
       "id": "c4",
       "level": "must",
-      "statement": "Each finding says whether it is visual, implementation, technical or a solution risk, where its expected result comes from, what was seen and what to do.",
+      "statement": "Each finding says its class (visual, implementation, technical, solution risk), its layer, its expected result's source, what was seen and what to do; fidelity cites the reference it was judged against, and severity follows the stage.",
       "supply": [
         {
           "foundation": {
@@ -164,6 +164,65 @@
       },
       "evidence": [
         "findings"
+      ]
+    },
+    {
+      "id": "c6",
+      "level": "must",
+      "statement": "Every expectation inferred from the context is answered: met, with the captured states that show it; an issue, with its findings; or inconclusive, with a reason. Motion is judged from frames (`vqa motion`), never from a still.",
+      "supply": [
+        {
+          "hub": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "knowledge": {
+            "triggers": [
+              "capture provenance",
+              "measured verdict",
+              "visual qa"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "review.expectations"
+      },
+      "evidence": [
+        "context",
+        "states",
+        "findings"
+      ]
+    },
+    {
+      "id": "c7",
+      "level": "must",
+      "statement": "Every capture the review lists is present and verified, and each intermediate state differs from its triggered and default states.",
+      "supply": [
+        {
+          "foundation": {
+            "area": "visual-qa"
+          }
+        },
+        {
+          "spokes": {
+            "area": "visual-qa",
+            "topic": [
+              "prove engine",
+              "pixel diff",
+              "visual diff"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "vqa.review-captures"
+      },
+      "evidence": [
+        "states"
       ]
     }
   ],

@@ -150,6 +150,11 @@ const ALLOWED: [&str; 70] = [
     "setup_apply",
     "setup_permit",
     "setup_dismiss",
+    // The Harnesses screen (Stage H, H3): the list and runs, a person's decision on a criterion, and
+    // trusting or withdrawing trust in a workspace tool (D140, D143, D144).
+    "harnesses",
+    "harness_decide",
+    "harness_trust_tool",
 ];
 
 /// One call to the service's local API, for a method on the list.
@@ -275,6 +280,83 @@ mod tests {
             "secret references aren't links"
         );
         assert!(!"sy-app-other://x".starts_with(SCHEME));
+    }
+
+    /// Every `api("method")` call in the window's own code (not the browser's sample data).
+    fn methods_the_window_calls() -> std::collections::BTreeSet<String> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if p.file_name()
+                        .is_some_and(|n| n != "mock" && n != "generated")
+                    {
+                        walk(&p, out);
+                    }
+                } else if p.extension().is_some_and(|x| x == "ts" || x == "tsx") {
+                    out.push(p);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src"),
+            &mut files,
+        );
+        let mut found = std::collections::BTreeSet::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            // `api(` or `api<T>(`, then a quoted method name
+            for (i, _) in text.match_indices("api") {
+                let before = text[..i].chars().last();
+                if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                    continue;
+                }
+                let mut rest = &text[i + 3..];
+                if rest.starts_with('<') {
+                    let mut depth = 0;
+                    let Some(end) = rest.char_indices().find_map(|(j, c)| {
+                        match c {
+                            '<' => depth += 1,
+                            '>' => depth -= 1,
+                            _ => {}
+                        }
+                        (depth == 0).then_some(j)
+                    }) else {
+                        continue;
+                    };
+                    rest = &rest[end + 1..];
+                }
+                let Some(rest) = rest.strip_prefix('(') else {
+                    continue;
+                };
+                let rest = rest.trim_start();
+                let Some(rest) = rest.strip_prefix('"') else {
+                    continue;
+                };
+                if let Some(end) = rest.find('"') {
+                    found.insert(rest[..end].to_owned());
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_method_the_window_calls_is_on_the_list() {
+        let called = methods_the_window_calls();
+        assert!(
+            called.contains("overview") && called.contains("harnesses"),
+            "{called:?}"
+        );
+        let missing: Vec<&String> = called
+            .iter()
+            .filter(|m| !ALLOWED.contains(&m.as_str()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "the window calls methods the app refuses (add them to ALLOWED): {missing:?}"
+        );
     }
 
     #[test]
