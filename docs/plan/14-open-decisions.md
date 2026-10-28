@@ -154,6 +154,6 @@ These take D-numbers when written into `decisions.md`, after plan 13's P1–P12.
 
 ## 11. Questions for you
 
-1. **Where:** the asks file beside the baton in the workspace (drafted), or in each repo?
+1. **Where:** ~~the asks file beside the baton in the workspace (drafted), or in each repo?~~ **Answered by Sean 2026-10-28:** "Keep the asks file beside the baton in the workspace, as drafted."
 2. **GitHub:** when copies are on, use Discussions (needs turning on per repo), or issues with a label so everything sits in one list?
 3. **The view:** seven lines in the baton, or another number?
