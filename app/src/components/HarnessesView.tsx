@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, Button, Icon, cn } from "@unicron/ui";
+import { Badge, Button, Chip, Icon, cn } from "@unicron/ui";
 import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, SampleTag } from "@/components/Page";
 import { api, SOURCE } from "@/lib/engine";
 import { useState } from "react";
-import { harnessesQuery, supply, verdictWords, type HarnessCriterion, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
+import { harnessesQuery, verdictWords, type HarnessCriterion, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
+import { needsYou, nothingWaits, supplyNote, waitingOnYou } from "@/lib/harness-summary";
+import { GLOSSARY, type TermId } from "@/lib/glossary";
+import { Term } from "@/components/Term";
 
 /** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
 function tone(result: string): string {
@@ -18,34 +21,67 @@ function tone(result: string): string {
 
 const LEVEL: Record<HarnessCriterion["level"], string> = { must: "Must", "must-not": "Must not", should: "Should" };
 
-/** How a criterion is decided, in a few words. */
-function decidedBy(c: HarnessCriterion): string {
-  if (c.class === "measured") return c.built ? `Measured: ${c.check}` : `Measured, not built yet: a person decides (${c.check})`;
-  if (c.class === "judged") return c.counts ? "A judge" : "A judge, advisory: shown, not counted";
-  if (c.class === "person") return `A person: ${c.check}`;
-  return `Not bound yet: ${c.check}`;
+/** How a criterion is decided, in a few words, with the word explained on hover. */
+function DecidedBy({ c }: { c: HarnessCriterion }) {
+  if (c.class === "measured")
+    return c.built ? (
+      <>
+        <Term id="measured" /> by <span className="font-mono">{c.check}</span>
+      </>
+    ) : (
+      <>
+        <Term id="measured" /> once built; until then <Term id="person">you decide</Term> (<span className="font-mono">{c.check}</span>)
+      </>
+    );
+  if (c.class === "judged")
+    return c.counts ? (
+      <Term id="judged" />
+    ) : (
+      <>
+        <Term id="judged" />, <Term id="not-counted">not counted</Term>
+      </>
+    );
+  if (c.class === "person") return <Term id="person" />;
+  return <>Not bound yet: {c.check}</>;
+}
+
+/** The version, at a glance (Sean's review: a chip, not running text). */
+function Version({ v }: { v: number }) {
+  return (
+    <Chip variant="outline">
+      <span className="tabular-nums">v{v}</span>
+    </Chip>
+  );
 }
 
 function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
-  const s = h && supply(h.coverage);
+  const s = h && supplyNote(h);
   return (
     <DetailSheet
       open={!!h}
       onClose={onClose}
       kind="Harness"
       title={h?.title}
-      description={h && `${h.id} · version ${h.version} · ${h.domain}`}
+      description={
+        h && (
+          <span className="flex flex-wrap items-center gap-2">
+            <Version v={h.version} />
+            <span>
+              {h.id} · {h.domain}
+            </span>
+          </span>
+        )
+      }
       badge={h && !h.reviewed ? <Badge variant="destructive">Not reviewed</Badge> : undefined}
     >
       {h && s && (
         <>
-          <SheetSection title="Supply here" defaultOpen>
+          <SheetSection title="Guidance in this workspace" defaultOpen>
+            <p className="text-sm">
+              <span className="tabular-nums">{s.pct}%</span> <Term id="supplied">supplied</Term>. {s.text}
+            </p>
             <dl className="flex flex-col gap-4">
-              <Fact label="Resolves">
-                <span className="tabular-nums">{s.pct}%</span> ({h.coverage.resolved} of {s.of} workspace-bound)
-                {h.coverage.task_bound + h.coverage.project_bound > 0 && `; ${h.coverage.task_bound} per task, ${h.coverage.project_bound} per project`}
-              </Fact>
-              <Fact label="From">{h.source}</Fact>
+              <Fact label="Defined in">{h.source}</Fact>
             </dl>
             {!h.reviewed && (
               <p className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger-text">
@@ -60,10 +96,12 @@ function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
                   <span className="text-sm">
                     <span className="font-mono text-xs text-muted-foreground">{c.id}</span> <span className="font-medium">{LEVEL[c.level]}:</span> {c.statement}
                   </span>
-                  <span className={cn("text-xs", c.built || c.class === "person" ? "text-muted-foreground" : "text-warning-text")}>{decidedBy(c)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    <DecidedBy c={c} />
+                  </span>
                   {c.gaps.map((g) => (
-                    <span key={g} className="text-xs text-warning-text">
-                      <Icon name="warning" /> Missing here: {g}
+                    <span key={g} className="text-xs text-muted-foreground">
+                      Less guidance here: {g}
                     </span>
                   ))}
                 </li>
@@ -93,19 +131,51 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
       onClose={onClose}
       kind="Run"
       title={r && verdictWords(r)}
-      description={r && `${r.harness} · ${r.task || "no task given"} · attempt ${r.attempts} · ${r.mode} mode`}
+      description={
+        r && (
+          <>
+            {r.harness} · {r.task || <span className="italic">no task given</span>} · <Term id="attempt">attempt</Term> {r.attempts} ·{" "}
+            <Term id={r.mode === "ship" ? "ship-mode" : "explore-mode"} />
+          </>
+        )
+      }
     >
       {r && (
         <>
-          {r.blocked?.note && (
+          {waitingOnYou(r).length > 0 && (
+            <SheetSection title="Your decision" count={waitingOnYou(r).length} defaultOpen>
+              <p className="text-sm text-muted-foreground">
+                Only you can decide {waitingOnYou(r).length === 1 ? "this criterion" : "these criteria"}. The run stays held until you do.
+              </p>
+              <ul className="flex flex-col gap-3">
+                {waitingOnYou(r).map((id) => (
+                  <li key={id} className="flex flex-col gap-2">
+                    <span className="text-sm">
+                      <span className="font-mono text-xs text-muted-foreground">{id}</span> {h?.criteria.find((x) => x.id === id)?.statement}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "pass" })}>
+                        <Icon name="check" /> It meets this
+                      </Button>
+                      <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "fail" })}>
+                        <Icon name="close" /> It doesn't
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </SheetSection>
+          )}
+          {/* "Your decision" already says what a person-held run needs; the gate's own note is for other holds. */}
+          {r.blocked?.note && !(r.blocked.reason === "needs-person" && waitingOnYou(r).length > 0) && (
             <SheetSection title="Why it's blocked" defaultOpen>
               <p className="text-sm">{r.blocked.note}</p>
             </SheetSection>
           )}
-          <SheetSection title="Criteria" count={r.criteria.length} defaultOpen>
+          <SheetSection title="Criteria" count={r.criteria.length} defaultOpen={waitingOnYou(r).length === 0}>
             <ul className="flex flex-col gap-3">
               {r.criteria.map((c) => {
-                const waiting = c.result === "not-run" && (c.class === "person" || (c.class === "measured" && !c.counted));
+                // Decisions are taken in "Your decision" above; this lists every result.
                 const decided = r.decisions[c.id];
                 const statement = h?.criteria.find((x) => x.id === c.id)?.statement;
                 return (
@@ -114,8 +184,13 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
                       <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
                       <span className={tone(c.result)}>{c.result}</span>
                       <span className="text-xs text-muted-foreground">
-                        {c.class}
-                        {!c.counted && " · not counted"}
+                        <Term id={c.class === "person" ? "person" : c.class === "judged" ? "judged" : "measured"}>{c.class === "person" ? "you" : c.class}</Term>
+                        {!c.counted && (
+                          <>
+                            {" · "}
+                            <Term id="not-counted">not counted</Term>
+                          </>
+                        )}
                       </span>
                     </span>
                     {statement && <span className="text-sm">{statement}</span>}
@@ -124,16 +199,6 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
                       <span className="text-xs text-muted-foreground">
                         Decided {decided.result} by the {decided.by}
                       </span>
-                    )}
-                    {waiting && !decided && c.level !== "should" && (
-                      <div className="flex gap-2">
-                        <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: c.id, result: "pass" })}>
-                          <Icon name="check" /> It meets this
-                        </Button>
-                        <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: c.id, result: "fail" })}>
-                          <Icon name="close" /> It doesn't
-                        </Button>
-                      </div>
                     )}
                   </li>
                 );
@@ -237,6 +302,17 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   );
 }
 
+/** The header's one line about what's yours to do. */
+function waitingSummary(n: ReturnType<typeof needsYou>): string {
+  const parts = [
+    n.decisions.length && `${n.decisions.length} ${n.decisions.length === 1 ? "run waits" : "runs wait"} for your decision`,
+    n.untrusted.length && `${n.untrusted.length} ${n.untrusted.length === 1 ? "tool" : "tools"} to trust`,
+    n.proposals && `${n.proposals} ${n.proposals === 1 ? "change" : "changes"} to review`,
+    n.brokenChecks && `${n.brokenChecks} broken ${n.brokenChecks === 1 ? "check" : "checks"}`,
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
 const rowClass = (on: boolean) =>
   cn("grid w-full items-center gap-3 px-4 py-2 text-left outline-none focus-visible:bg-accent", on ? "bg-accent text-accent-foreground" : "hover:bg-muted/60");
 
@@ -254,42 +330,96 @@ export function HarnessesView() {
   const harness = d?.harnesses.find((h) => h.id === search.harness);
   const run = d?.runs.find((r) => r.run === search.run);
   const set = (s: { harness?: string; run?: string }) => void navigate({ search: s });
-  const badChecks = d?.checks.filter((c) => !c.ok) ?? [];
+  const you = d && needsYou(d);
   return (
     <Page place="harnesses">
       <HarnessSheet h={harness} onClose={() => set({})} />
       <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run?.harness)} onClose={() => set({})} />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {d && (
+        {/* A summary of what's here, and what's yours to do; detail lives in the sections below. */}
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          {d && you && (
             <span>
-              <span className="tabular-nums">{d.harnesses.length}</span> harnesses · <span className="tabular-nums">{d.runs.length}</span> recent runs ·{" "}
-              <span className="tabular-nums">{d.checks.length}</span> built-in checks{badChecks.length > 0 ? `, ${badChecks.length} failing their self-test` : ", all catching their planted defects"}
+              <span className="tabular-nums">{d.harnesses.length}</span> <Term id="harness">harnesses</Term> · <span className="tabular-nums">{d.runs.length}</span> recent{" "}
+              <Term id="run">runs</Term> ·{" "}
+              {nothingWaits(you) ? "nothing waiting for you" : <span className="text-foreground">{waitingSummary(you)}</span>}
             </span>
           )}
           <div className="flex-1" />
           {SOURCE === "sample" && <SampleTag />}
         </div>
         {q.error && <p className="text-sm text-danger-text">Couldn't read the harnesses: {String(q.error)}</p>}
-        {d && (
+        {d && you && (
           <>
+            {!nothingWaits(you) && (
+              <Section title="Needs you" count={you.decisions.length + you.untrusted.length + you.proposals + (you.brokenChecks > 0 ? 1 : 0)}>
+                <ul className="divide-y rounded-lg border bg-card">
+                  {you.decisions.map(({ run: r, criteria }) => (
+                    <li key={r.run}>
+                      <button type="button" onClick={() => set({ run: r.run })} className={cn(rowClass(run?.run === r.run), "grid-cols-[auto_1fr_auto]")}>
+                        <Icon name="gavel" />
+                        <span className="flex min-w-0 flex-col">
+                          <span className={cn("truncate text-sm", !r.task && "italic")}>{r.task || "A run with no task given"}</span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {criteria.length === 1 ? "1 decision waits for you" : `${criteria.length} decisions wait for you`} · {r.harness} ·{" "}
+                            {new Date(r.at).toLocaleString()}
+                          </span>
+                        </span>
+                        <span className="text-xs text-muted-foreground">Open</span>
+                      </button>
+                    </li>
+                  ))}
+                  {you.untrusted.length > 0 && (
+                    <li className="flex items-center gap-3 px-4 py-2 text-sm">
+                      <Icon name="verified_user" />
+                      <span className="flex-1">
+                        {you.untrusted.join(", ")} {you.untrusted.length === 1 ? "isn't" : "aren't"} a <Term id="trusted-tool">trusted tool</Term> yet, so{" "}
+                        {you.untrusted.length === 1 ? "its" : "their"} checks come to you. Review under Workspace checks below.
+                      </span>
+                    </li>
+                  )}
+                  {you.proposals > 0 && (
+                    <li className="flex items-center gap-3 px-4 py-2 text-sm">
+                      <Icon name="rule" />
+                      <span className="flex-1">
+                        {you.proposals} harness {you.proposals === 1 ? "change waits" : "changes wait"} for your review, below.
+                      </span>
+                    </li>
+                  )}
+                  {you.brokenChecks > 0 && (
+                    <li className="flex items-center gap-3 px-4 py-2 text-sm text-danger-text">
+                      <Icon name="error" />
+                      <span className="flex-1">
+                        {you.brokenChecks} built-in {you.brokenChecks === 1 ? "check fails" : "checks fail"} {you.brokenChecks === 1 ? "its" : "their"} own self-test, so{" "}
+                        {you.brokenChecks === 1 ? "its" : "their"} verdicts can't be trusted. Update the app.
+                      </span>
+                    </li>
+                  )}
+                </ul>
+              </Section>
+            )}
+
             <Section title="Harnesses" count={d.harnesses.length}>
               <ul className="divide-y rounded-lg border bg-card">
                 {d.harnesses.map((h) => {
-                  const s = supply(h.coverage);
-                  const unbuilt = h.criteria.filter((c) => c.class === "measured" && !c.built).length;
+                  const s = supplyNote(h);
+                  const yours = h.criteria.filter((c) => c.class === "person" || (c.class === "measured" && !c.built)).length;
                   return (
                     <li key={h.id}>
                       <button type="button" aria-current={harness?.id === h.id ? "true" : undefined} onClick={() => set({ harness: h.id })} className={cn(rowClass(harness?.id === h.id), "grid-cols-[1fr_auto_auto]")}>
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-sm">{h.title}</span>
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-sm">{h.title}</span>
+                            <Version v={h.version} />
+                          </span>
                           <span className="truncate text-xs text-muted-foreground">
-                            {h.id} v{h.version} · {h.source}
+                            {h.id} · {h.source}
                             {!h.reviewed && <span className="text-danger-text"> · not reviewed</span>}
                           </span>
                         </span>
-                        <span className={cn("text-xs tabular-nums", s.pct >= 90 ? "text-muted-foreground" : "text-warning-text")}>{s.pct}% supplied</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">{unbuilt > 0 ? `${unbuilt} for a person` : "all decidable"}</span>
+                        {/* Supply is information, not a fault: never coloured as a warning (Sean's review). */}
+                        <span className="text-xs text-muted-foreground tabular-nums">{s.pct}% supplied</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">{yours > 0 ? `${yours} decided by you` : "all checked automatically"}</span>
                       </button>
                     </li>
                   );
@@ -308,7 +438,7 @@ export function HarnessesView() {
                     <li key={r.run}>
                       <button type="button" aria-current={run?.run === r.run ? "true" : undefined} onClick={() => set({ run: r.run })} className={cn(rowClass(run?.run === r.run), "grid-cols-[1fr_auto_auto]")}>
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-sm">{r.task || "No task given"}</span>
+                          <span className={cn("truncate text-sm", !r.task && "italic text-muted-foreground")}>{r.task || "No task given"}</span>
                           <span className="truncate text-xs text-muted-foreground">
                             {r.harness} · {new Date(r.at).toLocaleString()}
                           </span>
@@ -365,6 +495,31 @@ export function HarnessesView() {
                 ))}
               </ul>
             </Section>
+
+            <Section title="Built-in checks" count={d.checks.length}>
+              <p className="text-xs text-muted-foreground">
+                {d.checks.every((c) => c.ok)
+                  ? "Each built-in check tests itself on examples with known faults before its verdicts count. All of them pass."
+                  : `${d.checks.filter((c) => !c.ok).length} fail their own self-test: ${d.checks.filter((c) => !c.ok).map((c) => c.id).join(", ")}.`}
+              </p>
+            </Section>
+
+            <details className="group rounded-lg border bg-card">
+              <summary className="type-group-title flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 outline-none select-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                <span className="flex text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none">
+                  <Icon name="chevron_right" />
+                </span>
+                What these words mean
+              </summary>
+              <dl className="grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 gap-y-2 px-4 pt-1 pb-4 text-sm">
+                {(Object.keys(GLOSSARY) as TermId[]).map((id) => (
+                  <div key={id} className="contents">
+                    <dt className="font-medium">{GLOSSARY[id].term}</dt>
+                    <dd className="text-muted-foreground">{GLOSSARY[id].means}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
           </>
         )}
       </div>
