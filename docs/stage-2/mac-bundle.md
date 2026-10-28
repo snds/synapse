@@ -41,6 +41,10 @@ Deleting the app alone leaves both, so S12 would fail. `sy-service --uninstall` 
 - **Signed with Sean's free personal team (2026-10-19):** the bundle verifies, the helper carries the team, and the signed service runs. It isn't notarized, so a downloaded copy would be refused; one built on the Mac opens.
 - **The Touch ID key needs a provisioning profile.** A team-signed program asking for a data-protection keychain item bound to the current Touch ID set gets `-34018` ("A required entitlement is not present"): the item needs the app's identifier entitlement, which only comes with a profile. Free-account profiles mean registering the app's identifier and this Mac with the team, and they expire after a short time (7 days on iOS); a paid membership's last a year. Sean decides which (STAGE-2 item 14).
 
+## Rebuilding from main (2026-10-28)
+
+**`bash scripts/rebuild-mac.sh [--trust <tool>]`** quits the running app and service, pulls main here and in the workspace, builds the CLI and the bundle, signs it, opens it and waits until it runs. If a step fails it says which one and stops; if the app doesn't start it shows the bundle in Finder. `--trust vqa` then asks you to trust that workspace tool. Sean's one-line rebuild had chained these with `&&`, so a failing step skipped the `open` without saying why.
+
 ## Checking in WebKit (2026-10-20)
 
 The Mac app draws its window with WebKit, while the app's other checks run in Chrome. **`scripts/webkit-shot.swift`** renders a page in WebKit off screen and saves a PNG (usage in its header). It found that no icon drew in WebKit: Unicron's `Icon` centred its SVG glyph with `text-anchor="middle"`, which WebKit measures before the font's ligature joins the letters. Fixed upstream in snds/unicron#49, released as `@unicron/ui` 0.13.1, which the app now uses. Off screen WebKit runs no CSS transitions, so the script switches them off; without that, anything with `transition-all` keeps its starting colour and looks broken when it isn't.
