@@ -238,6 +238,10 @@ Commands:
                         --via session:<id>. --via defaults to cli
   asks drop <workspace> <baton> <id> --reason \"<line>\" --by <name>
                         a proposal dropping an ask, with its reason; it stays in the file
+  asks view <workspace> <baton>
+                        a proposal bringing the baton's open-asks view up to date (A1): up to
+                        seven asks that need a person, those blocking work first, then the
+                        oldest. The baton needs the view's two marker lines once
   sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
                         sessions hook <event> is what they run. Every hook fails open
                         All of them take --store <dir> for another registry folder
@@ -4600,7 +4604,7 @@ fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String 
         })
 }
 
-/// `sy asks list|add|answer|drop <workspace> <baton> …` (plan 14, A0): a project's open questions,
+/// `sy asks list|add|answer|drop|view <workspace> <baton> …` (plan 14, A0): a project's open questions,
 /// kept in `asks.md` beside its baton. Every change is a proposal, saved for review.
 fn asks(args: &[String]) -> (u8, String) {
     use sy_session::asks as a;
@@ -4623,7 +4627,7 @@ fn asks(args: &[String]) -> (u8, String) {
     let (Some(cmd), Some(root_s), Some(baton)) = (pos.first(), pos.get(1), pos.get(2)) else {
         return (
             2,
-            "sy asks: list|add|answer|drop <workspace> <baton>. Run 'sy --help'.".to_owned(),
+            "sy asks: list|add|answer|drop|view <workspace> <baton>. Run 'sy --help'.".to_owned(),
         );
     };
     let root = std::path::Path::new(root_s);
@@ -4776,9 +4780,14 @@ fn asks(args: &[String]) -> (u8, String) {
                 Err(e) => (1, format!("sy asks {cmd}: {e}")),
             }
         }
+        "view" => match a::propose_view(root, baton, &today) {
+            Ok(Some(p)) => save_and_show("asks view", &store_args, &p, json),
+            Ok(None) => (0, "The open-asks view is up to date.".to_owned()),
+            Err(e) => (1, format!("sy asks view: {e}")),
+        },
         _ => (
             2,
-            "sy asks: list, add, answer or drop. Run 'sy --help'.".to_owned(),
+            "sy asks: list, add, answer, drop or view. Run 'sy --help'.".to_owned(),
         ),
     }
 }
