@@ -1,18 +1,22 @@
 import { useCallback } from "react";
 import {
   Avatar, AvatarFallback, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuSeparator, DropdownMenuTrigger, Icon, type IconName, cn,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, Icon, type IconName, cn,
 } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery, profileQuery, severityCounts } from "@/lib/engine";
+import { PersonaDot } from "@/components/settings/Controls";
+import { usePersonas, usePref, useWorkspaces, useWrite } from "@/components/settings/store";
+import { initials } from "@/components/settings/YouSections";
+import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
 
 /**
  * The rail's places: the workspace itself (Sean's review, F4 and F5). What connects the workspace
- * to apps, accounts, agents and plugins lives in Settings; making a workspace (Create, Import) is
- * the "Add a workspace" control below Settings.
+ * to apps, accounts, agents and plugins lives in Settings, reached from the profile menu (⌘,); the
+ * workspace switcher at the top holds making and importing workspaces (D150).
  */
 export type Place = "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "settings" | "create" | "import" | "merge";
 
@@ -85,11 +89,8 @@ export function Rail({ place }: { place: Place }) {
   return (
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">
       {/* The 52px top row: on macOS the window buttons sit at its left, and the row moves the window. */}
-      <div className={cn("flex h-13 shrink-0 items-center gap-2 px-4 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
-        <span className="flex size-6 items-center justify-center rounded-md bg-primary type-support text-primary-foreground">
-          <Icon name="hub" fill />
-        </span>
-        <span className="text-sm font-semibold">{brand.name}</span>
+      <div className={cn("flex h-13 shrink-0 items-center gap-2 px-2 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
+        <WorkspaceSwitcher current={place === "create" || place === "import" || place === "merge"} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2">
         {PLACES.map((g) => (
@@ -114,69 +115,83 @@ export function Rail({ place }: { place: Place }) {
           </div>
         ))}
       </div>
-      <div className="flex flex-col gap-px border-t p-2">
-        <PlaceLink place="settings" aria-current={place === "settings" ? "page" : undefined} className={itemClass(place === "settings")}>
-          <Icon name="settings" fill={place === "settings"} />
-          Settings
-        </PlaceLink>
-        <WorkspaceControl current={place === "create" || place === "import" || place === "merge"} />
-      </div>
-      <ProfileRow />
+      <ProfileRow settingsOpen={place === "settings"} />
     </nav>
   );
 }
 
 /**
- * The workspace control (F5, D99): the open workspace, and how to bring more in. For someone who
- * already has a workspace, the everyday job is importing into it (another workspace, or parts of
- * one), so that comes first; making another workspace (import as new, create) comes after, and
- * switching joins them once there's more than one. The flows arrive with Stage 3.
+ * The workspace switcher (D150), at the top of the rail where Slack, Linear and Notion keep theirs:
+ * which workspace is open, the others on this device, and how to bring more in. Managing them is
+ * Settings → Workspaces; this is the quick way.
  */
-function WorkspaceControl({ current }: { current: boolean }) {
+function WorkspaceSwitcher({ current }: { current: boolean }) {
   const goTo = useGoTo();
+  const navigate = useNavigate();
+  const list = useWorkspaces();
   const overview = useQuery(overviewQuery);
-  const path = overview.data?.workspace ?? "";
-  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? "Workspace";
+  const open = list.data?.find((w) => w.open);
+  const path = open?.path ?? overview.data?.workspace ?? "";
+  const name = open?.name ?? workspaceName(path);
+  const switchTo = useWrite<WorkspaceInfo[]>("workspaces", "workspace_open", "Switching workspaces");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" className={itemClass(current)} />}>
-        <Icon name="folder_special" fill={current} />
-        <span className="flex-1 truncate" title={path}>{name}</span>
+      <DropdownMenuTrigger
+        render={<button type="button" className={cn(itemClass(current), "h-9 min-w-0")} />}
+        aria-label={`Workspace: ${name}. Switch or add a workspace`}
+      >
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <Icon name="hub" fill />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="truncate text-sm font-semibold" title={path}>{name}</span>
+          <span className="truncate type-meta text-muted-foreground">{brand.name}</span>
+        </span>
         <Icon name="unfold_more" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="end">
+      <DropdownMenuContent side="bottom" align="start">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>{name}</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => goTo("merge")}>
-            <Icon name="input" /> Import into this workspace…
-          </DropdownMenuItem>
+          <DropdownMenuLabel>Workspaces on this device</DropdownMenuLabel>
+          {(list.data ?? []).map((w) => (
+            <DropdownMenuItem key={w.path} onClick={() => !w.open && switchTo.mutate({ path: w.path })}>
+              <Icon name="folder_special" fill={w.open} />
+              <span className="min-w-0 flex-1 truncate">{w.name}</span>
+              {w.open && <Icon name="check" />}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => goTo("merge")}>
+          <Icon name="input" /> Import into {name}…
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => goTo("import")}>
           <Icon name="download" /> Import as a new workspace…
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => goTo("create")}>
           <Icon name="add_circle" /> Create a new workspace…
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => void navigate({ to: "/settings", search: { section: "workspaces" } })}>
+          <Icon name="tune" /> Manage workspaces…
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-/** Two initials from a name, for the avatar. */
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
-
 /**
- * You (F6), at the rail's foot: your name and this device. Personal use has no account, so this
- * is you as the device knows you; personas are yours but separate, and switch in the header.
+ * You, at the rail's foot (D150): your name, the persona this device is focused on, and the one way
+ * into Settings (⌘,). Personal use has no account; your devices are who you are.
  */
-function ProfileRow() {
+function ProfileRow({ settingsOpen }: { settingsOpen: boolean }) {
   const profile = useQuery(profileQuery);
-  const goTo = useGoTo();
+  const navigate = useNavigate();
+  const personas = usePersonas();
+  const focus = usePref<string | null>("persona.focus", null, ["device", "surface"]);
+  const nameOverride = usePref<string>("profile.name", "", ["everywhere"]);
   const me = profile.data;
+  const name = nameOverride.value || me?.name || "";
+  const persona = personas.data?.find((p) => p.id === focus.value);
   return (
     <div className="border-t p-2">
       <DropdownMenu>
@@ -184,35 +199,51 @@ function ProfileRow() {
           render={
             <button
               type="button"
-              className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                settingsOpen && "bg-sidebar-accent",
+              )}
             />
           }
         >
-          {/* The name and device are the button's name (WCAG 2.5.3); the initials only decorate. */}
+          {/* The name and persona are the button's name (WCAG 2.5.3); the initials only decorate. */}
           <Avatar size="sm" aria-hidden>
-            <AvatarFallback>{me ? initials(me.name) : ""}</AvatarFallback>
+            <AvatarFallback>{name ? initials(name) : ""}</AvatarFallback>
           </Avatar>
           <span className="min-w-0 flex-1">
-            <span className="block truncate type-support font-medium text-sidebar-foreground">{me?.name ?? "\u00a0"}</span>
-            <span className="block truncate type-meta text-muted-foreground">{me?.device ?? "\u00a0"}</span>
+            <span className="block truncate type-support font-medium text-sidebar-foreground">{name || "\u00a0"}</span>
+            <span className="flex items-center gap-1.5 truncate type-meta text-muted-foreground">
+              {persona && <PersonaDot color={persona.color} className="size-2" />}
+              {persona ? persona.label : "No persona in focus"}
+            </span>
           </span>
           <Icon name="unfold_more" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end">
           {me && (
             <DropdownMenuGroup>
-              <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
-              <div className="flex max-w-64 flex-col gap-0.5 px-2 pb-1.5 text-xs text-muted-foreground">
-                <span>
-                  Signed in to this computer as <span className="font-mono">{me.user}</span>
-                </span>
-                <span>No account: on your own devices, your devices are who you are.</span>
-              </div>
+              <DropdownMenuLabel>{name}</DropdownMenuLabel>
+              <p className="px-2 pb-1.5 text-xs text-muted-foreground">
+                On {me.device} as <span className="font-mono">{me.user}</span>
+              </p>
             </DropdownMenuGroup>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => goTo("settings")}>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Persona in focus</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={focus.value ?? ""} onValueChange={(v) => focus.set(v || undefined)}>
+              {personas.data?.map((p) => (
+                <DropdownMenuRadioItem key={p.id} value={p.id}>
+                  <PersonaDot color={p.color} /> {p.label}
+                </DropdownMenuRadioItem>
+              ))}
+              <DropdownMenuRadioItem value="">No persona</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => void navigate({ to: "/settings" })}>
             <Icon name="settings" /> Settings
+            <DropdownMenuShortcut>⌘,</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem disabled>
             <Icon name="lock" /> Lock (waits for signing)

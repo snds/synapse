@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, cn, Icon, IconButton, Kbd, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, Spinner } from "@unicron/ui";
+import { Badge, Button, cn, Icon, IconButton, Kbd, Spinner } from "@unicron/ui";
 import { toast } from "sonner";
 import { placeLabel, type Place } from "@/components/Rail";
-import { useShell, type Theme } from "@/components/Shell";
+import { useShell } from "@/components/Shell";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery, SOURCE } from "@/lib/engine";
 import { worstCase } from "@/mock/worst";
@@ -54,16 +54,14 @@ function IndexRefresh() {
  * (Sean's review, F1), not a standing column.
  */
 export function Page({ place, children }: { place: Place; children: React.ReactNode }) {
-  const { openPalette, theme, setTheme } = useShell();
+  // Appearance and the persona live in Settings and the profile menu, not in every page's header.
+  const { openPalette } = useShell();
   const titleBar = useTitleBar();
   return (
     <>
       <main className="flex min-h-0 min-w-0 flex-col">
         <header className="flex h-13 shrink-0 items-center gap-3 border-b px-6 select-none" {...dragRegion(titleBar)}>
           <h1 className="text-sm font-semibold whitespace-nowrap">{placeLabel(place)}</h1>
-          <Badge variant="outline">
-            <Icon name="person" data-icon="inline-start" /> Personal
-          </Badge>
           {SOURCE === "sample" && worstCase() && (
             <Badge variant="outline">
               <Icon name="science" data-icon="inline-start" /> Worst-case sample
@@ -76,18 +74,6 @@ export function Page({ place, children }: { place: Place; children: React.ReactN
             <span className="flex-1 text-left">Search or run a command</span>
             <Kbd>⌘K</Kbd>
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<IconButton label="Appearance" icon={theme === "dark" ? "dark_mode" : theme === "light" ? "light_mode" : "contrast"} />}
-            />
-            <DropdownMenuContent align="end">
-              <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
-                <DropdownMenuRadioItem value="system">Match the system</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </main>

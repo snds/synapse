@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
+import brand from "@brand/brand.json";
 import {
   Badge, Button, buttonVariants, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, type IconName, Input, Label, NativeSelect,
@@ -439,7 +440,7 @@ function WorkSection({ project, work, loading }: { project: Project; work?: Proj
       {list && (
         <ViewUpdate project={project} hasView={work.has_view} repo={repo} />
       )}
-      {t.kind === "checklist" && <AddItem project={project} list={list ?? null} />}
+      {t.kind === "checklist" && <AddWorkForm project={project} list={list ?? null} />}
     </div>
   );
 }
@@ -533,7 +534,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
   if (!hasView) {
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-        <p>To show the next items in the baton, put these two lines where its next action should show, once. Synapse keeps what's between them current, after you review each change.</p>
+        <p>To show the next items in the baton, put these two lines where its next action should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
         <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
@@ -548,7 +549,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
   );
 }
 
-function AddItem({ project, list }: { project: Project; list: WorkList | null }) {
+function AddWorkForm({ project, list }: { project: Project; list: WorkList | null }) {
   const [title, setTitle] = useState("");
   const [needs, setNeeds] = useState("");
   const [goal, setGoal] = useState("");
@@ -591,7 +592,7 @@ function AddItem({ project, list }: { project: Project; list: WorkList | null })
           </div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">Synapse places it after what it needs, then by goal and age, and shows the change before writing anything.</p>
+      <p className="text-xs text-muted-foreground">{brand.name} places it after what it needs, then by goal and age, and shows the change before writing anything.</p>
       <div>
         <Button type="submit" disabled={!title.trim() || propose.isPending}><Icon name="add" /> Propose it</Button>
       </div>
@@ -620,7 +621,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
     onError: (e) => toast.error(String(e)),
   });
   if (rows.length === 0) {
-    return <p className="text-sm text-muted-foreground">No sessions are registered in these repositories. Agents register through Synapse's hooks (<span className="font-mono">sy sessions hooks</span>) or <span className="font-mono">sy sessions begin</span>.</p>;
+    return <p className="text-sm text-muted-foreground">No sessions are registered in these repositories. Agents register through {brand.name}'s hooks (<span className="font-mono">sy sessions hooks</span>) or <span className="font-mono">sy sessions begin</span>.</p>;
   }
   return (
     <section aria-label="Registered sessions" className="flex flex-col gap-2">
@@ -635,7 +636,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
                 <span className="mt-0.5 text-muted-foreground"><Icon name={STATE_ICON[r.state] ?? "help"} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="font-mono break-all">{s.id}</span>
-                  {s.pinned && <Badge variant="outline" className="ml-2">First: your word</Badge>}
+                  {s.pinned && <span className="ml-2"><Badge variant="outline">First: your word</Badge></span>}
                   <span className="block text-xs text-muted-foreground break-all">
                     {r.state} · {s.surface}{s.model && ` (${s.model})`} · {s.branch ?? "detached"} · {s.worktree}
                   </span>
@@ -700,7 +701,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
   );
 }
 
-const TRACKER_KIND: Record<string, string> = { ...LINK_KIND, checklist: "Synapse's checklist" };
+const TRACKER_KIND: Record<string, string> = { ...LINK_KIND, checklist: `${brand.name}'s checklist` };
 
 /**
  * Where the project's work is happening (plan 13, W0): the tracker that leads, every worktree and
@@ -783,7 +784,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
       ))}
       <Sessions rows={work.sessions} events={work.events} />
       {work.unread.map((u) => <p key={u} className="text-xs text-warning-text">Couldn't read {u}</p>)}
-      <p className="text-xs text-muted-foreground">Places come from git: worktrees on this device and remote branches with a commit in the last 14 days. Sessions are the agents registered through Synapse's hooks or the sy command; only their writes can be paused.</p>
+      <p className="text-xs text-muted-foreground">Places come from git: worktrees on this device and remote branches with a commit in the last 14 days. Sessions are the agents registered through {brand.name}'s hooks or the sy command; only their writes can be paused.</p>
     </div>
   );
 }

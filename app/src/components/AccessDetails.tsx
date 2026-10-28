@@ -121,7 +121,11 @@ function TryRepo() {
  * declare them, what this device holds, and the handoff hook's question. Signing in and switching
  * stay in your own terminal until Stage 4's Broker.
  */
-export function PersonasSection() {
+/**
+ * What the workspace's rules and this device's logins say (D146), for troubleshooting: Accounts &
+ * repos shows the same accounts as things to manage, and this is the detail behind them.
+ */
+export function AccessDetails() {
   const q = useQuery({ queryKey: ["access"], queryFn: () => api<AccessOverview>("access"), staleTime: 30_000 });
   if (q.isPending) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the rules and this device's logins…</div>;
   if (q.isError) return <p className="text-sm text-destructive">{String(q.error)}</p>;

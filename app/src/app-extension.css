@@ -37,6 +37,14 @@
   /* The app's own accent, for the one callout that carries the brand. */
   --brand-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-purple));
   --brand-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-purple));
+  /* Persona marks (D150): one colour per persona, the same on every screen that names it. */
+  --persona-mark-l: 0.65;
+  --persona-mark-c: 0.15;
+  --persona-blue: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-blue));
+  --persona-green: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-green));
+  --persona-amber: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-orange));
+  --persona-violet: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-purple));
+  --persona-rose: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-red));
 }
 
 .dark {
@@ -66,6 +74,11 @@ html[data-own-title-bar] {
   --color-neutral-text: var(--neutral-text);
   --color-brand-surface: var(--brand-surface);
   --color-brand-text: var(--brand-text);
+  --color-persona-blue: var(--persona-blue);
+  --color-persona-green: var(--persona-green);
+  --color-persona-amber: var(--persona-amber);
+  --color-persona-violet: var(--persona-violet);
+  --color-persona-rose: var(--persona-rose);
 }
 
 /* ---- Arrival (D107): what a link pointed at, ringed for a moment, then the ring fades. ---- */

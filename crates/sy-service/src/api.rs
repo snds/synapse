@@ -615,6 +615,40 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 "lock": shared.lock.lock().map_err(failed)?.state(),
             }))
         }
+        "prefs" => {
+            // Opening the app counts as a sync starting until the app's own sync exists (D149).
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::prefs::sync_started(&root).map_err(failed)?;
+            crate::prefs::load().map_err(failed)
+        }
+        "prefs_backup_status" | "prefs_backup_now" | "prefs_choose" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            match req.method.as_str() {
+                "prefs_backup_status" => crate::prefs::status(&root),
+                "prefs_backup_now" => crate::prefs::backup_now(&root),
+                _ => {
+                    let choice = req
+                        .params
+                        .get("choice")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    crate::prefs::choose(&root, choice)
+                }
+            }
+            .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))
+        }
+        "set_pref" => {
+            // One setting in one scope (D149); a null value clears that scope's entry.
+            let key = req
+                .params
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "set_pref needs a key"))?;
+            let value = req.params.get("value").cloned().filter(|v| !v.is_null());
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::prefs::set(key, req.params.get("scope"), value, Some(&root))
+                .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))
+        }
         "set_region" => {
             // A BCP 47 tag overrides the system's region on this device; null goes back to it.
             let region = req.params.get("region").and_then(Value::as_str);

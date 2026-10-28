@@ -8,7 +8,7 @@ import { CreateView } from "@/components/CreateView";
 import type { ReviewFilter } from "@/lib/imports";
 import { PlaceView } from "@/components/PlaceView";
 import { SettingsView } from "@/components/SettingsView";
-import { isSettingsSection, type SettingsSection } from "@/lib/settings";
+import { settingsSection, type SettingsSection } from "@/lib/settings";
 import { ProjectsView } from "@/components/ProjectsView";
 import { SkillsView } from "@/components/SkillsView";
 import { Shell } from "@/components/Shell";
@@ -104,7 +104,8 @@ const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
   validateSearch: (s: Record<string, unknown>): { section?: SettingsSection; app?: string } => ({
-    section: isSettingsSection(s.section) ? s.section : undefined,
+    // An older section's name (general, setup) still lands on the one that replaced it.
+    section: settingsSection(s.section),
     app: str(s.app),
   }),
   component: SettingsView,

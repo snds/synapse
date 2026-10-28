@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Toaster } from "@unicron/ui";
-import { Outlet, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { appLink, linkText } from "@/lib/links";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Rail, usePlace } from "@/components/Rail";
 import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
+import { usePref } from "@/components/settings/store";
+import { PrefsSourcePrompt } from "@/components/settings/PrefsBackup";
+import { ANY_SCOPE } from "@/lib/prefs";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -23,10 +26,13 @@ function savedTheme(): Theme {
 
 /**
  * The appearance setting: the `dark` class on <html>, which is all Unicron needs (docs/05), plus
- * the window buttons (syncWindowTheme) and the toaster. Remembered between launches.
+ * the window buttons (syncWindowTheme) and the toaster. It's a preference like any other (D149),
+ * so it can differ by device or persona; this device's last choice is kept for the first paint.
  */
 function useAppTheme(): [Theme, (t: Theme) => void] {
-  const [theme, setTheme] = useState<Theme>(savedTheme);
+  const pref = usePref<Theme>("appearance.theme", savedTheme(), ANY_SCOPE);
+  const theme = pref.ready ? pref.value : savedTheme();
+  const setTheme = pref.set;
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && media.matches));
@@ -62,6 +68,7 @@ export function Shell() {
   const place = usePlace();
   const ownTitleBar = useTitleBar();
   const location = useRouterState({ select: (s) => s.location });
+  const navigate = useNavigate();
 
   /**
    * Copy a link to what's on screen (D107; ⌘⇧C, and the palette). The item on screen has its own
@@ -95,6 +102,11 @@ export function Shell() {
         e.preventDefault();
         setPalette((o) => !o);
       }
+      // ⌘, opens Settings, as in every Mac app.
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        void navigate({ to: "/settings" });
+      }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
         e.preventDefault();
         void copyLinkRef.current();
@@ -102,7 +114,7 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [navigate]);
 
   // The palette and the toaster sit outside the grid: as grid children they would wrap into a
   // second row and squeeze the three columns.
@@ -114,6 +126,8 @@ export function Shell() {
       </div>
       <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
       <Toaster position="bottom-center" theme={theme} />
+      {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}
+      <PrefsSourcePrompt />
     </ShellContext.Provider>
   );
 }

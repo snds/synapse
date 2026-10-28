@@ -2,6 +2,7 @@
 // where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
 // no engine at all. Each place it appears is marked "Sample".
 
+import { settingsApi } from "@/mock/settings";
 import { sampleHarnesses } from "@/mock/harnesses";
 import { sampleAccess, samplePlan, sampleResolve, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
@@ -169,9 +170,12 @@ export function sampleApi(method: string, params: unknown): unknown {
   return ordinarySample(method, params);
 }
 
+/** This sample device's own settings, kept for the page's life so a change reads back. */
+const sampleDevice: { region: string | null; autostart: boolean } = { region: null, autostart: false };
+
 function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
-  const imported = importsApi(method, p) ?? mergeApi(method, p);
+  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? settingsApi(method, p);
   if (imported !== undefined) return imported;
   switch (method) {
     case "overview":
@@ -366,15 +370,17 @@ function ordinarySample(method: string, params: unknown): unknown {
       return { name: "Sample Person", user: "sample", device: "Sample Mac", system: "macos" };
     case "settings":
       return {
-        region: { locale: "en-US", time_zone: "America/Los_Angeles", source: "system" },
-        region_setting: null,
-        autostart: false,
+        region: { locale: sampleDevice.region ?? "en-US", time_zone: "America/Los_Angeles", source: sampleDevice.region ? "setting" : "system" },
+        region_setting: sampleDevice.region,
+        autostart: sampleDevice.autostart,
         lock: { available: false, locked: false, method: null, idle_s: 900 },
       };
     case "set_region":
-      return { locale: String(p.region ?? "en-US"), time_zone: "America/Los_Angeles", source: p.region ? "setting" : "system" };
+      sampleDevice.region = typeof p.region === "string" ? p.region : null;
+      return { locale: sampleDevice.region ?? "en-US", time_zone: "America/Los_Angeles", source: sampleDevice.region ? "setting" : "system" };
     case "autostart":
-      return Boolean(p.on);
+      if (typeof p.on === "boolean") sampleDevice.autostart = p.on;
+      return sampleDevice.autostart;
     case "agent_apps":
       return [
         {
@@ -535,6 +541,10 @@ Text needs *at least* 4.5:1 against its surface. Check with \`a11y-visual\`.
   "03-skills/found-color/SKILL.md": "---\nname: found-color\ndescription: Color foundations.\nmetadata:\n  id: s-found-color\n  tier: foundation\n---\n# Color foundations\n",
   "03-skills/lead-ui-designer/SKILL.md": "---\nname: lead-ui-designer\ndescription: The UI design hub.\nmetadata:\n  id: s-lead-ui\n  tier: hub\n---\n# Lead UI designer\n\nSpokes: [[uid-color-for-ui]].\n",
   "06-context/CRITICAL_FACTS.md": "# Critical facts\n\nThe workspace is the source of truth.\n",
+  "AGENTS.md": "# AGENTS.md\n\nThe rules every agent follows in this workspace.\n\n## Core rules\n\n- Answer first, in plain language.\n- Durable decisions go to the workspace, never to an agent's private memory.\n- Employer repos get a branch and a pull request, never a direct push.\n",
+  "CLAUDE.md": "# CLAUDE.md\n\nRead AGENTS.md first. Claude adds nothing else here.\n",
+  ".cursor/rules/workspace.mdc": "---\ndescription: Workspace rules for Cursor\nalwaysApply: true\n---\nRead AGENTS.md first.\n",
+  "04-preferences/user-preferences.md": "# Preferences\n\n## Response style\n\nAnswer first. One idea per sentence. Expand jargon the first time.\n",
 };
 
 /** What the engine's `overview` command returns, for a browser with no engine behind it. */
