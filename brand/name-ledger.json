@@ -107,6 +107,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-session/src/asks.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-session/src/lib.rs",
    "kinds": {
     "mention": 1
@@ -117,6 +124,14 @@
    "path": "crates/sy-session/src/score.rs",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-session/src/tests.rs",
+   "kinds": {
+    "mention": 6,
+    "path": 5
    }
   },
   {
@@ -257,6 +272,14 @@
    "kinds": {
     "mention": 2,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/14-open-decisions.md",
+   "kinds": {
+    "mention": 17,
+    "path": 1
    }
   },
   {
@@ -427,7 +450,7 @@
    "root": "repo",
    "path": "docs/stage-h/STAGE-H.md",
    "kinds": {
-    "mention": 1
+    "mention": 2
    }
   },
   {
