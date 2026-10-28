@@ -1,0 +1,57 @@
+#!/bin/bash
+# Rebuilds the Mac app from main and opens it, saying which step stopped if one does.
+#
+#   bash scripts/rebuild-mac.sh [--trust <tool>]
+#
+# Steps: quit the running app and service, pull main here and in the workspace, build the CLI,
+# build the app bundle, sign it (scripts/sign-mac.py), open it and wait until it runs. --trust then
+# runs `sy harness trust-tool <workspace> <tool>`, which asks you to confirm in this terminal.
+# The workspace is SY_WORKSPACE, or the `workspace` folder beside this repo. macOS only; run it
+# outside any sandbox (signing needs the keychain).
+set -u
+repo=$(cd "$(dirname "$0")/.." && pwd)
+workspace=${SY_WORKSPACE:-$(dirname "$repo")/workspace}
+name=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"])' "$repo/brand/brand.json")
+app="$repo/target/release/bundle/macos/$name.app"
+trust=""
+if [ "${1:-}" = "--trust" ]; then trust=${2:?"--trust needs a tool id, e.g. vqa"}; fi
+
+step() { printf '\n== %s\n' "$1"; current=$1; }
+stop() { printf '\nrebuild stopped at: %s\n' "$current" >&2; exit 1; }
+
+step "quit $name and its service"
+osascript -e "quit app \"$name\"" 2>/dev/null
+pkill -x sy-service 2>/dev/null
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  pgrep -x sy-app >/dev/null || pgrep -x sy-service >/dev/null || break
+  sleep 1
+done
+pgrep -x sy-app >/dev/null && { pkill -x sy-app; sleep 1; }
+
+step "pull the workspace ($workspace)"
+git -C "$workspace" pull --ff-only || stop
+step "pull main"
+git -C "$repo" switch main && git -C "$repo" pull --ff-only || stop
+step "build the CLI"
+(cd "$repo" && cargo build -p sy) || stop
+step "build the app"
+(cd "$repo/app" && npm run tauri build -- --bundles app) || stop
+[ -d "$app" ] || { echo "no bundle at $app" >&2; stop; }
+step "sign the app"
+python3 "$repo/scripts/sign-mac.py" "$app" || stop
+
+step "open $name"
+open "$app" || stop
+for _ in $(seq 1 20); do pgrep -x sy-app >/dev/null && break; sleep 0.5; done
+if pgrep -x sy-app >/dev/null; then
+  echo "$name is running"
+else
+  echo "$name didn't start; showing it in Finder. Its crash reports are in ~/Library/Logs/DiagnosticReports." >&2
+  open -R "$app"
+  stop
+fi
+
+if [ -n "$trust" ]; then
+  step "trust $trust"
+  "$repo/target/debug/sy" harness trust-tool "$workspace" "$trust" || stop
+fi
