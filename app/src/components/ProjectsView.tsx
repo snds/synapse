@@ -440,7 +440,7 @@ function WorkSection({ project, work, loading }: { project: Project; work?: Proj
       {list && (
         <ViewUpdate project={project} hasView={work.has_view} repo={repo} />
       )}
-      {t.kind === "checklist" && <AddItem project={project} list={list ?? null} />}
+      {t.kind === "checklist" && <AddWorkForm project={project} list={list ?? null} />}
     </div>
   );
 }
@@ -549,7 +549,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
   );
 }
 
-function AddItem({ project, list }: { project: Project; list: WorkList | null }) {
+function AddWorkForm({ project, list }: { project: Project; list: WorkList | null }) {
   const [title, setTitle] = useState("");
   const [needs, setNeeds] = useState("");
   const [goal, setGoal] = useState("");
@@ -636,7 +636,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
                 <span className="mt-0.5 text-muted-foreground"><Icon name={STATE_ICON[r.state] ?? "help"} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="font-mono break-all">{s.id}</span>
-                  {s.pinned && <Badge variant="outline" className="ml-2">First: your word</Badge>}
+                  {s.pinned && <span className="ml-2"><Badge variant="outline">First: your word</Badge></span>}
                   <span className="block text-xs text-muted-foreground break-all">
                     {r.state} · {s.surface}{s.model && ` (${s.model})`} · {s.branch ?? "detached"} · {s.worktree}
                   </span>
