@@ -32,6 +32,10 @@ pub const KINDS: [&str; 4] = ["decide", "answer", "do", "wait"];
 pub const STALE_DAYS: i64 = 14;
 /// An answered or dropped ask older than this many days is ready to move to `history/` (§4.2).
 pub const KEEP_DAYS: i64 = 30;
+/// The view in a baton that shows the open asks (§5), in place of its Open decisions field.
+pub const ASKS_VIEW: &str = "open-asks";
+/// How many asks the view shows (Sean, 2026-10-28).
+pub const ASKS_SHOWN: usize = 7;
 
 /// The order fields are written in; any others follow, as they were.
 const ORDER: [&str; 14] = [
@@ -687,5 +691,105 @@ pub fn propose_drop(
         format!("Drop {id} in {}", asks_path(baton)),
         format!("dropped by {by}: \"{}\" (plan 14 §4.1)", reason.trim()),
         |text| drop_ask(text, id, reason, by, today),
+    )
+}
+
+// ------------------------------------------------------------------ the baton's view
+
+/// The open asks that need a person, in the view's order: those that block work first, then the
+/// oldest. A `wait` ask is on someone outside, so it isn't shown.
+pub fn needing(asks: &Asks) -> Vec<&Ask> {
+    let mut v: Vec<&Ask> = asks
+        .asks
+        .iter()
+        .filter(|a| a.open() && a.kind != "wait")
+        .collect();
+    // Stable: equal asks keep the file's order. An ask with no date sorts after dated ones.
+    v.sort_by_key(|a| {
+        (
+            a.blocks.is_empty(),
+            a.since.as_deref().and_then(day_number).unwrap_or(i64::MAX),
+        )
+    });
+    v
+}
+
+/// The lines of the baton's open-asks view: up to seven asks, each one line linking to its line in
+/// the asks file, then how many more there are.
+pub fn open_lines(asks: &Asks, file: &str) -> String {
+    let all = needing(asks);
+    let mut out: Vec<String> = all
+        .iter()
+        .take(ASKS_SHOWN)
+        .map(|a| {
+            let mut facts = vec![a.kind.clone()];
+            if let Some(w) = &a.who {
+                facts.push(format!("for {w}"));
+            }
+            if let Some(d) = a.age_days {
+                facts.push(match d {
+                    0 => "asked today".to_owned(),
+                    1 => "1 day".to_owned(),
+                    d => format!("{d} days"),
+                });
+            }
+            if !a.blocks.is_empty() {
+                facts.push(format!("blocks {}", a.blocks.join(", ")));
+            }
+            let q = a.question.replace(['[', ']'], "");
+            match &a.id {
+                Some(id) => format!("- [{q}]({file}#{id}) — {}", facts.join(" · ")),
+                None => format!("- {q} — {}", facts.join(" · ")),
+            }
+        })
+        .collect();
+    let more = all.len().saturating_sub(ASKS_SHOWN);
+    if more > 0 {
+        out.push(format!("- …and {more} more in [{file}]({file})"));
+    }
+    let waiting = asks
+        .asks
+        .iter()
+        .filter(|a| a.open() && a.kind == "wait")
+        .count();
+    if waiting > 0 {
+        out.push(format!(
+            "- {waiting} waiting on someone outside, in [{file}]({file})"
+        ));
+    }
+    if all.is_empty() && waiting == 0 {
+        out.push("- Nothing is waiting on an answer.".to_owned());
+    }
+    out.join("\n")
+}
+
+/// A proposal that brings the baton's open-asks view up to date, or none when it already is. The
+/// baton needs the view's markers once, placed by a person where its Open decisions field was.
+pub fn propose_view(
+    root: &Path,
+    baton: &str,
+    today: &str,
+) -> Result<Option<sy_write::Proposal>, String> {
+    let text = std::fs::read_to_string(root.join(baton)).map_err(|e| format!("{baton}: {e}"))?;
+    if !text.contains(&format!("<!-- sy:view {ASKS_VIEW} -->")) {
+        return Err(format!(
+            "{baton} has no open-asks view yet. Put these two lines where its open decisions \
+             should show, once:\n<!-- sy:view {ASKS_VIEW} -->\n<!-- /sy:view -->"
+        ));
+    }
+    let rel = asks_path(baton);
+    let asks = parse(&read(root, baton)?, &rel, today);
+    if let Some(p) = asks.problems.iter().find(|p| p.level == "error") {
+        return Err(format!("fix {rel} first: {}", p.what));
+    }
+    let lines = open_lines(&asks, rel.rsplit('/').next().unwrap_or(ASKS));
+    let rules = sy_write::linter::Rules::load(root);
+    Ok(
+        sy_write::set_view(root, baton, ASKS_VIEW, &lines, &rules)?.map(|c| sy_write::Proposal {
+            title: format!("Update the open asks in {baton}"),
+            why: "the asks file changed (plan 14 §5: the baton's open decisions are a view of it)"
+                .to_owned(),
+            changes: vec![c],
+        }),
     )
 }

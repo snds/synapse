@@ -1240,3 +1240,95 @@ fn ask_changes_are_proposals_beside_the_baton() {
     assert!(String::from_utf8_lossy(&p.changes[0].after).contains("answer=\"Later.\""));
     assert!(asks::propose_drop(ws.path(), baton, &id, "no", "claude", "2026-10-28").is_err());
 }
+
+// ------------------------------------------------------------------ A1: the baton's open-asks view
+
+#[test]
+fn the_open_asks_view_shows_seven_blocking_first_then_oldest() {
+    let mut text = String::from("# Asks — S\n\n");
+    for n in 1..=9 {
+        text.push_str(&format!(
+            "- [ ] Question {n} <a name=\"a-q{n}\"></a> <!-- sy:ask id=a-q{n} kind=answer who=sean since=2026-10-{:02} -->\n",
+            10 + n
+        ));
+    }
+    text.push_str("- [ ] Blocks work <a name=\"a-b\"></a> <!-- sy:ask id=a-b kind=decide who=sean since=2026-10-27 blocks=i-x options=\"a | b\" -->\n");
+    text.push_str("- [ ] Apple replies <a name=\"a-w\"></a> <!-- sy:ask id=a-w kind=wait who=apple since=2026-10-01 -->\n");
+    text.push_str("- [x] Done <a name=\"a-d\"></a> <!-- sy:ask id=a-d kind=answer who=sean since=2026-10-01 answer=\"yes\" by=sean -->\n");
+    let a = asks::parse(&text, "asks.md", "2026-10-28");
+    let order: Vec<&str> = asks::needing(&a)
+        .iter()
+        .filter_map(|x| x.id.as_deref())
+        .collect();
+    assert_eq!(order[0], "a-b", "blocking work comes first");
+    assert_eq!(&order[1..3], ["a-q1", "a-q2"], "then the oldest");
+    assert!(!order.contains(&"a-w") && !order.contains(&"a-d"));
+
+    let v = asks::open_lines(&a, "asks.md");
+    let lines: Vec<&str> = v.lines().collect();
+    assert_eq!(lines.len(), 9, "{v}");
+    assert_eq!(
+        lines[0],
+        "- [Blocks work](asks.md#a-b) — decide · for sean · 1 day · blocks i-x"
+    );
+    assert_eq!(
+        lines[1],
+        "- [Question 1](asks.md#a-q1) — answer · for sean · 17 days"
+    );
+    assert_eq!(lines[7], "- …and 3 more in [asks.md](asks.md)");
+    assert_eq!(
+        lines[8],
+        "- 1 waiting on someone outside, in [asks.md](asks.md)"
+    );
+
+    let empty = asks::parse("", "asks.md", "2026-10-28");
+    assert_eq!(
+        asks::open_lines(&empty, "asks.md"),
+        "- Nothing is waiting on an answer."
+    );
+}
+
+#[test]
+fn the_open_asks_view_needs_its_markers_and_a_sound_file() {
+    let ws = tempfile::tempdir().unwrap();
+    let dir = ws.path().join("p");
+    std::fs::create_dir_all(&dir).unwrap();
+    let baton = "p/SESSION-STATE.md";
+    std::fs::write(
+        dir.join("SESSION-STATE.md"),
+        "# S\n\n- **Open decisions**: lots\n",
+    )
+    .unwrap();
+    let err = asks::propose_view(ws.path(), baton, "2026-10-28").unwrap_err();
+    assert!(err.contains("<!-- sy:view open-asks -->"), "{err}");
+
+    std::fs::write(
+        dir.join("SESSION-STATE.md"),
+        "# S\n\n- **Open decisions**:\n<!-- sy:view open-asks -->\n<!-- /sy:view -->\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("asks.md"),
+        "- [ ] Public name? <a name=\"a-name\"></a> <!-- sy:ask id=a-name kind=decide who=sean since=2026-10-20 options=\"x | y\" -->\n",
+    )
+    .unwrap();
+    let p = asks::propose_view(ws.path(), baton, "2026-10-28")
+        .unwrap()
+        .unwrap();
+    let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
+    assert!(
+        after.contains("- [Public name?](asks.md#a-name) — decide · for sean · 8 days"),
+        "{after}"
+    );
+
+    std::fs::write(
+        dir.join("asks.md"),
+        "- [ ] No id <!-- sy:ask kind=do who=sean since=2026-10-20 -->\n",
+    )
+    .unwrap();
+    assert!(
+        asks::propose_view(ws.path(), baton, "2026-10-28")
+            .unwrap_err()
+            .contains("fix p/asks.md first")
+    );
+}
