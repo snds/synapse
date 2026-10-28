@@ -67,6 +67,15 @@ export async function api<T>(method: string, params: unknown = null): Promise<T>
 
 export const SOURCE: Source = IN_APP ? "engine" : "sample";
 
+/**
+ * A call that only the browser's sample data answers: screens whose real data comes with Stage 4
+ * read it this way, so the app's allow-list (T2) never has to name a method the service lacks.
+ */
+export async function sampleOnly<T>(method: string, params: unknown = null): Promise<T> {
+  if (IN_APP) throw new Error(`"${method}" is sample data only; the service has no such method`);
+  return sampleApi(method, params) as T;
+}
+
 export async function fetchOverview(): Promise<OverviewData> {
   return withIds(await api<Overview>("overview"), SOURCE);
 }

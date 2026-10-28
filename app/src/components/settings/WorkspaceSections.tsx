@@ -12,7 +12,7 @@ import { usePersonas, useUpkeep, useWorkspaces, useWrite, WRITES_HERE, notYet } 
 import { SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ruleFiles, SCHEDULES, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
-import { api, filesQuery } from "@/lib/engine";
+import { api, filesQuery, sampleOnly } from "@/lib/engine";
 import type { SetupStatus } from "@/lib/setup";
 
 /** A moment in this device's own words. */
@@ -160,7 +160,7 @@ export function UpkeepSection() {
         return null;
       }
       await new Promise((r) => setTimeout(r, 900)); // the sample sweep takes a moment, as a real one would
-      return api<Upkeep>("upkeep_scan");
+      return sampleOnly<Upkeep>("upkeep_scan");
     },
     onSuccess: (r) => {
       if (!r) return;

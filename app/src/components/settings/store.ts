@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { api, overviewQuery, profileQuery, SOURCE } from "@/lib/engine";
+import { api, overviewQuery, profileQuery, sampleOnly, SOURCE } from "@/lib/engine";
 import type { AccessOverview } from "@/lib/access";
 import { accountsFrom, personasFrom, workspaceName, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { entryAt, putEntry, resolve, sameScope, type PrefContext, type PrefEntry, type Scope, type ScopeKinds } from "@/lib/prefs";
@@ -91,14 +91,14 @@ export function notYet(what: string) {
 export function usePersonas() {
   return useQuery({
     queryKey: ["personas"],
-    queryFn: async () => (SOURCE === "sample" ? api<Persona[]>("personas") : personasFrom(await api<AccessOverview>("access"))),
+    queryFn: async () => (SOURCE === "sample" ? sampleOnly<Persona[]>("personas") : personasFrom(await api<AccessOverview>("access"))),
   });
 }
 
 export function useAccounts() {
   return useQuery({
     queryKey: ["accounts"],
-    queryFn: async () => (SOURCE === "sample" ? api<GitAccount[]>("accounts") : accountsFrom(await api<AccessOverview>("access"))),
+    queryFn: async () => (SOURCE === "sample" ? sampleOnly<GitAccount[]>("accounts") : accountsFrom(await api<AccessOverview>("access"))),
   });
 }
 
@@ -109,13 +109,13 @@ export function useWorkspaces() {
     enabled: SOURCE === "sample" || !!overview.data,
     queryFn: async (): Promise<WorkspaceInfo[]> =>
       SOURCE === "sample"
-        ? api<WorkspaceInfo[]>("workspaces")
+        ? sampleOnly<WorkspaceInfo[]>("workspaces")
         : [{ path: overview.data!.workspace, name: workspaceName(overview.data!.workspace), open: true, remote: null, persona: null, files: overview.data!.report.seen }],
   });
 }
 
 export function useUpkeep() {
-  return useQuery({ queryKey: ["upkeep"], queryFn: () => (SOURCE === "sample" ? api<Upkeep>("upkeep") : Promise.resolve(null)) });
+  return useQuery({ queryKey: ["upkeep"], queryFn: () => (SOURCE === "sample" ? sampleOnly<Upkeep>("upkeep") : Promise.resolve(null)) });
 }
 
 /** A write to one of the lists above, refreshing it after. */
