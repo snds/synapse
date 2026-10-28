@@ -4862,6 +4862,7 @@ dependencies = [
  "sy-model",
  "sy-plan",
  "sy-route",
+ "sy-session",
  "sy-surface",
  "sy-write",
  "tempfile",
@@ -5021,11 +5022,24 @@ dependencies = [
  "sy-os",
  "sy-plan",
  "sy-route",
+ "sy-session",
  "sy-surface",
  "sy-write",
  "tao",
  "tempfile",
  "tray-icon",
+ "ts-rs",
+]
+
+[[package]]
+name = "sy-session"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "serde",
+ "serde_json",
+ "sy-write",
+ "tempfile",
  "ts-rs",
 ]
 

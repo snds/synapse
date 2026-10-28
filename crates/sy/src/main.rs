@@ -189,6 +189,45 @@ Commands:
   setup status <workspace> [--json]
                         the installers, the pinned rules, waiting requests, permissions, runs
 
+  sessions check [<repo>] [--base <branch>] [--days <n>] [--json]
+                        where work is happening in a repo and what would collide (plan 13, W0):
+                        every worktree and each recent remote branch no worktree holds, with
+                        one file changed in two places, a base that moved under changed files,
+                        and one decision number added twice. Read-only; exits 1 on a collision
+  sessions begin [--dir <path>] [--id <id>] [--surface <app>] [--agent <name>] [--model <m>]
+                 [--item <id> --checklist <file> | --github <owner/repo>] [--pr <ref>] [--json]
+                        register a session (W1) and print its id; heartbeat <id> [--attended]
+                        keeps its claims, end <id> releases them; list [<repo>] shows them
+  sessions item <id> <item> --checklist <file> | --github <owner/repo>
+                        the work-list item a session is on: the score then counts how many open
+                        items wait on it (critical path) and whether its goal is the current one
+  sessions claim <id> item|paths|branch|main|baton [<value>…]
+                        hold something. A conflict with a live session's claim is refused, with
+                        who would continue and why; exits 1. release <id> [<kind>] lets go
+  sessions reserve <repo> <file> [--prefix D] [--id <session>]
+                        the next free number in a file, counting every place's additions and
+                        what's already reserved (D for decisions)
+  sessions check-paths <id> <path>…
+                        may this session write these? The lower-scored of two places writing one
+                        file is paused, with the deciding factor; exits 1 when one is paused
+  sessions pin|unpin <id>
+                        put a session first, or not: a person's word, at a terminal only
+  work list|next <workspace> <baton> [--github owner/repo] [--json]
+                        a project's work list (plan 13, W2): its checklist beside the baton, or
+                        a repository's open issues through gh. Each item with what it waits on
+                        and how many wait on it; next is what's ready to start. Exits 1 when the
+                        checklist has an error (a loop, a repeated id)
+  work add <workspace> <baton> --title \"<line>\" [--id <id>] [--goal <id>] [--needs a,b]
+           [--priority <n>] [--ask <who>]
+                        a proposal adding an item, placed after what it needs, then by goal,
+                        priority and age. Saved for review; sy apply writes it
+  work view <workspace> <baton> [--github owner/repo]
+                        a proposal bringing the baton's next-items view up to date. The baton
+                        needs the view's two marker lines once; the message says which
+  sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
+                        sessions hook <event> is what they run. Every hook fails open
+                        All of them take --store <dir> for another registry folder
+
 Options:
   --version   print the version
   --help      print this help";
@@ -215,6 +254,8 @@ fn run(args: &[String]) -> (u8, String) {
         Some("harness") => harness(&args[1..]),
         Some("access") => access(&args[1..]),
         Some("setup") => setup(&args[1..]),
+        Some("sessions") => sessions(&args[1..]),
+        Some("work") => work(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4374,6 +4415,592 @@ fn setup(args: &[String]) -> (u8, String) {
 
 /// `sy access show|resolve` (D146): read-only. A resolution prints to stdout whatever its verdict,
 /// so an agent reads the reason beside the exit code.
+/// `sy work list|next|add|view <workspace> <baton> …` (plan 13, W2): a project's work list, from
+/// its checklist or, with `--github`, the repository's open issues. Adding an item and updating the
+/// baton's next-items view are proposals, saved for review like `sy propose`, never written here.
+fn work(args: &[String]) -> (u8, String) {
+    use sy_session::work as w;
+    const VALUED: [&str; 9] = [
+        "--github",
+        "--title",
+        "--id",
+        "--goal",
+        "--needs",
+        "--priority",
+        "--ask",
+        "--project",
+        "--db",
+    ];
+    let pos = positionals(args, &VALUED);
+    let json = args.iter().any(|a| a == "--json");
+    let (Some(cmd), Some(root), Some(baton)) = (pos.first(), pos.get(1), pos.get(2)) else {
+        return (2, "sy work: list|next|add|view <workspace> <baton> [--github owner/repo]. Run 'sy --help'.".to_owned());
+    };
+    let root = std::path::Path::new(root);
+    let read_list = || -> Result<w::WorkList, String> {
+        match flag(args, "--github") {
+            Some(repo) => w::github(repo),
+            None => {
+                let rel = w::checklist_path(baton);
+                let text = match std::fs::read_to_string(root.join(&rel)) {
+                    Ok(t) => t,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                    Err(e) => return Err(format!("{rel}: {e}")),
+                };
+                Ok(w::parse(&text, &rel))
+            }
+        }
+    };
+    // save_and_show finds the workspace and its proposal store from the first argument.
+    let store_args: Vec<String> = args[1..].to_vec();
+    match *cmd {
+        "list" | "next" => {
+            let list = match read_list() {
+                Ok(l) => l,
+                Err(e) => return (2, format!("sy work {cmd}: {e}")),
+            };
+            if json {
+                return (0, serde_json::to_string_pretty(&list).unwrap_or_default());
+            }
+            let mut out = vec![format!("Work list: {} ({})", list.from, list.source)];
+            if list.items.is_empty() {
+                out.push(if list.source == "github" {
+                    "No open issues.".to_owned()
+                } else {
+                    "No items yet. 'sy work add' proposes the first.".to_owned()
+                });
+            }
+            for i in list.items.iter().filter(|i| *cmd == "list" || i.next) {
+                let mark = match i.status.as_str() {
+                    "done" => "✓",
+                    "dropped" => "–",
+                    "waiting" => "…",
+                    _ if i.next => "→",
+                    _ => "·",
+                };
+                let mut facts = vec![i.status.clone()];
+                if !i.blocked_by.is_empty() {
+                    facts.push(format!("waits on {}", i.blocked_by.join(", ")));
+                }
+                if i.dependents > 0 {
+                    facts.push(format!("{} wait on it", i.dependents));
+                }
+                if let Some(p) = &i.pr {
+                    facts.push(format!("PR {p}"));
+                }
+                if let Some(a) = &i.ask {
+                    facts.push(format!("asks {a}"));
+                }
+                out.push(format!(
+                    "  {mark} {}{} — {}",
+                    i.id.as_deref().map(|x| format!("{x} ")).unwrap_or_default(),
+                    i.title,
+                    facts.join(" · ")
+                ));
+            }
+            for p in &list.problems {
+                let g = match p.level.as_str() {
+                    "error" => "✗",
+                    "warning" => "!",
+                    _ => "·",
+                };
+                out.push(format!("{g} {}: {}", p.level, p.what));
+            }
+            let code = u8::from(list.problems.iter().any(|p| p.level == "error"));
+            (code, out.join("\n"))
+        }
+        "add" => {
+            if flag(args, "--github").is_some() {
+                return (2, "sy work add: GitHub items are added on GitHub; proposing them there comes later".to_owned());
+            }
+            let Some(title) = flag(args, "--title") else {
+                return (
+                    2,
+                    "sy work add: --title \"<one line>\" is needed".to_owned(),
+                );
+            };
+            let priority = match flag(args, "--priority").map(str::parse::<u32>) {
+                None => None,
+                Some(Ok(n)) => Some(n),
+                Some(Err(_)) => {
+                    return (2, "sy work add: --priority takes a whole number".to_owned());
+                }
+            };
+            let new = w::NewItem {
+                title: title.to_owned(),
+                id: flag(args, "--id").map(str::to_owned),
+                goal: flag(args, "--goal").map(str::to_owned),
+                needs: flag(args, "--needs")
+                    .map(|n| {
+                        n.split(',')
+                            .map(|x| x.trim().to_owned())
+                            .filter(|x| !x.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                priority,
+                ask: flag(args, "--ask").map(str::to_owned),
+            };
+            // The baton's own title, else its folder's name.
+            let project = flag(args, "--project")
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    std::fs::read_to_string(root.join(baton))
+                        .ok()
+                        .and_then(|t| {
+                            t.lines().find_map(|l| l.strip_prefix("# ")).map(|h| {
+                                h.trim_start_matches("SESSION-STATE")
+                                    .trim_start_matches([' ', '—', '-'])
+                                    .trim()
+                                    .to_owned()
+                            })
+                        })
+                        .filter(|h| !h.is_empty())
+                        .unwrap_or_else(|| baton.rsplit('/').nth(1).unwrap_or("Project").to_owned())
+                });
+            match w::propose_add(root, baton, &project, &new) {
+                Ok((p, _)) => save_and_show("work add", &store_args, &p, json),
+                Err(e) => (1, format!("sy work add: {e}")),
+            }
+        }
+        "view" => {
+            let list = match read_list() {
+                Ok(l) => l,
+                Err(e) => return (2, format!("sy work view: {e}")),
+            };
+            match w::propose_view(root, baton, &list) {
+                Ok(Some(p)) => save_and_show("work view", &store_args, &p, json),
+                Ok(None) => (0, "The next-items view is up to date.".to_owned()),
+                Err(e) => (1, format!("sy work view: {e}")),
+            }
+        }
+        _ => (
+            2,
+            "sy work: list, next, add or view. Run 'sy --help'.".to_owned(),
+        ),
+    }
+}
+
+/// `sy sessions …` (plan 13): W0's collision report, and W1's registry, claims, reserved numbers,
+/// write check and the Claude Code hooks.
+fn sessions(args: &[String]) -> (u8, String) {
+    const VALUED: [&str; 13] = [
+        "--base",
+        "--days",
+        "--dir",
+        "--id",
+        "--surface",
+        "--agent",
+        "--model",
+        "--item",
+        "--pr",
+        "--prefix",
+        "--store",
+        "--checklist",
+        "--github",
+    ];
+    // Where a session's item lives: a checklist file or a GitHub repository.
+    let work_from = || {
+        flag(args, "--checklist")
+            .map(|f| format!("checklist:{f}"))
+            .or_else(|| flag(args, "--github").map(|r| format!("github:{r}")))
+    };
+    let pos = positionals(args, &VALUED);
+    let json = args.iter().any(|a| a == "--json");
+    let store = match flag(args, "--store")
+        .map(std::path::PathBuf::from)
+        .or_else(sy_session::registry::Store::default_dir)
+    {
+        Some(d) => sy_session::registry::Store::at(d),
+        None => return (2, "sy sessions: no data folder on this system".to_owned()),
+    };
+    let show = |v: serde_json::Value, text: String| {
+        if json {
+            serde_json::to_string_pretty(&v).unwrap_or_default()
+        } else {
+            text
+        }
+    };
+    use sy_session::registry as reg;
+    match pos.first().copied() {
+        Some("check") => sessions_check(args, &pos),
+        Some("begin") => {
+            let b = reg::Begin {
+                id: flag(args, "--id").map(str::to_owned),
+                dir: std::path::PathBuf::from(flag(args, "--dir").unwrap_or(".")),
+                surface: flag(args, "--surface").unwrap_or("cli").to_owned(),
+                agent: flag(args, "--agent").unwrap_or("unknown").to_owned(),
+                model: flag(args, "--model").map(str::to_owned),
+                item: flag(args, "--item").map(str::to_owned),
+                work: work_from(),
+                pr: flag(args, "--pr").map(str::to_owned),
+            };
+            match reg::begin(&store, &b) {
+                Ok(s) => (0, show(serde_json::json!(s), s.id.clone())),
+                Err(e) => (2, format!("sy sessions begin: {e}")),
+            }
+        }
+        Some("heartbeat") => match pos.get(1) {
+            Some(id) => match reg::heartbeat(&store, id, args.iter().any(|a| a == "--attended")) {
+                Ok(s) => (0, show(serde_json::json!(s), format!("{} is {}", s.id, s.state(reg::now())))),
+                Err(e) => (2, format!("sy sessions heartbeat: {e}")),
+            },
+            None => (2, "sy sessions heartbeat: <id> [--attended]".to_owned()),
+        },
+        Some("end") => match pos.get(1) {
+            Some(id) => match reg::end(&store, id) {
+                Ok(()) => (0, format!("{id} ended; its claims are released")),
+                Err(e) => (2, format!("sy sessions end: {e}")),
+            },
+            None => (2, "sy sessions end: <id>".to_owned()),
+        },
+        Some("list") => sessions_list(&store, pos.get(1).copied(), json),
+        Some("item") => {
+            let (Some(id), Some(item), Some(work)) = (pos.get(1), pos.get(2), work_from()) else {
+                return (2, "sy sessions item: <id> <item> --checklist <file> | --github <owner/repo>".to_owned());
+            };
+            match reg::set_item(&store, id, item, &work) {
+                Ok(s) => {
+                    let text = match &s.rank {
+                        Some(r) => format!(
+                            "{id} is on {item}{}: {} open item(s) wait on it{}",
+                            r.title.as_ref().map(|t| format!(" ({t})")).unwrap_or_default(),
+                            r.critical,
+                            match (r.goal_index, &r.goal_title) {
+                                (Some(0), Some(g)) => format!(", in the current goal, {g}"),
+                                (Some(n), Some(g)) => format!(", in a later goal, {g} ({} of {})", n + 1, r.goals_open),
+                                _ => ", in no goal with open work".to_owned(),
+                            }
+                        ),
+                        None => format!("{id} is on {item}"),
+                    };
+                    (0, show(serde_json::json!(s), text))
+                }
+                Err(e) => (2, format!("sy sessions item: {e}")),
+            }
+        }
+        Some("claim") => {
+            let (Some(id), Some(kind)) = (pos.get(1), pos.get(2)) else {
+                return (2, "sy sessions claim: <id> item|paths|branch|main|baton [<value>…]".to_owned());
+            };
+            let values: Vec<String> = pos[3..].iter().map(|v| (*v).to_owned()).collect();
+            match reg::claim(&store, id, kind, &values) {
+                Ok(c) => {
+                    let mut lines = vec![if c.claimed {
+                        format!("{id} holds {kind} {}", values.join(" ")).trim_end().to_owned()
+                    } else {
+                        format!("✗ not claimed: another session continues on {kind} {}", values.join(" ")).trim_end().to_owned()
+                    }];
+                    lines.extend(c.conflicts.iter().map(|x| {
+                        format!("  shares {} with {}. {}", x.values.join(", "), x.holder, x.verdict)
+                    }));
+                    (u8::from(!c.claimed), show(serde_json::json!(c), lines.join("\n")))
+                }
+                Err(e) => (2, format!("sy sessions claim: {e}")),
+            }
+        }
+        Some("release") => match pos.get(1) {
+            Some(id) => match reg::release(&store, id, pos.get(2).copied()) {
+                Ok(n) => (0, format!("{id} released {n} claim(s)")),
+                Err(e) => (2, format!("sy sessions release: {e}")),
+            },
+            None => (2, "sy sessions release: <id> [<kind>]".to_owned()),
+        },
+        Some("reserve") => {
+            let (Some(dir), Some(file)) = (pos.get(1), pos.get(2)) else {
+                return (2, "sy sessions reserve: <repo> <file> [--prefix D] [--id <session>]".to_owned());
+            };
+            let prefix = flag(args, "--prefix").unwrap_or("D");
+            match reg::reserve(&store, std::path::Path::new(dir), file, prefix, flag(args, "--id")) {
+                Ok(id) => (0, show(serde_json::json!({"id": id}), id.clone())),
+                Err(e) => (2, format!("sy sessions reserve: {e}")),
+            }
+        }
+        Some("check-paths") => {
+            let Some(id) = pos.get(1) else {
+                return (2, "sy sessions check-paths: <id> <path>…".to_owned());
+            };
+            let paths: Vec<String> = pos[2..].iter().map(|p| (*p).to_owned()).collect();
+            match sy_session::score::check_paths(&store, id, &paths) {
+                Ok(v) => {
+                    let mut lines: Vec<String> = v.paused.iter().map(|p| format!("✗ paused: {}. {}", p.path, p.why)).collect();
+                    lines.extend(v.notices.iter().map(|n| format!("· {n}")));
+                    if v.paused.is_empty() {
+                        lines.insert(0, format!("✓ {} may write {}", id, v.allowed.join(", ")));
+                    }
+                    (u8::from(!v.paused.is_empty()), show(serde_json::json!(v), lines.join("\n")))
+                }
+                Err(e) => (2, format!("sy sessions check-paths: {e}")),
+            }
+        }
+        Some(cmd @ ("pin" | "unpin")) => {
+            use std::io::IsTerminal;
+            let Some(id) = pos.get(1) else {
+                return (2, format!("sy sessions {cmd}: <id>"));
+            };
+            if !std::io::stdin().is_terminal() {
+                return (1, format!("sy sessions {cmd}: a person decides which session goes first, at a terminal or in the app; this isn't one"));
+            }
+            match reg::pin(&store, id, cmd == "pin") {
+                Ok(()) => (0, if cmd == "pin" { format!("{id} goes first now") } else { format!("{id} no longer goes first") }),
+                Err(e) => (2, format!("sy sessions {cmd}: {e}")),
+            }
+        }
+        Some("hook") => sessions_hook(&store, pos.get(1).copied()),
+        Some("hooks") => (0, sessions_hooks()),
+        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, hook or hooks. Run 'sy --help'.".to_owned()),
+    }
+}
+
+fn sessions_check(args: &[String], pos: &[&str]) -> (u8, String) {
+    let repo = std::path::Path::new(pos.get(1).copied().unwrap_or("."));
+    let recent_days = match flag(args, "--days").map(str::parse::<u64>) {
+        None => None,
+        Some(Ok(n)) => Some(n),
+        Some(Err(_)) => return (2, "sy sessions check: --days takes a number".to_owned()),
+    };
+    let opts = sy_session::Options {
+        base: flag(args, "--base").map(str::to_owned),
+        recent_days,
+    };
+    match sy_session::check(repo, &opts) {
+        Ok(r) => {
+            let code = u8::from(r.collides());
+            if args.iter().any(|a| a == "--json") {
+                (code, serde_json::to_string_pretty(&r).unwrap_or_default())
+            } else {
+                (code, sy_session::render(&r))
+            }
+        }
+        Err(e) => (2, format!("sy sessions check: {e}")),
+    }
+}
+
+/// The registered sessions, for one repository (any folder in it) or all, with state and claims.
+fn sessions_list(
+    store: &sy_session::registry::Store,
+    repo: Option<&str>,
+    json: bool,
+) -> (u8, String) {
+    use sy_session::registry as reg;
+    let r = match store.read() {
+        Ok(r) => r,
+        Err(e) => return (2, format!("sy sessions list: {e}")),
+    };
+    let key = match repo.map(|d| reg::locate(std::path::Path::new(d))) {
+        Some(Ok((k, _, _))) => Some(k),
+        Some(Err(e)) => return (2, format!("sy sessions list: {e}")),
+        None => None,
+    };
+    let at = reg::now();
+    let mine: Vec<&reg::Session> = r
+        .sessions
+        .iter()
+        .filter(|s| key.as_ref().is_none_or(|k| &s.repo == k))
+        .collect();
+    if json {
+        let rows: Vec<serde_json::Value> = mine
+            .iter()
+            .map(|s| {
+                serde_json::json!({
+                    "session": s,
+                    "state": s.state(at),
+                    "claims": r.claims_of(&s.id).collect::<Vec<_>>(),
+                    "score": sy_session::score::of_session(s, &r, at, &[]),
+                    "paused": r.paused.iter().filter(|p| p.session == s.id).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        return (0, serde_json::to_string_pretty(&rows).unwrap_or_default());
+    }
+    if mine.is_empty() {
+        return (0, "No sessions registered.".to_owned());
+    }
+    let mut out = Vec::new();
+    for s in mine {
+        out.push(format!(
+            "· {} — {} · {} on {} · {}{}",
+            s.id,
+            s.state(at),
+            s.surface,
+            s.branch.as_deref().unwrap_or("a detached HEAD"),
+            s.worktree,
+            if s.pinned {
+                " · first (a person's word)"
+            } else {
+                ""
+            }
+        ));
+        for c in r.claims_of(&s.id) {
+            out.push(format!("    holds {} {}", c.kind, c.values.join(", ")));
+        }
+        for p in r.paused.iter().filter(|p| p.session == s.id) {
+            out.push(format!("    ✗ paused on {}: {}", p.path, p.why));
+        }
+    }
+    (0, out.join("\n"))
+}
+
+/// A Claude Code hook (plan 13 §7.2, Full level), with the hook's JSON on stdin. It fails open:
+/// whatever goes wrong, the agent may go on, and only a pause blocks (exit 2, the reason on stderr).
+fn sessions_hook(store: &sy_session::registry::Store, event: Option<&str>) -> (u8, String) {
+    use sy_session::registry as reg;
+    let mut input = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
+    let v: serde_json::Value = serde_json::from_str(&input).unwrap_or_default();
+    let Some(sid) = v["session_id"].as_str().filter(|s| !s.is_empty()) else {
+        return (0, String::new());
+    };
+    let id = format!("cc-{}", sid.chars().take(36).collect::<String>());
+    let cwd = v["cwd"].as_str().unwrap_or(".");
+    let begin = || {
+        reg::begin(
+            store,
+            &reg::Begin {
+                id: Some(id.clone()),
+                dir: std::path::PathBuf::from(cwd),
+                surface: "claude-code".to_owned(),
+                agent: "claude".to_owned(),
+                model: v["model"].as_str().map(str::to_owned),
+                ..reg::Begin::default()
+            },
+        )
+    };
+    match event {
+        Some("session-start") => match begin() {
+            // What it says goes into the session's context.
+            Ok(s) => {
+                let r = store.read().unwrap_or_default();
+                let at = reg::now();
+                let others: Vec<String> = r
+                    .sessions
+                    .iter()
+                    .filter(|o| o.id != s.id && o.repo == s.repo && o.live(at))
+                    .map(|o| {
+                        let held: Vec<String> = r
+                            .claims_of(&o.id)
+                            .map(|c| format!("{} {}", c.kind, c.values.join(", ")))
+                            .collect();
+                        format!(
+                            "- {} ({}, {}){}",
+                            o.id,
+                            o.surface,
+                            o.branch.as_deref().unwrap_or("detached"),
+                            if held.is_empty() {
+                                String::new()
+                            } else {
+                                format!(": holds {}", held.join("; "))
+                            }
+                        )
+                    })
+                    .collect();
+                if others.is_empty() {
+                    (
+                        0,
+                        format!(
+                            "Synapse: registered as {id}. No other session is working in this repository."
+                        ),
+                    )
+                } else {
+                    (
+                        0,
+                        format!(
+                            "Synapse: registered as {id}. Other sessions in this repository:\n{}\nWrites to files another session has changed may be paused; Synapse will say why.",
+                            others.join("\n")
+                        ),
+                    )
+                }
+            }
+            Err(_) => (0, String::new()),
+        },
+        Some("prompt") => {
+            if reg::heartbeat(store, &id, true).is_err() {
+                let _ = begin().and_then(|_| reg::heartbeat(store, &id, true));
+            }
+            let r = store.read().unwrap_or_default();
+            let paused: Vec<String> = r
+                .paused
+                .iter()
+                .filter(|p| p.session == id)
+                .map(|p| format!("- {}: {}", p.path, p.why))
+                .collect();
+            if paused.is_empty() {
+                (0, String::new())
+            } else {
+                (
+                    0,
+                    format!(
+                        "Synapse: your writes to these files are paused for now:\n{}",
+                        paused.join("\n")
+                    ),
+                )
+            }
+        }
+        Some("pre-tool") => {
+            let path = v["tool_input"]["file_path"]
+                .as_str()
+                .or_else(|| v["tool_input"]["notebook_path"].as_str());
+            let Some(path) = path else {
+                return (0, String::new());
+            };
+            if store
+                .read()
+                .ok()
+                .and_then(|r| r.session(&id).cloned())
+                .is_none_or(|s| !s.live(reg::now()))
+            {
+                let _ = begin();
+            } else {
+                let _ = reg::heartbeat(store, &id, false);
+            }
+            match sy_session::score::check_paths(store, &id, &[path.to_owned()]) {
+                Ok(verdict) if !verdict.paused.is_empty() => {
+                    let p = &verdict.paused[0];
+                    (
+                        2,
+                        format!(
+                            "Synapse paused writes to {} for this session. {} Wait for it to merge, take other work that doesn't touch this file, or write a handoff and stop. A person can put this session first in the app.",
+                            p.path, p.why
+                        ),
+                    )
+                }
+                // Fails open: a check that can't run lets the write through.
+                _ => (0, String::new()),
+            }
+        }
+        Some("stop") => {
+            let _ = reg::heartbeat(store, &id, false);
+            (0, String::new())
+        }
+        Some("session-end") => {
+            let _ = reg::end(store, &id);
+            (0, String::new())
+        }
+        _ => (0, String::new()),
+    }
+}
+
+/// The Claude Code hook entries, to paste into its settings. Synapse shows them and never writes an
+/// app's settings until the agent bridge (D142).
+fn sessions_hooks() -> String {
+    let sy = std::env::current_exe().map_or_else(|_| "sy".to_owned(), |p| p.display().to_string());
+    let entry = |event: &str| serde_json::json!([{ "hooks": [{ "type": "command", "command": format!("{sy} sessions hook {event}"), "timeout": 30 }] }]);
+    let tools = serde_json::json!([{ "matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": format!("{sy} sessions hook pre-tool"), "timeout": 30 }] }]);
+    let settings = serde_json::json!({
+        "hooks": {
+            "SessionStart": entry("session-start"),
+            "UserPromptSubmit": entry("prompt"),
+            "PreToolUse": tools,
+            "Stop": entry("stop"),
+            "SessionEnd": entry("session-end"),
+        }
+    });
+    format!(
+        "Add these to Claude Code's settings (user or project) to register its sessions with Synapse.\nSynapse shows them and doesn't write them for you (D142). Every hook fails open: if Synapse\ncan't answer, the agent goes on.\n\n{}",
+        serde_json::to_string_pretty(&settings).unwrap_or_default()
+    )
+}
+
 fn access(args: &[String]) -> (u8, String) {
     let json = args.iter().any(|a| a == "--json");
     let pos = positionals(args, &["--repo", "--family"]);

@@ -1,0 +1,989 @@
+use std::path::Path;
+use std::process::Command;
+
+use super::*;
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn write(dir: &Path, file: &str, text: &str) {
+    let p = dir.join(file);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+fn commit(dir: &Path, msg: &str) {
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", msg]);
+}
+
+const LOG: &str = "| ID | Decision |\n|---|---|\n| D1 <a name=\"d1\"></a> | one |\n";
+
+/// An origin with `main`, a clone of it, and its main checkout. Returns (temp dir, clone).
+fn repo() -> (tempfile::TempDir, std::path::PathBuf) {
+    let d = tempfile::tempdir().unwrap();
+    let origin = d.path().join("origin.git");
+    git(
+        d.path(),
+        &["init", "-q", "--bare", origin.to_str().unwrap()],
+    );
+    let seed = d.path().join("seed");
+    git(d.path(), &["init", "-q", seed.to_str().unwrap()]);
+    write(&seed, "a.txt", "a\n");
+    write(&seed, "b.txt", "b\n");
+    write(&seed, "docs/decisions.md", LOG);
+    commit(&seed, "seed");
+    git(
+        &seed,
+        &["remote", "add", "origin", origin.to_str().unwrap()],
+    );
+    git(&seed, &["push", "-q", "origin", "main"]);
+    let clone = d.path().join("clone");
+    git(
+        d.path(),
+        &[
+            "clone",
+            "-q",
+            origin.to_str().unwrap(),
+            clone.to_str().unwrap(),
+        ],
+    );
+    (d, clone)
+}
+
+fn worktree(clone: &Path, d: &Path, name: &str) -> std::path::PathBuf {
+    let p = d.join(name);
+    git(
+        clone,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            name,
+            p.to_str().unwrap(),
+            "origin/main",
+        ],
+    );
+    p
+}
+
+#[test]
+fn a_quiet_repo_has_one_place_and_nothing_collides() {
+    let (_d, clone) = repo();
+    let r = check(&clone, &Options::default()).unwrap();
+    assert_eq!(r.base, "origin/main");
+    assert_eq!(r.places.len(), 1, "{:?}", r.places);
+    assert_eq!(r.places[0].name, "main");
+    assert!(r.collisions.is_empty());
+    assert!(!r.collides());
+    assert!(render(&r).contains("✓ Nothing would collide."));
+}
+
+#[test]
+fn one_file_changed_in_two_worktrees_is_a_collision_committed_or_not() {
+    let (d, clone) = repo();
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    write(&one, "a.txt", "one\n");
+    commit(&one, "one edits a");
+    write(&two, "a.txt", "two\n"); // not committed
+    write(&two, "b.txt", "two\n");
+    let r = check(&clone, &Options::default()).unwrap();
+    let same: Vec<_> = r
+        .collisions
+        .iter()
+        .filter(|c| c.kind == "same-file")
+        .collect();
+    assert_eq!(same.len(), 1, "{:?}", r.collisions);
+    assert_eq!(same[0].places, ["one", "two"]);
+    assert_eq!(same[0].files, ["a.txt"]);
+    assert_eq!(same[0].what, "1 file is changed in one and two.");
+    assert!(r.collides());
+    let two = r.places.iter().find(|p| p.name == "two").unwrap();
+    assert_eq!(two.uncommitted, ["a.txt", "b.txt"]);
+    assert_eq!(two.ahead, 0);
+}
+
+#[test]
+fn a_base_that_moved_under_a_changed_file_is_a_warning() {
+    let (d, clone) = repo();
+    let one = worktree(&clone, d.path(), "one");
+    write(&one, "a.txt", "one\n");
+    commit(&one, "one edits a");
+    // main moves on a.txt and is pushed.
+    write(&clone, "a.txt", "main\n");
+    commit(&clone, "main edits a");
+    git(&clone, &["push", "-q", "origin", "main"]);
+    let r = check(&clone, &Options::default()).unwrap();
+    let moved: Vec<_> = r
+        .collisions
+        .iter()
+        .filter(|c| c.kind == "base-moved")
+        .collect();
+    assert_eq!(moved.len(), 1, "{:?}", r.collisions);
+    assert_eq!(moved[0].places, ["one"]);
+    assert_eq!(moved[0].files, ["a.txt"]);
+    assert_eq!(moved[0].level, "warning");
+}
+
+#[test]
+fn one_decision_number_added_in_two_places_is_a_collision() {
+    let (d, clone) = repo();
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    write(
+        &one,
+        "docs/decisions.md",
+        &format!("{LOG}| D2 <a name=\"d2\"></a> | from one |\n"),
+    );
+    commit(&one, "D2 in one");
+    // two adds D2 too, and hasn't committed it.
+    write(
+        &two,
+        "docs/decisions.md",
+        &format!("{LOG}| D2 <a name=\"d2\"></a> | from two |\n"),
+    );
+    let r = check(&clone, &Options::default()).unwrap();
+    let n: Vec<_> = r
+        .collisions
+        .iter()
+        .filter(|c| c.kind == "same-number")
+        .collect();
+    assert_eq!(n.len(), 1, "{:?}", r.collisions);
+    assert_eq!(n[0].id.as_deref(), Some("D2"));
+    assert_eq!(n[0].places, ["one", "two"]);
+    assert_eq!(n[0].files, ["docs/decisions.md"]);
+}
+
+#[test]
+fn a_number_the_base_took_after_a_branch_left_is_a_collision() {
+    let (d, clone) = repo();
+    let one = worktree(&clone, d.path(), "one");
+    write(
+        &one,
+        "docs/decisions.md",
+        &format!("{LOG}| D2 <a name=\"d2\"></a> | from one |\n"),
+    );
+    commit(&one, "D2 in one");
+    // Another session's D2 merged to main meanwhile.
+    write(
+        &clone,
+        "docs/decisions.md",
+        &format!("{LOG}| D2 <a name=\"d2\"></a> | merged |\n"),
+    );
+    commit(&clone, "D2 on main");
+    git(&clone, &["push", "-q", "origin", "main"]);
+    let r = check(&clone, &Options::default()).unwrap();
+    let n: Vec<_> = r
+        .collisions
+        .iter()
+        .filter(|c| c.kind == "same-number")
+        .collect();
+    assert_eq!(n.len(), 1, "{:?}", r.collisions);
+    assert_eq!(n[0].places, ["one"]);
+    assert!(
+        n[0].what.contains("origin/main has taken D2"),
+        "{}",
+        n[0].what
+    );
+}
+
+#[test]
+fn a_recent_remote_branch_no_worktree_holds_is_a_place() {
+    let (d, clone) = repo();
+    // A cloud session's branch: pushed from elsewhere, not checked out here.
+    let cloud = d.path().join("cloud");
+    git(
+        d.path(),
+        &[
+            "clone",
+            "-q",
+            d.path().join("origin.git").to_str().unwrap(),
+            cloud.to_str().unwrap(),
+        ],
+    );
+    git(&cloud, &["switch", "-q", "-c", "claude/cloud-work"]);
+    write(&cloud, "b.txt", "cloud\n");
+    commit(&cloud, "cloud edits b");
+    git(&cloud, &["push", "-q", "origin", "claude/cloud-work"]);
+    git(&clone, &["fetch", "-q"]);
+    let one = worktree(&clone, d.path(), "one");
+    write(&one, "b.txt", "one\n");
+    let r = check(&clone, &Options::default()).unwrap();
+    let remote = r.places.iter().find(|p| p.kind == "remote").unwrap();
+    assert_eq!(remote.name, "origin/claude/cloud-work");
+    assert_eq!(remote.changed, ["b.txt"]);
+    assert!(remote.path.is_none() && remote.uncommitted.is_empty());
+    let same = r.collisions.iter().find(|c| c.kind == "same-file").unwrap();
+    assert_eq!(same.places, ["one", "origin/claude/cloud-work"]);
+}
+
+#[test]
+fn an_old_remote_branch_is_left_out() {
+    let (d, clone) = repo();
+    let old = d.path().join("old");
+    git(
+        d.path(),
+        &[
+            "clone",
+            "-q",
+            d.path().join("origin.git").to_str().unwrap(),
+            old.to_str().unwrap(),
+        ],
+    );
+    git(&old, &["switch", "-q", "-c", "stale"]);
+    write(&old, "b.txt", "old\n");
+    git(&old, &["add", "-A"]);
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(&old)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args(["-c", "commit.gpgsign=false", "commit", "-q", "-m", "old"])
+        .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    git(&old, &["push", "-q", "origin", "stale"]);
+    git(&clone, &["fetch", "-q"]);
+    let r = check(&clone, &Options::default()).unwrap();
+    assert!(
+        r.places.iter().all(|p| p.kind != "remote"),
+        "{:?}",
+        r.places
+    );
+    let r = check(
+        &clone,
+        &Options {
+            recent_days: Some(100_000),
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert!(r.places.iter().any(|p| p.name == "origin/stale"));
+}
+
+#[test]
+fn ids_are_the_first_cell_of_added_rows() {
+    let diff = "+++ b/decisions.md\n+| D148 <a name=\"d148\"></a> | x |\n+|---|---|\n+| ID | Decision |\n-| D9 | gone |\n+ | P12 | y |\n+| Done | z |\n";
+    let ids: Vec<_> = ids_in(diff).into_iter().collect();
+    assert_eq!(ids, ["D148", "P12"]);
+}
+
+// ------------------------------------------------------------------ W1: registry, claims, score
+
+use crate::registry::{self, Begin, Store};
+use crate::score;
+
+fn session(store: &Store, dir: &Path, name: &str) -> String {
+    registry::begin(
+        store,
+        &Begin {
+            id: Some(name.to_owned()),
+            dir: dir.to_path_buf(),
+            surface: "test".to_owned(),
+            agent: "t".to_owned(),
+            ..Begin::default()
+        },
+    )
+    .unwrap()
+    .id
+}
+
+#[test]
+fn globs_match_within_and_across_folders() {
+    assert!(registry::glob("src/*.rs", "src/a.rs"));
+    assert!(!registry::glob("src/*.rs", "src/x/a.rs"));
+    assert!(registry::glob("src/**", "src/x/a.rs"));
+    assert!(registry::glob("**/decisions.md", "docs/plan/decisions.md"));
+    assert!(registry::overlaps("app/src", "app/src/x.tsx"));
+    assert!(registry::overlaps("app/**/*.tsx", "app/src/x.tsx"));
+    assert!(!registry::overlaps("app/src", "app/srcx/y"));
+}
+
+#[test]
+fn a_claim_that_overlaps_a_live_one_is_refused_with_the_verdict() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    let a = session(&store, &one, "a");
+    let b = session(&store, &two, "b");
+    let r = store.read().unwrap();
+    assert_eq!(
+        r.session("a").unwrap().repo,
+        r.session("b").unwrap().repo,
+        "one repo, two worktrees"
+    );
+
+    assert!(
+        registry::claim(&store, &a, "paths", &["src/**".to_owned()])
+            .unwrap()
+            .claimed
+    );
+    let got = registry::claim(
+        &store,
+        &b,
+        "paths",
+        &["src/x.rs".to_owned(), "docs/y.md".to_owned()],
+    )
+    .unwrap();
+    assert!(!got.claimed);
+    let c = got.conflicts;
+    assert_eq!(c.len(), 1);
+    assert_eq!(
+        (c[0].holder.as_str(), c[0].values.as_slice()),
+        ("a", &["src/x.rs".to_owned()][..])
+    );
+    assert!(
+        c[0].verdict.starts_with("a continues on first claim"),
+        "{}",
+        c[0].verdict
+    );
+    assert_eq!(
+        store.read().unwrap().claims_of("b").count(),
+        0,
+        "nothing recorded on a conflict"
+    );
+
+    assert_eq!(registry::release(&store, &a, None).unwrap(), 1);
+    assert!(
+        registry::claim(&store, &b, "paths", &["src/x.rs".to_owned()])
+            .unwrap()
+            .claimed
+    );
+    // A person there wins a claim over a holder no one is with, and both hold it then.
+    registry::heartbeat(&store, &a, true).unwrap();
+    let got = registry::claim(&store, &a, "paths", &["src/**".to_owned()]).unwrap();
+    assert!(got.claimed, "{got:?}");
+    assert!(
+        got.conflicts[0]
+            .verdict
+            .starts_with("a continues on someone is there")
+    );
+    assert!(registry::claim(&store, &b, "nonsense", &[]).is_err());
+}
+
+#[test]
+fn a_lost_session_releases_its_claims_and_says_so() {
+    let (_d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let a = session(&store, &clone, "a");
+    registry::claim(&store, &a, "main", &[]).unwrap();
+    store
+        .change(|r, at| {
+            r.sessions[0].heartbeat = at - registry::LOST_S - 1;
+            Ok(())
+        })
+        .unwrap();
+    let r = store.read().unwrap();
+    assert_eq!(r.session("a").unwrap().state(registry::now()), "lost");
+    assert_eq!(r.claims.len(), 0);
+    assert!(r.log.iter().any(|e| e.kind == "lost"));
+    assert!(
+        registry::heartbeat(&store, &a, false).is_ok(),
+        "a heartbeat brings it back"
+    );
+}
+
+#[test]
+fn reserved_numbers_never_repeat_and_count_every_place() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let one = worktree(&clone, d.path(), "one");
+    // One's D2, not committed, already counts.
+    write(
+        &one,
+        "docs/decisions.md",
+        &format!("{LOG}| D2 <a name=\"d2\"></a> | x |\n"),
+    );
+    let n1 = registry::reserve(&store, &clone, "docs/decisions.md", "D", None).unwrap();
+    let n2 = registry::reserve(&store, &one, "docs/decisions.md", "D", None).unwrap();
+    assert_eq!((n1.as_str(), n2.as_str()), ("D3", "D4"));
+    // D3 lands on main: spent, and the next is still D5.
+    write(
+        &clone,
+        "docs/decisions.md",
+        &format!("{LOG}| D3 <a name=\"d3\"></a> | y |\n"),
+    );
+    commit(&clone, "D3");
+    git(&clone, &["push", "-q", "origin", "main"]);
+    let n3 = registry::reserve(&store, &clone, "docs/decisions.md", "D", None).unwrap();
+    assert_eq!(n3, "D5");
+    let held: Vec<_> = store
+        .read()
+        .unwrap()
+        .reserved
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    assert_eq!(held, ["D4", "D5"]);
+    assert!(registry::reserve(&store, &clone, "docs/decisions.md", "dx", None).is_err());
+}
+
+#[test]
+fn the_lower_score_pauses_on_a_shared_file_and_a_pin_swaps_it() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    let a = session(&store, &one, "a");
+    let b = session(&store, &two, "b");
+    write(&one, "a.txt", "one\n");
+    write(&two, "a.txt", "two\n");
+    // b has a person there; a doesn't.
+    registry::heartbeat(&store, &b, true).unwrap();
+
+    let v = score::check_paths(&store, &a, &[one.join("a.txt").display().to_string()]).unwrap();
+    assert_eq!(v.allowed, Vec::<String>::new());
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert_eq!(v.paused[0].holder, "b");
+    assert!(
+        v.paused[0]
+            .why
+            .starts_with("b continues on someone is there"),
+        "{}",
+        v.paused[0].why
+    );
+
+    // b asks about the same file: it continues, and is told a is paused.
+    let v = score::check_paths(&store, &b, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.allowed, ["a.txt"]);
+    assert!(
+        v.notices[0].contains("a's writes there are paused"),
+        "{:?}",
+        v.notices
+    );
+
+    // A person puts a first: it continues.
+    registry::pin(&store, &a, true).unwrap();
+    let v = score::check_paths(&store, &a, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.allowed, ["a.txt"]);
+    let r = store.read().unwrap();
+    let kinds: Vec<_> = r.log.iter().map(|e| e.kind.as_str()).collect();
+    assert!(
+        kinds.contains(&"paused") && kinds.contains(&"cleared") && kinds.contains(&"pin"),
+        "{kinds:?}"
+    );
+    assert!(r.paused.is_empty());
+}
+
+#[test]
+fn a_place_out_of_reach_wins_over_an_unattended_session_but_not_an_attended_one() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    // A cloud session's branch changed b.txt; nobody here is registered for it.
+    let cloud = d.path().join("cloud");
+    git(
+        d.path(),
+        &[
+            "clone",
+            "-q",
+            d.path().join("origin.git").to_str().unwrap(),
+            cloud.to_str().unwrap(),
+        ],
+    );
+    git(&cloud, &["switch", "-q", "-c", "claude/cloud"]);
+    write(&cloud, "b.txt", "cloud\n");
+    commit(&cloud, "cloud edits b");
+    git(&cloud, &["push", "-q", "origin", "claude/cloud"]);
+    git(&clone, &["fetch", "-q"]);
+    let one = worktree(&clone, d.path(), "one");
+    let a = session(&store, &one, "a");
+
+    let v = score::check_paths(&store, &a, &["b.txt".to_owned()]).unwrap();
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert_eq!(v.paused[0].holder, "origin/claude/cloud");
+    assert!(
+        v.paused[0].why.contains("can't be paused"),
+        "{}",
+        v.paused[0].why
+    );
+
+    registry::heartbeat(&store, &a, true).unwrap();
+    let v = score::check_paths(&store, &a, &["b.txt".to_owned()]).unwrap();
+    assert_eq!(v.allowed, ["b.txt"]);
+    assert!(v.notices[0].contains("can't be reached"), "{:?}", v.notices);
+    // An untouched file is free.
+    let v = score::check_paths(&store, &a, &["a.txt".to_owned()]).unwrap();
+    assert!(v.paused.is_empty() && v.notices.is_empty());
+    assert!(score::check_paths(&store, &a, &["/elsewhere/x".to_owned()]).is_err());
+}
+
+// ------------------------------------------------------------------ W2: the work list
+
+use crate::work::{self, NewItem};
+
+const LIST: &str = "# Checklist — Demo\n\n## Goal: Ship it <!-- sy:goal id=g-ship done=\"tests pass\" -->\n\n- [x] Snapshot <a name=\"i-snap\"></a> <!-- sy:item id=i-snap pr=acme/x#5 -->\n- [ ] Library <a name=\"i-lib\"></a> <!-- sy:item id=i-lib needs=i-snap ask=sean -->\n- [ ] Interview <!-- sy:item id=i-int needs=i-lib,bridge-v2 -->\n- [ ] Polish <!-- sy:item id=i-pol status=doing priority=2 -->\n\n## Goal: Later <!-- sy:goal id=g-later -->\n\n- [ ] Plugins <!-- sy:item id=i-plug -->\n- [ ] A loose line with no id\n";
+
+#[test]
+fn a_checklist_reads_into_goals_items_and_what_is_next() {
+    let w = work::parse(LIST, "p/checklist.md");
+    assert_eq!(
+        w.goals.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
+        ["g-ship", "g-later"]
+    );
+    assert_eq!(w.goals[0].done.as_deref(), Some("tests pass"));
+    let ids: Vec<_> = w
+        .items
+        .iter()
+        .map(|i| i.id.clone().unwrap_or_default())
+        .collect();
+    assert_eq!(ids, ["i-snap", "i-lib", "i-int", "i-pol", "i-plug", ""]);
+    let get = |id: &str| {
+        w.items
+            .iter()
+            .find(|i| i.id.as_deref() == Some(id))
+            .unwrap()
+    };
+    assert_eq!(get("i-snap").status, "done");
+    assert_eq!(
+        get("i-snap").title,
+        "Snapshot",
+        "the anchor isn't part of the title"
+    );
+    assert_eq!(get("i-lib").ask.as_deref(), Some("sean"));
+    assert!(get("i-lib").next, "its need is done");
+    assert_eq!(
+        get("i-int").blocked_by,
+        ["i-lib", "bridge-v2"],
+        "open needs and outside work"
+    );
+    assert!(!get("i-int").next);
+    assert_eq!(get("i-pol").status, "doing");
+    assert_eq!(
+        get("i-plug").goal.as_deref(),
+        Some("g-later"),
+        "the heading above it"
+    );
+    assert_eq!(get("i-lib").dependents, 1, "i-int waits on it");
+    let next: Vec<_> = w.next().map(|i| i.title.as_str()).collect();
+    assert_eq!(
+        next,
+        ["Library", "Polish", "Plugins", "A loose line with no id"]
+    );
+    assert!(
+        w.problems
+            .iter()
+            .any(|p| p.level == "note" && p.what.contains("no id"))
+    );
+}
+
+#[test]
+fn loops_repeats_and_backwards_order_are_problems() {
+    let text = "- [ ] A <!-- sy:item id=a needs=b -->\n- [ ] B <!-- sy:item id=b needs=a -->\n- [ ] C <!-- sy:item id=a -->\n";
+    let w = work::parse(text, "c.md");
+    let levels: Vec<_> = w
+        .problems
+        .iter()
+        .map(|p| (p.level.as_str(), p.what.as_str()))
+        .collect();
+    assert!(
+        levels
+            .iter()
+            .any(|(l, w)| *l == "error" && w.contains("loop")),
+        "{levels:?}"
+    );
+    assert!(
+        levels
+            .iter()
+            .any(|(l, w)| *l == "error" && w.contains("more than one")),
+        "{levels:?}"
+    );
+    assert!(
+        levels
+            .iter()
+            .any(|(l, w)| *l == "warning" && w.contains("listed before")),
+        "{levels:?}"
+    );
+    assert!(
+        work::add(
+            text,
+            "x",
+            &NewItem {
+                title: "D".into(),
+                ..NewItem::default()
+            }
+        )
+        .is_err(),
+        "errors first"
+    );
+}
+
+#[test]
+fn a_new_item_goes_after_what_it_needs_then_by_goal_and_priority() {
+    let ids = |t: &str| {
+        work::parse(t, "c.md")
+            .items
+            .iter()
+            .map(|i| i.id.clone().unwrap_or_default())
+            .collect::<Vec<_>>()
+    };
+    // Needs i-int: after it, still in the first goal's section, before Polish (priority 2)? No:
+    // it has no priority, so it sorts after Polish within the goal.
+    let (t, id) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Wire it".into(),
+            needs: vec!["i-int".into()],
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(id, "i-wire-it");
+    assert_eq!(
+        ids(&t),
+        [
+            "i-snap",
+            "i-lib",
+            "i-int",
+            "i-pol",
+            "i-wire-it",
+            "i-plug",
+            ""
+        ]
+    );
+    assert!(t.contains("- [ ] Wire it <a name=\"i-wire-it\"></a> <!-- sy:item id=i-wire-it goal=g-ship needs=i-int -->"));
+    // Priority 1 comes before Polish's 2, but never before what it needs.
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Urgent".into(),
+            priority: Some(1),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&t),
+        [
+            "i-snap", "i-urgent", "i-lib", "i-int", "i-pol", "i-plug", ""
+        ]
+    );
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Urgent".into(),
+            priority: Some(1),
+            needs: vec!["i-lib".into()],
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&t),
+        [
+            "i-snap", "i-lib", "i-urgent", "i-int", "i-pol", "i-plug", ""
+        ]
+    );
+    // A later goal's item goes in its section, after the items already there (ties keep age).
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Docs".into(),
+            goal: Some("g-later".into()),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&t),
+        ["i-snap", "i-lib", "i-int", "i-pol", "i-plug", "", "i-docs"]
+    );
+    // An item something already needs goes before it; one that would have to go both ways is refused.
+    let pre = format!("{LIST}- [ ] Z <!-- sy:item id=z needs=i-new goal=g-ship -->\n");
+    let (t, _) = work::add(
+        &pre,
+        "Demo",
+        &NewItem {
+            title: "New".into(),
+            id: Some("i-new".into()),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    let order = ids(&t);
+    assert!(order.iter().position(|x| x == "i-new") < order.iter().position(|x| x == "z"));
+    assert!(
+        work::add(
+            &pre,
+            "Demo",
+            &NewItem {
+                title: "New".into(),
+                id: Some("i-new".into()),
+                needs: vec!["z".into()],
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    // Taken ids, odd ids, unknown goals and multi-line titles are refused.
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X".into(),
+                id: Some("i-lib".into()),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X".into(),
+                id: Some("a b".into()),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X".into(),
+                goal: Some("g-none".into()),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        work::add(
+            LIST,
+            "Demo",
+            &NewItem {
+                title: "X\nY".into(),
+                ..NewItem::default()
+            }
+        )
+        .is_err()
+    );
+    // A second item with the same title gets its own id.
+    let (t, _) = work::add(
+        LIST,
+        "Demo",
+        &NewItem {
+            title: "Library".into(),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert!(ids(&t).contains(&"i-library".to_owned()));
+}
+
+#[test]
+fn the_first_item_starts_a_checklist_and_proposals_go_through_the_writer() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    write(
+        root,
+        "07-projects/demo/SESSION-STATE.md",
+        "# Demo\n\n- **Next action**:\n<!-- sy:view next-items -->\n<!-- /sy:view -->\n",
+    );
+    let baton = "07-projects/demo/SESSION-STATE.md";
+    let (p, id) = work::propose_add(
+        root,
+        baton,
+        "Demo",
+        &NewItem {
+            title: "First thing".into(),
+            ..NewItem::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(id, "i-first-thing");
+    assert_eq!(p.changes[0].path, "07-projects/demo/checklist.md");
+    assert!(p.changes[0].before.is_empty(), "a new file");
+    sy_write::apply(root, &p, std::time::Duration::ZERO).unwrap();
+    let text = std::fs::read_to_string(root.join("07-projects/demo/checklist.md")).unwrap();
+    assert!(
+        text.starts_with("# Checklist — Demo\n\n- [ ] First thing"),
+        "{text}"
+    );
+
+    let list = work::parse(&text, "07-projects/demo/checklist.md");
+    let v = work::propose_view(root, baton, &list)
+        .unwrap()
+        .expect("the view changes");
+    sy_write::apply(root, &v, std::time::Duration::ZERO).unwrap();
+    let b = std::fs::read_to_string(root.join(baton)).unwrap();
+    assert!(b.contains("<!-- sy:view next-items -->\n- [First thing](checklist.md#i-first-thing)\n<!-- /sy:view -->"), "{b}");
+    assert!(
+        work::propose_view(root, baton, &list).unwrap().is_none(),
+        "up to date: nothing to propose"
+    );
+
+    write(root, "07-projects/other/SESSION-STATE.md", "# Other\n");
+    let e = work::propose_view(root, "07-projects/other/SESSION-STATE.md", &list).unwrap_err();
+    assert!(
+        e.contains("<!-- sy:view next-items -->"),
+        "says how to add the markers: {e}"
+    );
+}
+
+#[test]
+fn github_issues_become_the_work_list_with_their_blockers_and_prs() {
+    let issues = r#"{"data":{"repository":{"issues":{"nodes":[
+      {"number":3,"title":"Base work","url":"https://github.com/a/b/issues/3","body":"","labels":{"nodes":[]},"milestone":{"title":"v1"},"blockedBy":{"nodes":[]}},
+      {"number":5,"title":"Built on it","url":"https://github.com/a/b/issues/5","body":"Context.\n- Blocked by #3\nDepends on #99","labels":{"nodes":[]},"milestone":{"title":"v1"},"blockedBy":{"nodes":[{"number":1,"state":"CLOSED"}]}},
+      {"number":7,"title":"Native link","url":"https://github.com/a/b/issues/7","body":"","labels":{"nodes":[{"name":"blocked"}]},"milestone":null,"blockedBy":{"nodes":[{"number":5,"state":"OPEN"}]}}
+    ]}}}}"#;
+    let prs = r#"[{"number":9,"url":"https://github.com/a/b/pull/9","closingIssuesReferences":[{"number":3}]}]"#;
+    let w = work::from_github("a/b", issues, prs).unwrap();
+    assert_eq!(w.source, "github");
+    let get = |id: &str| {
+        w.items
+            .iter()
+            .find(|i| i.id.as_deref() == Some(id))
+            .unwrap()
+    };
+    assert_eq!(
+        get("#3").pr.as_deref(),
+        Some("https://github.com/a/b/pull/9")
+    );
+    assert_eq!(get("#3").status, "doing", "a pull request closes it");
+    assert_eq!(
+        get("#5").needs,
+        ["#3"],
+        "closed and unknown issues are already met"
+    );
+    assert_eq!(get("#7").needs, ["#5"]);
+    assert_eq!(get("#7").status, "waiting", "labelled blocked");
+    assert_eq!(get("#3").dependents, 2);
+    let next: Vec<_> = w.next().map(|i| i.id.clone().unwrap()).collect();
+    assert_eq!(next, ["#3"]);
+    assert_eq!(w.goals[0].title, "v1");
+    let lines = work::next_lines(&w, |i| i.url.clone());
+    assert_eq!(lines, "- [Base work](https://github.com/a/b/issues/3)");
+    let err = work::from_github(
+        "a/b",
+        r#"{"errors":[{"message":"Could not resolve"}]}"#,
+        "[]",
+    )
+    .unwrap_err();
+    assert!(err.contains("Could not resolve"));
+    assert!(work::github("not a repo").is_err());
+}
+
+// ------------------------------------------------------------------ the score from the work list
+
+#[test]
+fn an_items_rank_counts_what_waits_on_it_and_its_goal() {
+    let w = work::parse(LIST, "c.md");
+    let at = registry::now();
+    let lib = registry::rank_of(&w, "i-lib", at);
+    assert_eq!(
+        (lib.critical, lib.goal_index, lib.goals_open),
+        (1, Some(0), 2)
+    );
+    assert_eq!(lib.goal_title.as_deref(), Some("Ship it"));
+    let plug = registry::rank_of(&w, "i-plug", at);
+    assert_eq!(
+        (plug.critical, plug.goal_index),
+        (0, Some(1)),
+        "a later goal"
+    );
+    assert_eq!(
+        registry::rank_of(&w, "i-snap", at).critical,
+        0,
+        "done: nothing waits any more"
+    );
+    assert_eq!(registry::rank_of(&w, "nope", at).status, "missing");
+}
+
+#[test]
+fn the_score_decides_on_critical_path_then_goal_order_and_follows_the_checklist() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let list = d.path().join("checklist.md");
+    std::fs::write(&list, LIST).unwrap();
+    let work = format!("checklist:{}", list.display());
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    let a = session(&store, &one, "a");
+    let b = session(&store, &two, "b");
+    write(&one, "a.txt", "one\n");
+    write(&two, "a.txt", "two\n");
+
+    // a's item has one item waiting on it; b's has none: a continues on critical path.
+    registry::set_item(&store, &a, "i-lib", &work).unwrap();
+    registry::set_item(&store, &b, "i-pol", &work).unwrap();
+    let v = score::check_paths(&store, &b, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert!(v.paused[0].why.starts_with("a continues on critical path (a: 1 open item waits on i-lib; b: nothing waits on i-pol)"), "{}", v.paused[0].why);
+
+    // Close what waited on i-lib, in the file: the score follows without re-registering. Now both
+    // have nothing waiting, and a's item in the current goal beats b's in a later one.
+    registry::set_item(&store, &b, "i-plug", &work).unwrap();
+    std::fs::write(&list, LIST.replace("- [ ] Interview", "- [x] Interview")).unwrap();
+    let v = score::check_paths(&store, &b, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert!(v.paused[0].why.starts_with("a continues on goal order (a: i-lib is in the current goal, Ship it; b: i-plug is in a later goal, Later (2 of 2))"), "{}", v.paused[0].why);
+
+    // A session with no item ranks below one that has one.
+    let c = session(&store, &one, "c");
+    let r = store.read().unwrap();
+    let at = registry::now();
+    let (sa, sc) = (
+        score::of_session(r.session("a").unwrap(), &r, at, &[]),
+        score::of_session(r.session(&c).unwrap(), &r, at, &[]),
+    );
+    assert_eq!(score::compare(&sa, &sc).0, std::cmp::Ordering::Greater);
+
+    assert!(
+        registry::set_item(&store, &a, "i-none", &work).is_err(),
+        "not in the list"
+    );
+    assert!(
+        registry::set_item(&store, &a, "i-lib", "elsewhere").is_err(),
+        "not a work list"
+    );
+}
+
+#[test]
+fn a_registry_from_before_items_had_ranks_still_loads() {
+    let reg = tempfile::tempdir().unwrap();
+    std::fs::write(
+        reg.path().join("registry.json"),
+        r#"{"sessions":[{"id":"old","repo":"/r/.git","worktree":"/r","branch":"main","surface":"cli","agent":"t","model":null,"item":null,"pr":null,"started":1,"heartbeat":1,"attended":null,"pinned":false,"ended":null}],"claims":[],"reserved":[],"paused":[],"log":[]}"#,
+    )
+    .unwrap();
+    let r = Store::at(reg.path()).read().unwrap();
+    let s = r.session("old").unwrap();
+    assert!(s.work.is_none() && s.rank.is_none());
+}
