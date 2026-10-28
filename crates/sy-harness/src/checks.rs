@@ -22,9 +22,9 @@
 //! | `axe-report` | `axe-report.json` | `{"violations": [{"id"}], "keyboard": {"unreachable": [..]}}` |
 //! | `sources` | `sources.json` | `{"sources": [{"id", "title", "url" or "path", "date"}]}` |
 //! | `finding` | `finding.md` | Markdown; claims cite sources as `[1]` or `[^1]`; a `Confidence: low/medium/high` line |
-//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..]}], "interactive", "triggers"}` |
-//! | `states` | `states.json` | `{"states": [{"id", "kind", "trigger", "derived_from": [..], "capture", "skip", "viewport": {"width", "height"}, "dpr"}]}` |
-//! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "verdict", "recommendation"}]}` |
+//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..], "layer"}], "skipped_layers": [{"layer", "reason"}], "stage", "interactive": [{"id", "name", "can_disable"}], "triggers": [{"id", "name", "transition"}]}`; a `reference` or `northstar` source has `"viewed": true` |
+//! | `states` | `states.json` | `{"states": [{"id", "kind", "trigger", "derived_from": [..], "of": [element or trigger ids], "capture", "skip", "representative", "viewport": {"width", "height"}, "dpr", "viewed": [scale, ..]}]}` |
+//! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "viewed_scale", "verdict", "recommendation", "layer", "why_now"}], "answers": [{"expectation", "result": "met" or "issue" or "inconclusive", "states": [..], "findings": [..], "motion": [..], "reason"}]}` |
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -576,7 +576,7 @@ fn quote_length(e: &Evidence, t: Option<&Value>) -> Outcome {
 
 // ---- the table ---------------------------------------------------------------------------------
 
-// ---- context-bound review (D148) -----------------------------------------------------------
+// ---- context-bound review (D148; v2 coverage, D154; v3 layers and stage, D155) -----------------------------------------------------------
 
 /// What a source can be: the context a review infers the desired result from.
 const SOURCE_KINDS: [&str; 8] = [
@@ -606,6 +606,13 @@ const STATE_KINDS: [&str; 11] = [
 /// What a finding is, so a visual call is never confused with its cause.
 const FINDING_CLASSES: [&str; 4] = ["visual", "implementation", "technical", "solution-risk"];
 const SEVERITIES: [&str; 3] = ["blocker", "major", "minor"];
+/// The layers a review's expectations cover (v3, D155): the look against its references, the
+/// states, motion, information architecture and content, and the approach itself.
+const LAYERS: [&str; 5] = ["fidelity", "state", "motion", "ia-content", "solution"];
+/// The project's stage; a finding's severity follows it.
+const STAGES: [&str; 3] = ["exploration", "work-in-progress", "release"];
+/// Source kinds that are pictures of the desired result, so a review must open them.
+const PICTURE_KINDS: [&str; 2] = ["reference", "northstar"];
 /// Device pixels a detail needs before a call on it can be an issue rather than inconclusive.
 const MIN_DETAIL_DEVICE_PX: f64 = 4.0;
 
@@ -632,6 +639,27 @@ fn context_ids(e: &Evidence) -> BTreeSet<String> {
     let mut ids = ids_of(c.and_then(|c| arr(c, "sources")));
     ids.extend(ids_of(c.and_then(|c| arr(c, "expectations"))));
     ids
+}
+
+/// The interactive elements or triggers the context lists: id → the item. A count where a list
+/// belongs is reported by `review.context`; here it reads as none.
+fn inventory(c: &Value, key: &str) -> BTreeMap<String, Value> {
+    arr(c, key)
+        .into_iter()
+        .flatten()
+        .filter(|x| !s(x, "id").is_empty())
+        .map(|x| (s(x, "id").to_owned(), x.clone()))
+        .collect()
+}
+
+/// A list's ids for a message, the first few then how many more.
+fn some_ids(ids: &[String]) -> String {
+    let head = ids.iter().take(6).cloned().collect::<Vec<_>>().join(", ");
+    if ids.len() > 6 {
+        format!("{head} and {} more", ids.len() - 6)
+    } else {
+        head
+    }
 }
 
 fn review_context(e: &Evidence, _: Option<&Value>) -> Outcome {
@@ -675,8 +703,73 @@ fn review_context(e: &Evidence, _: Option<&Value>) -> Outcome {
             ));
         }
     }
+    // v2 (D154): each element and trigger by id, so coverage can be checked against it
+    for key in ["interactive", "triggers"] {
+        match c.get(key) {
+            Some(Value::Array(items)) => {
+                let mut seen = BTreeSet::new();
+                for (i, x) in items.iter().enumerate() {
+                    let id = s(x, "id");
+                    if id.is_empty() || s(x, "name").is_empty() {
+                        out.push(format!("{key} item {} needs an id and a name", i + 1));
+                    } else if !seen.insert(id.to_owned()) {
+                        out.push(format!("{key}: id {id} is listed twice"));
+                    }
+                }
+            }
+            Some(Value::Number(_)) => out.push(format!(
+                "`{key}` is a count; list each one with an id and a name, so the states can be checked against it"
+            )),
+            _ => out.push(format!(
+                "no `{key}` list (an empty list when there are none)"
+            )),
+        }
+    }
+    // v3 (D155): the stage, each expectation's layer, every layer covered, every picture opened
+    if !STAGES.contains(&s(c, "stage")) {
+        out.push(format!(
+            "the context doesn't say the project's stage (one of {STAGES:?}); severity follows it"
+        ));
+    }
+    for x in &exp {
+        if !LAYERS.contains(&s(x, "layer")) {
+            out.push(format!(
+                "expectation {}: layer `{}` isn't one of {LAYERS:?}",
+                s(x, "id"),
+                s(x, "layer")
+            ));
+        }
+    }
+    let skipped: Vec<&Value> = arr(c, "skipped_layers").into_iter().flatten().collect();
+    for layer in LAYERS {
+        let covered = exp.iter().any(|x| s(x, "layer") == layer);
+        let skip = skipped
+            .iter()
+            .any(|k| s(k, "layer") == layer && !s(k, "reason").trim().is_empty());
+        if !covered && !skip {
+            out.push(format!(
+                "no expectation in the {layer} layer (infer one from the sources, or skip the layer with a reason in `skipped_layers`)"
+            ));
+        }
+    }
+    for src in sources
+        .iter()
+        .filter(|x| PICTURE_KINDS.contains(&s(x, "kind")))
+    {
+        if src.get("viewed").and_then(Value::as_bool) != Some(true) {
+            out.push(format!(
+                "{} source {} was never opened (`viewed`: true once it's been looked at)",
+                s(src, "kind"),
+                s(src, "id")
+            ));
+        }
+    }
     Outcome::of(out)
 }
+
+/// The kinds each interactive element needs, and each trigger.
+const ELEMENT_KINDS: [&str; 4] = ["hover", "focus", "active", "disabled"];
+const TRIGGER_KINDS: [&str; 2] = ["triggered", "intermediate"];
 
 fn review_states(e: &Evidence, _: Option<&Value>) -> Outcome {
     let (Some(c), Some(st)) = (e.get("context"), e.get("states")) else {
@@ -684,9 +777,10 @@ fn review_states(e: &Evidence, _: Option<&Value>) -> Outcome {
     };
     let states = arr(st, "states").cloned().unwrap_or_default();
     let known = context_ids(e);
+    let elements = inventory(c, "interactive");
+    let triggers = inventory(c, "triggers");
     let mut out = Vec::new();
-    let covered = |kind: &str| states.iter().any(|x| s(x, "kind") == kind);
-    if !covered("default") {
+    if !states.iter().any(|x| s(x, "kind") == "default") {
         out.push("no default state".to_owned());
     }
     for x in &states {
@@ -700,7 +794,8 @@ fn review_states(e: &Evidence, _: Option<&Value>) -> Outcome {
         if kind != "default" && x.get("trigger").is_none_or(Value::is_null) {
             out.push(format!("state {id} ({kind}) doesn't say how it's reached"));
         }
-        if s(x, "capture").is_empty() && s(x, "skip").is_empty() {
+        let captured = !s(x, "capture").is_empty();
+        if !captured && s(x, "skip").is_empty() {
             out.push(format!(
                 "state {id} has no capture and no reason it's skipped"
             ));
@@ -712,24 +807,80 @@ fn review_states(e: &Evidence, _: Option<&Value>) -> Outcome {
         for f in from.iter().filter(|f| !known.contains(*f)) {
             out.push(format!("state {id} is derived from unknown {f}"));
         }
-    }
-    let count = |k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(0);
-    if count("interactive") > 0 {
-        for k in ["hover", "focus", "active", "disabled"] {
-            if !covered(k) {
+        // What it covers: elements for interaction kinds, triggers for triggered ones
+        let of = str_list(x, "of");
+        let (pool, what) = if ELEMENT_KINDS.contains(&kind) {
+            (Some(&elements), "element")
+        } else if TRIGGER_KINDS.contains(&kind) {
+            (Some(&triggers), "trigger")
+        } else {
+            (None, "")
+        };
+        if let Some(pool) = pool {
+            if of.is_empty() {
                 out.push(format!(
-                    "the context has interactive elements but no {k} state is covered (capture it or skip it with a reason)"
+                    "state {id} ({kind}) doesn't say which {what}s it covers (`of`)"
+                ));
+            }
+            for o in of.iter().filter(|o| !pool.contains_key(*o)) {
+                out.push(format!(
+                    "state {id} covers {o}, which isn't a listed {what}"
                 ));
             }
         }
+        if captured && of.len() > 1 && s(x, "representative").trim().is_empty() {
+            out.push(format!(
+                "state {id} stands for {} {what}s in one capture but doesn't say why one is representative",
+                of.len()
+            ));
+        }
+        // A capture no one looked at is not reviewed (R2, 2026-10-27)
+        let viewed = arr(x, "viewed").cloned().unwrap_or_default();
+        if captured
+            && (viewed.is_empty() || viewed.iter().any(|v| v.as_f64().is_none_or(|v| v <= 0.0)))
+        {
+            out.push(format!(
+                "state {id} is captured but never viewed: record each scale it was looked at (`viewed`, 1 = 100%)"
+            ));
+        }
     }
-    if count("triggers") > 0 {
-        for k in ["triggered", "intermediate"] {
-            if !covered(k) {
-                out.push(format!(
-                    "the context has triggers but no {k} state is covered (capture it or skip it with a reason)"
-                ));
-            }
+    let covers = |kind: &str, id: &str| {
+        states
+            .iter()
+            .any(|x| s(x, "kind") == kind && str_list(x, "of").iter().any(|o| o == id))
+    };
+    for kind in ELEMENT_KINDS {
+        let missing: Vec<String> = elements
+            .iter()
+            .filter(|(_, el)| {
+                kind != "disabled" || el.get("can_disable").and_then(Value::as_bool) == Some(true)
+            })
+            .map(|(id, _)| id.clone())
+            .filter(|id| !covers(kind, id))
+            .collect();
+        if !missing.is_empty() {
+            out.push(format!(
+                "no {kind} state for {} interactive element(s): {} (capture it, or skip it with a reason)",
+                missing.len(),
+                some_ids(&missing)
+            ));
+        }
+    }
+    for kind in TRIGGER_KINDS {
+        let missing: Vec<String> = triggers
+            .iter()
+            .filter(|(_, t)| {
+                kind != "intermediate" || t.get("transition").and_then(Value::as_bool) == Some(true)
+            })
+            .map(|(id, _)| id.clone())
+            .filter(|id| !covers(kind, id))
+            .collect();
+        if !missing.is_empty() {
+            out.push(format!(
+                "no {kind} state for {} trigger(s): {} (capture it, or skip it with a reason)",
+                missing.len(),
+                some_ids(&missing)
+            ));
         }
     }
     Outcome::of(out)
@@ -778,11 +929,98 @@ fn review_resolution(e: &Evidence, t: Option<&Value>) -> Outcome {
             continue;
         };
         let dpr = state.get("dpr").and_then(Value::as_f64).unwrap_or(1.0);
-        if s(f, "verdict") == "issue" && detail * dpr < min {
+        // The scale the detail was judged at: the finding's own, else the closest look at its state
+        let scale = f.get("viewed_scale").and_then(Value::as_f64).or_else(|| {
+            arr(state, "viewed")
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_f64)
+                .reduce(f64::max)
+        });
+        let Some(scale) = scale.filter(|v| *v > 0.0) else {
             out.push(format!(
-                "finding {id} is called an issue on a {detail} px detail at density {dpr}: {:.1} device px, under {min}; recapture at a higher density or call it inconclusive",
-                detail * dpr
+                "finding {id} rests on state {}, which no one viewed",
+                s(state, "id")
             ));
+            continue;
+        };
+        let seen = detail * dpr * scale;
+        if s(f, "verdict") == "issue" && seen < min {
+            out.push(format!(
+                "finding {id} is called an issue on a {detail} px detail at density {dpr}, viewed at {scale}×: {seen:.1} px on screen, under {min}; look closer, recapture, or call it inconclusive"
+            ));
+        }
+    }
+    Outcome::of(out)
+}
+
+/// v2 (D154): every expectation the context infers is answered, so nothing passes by silence.
+fn review_expectations(e: &Evidence, _: Option<&Value>) -> Outcome {
+    let (Some(c), Some(st), Some(fs)) = (e.get("context"), e.get("states"), e.get("findings"))
+    else {
+        return Outcome::unknown("no context, states or findings".to_owned());
+    };
+    let captured: BTreeSet<String> = arr(st, "states")
+        .into_iter()
+        .flatten()
+        .filter(|x| !s(x, "capture").is_empty())
+        .map(|x| s(x, "id").to_owned())
+        .collect();
+    let issues: BTreeSet<String> = arr(fs, "findings")
+        .into_iter()
+        .flatten()
+        .map(|f| s(f, "id").to_owned())
+        .collect();
+    let answers = arr(fs, "answers").cloned().unwrap_or_default();
+    let mut out = Vec::new();
+    for x in arr(c, "expectations").into_iter().flatten() {
+        let id = s(x, "id");
+        let mine: Vec<&Value> = answers
+            .iter()
+            .filter(|a| s(a, "expectation") == id)
+            .collect();
+        let [a] = mine.as_slice() else {
+            out.push(if mine.is_empty() {
+                format!("expectation {id} isn't answered (met, issue or inconclusive)")
+            } else {
+                format!("expectation {id} is answered {} times", mine.len())
+            });
+            continue;
+        };
+        // v3 (D155): motion is judged from frames, never from a still
+        if s(x, "layer") == "motion"
+            && ["met", "issue"].contains(&s(a, "result"))
+            && str_list(a, "motion").is_empty()
+        {
+            out.push(format!(
+                "expectation {id} is about motion: a met or issue answer cites its `vqa motion` evidence (`motion`), or it's inconclusive with a reason"
+            ));
+        }
+        match s(a, "result") {
+            "met" => {
+                let by = str_list(a, "states");
+                if by.is_empty() || by.iter().any(|b| !captured.contains(b)) {
+                    out.push(format!(
+                        "expectation {id} is met, but it must cite the captured states that show it"
+                    ));
+                }
+            }
+            "issue" => {
+                let by = str_list(a, "findings");
+                if by.is_empty() || by.iter().any(|b| !issues.contains(b)) {
+                    out.push(format!(
+                        "expectation {id} is an issue, but it must cite its findings"
+                    ));
+                }
+            }
+            "inconclusive" => {
+                if s(a, "reason").trim().is_empty() {
+                    out.push(format!("expectation {id} is inconclusive with no reason"));
+                }
+            }
+            other => out.push(format!(
+                "expectation {id}: result `{other}` isn't met, issue or inconclusive"
+            )),
         }
     }
     Outcome::of(out)
@@ -793,6 +1031,15 @@ fn review_findings(e: &Evidence, _: Option<&Value>) -> Outcome {
         return Outcome::unknown("no findings".to_owned());
     };
     let known = context_ids(e);
+    let ctx = e.get("context");
+    let pictures: BTreeSet<String> = ctx
+        .and_then(|c| arr(c, "sources"))
+        .into_iter()
+        .flatten()
+        .filter(|x| PICTURE_KINDS.contains(&s(x, "kind")))
+        .map(|x| s(x, "id").to_owned())
+        .collect();
+    let stage = ctx.map_or("", |c| s(c, "stage"));
     let mut out = Vec::new();
     for f in arr(fs, "findings").into_iter().flatten() {
         let id = s(f, "id");
@@ -832,6 +1079,25 @@ fn review_findings(e: &Evidence, _: Option<&Value>) -> Outcome {
                 "finding {id} is visual but names no region [x, y, w, h]"
             ));
         }
+        // v3 (D155): the layer, fidelity judged against a picture, severity that follows the stage
+        let layer = s(f, "layer");
+        if !LAYERS.contains(&layer) {
+            out.push(format!(
+                "finding {id}: layer `{layer}` isn't one of {LAYERS:?}"
+            ));
+        }
+        if layer == "fidelity" && !pictures.is_empty() && !from.iter().any(|x| pictures.contains(x))
+        {
+            out.push(format!(
+                "finding {id} is about fidelity but cites none of the references or northstars it was judged against"
+            ));
+        }
+        if s(f, "severity") == "blocker" && stage != "release" && s(f, "why_now").trim().is_empty()
+        {
+            out.push(format!(
+                "finding {id} is a blocker at the {stage} stage but doesn't say why it can't wait (`why_now`)"
+            ));
+        }
     }
     Outcome::of(out)
 }
@@ -841,32 +1107,51 @@ fn good_context() -> Value {
         "subject": "the settings screen",
         "sources": [
             {"id": "s1", "kind": "code", "path": "src/settings/Settings.tsx"},
-            {"id": "s2", "kind": "reference", "path": "refs/settings-light.png"},
+            {"id": "s2", "kind": "reference", "path": "refs/settings-light.png", "viewed": true},
             {"id": "s3", "kind": "plan", "path": "docs/settings.md"}
         ],
+        "stage": "work-in-progress",
         "expectations": [
-            {"id": "x1", "statement": "Save is the primary action, disabled until a change", "sources": ["s1", "s3"]},
-            {"id": "x2", "statement": "Layout matches the reference", "sources": ["s2"]}
+            {"id": "x1", "statement": "Save is the primary action, disabled until a change", "sources": ["s1", "s3"], "layer": "state"},
+            {"id": "x2", "statement": "Layout matches the reference", "sources": ["s2"], "layer": "fidelity"},
+            {"id": "x3", "statement": "The saved confirmation fades in, then out", "sources": ["s3"], "layer": "motion"},
+            {"id": "x4", "statement": "Save's label says what it saves", "sources": ["s3"], "layer": "ia-content"}
         ],
-        "interactive": 2,
-        "triggers": 1
+        "skipped_layers": [{"layer": "solution", "reason": "a form on the platform's own controls; no approach to question"}],
+        "interactive": [
+            {"id": "e1", "name": "Save button", "can_disable": true},
+            {"id": "e2", "name": "Name field"}
+        ],
+        "triggers": [{"id": "t1", "name": "Save", "transition": true}]
     })
 }
 
 fn good_states() -> Value {
-    let st = |id: &str, kind: &str, trig: Value| {
-        json!({"id": id, "kind": kind, "trigger": trig, "derived_from": ["s1"],
-               "capture": format!("states/{id}.png"), "viewport": {"width": 1440, "height": 900}, "dpr": 2})
+    let st = |id: &str, kind: &str, trig: Value, of: Value| {
+        json!({"id": id, "kind": kind, "trigger": trig, "derived_from": ["s1"], "of": of,
+               "capture": format!("states/{id}.png"), "viewport": {"width": 1440, "height": 900}, "dpr": 2,
+               "viewed": [1]})
     };
+    let mut hover = st(
+        "hover",
+        "hover",
+        json!({"hover": "button.save"}),
+        json!(["e1", "e2"]),
+    );
+    hover["representative"] =
+        json!("both draw the control token's hover; checked the field's at the same scale");
     json!({"states": [
-        st("default", "default", Value::Null),
-        st("save-hover", "hover", json!({"hover": "button.save"})),
-        st("save-focus", "focus", json!({"focus": "button.save"})),
-        st("save-active", "active", json!({"press": "button.save"})),
-        st("save-disabled", "disabled", json!({"url": "/settings"})),
-        st("saved", "triggered", json!({"steps": [{"type": "#name", "text": "A"}, {"click": "button.save"}]})),
+        st("default", "default", Value::Null, json!([])),
+        hover,
+        st("save-focus", "focus", json!({"focus": "button.save"}), json!(["e1"])),
+        st("name-focus", "focus", json!({"focus": "#name"}), json!(["e2"])),
+        st("save-active", "active", json!({"press": "button.save"}), json!(["e1"])),
+        {"id": "name-active", "kind": "active", "trigger": {"press": "#name"}, "derived_from": ["s1"],
+         "of": ["e2"], "capture": "", "skip": "a text field has no pressed state of its own"},
+        st("save-disabled", "disabled", json!({"url": "/settings"}), json!(["e1"])),
+        st("saved", "triggered", json!({"steps": [{"type": "#name", "text": "A"}, {"click": "button.save"}]}), json!(["t1"])),
         {"id": "saving", "kind": "intermediate", "trigger": {"steps": [{"click": "button.save"}]},
-         "derived_from": ["s3"], "capture": "", "skip": "the save completes in under one frame on this build"}
+         "derived_from": ["s3"], "of": ["t1"], "capture": "", "skip": "the save completes in under one frame on this build"}
     ]})
 }
 
@@ -874,10 +1159,16 @@ fn good_findings() -> Value {
     json!({"findings": [
         {"id": "f1", "state": "save-focus", "region": [1180, 820, 96, 40], "expected": "a 2 px focus ring",
          "expected_from": ["x1"], "observed": "no focus ring", "class": "visual", "severity": "major",
-         "detail_px": 2, "verdict": "issue", "recommendation": "draw the focus token's ring"},
+         "detail_px": 2, "verdict": "issue", "recommendation": "draw the focus token's ring", "layer": "state"},
         {"id": "f2", "state": "saved", "expected": "a confirmation after saving", "expected_from": ["s3"],
          "observed": "the toast is removed before it paints", "class": "implementation", "severity": "minor",
-         "detail_px": 12, "verdict": "issue", "recommendation": "keep the toast for its full duration"}
+         "detail_px": 12, "verdict": "issue", "recommendation": "keep the toast for its full duration", "layer": "state"}
+    ],
+    "answers": [
+        {"expectation": "x1", "result": "issue", "findings": ["f1"]},
+        {"expectation": "x2", "result": "met", "states": ["default"]},
+        {"expectation": "x3", "result": "met", "states": ["saved"], "motion": ["motion/saved.json"]},
+        {"expectation": "x4", "result": "met", "states": ["default"]}
     ]})
 }
 
@@ -1340,7 +1631,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
         Check {
             id: "review.context",
             reads: &["context"],
-            rule: "The desired result is inferred from named sources, and every expectation cites one.",
+            rule: "The desired result is inferred from named sources, every expectation cites one and names its layer, every layer is covered or skipped with a reason, every reference was opened, the stage is named, and each interactive element and trigger is listed by id.",
             run: review_context,
             fixtures: || {
                 vec![
@@ -1365,25 +1656,67 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                         None,
                         "fail",
                     ),
+                    (
+                        "a count where the elements belong",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| c["interactive"] = json!(265)),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "no stage",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c.as_object_mut().unwrap().remove("stage");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "a reference never opened",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["sources"][1].as_object_mut().unwrap().remove("viewed");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "no IA and content expectation, and no reason",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["expectations"].as_array_mut().unwrap().truncate(3)
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
                 ]
             },
         },
         Check {
             id: "review.states",
             reads: &["context", "states"],
-            rule: "Every state the context implies is captured or skipped with a reason, and says how it's reached.",
+            rule: "Every interactive element and trigger has each state it implies, captured and viewed or skipped with a reason, and each says how it's reached.",
             run: review_states,
             fixtures: || {
                 let both = |st: Value| ev(&[("context", good_context()), ("states", st)]);
                 vec![
                     ("good", both(good_states()), None, "pass"),
                     (
-                        "interactive, but no focus state",
+                        "an element with no focus state",
                         both(with(good_states(), |v| {
                             v["states"]
                                 .as_array_mut()
                                 .unwrap()
-                                .retain(|x| x["kind"] != "focus");
+                                .retain(|x| x["id"] != "name-focus");
                         })),
                         None,
                         "fail",
@@ -1391,7 +1724,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                     (
                         "a triggered state with no trigger",
                         both(with(good_states(), |v| {
-                            v["states"][5]["trigger"] = Value::Null
+                            v["states"][7]["trigger"] = Value::Null
                         })),
                         None,
                         "fail",
@@ -1399,7 +1732,37 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                     (
                         "neither captured nor skipped",
                         both(with(good_states(), |v| {
-                            v["states"][6].as_object_mut().unwrap().remove("skip");
+                            v["states"][8].as_object_mut().unwrap().remove("skip");
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "captured but never viewed",
+                        both(with(good_states(), |v| {
+                            v["states"][2].as_object_mut().unwrap().remove("viewed");
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "one capture for two elements, with no reason",
+                        both(with(good_states(), |v| {
+                            v["states"][1]
+                                .as_object_mut()
+                                .unwrap()
+                                .remove("representative");
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "a transition with no intermediate state",
+                        both(with(good_states(), |v| {
+                            v["states"]
+                                .as_array_mut()
+                                .unwrap()
+                                .retain(|x| x["kind"] != "intermediate");
                         })),
                         None,
                         "fail",
@@ -1410,7 +1773,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
         Check {
             id: "review.resolution",
             reads: &["states", "findings"],
-            rule: "Each finding rests on a capture with enough device pixels for its detail; else it's inconclusive.",
+            rule: "Each finding's detail spans enough pixels at the density captured and the scale viewed; else it's inconclusive.",
             run: review_resolution,
             fixtures: || {
                 let both = |st: Value, f: Value| ev(&[("states", st), ("findings", f)]);
@@ -1420,6 +1783,15 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                         "a 2 px call at density 1",
                         both(
                             with(good_states(), |v| v["states"][2]["dpr"] = json!(1)),
+                            good_findings(),
+                        ),
+                        Some(json!(4)),
+                        "fail",
+                    ),
+                    (
+                        "a 2 px call looked at in a sixth-scale grid",
+                        both(
+                            with(good_states(), |v| v["states"][2]["viewed"] = json!([0.16])),
                             good_findings(),
                         ),
                         Some(json!(4)),
@@ -1442,7 +1814,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
         Check {
             id: "review.findings",
             reads: &["context", "findings"],
-            rule: "Every finding says whether it's visual, implementation, technical or a solution risk, with its expected result's source.",
+            rule: "Every finding says whether it's visual, implementation, technical or a solution risk, its layer, and its expected result's source; fidelity cites a reference, and a blocker before release says why it can't wait.",
             run: review_findings,
             fixtures: || {
                 let both = |f: Value| ev(&[("context", good_context()), ("findings", f)]);
@@ -1468,6 +1840,72 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                         "visual with no region",
                         both(with(good_findings(), |v| {
                             v["findings"][0].as_object_mut().unwrap().remove("region");
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "fidelity judged against no reference",
+                        both(with(good_findings(), |v| {
+                            v["findings"][0]["layer"] = json!("fidelity")
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "a blocker on work in progress, with no reason it can't wait",
+                        both(with(good_findings(), |v| {
+                            v["findings"][0]["severity"] = json!("blocker")
+                        })),
+                        None,
+                        "fail",
+                    ),
+                ]
+            },
+        },
+        Check {
+            id: "review.expectations",
+            reads: &["context", "states", "findings"],
+            rule: "Every expectation is answered: met by captured states, an issue with its findings, or inconclusive with a reason; motion cites `vqa motion` evidence.",
+            run: review_expectations,
+            fixtures: || {
+                let all3 = |f: Value| {
+                    ev(&[
+                        ("context", good_context()),
+                        ("states", good_states()),
+                        ("findings", f),
+                    ])
+                };
+                vec![
+                    ("good", all3(good_findings()), None, "pass"),
+                    (
+                        "an expectation passed by silence",
+                        all3(with(good_findings(), |v| {
+                            v["answers"].as_array_mut().unwrap().truncate(1)
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "met on a state no one captured",
+                        all3(with(good_findings(), |v| {
+                            v["answers"][1]["states"] = json!(["saving"])
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "an issue with no finding",
+                        all3(with(good_findings(), |v| {
+                            v["answers"][0]["findings"] = json!(["f9"])
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "motion met from a still",
+                        all3(with(good_findings(), |v| {
+                            v["answers"][2].as_object_mut().unwrap().remove("motion");
                         })),
                         None,
                         "fail",
