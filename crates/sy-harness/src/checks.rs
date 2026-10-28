@@ -22,9 +22,9 @@
 //! | `axe-report` | `axe-report.json` | `{"violations": [{"id"}], "keyboard": {"unreachable": [..]}}` |
 //! | `sources` | `sources.json` | `{"sources": [{"id", "title", "url" or "path", "date"}]}` |
 //! | `finding` | `finding.md` | Markdown; claims cite sources as `[1]` or `[^1]`; a `Confidence: low/medium/high` line |
-//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..]}], "interactive": [{"id", "name", "can_disable"}], "triggers": [{"id", "name", "transition"}]}` |
+//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..], "layer"}], "skipped_layers": [{"layer", "reason"}], "stage", "interactive": [{"id", "name", "can_disable"}], "triggers": [{"id", "name", "transition"}]}`; a `reference` or `northstar` source has `"viewed": true` |
 //! | `states` | `states.json` | `{"states": [{"id", "kind", "trigger", "derived_from": [..], "of": [element or trigger ids], "capture", "skip", "representative", "viewport": {"width", "height"}, "dpr", "viewed": [scale, ..]}]}` |
-//! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "viewed_scale", "verdict", "recommendation"}], "answers": [{"expectation", "result": "met" or "issue" or "inconclusive", "states": [..], "findings": [..], "reason"}]}` |
+//! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "viewed_scale", "verdict", "recommendation", "layer", "why_now"}], "answers": [{"expectation", "result": "met" or "issue" or "inconclusive", "states": [..], "findings": [..], "motion": [..], "reason"}]}` |
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -576,7 +576,7 @@ fn quote_length(e: &Evidence, t: Option<&Value>) -> Outcome {
 
 // ---- the table ---------------------------------------------------------------------------------
 
-// ---- context-bound review (D148; v2 coverage, D154) -----------------------------------------------------------
+// ---- context-bound review (D148; v2 coverage, D154; v3 layers and stage, D155) -----------------------------------------------------------
 
 /// What a source can be: the context a review infers the desired result from.
 const SOURCE_KINDS: [&str; 8] = [
@@ -606,6 +606,13 @@ const STATE_KINDS: [&str; 11] = [
 /// What a finding is, so a visual call is never confused with its cause.
 const FINDING_CLASSES: [&str; 4] = ["visual", "implementation", "technical", "solution-risk"];
 const SEVERITIES: [&str; 3] = ["blocker", "major", "minor"];
+/// The layers a review's expectations cover (v3, D155): the look against its references, the
+/// states, motion, information architecture and content, and the approach itself.
+const LAYERS: [&str; 5] = ["fidelity", "state", "motion", "ia-content", "solution"];
+/// The project's stage; a finding's severity follows it.
+const STAGES: [&str; 3] = ["exploration", "work-in-progress", "release"];
+/// Source kinds that are pictures of the desired result, so a review must open them.
+const PICTURE_KINDS: [&str; 2] = ["reference", "northstar"];
 /// Device pixels a detail needs before a call on it can be an issue rather than inconclusive.
 const MIN_DETAIL_DEVICE_PX: f64 = 4.0;
 
@@ -716,6 +723,45 @@ fn review_context(e: &Evidence, _: Option<&Value>) -> Outcome {
             _ => out.push(format!(
                 "no `{key}` list (an empty list when there are none)"
             )),
+        }
+    }
+    // v3 (D155): the stage, each expectation's layer, every layer covered, every picture opened
+    if !STAGES.contains(&s(c, "stage")) {
+        out.push(format!(
+            "the context doesn't say the project's stage (one of {STAGES:?}); severity follows it"
+        ));
+    }
+    for x in &exp {
+        if !LAYERS.contains(&s(x, "layer")) {
+            out.push(format!(
+                "expectation {}: layer `{}` isn't one of {LAYERS:?}",
+                s(x, "id"),
+                s(x, "layer")
+            ));
+        }
+    }
+    let skipped: Vec<&Value> = arr(c, "skipped_layers").into_iter().flatten().collect();
+    for layer in LAYERS {
+        let covered = exp.iter().any(|x| s(x, "layer") == layer);
+        let skip = skipped
+            .iter()
+            .any(|k| s(k, "layer") == layer && !s(k, "reason").trim().is_empty());
+        if !covered && !skip {
+            out.push(format!(
+                "no expectation in the {layer} layer (infer one from the sources, or skip the layer with a reason in `skipped_layers`)"
+            ));
+        }
+    }
+    for src in sources
+        .iter()
+        .filter(|x| PICTURE_KINDS.contains(&s(x, "kind")))
+    {
+        if src.get("viewed").and_then(Value::as_bool) != Some(true) {
+            out.push(format!(
+                "{} source {} was never opened (`viewed`: true once it's been looked at)",
+                s(src, "kind"),
+                s(src, "id")
+            ));
         }
     }
     Outcome::of(out)
@@ -941,6 +987,15 @@ fn review_expectations(e: &Evidence, _: Option<&Value>) -> Outcome {
             });
             continue;
         };
+        // v3 (D155): motion is judged from frames, never from a still
+        if s(x, "layer") == "motion"
+            && ["met", "issue"].contains(&s(a, "result"))
+            && str_list(a, "motion").is_empty()
+        {
+            out.push(format!(
+                "expectation {id} is about motion: a met or issue answer cites its `vqa motion` evidence (`motion`), or it's inconclusive with a reason"
+            ));
+        }
         match s(a, "result") {
             "met" => {
                 let by = str_list(a, "states");
@@ -976,6 +1031,15 @@ fn review_findings(e: &Evidence, _: Option<&Value>) -> Outcome {
         return Outcome::unknown("no findings".to_owned());
     };
     let known = context_ids(e);
+    let ctx = e.get("context");
+    let pictures: BTreeSet<String> = ctx
+        .and_then(|c| arr(c, "sources"))
+        .into_iter()
+        .flatten()
+        .filter(|x| PICTURE_KINDS.contains(&s(x, "kind")))
+        .map(|x| s(x, "id").to_owned())
+        .collect();
+    let stage = ctx.map_or("", |c| s(c, "stage"));
     let mut out = Vec::new();
     for f in arr(fs, "findings").into_iter().flatten() {
         let id = s(f, "id");
@@ -1015,6 +1079,25 @@ fn review_findings(e: &Evidence, _: Option<&Value>) -> Outcome {
                 "finding {id} is visual but names no region [x, y, w, h]"
             ));
         }
+        // v3 (D155): the layer, fidelity judged against a picture, severity that follows the stage
+        let layer = s(f, "layer");
+        if !LAYERS.contains(&layer) {
+            out.push(format!(
+                "finding {id}: layer `{layer}` isn't one of {LAYERS:?}"
+            ));
+        }
+        if layer == "fidelity" && !pictures.is_empty() && !from.iter().any(|x| pictures.contains(x))
+        {
+            out.push(format!(
+                "finding {id} is about fidelity but cites none of the references or northstars it was judged against"
+            ));
+        }
+        if s(f, "severity") == "blocker" && stage != "release" && s(f, "why_now").trim().is_empty()
+        {
+            out.push(format!(
+                "finding {id} is a blocker at the {stage} stage but doesn't say why it can't wait (`why_now`)"
+            ));
+        }
     }
     Outcome::of(out)
 }
@@ -1024,13 +1107,17 @@ fn good_context() -> Value {
         "subject": "the settings screen",
         "sources": [
             {"id": "s1", "kind": "code", "path": "src/settings/Settings.tsx"},
-            {"id": "s2", "kind": "reference", "path": "refs/settings-light.png"},
+            {"id": "s2", "kind": "reference", "path": "refs/settings-light.png", "viewed": true},
             {"id": "s3", "kind": "plan", "path": "docs/settings.md"}
         ],
+        "stage": "work-in-progress",
         "expectations": [
-            {"id": "x1", "statement": "Save is the primary action, disabled until a change", "sources": ["s1", "s3"]},
-            {"id": "x2", "statement": "Layout matches the reference", "sources": ["s2"]}
+            {"id": "x1", "statement": "Save is the primary action, disabled until a change", "sources": ["s1", "s3"], "layer": "state"},
+            {"id": "x2", "statement": "Layout matches the reference", "sources": ["s2"], "layer": "fidelity"},
+            {"id": "x3", "statement": "The saved confirmation fades in, then out", "sources": ["s3"], "layer": "motion"},
+            {"id": "x4", "statement": "Save's label says what it saves", "sources": ["s3"], "layer": "ia-content"}
         ],
+        "skipped_layers": [{"layer": "solution", "reason": "a form on the platform's own controls; no approach to question"}],
         "interactive": [
             {"id": "e1", "name": "Save button", "can_disable": true},
             {"id": "e2", "name": "Name field"}
@@ -1072,14 +1159,16 @@ fn good_findings() -> Value {
     json!({"findings": [
         {"id": "f1", "state": "save-focus", "region": [1180, 820, 96, 40], "expected": "a 2 px focus ring",
          "expected_from": ["x1"], "observed": "no focus ring", "class": "visual", "severity": "major",
-         "detail_px": 2, "verdict": "issue", "recommendation": "draw the focus token's ring"},
+         "detail_px": 2, "verdict": "issue", "recommendation": "draw the focus token's ring", "layer": "state"},
         {"id": "f2", "state": "saved", "expected": "a confirmation after saving", "expected_from": ["s3"],
          "observed": "the toast is removed before it paints", "class": "implementation", "severity": "minor",
-         "detail_px": 12, "verdict": "issue", "recommendation": "keep the toast for its full duration"}
+         "detail_px": 12, "verdict": "issue", "recommendation": "keep the toast for its full duration", "layer": "state"}
     ],
     "answers": [
         {"expectation": "x1", "result": "issue", "findings": ["f1"]},
-        {"expectation": "x2", "result": "met", "states": ["default"]}
+        {"expectation": "x2", "result": "met", "states": ["default"]},
+        {"expectation": "x3", "result": "met", "states": ["saved"], "motion": ["motion/saved.json"]},
+        {"expectation": "x4", "result": "met", "states": ["default"]}
     ]})
 }
 
@@ -1542,7 +1631,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
         Check {
             id: "review.context",
             reads: &["context"],
-            rule: "The desired result is inferred from named sources, every expectation cites one, and each interactive element and trigger is listed by id.",
+            rule: "The desired result is inferred from named sources, every expectation cites one and names its layer, every layer is covered or skipped with a reason, every reference was opened, the stage is named, and each interactive element and trigger is listed by id.",
             run: review_context,
             fixtures: || {
                 vec![
@@ -1572,6 +1661,39 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                         ev(&[(
                             "context",
                             with(good_context(), |c| c["interactive"] = json!(265)),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "no stage",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c.as_object_mut().unwrap().remove("stage");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "a reference never opened",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["sources"][1].as_object_mut().unwrap().remove("viewed");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "no IA and content expectation, and no reason",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["expectations"].as_array_mut().unwrap().truncate(3)
+                            }),
                         )]),
                         None,
                         "fail",
@@ -1692,7 +1814,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
         Check {
             id: "review.findings",
             reads: &["context", "findings"],
-            rule: "Every finding says whether it's visual, implementation, technical or a solution risk, with its expected result's source.",
+            rule: "Every finding says whether it's visual, implementation, technical or a solution risk, its layer, and its expected result's source; fidelity cites a reference, and a blocker before release says why it can't wait.",
             run: review_findings,
             fixtures: || {
                 let both = |f: Value| ev(&[("context", good_context()), ("findings", f)]);
@@ -1722,13 +1844,29 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                         None,
                         "fail",
                     ),
+                    (
+                        "fidelity judged against no reference",
+                        both(with(good_findings(), |v| {
+                            v["findings"][0]["layer"] = json!("fidelity")
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "a blocker on work in progress, with no reason it can't wait",
+                        both(with(good_findings(), |v| {
+                            v["findings"][0]["severity"] = json!("blocker")
+                        })),
+                        None,
+                        "fail",
+                    ),
                 ]
             },
         },
         Check {
             id: "review.expectations",
             reads: &["context", "states", "findings"],
-            rule: "Every expectation is answered: met by captured states, an issue with its findings, or inconclusive with a reason.",
+            rule: "Every expectation is answered: met by captured states, an issue with its findings, or inconclusive with a reason; motion cites `vqa motion` evidence.",
             run: review_expectations,
             fixtures: || {
                 let all3 = |f: Value| {
@@ -1760,6 +1898,14 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                         "an issue with no finding",
                         all3(with(good_findings(), |v| {
                             v["answers"][0]["findings"] = json!(["f9"])
+                        })),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "motion met from a still",
+                        all3(with(good_findings(), |v| {
+                            v["answers"][2].as_object_mut().unwrap().remove("motion");
                         })),
                         None,
                         "fail",
