@@ -189,6 +189,12 @@ Commands:
   setup status <workspace> [--json]
                         the installers, the pinned rules, waiting requests, permissions, runs
 
+  sessions check [<repo>] [--base <branch>] [--days <n>] [--json]
+                        where work is happening in a repo and what would collide (plan 13, W0):
+                        every worktree and each recent remote branch no worktree holds, with
+                        one file changed in two places, a base that moved under changed files,
+                        and one decision number added twice. Read-only; exits 1 on a collision
+
 Options:
   --version   print the version
   --help      print this help";
@@ -215,6 +221,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("harness") => harness(&args[1..]),
         Some("access") => access(&args[1..]),
         Some("setup") => setup(&args[1..]),
+        Some("sessions") => sessions(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4374,6 +4381,37 @@ fn setup(args: &[String]) -> (u8, String) {
 
 /// `sy access show|resolve` (D146): read-only. A resolution prints to stdout whatever its verdict,
 /// so an agent reads the reason beside the exit code.
+fn sessions(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--base", "--days"]);
+    if pos.first() != Some(&"check") {
+        return (
+            2,
+            "sy sessions: check [<repo>]. Run 'sy --help'.".to_owned(),
+        );
+    }
+    let repo = std::path::Path::new(pos.get(1).copied().unwrap_or("."));
+    let recent_days = match flag(args, "--days").map(str::parse::<u64>) {
+        None => None,
+        Some(Ok(n)) => Some(n),
+        Some(Err(_)) => return (2, "sy sessions check: --days takes a number".to_owned()),
+    };
+    let opts = sy_session::Options {
+        base: flag(args, "--base").map(str::to_owned),
+        recent_days,
+    };
+    match sy_session::check(repo, &opts) {
+        Ok(r) => {
+            let code = u8::from(r.collides());
+            if args.iter().any(|a| a == "--json") {
+                (code, serde_json::to_string_pretty(&r).unwrap_or_default())
+            } else {
+                (code, sy_session::render(&r))
+            }
+        }
+        Err(e) => (2, format!("sy sessions check: {e}")),
+    }
+}
+
 fn access(args: &[String]) -> (u8, String) {
     let json = args.iter().any(|a| a == "--json");
     let pos = positionals(args, &["--repo", "--family"]);

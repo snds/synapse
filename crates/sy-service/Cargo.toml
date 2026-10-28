@@ -24,6 +24,7 @@ sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
+sy-session = { path = "../sy-session" }
 sy-surface = { path = "../sy-surface" }
 sy-write = { path = "../sy-write" }
 # Create's gate checks a trial copy in a temporary folder.
