@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 70] = [
+const ALLOWED: [&str; 73] = [
     "overview",
     "draft_fixes",
     "agent_fix_estimate",
