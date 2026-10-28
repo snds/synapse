@@ -22,7 +22,7 @@
 //! | `axe-report` | `axe-report.json` | `{"violations": [{"id"}], "keyboard": {"unreachable": [..]}}` |
 //! | `sources` | `sources.json` | `{"sources": [{"id", "title", "url" or "path", "date"}]}` |
 //! | `finding` | `finding.md` | Markdown; claims cite sources as `[1]` or `[^1]`; a `Confidence: low/medium/high` line |
-//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..], "layer"}], "skipped_layers": [{"layer", "reason"}], "stage", "interactive": [{"id", "name", "can_disable"}], "triggers": [{"id", "name", "transition"}]}`; a `reference` or `northstar` source has `"viewed": true` |
+//! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..], "layer", "for": [who] (IA and content)}], "skipped_layers": [{"layer", "reason"}], "stage", "audience": [{"who", "journey"}], "interactive": [{"id", "name", "can_disable"}], "triggers": [{"id", "name", "transition"}]}`; a `reference` or `northstar` source has `"viewed": true` |
 //! | `states` | `states.json` | `{"states": [{"id", "kind", "trigger", "derived_from": [..], "of": [element or trigger ids], "capture", "skip", "representative", "viewport": {"width", "height"}, "dpr", "viewed": [scale, ..]}]}` |
 //! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "viewed_scale", "verdict", "recommendation", "layer", "why_now"}], "answers": [{"expectation", "result": "met" or "issue" or "inconclusive", "states": [..], "findings": [..], "motion": [..], "reason"}]}` |
 
@@ -576,7 +576,7 @@ fn quote_length(e: &Evidence, t: Option<&Value>) -> Outcome {
 
 // ---- the table ---------------------------------------------------------------------------------
 
-// ---- context-bound review (D148; v2 coverage, D154; v3 layers and stage, D155) -----------------------------------------------------------
+// ---- context-bound review (D148; v2 coverage, D154; v3 layers and stage, D155; v4 audience) -----------------------------------------------------------
 
 /// What a source can be: the context a review infers the desired result from.
 const SOURCE_KINDS: [&str; 8] = [
@@ -749,6 +749,38 @@ fn review_context(e: &Evidence, _: Option<&Value>) -> Outcome {
         if !covered && !skip {
             out.push(format!(
                 "no expectation in the {layer} layer (infer one from the sources, or skip the layer with a reason in `skipped_layers`)"
+            ));
+        }
+    }
+    // v4: who the work is for, and the journey checked; each IA and content expectation names
+    // whom it serves, so a review has something the screen can fail besides its own goals
+    let audience: Vec<&Value> = arr(c, "audience").into_iter().flatten().collect();
+    if audience.is_empty() {
+        out.push(
+            "no `audience`: say who the work is for and the journey you check (`who`, `journey`)"
+                .to_owned(),
+        );
+    }
+    let mut who = BTreeSet::new();
+    for (i, a) in audience.iter().enumerate() {
+        if s(a, "who").trim().is_empty() || s(a, "journey").trim().is_empty() {
+            out.push(format!("audience {} needs a `who` and a `journey`", i + 1));
+        } else {
+            who.insert(s(a, "who"));
+        }
+    }
+    for x in exp.iter().filter(|x| s(x, "layer") == "ia-content") {
+        let serves = str_list(x, "for");
+        if serves.is_empty() {
+            out.push(format!(
+                "expectation {} (IA and content) doesn't say whom it serves (`for`, one of the audience)",
+                s(x, "id")
+            ));
+        }
+        for w in serves.iter().filter(|w| !who.contains(w.as_str())) {
+            out.push(format!(
+                "expectation {} is for {w}, who isn't in the audience",
+                s(x, "id")
             ));
         }
     }
@@ -1115,8 +1147,9 @@ fn good_context() -> Value {
             {"id": "x1", "statement": "Save is the primary action, disabled until a change", "sources": ["s1", "s3"], "layer": "state"},
             {"id": "x2", "statement": "Layout matches the reference", "sources": ["s2"], "layer": "fidelity"},
             {"id": "x3", "statement": "The saved confirmation fades in, then out", "sources": ["s3"], "layer": "motion"},
-            {"id": "x4", "statement": "Save's label says what it saves", "sources": ["s3"], "layer": "ia-content"}
+            {"id": "x4", "statement": "Save's label says what it saves", "sources": ["s3"], "layer": "ia-content", "for": ["newcomer"]}
         ],
+        "audience": [{"who": "newcomer", "journey": "changes a name and saves it without help"}],
         "skipped_layers": [{"layer": "solution", "reason": "a form on the platform's own controls; no approach to question"}],
         "interactive": [
             {"id": "e1", "name": "Save button", "can_disable": true},
@@ -1631,7 +1664,7 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
         Check {
             id: "review.context",
             reads: &["context"],
-            rule: "The desired result is inferred from named sources, every expectation cites one and names its layer, every layer is covered or skipped with a reason, every reference was opened, the stage is named, and each interactive element and trigger is listed by id.",
+            rule: "The desired result is inferred from named sources, every expectation cites one and names its layer, every layer is covered or skipped with a reason, every reference was opened, the stage and the audience are named, each IA and content expectation says whom it serves, and each interactive element and trigger is listed by id.",
             run: review_context,
             fixtures: || {
                 vec![
@@ -1682,6 +1715,39 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                             "context",
                             with(good_context(), |c| {
                                 c["sources"][1].as_object_mut().unwrap().remove("viewed");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "no audience",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c.as_object_mut().unwrap().remove("audience");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "an IA expectation for no one",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["expectations"][3].as_object_mut().unwrap().remove("for");
+                            }),
+                        )]),
+                        None,
+                        "fail",
+                    ),
+                    (
+                        "an IA expectation for someone not in the audience",
+                        ev(&[(
+                            "context",
+                            with(good_context(), |c| {
+                                c["expectations"][3]["for"] = json!(["expert"])
                             }),
                         )]),
                         None,

@@ -1,7 +1,7 @@
 {
   "id": "visual-qa.review",
   "type": "harness",
-  "version": 3,
+  "version": 4,
   "title": "A context-bound visual review",
   "summary": "A whole-project visual review whose desired result is inferred from the context bound to the project (code, references, northstars, plans, specs), covering every state the context implies, judged at enough resolution, with each finding classed as visual, implementation, technical or a solution risk.",
   "scope": {
@@ -27,7 +27,7 @@
     {
       "id": "c1",
       "level": "must",
-      "statement": "The desired result is inferred from the bound context: each expectation names its source and layer (fidelity, state, motion, IA and content, solution), every layer is covered or skipped with a reason, every reference is opened, and the project's stage is named.",
+      "statement": "Expectations come from the bound context: each names its source and layer; every layer is covered or skipped with a reason; references are opened; the stage and audience are named; IA and content expectations say whom they serve.",
       "supply": [
         {
           "hub": {
@@ -234,5 +234,14 @@
       "ship": "block"
     },
     "proposals_per_day": 5
-  }
+  },
+  "amendments": [
+    {
+      "version": 4,
+      "why": "Round 3 (2026-10-28): a review judged a screen only against what its own change set out to do and called the structure met. Naming who the work is for and the journey checked gives the review something the screen can fail; the layers are no longer listed in the statement because the check names them.",
+      "changes": [
+        "c1:statement"
+      ]
+    }
+  ]
 }
