@@ -21,7 +21,8 @@
 //! - **You (Sean's UI review, F6):** `profile`, your name and this device's, open while locked as a
 //!   lock screen shows them.
 //! - **Projects (F9):** `project_timeline`, `project_connections` and `project_work` (the tracker
-//!   that leads and what would collide in its checkouts, plan 13 W0) for a baton; `project_tickets`
+//!   that leads, what would collide in its checkouts, and its registered sessions, plan 13 W0–W1)
+//!   for a baton; `session_pin` puts a session first, a person's word; `project_tickets`
 //!   reads a GitHub repository's open issues and pull requests through your own `gh`; and
 //!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
 //!   `open_url` opens a project's repository or ticket in your browser (http and https only).
@@ -787,6 +788,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 &sy_access::Env::from_process(),
             ))
             .map_err(failed)
+        }
+        // A person puts a session first, or not (plan 13 §6.3). The window is a person's click;
+        // agents reach the registry through the CLI, which asks at a terminal for this.
+        "session_pin" => {
+            let id = param(&req.params, "id")?;
+            let on = req
+                .params
+                .get("on")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true);
+            crate::sessions::pin(id, on).map_err(failed)?;
+            Ok(json!(true))
         }
         // Open GitHub issues and pull requests, through your own gh, only when you ask.
         "project_tickets" => {

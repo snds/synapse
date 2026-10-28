@@ -287,3 +287,248 @@ fn ids_are_the_first_cell_of_added_rows() {
     let ids: Vec<_> = ids_in(diff).into_iter().collect();
     assert_eq!(ids, ["D148", "P12"]);
 }
+
+// ------------------------------------------------------------------ W1: registry, claims, score
+
+use crate::registry::{self, Begin, Store};
+use crate::score;
+
+fn session(store: &Store, dir: &Path, name: &str) -> String {
+    registry::begin(
+        store,
+        &Begin {
+            id: Some(name.to_owned()),
+            dir: dir.to_path_buf(),
+            surface: "test".to_owned(),
+            agent: "t".to_owned(),
+            ..Begin::default()
+        },
+    )
+    .unwrap()
+    .id
+}
+
+#[test]
+fn globs_match_within_and_across_folders() {
+    assert!(registry::glob("src/*.rs", "src/a.rs"));
+    assert!(!registry::glob("src/*.rs", "src/x/a.rs"));
+    assert!(registry::glob("src/**", "src/x/a.rs"));
+    assert!(registry::glob("**/decisions.md", "docs/plan/decisions.md"));
+    assert!(registry::overlaps("app/src", "app/src/x.tsx"));
+    assert!(registry::overlaps("app/**/*.tsx", "app/src/x.tsx"));
+    assert!(!registry::overlaps("app/src", "app/srcx/y"));
+}
+
+#[test]
+fn a_claim_that_overlaps_a_live_one_is_refused_with_the_verdict() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    let a = session(&store, &one, "a");
+    let b = session(&store, &two, "b");
+    let r = store.read().unwrap();
+    assert_eq!(
+        r.session("a").unwrap().repo,
+        r.session("b").unwrap().repo,
+        "one repo, two worktrees"
+    );
+
+    assert!(
+        registry::claim(&store, &a, "paths", &["src/**".to_owned()])
+            .unwrap()
+            .claimed
+    );
+    let got = registry::claim(
+        &store,
+        &b,
+        "paths",
+        &["src/x.rs".to_owned(), "docs/y.md".to_owned()],
+    )
+    .unwrap();
+    assert!(!got.claimed);
+    let c = got.conflicts;
+    assert_eq!(c.len(), 1);
+    assert_eq!(
+        (c[0].holder.as_str(), c[0].values.as_slice()),
+        ("a", &["src/x.rs".to_owned()][..])
+    );
+    assert!(
+        c[0].verdict.starts_with("a continues on first claim"),
+        "{}",
+        c[0].verdict
+    );
+    assert_eq!(
+        store.read().unwrap().claims_of("b").count(),
+        0,
+        "nothing recorded on a conflict"
+    );
+
+    assert_eq!(registry::release(&store, &a, None).unwrap(), 1);
+    assert!(
+        registry::claim(&store, &b, "paths", &["src/x.rs".to_owned()])
+            .unwrap()
+            .claimed
+    );
+    // A person there wins a claim over a holder no one is with, and both hold it then.
+    registry::heartbeat(&store, &a, true).unwrap();
+    let got = registry::claim(&store, &a, "paths", &["src/**".to_owned()]).unwrap();
+    assert!(got.claimed, "{got:?}");
+    assert!(
+        got.conflicts[0]
+            .verdict
+            .starts_with("a continues on someone is there")
+    );
+    assert!(registry::claim(&store, &b, "nonsense", &[]).is_err());
+}
+
+#[test]
+fn a_lost_session_releases_its_claims_and_says_so() {
+    let (_d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let a = session(&store, &clone, "a");
+    registry::claim(&store, &a, "main", &[]).unwrap();
+    store
+        .change(|r, at| {
+            r.sessions[0].heartbeat = at - registry::LOST_S - 1;
+            Ok(())
+        })
+        .unwrap();
+    let r = store.read().unwrap();
+    assert_eq!(r.session("a").unwrap().state(registry::now()), "lost");
+    assert_eq!(r.claims.len(), 0);
+    assert!(r.log.iter().any(|e| e.kind == "lost"));
+    assert!(
+        registry::heartbeat(&store, &a, false).is_ok(),
+        "a heartbeat brings it back"
+    );
+}
+
+#[test]
+fn reserved_numbers_never_repeat_and_count_every_place() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let one = worktree(&clone, d.path(), "one");
+    // One's D2, not committed, already counts.
+    write(
+        &one,
+        "docs/decisions.md",
+        &format!("{LOG}| D2 <a name=\"d2\"></a> | x |\n"),
+    );
+    let n1 = registry::reserve(&store, &clone, "docs/decisions.md", "D", None).unwrap();
+    let n2 = registry::reserve(&store, &one, "docs/decisions.md", "D", None).unwrap();
+    assert_eq!((n1.as_str(), n2.as_str()), ("D3", "D4"));
+    // D3 lands on main: spent, and the next is still D5.
+    write(
+        &clone,
+        "docs/decisions.md",
+        &format!("{LOG}| D3 <a name=\"d3\"></a> | y |\n"),
+    );
+    commit(&clone, "D3");
+    git(&clone, &["push", "-q", "origin", "main"]);
+    let n3 = registry::reserve(&store, &clone, "docs/decisions.md", "D", None).unwrap();
+    assert_eq!(n3, "D5");
+    let held: Vec<_> = store
+        .read()
+        .unwrap()
+        .reserved
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    assert_eq!(held, ["D4", "D5"]);
+    assert!(registry::reserve(&store, &clone, "docs/decisions.md", "dx", None).is_err());
+}
+
+#[test]
+fn the_lower_score_pauses_on_a_shared_file_and_a_pin_swaps_it() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    let a = session(&store, &one, "a");
+    let b = session(&store, &two, "b");
+    write(&one, "a.txt", "one\n");
+    write(&two, "a.txt", "two\n");
+    // b has a person there; a doesn't.
+    registry::heartbeat(&store, &b, true).unwrap();
+
+    let v = score::check_paths(&store, &a, &[one.join("a.txt").display().to_string()]).unwrap();
+    assert_eq!(v.allowed, Vec::<String>::new());
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert_eq!(v.paused[0].holder, "b");
+    assert!(
+        v.paused[0]
+            .why
+            .starts_with("b continues on someone is there"),
+        "{}",
+        v.paused[0].why
+    );
+
+    // b asks about the same file: it continues, and is told a is paused.
+    let v = score::check_paths(&store, &b, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.allowed, ["a.txt"]);
+    assert!(
+        v.notices[0].contains("a's writes there are paused"),
+        "{:?}",
+        v.notices
+    );
+
+    // A person puts a first: it continues.
+    registry::pin(&store, &a, true).unwrap();
+    let v = score::check_paths(&store, &a, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.allowed, ["a.txt"]);
+    let r = store.read().unwrap();
+    let kinds: Vec<_> = r.log.iter().map(|e| e.kind.as_str()).collect();
+    assert!(
+        kinds.contains(&"paused") && kinds.contains(&"cleared") && kinds.contains(&"pin"),
+        "{kinds:?}"
+    );
+    assert!(r.paused.is_empty());
+}
+
+#[test]
+fn a_place_out_of_reach_wins_over_an_unattended_session_but_not_an_attended_one() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    // A cloud session's branch changed b.txt; nobody here is registered for it.
+    let cloud = d.path().join("cloud");
+    git(
+        d.path(),
+        &[
+            "clone",
+            "-q",
+            d.path().join("origin.git").to_str().unwrap(),
+            cloud.to_str().unwrap(),
+        ],
+    );
+    git(&cloud, &["switch", "-q", "-c", "claude/cloud"]);
+    write(&cloud, "b.txt", "cloud\n");
+    commit(&cloud, "cloud edits b");
+    git(&cloud, &["push", "-q", "origin", "claude/cloud"]);
+    git(&clone, &["fetch", "-q"]);
+    let one = worktree(&clone, d.path(), "one");
+    let a = session(&store, &one, "a");
+
+    let v = score::check_paths(&store, &a, &["b.txt".to_owned()]).unwrap();
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert_eq!(v.paused[0].holder, "origin/claude/cloud");
+    assert!(
+        v.paused[0].why.contains("can't be paused"),
+        "{}",
+        v.paused[0].why
+    );
+
+    registry::heartbeat(&store, &a, true).unwrap();
+    let v = score::check_paths(&store, &a, &["b.txt".to_owned()]).unwrap();
+    assert_eq!(v.allowed, ["b.txt"]);
+    assert!(v.notices[0].contains("can't be reached"), "{:?}", v.notices);
+    // An untouched file is free.
+    let v = score::check_paths(&store, &a, &["a.txt".to_owned()]).unwrap();
+    assert!(v.paused.is_empty() && v.notices.is_empty());
+    assert!(score::check_paths(&store, &a, &["/elsewhere/x".to_owned()]).is_err());
+}

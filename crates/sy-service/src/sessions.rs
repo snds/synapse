@@ -37,9 +37,28 @@ pub struct ProjectWork {
     pub tracker: Tracker,
     /// One report per repository the project's checkouts are in.
     pub reports: Vec<sy_session::SessionReport>,
+    /// Sessions registered in those repositories (W1), newest first.
+    pub sessions: Vec<SessionRow>,
+    /// What happened to them lately: begins, claims, pauses, releases. Newest first.
+    pub events: Vec<sy_session::registry::Event>,
     /// Checkouts that couldn't be read, with the reason.
     pub unread: Vec<String>,
 }
+
+/// A registered session as Projects shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SessionRow {
+    pub session: sy_session::registry::Session,
+    /// `active`, `quiet`, `lost` or `ended`.
+    pub state: String,
+    pub claims: Vec<sy_session::registry::Claim>,
+    pub score: sy_session::score::Score,
+    pub paused: Vec<sy_session::registry::Paused>,
+}
+
+/// How many recent events Projects shows.
+const EVENTS: usize = 20;
 
 /// The project's tracker and the work in its checkouts.
 pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
@@ -57,11 +76,63 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
             Err(e) => unread.push(format!("{dir}: {e}")),
         }
     }
+    let (sessions, events) = registered(&reports);
     Ok(ProjectWork {
         tracker,
         reports,
+        sessions,
+        events,
         unread,
     })
+}
+
+/// The registry's sessions and events for these repositories. An unreadable registry shows none.
+fn registered(
+    reports: &[sy_session::SessionReport],
+) -> (Vec<SessionRow>, Vec<sy_session::registry::Event>) {
+    use sy_session::registry::{Store, locate, now};
+    let Some(r) = Store::default_dir().and_then(|d| Store::at(d).read().ok()) else {
+        return (Vec::new(), Vec::new());
+    };
+    let keys: Vec<String> = reports
+        .iter()
+        .filter_map(|x| locate(Path::new(&x.repo)).ok().map(|k| k.0))
+        .collect();
+    let at = now();
+    let mut rows: Vec<SessionRow> = r
+        .sessions
+        .iter()
+        .filter(|s| keys.contains(&s.repo))
+        .map(|s| SessionRow {
+            state: s.state(at).to_owned(),
+            claims: r.claims_of(&s.id).cloned().collect(),
+            score: sy_session::score::of_session(s, &r, at, &[]),
+            paused: r
+                .paused
+                .iter()
+                .filter(|p| p.session == s.id)
+                .cloned()
+                .collect(),
+            session: s.clone(),
+        })
+        .collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.session.heartbeat));
+    let events = r
+        .log
+        .iter()
+        .rev()
+        .filter(|e| keys.contains(&e.repo))
+        .take(EVENTS)
+        .cloned()
+        .collect();
+    (rows, events)
+}
+
+/// A person puts a session first, or takes that back, from the app (plan 13 §6.3: your word).
+pub fn pin(id: &str, on: bool) -> Result<(), String> {
+    let dir = sy_session::registry::Store::default_dir()
+        .ok_or_else(|| "no data folder on this system".to_owned())?;
+    sy_session::registry::pin(&sy_session::registry::Store::at(dir), id, on)
 }
 
 /// Linear through a working OAE lane, else the repo's tracker, else the checklist.
