@@ -41,6 +41,10 @@ pub struct Approvals {
     /// A workspace tool's name → the hashes a person trusted it at, to decide checks (D143).
     #[serde(default)]
     pub tools: BTreeMap<String, Vec<String>>,
+    /// A workspace tool's name → the merged hashes whose intent lock held ([`crate::intent`]):
+    /// trusted by the merge, without asking.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub merged: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +57,13 @@ pub struct Approved {
 }
 
 impl Approvals {
+    /// Whether a tool is trusted at this hash: by a person, or by a merge whose intent held.
+    pub fn trusts(&self, tool: &str, hash: &str) -> bool {
+        [&self.tools, &self.merged]
+            .iter()
+            .any(|m| m.get(tool).is_some_and(|l| l.iter().any(|h| h == hash)))
+    }
+
     pub fn load(runs: &Path) -> Approvals {
         std::fs::read_to_string(runs.join("approvals.json"))
             .ok()
@@ -185,12 +196,7 @@ pub fn read_evidence(dir: &Path) -> Result<(Evidence, String, BTreeMap<String, S
 /// every other file in the manifest's folder and below, so an edit to any code the tool can run is a
 /// different tool. Markdown, caches and hidden folders are left out: they never run.
 pub fn tool_hash(root: &Path, t: &sy_check::tools::Tool) -> String {
-    let mut files = vec![t.manifest_path.clone(), t.entry_path.clone()];
-    if let Some(dir) = Path::new(&t.manifest_path).parent() {
-        tool_files(root, dir, &mut files);
-    }
-    files.sort();
-    files.dedup();
+    let files = tool_file_list(root, t);
     let mut h = blake3::Hasher::new();
     for rel in &files {
         h.update(rel.as_bytes());
@@ -199,6 +205,17 @@ pub fn tool_hash(root: &Path, t: &sy_check::tools::Tool) -> String {
         h.update(&[0]);
     }
     h.finalize().to_hex().to_string()
+}
+
+/// Every file a tool's hash covers, relative to the workspace, sorted.
+pub fn tool_file_list(root: &Path, t: &sy_check::tools::Tool) -> Vec<String> {
+    let mut files = vec![t.manifest_path.clone(), t.entry_path.clone()];
+    if let Some(dir) = Path::new(&t.manifest_path).parent() {
+        tool_files(root, dir, &mut files);
+    }
+    files.sort();
+    files.dedup();
+    files
 }
 
 /// The files under `dir` (relative to `root`, `/`-separated) that a tool's hash covers.
@@ -246,11 +263,7 @@ pub fn bind<'a>(ws: &'a Workspace, approvals: &Approvals, id: &str) -> Bound<'a>
         return Bound::None;
     };
     let hash = tool_hash(&ws.root, t);
-    if approvals
-        .tools
-        .get(&t.manifest.name)
-        .is_some_and(|l| l.contains(&hash))
-    {
+    if approvals.trusts(&t.manifest.name, &hash) {
         Bound::Tool(t, hash)
     } else {
         Bound::Untrusted(t, hash)
@@ -267,10 +280,7 @@ pub fn workspace_checks(
         .filter(|t| !t.manifest.implements.is_empty())
         .map(|t| {
             let hash = tool_hash(&ws.root, t);
-            let trusted = approvals
-                .tools
-                .get(&t.manifest.name)
-                .is_some_and(|l| l.contains(&hash));
+            let trusted = approvals.trusts(&t.manifest.name, &hash);
             (
                 t.manifest.name.clone(),
                 t.manifest.implements.clone(),
@@ -307,7 +317,8 @@ pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, Str
 /// terminal: an agent may suspend a tool on its owner's word, never trust one.
 pub fn revoke_tool(runs: &Runs, name: &str) -> Result<usize, String> {
     let mut a = Approvals::load(&runs.dir);
-    let n = a.tools.remove(name).map(|l| l.len()).unwrap_or(0);
+    let n = a.tools.remove(name).map(|l| l.len()).unwrap_or(0)
+        + a.merged.remove(name).map(|l| l.len()).unwrap_or(0);
     if n > 0 {
         a.save(&runs.dir)?;
     }

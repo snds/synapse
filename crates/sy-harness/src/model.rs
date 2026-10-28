@@ -20,6 +20,20 @@ pub struct Harness {
     pub scope: Scope,
     pub criteria: Vec<Criterion>,
     pub policy: Policy,
+    /// Why the gate loosened or changed meaning, version by version, append-only: the intent
+    /// gate ([`crate::intent`]) passes such a change only when it's listed here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub amendments: Vec<Amendment>,
+}
+
+/// One version's reason for loosening a harness or changing what it means.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Amendment {
+    pub version: u32,
+    pub why: String,
+    /// The changes it explains, as the intent gate keys them (`c4:threshold`, `policy:retries`).
+    pub changes: Vec<String>,
 }
 
 /// Where a harness applies: the domain and area, the output, the requests that select it, and the

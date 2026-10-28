@@ -3,9 +3,10 @@
 //!
 //! - **What changes:** criteria added, retired or changed (level, statement, check, threshold,
 //!   supply), and the version.
-//! - **Whether it relaxes the gate:** a `must` or `must-not` retired or made a `should`, a measured
-//!   check handed to a judge, a person or nobody. Thresholds are listed, not judged: whether a
-//!   higher number is looser depends on the check.
+//! - **Whether it relaxes the gate:** the intent gate's loosenings ([`crate::intent`]): a `must`
+//!   or `must-not` retired or made a `should`, a measured check handed to a judge, a person or
+//!   nobody, evidence dropped, more retries, fewer triggers. Thresholds are listed, not judged:
+//!   whether a higher number is looser depends on the check.
 //! - **Runs it would change:** each recent run of this harness whose evidence is still there,
 //!   replayed against the changed harness without saving anything, and the ones whose verdict
 //!   would differ.
@@ -47,23 +48,12 @@ fn check_words(c: &Check) -> String {
     }
 }
 
-fn binding(l: Level) -> bool {
-    l != Level::Should
-}
-
-/// What one criterion's change does, and whether it relaxes the gate.
-fn criterion_change(b: &Criterion, a: &Criterion) -> (Vec<String>, Vec<String>) {
+/// What one criterion's change does. Whether it relaxes the gate is the intent gate's call
+/// ([`crate::intent::diff_harness`]), so the review and CI agree.
+fn criterion_change(b: &Criterion, a: &Criterion) -> Vec<String> {
     let mut what = Vec::new();
-    let mut relax = Vec::new();
     if b.level != a.level {
         what.push(format!("{}: {} → {}", a.id, level(b.level), level(a.level)));
-        if binding(b.level) && !binding(a.level) {
-            relax.push(format!(
-                "{} no longer fails the run: {} → should",
-                a.id,
-                level(b.level)
-            ));
-        }
     }
     if b.statement != a.statement {
         what.push(format!(
@@ -78,14 +68,6 @@ fn criterion_change(b: &Criterion, a: &Criterion) -> (Vec<String>, Vec<String>) 
             check_words(&b.check),
             check_words(&a.check)
         ));
-        let measured = |c: &Check| matches!(c, Check::Measured { .. });
-        if measured(&b.check) && !measured(&a.check) && binding(a.level) {
-            relax.push(format!(
-                "{} is no longer measured: {} decides it now",
-                a.id,
-                check_words(&a.check)
-            ));
-        }
     }
     if b.supply != a.supply {
         what.push(format!(
@@ -103,7 +85,7 @@ fn criterion_change(b: &Criterion, a: &Criterion) -> (Vec<String>, Vec<String>) 
             a.evidence.join(", ")
         ));
     }
-    (what, relax)
+    what
 }
 
 /// The harness a change starts from: the file's own before, else the library's.
@@ -150,7 +132,16 @@ pub fn context(
         };
         let before = before_of(id, e.before);
         let mut what = Vec::new();
-        let mut relax = Vec::new();
+        let mut relax: Vec<String> = before
+            .as_ref()
+            .map(|b| {
+                crate::intent::diff_harness(b, &after)
+                    .into_iter()
+                    .filter(|c| c.weight == crate::intent::Weight::Loosens)
+                    .map(|c| c.what)
+                    .collect()
+            })
+            .unwrap_or_default();
         match &before {
             None => what.push(format!("a new harness, v{}", after.version)),
             Some(b) => {
@@ -172,11 +163,7 @@ pub fn context(
                             level(a.level),
                             a.statement
                         )),
-                        Some(bc) => {
-                            let (w, r) = criterion_change(bc, a);
-                            what.extend(w);
-                            relax.extend(r);
-                        }
+                        Some(bc) => what.extend(criterion_change(bc, a)),
                     }
                 }
                 for bc in b
@@ -185,21 +172,12 @@ pub fn context(
                     .filter(|x| after.criteria.iter().all(|a| a.id != x.id))
                 {
                     what.push(format!("{} retired: {}", bc.id, bc.statement));
-                    if binding(bc.level) {
-                        relax.push(format!("{} ({}) no longer applies", bc.id, level(bc.level)));
-                    }
                 }
                 if b.policy != after.policy {
                     what.push(format!(
                         "the policy changes: retry cap {} → {}",
                         b.policy.retry_cap, after.policy.retry_cap
                     ));
-                    if after.policy.retry_cap > b.policy.retry_cap {
-                        relax.push(format!(
-                            "more retries before a person is asked: {} → {}",
-                            b.policy.retry_cap, after.policy.retry_cap
-                        ));
-                    }
                 }
             }
         }

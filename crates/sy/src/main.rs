@@ -113,6 +113,12 @@ Commands:
   harness trust-tool <workspace> <tool> [--revoke]
                         a person trusts a workspace tool, at its current hash, to decide the checks
                         it implements; at a terminal only. --revoke withdraws it, from anywhere
+  harness intent <workspace> [--record] [--json]
+                        the intent gate: replays each workspace tool that decides checks against
+                        its intent.lock.json; --record trusts each merged version whose lock holds
+  harness intent-diff <before.json> <after.json> [--json]
+                        a harness change's effect on the gate (tightens, loosens, changes meaning);
+                        exit 1 when a loosening or change of meaning isn't in a new amendment
   harness gate <workspace> <harness> --evidence <folder> [--task <request>] [--intent <i>]
                [--mode explore|ship] [--run <id>] [--escape <reason>] [--json]
                         runs the harness's checks on the evidence and writes the verdict: measured,
@@ -2108,9 +2114,11 @@ fn harness(args: &[String]) -> (u8, String) {
         Some("ci") => harness_ci(&args[1..]),
         Some("surfaces") => harness_surfaces(&args[1..]),
         Some("trust-tool") => harness_trust_tool(&args[1..]),
+        Some("intent") => harness_intent(&args[1..]),
+        Some("intent-diff") => harness_intent_diff(&args[1..]),
         _ => (
             2,
-            "usage: sy harness resolve|brief|coverage|lint|checks|gate|decide|runs|propose|start|finish|hook|mcp|ci|surfaces|trust-tool|compile|accept|research …; run 'sy --help'"
+            "usage: sy harness resolve|brief|coverage|lint|checks|gate|decide|runs|propose|start|finish|hook|mcp|ci|surfaces|trust-tool|intent|intent-diff|compile|accept|research …; run 'sy --help'"
                 .to_owned(),
         ),
     }
@@ -3086,6 +3094,93 @@ fn harness_trust_tool(args: &[String]) -> (u8, String) {
         ),
         Err(e) => (1, format!("sy harness trust-tool: {e}")),
     }
+}
+
+/// `sy harness intent <workspace> [--record] [--json]`: the intent gate for workspace tools
+/// (sy_harness::intent). Recording trusts only merged versions whose lock holds, so an agent may
+/// run it: it can't trust an edit no one merged, or one that changes what the tool catches.
+fn harness_intent(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &["--runs", "--dialect"]);
+    let [root] = pos.as_slice() else {
+        return (2, "sy harness intent: <workspace>".to_owned());
+    };
+    let rootp = std::path::Path::new(root);
+    let ws = match harness_workspace("intent", rootp, args) {
+        Ok(w) => w,
+        Err(e) => return e,
+    };
+    let runs = match harness_runs_dir("intent", rootp, args) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let save = args.iter().any(|a| a == "--record");
+    let found = match sy_harness::intent::record(&ws, &runs, save) {
+        Ok(f) => f,
+        Err(e) => return (1, format!("sy harness intent: {e}")),
+    };
+    if args.iter().any(|a| a == "--json") {
+        return (0, serde_json::to_string_pretty(&found).expect("serializes"));
+    }
+    let mut out = String::new();
+    for t in &found {
+        let standing = match (t.status.as_str(), t.trusted, save) {
+            ("holds", true, _) => "holds; trusted",
+            ("holds", false, true) => "holds; trusted now, by its merge",
+            ("holds", false, false) => "holds; --record trusts it",
+            (_, true, _) => "trusted earlier; this version can't be checked",
+            _ => "a person decides its checks",
+        };
+        out.push_str(&format!("  {:<22} {:<14} {standing}\n", t.tool, t.status));
+        for n in &t.notes {
+            out.push_str(&format!("      {n}\n"));
+        }
+    }
+    (0, out)
+}
+
+/// `sy harness intent-diff <before.json> <after.json> [--json]`: what a harness change does to
+/// the gate, and whether each loosening and change of meaning is explained (CI runs it on every
+/// changed harness against the pull request's base).
+fn harness_intent_diff(args: &[String]) -> (u8, String) {
+    let pos = positionals(args, &[]);
+    let [before, after] = pos.as_slice() else {
+        return (
+            2,
+            "sy harness intent-diff: <before.json> <after.json>".to_owned(),
+        );
+    };
+    let read = |p: &str| {
+        std::fs::read_to_string(p)
+            .map_err(|e| e.to_string())
+            .and_then(|t| sy_harness::Harness::parse(&t))
+            .map_err(|e| (1, format!("sy harness intent-diff: {p}: {e}")))
+    };
+    let (b, a) = match (read(before), read(after)) {
+        (Ok(b), Ok(a)) => (b, a),
+        (Err(e), _) | (_, Err(e)) => return e,
+    };
+    let r = sy_harness::intent::gate_harness(&b, &a);
+    let code = u8::from(!r.problems.is_empty());
+    if args.iter().any(|a| a == "--json") {
+        return (code, serde_json::to_string_pretty(&r).expect("serializes"));
+    }
+    let mut out = format!("{} v{} → v{}\n", r.id, r.from, r.to);
+    if r.changes.is_empty() {
+        out.push_str("  no change to the gate\n");
+    }
+    for c in &r.changes {
+        let w = match c.weight {
+            sy_harness::intent::Weight::Tightens => "tightens",
+            sy_harness::intent::Weight::Neutral => "neutral",
+            sy_harness::intent::Weight::Loosens => "loosens",
+            sy_harness::intent::Weight::Meaning => "meaning",
+        };
+        out.push_str(&format!("  {w:<9} {:<22} {}\n", c.key, c.what));
+    }
+    for p in &r.problems {
+        out.push_str(&format!("  FAIL: {p}\n"));
+    }
+    (code, out)
 }
 
 /// Adds a harness change's own review context (plan 12 §3): what changes, where it relaxes the

@@ -1186,6 +1186,7 @@ fn skeleton(role: &Role, output: &str, terms: &[String]) -> Option<Harness> {
             },
             proposals_per_day: Some(5),
         },
+        amendments: Vec::new(),
     };
     Harness::parse(&serde_json::to_string(&h).ok()?).ok()
 }
