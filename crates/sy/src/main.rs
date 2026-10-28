@@ -4679,6 +4679,7 @@ fn asks(args: &[String]) -> (u8, String) {
                     facts.push(format!("for {w}"));
                 }
                 match (x.open(), x.age_days) {
+                    (true, Some(1)) => facts.push("open 1 day".to_owned()),
                     (true, Some(d)) => facts.push(format!("open {d} days")),
                     (false, _) => facts.push(x.status.clone()),
                     _ => {}
