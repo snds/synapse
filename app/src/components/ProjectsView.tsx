@@ -646,6 +646,19 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
                   </Button>
                 )}
               </div>
+              {s.item && (
+                <p className="text-xs break-words">
+                  <span className="font-medium">On {s.rank?.title ?? s.item}</span>
+                  <span className="font-mono text-muted-foreground"> {s.item}</span>
+                  {s.rank && s.rank.status !== "missing" && (
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {s.rank.critical === 0 ? "nothing waits on it" : `${s.rank.critical} ${s.rank.critical === 1 ? "item waits" : "items wait"} on it`}
+                      {s.rank.goal_index === 0 ? " · in the current goal" : s.rank.goal_index != null ? ` · in a later goal (${s.rank.goal_index + 1} of ${s.rank.goals_open})` : ""}
+                    </span>
+                  )}
+                </p>
+              )}
               {r.claims.length > 0 && (
                 <p className="text-xs text-muted-foreground break-words">
                   Holds {r.claims.map((c) => (c.kind === "main" ? "main" : `${c.kind} ${c.values.join(", ")}`)).join("; ")}

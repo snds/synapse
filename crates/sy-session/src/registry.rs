@@ -54,6 +54,12 @@ pub struct Session {
     pub attended: Option<u64>,
     /// A person put it first (§6.3: your word).
     pub pinned: bool,
+    /// Where its item lives: `checklist:<file>` or `github:<owner/repo>`.
+    #[serde(default)]
+    pub work: Option<String>,
+    /// Its item's place in the work list when last read (§6.3: critical path, goal order).
+    #[serde(default)]
+    pub rank: Option<Rank>,
     #[ts(type = "number | null")]
     pub ended: Option<u64>,
 }
@@ -76,6 +82,124 @@ impl Session {
     /// Whether it still holds what it claimed.
     pub fn live(&self, now: u64) -> bool {
         matches!(self.state(now), "active" | "quiet")
+    }
+}
+
+/// A session's item in its work list, for the score: how many open items wait on it, and which
+/// goal it serves, counted among the goals that still have open work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Rank {
+    pub item: String,
+    /// The item's title; none when the work list doesn't have it.
+    pub title: Option<String>,
+    /// The item's status, or `missing`.
+    pub status: String,
+    /// Open items that wait on it, directly or through others; zero once it's done.
+    pub critical: u32,
+    pub goal: Option<String>,
+    pub goal_title: Option<String>,
+    /// Its goal's place among the goals with open work, from 0: the current goal.
+    pub goal_index: Option<u32>,
+    /// How many goals still have open work.
+    pub goals_open: u32,
+    #[ts(type = "number")]
+    pub at: u64,
+}
+
+/// Reads a work list named the way a session stores it.
+pub fn read_work(work: &str) -> Result<crate::work::WorkList, String> {
+    if let Some(file) = work.strip_prefix("checklist:") {
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+        Ok(crate::work::parse(&text, file))
+    } else if let Some(repo) = work.strip_prefix("github:") {
+        crate::work::github(repo)
+    } else {
+        Err(format!(
+            "{work}: a work list is checklist:<file> or github:<owner/repo>"
+        ))
+    }
+}
+
+/// Where `item` stands in `list`.
+pub fn rank_of(list: &crate::work::WorkList, item: &str, at: u64) -> Rank {
+    let found = list.items.iter().find(|i| i.id.as_deref() == Some(item));
+    let open_goals: Vec<&crate::work::Goal> = list
+        .goals
+        .iter()
+        .filter(|g| {
+            list.items
+                .iter()
+                .any(|i| i.open() && i.goal.as_ref() == Some(&g.id))
+        })
+        .collect();
+    let goal = found.and_then(|i| i.goal.clone());
+    let goal_index = goal
+        .as_ref()
+        .and_then(|g| open_goals.iter().position(|x| &x.id == g))
+        .map(|n| n as u32);
+    Rank {
+        item: item.to_owned(),
+        title: found.map(|i| i.title.clone()),
+        status: found.map_or_else(|| "missing".to_owned(), |i| i.status.clone()),
+        critical: found.filter(|i| i.open()).map_or(0, |i| i.dependents),
+        goal_title: goal
+            .as_ref()
+            .and_then(|g| list.goals.iter().find(|x| &x.id == g))
+            .map(|g| g.title.clone()),
+        goal,
+        goal_index,
+        goals_open: open_goals.len() as u32,
+        at,
+    }
+}
+
+/// Names the item a session is on and where it lives, and ranks it there. A GitHub list is read
+/// now, once, so a write check never waits on the network; a checklist is read again each time the
+/// score is worked out.
+pub fn set_item(store: &Store, id: &str, item: &str, work: &str) -> Result<Session, String> {
+    let work = normalize_work(work)?;
+    let list = read_work(&work)?;
+    let rank = rank_of(&list, item, now());
+    if rank.status == "missing" {
+        return Err(format!("{item} isn't an item in {}", list.from));
+    }
+    store.change(|r, at| {
+        let s = r.session_mut(id)?;
+        s.item = Some(item.to_owned());
+        s.work = Some(work.clone());
+        s.rank = Some(rank.clone());
+        let repo = s.repo.clone();
+        r.note(
+            at,
+            &repo,
+            "item",
+            Some(id),
+            format!(
+                "{id} is on {item}{}",
+                rank.title
+                    .as_ref()
+                    .map(|t| format!(" ({t})"))
+                    .unwrap_or_default()
+            ),
+        );
+        r.session(id)
+            .cloned()
+            .ok_or_else(|| format!("{id}: no such session"))
+    })
+}
+
+/// `checklist:<file>` with the file made absolute, or `github:<owner/repo>` as given.
+fn normalize_work(work: &str) -> Result<String, String> {
+    if let Some(file) = work.strip_prefix("checklist:") {
+        let abs = std::fs::canonicalize(file).map_err(|e| format!("{file}: {e}"))?;
+        Ok(format!("checklist:{}", abs.display()))
+    } else if work.starts_with("github:") {
+        Ok(work.to_owned())
+    } else {
+        Err(format!(
+            "{work}: a work list is checklist:<file> or github:<owner/repo>"
+        ))
     }
 }
 
@@ -113,7 +237,7 @@ pub struct Event {
     #[ts(type = "number")]
     pub at: u64,
     pub repo: String,
-    /// `begin`, `end`, `lost`, `claim`, `release`, `pin`, `reserve`, `paused` or `cleared`.
+    /// `begin`, `end`, `lost`, `item`, `claim`, `release`, `pin`, `reserve`, `paused` or `cleared`.
     pub kind: String,
     pub session: Option<String>,
     pub what: String,
@@ -331,12 +455,28 @@ pub struct Begin {
     pub agent: String,
     pub model: Option<String>,
     pub item: Option<String>,
+    /// Where the item lives: `checklist:<file>` or `github:<owner/repo>`.
+    pub work: Option<String>,
     pub pr: Option<String>,
 }
 
 /// Registers a session, or brings a known one back to life.
 pub fn begin(store: &Store, b: &Begin) -> Result<Session, String> {
     let (repo, worktree, branch) = locate(&b.dir)?;
+    let session = begin_inner(store, b, repo, worktree, branch)?;
+    match (&b.item, &b.work) {
+        (Some(item), Some(work)) => set_item(store, &session.id, item, work),
+        _ => Ok(session),
+    }
+}
+
+fn begin_inner(
+    store: &Store,
+    b: &Begin,
+    repo: String,
+    worktree: String,
+    branch: Option<String>,
+) -> Result<Session, String> {
     store.change(|r, at| {
         let id = b.id.clone().unwrap_or_else(|| new_id(&b.surface));
         if let Some(s) = r.sessions.iter_mut().find(|s| s.id == id) {
@@ -366,6 +506,8 @@ pub fn begin(store: &Store, b: &Begin) -> Result<Session, String> {
             heartbeat: at,
             attended: None,
             pinned: false,
+            work: None,
+            rank: None,
             ended: None,
         };
         r.sessions.push(s.clone());

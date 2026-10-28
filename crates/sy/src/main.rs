@@ -195,9 +195,12 @@ Commands:
                         one file changed in two places, a base that moved under changed files,
                         and one decision number added twice. Read-only; exits 1 on a collision
   sessions begin [--dir <path>] [--id <id>] [--surface <app>] [--agent <name>] [--model <m>]
-                 [--item <id>] [--pr <ref>] [--json]
+                 [--item <id> --checklist <file> | --github <owner/repo>] [--pr <ref>] [--json]
                         register a session (W1) and print its id; heartbeat <id> [--attended]
                         keeps its claims, end <id> releases them; list [<repo>] shows them
+  sessions item <id> <item> --checklist <file> | --github <owner/repo>
+                        the work-list item a session is on: the score then counts how many open
+                        items wait on it (critical path) and whether its goal is the current one
   sessions claim <id> item|paths|branch|main|baton [<value>…]
                         hold something. A conflict with a live session's claim is refused, with
                         who would continue and why; exits 1. release <id> [<kind>] lets go
@@ -4581,7 +4584,7 @@ fn work(args: &[String]) -> (u8, String) {
 /// `sy sessions …` (plan 13): W0's collision report, and W1's registry, claims, reserved numbers,
 /// write check and the Claude Code hooks.
 fn sessions(args: &[String]) -> (u8, String) {
-    const VALUED: [&str; 11] = [
+    const VALUED: [&str; 13] = [
         "--base",
         "--days",
         "--dir",
@@ -4593,7 +4596,15 @@ fn sessions(args: &[String]) -> (u8, String) {
         "--pr",
         "--prefix",
         "--store",
+        "--checklist",
+        "--github",
     ];
+    // Where a session's item lives: a checklist file or a GitHub repository.
+    let work_from = || {
+        flag(args, "--checklist")
+            .map(|f| format!("checklist:{f}"))
+            .or_else(|| flag(args, "--github").map(|r| format!("github:{r}")))
+    };
     let pos = positionals(args, &VALUED);
     let json = args.iter().any(|a| a == "--json");
     let store = match flag(args, "--store")
@@ -4621,6 +4632,7 @@ fn sessions(args: &[String]) -> (u8, String) {
                 agent: flag(args, "--agent").unwrap_or("unknown").to_owned(),
                 model: flag(args, "--model").map(str::to_owned),
                 item: flag(args, "--item").map(str::to_owned),
+                work: work_from(),
                 pr: flag(args, "--pr").map(str::to_owned),
             };
             match reg::begin(&store, &b) {
@@ -4643,6 +4655,30 @@ fn sessions(args: &[String]) -> (u8, String) {
             None => (2, "sy sessions end: <id>".to_owned()),
         },
         Some("list") => sessions_list(&store, pos.get(1).copied(), json),
+        Some("item") => {
+            let (Some(id), Some(item), Some(work)) = (pos.get(1), pos.get(2), work_from()) else {
+                return (2, "sy sessions item: <id> <item> --checklist <file> | --github <owner/repo>".to_owned());
+            };
+            match reg::set_item(&store, id, item, &work) {
+                Ok(s) => {
+                    let text = match &s.rank {
+                        Some(r) => format!(
+                            "{id} is on {item}{}: {} open item(s) wait on it{}",
+                            r.title.as_ref().map(|t| format!(" ({t})")).unwrap_or_default(),
+                            r.critical,
+                            match (r.goal_index, &r.goal_title) {
+                                (Some(0), Some(g)) => format!(", in the current goal, {g}"),
+                                (Some(n), Some(g)) => format!(", in a later goal, {g} ({} of {})", n + 1, r.goals_open),
+                                _ => ", in no goal with open work".to_owned(),
+                            }
+                        ),
+                        None => format!("{id} is on {item}"),
+                    };
+                    (0, show(serde_json::json!(s), text))
+                }
+                Err(e) => (2, format!("sy sessions item: {e}")),
+            }
+        }
         Some("claim") => {
             let (Some(id), Some(kind)) = (pos.get(1), pos.get(2)) else {
                 return (2, "sy sessions claim: <id> item|paths|branch|main|baton [<value>…]".to_owned());
@@ -4712,7 +4748,7 @@ fn sessions(args: &[String]) -> (u8, String) {
         }
         Some("hook") => sessions_hook(&store, pos.get(1).copied()),
         Some("hooks") => (0, sessions_hooks()),
-        _ => (2, "sy sessions: check, begin, heartbeat, end, list, claim, release, reserve, check-paths, pin, unpin, hook or hooks. Run 'sy --help'.".to_owned()),
+        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, hook or hooks. Run 'sy --help'.".to_owned()),
     }
 }
 

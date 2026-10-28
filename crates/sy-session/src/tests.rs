@@ -898,3 +898,92 @@ fn github_issues_become_the_work_list_with_their_blockers_and_prs() {
     assert!(err.contains("Could not resolve"));
     assert!(work::github("not a repo").is_err());
 }
+
+// ------------------------------------------------------------------ the score from the work list
+
+#[test]
+fn an_items_rank_counts_what_waits_on_it_and_its_goal() {
+    let w = work::parse(LIST, "c.md");
+    let at = registry::now();
+    let lib = registry::rank_of(&w, "i-lib", at);
+    assert_eq!(
+        (lib.critical, lib.goal_index, lib.goals_open),
+        (1, Some(0), 2)
+    );
+    assert_eq!(lib.goal_title.as_deref(), Some("Ship it"));
+    let plug = registry::rank_of(&w, "i-plug", at);
+    assert_eq!(
+        (plug.critical, plug.goal_index),
+        (0, Some(1)),
+        "a later goal"
+    );
+    assert_eq!(
+        registry::rank_of(&w, "i-snap", at).critical,
+        0,
+        "done: nothing waits any more"
+    );
+    assert_eq!(registry::rank_of(&w, "nope", at).status, "missing");
+}
+
+#[test]
+fn the_score_decides_on_critical_path_then_goal_order_and_follows_the_checklist() {
+    let (d, clone) = repo();
+    let reg = tempfile::tempdir().unwrap();
+    let store = Store::at(reg.path());
+    let list = d.path().join("checklist.md");
+    std::fs::write(&list, LIST).unwrap();
+    let work = format!("checklist:{}", list.display());
+    let one = worktree(&clone, d.path(), "one");
+    let two = worktree(&clone, d.path(), "two");
+    let a = session(&store, &one, "a");
+    let b = session(&store, &two, "b");
+    write(&one, "a.txt", "one\n");
+    write(&two, "a.txt", "two\n");
+
+    // a's item has one item waiting on it; b's has none: a continues on critical path.
+    registry::set_item(&store, &a, "i-lib", &work).unwrap();
+    registry::set_item(&store, &b, "i-pol", &work).unwrap();
+    let v = score::check_paths(&store, &b, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert!(v.paused[0].why.starts_with("a continues on critical path (a: 1 open item waits on i-lib; b: nothing waits on i-pol)"), "{}", v.paused[0].why);
+
+    // Close what waited on i-lib, in the file: the score follows without re-registering. Now both
+    // have nothing waiting, and a's item in the current goal beats b's in a later one.
+    registry::set_item(&store, &b, "i-plug", &work).unwrap();
+    std::fs::write(&list, LIST.replace("- [ ] Interview", "- [x] Interview")).unwrap();
+    let v = score::check_paths(&store, &b, &["a.txt".to_owned()]).unwrap();
+    assert_eq!(v.paused.len(), 1, "{v:?}");
+    assert!(v.paused[0].why.starts_with("a continues on goal order (a: i-lib is in the current goal, Ship it; b: i-plug is in a later goal, Later (2 of 2))"), "{}", v.paused[0].why);
+
+    // A session with no item ranks below one that has one.
+    let c = session(&store, &one, "c");
+    let r = store.read().unwrap();
+    let at = registry::now();
+    let (sa, sc) = (
+        score::of_session(r.session("a").unwrap(), &r, at, &[]),
+        score::of_session(r.session(&c).unwrap(), &r, at, &[]),
+    );
+    assert_eq!(score::compare(&sa, &sc).0, std::cmp::Ordering::Greater);
+
+    assert!(
+        registry::set_item(&store, &a, "i-none", &work).is_err(),
+        "not in the list"
+    );
+    assert!(
+        registry::set_item(&store, &a, "i-lib", "elsewhere").is_err(),
+        "not a work list"
+    );
+}
+
+#[test]
+fn a_registry_from_before_items_had_ranks_still_loads() {
+    let reg = tempfile::tempdir().unwrap();
+    std::fs::write(
+        reg.path().join("registry.json"),
+        r#"{"sessions":[{"id":"old","repo":"/r/.git","worktree":"/r","branch":"main","surface":"cli","agent":"t","model":null,"item":null,"pr":null,"started":1,"heartbeat":1,"attended":null,"pinned":false,"ended":null}],"claims":[],"reserved":[],"paused":[],"log":[]}"#,
+    )
+    .unwrap();
+    let r = Store::at(reg.path()).read().unwrap();
+    let s = r.session("old").unwrap();
+    assert!(s.work.is_none() && s.rank.is_none());
+}
