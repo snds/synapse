@@ -209,6 +209,18 @@ Commands:
                         file is paused, with the deciding factor; exits 1 when one is paused
   sessions pin|unpin <id>
                         put a session first, or not: a person's word, at a terminal only
+  work list|next <workspace> <baton> [--github owner/repo] [--json]
+                        a project's work list (plan 13, W2): its checklist beside the baton, or
+                        a repository's open issues through gh. Each item with what it waits on
+                        and how many wait on it; next is what's ready to start. Exits 1 when the
+                        checklist has an error (a loop, a repeated id)
+  work add <workspace> <baton> --title \"<line>\" [--id <id>] [--goal <id>] [--needs a,b]
+           [--priority <n>] [--ask <who>]
+                        a proposal adding an item, placed after what it needs, then by goal,
+                        priority and age. Saved for review; sy apply writes it
+  work view <workspace> <baton> [--github owner/repo]
+                        a proposal bringing the baton's next-items view up to date. The baton
+                        needs the view's two marker lines once; the message says which
   sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
                         sessions hook <event> is what they run. Every hook fails open
                         All of them take --store <dir> for another registry folder
@@ -240,6 +252,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("access") => access(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
+        Some("work") => work(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4399,6 +4412,172 @@ fn setup(args: &[String]) -> (u8, String) {
 
 /// `sy access show|resolve` (D146): read-only. A resolution prints to stdout whatever its verdict,
 /// so an agent reads the reason beside the exit code.
+/// `sy work list|next|add|view <workspace> <baton> …` (plan 13, W2): a project's work list, from
+/// its checklist or, with `--github`, the repository's open issues. Adding an item and updating the
+/// baton's next-items view are proposals, saved for review like `sy propose`, never written here.
+fn work(args: &[String]) -> (u8, String) {
+    use sy_session::work as w;
+    const VALUED: [&str; 9] = [
+        "--github",
+        "--title",
+        "--id",
+        "--goal",
+        "--needs",
+        "--priority",
+        "--ask",
+        "--project",
+        "--db",
+    ];
+    let pos = positionals(args, &VALUED);
+    let json = args.iter().any(|a| a == "--json");
+    let (Some(cmd), Some(root), Some(baton)) = (pos.first(), pos.get(1), pos.get(2)) else {
+        return (2, "sy work: list|next|add|view <workspace> <baton> [--github owner/repo]. Run 'sy --help'.".to_owned());
+    };
+    let root = std::path::Path::new(root);
+    let read_list = || -> Result<w::WorkList, String> {
+        match flag(args, "--github") {
+            Some(repo) => w::github(repo),
+            None => {
+                let rel = w::checklist_path(baton);
+                let text = match std::fs::read_to_string(root.join(&rel)) {
+                    Ok(t) => t,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                    Err(e) => return Err(format!("{rel}: {e}")),
+                };
+                Ok(w::parse(&text, &rel))
+            }
+        }
+    };
+    // save_and_show finds the workspace and its proposal store from the first argument.
+    let store_args: Vec<String> = args[1..].to_vec();
+    match *cmd {
+        "list" | "next" => {
+            let list = match read_list() {
+                Ok(l) => l,
+                Err(e) => return (2, format!("sy work {cmd}: {e}")),
+            };
+            if json {
+                return (0, serde_json::to_string_pretty(&list).unwrap_or_default());
+            }
+            let mut out = vec![format!("Work list: {} ({})", list.from, list.source)];
+            if list.items.is_empty() {
+                out.push(if list.source == "github" {
+                    "No open issues.".to_owned()
+                } else {
+                    "No items yet. 'sy work add' proposes the first.".to_owned()
+                });
+            }
+            for i in list.items.iter().filter(|i| *cmd == "list" || i.next) {
+                let mark = match i.status.as_str() {
+                    "done" => "✓",
+                    "dropped" => "–",
+                    "waiting" => "…",
+                    _ if i.next => "→",
+                    _ => "·",
+                };
+                let mut facts = vec![i.status.clone()];
+                if !i.blocked_by.is_empty() {
+                    facts.push(format!("waits on {}", i.blocked_by.join(", ")));
+                }
+                if i.dependents > 0 {
+                    facts.push(format!("{} wait on it", i.dependents));
+                }
+                if let Some(p) = &i.pr {
+                    facts.push(format!("PR {p}"));
+                }
+                if let Some(a) = &i.ask {
+                    facts.push(format!("asks {a}"));
+                }
+                out.push(format!(
+                    "  {mark} {}{} — {}",
+                    i.id.as_deref().map(|x| format!("{x} ")).unwrap_or_default(),
+                    i.title,
+                    facts.join(" · ")
+                ));
+            }
+            for p in &list.problems {
+                let g = match p.level.as_str() {
+                    "error" => "✗",
+                    "warning" => "!",
+                    _ => "·",
+                };
+                out.push(format!("{g} {}: {}", p.level, p.what));
+            }
+            let code = u8::from(list.problems.iter().any(|p| p.level == "error"));
+            (code, out.join("\n"))
+        }
+        "add" => {
+            if flag(args, "--github").is_some() {
+                return (2, "sy work add: GitHub items are added on GitHub; proposing them there comes later".to_owned());
+            }
+            let Some(title) = flag(args, "--title") else {
+                return (
+                    2,
+                    "sy work add: --title \"<one line>\" is needed".to_owned(),
+                );
+            };
+            let priority = match flag(args, "--priority").map(str::parse::<u32>) {
+                None => None,
+                Some(Ok(n)) => Some(n),
+                Some(Err(_)) => {
+                    return (2, "sy work add: --priority takes a whole number".to_owned());
+                }
+            };
+            let new = w::NewItem {
+                title: title.to_owned(),
+                id: flag(args, "--id").map(str::to_owned),
+                goal: flag(args, "--goal").map(str::to_owned),
+                needs: flag(args, "--needs")
+                    .map(|n| {
+                        n.split(',')
+                            .map(|x| x.trim().to_owned())
+                            .filter(|x| !x.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                priority,
+                ask: flag(args, "--ask").map(str::to_owned),
+            };
+            // The baton's own title, else its folder's name.
+            let project = flag(args, "--project")
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    std::fs::read_to_string(root.join(baton))
+                        .ok()
+                        .and_then(|t| {
+                            t.lines().find_map(|l| l.strip_prefix("# ")).map(|h| {
+                                h.trim_start_matches("SESSION-STATE")
+                                    .trim_start_matches([' ', '—', '-'])
+                                    .trim()
+                                    .to_owned()
+                            })
+                        })
+                        .filter(|h| !h.is_empty())
+                        .unwrap_or_else(|| baton.rsplit('/').nth(1).unwrap_or("Project").to_owned())
+                });
+            match w::propose_add(root, baton, &project, &new) {
+                Ok((p, _)) => save_and_show("work add", &store_args, &p, json),
+                Err(e) => (1, format!("sy work add: {e}")),
+            }
+        }
+        "view" => {
+            let list = match read_list() {
+                Ok(l) => l,
+                Err(e) => return (2, format!("sy work view: {e}")),
+            };
+            match w::propose_view(root, baton, &list) {
+                Ok(Some(p)) => save_and_show("work view", &store_args, &p, json),
+                Ok(None) => (0, "The next-items view is up to date.".to_owned()),
+                Err(e) => (1, format!("sy work view: {e}")),
+            }
+        }
+        _ => (
+            2,
+            "sy work: list, next, add or view. Run 'sy --help'.".to_owned(),
+        ),
+    }
+}
+
 /// `sy sessions …` (plan 13): W0's collision report, and W1's registry, claims, reserved numbers,
 /// write check and the Claude Code hooks.
 fn sessions(args: &[String]) -> (u8, String) {

@@ -12,6 +12,7 @@ import type { Past } from "@/generated/Past";
 import type { Profile } from "@/generated/Profile";
 import type { ProjectWork } from "@/generated/ProjectWork";
 import type { SessionRow } from "@/generated/SessionRow";
+import type { WorkList } from "@/generated/WorkList";
 import type { Project } from "@/generated/Project";
 import type { Route } from "@/generated/Route";
 import type { Run } from "@/generated/Run";
@@ -25,7 +26,8 @@ import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
 import { parseAppLink, type Target } from "@/lib/links";
 import { toast } from "sonner";
 
-export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, SessionRow, Skill, Ticket };
+export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, SessionRow, Skill, Ticket, WorkList };
+export type { WorkItem } from "@/generated/WorkItem";
 export type { Moment } from "@/generated/Moment";
 export type { Note } from "@/generated/Note";
 
@@ -137,6 +139,9 @@ export const connectionsQuery = (path: string) =>
 /** The tracker that leads a project's work, and what would collide in its checkouts (plan 13, W0). */
 export const workQuery = (path: string) =>
   queryOptions({ queryKey: ["work", path], queryFn: () => api<ProjectWork>("project_work", { path }), staleTime: 30_000 });
+/** A repository's open issues as the work list (plan 13, W2), through your own gh, only when asked. */
+export const worklistQuery = (repo: string) =>
+  queryOptions({ queryKey: ["worklist", repo], queryFn: () => api<WorkList>("project_worklist", { repo }), staleTime: 60_000 });
 /** A GitHub repository's open issues and pull requests, through your own gh (only when asked). */
 export const ticketsQuery = (repo: string) =>
   queryOptions({ queryKey: ["tickets", repo], queryFn: () => api<Ticket[]>("project_tickets", { repo }), staleTime: 60_000 });

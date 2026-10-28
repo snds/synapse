@@ -3,6 +3,7 @@ import type { Event } from "./Event";
 import type { SessionReport } from "./SessionReport";
 import type { SessionRow } from "./SessionRow";
 import type { Tracker } from "./Tracker";
+import type { WorkList } from "./WorkList";
 
 export type ProjectWork = { tracker: Tracker, 
 /**
@@ -17,6 +18,15 @@ sessions: Array<SessionRow>,
  * What happened to them lately: begins, claims, pauses, releases. Newest first.
  */
 events: Array<Event>, 
+/**
+ * The checklist, when it's the work list (W2). A GitHub list is read only when asked
+ * (`project_worklist`), like tickets.
+ */
+work: WorkList | null, 
+/**
+ * Whether the baton has the next-items view's markers.
+ */
+has_view: boolean, 
 /**
  * Checkouts that couldn't be read, with the reason.
  */
