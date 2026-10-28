@@ -5,6 +5,6 @@
  */
 export type Event = { at: number, repo: string, 
 /**
- * `begin`, `end`, `lost`, `claim`, `release`, `pin`, `reserve`, `paused` or `cleared`.
+ * `begin`, `end`, `lost`, `item`, `claim`, `release`, `pin`, `reserve`, `paused` or `cleared`.
  */
 kind: string, session: string | null, what: string, };

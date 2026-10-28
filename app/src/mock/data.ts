@@ -297,24 +297,26 @@ function ordinarySample(method: string, params: unknown): unknown {
         }],
         sessions: [
           {
-            session: { id: "cc-7f3a", repo: "/Users/sample/Projects/app/.git", worktree: "/Users/sample/Projects/app/.claude/worktrees/tray-colors", branch: "claude/tray-colors", surface: "claude-code", agent: "claude", model: null, item: null, pr: null, started: 1_760_637_600, heartbeat: 1_760_641_200, attended: 1_760_641_000, pinned: false, ended: null },
+            session: { id: "cc-7f3a", repo: "/Users/sample/Projects/app/.git", worktree: "/Users/sample/Projects/app/.claude/worktrees/tray-colors", branch: "claude/tray-colors", surface: "claude-code", agent: "claude", model: null, item: "i-screens", pr: null, started: 1_760_637_600, heartbeat: 1_760_641_200, attended: 1_760_641_000, pinned: false, ended: null,
+              work: "checklist:/Users/sample/Workspace/07-projects/26-app/checklist.md",
+              rank: { item: "i-screens", title: "Build the screens on the service's API", status: "doing", critical: 1, goal: "g-stage2", goal_title: "Stage 2: app and tray", goal_index: 0, goals_open: 1, at: 1_760_641_200 } },
             state: "active",
             claims: [{ session: "cc-7f3a", kind: "paths", values: ["src/tray.rs"], at: 1_760_637_700 }],
             score: { factors: [
               { key: "word", value: 0, words: "no" }, { key: "attended", value: 1, words: "a prompt in the last 15 minutes" },
-              { key: "critical", value: 0, words: "not known until the work list (W2)" }, { key: "goal", value: 0, words: "not known until the work list (W2)" },
+              { key: "critical", value: 1, words: "1 open item waits on i-screens" }, { key: "goal", value: 1, words: "i-screens is in the current goal, Stage 2: app and tray" },
               { key: "done", value: 0, words: "no pull request" }, { key: "risk", value: 0, words: "nothing uncommitted there" },
               { key: "unreachable", value: 0, words: "registered, so it can be paused" }, { key: "first", value: 1_760_637_700, words: "since 2025-10-16 18:01 UTC" },
             ] },
             paused: [],
           },
           {
-            session: { id: "cursor-91be", repo: "/Users/sample/Projects/app/.git", worktree: "/Users/sample/Projects/app", branch: "main", surface: "cursor", agent: "codex", model: "gpt-5", item: null, pr: null, started: 1_760_639_000, heartbeat: 1_760_640_900, attended: null, pinned: false, ended: null },
+            session: { id: "cursor-91be", repo: "/Users/sample/Projects/app/.git", worktree: "/Users/sample/Projects/app", branch: "main", surface: "cursor", agent: "codex", model: "gpt-5", item: null, pr: null, started: 1_760_639_000, heartbeat: 1_760_640_900, attended: null, pinned: false, ended: null, work: null, rank: null },
             state: "active",
             claims: [],
             score: { factors: [
               { key: "word", value: 0, words: "no" }, { key: "attended", value: 0, words: "no recent prompt" },
-              { key: "critical", value: 0, words: "not known until the work list (W2)" }, { key: "goal", value: 0, words: "not known until the work list (W2)" },
+              { key: "critical", value: 0, words: "no item named" }, { key: "goal", value: 0, words: "no item named" },
               { key: "done", value: 0, words: "no pull request" }, { key: "risk", value: 0, words: "nothing uncommitted there" },
               { key: "unreachable", value: 0, words: "registered, so it can be paused" }, { key: "first", value: 1_760_639_000, words: "since 2025-10-16 18:43 UTC" },
             ] },

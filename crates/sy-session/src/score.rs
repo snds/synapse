@@ -6,7 +6,9 @@
 //!
 //! 1. **Your word:** a person put it first.
 //! 2. **Someone is there:** a person sent it a prompt in the last [`ATTENDED_S`].
-//! 3. **Critical path** and 4. **goal order:** zero until the work list exists (W2).
+//! 3. **Critical path:** open items in the work list that wait on its item.
+//! 4. **Goal order:** its item is in the current goal (the first with open work), not a later one.
+//!    A session with no item ranks below any that has one.
 //! 5. **Close to done:** it has an open pull request.
 //! 6. **Work at risk:** lines it hasn't committed in the contested files.
 //! 7. **Can't be paused:** a place Synapse can't reach (no registered session) keeps going anyway.
@@ -20,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::registry::{Paused, Registry, Session, Store, now, overlaps};
+use crate::registry::{Paused, Rank, Registry, Session, Store, now, overlaps, rank_of, read_work};
 use crate::{Options, Place, git, places};
 
 /// A prompt this recent means someone is there.
@@ -74,6 +76,7 @@ fn label(key: &str) -> &'static str {
 
 /// A registered session's score on `paths` (none: the score in general).
 pub fn of_session(s: &Session, r: &Registry, at: u64, paths: &[String]) -> Score {
+    let rank = live_rank(s, at);
     let attended = s
         .attended
         .is_some_and(|t| at.saturating_sub(t) <= ATTENDED_S);
@@ -113,8 +116,8 @@ pub fn of_session(s: &Session, r: &Registry, at: u64, paths: &[String]) -> Score
                     "no recent prompt".into()
                 },
             ),
-            f("critical", 0, "not known until the work list (W2)".into()),
-            f("goal", 0, "not known until the work list (W2)".into()),
+            critical(rank.as_ref()),
+            goal(rank.as_ref()),
             f(
                 "done",
                 u64::from(s.pr.is_some()),
@@ -138,8 +141,8 @@ pub fn of_place(p: &Place, paths: &[String]) -> Score {
         factors: vec![
             f("word", 0, "no".into()),
             f("attended", 0, "unknown".into()),
-            f("critical", 0, "not known until the work list (W2)".into()),
-            f("goal", 0, "not known until the work list (W2)".into()),
+            f("critical", 0, "unknown: no registered session".into()),
+            f("goal", 0, "unknown: no registered session".into()),
             f("done", 0, "unknown".into()),
             f("risk", risk, lines(risk)),
             f(
@@ -153,6 +156,73 @@ pub fn of_place(p: &Place, paths: &[String]) -> Score {
             ),
             f("first", p.when, format!("last commit {}", clock(p.when))),
         ],
+    }
+}
+
+/// The session's item rank, read again from a checklist so it follows items as they close; a
+/// GitHub rank is the one read when the item was set. A list that can't be read keeps the last rank.
+fn live_rank(s: &Session, at: u64) -> Option<Rank> {
+    let (Some(item), Some(work)) = (&s.item, &s.work) else {
+        return s.rank.clone();
+    };
+    if work.starts_with("checklist:")
+        && let Ok(list) = read_work(work)
+    {
+        return Some(rank_of(&list, item, at));
+    }
+    s.rank.clone()
+}
+
+fn critical(rank: Option<&Rank>) -> Factor {
+    match rank {
+        None => f("critical", 0, "no item named".into()),
+        Some(r) if r.status == "missing" => {
+            f("critical", 0, format!("{} isn't in the work list", r.item))
+        }
+        Some(r) => f(
+            "critical",
+            u64::from(r.critical),
+            match r.critical {
+                0 => format!("nothing waits on {}", r.item),
+                1 => format!("1 open item waits on {}", r.item),
+                n => format!("{n} open items wait on {}", r.item),
+            },
+        ),
+    }
+}
+
+/// The current goal ranks highest; a later goal lower; no goal or no item, zero.
+fn goal(rank: Option<&Rank>) -> Factor {
+    match rank.and_then(|r| r.goal_index.map(|i| (r, i))) {
+        None => f(
+            "goal",
+            0,
+            rank.map_or_else(
+                || "no item named".into(),
+                |r| format!("{} is in no goal with open work", r.item),
+            ),
+        ),
+        Some((r, i)) => {
+            let title = r
+                .goal_title
+                .clone()
+                .or_else(|| r.goal.clone())
+                .unwrap_or_default();
+            f(
+                "goal",
+                u64::from(r.goals_open.saturating_sub(i)),
+                if i == 0 {
+                    format!("{} is in the current goal, {title}", r.item)
+                } else {
+                    format!(
+                        "{} is in a later goal, {title} ({} of {})",
+                        r.item,
+                        i + 1,
+                        r.goals_open
+                    )
+                },
+            )
+        }
     }
 }
 
