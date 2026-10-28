@@ -987,3 +987,256 @@ fn a_registry_from_before_items_had_ranks_still_loads() {
     let s = r.session("old").unwrap();
     assert!(s.work.is_none() && s.rank.is_none());
 }
+
+// ------------------------------------------------------------------ A0: the asks file (plan 14)
+
+const ASKS_FILE: &str = r#"# Asks — Synapse
+
+- [ ] Where are updates published? <a name="a-updates"></a>
+  <!-- sy:ask id=a-updates kind=decide who=sean since=2026-10-18 blocks=i-updater
+       options="public releases repo | Cloudflare bucket | Pages site" rec="public releases repo" -->
+- [ ] Rotate the API key a memory note names <a name="a-rotate"></a> <!-- sy:ask id=a-rotate kind=do who=sean since=2026-10-27 -->
+- [x] Confirm D101–D105 <a name="a-d101"></a>
+  <!-- sy:ask id=a-d101 kind=answer who=sean since=2026-10-18 answered=2026-10-20
+       answer="Keep all five as recommended." by=sean via=app -->
+
+Notes that aren't asks stay as they are.
+- [ ] A plain task line, not an ask
+"#;
+
+#[test]
+fn the_asks_file_reads_its_kinds_fields_and_ages() {
+    let a = asks::parse(ASKS_FILE, "07-projects/26-synapse/asks.md", "2026-10-28");
+    assert_eq!(a.asks.len(), 3, "the plain task line isn't an ask");
+    let u = a.get("a-updates").unwrap();
+    assert_eq!(u.kind, "decide");
+    assert_eq!(u.status, "open");
+    assert_eq!(
+        u.options,
+        ["public releases repo", "Cloudflare bucket", "Pages site"]
+    );
+    assert_eq!(u.rec.as_deref(), Some("public releases repo"));
+    assert_eq!(u.blocks, ["i-updater"]);
+    assert_eq!(u.age_days, Some(10));
+    assert_eq!((u.line, u.lines), (3, 3));
+    let r = a.get("a-rotate").unwrap();
+    assert_eq!(
+        (r.kind.as_str(), r.status.as_str(), r.lines),
+        ("do", "open", 1)
+    );
+    let d = a.get("a-d101").unwrap();
+    assert_eq!(d.status, "answered");
+    assert_eq!(d.answer.as_deref(), Some("Keep all five as recommended."));
+    assert!(a.problems.is_empty(), "{:?}", a.problems);
+}
+
+#[test]
+fn the_asks_checks_catch_what_a_paragraph_hides() {
+    let bad = r#"- [ ] No id <!-- sy:ask kind=decide who=sean since=2026-10-01 -->
+- [ ] Twice <!-- sy:ask id=a-x kind=maybe since=yesterday -->
+- [ ] Twice again <!-- sy:ask id=a-x kind=answer who=sean since=2026-09-01 -->
+- [x] Answered with no words <!-- sy:ask id=a-y kind=answer who=sean since=2026-10-27 -->
+- [ ] Dropped quietly <!-- sy:ask id=a-z kind=do who=sean since=2026-10-27 status=dropped -->
+- [x] Long done <!-- sy:ask id=a-old kind=do who=sean since=2026-08-01 answered=2026-09-01 answer="done" by=sean -->
+"#;
+    let a = asks::parse(bad, "asks.md", "2026-10-28");
+    let says = |level: &str, words: &str| {
+        a.problems
+            .iter()
+            .any(|p| p.level == level && p.what.contains(words))
+    };
+    assert!(says("error", "line 1: the ask has no id"));
+    assert!(says("error", "a-x is used by more than one ask"));
+    assert!(says("error", "kind \"maybe\" isn't one of"));
+    assert!(says("warning", "a-x: no one is named"));
+    assert!(says("warning", "since=yesterday isn't a YYYY-MM-DD date"));
+    assert!(
+        says("warning", "open for 57 days"),
+        "stale: {:?}",
+        a.problems
+    );
+    assert!(says("error", "a-y: checked as answered, but no answer"));
+    assert!(says("error", "a-z: dropped with no reason"));
+    assert!(says(
+        "note",
+        "a-old: closed 57 days ago; ready to move to history"
+    ));
+    assert!(says("note", "a decision with no options"));
+
+    let work = work::parse(
+        "- [ ] Updater <a name=\"i-updater\"></a> <!-- sy:item id=i-updater -->\n",
+        "checklist.md",
+    );
+    let good = asks::parse(ASKS_FILE, "asks.md", "2026-10-28");
+    assert!(asks::check_blocks(&good, &work).is_empty());
+    let none = work::parse("", "checklist.md");
+    let p = asks::check_blocks(&good, &none);
+    assert_eq!(p.len(), 1);
+    assert!(p[0].what.contains("blocks i-updater, which isn't an item"));
+}
+
+#[test]
+fn adding_an_ask_starts_the_file_and_round_trips() {
+    let new = asks::NewAsk {
+        question: "Which installers may run on their own?".into(),
+        kind: "decide".into(),
+        who: "sean".into(),
+        from: Some("session:cc-123".into()),
+        options: vec!["none".into(), "backed-up ones".into()],
+        rec: Some("backed-up ones, after one is previewed".into()),
+        ..Default::default()
+    };
+    let (text, id) = asks::add("", "Synapse", &new, "2026-10-28").unwrap();
+    assert_eq!(id, "a-which-installers-may-run");
+    assert!(text.starts_with("# Asks — Synapse\n\n- [ ] Which installers"));
+    let a = asks::parse(&text, "asks.md", "2026-10-28");
+    let got = a.get(&id).unwrap();
+    assert_eq!(got.options, ["none", "backed-up ones"]);
+    assert_eq!(got.from.as_deref(), Some("session:cc-123"));
+    assert_eq!(got.since.as_deref(), Some("2026-10-28"));
+    assert!(a.problems.is_empty(), "{:?}", a.problems);
+
+    // A second one goes at the end, and the same question gets its own id.
+    let (two, id2) = asks::add(&text, "Synapse", &new, "2026-10-28").unwrap();
+    assert_eq!(id2, "a-which-installers-may-run-2");
+    assert!(two.starts_with(&text));
+
+    let bad = |n: asks::NewAsk| asks::add("", "S", &n, "2026-10-28").unwrap_err();
+    assert!(
+        bad(asks::NewAsk {
+            kind: "maybe".into(),
+            ..new.clone()
+        })
+        .contains("isn't one of")
+    );
+    assert!(
+        bad(asks::NewAsk {
+            who: "".into(),
+            ..new.clone()
+        })
+        .contains("who answers")
+    );
+    assert!(
+        bad(asks::NewAsk {
+            question: "two\nlines".into(),
+            ..new.clone()
+        })
+        .contains("one plain line")
+    );
+}
+
+#[test]
+fn an_answer_is_quoted_word_for_word_and_only_its_who_may_give_it() {
+    let words = r#"Use the "public releases" repo -- not a bucket <for now> & revisit."#;
+    let by = |b: &str| asks::Answer {
+        words: words.into(),
+        by: b.into(),
+        via: "session:cc-123".into(),
+    };
+    let err = asks::answer(ASKS_FILE, "a-updates", &by("claude"), "2026-10-28").unwrap_err();
+    assert!(err.contains("sean's to answer, not claude's"), "{err}");
+
+    let after = asks::answer(ASKS_FILE, "a-updates", &by("sean"), "2026-10-28").unwrap();
+    let a = asks::parse(&after, "asks.md", "2026-10-28");
+    let u = a.get("a-updates").unwrap();
+    assert_eq!(u.status, "answered");
+    assert_eq!(
+        u.answer.as_deref(),
+        Some(words),
+        "every word and mark survives"
+    );
+    assert_eq!(u.via.as_deref(), Some("session:cc-123"));
+    assert_eq!(u.answered.as_deref(), Some("2026-10-28"));
+    assert_eq!(u.options.len(), 3, "the other fields stay");
+    assert!(a.problems.is_empty(), "{:?}", a.problems);
+    // Only that ask changed; the rest of the file is as it was.
+    assert!(after.contains("Notes that aren't asks stay as they are."));
+    assert_eq!(a.get("a-rotate").unwrap().status, "open");
+    assert!(
+        asks::answer(&after, "a-updates", &by("sean"), "2026-10-28")
+            .unwrap_err()
+            .contains("already answered")
+    );
+    assert!(
+        asks::answer(ASKS_FILE, "a-none", &by("sean"), "2026-10-28")
+            .unwrap_err()
+            .contains("isn't an ask")
+    );
+
+    // A do ask closes as done.
+    let done = asks::answer(
+        ASKS_FILE,
+        "a-rotate",
+        &asks::Answer {
+            words: "Rotated.".into(),
+            by: "sean".into(),
+            via: "app".into(),
+        },
+        "2026-10-28",
+    )
+    .unwrap();
+    assert_eq!(
+        asks::parse(&done, "asks.md", "2026-10-28")
+            .get("a-rotate")
+            .unwrap()
+            .status,
+        "done"
+    );
+}
+
+#[test]
+fn a_drop_needs_a_reason_and_keeps_the_ask() {
+    assert!(asks::drop_ask(ASKS_FILE, "a-rotate", " ", "sean", "2026-10-28").is_err());
+    let after = asks::drop_ask(
+        ASKS_FILE,
+        "a-rotate",
+        "the key was already rotated",
+        "sean",
+        "2026-10-28",
+    )
+    .unwrap();
+    let a = asks::parse(&after, "asks.md", "2026-10-28");
+    let r = a.get("a-rotate").unwrap();
+    assert_eq!(r.status, "dropped");
+    assert_eq!(r.reason.as_deref(), Some("the key was already rotated"));
+    assert_eq!(r.question, "Rotate the API key a memory note names");
+    assert!(a.problems.is_empty(), "{:?}", a.problems);
+}
+
+#[test]
+fn ask_changes_are_proposals_beside_the_baton() {
+    let ws = tempfile::tempdir().unwrap();
+    let dir = ws.path().join("07-projects/26-synapse");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("SESSION-STATE.md"), "# SESSION-STATE — Synapse\n").unwrap();
+    let baton = "07-projects/26-synapse/SESSION-STATE.md";
+    assert_eq!(asks::asks_path(baton), "07-projects/26-synapse/asks.md");
+    let new = asks::NewAsk {
+        question: "Public name?".into(),
+        kind: "decide".into(),
+        who: "sean".into(),
+        ..Default::default()
+    };
+    let (p, id) = asks::propose_add(ws.path(), baton, "Synapse", &new, "2026-10-28").unwrap();
+    assert_eq!(id, "a-public-name");
+    assert_eq!(
+        p.title,
+        "Add a-public-name to 07-projects/26-synapse/asks.md"
+    );
+    assert!(p.changes[0].before.is_empty(), "a new file");
+    assert!(
+        !dir.join("asks.md").exists(),
+        "nothing is written until it's applied"
+    );
+
+    std::fs::write(dir.join("asks.md"), &p.changes[0].after).unwrap();
+    let ans = asks::Answer {
+        words: "Later.".into(),
+        by: "sean".into(),
+        via: "cli".into(),
+    };
+    let p = asks::propose_answer(ws.path(), baton, &id, &ans, "2026-10-28").unwrap();
+    assert!(p.why.contains("answered by sean via cli"));
+    assert!(String::from_utf8_lossy(&p.changes[0].after).contains("answer=\"Later.\""));
+    assert!(asks::propose_drop(ws.path(), baton, &id, "no", "claude", "2026-10-28").is_err());
+}

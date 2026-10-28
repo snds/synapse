@@ -224,6 +224,20 @@ Commands:
   work view <workspace> <baton> [--github owner/repo]
                         a proposal bringing the baton's next-items view up to date. The baton
                         needs the view's two marker lines once; the message says which
+  asks list <workspace> <baton> [--open] [--json]
+                        a project's open questions (plan 14, A0): asks.md beside the baton, each
+                        a decide, answer, do or wait ask with who answers and how long it's been
+                        open. Checks ids, kinds, dates, stale asks, answers with no words, drops
+                        with no reason, and blocks= against the checklist. Exits 1 on an error
+  asks add <workspace> <baton> --question \"<line>\" --kind decide|answer|do|wait --who <name>
+           [--id <id>] [--from <session>] [--blocks a,b] [--options \"a | b\"] [--rec \"<line>\"]
+                        a proposal filing an ask at the end of the file. Saved for review
+  asks answer <workspace> <baton> <id> --answer \"<words>\" --by <name> [--via <how>]
+                        a proposal recording the answer word for word. Only the ask's who may
+                        answer: an agent passes that person's own words with --by them and
+                        --via session:<id>. --via defaults to cli
+  asks drop <workspace> <baton> <id> --reason \"<line>\" --by <name>
+                        a proposal dropping an ask, with its reason; it stays in the file
   sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
                         sessions hook <event> is what they run. Every hook fails open
                         All of them take --store <dir> for another registry folder
@@ -256,6 +270,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
         Some("work") => work(&args[1..]),
+        Some("asks") => asks(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4541,23 +4556,7 @@ fn work(args: &[String]) -> (u8, String) {
                 priority,
                 ask: flag(args, "--ask").map(str::to_owned),
             };
-            // The baton's own title, else its folder's name.
-            let project = flag(args, "--project")
-                .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    std::fs::read_to_string(root.join(baton))
-                        .ok()
-                        .and_then(|t| {
-                            t.lines().find_map(|l| l.strip_prefix("# ")).map(|h| {
-                                h.trim_start_matches("SESSION-STATE")
-                                    .trim_start_matches([' ', '—', '-'])
-                                    .trim()
-                                    .to_owned()
-                            })
-                        })
-                        .filter(|h| !h.is_empty())
-                        .unwrap_or_else(|| baton.rsplit('/').nth(1).unwrap_or("Project").to_owned())
-                });
+            let project = project_name(root, baton, args);
             match w::propose_add(root, baton, &project, &new) {
                 Ok((p, _)) => save_and_show("work add", &store_args, &p, json),
                 Err(e) => (1, format!("sy work add: {e}")),
@@ -4577,6 +4576,209 @@ fn work(args: &[String]) -> (u8, String) {
         _ => (
             2,
             "sy work: list, next, add or view. Run 'sy --help'.".to_owned(),
+        ),
+    }
+}
+
+/// The project's name for a new file: --project, else the baton's own title, else its folder.
+fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String {
+    flag(args, "--project")
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            std::fs::read_to_string(root.join(baton))
+                .ok()
+                .and_then(|t| {
+                    t.lines().find_map(|l| l.strip_prefix("# ")).map(|h| {
+                        h.trim_start_matches("SESSION-STATE")
+                            .trim_start_matches([' ', '—', '-'])
+                            .trim()
+                            .to_owned()
+                    })
+                })
+                .filter(|h| !h.is_empty())
+                .unwrap_or_else(|| baton.rsplit('/').nth(1).unwrap_or("Project").to_owned())
+        })
+}
+
+/// `sy asks list|add|answer|drop <workspace> <baton> …` (plan 14, A0): a project's open questions,
+/// kept in `asks.md` beside its baton. Every change is a proposal, saved for review.
+fn asks(args: &[String]) -> (u8, String) {
+    use sy_session::asks as a;
+    const VALUED: [&str; 12] = [
+        "--question",
+        "--kind",
+        "--who",
+        "--id",
+        "--from",
+        "--blocks",
+        "--options",
+        "--rec",
+        "--answer",
+        "--by",
+        "--via",
+        "--reason",
+    ];
+    let pos = positionals(args, &[&VALUED[..], &["--project", "--db"]].concat());
+    let json = args.iter().any(|x| x == "--json");
+    let (Some(cmd), Some(root_s), Some(baton)) = (pos.first(), pos.get(1), pos.get(2)) else {
+        return (
+            2,
+            "sy asks: list|add|answer|drop <workspace> <baton>. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root_s);
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let store_args: Vec<String> = args[1..].to_vec();
+    let need = |name: &str| -> Result<&str, (u8, String)> {
+        flag(args, name).ok_or_else(|| (2, format!("sy asks {cmd}: {name} is needed")))
+    };
+    let split = |v: Option<&str>, sep: char| -> Vec<String> {
+        v.map(|x| {
+            x.split(sep)
+                .map(|p| p.trim().to_owned())
+                .filter(|p| !p.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+    };
+    match *cmd {
+        "list" => {
+            let text = match a::read(root, baton) {
+                Ok(t) => t,
+                Err(e) => return (2, format!("sy asks list: {e}")),
+            };
+            let rel = a::asks_path(baton);
+            let mut list = a::parse(&text, &rel, &today);
+            let checklist = sy_session::work::checklist_path(baton);
+            if let Ok(t) = std::fs::read_to_string(root.join(&checklist)) {
+                let work = sy_session::work::parse(&t, &checklist);
+                list.problems.extend(a::check_blocks(&list, &work));
+            }
+            if args.iter().any(|x| x == "--open") {
+                list.asks.retain(a::Ask::open);
+            }
+            if json {
+                return (0, serde_json::to_string_pretty(&list).unwrap_or_default());
+            }
+            let mut out = vec![format!("Asks: {rel}")];
+            if list.asks.is_empty() {
+                out.push("No asks. 'sy asks add' proposes the first.".to_owned());
+            }
+            for x in &list.asks {
+                let mark = match x.status.as_str() {
+                    "answered" | "done" => "✓",
+                    "dropped" => "–",
+                    _ => "?",
+                };
+                let mut facts = vec![x.kind.clone()];
+                if let Some(w) = &x.who {
+                    facts.push(format!("for {w}"));
+                }
+                match (x.open(), x.age_days) {
+                    (true, Some(d)) => facts.push(format!("open {d} days")),
+                    (false, _) => facts.push(x.status.clone()),
+                    _ => {}
+                }
+                if !x.blocks.is_empty() {
+                    facts.push(format!("blocks {}", x.blocks.join(", ")));
+                }
+                out.push(format!(
+                    "  {mark} {}{} — {}",
+                    x.id.as_deref().map(|i| format!("{i} ")).unwrap_or_default(),
+                    x.question,
+                    facts.join(" · ")
+                ));
+                if let Some(ans) = &x.answer {
+                    out.push(format!(
+                        "      \"{ans}\" — {}{}",
+                        x.by.as_deref().unwrap_or("?"),
+                        x.via
+                            .as_deref()
+                            .map(|v| format!(" via {v}"))
+                            .unwrap_or_default()
+                    ));
+                } else if let Some(r) = &x.reason {
+                    out.push(format!("      dropped: {r}"));
+                } else if !x.options.is_empty() {
+                    out.push(format!(
+                        "      options: {}{}",
+                        x.options.join(" | "),
+                        x.rec
+                            .as_deref()
+                            .map(|r| format!(" · recommended: {r}"))
+                            .unwrap_or_default()
+                    ));
+                }
+            }
+            for p in &list.problems {
+                let g = match p.level.as_str() {
+                    "error" => "✗",
+                    "warning" => "!",
+                    _ => "·",
+                };
+                out.push(format!("{g} {}: {}", p.level, p.what));
+            }
+            let code = u8::from(list.problems.iter().any(|p| p.level == "error"));
+            (code, out.join("\n"))
+        }
+        "add" => {
+            let (question, kind, who) = match (need("--question"), need("--kind"), need("--who")) {
+                (Ok(q), Ok(k), Ok(w)) => (q, k, w),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return e,
+            };
+            let new = a::NewAsk {
+                question: question.to_owned(),
+                id: flag(args, "--id").map(str::to_owned),
+                kind: kind.to_owned(),
+                who: who.to_owned(),
+                from: flag(args, "--from").map(str::to_owned),
+                blocks: split(flag(args, "--blocks"), ','),
+                options: split(flag(args, "--options"), '|'),
+                rec: flag(args, "--rec").map(str::to_owned),
+            };
+            let project = project_name(root, baton, args);
+            match a::propose_add(root, baton, &project, &new, &today) {
+                Ok((p, _)) => save_and_show("asks add", &store_args, &p, json),
+                Err(e) => (1, format!("sy asks add: {e}")),
+            }
+        }
+        "answer" | "drop" => {
+            let Some(id) = pos.get(3) else {
+                return (
+                    2,
+                    format!("sy asks {cmd}: name the ask's id after the baton"),
+                );
+            };
+            let by = match need("--by") {
+                Ok(b) => b,
+                Err(e) => return e,
+            };
+            let proposal = if *cmd == "answer" {
+                let words = match need("--answer") {
+                    Ok(w) => w,
+                    Err(e) => return e,
+                };
+                let ans = a::Answer {
+                    words: words.to_owned(),
+                    by: by.to_owned(),
+                    via: flag(args, "--via").unwrap_or("cli").to_owned(),
+                };
+                a::propose_answer(root, baton, id, &ans, &today)
+            } else {
+                let reason = match need("--reason") {
+                    Ok(r) => r,
+                    Err(e) => return e,
+                };
+                a::propose_drop(root, baton, id, reason, by, &today)
+            };
+            match proposal {
+                Ok(p) => save_and_show(&format!("asks {cmd}"), &store_args, &p, json),
+                Err(e) => (1, format!("sy asks {cmd}: {e}")),
+            }
+        }
+        _ => (
+            2,
+            "sy asks: list, add, answer or drop. Run 'sy --help'.".to_owned(),
         ),
     }
 }

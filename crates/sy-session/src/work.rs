@@ -107,7 +107,7 @@ impl WorkList {
 // ------------------------------------------------------------------ the checklist
 
 /// `key=value` pairs in a `sy:item` or `sy:goal` comment; a value may be in double quotes.
-fn fields(comment: &str) -> BTreeMap<String, String> {
+pub(crate) fn fields(comment: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let mut rest = comment.trim();
     while !rest.is_empty() {
@@ -146,7 +146,7 @@ fn split_comment<'a>(line: &'a str, kind: &str) -> (&'a str, Option<&'a str>) {
 }
 
 /// A title without its `<a name>` anchor and trailing space.
-fn clean_title(s: &str) -> String {
+pub(crate) fn clean_title(s: &str) -> String {
     let mut t = s.to_owned();
     while let Some(a) = t.find("<a name=") {
         let end = t[a..].find("</a>").map_or(t.len(), |e| a + e + 4);
@@ -533,7 +533,7 @@ fn item_line(title: &str, id: &str, goal: Option<&str>, new: &NewItem) -> String
     )
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 48
         && id
@@ -556,7 +556,7 @@ pub fn slug(prefix: &str, title: &str) -> String {
     }
 }
 
-fn unique(base: String, taken: &BTreeSet<String>) -> String {
+pub(crate) fn unique(base: String, taken: &BTreeSet<String>) -> String {
     if !taken.contains(&base) {
         return base;
     }
