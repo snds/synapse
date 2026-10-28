@@ -95,7 +95,7 @@ The fields:
 ## 5. The baton's field becomes a view
 
 - The Open decisions field becomes a block that Synapse writes, `<!-- sy:view open-asks -->…<!-- /sy:view -->`, the same way W2 writes the next items (`next-items`).
-- It shows the asks that need you, most important first: those that block work, then the oldest. Drafted: seven lines, each one sentence with a link to its line in `asks.md`, then "and N more".
+- It shows the asks that need you, most important first: those that block work, then the oldest. Seven lines (Sean, 2026-10-28), each one sentence with a link to its line in `asks.md`, then "and N more".
 - The rest of the baton's text stays yours. The size limit stays as it is, with no exception.
 - On a project without Synapse running, the file is still plain markdown, and the view is just the last copy written.
 
@@ -156,4 +156,6 @@ These take D-numbers when written into `decisions.md`, after plan 13's P1–P12.
 
 1. **Where:** ~~the asks file beside the baton in the workspace (drafted), or in each repo?~~ **Answered by Sean 2026-10-28:** "Keep the asks file beside the baton in the workspace, as drafted."
 2. **GitHub:** ~~when copies are on, use Discussions (needs turning on per repo), or issues with a label so everything sits in one list?~~ **Answered by Sean 2026-10-28:** "Use GitHub Discussions Q&A for decide and answer asks when copies are on."
-3. **The view:** seven lines in the baton, or another number?
+3. **The view:** ~~seven lines in the baton, or another number?~~ **Answered by Sean 2026-10-28:** "Keep seven lines in the baton view, as drafted."
+
+Nothing is open.
