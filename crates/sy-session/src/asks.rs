@@ -1,0 +1,691 @@
+//! Open decisions, phase A0 (plan 14): each project's questions waiting on a person, kept in a plain
+//! file beside its baton (`asks.md`) instead of a paragraph in the baton.
+//!
+//! - **The file** is task-list markdown, in the checklist's style (plan 13 §4). Synapse's fields sit
+//!   in one HTML comment per ask, which may run onto the indented lines below it:
+//!
+//!   ```markdown
+//!   - [ ] Where are updates published? <a name="a-updates"></a>
+//!     <!-- sy:ask id=a-updates kind=decide who=sean since=2026-10-18 blocks=i-updater
+//!          options="public releases repo | Cloudflare bucket" rec="public releases repo" -->
+//!   ```
+//!
+//! - **Four kinds** (§2): `decide` (a choice that ends in a D-number), `answer` (a fact, a go or a
+//!   sign-off), `do` (a task with a real output) and `wait` (on someone outside).
+//! - **An answer is quoted word for word**, with who gave it, how it arrived and when (§4.1). Only
+//!   the ask's `who` may answer or drop it (Q4). Every change is a proposal, never a silent edit.
+//! - Inside a quoted value, `&`, `"`, `<` and `>` are written as HTML entities, so an answer can hold
+//!   any words without ending its comment.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::work::{Problem, WorkList, clean_title, fields, slug, unique, valid_id};
+
+/// The asks file's name, beside the project's baton.
+pub const ASKS: &str = "asks.md";
+/// The kinds an ask can be.
+pub const KINDS: [&str; 4] = ["decide", "answer", "do", "wait"];
+/// An open ask older than this many days is flagged as stale.
+pub const STALE_DAYS: i64 = 14;
+/// An answered or dropped ask older than this many days is ready to move to `history/` (§4.2).
+pub const KEEP_DAYS: i64 = 30;
+
+/// The order fields are written in; any others follow, as they were.
+const ORDER: [&str; 14] = [
+    "id", "kind", "status", "who", "since", "from", "blocks", "options", "rec", "answer", "by",
+    "via", "answered", "reason",
+];
+/// Fields that get a line of their own when written, since they hold sentences.
+const LONG: [&str; 4] = ["options", "rec", "answer", "reason"];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Ask {
+    pub id: Option<String>,
+    pub question: String,
+    /// `decide`, `answer`, `do` or `wait`.
+    pub kind: String,
+    /// `open`, `answered`, `done` (a do or wait ask that's closed) or `dropped`.
+    pub status: String,
+    /// Who must answer it; for `wait`, the outside party.
+    pub who: Option<String>,
+    /// The date it was asked, `YYYY-MM-DD`.
+    pub since: Option<String>,
+    /// The session or agent that asked.
+    pub from: Option<String>,
+    /// Work items it holds up.
+    pub blocks: Vec<String>,
+    pub options: Vec<String>,
+    pub rec: Option<String>,
+    /// The answer, word for word.
+    pub answer: Option<String>,
+    pub by: Option<String>,
+    pub via: Option<String>,
+    /// The date it was answered, done or dropped.
+    pub answered: Option<String>,
+    /// Why it was dropped.
+    pub reason: Option<String>,
+    /// Its first line in the file, from 1.
+    pub line: usize,
+    /// How many lines it takes.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub lines: usize,
+    /// Days since it was asked, when `since` is a date.
+    pub age_days: Option<i64>,
+    #[serde(skip)]
+    #[ts(skip)]
+    fields: BTreeMap<String, String>,
+}
+
+impl Ask {
+    pub fn open(&self) -> bool {
+        self.status == "open"
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Asks {
+    /// The file's path in the workspace.
+    pub from: String,
+    /// In the file's order.
+    pub asks: Vec<Ask>,
+    pub problems: Vec<Problem>,
+}
+
+impl Asks {
+    pub fn get(&self, id: &str) -> Option<&Ask> {
+        self.asks.iter().find(|a| a.id.as_deref() == Some(id))
+    }
+}
+
+// ------------------------------------------------------------------ reading
+
+fn unescape(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Days since 1970-01-01 for a `YYYY-MM-DD` date (H. Hinnant's days-from-civil).
+fn day_number(date: &str) -> Option<i64> {
+    let mut parts = date.get(..10)?.split('-');
+    let (y, m, d): (i64, i64, i64) = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    if date.len() < 10 || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
+fn days_between(from: &str, to: &str) -> Option<i64> {
+    Some(day_number(to)? - day_number(from)?)
+}
+
+/// Reads an asks file. `today` (`YYYY-MM-DD`) dates each ask's age. Lines that aren't asks are
+/// left alone.
+pub fn parse(text: &str, from: &str, today: &str) -> Asks {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut asks = Vec::new();
+    let mut problems = Vec::new();
+    let mut n = 0;
+    while n < lines.len() {
+        let t = lines[n].trim_start();
+        let Some(rest) = t.strip_prefix("- [").or_else(|| t.strip_prefix("* [")) else {
+            n += 1;
+            continue;
+        };
+        let mut chars = rest.chars();
+        let (Some(mark), Some(']')) = (chars.next(), chars.next()) else {
+            n += 1;
+            continue;
+        };
+        let body = chars.as_str();
+        // The comment starts on this line, or on the indented line just below it.
+        let (question, mut comment, mut end) = match body.find("<!-- sy:ask") {
+            Some(at) => (&body[..at], body[at..].to_owned(), n),
+            None => match lines.get(n + 1).map(|l| l.trim_start()) {
+                Some(next) if next.starts_with("<!-- sy:ask") => (body, next.to_owned(), n + 1),
+                _ => (body, String::new(), n),
+            },
+        };
+        if !comment.is_empty() {
+            while !comment.contains("-->") && end + 1 < lines.len() {
+                end += 1;
+                comment.push(' ');
+                comment.push_str(lines[end].trim());
+            }
+        }
+        if comment.is_empty() {
+            // A task line with no ask comment isn't an ask; leave it be.
+            n += 1;
+            continue;
+        }
+        let inner = comment
+            .trim_start_matches("<!-- sy:ask")
+            .split("-->")
+            .next()
+            .unwrap_or("");
+        let raw = fields(inner);
+        let f: BTreeMap<String, String> =
+            raw.iter().map(|(k, v)| (k.clone(), unescape(v))).collect();
+        let checked = matches!(mark, 'x' | 'X');
+        let kind = f.get("kind").cloned().unwrap_or_default();
+        let status = match (f.get("status").map(String::as_str), checked) {
+            (Some("dropped"), _) => "dropped",
+            (_, true) if matches!(kind.as_str(), "do" | "wait") => "done",
+            (_, true) => "answered",
+            _ => "open",
+        };
+        let list = |k: &str, sep: char| -> Vec<String> {
+            f.get(k)
+                .map(|v| {
+                    v.split(sep)
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let since = f.get("since").cloned();
+        asks.push(Ask {
+            id: f.get("id").cloned(),
+            question: clean_title(question),
+            kind,
+            status: status.to_owned(),
+            who: f.get("who").cloned(),
+            age_days: since.as_deref().and_then(|s| days_between(s, today)),
+            since,
+            from: f.get("from").cloned(),
+            blocks: list("blocks", ','),
+            options: list("options", '|'),
+            rec: f.get("rec").cloned(),
+            answer: f.get("answer").cloned(),
+            by: f.get("by").cloned(),
+            via: f.get("via").cloned(),
+            answered: f.get("answered").cloned(),
+            reason: f.get("reason").cloned(),
+            line: n + 1,
+            lines: end - n + 1,
+            fields: f,
+        });
+        n = end + 1;
+    }
+    let mut out = Asks {
+        from: from.to_owned(),
+        asks,
+        problems: Vec::new(),
+    };
+    problems.extend(problems_in(&out, today));
+    out.problems = problems;
+    out
+}
+
+/// What's wrong with the file: repeated or missing ids, unknown kinds, no one to answer, missing
+/// or stale dates, answers without words, drops without reasons.
+fn problems_in(asks: &Asks, today: &str) -> Vec<Problem> {
+    let mut out = Vec::new();
+    let mut p = |level: &str, what: String| {
+        out.push(Problem {
+            level: level.into(),
+            what,
+        })
+    };
+    let mut seen = BTreeSet::new();
+    for a in &asks.asks {
+        let name = match &a.id {
+            Some(id) => id.clone(),
+            None => format!("line {}", a.line),
+        };
+        match &a.id {
+            Some(id) if !seen.insert(id.clone()) => {
+                p("error", format!("{id} is used by more than one ask"));
+            }
+            Some(id) if !valid_id(id) => {
+                p(
+                    "error",
+                    format!("{id}: an id is letters, digits and dashes"),
+                );
+            }
+            None => p("error", format!("{name}: the ask has no id")),
+            _ => {}
+        }
+        if !KINDS.contains(&a.kind.as_str()) {
+            p(
+                "error",
+                format!(
+                    "{name}: kind {:?} isn't one of {}",
+                    a.kind,
+                    KINDS.join(", ")
+                ),
+            );
+        }
+        if a.who.as_deref().is_none_or(str::is_empty) {
+            p(
+                "warning",
+                format!("{name}: no one is named to answer it (who=)"),
+            );
+        }
+        match &a.since {
+            None => p("warning", format!("{name}: no date it was asked (since=)")),
+            Some(s) if day_number(s).is_none() => {
+                p(
+                    "warning",
+                    format!("{name}: since={s} isn't a YYYY-MM-DD date"),
+                );
+            }
+            _ => {}
+        }
+        match a.status.as_str() {
+            "open" => {
+                if let Some(age) = a.age_days
+                    && age > STALE_DAYS
+                {
+                    p(
+                        "warning",
+                        format!("{name}: open for {age} days, more than {STALE_DAYS}"),
+                    );
+                }
+                if a.kind == "decide" && a.options.is_empty() {
+                    p("note", format!("{name}: a decision with no options listed"));
+                }
+            }
+            "answered" if a.answer.as_deref().is_none_or(str::is_empty) => {
+                p(
+                    "error",
+                    format!("{name}: checked as answered, but no answer is recorded"),
+                );
+            }
+            "dropped" if a.reason.as_deref().is_none_or(str::is_empty) => {
+                p("error", format!("{name}: dropped with no reason"));
+            }
+            _ => {}
+        }
+        if !a.open()
+            && let Some(age) = a.answered.as_deref().and_then(|d| days_between(d, today))
+            && age > KEEP_DAYS
+        {
+            p(
+                "note",
+                format!("{name}: closed {age} days ago; ready to move to history (§4.2)"),
+            );
+        }
+    }
+    out
+}
+
+/// Problems with the asks against the project's work list: a `blocks` that names no item.
+pub fn check_blocks(asks: &Asks, work: &WorkList) -> Vec<Problem> {
+    let items: BTreeSet<&str> = work.items.iter().filter_map(|i| i.id.as_deref()).collect();
+    asks.asks
+        .iter()
+        .flat_map(|a| {
+            a.blocks
+                .iter()
+                .filter(|b| !items.contains(b.as_str()))
+                .map(move |b| Problem {
+                    level: "warning".into(),
+                    what: format!(
+                        "{}: blocks {b}, which isn't an item in {}",
+                        a.id.as_deref().unwrap_or("an ask"),
+                        work.from
+                    ),
+                })
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------ writing
+
+/// An ask's lines: the question, then its comment, long fields each on a line of their own.
+fn render(question: &str, done: bool, f: &BTreeMap<String, String>) -> Vec<String> {
+    let id = f.get("id").map(String::as_str).unwrap_or("");
+    let value = |k: &str, v: &str| {
+        let simple = !v.is_empty()
+            && !v.contains(char::is_whitespace)
+            && !v.contains(['"', '<', '>', '&', '|']);
+        if simple && !LONG.contains(&k) {
+            format!("{k}={v}")
+        } else {
+            format!("{k}=\"{}\"", escape(v))
+        }
+    };
+    let keys: Vec<&str> = ORDER
+        .iter()
+        .copied()
+        .filter(|k| f.contains_key(*k))
+        .chain(f.keys().map(String::as_str).filter(|k| !ORDER.contains(k)))
+        .collect();
+    let short: Vec<String> = keys
+        .iter()
+        .filter(|k| !LONG.contains(k))
+        .map(|k| value(k, &f[*k]))
+        .collect();
+    let long: Vec<String> = keys
+        .iter()
+        .filter(|k| LONG.contains(k))
+        .map(|k| value(k, &f[*k]))
+        .collect();
+    let mark = if done { 'x' } else { ' ' };
+    let mut out = vec![format!("- [{mark}] {question} <a name=\"{id}\"></a>")];
+    let mut comment = format!("  <!-- sy:ask {}", short.join(" "));
+    for l in long {
+        out.push(comment);
+        comment = format!("       {l}");
+    }
+    comment.push_str(" -->");
+    out.push(comment);
+    out
+}
+
+/// A new ask for the file.
+#[derive(Debug, Clone, Default)]
+pub struct NewAsk {
+    pub question: String,
+    /// Made from the question when none is given.
+    pub id: Option<String>,
+    pub kind: String,
+    pub who: String,
+    pub from: Option<String>,
+    pub blocks: Vec<String>,
+    pub options: Vec<String>,
+    pub rec: Option<String>,
+}
+
+fn one_line(what: &str, s: &str) -> Result<String, String> {
+    let s = s.trim();
+    if s.is_empty() || s.contains('\n') || s.contains("<!--") || s.contains("-->") {
+        return Err(format!("{what} is one plain line"));
+    }
+    Ok(s.to_owned())
+}
+
+/// The file with a new ask at its end, and the ask's id. A new file starts with a title.
+pub fn add(
+    text: &str,
+    project: &str,
+    new: &NewAsk,
+    today: &str,
+) -> Result<(String, String), String> {
+    let question = one_line("a question", &new.question)?;
+    if !KINDS.contains(&new.kind.as_str()) {
+        return Err(format!(
+            "kind {:?} isn't one of {}",
+            new.kind,
+            KINDS.join(", ")
+        ));
+    }
+    let who = one_line("who answers", &new.who)?;
+    if who.contains(char::is_whitespace) {
+        return Err("who answers is one name, such as sean".to_owned());
+    }
+    let asks = parse(text, ASKS, today);
+    if let Some(p) = asks.problems.iter().find(|p| p.level == "error") {
+        return Err(format!("fix {ASKS} first: {}", p.what));
+    }
+    let taken: BTreeSet<String> = asks.asks.iter().filter_map(|a| a.id.clone()).collect();
+    let id = match &new.id {
+        Some(id) if taken.contains(id) => return Err(format!("{id} is already an ask")),
+        Some(id) if !valid_id(id) => {
+            return Err(format!("{id}: an id is letters, digits and dashes"));
+        }
+        Some(id) => id.clone(),
+        None => unique(slug("a", &question), &taken),
+    };
+    let mut f = BTreeMap::new();
+    f.insert("id".to_owned(), id.clone());
+    f.insert("kind".to_owned(), new.kind.clone());
+    f.insert("who".to_owned(), who);
+    f.insert("since".to_owned(), today.to_owned());
+    if let Some(from) = &new.from {
+        f.insert("from".to_owned(), one_line("from", from)?);
+    }
+    if !new.blocks.is_empty() {
+        f.insert("blocks".to_owned(), new.blocks.join(","));
+    }
+    if !new.options.is_empty() {
+        let options: Result<Vec<String>, String> = new
+            .options
+            .iter()
+            .map(|o| one_line("an option", o))
+            .collect();
+        f.insert("options".to_owned(), options?.join(" | "));
+    }
+    if let Some(r) = &new.rec {
+        f.insert("rec".to_owned(), one_line("a recommendation", r)?);
+    }
+    let ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = if text.trim().is_empty() {
+        format!("# Asks — {project}{ending}{ending}")
+    } else {
+        let mut t = text.to_owned();
+        if !t.ends_with('\n') {
+            t.push_str(ending);
+        }
+        t
+    };
+    for l in render(&question, false, &f) {
+        out.push_str(&l);
+        out.push_str(ending);
+    }
+    Ok((out, id))
+}
+
+/// The file with one ask's lines replaced.
+fn replace(text: &str, ask: &Ask, new_lines: &[String]) -> String {
+    let ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let mut out = String::new();
+    for (n, l) in lines.iter().enumerate() {
+        if n + 1 == ask.line {
+            for nl in new_lines {
+                out.push_str(nl);
+                out.push_str(ending);
+            }
+        }
+        if n + 1 >= ask.line && n + 1 < ask.line + ask.lines {
+            continue;
+        }
+        out.push_str(l);
+    }
+    out
+}
+
+/// The open ask, for answering or dropping, checked against who may close it.
+fn closable<'a>(asks: &'a Asks, id: &str, by: &str) -> Result<&'a Ask, String> {
+    let ask = asks
+        .get(id)
+        .ok_or_else(|| format!("{id} isn't an ask in {}", asks.from))?;
+    if !ask.open() {
+        return Err(format!("{id} is already {}", ask.status));
+    }
+    match &ask.who {
+        Some(who) if who == by => Ok(ask),
+        Some(who) => Err(format!(
+            "{id} is {who}'s to answer, not {by}'s. An agent records {who}'s own words with \
+             --by {who} and says where they came from with --via (plan 14 Q4)"
+        )),
+        None => Err(format!("{id} names no one to answer it; add who= first")),
+    }
+}
+
+/// How an answer arrives: who gave it, how it reached the file, and when.
+#[derive(Debug, Clone)]
+pub struct Answer {
+    /// The words, quoted as given.
+    pub words: String,
+    pub by: String,
+    /// `app`, `cli`, `session:<id>`, `github`; plain words otherwise.
+    pub via: String,
+}
+
+/// The file with an ask answered: checked, its words quoted, with who, how and when.
+pub fn answer(text: &str, id: &str, a: &Answer, today: &str) -> Result<String, String> {
+    let asks = parse(text, ASKS, today);
+    let ask = closable(&asks, id, &a.by)?;
+    let words = a.words.trim();
+    if words.is_empty() || words.contains("\n\n") {
+        return Err("an answer is its words, one paragraph".to_owned());
+    }
+    let mut f = ask.fields.clone();
+    f.insert("answer".to_owned(), words.replace(['\r', '\n'], " "));
+    f.insert("by".to_owned(), a.by.clone());
+    f.insert("via".to_owned(), one_line("via", &a.via)?);
+    f.insert("answered".to_owned(), today.to_owned());
+    Ok(replace(text, ask, &render(&ask.question, true, &f)))
+}
+
+/// The file with an ask dropped, with its reason. Nothing leaves the file without one.
+pub fn drop_ask(
+    text: &str,
+    id: &str,
+    reason: &str,
+    by: &str,
+    today: &str,
+) -> Result<String, String> {
+    let asks = parse(text, ASKS, today);
+    let ask = closable(&asks, id, by)?;
+    let mut f = ask.fields.clone();
+    f.insert("status".to_owned(), "dropped".to_owned());
+    f.insert("reason".to_owned(), one_line("a reason", reason)?);
+    f.insert("by".to_owned(), by.to_owned());
+    f.insert("answered".to_owned(), today.to_owned());
+    Ok(replace(text, ask, &render(&ask.question, false, &f)))
+}
+
+// ------------------------------------------------------------------ proposals
+
+/// The project's asks file in the workspace, beside its baton.
+pub fn asks_path(baton: &str) -> String {
+    match baton.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{ASKS}"),
+        None => ASKS.to_owned(),
+    }
+}
+
+/// The asks file's text, or empty when there's none yet.
+pub fn read(root: &Path, baton: &str) -> Result<String, String> {
+    let rel = asks_path(baton);
+    let path = sy_write::proposal::inside(root, &rel).map_err(|e| e.to_string())?;
+    match std::fs::read(&path) {
+        Ok(b) => String::from_utf8(b).map_err(|_| format!("{rel}: not UTF-8")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("{rel}: {e}")),
+    }
+}
+
+fn proposal(
+    root: &Path,
+    baton: &str,
+    title: String,
+    why: String,
+    change: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<sy_write::Proposal, String> {
+    let rel = asks_path(baton);
+    let before = read(root, baton)?;
+    let after = change(&before)?;
+    Ok(sy_write::Proposal {
+        title,
+        why,
+        changes: vec![sy_write::Change::new(
+            &rel,
+            before.into_bytes(),
+            after.into_bytes(),
+        )],
+    })
+}
+
+/// A proposal that files a new ask.
+pub fn propose_add(
+    root: &Path,
+    baton: &str,
+    project: &str,
+    new: &NewAsk,
+    today: &str,
+) -> Result<(sy_write::Proposal, String), String> {
+    let mut id = String::new();
+    let p = proposal(
+        root,
+        baton,
+        String::new(),
+        format!(
+            "asked: \"{}\" ({}, for {}; plan 14 §4)",
+            new.question.trim(),
+            new.kind,
+            new.who.trim()
+        ),
+        |text| {
+            let (after, made) = add(text, project, new, today)?;
+            id = made;
+            Ok(after)
+        },
+    )?;
+    let rel = asks_path(baton);
+    Ok((
+        sy_write::Proposal {
+            title: format!("Add {id} to {rel}"),
+            ..p
+        },
+        id,
+    ))
+}
+
+/// A proposal that records an answer.
+pub fn propose_answer(
+    root: &Path,
+    baton: &str,
+    id: &str,
+    a: &Answer,
+    today: &str,
+) -> Result<sy_write::Proposal, String> {
+    proposal(
+        root,
+        baton,
+        format!("Answer {id} in {}", asks_path(baton)),
+        format!(
+            "answered by {} via {}, quoted word for word (plan 14 §4.1)",
+            a.by, a.via
+        ),
+        |text| answer(text, id, a, today),
+    )
+}
+
+/// A proposal that drops an ask, with its reason.
+pub fn propose_drop(
+    root: &Path,
+    baton: &str,
+    id: &str,
+    reason: &str,
+    by: &str,
+    today: &str,
+) -> Result<sy_write::Proposal, String> {
+    proposal(
+        root,
+        baton,
+        format!("Drop {id} in {}", asks_path(baton)),
+        format!("dropped by {by}: \"{}\" (plan 14 §4.1)", reason.trim()),
+        |text| drop_ask(text, id, reason, by, today),
+    )
+}
