@@ -1,7 +1,7 @@
 {
   "id": "visual-qa.review",
   "type": "harness",
-  "version": 2,
+  "version": 3,
   "title": "A context-bound visual review",
   "summary": "A whole-project visual review whose desired result is inferred from the context bound to the project (code, references, northstars, plans, specs), covering every state the context implies, judged at enough resolution, with each finding classed as visual, implementation, technical or a solution risk.",
   "scope": {
@@ -27,7 +27,7 @@
     {
       "id": "c1",
       "level": "must",
-      "statement": "The desired result is inferred from the context bound to the project, and every expectation names its source.",
+      "statement": "The desired result is inferred from the bound context: each expectation names its source and layer (fidelity, state, motion, IA and content, solution), every layer is covered or skipped with a reason, every reference is opened, and the project's stage is named.",
       "supply": [
         {
           "hub": {
@@ -115,7 +115,7 @@
     {
       "id": "c4",
       "level": "must",
-      "statement": "Each finding says whether it is visual, implementation, technical or a solution risk, where its expected result comes from, what was seen and what to do.",
+      "statement": "Each finding says its class (visual, implementation, technical, solution risk), its layer, its expected result's source, what was seen and what to do; fidelity cites the reference it was judged against, and severity follows the stage.",
       "supply": [
         {
           "foundation": {
@@ -169,7 +169,7 @@
     {
       "id": "c6",
       "level": "must",
-      "statement": "Every expectation inferred from the context is answered: met, with the captured states that show it; an issue, with its findings; or inconclusive, with a reason.",
+      "statement": "Every expectation inferred from the context is answered: met, with the captured states that show it; an issue, with its findings; or inconclusive, with a reason. Motion is judged from frames (`vqa motion`), never from a still.",
       "supply": [
         {
           "hub": {

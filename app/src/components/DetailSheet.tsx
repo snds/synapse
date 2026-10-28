@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetHeaderActions, SheetTitle } from "@unicron/ui";
@@ -28,9 +28,12 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   webPath?: string;
   children: React.ReactNode;
 }) {
+  // Opening lands on what you came for, the sheet's content, not its first button (Sean's review of
+  // the Harnesses screen, 2026-10-28: focus went to Copy link).
+  const body = useRef<HTMLDivElement>(null);
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} disablePointerDismissal>
-      <SheetContent backdrop={false} size={wide ? "xl" : "lg"}>
+      <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body}>
         {/* One column with no gaps, so the dividers sit flush between the header, the body and the
             footer (the sheet's own gap would space them apart). */}
         <div className="flex min-h-0 flex-1 flex-col">
@@ -55,7 +58,9 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
             {description && <SheetDescription>{description}</SheetDescription>}
           </SheetHeader>
           <Separator />
-          <div className="selectable min-h-0 flex-1 overflow-y-auto">{children}</div>
+          <div ref={body} tabIndex={-1} aria-label={`${kind} details`} className="selectable min-h-0 flex-1 overflow-y-auto outline-none">
+            {children}
+          </div>
           {actions && (
             <>
               <Separator />
