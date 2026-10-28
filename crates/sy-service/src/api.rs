@@ -887,6 +887,53 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let saved = store.save(&proposal, &created).map_err(failed)?;
             Ok(saved_json(&saved, true))
         }
+        // Asks (plan 14, A2): an answer, a drop or the baton's open-asks view, each saved as a
+        // proposal for review. The window is a person's click, so an answer is that person's own.
+        "ask_answer" | "ask_drop" | "asks_view" => {
+            let path = {
+                let ix = shared.index.lock().map_err(failed)?;
+                crate::views::baton(&ix, param(&req.params, "path")?).map_err(failed)?
+            };
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let mut decision = None;
+            let proposal = match req.method.as_str() {
+                "ask_answer" => {
+                    let (p, d) = crate::sessions::answer(
+                        &root,
+                        &path,
+                        param(&req.params, "id")?,
+                        param(&req.params, "answer")?,
+                    )
+                    .map_err(failed)?;
+                    decision = d;
+                    Some(p)
+                }
+                "ask_drop" => Some(
+                    crate::sessions::drop_ask(
+                        &root,
+                        &path,
+                        param(&req.params, "id")?,
+                        param(&req.params, "reason")?,
+                    )
+                    .map_err(failed)?,
+                ),
+                _ => crate::sessions::asks_view(&root, &path).map_err(failed)?,
+            };
+            let Some(proposal) = proposal else {
+                return Ok(Value::Null);
+            };
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let saved = store.save(&proposal, &created).map_err(failed)?;
+            if req.method == "ask_answer" {
+                Ok(json!({"proposal": saved_json(&saved, true), "decision": decision}))
+            } else {
+                Ok(saved_json(&saved, true))
+            }
+        }
         // A person puts a session first, or not (plan 13 §6.3). The window is a person's click;
         // agents reach the registry through the CLI, which asks at a terminal for this.
         "session_pin" => {

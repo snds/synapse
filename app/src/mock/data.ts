@@ -344,8 +344,36 @@ function ordinarySample(method: string, params: unknown): unknown {
           problems: [],
         },
         has_view: true,
+        asks: {
+          from: "07-projects/26-app/asks.md",
+          decisions: null,
+          problems: [{ level: "note", what: "a-name: a decision with no options listed" }],
+          asks: [
+            { id: "a-updates", question: "Where are updates published? The repo is private, so its releases can't serve the updater", kind: "decide", status: "open", who: "sean", since: "2026-10-06", from: "session:cc-7f3a", blocks: ["i-signing"], options: ["a public releases repo", "a Cloudflare bucket", "a Pages site"], rec: "a public releases repo", answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 3, age_days: 10 },
+            { id: "a-name", question: "The public name (the trademark check isn't done)", kind: "decide", status: "open", who: "sean", since: "2026-10-14", from: null, blocks: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 5, age_days: 2 },
+            { id: "a-d101", question: "Confirm or change D101–D105 (work proceeds on them)", kind: "answer", status: "open", who: "sean", since: "2026-10-01", from: null, blocks: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 7, age_days: 15 },
+            { id: "a-cloud", question: "Try resuming to the cloud once", kind: "do", status: "open", who: "sean", since: "2026-10-12", from: null, blocks: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 9, age_days: 4 },
+            { id: "a-apple", question: "Apple Developer Program: emailed Apple support", kind: "wait", status: "open", who: "apple", since: "2026-10-08", from: null, blocks: ["i-signing"], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 11, age_days: 8 },
+            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", line: 13, age_days: 14 },
+          ],
+        },
+        has_asks_view: false,
+        decisions: { place: "checkout", file: "docs/decisions.md", dir: "/Users/sample/Projects/app" },
         unread: [],
       };
+    case "ask_answer":
+      return {
+        proposal: { id: "011-answer", title: `Answer ${String(p.id)} in 07-projects/26-app/asks.md`, why: "answered by sean in the app, quoted word for word; a decision becomes D13 (plan 14 §4.1)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/asks.md"], written: [],
+          diff: `--- a/07-projects/26-app/asks.md\n+++ b/07-projects/26-app/asks.md\n@@ -3,3 +3,4 @@\n-- [ ] Where are updates published? <a name="a-updates"></a>\n+- [x] Where are updates published? <a name="a-updates"></a>\n   <!-- sy:ask id=a-updates kind=decide who=sean since=2026-10-06 by=sean via=app answered=2026-10-16 decision=D13\n+       answer="${String(p.answer)}" -->\n` },
+        decision: String(p.id) === "a-updates" || String(p.id) === "a-name"
+          ? { id: "D13", row: `| D13 <a name="d13"></a> | 2026-10-16 | **Decided by sean 2026-10-16, via app:** Where are updates published? "${String(p.answer)}" | Asked 2026-10-06 (ask \`a-updates\`); recommended: a public releases repo. | a Cloudflare bucket; a Pages site |`, log: { place: "checkout", file: "docs/decisions.md", dir: "/Users/sample/Projects/app" } }
+          : null,
+      };
+    case "ask_drop":
+      return { id: "012-drop", title: `Drop ${String(p.id)} in 07-projects/26-app/asks.md`, why: `dropped by sean: "${String(p.reason)}" (plan 14 §4.1)`, created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/asks.md"], written: [],
+        diff: `--- a/07-projects/26-app/asks.md\n+++ b/07-projects/26-app/asks.md\n@@ -9,2 +9,3 @@\n - [ ] Try resuming to the cloud once <a name="a-cloud"></a>\n-  <!-- sy:ask id=a-cloud kind=do who=sean since=2026-10-12 -->\n+  <!-- sy:ask id=a-cloud kind=do status=dropped who=sean since=2026-10-12 by=sean answered=2026-10-16\n+       reason="${String(p.reason)}" -->\n` };
+    case "asks_view":
+      return null;
     case "session_pin":
       return true;
     case "work_add":

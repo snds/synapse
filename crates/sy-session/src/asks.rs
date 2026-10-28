@@ -38,9 +38,9 @@ pub const ASKS_VIEW: &str = "open-asks";
 pub const ASKS_SHOWN: usize = 7;
 
 /// The order fields are written in; any others follow, as they were.
-const ORDER: [&str; 14] = [
+const ORDER: [&str; 15] = [
     "id", "kind", "status", "who", "since", "from", "blocks", "options", "rec", "answer", "by",
-    "via", "answered", "reason",
+    "via", "answered", "decision", "reason",
 ];
 /// Fields that get a line of their own when written, since they hold sentences.
 const LONG: [&str; 4] = ["options", "rec", "answer", "reason"];
@@ -72,6 +72,8 @@ pub struct Ask {
     pub answered: Option<String>,
     /// Why it was dropped.
     pub reason: Option<String>,
+    /// The decision its answer became, such as `D156` (§4.1).
+    pub decision: Option<String>,
     /// Its first line in the file, from 1.
     pub line: usize,
     /// How many lines it takes.
@@ -79,6 +81,7 @@ pub struct Ask {
     #[ts(skip)]
     pub lines: usize,
     /// Days since it was asked, when `since` is a date.
+    #[ts(type = "number | null")]
     pub age_days: Option<i64>,
     #[serde(skip)]
     #[ts(skip)]
@@ -99,6 +102,10 @@ pub struct Asks {
     /// In the file's order.
     pub asks: Vec<Ask>,
     pub problems: Vec<Problem>,
+    /// Where a decide answer's row goes, as the file's header names it
+    /// (`<!-- sy:asks decisions="…" -->`): a path in the workspace, or `checkout:<path>` for a file
+    /// in the project's repository.
+    pub decisions: Option<String>,
 }
 
 impl Asks {
@@ -231,16 +238,25 @@ pub fn parse(text: &str, from: &str, today: &str) -> Asks {
             via: f.get("via").cloned(),
             answered: f.get("answered").cloned(),
             reason: f.get("reason").cloned(),
+            decision: f.get("decision").cloned(),
             line: n + 1,
             lines: end - n + 1,
             fields: f,
         });
         n = end + 1;
     }
+    let decisions = lines.iter().find_map(|l| {
+        let inner = l.trim().strip_prefix("<!-- sy:asks")?;
+        fields(inner.split("-->").next().unwrap_or(""))
+            .get("decisions")
+            .map(|v| unescape(v))
+            .filter(|v| !v.is_empty())
+    });
     let mut out = Asks {
         from: from.to_owned(),
         asks,
         problems: Vec::new(),
+        decisions,
     };
     problems.extend(problems_in(&out, today));
     out.problems = problems;
@@ -547,6 +563,17 @@ pub struct Answer {
 
 /// The file with an ask answered: checked, its words quoted, with who, how and when.
 pub fn answer(text: &str, id: &str, a: &Answer, today: &str) -> Result<String, String> {
+    answer_as(text, id, a, None, today)
+}
+
+/// `answer`, noting the decision the answer became.
+pub fn answer_as(
+    text: &str,
+    id: &str,
+    a: &Answer,
+    decision: Option<&str>,
+    today: &str,
+) -> Result<String, String> {
     let asks = parse(text, ASKS, today);
     let ask = closable(&asks, id, &a.by)?;
     let words = a.words.trim();
@@ -558,6 +585,9 @@ pub fn answer(text: &str, id: &str, a: &Answer, today: &str) -> Result<String, S
     f.insert("by".to_owned(), a.by.clone());
     f.insert("via".to_owned(), one_line("via", &a.via)?);
     f.insert("answered".to_owned(), today.to_owned());
+    if let Some(d) = decision {
+        f.insert("decision".to_owned(), d.to_owned());
+    }
     Ok(replace(text, ask, &render(&ask.question, true, &f)))
 }
 
@@ -792,4 +822,83 @@ pub fn propose_view(
             changes: vec![c],
         }),
     )
+}
+
+// ------------------------------------------------------------------ a decision from an answer
+
+/// One cell of a markdown table: no line breaks, and a `|` that can't end the cell.
+fn cell(s: &str) -> String {
+    s.replace(['\r', '\n'], " ").replace('|', "\\|")
+}
+
+/// The decision log's row for a decide ask's answer (§4.1), in its columns: ID, date, decision,
+/// why, rejected. Options the answer doesn't name are listed as rejected.
+pub fn decision_row(decision: &str, ask: &Ask, a: &Answer, today: &str) -> String {
+    let anchor = decision.to_ascii_lowercase();
+    let words = a.words.trim();
+    let said = words.to_lowercase();
+    let rejected: Vec<&str> = ask
+        .options
+        .iter()
+        .map(String::as_str)
+        .filter(|o| !said.contains(&o.to_lowercase()))
+        .collect();
+    let mut why = format!("Asked {}", ask.since.as_deref().unwrap_or("earlier"));
+    if let Some(id) = &ask.id {
+        why.push_str(&format!(" (ask `{id}`)"));
+    }
+    if let Some(r) = &ask.rec {
+        why.push_str(&format!("; recommended: {r}"));
+    }
+    why.push('.');
+    format!(
+        "| {decision} <a name=\"{anchor}\"></a> | {today} | **Decided by {by} {today}, via {via}:** {q} \"{w}\" | {why} | {rej} |",
+        by = cell(&a.by),
+        via = cell(&a.via),
+        q = if ask.question.ends_with('?') {
+            cell(&ask.question)
+        } else {
+            format!("{}:", cell(&ask.question))
+        },
+        w = cell(words),
+        why = cell(&why),
+        rej = if rejected.is_empty() {
+            "—".to_owned()
+        } else {
+            cell(&rejected.join("; "))
+        },
+    )
+}
+
+/// The decision log with a row added after its last decision row. Refuses a log with no table.
+pub fn append_row(log: &str, row: &str) -> Result<String, String> {
+    let lines: Vec<&str> = log.split_inclusive('\n').collect();
+    let last = lines
+        .iter()
+        .rposition(|l| {
+            l.trim_start()
+                .strip_prefix('|')
+                .map(str::trim_start)
+                .is_some_and(|c| {
+                    let t: String = c.chars().take_while(char::is_ascii_alphanumeric).collect();
+                    let letters = t.chars().take_while(char::is_ascii_uppercase).count();
+                    (1..=3).contains(&letters)
+                        && t.len() > letters
+                        && t[letters..].chars().all(|c| c.is_ascii_digit())
+                })
+        })
+        .ok_or_else(|| "the decision log has no decision rows to follow".to_owned())?;
+    let ending = if log.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = String::new();
+    for (n, l) in lines.iter().enumerate() {
+        out.push_str(l);
+        if n == last {
+            if !l.ends_with('\n') {
+                out.push_str(ending);
+            }
+            out.push_str(row);
+            out.push_str(ending);
+        }
+    }
+    Ok(out)
 }
