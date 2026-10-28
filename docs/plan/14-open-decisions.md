@@ -106,7 +106,7 @@ Off by default. You turn it on per project, in its settings, because writing to 
 | Ask kind | GitHub repo | Linear (through OAE) | Jira |
 |---|---|---|---|
 | **do** | an issue | an issue | a task |
-| **decide**, **answer** | a Discussions Q&A thread if the repo has Discussions; otherwise an issue labelled `decision` | an issue labelled `decision`, from a form template | a Decision issue if the project has the type; otherwise a task labelled `decision` |
+| **decide**, **answer** | a Discussions Q&A thread (Sean, 2026-10-28). If the repo hasn't turned Discussions on, Synapse says so and makes no copy; it never falls back to an issue on its own | an issue labelled `decision`, from a form template | a Decision issue if the project has the type; otherwise a task labelled `decision` |
 | **wait** | not copied | not copied | not copied |
 
 - The asks file stays the source of truth. If the two disagree, Synapse shows both and asks you. It never overwrites either one silently.
@@ -149,11 +149,11 @@ These take D-numbers when written into `decisions.md`, after plan 13's P1–P12.
 | Q2 | The baton's Open decisions field becomes a view Synapse writes from the asks file, seven lines drafted, and the 12 KB limit has no exception | The baton stays quick to read; the asks keep their state | A size exception |
 | Q3 | A decide answer becomes a proposed `decisions.md` row with a reserved number, reviewed like any change | The log stays the one record of what stands | Writing decisions straight from an answer |
 | Q4 | Only the ask's `who` can answer it; an agent records your words quoted, never its own judgment | An answer is yours | Agents closing asks they consider settled |
-| Q5 | Tracker copies are off by default, set per project; GitHub uses Discussions Q&A when on, otherwise a `decision` label; Linear and Jira use a label or a Decision type | Discussions is the only native fit; publishing is your call | Copying everything everywhere |
+| Q5 | Tracker copies are off by default, set per project; GitHub uses Discussions Q&A for decide and answer asks (Sean, 2026-10-28), and issues for do asks; Linear and Jira use a label or a Decision type | Discussions is the only native fit; publishing is your call | Copying everything everywhere |
 | Q6 | Answered and dropped asks move to `history/` word for word after 30 days | The file stays short; nothing is lost | Deleting them |
 
 ## 11. Questions for you
 
 1. **Where:** ~~the asks file beside the baton in the workspace (drafted), or in each repo?~~ **Answered by Sean 2026-10-28:** "Keep the asks file beside the baton in the workspace, as drafted."
-2. **GitHub:** when copies are on, use Discussions (needs turning on per repo), or issues with a label so everything sits in one list?
+2. **GitHub:** ~~when copies are on, use Discussions (needs turning on per repo), or issues with a label so everything sits in one list?~~ **Answered by Sean 2026-10-28:** "Use GitHub Discussions Q&A for decide and answer asks when copies are on."
 3. **The view:** seven lines in the baton, or another number?
