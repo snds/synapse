@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Backlink } from "@/generated/Backlink";
+import type { Overrides } from "@/generated/Overrides";
 import type { Connection } from "@/generated/Connection";
 import type { Entry } from "@/generated/Entry";
 import type { Field } from "@/generated/Field";
@@ -170,6 +171,8 @@ export const openUrl = (url: string) => api<boolean>("open_url", { url });
 export const profileQuery = queryOptions({ queryKey: ["profile"], queryFn: () => api<Profile>("profile"), staleTime: Infinity });
 export const projectsQuery = queryOptions({ queryKey: ["projects"], queryFn: () => api<Project[]>("projects"), staleTime: 30_000 });
 export const skillsQuery = queryOptions({ queryKey: ["skills"], queryFn: () => api<Skill[]>("skills"), staleTime: 60_000 });
+/** Sean's gate overrides from the workspace's signed ledger, and this device's receipts of them (History). */
+export const overridesQuery = queryOptions({ queryKey: ["overrides"], queryFn: () => api<Overrides>("overrides"), staleTime: 30_000 });
 export const historyQuery = queryOptions({ queryKey: ["history"], queryFn: () => api<Run[]>("history", { limit: 60 }), staleTime: 30_000 });
 export const proposalsQuery = queryOptions({ queryKey: ["proposals"], queryFn: () => api<SavedProposal[]>("proposals"), staleTime: 30_000 });
 export const proposalQuery = (id: string) =>

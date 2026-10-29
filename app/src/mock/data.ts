@@ -4,6 +4,7 @@
 
 import { settingsApi } from "@/mock/settings";
 import { sampleHarnessAction, sampleHarnesses } from "@/mock/harnesses";
+import { sampleOverrides } from "@/mock/overrides";
 import { sampleAccess, samplePlan, sampleResolve, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
 import type { Project as GenProject } from "@/generated/Project";
@@ -200,6 +201,8 @@ function ordinarySample(method: string, params: unknown): unknown {
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),
         critical: 1, high: 52 - Math.min(i, 3), medium: 1, low: 1, info: 6,
       }));
+    case "overrides":
+      return structuredClone(sampleOverrides);
     case "harnesses":
       // A copy, so a change the sample's actions make reads as new data.
       return structuredClone(sampleHarnesses);

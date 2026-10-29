@@ -27,6 +27,7 @@ pub mod live;
 pub mod lock;
 pub mod merges;
 pub mod notices;
+pub mod overrides;
 pub mod prefs;
 pub mod profile;
 pub mod project;
