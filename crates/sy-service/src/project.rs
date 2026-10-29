@@ -14,7 +14,7 @@
 //!   only when you ask. They can go into a resume prompt as context.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -647,43 +647,6 @@ fn hash_refs(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Local folders the text names under a Projects folder (`~/Projects/x`, `/Users/me/Projects/x`).
-fn checkouts(text: &str) -> BTreeSet<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from);
-    let mut out = BTreeSet::new();
-    for word in
-        text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '`' | ',' | ';' | '"'))
-    {
-        let word = word.trim_end_matches(['.', ':']);
-        let path = if let Some(rest) = word.strip_prefix("~/") {
-            home.as_ref().map(|h| h.join(rest))
-        } else if word.starts_with('/') {
-            Some(PathBuf::from(word))
-        } else {
-            None
-        };
-        let Some(path) = path else { continue };
-        // The repository folder: the Projects folder's direct child.
-        let mut acc = PathBuf::new();
-        let mut parent_is_projects = false;
-        let mut found = None;
-        for c in path.components() {
-            acc.push(c);
-            if parent_is_projects {
-                found = Some(acc.clone());
-                break;
-            }
-            parent_is_projects = c.as_os_str() == "Projects";
-        }
-        if let Some(dir) = found.filter(|d| d.join(".git").exists()) {
-            out.insert(dir);
-        }
-    }
-    out
-}
-
 /// A git remote as `(kind, owner/repo, https URL)`.
 fn remote_of(dir: &Path) -> Option<(String, String, String)> {
     let raw = run(
@@ -805,7 +768,7 @@ pub fn connections(root: &Path, baton: &str) -> Result<Vec<Connection>, String> 
             path: None,
         });
     }
-    for dir in checkouts(&text) {
+    for dir in sy_session::home::checkouts(&text) {
         let remote = remote_of(&dir);
         let label = dir.file_name().map_or_else(
             || dir.display().to_string(),

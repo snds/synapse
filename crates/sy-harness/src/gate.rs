@@ -445,6 +445,14 @@ pub struct RunRecord {
     pub harness: String,
     pub harness_hash: String,
     pub task: String,
+    /// The project the run is for, as its baton's path (plan 14 §12.3): from the session's
+    /// work-list item, else from the working folder. None for a run outside any project, and for
+    /// runs written before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// The work-list item the run was for, when its session named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
     #[serde(default)]
     pub attempts: Vec<Attempt>,
     #[serde(default)]
@@ -530,6 +538,9 @@ pub struct Gate<'a> {
     pub run: Option<&'a str>,
     /// Take the escape hatch with this reason.
     pub escape: Option<&'a str>,
+    /// The project the run is for, and the item, as [`sy_session::home::project_of`] finds them;
+    /// kept by the run once set.
+    pub project: Option<&'a sy_session::home::Belongs>,
     pub approvals: &'a Approvals,
     pub now: &'a str,
     /// Decide without saving or reusing, and without the tamper wall: a proposal's replay of the
@@ -611,11 +622,19 @@ pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
         harness: h.id.clone(),
         harness_hash: h.hash(),
         task: p.key.task.clone(),
+        project: None,
+        item: None,
         attempts: Vec::new(),
         decisions: BTreeMap::new(),
         proposals: Vec::new(),
         evidence: None,
     });
+    if record.project.is_none()
+        && let Some(b) = g.project
+    {
+        record.project = Some(b.project.clone());
+        record.item = b.item.clone();
+    }
     if record.harness != h.id && !g.dry {
         return Err(format!(
             "{run_id} is a run of {}, not {}",

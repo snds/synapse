@@ -78,6 +78,7 @@ fn c2(root: &Path, evidence: &Path, runs: &Runs) -> Value {
             mode: "ship",
             run: None,
             escape: None,
+            project: None,
             approvals: &approvals,
             now: "2026-10-23T10:00:00Z",
             dry: false,

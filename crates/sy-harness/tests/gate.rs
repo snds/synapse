@@ -101,6 +101,7 @@ fn run_gate(
             mode: "ship",
             run,
             escape,
+            project: None,
             approvals: &approvals,
             now: "2026-10-23T10:00:00Z",
             dry: false,
@@ -440,4 +441,53 @@ fn he8_proposals_are_returned_flagged_and_held_and_he9_the_run_still_fails() {
         .unwrap(),
         Outcome::Held { .. }
     ));
+}
+
+#[test]
+fn a_run_records_its_project_and_item_once_and_old_runs_read_without_them() {
+    let b = bench();
+    let ws = open(&b.root);
+    let h = research();
+    let home = sy_session::home::Belongs {
+        project: "07-projects/26-synapse/SESSION-STATE.md".into(),
+        item: Some("i-updater".into()),
+    };
+    let approvals = Approvals::load(&b.runs.dir);
+    let g = |run: Option<&str>, project| {
+        gate::gate(
+            &Gate {
+                harness: &h,
+                ws: &ws,
+                task: "summarize skeleton screen research",
+                intent: None,
+                evidence: &b.evidence,
+                mode: "ship",
+                run,
+                escape: None,
+                project,
+                approvals: &approvals,
+                now: "2026-10-23T10:00:00Z",
+                dry: false,
+            },
+            &b.runs,
+        )
+        .unwrap()
+    };
+    let o = g(None, Some(&home));
+    let run = o.verdict["run"].as_str().unwrap().to_owned();
+    let r = b.runs.load(&run).unwrap();
+    assert_eq!(r.project.as_deref(), Some(home.project.as_str()));
+    assert_eq!(r.item.as_deref(), Some("i-updater"));
+    // A retry from elsewhere keeps the project the run started with.
+    let other = sy_session::home::Belongs {
+        project: "07-projects/01-other/SESSION-STATE.md".into(),
+        item: None,
+    };
+    g(Some(&run), Some(&other));
+    assert_eq!(b.runs.load(&run).unwrap().project, r.project);
+    // A run written before the field reads as having none, and writes none back.
+    let old = r#"{"run":"run-0000000000000000","harness":"x","harness_hash":"h","task":"t"}"#;
+    let rec: gate::RunRecord = serde_json::from_str(old).unwrap();
+    assert_eq!((&rec.project, &rec.item), (&None, &None));
+    assert!(!serde_json::to_string(&rec).unwrap().contains("project"));
 }

@@ -228,6 +228,7 @@ pub fn context(
                     mode: "ship",
                     run: None,
                     escape: None,
+                    project: None,
                     approvals: &Approvals::load(&runs.dir),
                     now,
                     dry: true,

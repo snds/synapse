@@ -156,6 +156,9 @@ pub fn start(
         harness: h.id.clone(),
         harness_hash: h.hash(),
         task: p.key.task.clone(),
+        // Its first gate attempt records the project, from the session's folder.
+        project: None,
+        item: None,
         attempts: Vec::new(),
         decisions: Default::default(),
         proposals: Vec::new(),
@@ -202,6 +205,9 @@ pub fn gate_run(
 ) -> Result<gate::Outcome, String> {
     let (h, _) = gate::harness_for(root, harness)?;
     let approvals = Approvals::load(&runs.dir);
+    let project = std::env::current_dir()
+        .ok()
+        .and_then(|d| sy_session::home::project_of(root, &d));
     gate::gate(
         &Gate {
             harness: &h,
@@ -212,6 +218,7 @@ pub fn gate_run(
             mode,
             run,
             escape,
+            project: project.as_ref(),
             approvals: &approvals,
             now,
             dry: false,

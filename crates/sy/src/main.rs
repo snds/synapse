@@ -120,10 +120,12 @@ Commands:
                         a harness change's effect on the gate (tightens, loosens, changes meaning);
                         exit 1 when a loosening or change of meaning isn't in a new amendment
   harness gate <workspace> <harness> --evidence <folder> [--task <request>] [--intent <i>]
-               [--mode explore|ship] [--run <id>] [--escape <reason>] [--json]
+               [--mode explore|ship] [--run <id>] [--escape <reason>] [--project <baton> [--item <id>]] [--json]
                         runs the harness's checks on the evidence and writes the verdict: measured,
                         then judges, then people; the retry cap, the escape hatch, and the tamper
-                        wall (only a reviewed harness is gated). Ship mode exits 1 unless it passes
+                        wall (only a reviewed harness is gated). Ship mode exits 1 unless it passes.
+                        The run records its project: --project, else the session's work-list
+                        item, else the baton that names this folder's repository
   harness decide <workspace> <run> <criterion> pass|fail [--note <n>]
                         a person's decision on one criterion, at a terminal only
   harness runs <workspace> [<run>] [--json]
@@ -234,9 +236,13 @@ Commands:
                         a project's open questions (plan 14, A0): asks.md beside the baton, each
                         a decide, answer, do or wait ask with who answers and how long it's been
                         open. Checks ids, kinds, dates, stale asks, answers with no words, drops
-                        with no reason, and blocks= against the checklist. Exits 1 on an error
+                        with no reason, blocks= against the checklist, and each reference's file
+                        and anchor. Exits 1 on an error
+  asks check <workspace> <baton> [--json]
+                        only the problems (plan 14 §12.5), including links and refs= to files
+                        that aren't there or anchors they lack. Exits 1 on any problem
   asks add <workspace> <baton> --question \"<line>\" --kind decide|answer|do|wait --who <name>
-           [--id <id>] [--from <session>] [--blocks a,b] [--options \"a | b\"] [--rec \"<line>\"]
+           [--id <id>] [--from <session>] [--blocks a,b] [--refs \"path#anchor | path\"] [--options \"a | b\"] [--rec \"<line>\"]
                         a proposal filing an ask at the end of the file. Saved for review
   asks answer <workspace> <baton> <id> --answer \"<words>\" --by <name> [--via <how>]
                         a proposal recording the answer word for word. Only the ask's who may
@@ -2453,7 +2459,7 @@ fn harness_checks(args: &[String]) -> (u8, String) {
 }
 
 /// `sy harness gate <workspace> <harness> --evidence <dir> [--task …] [--intent …] [--mode explore|ship]
-/// [--run <id>] [--escape <reason>] [--runs <dir>] [--json]`: the gate (Stage H items 8–11). Ship
+/// [--run <id>] [--escape <reason>] [--runs <dir>] [--project <baton>] [--item <id>] [--json]`: the gate (Stage H items 8–11). Ship
 /// mode exits 1 unless the verdict is pass; explore mode reports and exits 0.
 fn harness_gate(args: &[String]) -> (u8, String) {
     let pos = positionals(
@@ -2467,6 +2473,8 @@ fn harness_gate(args: &[String]) -> (u8, String) {
             "--escape",
             "--runs",
             "--dialect",
+            "--project",
+            "--item",
         ],
     );
     let [root, name] = pos.as_slice() else {
@@ -2500,6 +2508,16 @@ fn harness_gate(args: &[String]) -> (u8, String) {
     };
     let approvals = sy_harness::gate::Approvals::load(&runs.dir);
     let now = now();
+    // The project: named, else the one this folder is part of (plan 14 §12.3).
+    let project = match flag(args, "--project") {
+        Some(b) => Some(sy_session::home::Belongs {
+            project: b.to_owned(),
+            item: flag(args, "--item").map(str::to_owned),
+        }),
+        None => std::env::current_dir()
+            .ok()
+            .and_then(|d| sy_session::home::project_of(root, &d)),
+    };
     let g = sy_harness::gate::Gate {
         harness: &h,
         ws: &ws,
@@ -2509,6 +2527,7 @@ fn harness_gate(args: &[String]) -> (u8, String) {
         mode,
         run: flag(args, "--run"),
         escape: flag(args, "--escape"),
+        project: project.as_ref(),
         approvals: &approvals,
         now: &now,
         dry: false,
@@ -4699,12 +4718,13 @@ fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String 
         })
 }
 
-/// `sy asks list|add|answer|drop|view <workspace> <baton> …` (plan 14, A0): a project's open questions,
+/// `sy asks list|check|add|answer|drop|view <workspace> <baton> …` (plan 14, A0): a project's open questions,
 /// kept in `asks.md` beside its baton. Every change is a proposal, saved for review.
 fn asks(args: &[String]) -> (u8, String) {
     use sy_session::asks as a;
-    const VALUED: [&str; 12] = [
+    const VALUED: [&str; 13] = [
         "--question",
+        "--refs",
         "--kind",
         "--who",
         "--id",
@@ -4722,7 +4742,8 @@ fn asks(args: &[String]) -> (u8, String) {
     let (Some(cmd), Some(root_s), Some(baton)) = (pos.first(), pos.get(1), pos.get(2)) else {
         return (
             2,
-            "sy asks: list|add|answer|drop|view <workspace> <baton>. Run 'sy --help'.".to_owned(),
+            "sy asks: list|check|add|answer|drop|view <workspace> <baton>. Run 'sy --help'."
+                .to_owned(),
         );
     };
     let root = std::path::Path::new(root_s);
@@ -4741,17 +4762,31 @@ fn asks(args: &[String]) -> (u8, String) {
         .unwrap_or_default()
     };
     match *cmd {
-        "list" => {
+        "list" | "check" => {
             let text = match a::read(root, baton) {
                 Ok(t) => t,
                 Err(e) => return (2, format!("sy asks list: {e}")),
             };
             let rel = a::asks_path(baton);
             let mut list = a::parse(&text, &rel, &today);
-            let checklist = sy_session::work::checklist_path(baton);
-            if let Ok(t) = std::fs::read_to_string(root.join(&checklist)) {
-                let work = sy_session::work::parse(&t, &checklist);
-                list.problems.extend(a::check_blocks(&list, &work));
+            let more = a::check_all(&list, root, baton);
+            list.problems.extend(more);
+            if *cmd == "check" {
+                if json {
+                    return (
+                        u8::from(!list.problems.is_empty()),
+                        serde_json::to_string_pretty(&list.problems).unwrap_or_default(),
+                    );
+                }
+                if list.problems.is_empty() {
+                    return (0, format!("{rel}: no problems"));
+                }
+                let lines: Vec<String> = list
+                    .problems
+                    .iter()
+                    .map(|p| format!("{}: {}", p.level, p.what))
+                    .collect();
+                return (1, lines.join("\n"));
             }
             if args.iter().any(|x| x == "--open") {
                 list.asks.retain(a::Ask::open);
@@ -4833,6 +4868,7 @@ fn asks(args: &[String]) -> (u8, String) {
                 who: who.to_owned(),
                 from: flag(args, "--from").map(str::to_owned),
                 blocks: split(flag(args, "--blocks"), ','),
+                refs: split(flag(args, "--refs"), '|'),
                 options: split(flag(args, "--options"), '|'),
                 rec: flag(args, "--rec").map(str::to_owned),
             };
@@ -4883,7 +4919,7 @@ fn asks(args: &[String]) -> (u8, String) {
         },
         _ => (
             2,
-            "sy asks: list, add, answer, drop or view. Run 'sy --help'.".to_owned(),
+            "sy asks: list, check, add, answer, drop or view. Run 'sy --help'.".to_owned(),
         ),
     }
 }

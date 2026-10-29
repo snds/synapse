@@ -1332,3 +1332,91 @@ fn the_open_asks_view_needs_its_markers_and_a_sound_file() {
             .contains("fix p/asks.md first")
     );
 }
+
+#[test]
+fn an_asks_references_are_its_links_and_refs_each_once() {
+    let text = "# Asks\n\n- [ ] Is [the claims rule](docs/plan/13-session-handler.md#6-claims-and-collisions) right? See [the site](https://example.com). <a name=\"a-claims\"></a>\n  <!-- sy:ask id=a-claims kind=decide who=sean since=2026-10-28\n       refs=\"decisions.md#d144 | docs/plan/13-session-handler.md#6-claims-and-collisions\" -->\n";
+    let a = asks::parse(text, "07-projects/26-synapse/asks.md", "2026-10-28");
+    let x = a.get("a-claims").unwrap();
+    assert_eq!(
+        x.refs,
+        [
+            "docs/plan/13-session-handler.md#6-claims-and-collisions",
+            "https://example.com",
+            "decisions.md#d144"
+        ]
+    );
+    assert!(asks::is_web(&x.refs[1]));
+    assert_eq!(asks::split_ref(&x.refs[2]), ("decisions.md", Some("d144")));
+    assert_eq!(asks::split_ref("#a-x"), ("", Some("a-x")));
+
+    // Adding one writes refs= and reads it back.
+    let new = asks::NewAsk {
+        question: "Which log?".into(),
+        kind: "answer".into(),
+        who: "sean".into(),
+        refs: vec!["decisions.md#d144".into(), "docs/a.md".into()],
+        ..Default::default()
+    };
+    let (t, id) = asks::add("", "S", &new, "2026-10-28").unwrap();
+    assert!(t.contains("refs=\"decisions.md#d144 | docs/a.md\""), "{t}");
+    assert_eq!(
+        asks::parse(&t, "asks.md", "2026-10-28")
+            .get(&id)
+            .unwrap()
+            .refs,
+        ["decisions.md#d144", "docs/a.md"]
+    );
+}
+
+#[test]
+fn anchors_are_headings_names_and_ids() {
+    let doc = "# Plan\n\n## 6. Claims and collisions\n\n| D144 <a name=\"d144\"></a> | x |\n<div id=\"note\"></div>\n```\n# not a heading\n```\n";
+    assert!(asks::has_anchor(doc, "6-claims-and-collisions"));
+    assert!(asks::has_anchor(doc, "d144"));
+    assert!(asks::has_anchor(doc, "D144"));
+    assert!(asks::has_anchor(doc, "note"));
+    assert!(!asks::has_anchor(doc, "not-a-heading"), "inside a fence");
+    assert!(!asks::has_anchor(doc, "7-other"));
+    assert_eq!(
+        asks::heading_anchor("12.4 One checklist, in working order"),
+        "124-one-checklist-in-working-order"
+    );
+}
+
+#[test]
+fn the_check_reports_a_dead_reference_and_a_missing_anchor() {
+    let ws = tempfile::tempdir().unwrap();
+    let dir = ws.path().join("07-projects/26-synapse");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("SESSION-STATE.md"), "# SESSION-STATE — Synapse\n").unwrap();
+    std::fs::write(
+        dir.join("decisions.md"),
+        "# Decisions\n\n| D144 <a name=\"d144\"></a> |\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(ws.path().join("02-shared-references")).unwrap();
+    std::fs::write(
+        ws.path().join("02-shared-references/rules.md"),
+        "# Rules\n\n## Plain words\n",
+    )
+    .unwrap();
+    let text = "- [ ] One? <a name=\"a-one\"></a>\n  <!-- sy:ask id=a-one kind=answer who=sean since=2026-10-28\n       refs=\"decisions.md#d144 | 02-shared-references/rules.md#plain-words | decisions.md#d999 | gone.md | ../../etc/passwd | #a-one | #a-two\" -->\n- [x] Closed [dead](gone-too.md) <a name=\"a-closed\"></a>\n  <!-- sy:ask id=a-closed kind=answer who=sean since=2026-10-20 answered=2026-10-21 answer=\"yes\" by=sean via=app -->\n";
+    std::fs::write(dir.join("asks.md"), text).unwrap();
+    let baton = "07-projects/26-synapse/SESSION-STATE.md";
+    let a = asks::parse(text, &asks::asks_path(baton), "2026-10-28");
+    let p: Vec<String> = asks::check_all(&a, ws.path(), baton)
+        .into_iter()
+        .map(|p| p.what)
+        .collect();
+    assert_eq!(
+        p,
+        [
+            "a-one: decisions.md has no anchor #d999",
+            "a-one: refers to gone.md, which isn't there",
+            "a-one: refers to ../../etc/passwd, which isn't there",
+            "a-one: asks.md has no anchor #a-two",
+        ],
+        "beside the asks file, then the workspace root; a closed ask isn't checked"
+    );
+}

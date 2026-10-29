@@ -24,7 +24,12 @@ from: string | null,
 /**
  * Work items it holds up.
  */
-blocks: Array<string>, options: Array<string>, rec: string | null, 
+blocks: Array<string>, 
+/**
+ * What it's about: the question's links, then its `refs`, each once, as written
+ * (`path#anchor`, `#anchor` in the asks file itself, or a web address).
+ */
+refs: Array<string>, options: Array<string>, rec: string | null, 
 /**
  * The answer, word for word.
  */

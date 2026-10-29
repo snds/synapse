@@ -142,10 +142,8 @@ pub fn asks_of(root: &Path, baton: &str) -> Option<sy_session::asks::Asks> {
         .ok()
         .filter(|t| !t.trim().is_empty())?;
     let mut a = asks::parse(&text, &asks::asks_path(baton), &today());
-    let list = checklist(root, baton);
-    if !list.items.is_empty() {
-        a.problems.extend(asks::check_blocks(&a, &list));
-    }
+    let more = asks::check_all(&a, root, baton);
+    a.problems.extend(more);
     Some(a)
 }
 

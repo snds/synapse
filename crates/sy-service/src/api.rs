@@ -1241,7 +1241,8 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
             let v = r.attempts.last()?.verdict.clone();
             Some(json!({"run": r.run, "harness": r.harness, "task": r.task, "attempts": r.attempts.len(),
                 "result": v["result"], "blocked": v["blocked"], "at": v["at"], "mode": v["mode"],
-                "criteria": v["criteria"], "proposals": r.proposals, "decisions": r.decisions}))
+                "criteria": v["criteria"], "proposals": r.proposals, "decisions": r.decisions,
+                "project": r.project, "item": r.item}))
         })
         .collect();
     recent.sort_by(|a, b| {
