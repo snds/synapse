@@ -366,15 +366,17 @@ function ordinarySample(method: string, params: unknown): unknown {
         asks: {
           from: "07-projects/26-app/asks.md",
           decisions: null,
+          copies: "github:sample/app",
+          logins: { sean: "sean-sample" },
           problems: [{ level: "note", what: "a-name: a decision with no options listed" }],
           asks: [
-            { id: "a-updates", question: "Where are updates published? The repo is private, so its releases can't serve the updater", kind: "decide", status: "open", who: "sean", since: "2026-10-06", from: "session:cc-7f3a", blocks: ["i-signing"], goal: null, refs: [], options: ["a public releases repo", "a Cloudflare bucket", "a Pages site"], rec: "a public releases repo", answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 3, age_days: 10 },
-            { id: "a-name", question: "The public name (the trademark check isn't done)", kind: "decide", status: "open", who: "sean", since: "2026-10-14", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 5, age_days: 2 },
-            { id: "a-d101", question: "Confirm or change D101–D105 (work proceeds on them)", kind: "answer", status: "open", who: "sean", since: "2026-10-01", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 7, age_days: 15 },
-            { id: "a-cloud", question: "Try resuming to the cloud once", kind: "do", status: "open", who: "sean", since: "2026-10-12", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 9, age_days: 4 },
-            { id: "a-apple", question: "Apple Developer Program: emailed Apple support", kind: "wait", status: "open", who: "apple", since: "2026-10-08", from: null, blocks: ["i-signing"], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 11, age_days: 8 },
-            { id: "a-palette", question: "Do the tray's health colors follow the app's palette, or the system's accent colors?", kind: "decide", status: "open", who: "sean", since: "2026-10-15", from: "session:cc-7f3a", blocks: ["i-tray"], goal: null, refs: ["docs/design/tray.md#colors", "decisions.md#d12"], options: ["the app's palette", "the system's accents"], rec: "the app's palette", answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 13, age_days: 1 },
-            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], goal: null, refs: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", line: 15, age_days: 14 },
+            { id: "a-updates", question: "Where are updates published? The repo is private, so its releases can't serve the updater", kind: "decide", status: "open", who: "sean", since: "2026-10-06", from: "session:cc-7f3a", blocks: ["i-signing"], goal: null, refs: [], options: ["a public releases repo", "a Cloudflare bucket", "a Pages site"], rec: "a public releases repo", answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 3, age_days: 10 },
+            { id: "a-name", question: "The public name (the trademark check isn't done)", kind: "decide", status: "open", who: "sean", since: "2026-10-14", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 5, age_days: 2 },
+            { id: "a-d101", question: "Confirm or change D101–D105 (work proceeds on them)", kind: "answer", status: "open", who: "sean", since: "2026-10-01", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: "https://github.com/sample/app/discussions/4", line: 7, age_days: 15 },
+            { id: "a-cloud", question: "Try resuming to the cloud once", kind: "do", status: "open", who: "sean", since: "2026-10-12", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 9, age_days: 4 },
+            { id: "a-apple", question: "Apple Developer Program: emailed Apple support", kind: "wait", status: "open", who: "apple", since: "2026-10-08", from: null, blocks: ["i-signing"], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 11, age_days: 8 },
+            { id: "a-palette", question: "Do the tray's health colors follow the app's palette, or the system's accent colors?", kind: "decide", status: "open", who: "sean", since: "2026-10-15", from: "session:cc-7f3a", blocks: ["i-tray"], goal: null, refs: ["docs/design/tray.md#colors", "decisions.md#d12"], options: ["the app's palette", "the system's accents"], rec: "the app's palette", answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 13, age_days: 1 },
+            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], goal: null, refs: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", copy: null, line: 15, age_days: 14 },
           ],
         },
         // A harness run the gate recorded for this project, waiting on a person (plan 14 §12.3).
@@ -425,6 +427,23 @@ function ordinarySample(method: string, params: unknown): unknown {
         diff: `--- a/07-projects/26-app/asks.md\n+++ b/07-projects/26-app/asks.md\n@@ -9,2 +9,3 @@\n - [ ] Try resuming to the cloud once <a name="a-cloud"></a>\n-  <!-- sy:ask id=a-cloud kind=do who=sean since=2026-10-12 -->\n+  <!-- sy:ask id=a-cloud kind=do status=dropped who=sean since=2026-10-12 by=sean answered=2026-10-16\n+       reason="${String(p.reason)}" -->\n` };
     case "asks_view":
       return null;
+    case "asks_copy":
+      return {
+        proposal: { id: "013-copies", title: "Link 2 asks' copies on GitHub", why: "copies are on for this project (plan 14 §6); the asks file stays the source of truth", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/asks.md"], written: [],
+          diff: `--- a/07-projects/26-app/asks.md\n+++ b/07-projects/26-app/asks.md\n@@ -3,2 +3,2 @@\n - [ ] Where are updates published? <a name="a-updates"></a>\n-  <!-- sy:ask id=a-updates kind=decide who=sean since=2026-10-06 blocks=i-signing\n+  <!-- sy:ask id=a-updates kind=decide who=sean since=2026-10-06 blocks=i-signing copy=https://github.com/sample/app/discussions/5\n` },
+        report: {
+          made: [
+            { id: "a-updates", kind: "discussion", url: "https://github.com/sample/app/discussions/5", recorded: false },
+            { id: "a-cloud", kind: "issue", url: "https://github.com/sample/app/issues/31", recorded: false },
+          ],
+          notes: [],
+        },
+      };
+    case "asks_sync":
+      return {
+        found: [{ id: "a-d101", words: "Confirmed, all five stand.", by: "sean", url: "https://github.com/sample/app/discussions/4#discussioncomment-2" }],
+        notes: [],
+      };
     case "session_pin":
       return true;
     case "work_add":

@@ -51,6 +51,10 @@ reason: string | null,
  */
 decision: string | null, 
 /**
+ * Its copy in a tracker, when copies are on (§6): a Discussions thread or an issue.
+ */
+copy: string | null, 
+/**
  * Its first line in the file, from 1.
  */
 line: number, 

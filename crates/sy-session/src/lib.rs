@@ -678,6 +678,7 @@ pub fn render(r: &SessionReport) -> String {
 }
 
 pub mod asks;
+pub mod copies;
 pub mod home;
 pub mod order;
 pub mod registry;

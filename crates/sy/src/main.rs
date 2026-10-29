@@ -262,6 +262,17 @@ Commands:
                         a proposal bringing the baton's open-asks view up to date (A1): up to
                         seven asks that need a person, those blocking work first, then the
                         oldest. The baton needs the view's two marker lines once
+  asks copy <workspace> <baton> [--dry-run]
+                        copies the open asks to GitHub (plan 14 §6, A3), once copies are on: the
+                        asks header names copies=\"github:owner/name\" (and logins=\"sean=snds\").
+                        A decide or answer ask becomes a Discussions Q&A thread, a do ask an
+                        issue; wait asks aren't copied. No Discussions: no copy, and it says so.
+                        This publishes the questions there. Then a proposal links each copy
+                        (copy=). --dry-run lists what it would copy and calls nothing
+  asks sync <workspace> <baton>
+                        reads each copy back: the answer marked on a discussion, or the comment
+                        the ask's who closed an issue with. Only who's words count; anything
+                        else is reported. A proposal records them, via=github
   sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
                         sessions hook <event> is what they run. Every hook fails open
                         All of them take --store <dir> for another registry folder
@@ -4727,8 +4738,9 @@ fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String 
         })
 }
 
-/// `sy asks list|check|add|answer|drop|view <workspace> <baton> …` (plan 14, A0): a project's open questions,
-/// kept in `asks.md` beside its baton. Every change is a proposal, saved for review.
+/// `sy asks list|check|add|answer|drop|view|copy|sync <workspace> <baton> …` (plan 14, A0–A3): a
+/// project's open questions, kept in `asks.md` beside its baton, and their GitHub copies. Every
+/// change to the file is a proposal, saved for review.
 /// `sy calibrate status|due|start|score …` (plan 15, D158–D160): calibration rounds against the
 /// owner's sealed notes.
 ///
@@ -4981,7 +4993,7 @@ fn asks(args: &[String]) -> (u8, String) {
     let (Some(cmd), Some(root_s), Some(baton)) = (pos.first(), pos.get(1), pos.get(2)) else {
         return (
             2,
-            "sy asks: list|check|add|answer|drop|view <workspace> <baton>. Run 'sy --help'."
+            "sy asks: list|check|add|answer|drop|view|copy|sync <workspace> <baton>. Run 'sy --help'."
                 .to_owned(),
         );
     };
@@ -5156,9 +5168,115 @@ fn asks(args: &[String]) -> (u8, String) {
             Ok(None) => (0, "The open-asks view is up to date.".to_owned()),
             Err(e) => (1, format!("sy asks view: {e}")),
         },
+        "copy" => {
+            use sy_session::copies::{self, Record};
+            let text = match a::read(root, baton) {
+                Ok(t) => t,
+                Err(e) => return (2, format!("sy asks copy: {e}")),
+            };
+            let rel = a::asks_path(baton);
+            let list = a::parse(&text, &rel, &today);
+            let (owner, name) = match copies::repo_of(&list) {
+                Ok(r) => r,
+                Err(e) => return (1, format!("sy asks copy: {e}")),
+            };
+            if args.iter().any(|x| x == "--dry-run") {
+                let want = copies::wanting(&list);
+                let mut out = vec![format!("Would copy to {owner}/{name} (nothing is called):")];
+                for x in &want {
+                    out.push(format!(
+                        "  {} as {} — {}",
+                        x.id.as_deref().unwrap_or("?"),
+                        match copies::copy_kind(x) {
+                            Some("issue") => "an issue",
+                            _ => "a Q&A discussion",
+                        },
+                        x.question
+                    ));
+                }
+                if want.is_empty() {
+                    out.push(
+                        "  nothing: every open decide, answer and do ask has its copy".to_owned(),
+                    );
+                }
+                return (0, out.join("\n"));
+            }
+            let Some(rec_path) = Record::default_path() else {
+                return (2, "sy asks copy: no data folder on this system".to_owned());
+            };
+            let mut record = Record::load(&rec_path);
+            let mut gh = copies::gh_cli;
+            let made = copies::propose_copies(root, baton, &today, &mut record, &mut gh);
+            // Save what was made even if linking failed, so nothing is made twice.
+            if let Err(e) = record.save(&rec_path) {
+                return (
+                    1,
+                    format!("sy asks copy: made copies but couldn't record them: {e}"),
+                );
+            }
+            match made {
+                Ok((p, rep)) => {
+                    let mut out: Vec<String> = rep
+                        .made
+                        .iter()
+                        .map(|m| {
+                            format!(
+                                "{} {}: {}{}",
+                                m.kind,
+                                m.id,
+                                m.url,
+                                if m.recorded { " (made before)" } else { "" }
+                            )
+                        })
+                        .collect();
+                    out.extend(rep.notes.iter().map(|n| format!("! {n}")));
+                    match p {
+                        Some(p) => {
+                            let (code, shown) = save_and_show("asks copy", &store_args, &p, json);
+                            out.push(shown);
+                            (code, out.join("\n"))
+                        }
+                        None => {
+                            out.push("No copies to link.".to_owned());
+                            (
+                                u8::from(!rep.notes.is_empty() && rep.made.is_empty()),
+                                out.join("\n"),
+                            )
+                        }
+                    }
+                }
+                Err(e) => (1, format!("sy asks copy: {e}")),
+            }
+        }
+        "sync" => {
+            let mut gh = sy_session::copies::gh_cli;
+            match sy_session::copies::propose_sync(root, baton, &today, &mut gh) {
+                Ok((p, rep)) => {
+                    let mut out: Vec<String> = rep
+                        .found
+                        .iter()
+                        .map(|f| format!("{}: \"{}\" — {}, {}", f.id, f.words, f.by, f.url))
+                        .collect();
+                    out.extend(rep.notes.iter().map(|n| format!("! {n}")));
+                    match p {
+                        Some(p) => {
+                            let (code, shown) = save_and_show("asks sync", &store_args, &p, json);
+                            out.push(shown);
+                            (code, out.join("\n"))
+                        }
+                        None => {
+                            out.push("No new answers on the copies.".to_owned());
+                            (0, out.join("\n"))
+                        }
+                    }
+                }
+                Err(e) => (1, format!("sy asks sync: {e}")),
+            }
+        }
         _ => (
             2,
-            "sy asks: list, check, add, answer, drop or view. Run 'sy --help'.".to_owned(),
+            "sy asks: list, check, add, answer, drop, view, copy or sync. Run 'sy --help'."
+                .to_owned(),
         ),
     }
 }

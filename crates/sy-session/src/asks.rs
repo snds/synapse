@@ -21,6 +21,9 @@
 //!   goes at the end of its goal (`goal=`), as [`crate::order`] places it.
 //! - Inside a quoted value, `&`, `"`, `<` and `>` are written as HTML entities, so an answer can hold
 //!   any words without ending its comment.
+//! - **Copies** (§6, phase A3) are off until the header names a tracker:
+//!   `<!-- sy:asks copies="github:owner/name" logins="sean=snds" -->`. An ask's copy is its `copy=`
+//!   link; [`crate::copies`] makes and reads them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -43,9 +46,9 @@ pub const ASKS_VIEW: &str = "open-asks";
 pub const ASKS_SHOWN: usize = 7;
 
 /// The order fields are written in; any others follow, as they were.
-const ORDER: [&str; 17] = [
+const ORDER: [&str; 18] = [
     "id", "kind", "status", "who", "since", "from", "blocks", "goal", "refs", "options", "rec",
-    "answer", "by", "via", "answered", "decision", "reason",
+    "answer", "by", "via", "answered", "decision", "reason", "copy",
 ];
 /// Fields that get a line of their own when written, since they hold sentences.
 const LONG: [&str; 4] = ["options", "rec", "answer", "reason"];
@@ -84,6 +87,8 @@ pub struct Ask {
     pub reason: Option<String>,
     /// The decision its answer became, such as `D156` (§4.1).
     pub decision: Option<String>,
+    /// Its copy in a tracker, when copies are on (§6): a Discussions thread or an issue.
+    pub copy: Option<String>,
     /// Its first line in the file, from 1.
     pub line: usize,
     /// How many lines it takes.
@@ -116,6 +121,12 @@ pub struct Asks {
     /// (`<!-- sy:asks decisions="…" -->`): a path in the workspace, or `checkout:<path>` for a file
     /// in the project's repository.
     pub decisions: Option<String>,
+    /// The tracker its asks are copied to (§6), as the header names it: `github:owner/name`. None
+    /// means copies are off, the default.
+    pub copies: Option<String>,
+    /// Each `who`'s login on that tracker, from the header's `logins="sean=snds | …"`. A `who` with
+    /// no entry is taken to be the login itself.
+    pub logins: BTreeMap<String, String>,
 }
 
 impl Asks {
@@ -259,24 +270,44 @@ pub fn parse(text: &str, from: &str, today: &str) -> Asks {
             answered: f.get("answered").cloned(),
             reason: f.get("reason").cloned(),
             decision: f.get("decision").cloned(),
+            copy: f.get("copy").cloned(),
             line: n + 1,
             lines: end - n + 1,
             fields: f,
         });
         n = end + 1;
     }
-    let decisions = lines.iter().find_map(|l| {
-        let inner = l.trim().strip_prefix("<!-- sy:asks")?;
-        fields(inner.split("-->").next().unwrap_or(""))
-            .get("decisions")
-            .map(|v| unescape(v))
-            .filter(|v| !v.is_empty())
-    });
+    let header: BTreeMap<String, String> = lines
+        .iter()
+        .find_map(|l| {
+            let inner = l.trim().strip_prefix("<!-- sy:asks")?;
+            Some(fields(inner.split("-->").next().unwrap_or("")))
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v)| (k, unescape(&v)))
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
+    let logins = header
+        .get("logins")
+        .map(|v| {
+            v.split('|')
+                .filter_map(|pair| {
+                    let (who, login) = pair.split_once('=')?;
+                    let (who, login) = (who.trim(), login.trim().trim_start_matches('@'));
+                    (!who.is_empty() && !login.is_empty())
+                        .then(|| (who.to_owned(), login.to_owned()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let mut out = Asks {
         from: from.to_owned(),
         asks,
         problems: Vec::new(),
-        decisions,
+        decisions: header.get("decisions").cloned(),
+        copies: header.get("copies").cloned(),
+        logins,
     };
     problems.extend(problems_in(&out, today));
     out.problems = problems;
@@ -794,6 +825,27 @@ pub fn drop_ask(
     f.insert("by".to_owned(), by.to_owned());
     f.insert("answered".to_owned(), today.to_owned());
     Ok(replace(text, ask, &render(&ask.question, false, &f)))
+}
+
+/// The file with an ask's tracker copy linked (§6). Only a web link, and only once.
+pub fn set_copy(text: &str, id: &str, url: &str, today: &str) -> Result<String, String> {
+    let asks = parse(text, ASKS, today);
+    let ask = asks
+        .get(id)
+        .ok_or_else(|| format!("{id} isn't an ask in {}", asks.from))?;
+    if !is_web(url) {
+        return Err(format!("a copy is a web link, not {url}"));
+    }
+    if let Some(had) = &ask.copy {
+        return Err(format!("{id} already has its copy: {had}"));
+    }
+    let mut f = ask.fields.clone();
+    f.insert("copy".to_owned(), one_line("a copy's link", url)?);
+    Ok(replace(
+        text,
+        ask,
+        &render(&ask.question, !ask.open() && ask.status != "dropped", &f),
+    ))
 }
 
 // ------------------------------------------------------------------ proposals

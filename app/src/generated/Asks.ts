@@ -16,4 +16,14 @@ asks: Array<Ask>, problems: Array<Problem>,
  * (`<!-- sy:asks decisions="…" -->`): a path in the workspace, or `checkout:<path>` for a file
  * in the project's repository.
  */
-decisions: string | null, };
+decisions: string | null, 
+/**
+ * The tracker its asks are copied to (§6), as the header names it: `github:owner/name`. None
+ * means copies are off, the default.
+ */
+copies: string | null, 
+/**
+ * Each `who`'s login on that tracker, from the header's `logins="sean=snds | …"`. A `who` with
+ * no entry is taken to be the login itself.
+ */
+logins: { [key in string]: string }, };

@@ -114,6 +114,13 @@ Off by default. You turn it on per project, in its settings, because writing to 
 - Only answers written by the ask's `who` count. Anyone else's comment is shown as a comment, never taken as the answer.
 - Linear and Jira copies need Stage 4's sign-in (plan 13's W3). GitHub works now through `gh`.
 
+**Built 2026-10-29 (A3), for GitHub:**
+
+- **Turning it on:** the asks file's header names the repository and each person's login, as in `<!-- sy:asks copies="github:owner/name" logins="sean=snds" -->`. Without `copies=`, nothing is copied.
+- **Making copies:** `sy asks copy <workspace> <baton>`, or **Copy N asks to GitHub** in Projects, which first says what it will post. A decide or answer ask becomes a Q&A discussion, and a do ask an issue. If Discussions is off, or the repository has no Q&A category, the questions get no copy and a note says why. A proposal then writes each copy's link to its ask (`copy=`). Copies made are also kept on this device (`asks-copies.json`), so running it again links them and never makes a second one. `--dry-run` lists what it would post.
+- **Reading answers back:** `sy asks sync`, or **Check the copies for answers**. It reads the answer marked on each discussion, and the comment by the ask's `who` on an issue they closed. Anyone else's answer or close is reported, never taken. In the app, each answer found is recorded with its own click, through the same review as an answer given there (`via=github`), so a decide answer still drafts its `decisions.md` row. The CLI records them all in one proposal.
+- **Disagreements:** an ask answered in the file whose copy holds a different answer by `who` is reported with both texts. Neither side changes.
+
 ## 7. Moving what's there now
 
 - Each project's current field moves in its own session, with you there.
@@ -133,7 +140,7 @@ Off by default. You turn it on per project, in its settings, because writing to 
 | **A0** | The asks file: format, parser, checks (a missing id, a `blocks` pointing nowhere, a stale ask); `sy asks list / add / answer / drop` | nothing new |
 | **A1** | The baton view (`open-asks`), and moving Synapse's field over with you | A0 |
 | **A2** | Projects shows asks beside the work list; a blocked item shows what it waits on; answering in the app; a decide answer proposes a `decisions.md` row | A0; plan 13's W2 |
-| **A3** | Copies in GitHub (Discussions or issues) | A0; repo settings |
+| **A3** | Copies in GitHub (Discussions or issues). **Built 2026-10-29** (§6) | A0; repo settings |
 | **A4** | Copies in Linear and Jira | Stage 4 sign-in |
 | **A5** | An answered ask reaches the waiting session | plan 13's W4 (Stage 5) |
 | **A6** | Every ask lives in its project, in working order, with its context a sheet away (§12) | A2; the app shell's open-in-place sheets (snds/synapse#35) |
