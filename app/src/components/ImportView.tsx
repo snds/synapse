@@ -599,7 +599,7 @@ function FixBack({ info, accepted }: { info: ImportInfo; accepted: number }) {
           </Button>
         </div>
       )}
-      <Dialog open={open} onOpenChange={(next) => !next && setOpen(false)}>
+      <Dialog open={open} onOpenChange={(next) => !next && setOpen(false)} closeOnOutsideClick={false}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Send fixes back to {info.name}?</DialogTitle>
@@ -738,7 +738,7 @@ function NewImport({ open, onClose, onStarted }: { open: boolean; onClose: () =>
     onError: (e) => toast.error(`Couldn't start: ${String(e)}`),
   });
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()} closeOnOutsideClick={false}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Import a workspace</DialogTitle>

@@ -158,7 +158,7 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
           );
         })}
       </ul>
-      <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(null)}>
+      <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(null)} closeOnOutsideClick={false}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{asking?.label}?</DialogTitle>

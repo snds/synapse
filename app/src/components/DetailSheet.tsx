@@ -13,7 +13,7 @@ export const COPY_FAILED = "Couldn't copy the link. Your system blocked the clip
 /** The sheets open now and their widths, so the page makes room for the widest (app-extension.css). */
 const roomFor = new Map<symbol, string>();
 
-function useMakeRoom(open: boolean, width: string) {
+export function useMakeRoom(open: boolean, width: string) {
   useEffect(() => {
     if (!open) return;
     const key = Symbol();
@@ -61,7 +61,7 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   const source = useInPlaceSource();
   useMakeRoom(open, wide ? "42rem" : "32rem");
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} disablePointerDismissal>
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} closeOnOutsideClick={false}>
       <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body} data-detail-sheet="">
         {/* One column with no gaps, so the dividers sit flush between the header, the body and the
             footer (the sheet's own gap would space them apart). */}

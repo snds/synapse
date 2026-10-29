@@ -4,10 +4,10 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
-  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, NativeSelect, NativeSelectOption,
-  Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
+  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect,
+  NativeSelectOption, Separator, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
-import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
+import { DetailSheet, Fact, MoreList, SheetSection, useMakeRoom } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
 import { changedOn } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
@@ -15,7 +15,7 @@ import { useShell } from "@/components/Shell";
 import type { Graph as GraphData } from "@/generated/Graph";
 import type { GraphNode } from "@/generated/GraphNode";
 import { SOURCE, api } from "@/lib/engine";
-import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, oklchToHex, regionOf, visible } from "@/lib/graph";
+import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, findMatches, nodeRadius, oklchToHex, regionOf, visible } from "@/lib/graph";
 
 const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
 
@@ -61,6 +61,15 @@ export function GraphView() {
   const height = search.height ?? "structure";
   const setFlat = (on: boolean) => navigate({ search: (prev) => ({ ...prev, flat: on || undefined }), replace: true });
   const [filters, setFilters] = useState<Filters>({ types: [] });
+  // The legend (Sean's review, 2026-10-28): open by default, folded into the toolbar's toggle; each
+  // type and edge kind in it can be hidden. It shapes the graph only, not the list.
+  const [legendOpen, setLegendOpen] = useState(true);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [hiddenEdges, setHiddenEdges] = useState<string[]>([]);
+  // Find's results sheet, and the result under the pointer or focus, which the graph lights.
+  const [findOpen, setFindOpen] = useState(false);
+  const [preview, setPreview] = useState<string>();
+  const findBox = useRef<HTMLInputElement>(null);
   // How many filters are on, for the Filters button.
   const active = (filters.types.length > 0 ? 1 : 0) + (filters.region ? 1 : 0) + (filters.days !== undefined ? 1 : 0) + (filters.issues ? 1 : 0);
   const nodes = data.data?.nodes ?? [];
@@ -70,7 +79,16 @@ export function GraphView() {
   const now = Date.now() / 1000;
   // In the list the find box filters; in the graph it only finds, so the picture keeps its context.
   const shown = useMemo(() => nodes.filter((n) => visible(n, filters, now)), [nodes, filters, now]);
-  const drawn = useMemo(() => nodes.filter((n) => visible(n, { ...filters, query: undefined }, now)), [nodes, filters, now]);
+  const drawFilters = useMemo<Filters>(() => ({ ...filters, query: undefined, hidden, hiddenEdges }), [filters, hidden, hiddenEdges]);
+  const drawn = useMemo(() => nodes.filter((n) => visible(n, drawFilters, now)), [nodes, drawFilters, now]);
+  const matches = useMemo(() => (view === "graph" ? findMatches(drawn, filters.query ?? "") : []), [view, drawn, filters.query]);
+  const found = useMemo(() => matches.map((n) => n.path), [matches]);
+  const findShown = findOpen && view === "graph" && !!filters.query?.trim() && !selected;
+  const pick = (node: string) => {
+    setFindOpen(false);
+    setPreview(undefined);
+    select(node);
+  };
   const byPath = useMemo(() => new Map(nodes.map((n) => [n.path, n])), [nodes]);
   const chosen = selected ? byPath.get(selected) : undefined;
 
@@ -78,6 +96,7 @@ export function GraphView() {
     <Page place="graph">
       <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
       <PaneBar className="h-auto min-h-12 flex-wrap px-4 py-1.5">
+        {/* Graph or list: one toggle, icons only; each says its name in a tooltip (Sean's review, 2026-10-28). */}
         <ToggleGroup
           variant="outline"
           aria-label="View"
@@ -87,14 +106,22 @@ export function GraphView() {
             void navigate({ search: (prev) => ({ ...prev, view: next === "list" ? "list" : undefined }), replace: true });
           }}
         >
-          <ToggleGroupItem value="graph">Graph</ToggleGroupItem>
-          <ToggleGroupItem value="list">List</ToggleGroupItem>
+          <IconButton label="Graph" icon="hub" render={<ToggleGroupItem value="graph" />} />
+          <IconButton label="List" icon="list" render={<ToggleGroupItem value="list" />} />
         </ToggleGroup>
         {view === "graph" && (
           <>
-            <Toggle variant="outline" aria-label="Flatten to the 2D map" pressed={flat} onPressedChange={(on: boolean) => setFlat(on)}>
-              <Icon name="layers" /> Flatten
-            </Toggle>
+            <IconButton
+              label="Flatten to the 2D map"
+              icon="layers"
+              shortcut="F"
+              render={<Toggle variant="outline" pressed={flat} onPressedChange={(on: boolean) => setFlat(on)} />}
+            />
+            <IconButton
+              label="Legend"
+              icon="legend_toggle"
+              render={<Toggle variant="outline" pressed={legendOpen} onPressedChange={(on: boolean) => setLegendOpen(on)} />}
+            />
             <NativeSelect
               aria-label="Height"
               value={height}
@@ -108,23 +135,37 @@ export function GraphView() {
         )}
         <div className="w-48">
           <Input
+            ref={findBox}
+            type="search"
             value={filters.query ?? ""}
-            onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+            onChange={(e) => {
+              setFilters({ ...filters, query: e.target.value });
+              setFindOpen(view === "graph" && e.target.value.trim() !== "");
+            }}
+            onFocus={() => setFindOpen(view === "graph" && !!filters.query?.trim())}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && shown[0]) select(shown[0].path);
+              const first = view === "graph" ? matches[0] : shown[0];
+              if (e.key === "Enter" && first) pick(first.path);
+              if (e.key === "ArrowDown" && findOpen) {
+                e.preventDefault();
+                document.querySelector<HTMLElement>("[data-find-result]")?.focus();
+              }
+              if (e.key === "Escape" && findOpen) {
+                e.stopPropagation();
+                setFindOpen(false);
+              }
             }}
             placeholder="Find a file"
-            aria-label="Find a file; Enter selects the first match"
+            aria-label={view === "graph" ? "Find a file: matches light up on the graph; Enter selects the first, Down arrow goes to the results" : "Find a file; Enter selects the first match"}
           />
         </div>
-        {/* One menu for the filters, so the toolbar stays one 48px row at the window's default width. */}
+        {/* One menu for the filters, so the toolbar stays one 48px row at the window's default width.
+            An icon with no select arrow (Sean's review, 2026-10-28); a filled funnel means some are on. */}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" />}>
-            <Icon name="filter_list" data-icon="inline-start" /> Filters
-            {active > 0 && <span className="tabular-nums"> ({active})</span>}
-            <Icon name="keyboard_arrow_down" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
+          <DropdownMenuTrigger
+            render={<IconButton label={active > 0 ? `Filters: ${active} on` : "Filters"} icon="filter_alt" fill={active > 0} variant="outline" />}
+          />
+          <DropdownMenuContent align="start" width="auto">
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 Types{filters.types.length > 0 && <span className="ml-auto pl-3 text-muted-foreground tabular-nums">{filters.types.length}</span>}
@@ -202,8 +243,43 @@ export function GraphView() {
         </Empty>
       ) : view === "graph" ? (
         <div className="relative min-h-0 flex-1">
-          <GraphStage data={data.data!} types={types} filters={filters} selected={selected} onSelect={select} flat={flat} height={height} onFlat={setFlat} />
-          <Legend kinds={[...new Set(edges.map((e) => e.kind))]} />
+          <GraphStage
+            data={data.data!}
+            types={types}
+            filters={drawFilters}
+            selected={selected}
+            found={found}
+            preview={findShown ? preview : undefined}
+            onSelect={select}
+            flat={flat}
+            height={height}
+            onFlat={setFlat}
+          />
+          {legendOpen && (
+            <Legend
+              nodes={nodes}
+              types={types}
+              kinds={[...new Set(edges.map((e) => e.kind))]}
+              hidden={hidden}
+              hiddenEdges={hiddenEdges}
+              onHidden={setHidden}
+              onHiddenEdges={setHiddenEdges}
+              onClose={() => setLegendOpen(false)}
+            />
+          )}
+          <FindResults
+            open={findShown}
+            query={filters.query?.trim() ?? ""}
+            matches={matches}
+            types={types}
+            onPreview={setPreview}
+            onPick={pick}
+            onClose={() => {
+              setFindOpen(false);
+              setPreview(undefined);
+            }}
+            onBack={() => findBox.current?.focus()}
+          />
         </div>
       ) : (
         <NodeList nodes={shown} data={data.data!} selected={selected} onSelect={select} />
@@ -225,11 +301,14 @@ const CHANGED: [string, string][] = [
  * goes back to the start, Escape lets go of the selection. Without WebGL, it says so and offers
  * the list.
  */
-function GraphStage({ data, types, filters, selected, onSelect, flat, height, onFlat }: {
+function GraphStage({ data, types, filters, selected, found, preview, onSelect, flat, height, onFlat }: {
   data: GraphData;
   types: string[];
+  /** What's drawn: the filters and the legend, without the find box (it lights, not hides). */
   filters: Filters;
   selected?: string;
+  found: string[];
+  preview?: string;
   onSelect: (node?: string) => void;
   flat: boolean;
   height: "structure" | "recency";
@@ -240,8 +319,6 @@ function GraphStage({ data, types, filters, selected, onSelect, flat, height, on
   const [unavailable, setUnavailable] = useState(false);
   const onUnavailable = useCallback(() => setUnavailable(true), []);
   const handle = useRef<Graph3DHandle | null>(null);
-  // In the graph, the find box only finds: the picture keeps its context.
-  const drawFilters = useMemo(() => ({ ...filters, query: undefined }), [filters]);
   const colors = useMemo<Palette3D>(() => {
     const dark = document.documentElement.classList.contains("dark");
     const p = palette(dark);
@@ -298,8 +375,10 @@ function GraphStage({ data, types, filters, selected, onSelect, flat, height, on
       <Graph3D
         data={data}
         types={types}
-        filters={drawFilters}
+        filters={filters}
         selected={selected}
+        found={found}
+        preview={preview}
         onSelect={onSelect}
         flat={flat}
         height={height}
@@ -314,28 +393,190 @@ function GraphStage({ data, types, filters, selected, onSelect, flat, height, on
   );
 }
 
-/** What each kind of edge looks like: its color, solid (a typed relation) or dashed (a text link), and its words. */
-function Legend({ kinds }: { kinds: string[] }) {
+/** The links a node of the legend's sizes has: none, a few, many. */
+const SIZES: [number, string][] = [[0, "No links"], [10, "10"], [100, "100 or more"]];
+
+/**
+ * What the picture means (Sean's review, 2026-10-28): a node's color is its type, its size is how
+ * many links it has, and each kind of edge has a color and a stroke: solid for a typed relation,
+ * dashed for a text link. Each type and kind is a button that hides or shows it on the graph.
+ */
+function Legend({ nodes, types, kinds, hidden, hiddenEdges, onHidden, onHiddenEdges, onClose }: {
+  nodes: GraphNode[];
+  types: string[];
+  kinds: string[];
+  hidden: string[];
+  hiddenEdges: string[];
+  onHidden: (v: string[]) => void;
+  onHiddenEdges: (v: string[]) => void;
+  onClose: () => void;
+}) {
   const dark = document.documentElement.classList.contains("dark");
   const colors = palette(dark);
   const shown = Object.keys(EDGE_STYLES).filter((k) => kinds.includes(k)).concat(kinds.filter((k) => !(k in EDGE_STYLES)).sort());
+  const count = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of nodes) m.set(n.node_type ?? "unknown", (m.get(n.node_type ?? "unknown") ?? 0) + 1);
+    return m;
+  }, [nodes]);
+  const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  // The size scale's dots, in pixels: the largest node at 14px.
+  const px = (links: number) => Math.round((nodeRadius(links) / nodeRadius(Infinity)) * 14);
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border bg-card/90 p-2 text-xs shadow-sm">
-      <p className="mb-1 font-medium">Edges</p>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5">
-        {shown.map((k) => {
-          const s = edgeStyle(k);
-          return (
-            <li key={k} className="flex items-center gap-1.5">
-              <svg width="22" height="8" aria-hidden>
-                <line x1="1" y1="4" x2="21" y2="4" stroke={colors.edge(s.hue)} strokeWidth="2" strokeDasharray={s.arrow ? undefined : "3 2"} />
-              </svg>
-              <span>{s.words}</span>
-            </li>
-          );
-        })}
-      </ul>
+    <section
+      aria-label="Legend"
+      className="absolute top-3 left-3 flex max-h-[calc(100%-1.5rem)] w-64 flex-col rounded-md border bg-card text-xs shadow-sm"
+    >
+      <div className="flex items-center gap-1 py-1 pr-1 pl-3">
+        <h2 className="flex-1 font-medium">Legend</h2>
+        {(hidden.length > 0 || hiddenEdges.length > 0) && (
+          <Button variant="ghost" onClick={() => { onHidden([]); onHiddenEdges([]); }}>Show all</Button>
+        )}
+        <IconButton label="Hide the legend" icon="close" onClick={onClose} />
+      </div>
+      <Separator />
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-2">
+        <LegendGroup title="Color: type">
+          {types.map((t, i) => (
+            <LegendItem key={t} label={t} count={count.get(t)} hidden={hidden.includes(t)} onToggle={() => onHidden(flip(hidden, t))}>
+              <span className="size-2.5 rounded-full" style={{ background: colors.node(i) }} />
+            </LegendItem>
+          ))}
+        </LegendGroup>
+        <LegendGroup title="Size: links">
+          <li className="flex items-end gap-3 px-1">
+            {SIZES.map(([links, words]) => (
+              <span key={links} className="flex items-center gap-1.5">
+                <span aria-hidden className="shrink-0 rounded-full bg-muted-foreground/60" style={{ width: px(links), height: px(links) }} />
+                <span>{words}</span>
+              </span>
+            ))}
+          </li>
+        </LegendGroup>
+        <LegendGroup title="Lines: links between files">
+          {shown.map((k) => {
+            const s = edgeStyle(k);
+            return (
+              <LegendItem key={k} label={s.words} hidden={hiddenEdges.includes(k)} onToggle={() => onHiddenEdges(flip(hiddenEdges, k))}>
+                <svg width="22" height="8">
+                  <line x1="1" y1="4" x2="21" y2="4" stroke={colors.edge(s.hue)} strokeWidth="2" strokeDasharray={s.arrow ? undefined : "3 2"} />
+                </svg>
+              </LegendItem>
+            );
+          })}
+        </LegendGroup>
+      </div>
+    </section>
+  );
+}
+
+function LegendGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <h3 className="px-1 type-overline text-muted-foreground">{title}</h3>
+      <ul className="flex flex-col">{children}</ul>
     </div>
+  );
+}
+
+/** One type or kind: its mark and name, pressed while it's shown. A hidden one is struck through. */
+function LegendItem({ label, count, hidden, onToggle, children }: { label: string; count?: number; hidden: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={!hidden}
+        title={hidden ? `Show ${label}` : `Hide ${label}`}
+        onClick={onToggle}
+        className="flex min-h-7 w-full items-center gap-2 rounded px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/80"
+      >
+        <span aria-hidden className={cn("flex w-6 shrink-0 justify-center", hidden && "opacity-30")}>{children}</span>
+        <span className={cn("min-w-0 flex-1 truncate", hidden && "text-muted-foreground line-through")}>{label}</span>
+        {count !== undefined && <span className="text-muted-foreground tabular-nums">{count.toLocaleString()}</span>}
+        <span className="flex text-muted-foreground"><Icon name={hidden ? "visibility_off" : "visibility"} /></span>
+      </button>
+    </li>
+  );
+}
+
+const FIND_PAGE = 100;
+
+/**
+ * Find's results (Sean's review, 2026-10-28): a sheet beside the graph, with no backdrop, so the
+ * graph stays in view and lit. Typing stays in the find box. A result under the pointer or focus
+ * lights its node and its links and dims the rest; choosing one selects it.
+ */
+function FindResults({ open, query, matches, types, onPreview, onPick, onClose, onBack }: {
+  open: boolean;
+  query: string;
+  matches: GraphNode[];
+  types: string[];
+  onPreview: (path?: string) => void;
+  onPick: (path: string) => void;
+  onClose: () => void;
+  /** Up from the first result: back to the find box. */
+  onBack: () => void;
+}) {
+  const [limit, setLimit] = useState(FIND_PAGE);
+  useMakeRoom(open, "32rem");
+  const dark = document.documentElement.classList.contains("dark");
+  const colors = palette(dark);
+  const move = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const all = [...document.querySelectorAll<HTMLElement>("[data-find-result]")];
+    const at = all.indexOf(e.currentTarget);
+    if (e.key === "ArrowDown") all[at + 1]?.focus();
+    else if (e.key === "ArrowUp") (at === 0 ? onBack() : all[at - 1]?.focus());
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} closeOnOutsideClick={false}>
+      <SheetContent backdrop={false} size="lg" initialFocus={false} finalFocus={false} data-detail-sheet="">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <SheetHeader>
+            <p className="type-overline text-muted-foreground">Find</p>
+            <SheetTitle>
+              {matches.length === 0 ? "No files match" : `${matches.length.toLocaleString()} ${matches.length === 1 ? "file matches" : "files match"}`}
+            </SheetTitle>
+            <SheetDescription>
+              <span className="break-all">“{query}”</span>, in the files the graph draws now. Point at one to see it lit on the graph.
+            </SheetDescription>
+          </SheetHeader>
+          <Separator />
+          <ul className="min-h-0 flex-1 overflow-y-auto py-1" aria-label="Matching files" onPointerLeave={() => onPreview(undefined)}>
+            {matches.slice(0, limit).map((n) => (
+              <li key={n.path}>
+                <button
+                  type="button"
+                  data-find-result=""
+                  onClick={() => onPick(n.path)}
+                  onPointerEnter={() => onPreview(n.path)}
+                  onFocus={() => onPreview(n.path)}
+                  onBlur={() => onPreview(undefined)}
+                  onKeyDown={move}
+                  className="flex w-full items-center gap-2 px-4 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colors.node(types.indexOf(n.node_type ?? "unknown")) }} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm">{n.label}</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground" title={n.path}>{n.path}</span>
+                  </span>
+                  <span className="type-meta text-muted-foreground">{n.node_type ?? "unknown"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {matches.length > limit && (
+            <>
+              <Separator />
+              <div className="p-3">
+                <Button variant="outline" onClick={() => setLimit(matches.length)}>Show all {matches.length.toLocaleString()}</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 

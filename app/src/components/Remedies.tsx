@@ -203,7 +203,7 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
   const verb = bulk ? "Fix" : "Draft";
   const title = !e ? `${verb} fixes` : bulk ? `Fix ${counted(e.issues, "issue")} in ${counted(e.files, "file")}` : plan.length === 1 ? plan[0].what : `Fix ${counted(e.issues, "issue")} in ${counted(e.files, "file")}`;
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && onClose()} closeOnOutsideClick={false}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -238,7 +238,7 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
             <LeftOut e={e} />
           </div>
         )}
-        <DialogFooter>
+        <DialogFooter sticky>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!e?.files} onClick={() => setStep("cost")}>
             <Icon name={bulk ? "build_circle" : "edit_note"} /> {e?.files ? `${verb} ${bulk ? e.issues.toLocaleString() : counted(e.files, "fix", "fixes")}` : verb}

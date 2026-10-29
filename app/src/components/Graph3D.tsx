@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { Graph as GraphData } from "@/generated/Graph";
-import { type Filters, type Height, edgeStyle, heightOf, layout, visible } from "@/lib/graph";
+import { type Filters, type Height, edgeShown, edgeStyle, heightOf, layout, nodeRadius, visible } from "@/lib/graph";
 
 /** The colors the view draws with, as numbers for WebGL (from the page's palette). */
 export type Palette3D = {
@@ -33,12 +33,19 @@ export type Graph3DHandle = { turn: (dx: number, dy: number) => void; zoom: (f: 
  * turns with the view). Right-drag or shift-drag to pan, scroll to zoom. `flat` eases every file to
  * the floor and the camera to straight down: exactly the 2D map, which then pans and zooms like
  * one. Filters and the selection change what's drawn, never where things are.
+ *
+ * What's lit, the rest dimmed: the file under a find result's pointer (`preview`) and its links;
+ * else the selection and its links; else every file the find box matched (`found`).
  */
-export function Graph3D({ data, types, filters, selected, onSelect, flat, height, colors, onUnavailable, handle }: {
+export function Graph3D({ data, types, filters, selected, found, preview, onSelect, flat, height, colors, onUnavailable, handle }: {
   data: GraphData;
   types: string[];
   filters: Filters;
   selected?: string;
+  /** The files the find box matched. */
+  found?: string[];
+  /** The file a find result's pointer or focus is on. */
+  preview?: string;
   onSelect: (node?: string) => void;
   flat: boolean;
   height: Height;
@@ -54,8 +61,8 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
     lift: (to: "flat" | "lifted", animate: boolean) => void;
     focus: (path: string) => void;
   } | null>(null);
-  const props = useRef({ filters, selected, onSelect, flat, height });
-  props.current = { filters, selected, onSelect, flat, height };
+  const props = useRef({ filters, selected, found, preview, onSelect, flat, height });
+  props.current = { filters, selected, found, preview, onSelect, flat, height };
 
   useEffect(() => {
     const el = host.current!;
@@ -101,7 +108,7 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
       degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
       degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
     }
-    const radius = nodes.map((n) => Math.min(1.1, 0.28 + Math.sqrt(degree.get(n.path) ?? 0) * 0.07));
+    const radius = nodes.map((n) => nodeRadius(degree.get(n.path) ?? 0));
 
     const scene = new THREE.Scene();
     // Lit from whichever side you look: the key light rides with the camera (added with it below),
@@ -192,14 +199,22 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
     const scale = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     let near: Set<number> | null = null;
+    // Whether `near` is the find box's matches (lit, with their links) rather than one file's links.
+    let finding = false;
     let shownNode: boolean[] = nodes.map(() => true);
     let dirty = true;
 
     /** Where everything is and how it looks, from the heights, filters and selection. */
     const apply = () => {
-      const { filters: f, selected: sel } = props.current;
+      const { filters: f, found: matched, preview } = props.current;
+      const sel = preview !== undefined && index.has(preview) ? preview : props.current.selected;
       const s = sel !== undefined ? index.get(sel) : undefined;
       near = null;
+      finding = false;
+      if (s === undefined && matched?.length) {
+        near = new Set(matched.map((p) => index.get(p)).filter((i) => i !== undefined));
+        finding = true;
+      }
       if (s !== undefined) {
         near = new Set([s]);
         for (const e of edges) {
@@ -223,7 +238,8 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
         const c = set.geo.getAttribute("color") as THREE.BufferAttribute;
         set.list.forEach(({ e, i }, k) => {
           const a = index.get(e.source)!, b = index.get(e.target)!;
-          const on = shownNode[a] && shownNode[b] && (!near || e.source === sel || e.target === sel);
+          const lit = !near || (finding ? near.has(a) || near.has(b) : e.source === sel || e.target === sel);
+          const on = shownNode[a] && shownNode[b] && edgeShown(e.kind, f) && lit;
           // A hidden edge collapses to a point.
           const bb = on ? b : a;
           p.setXYZ(k * 2, floor[a].x, y[a], floor[a].z);
@@ -287,9 +303,11 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
       const box = labels.current;
       if (!box) return;
       const want: { i: number; strong: boolean }[] = [];
-      const sel = props.current.selected !== undefined ? index.get(props.current.selected) : undefined;
+      const { preview, selected: chosen } = props.current;
+      const lit = preview !== undefined && index.has(preview) ? preview : chosen;
+      const sel = lit !== undefined ? index.get(lit) : undefined;
       if (sel !== undefined) want.push({ i: sel, strong: true });
-      if (near) for (const i of [...near].slice(0, 40)) if (i !== sel) want.push({ i, strong: false });
+      if (near) for (const i of [...near].slice(0, finding ? 60 : 40)) if (i !== sel) want.push({ i, strong: false });
       if (hover !== null && hover !== sel && !near?.has(hover)) want.push({ i: hover, strong: true });
       const w = el.clientWidth, h = el.clientHeight;
       // With nothing selected, the files drawn large enough to read get their names, biggest first,
@@ -462,7 +480,7 @@ export function Graph3D({ data, types, filters, selected, onSelect, flat, height
 
   useEffect(() => {
     live.current?.apply();
-  }, [filters, selected]);
+  }, [filters, selected, found, preview]);
 
   useEffect(() => {
     if (selected) live.current?.focus(selected);

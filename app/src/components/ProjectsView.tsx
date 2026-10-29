@@ -1389,7 +1389,7 @@ function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, f
     onError: (e) => toast.error(String(e)),
   });
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={onOpenChange} closeOnOutsideClick={false}>
       <DialogContent size="lg" beforeContent={<TitleBarDragStrip />}>
         <DialogHeader>
           <DialogTitle>Resume {project.title}</DialogTitle>
@@ -1427,7 +1427,7 @@ function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, f
               : "Runs claude in a terminal window, in this folder, on this device."}
           </p>
         </div>
-        <DialogFooter>
+        <DialogFooter sticky>
           <Button
             variant="outline"
             onClick={() => {

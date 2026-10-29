@@ -130,7 +130,7 @@ export function ImpactReview({ fact, open, onOpenChange }: { fact: string; open:
 
   const unchanged = value.trim() === "" || value === current;
   return (
-    <Sheet open={open} onOpenChange={close}>
+    <Sheet open={open} onOpenChange={close} closeOnOutsideClick={false}>
       <AdaptiveSheetContent wide beforeContent={<TitleBarDragStrip />}>
         <SheetHeader>
           <SheetTitle>Change a fact everywhere</SheetTitle>
@@ -172,7 +172,7 @@ export function ImpactReview({ fact, open, onOpenChange }: { fact: string; open:
           )}
           {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
         </div>
-        <SheetFooter>
+        <SheetFooter sticky>
           {!plan ? (
             <Button disabled={unchanged || busy || !reach.data} onClick={() => void review()}>
               {busy ? <Spinner /> : <Icon name="preview" />} Review the change

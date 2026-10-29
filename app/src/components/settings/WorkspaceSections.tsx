@@ -67,7 +67,7 @@ export function WorkspacesSection() {
               {!w.open && <Button variant="outline" onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} is open`) })}>Open</Button>}
               <DropdownMenu>
                 <DropdownMenuTrigger render={<IconButton label={`More for ${w.name}`} icon="more_horiz" />} />
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" width="auto">
                   {w.open && <DropdownMenuItem render={<Link to="/merge" />}><Icon name="input" /> Import into this workspace…</DropdownMenuItem>}
                   <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast.success("Path copied"))}><Icon name="content_copy" /> Copy its path</DropdownMenuItem>
                   {!w.open && (

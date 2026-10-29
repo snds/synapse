@@ -142,7 +142,7 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
         <span className="min-w-0 truncate font-semibold" title={path}>{name}</span>
         <Icon name="unfold_more" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="start">
+      <DropdownMenuContent side="bottom" align="start" width="fit">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Workspaces on this device</DropdownMenuLabel>
           {(list.data ?? []).map((w) => (
