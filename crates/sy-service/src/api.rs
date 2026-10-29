@@ -624,6 +624,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(ix.runs(limit.min(1000) as usize).map_err(failed)?).map_err(failed)
         }
         "impact" => impact(shared, &req.params),
+        // Sean's gate overrides and this device's receipts of them (the History place).
+        "overrides" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(crate::overrides::list(&root)).map_err(failed)
+        }
         "settings" => {
             let setting = crate::settings::Settings::load()
                 .ok()

@@ -1,5 +1,6 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { HarnessesView } from "@/components/HarnessesView";
+import { HistoryView } from "@/components/HistoryView";
 import { HealthView } from "@/components/HealthView";
 import { HomeView } from "@/components/HomeView";
 import { ImportView } from "@/components/ImportView";
@@ -106,6 +107,17 @@ const harnesses = createRoute({
   component: HarnessesView,
 });
 
+/** History: Sean's gate overrides (the workspace's signed ledger) and this device's receipts. */
+const history = createRoute({
+  getParentRoute: () => root,
+  path: "/history",
+  validateSearch: (s: Record<string, unknown>): { override?: string; tab?: "device" } => ({
+    override: str(s.override),
+    tab: s.tab === "device" ? "device" : undefined,
+  }),
+  component: HistoryView,
+});
+
 const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
@@ -148,7 +160,7 @@ const skillPage = createRoute({
   component: lazyRouteComponent(() => import("@/components/SkillPage"), "SkillPage"),
 });
 
-export const router = createRouter({ routeTree: root.addChildren([home, health, harnesses, library, graph, projects, skills, skillPage, apps, settings, importPlace, mergePlace, createPlace, place]), history: createHashHistory() });
+export const router = createRouter({ routeTree: root.addChildren([home, health, harnesses, history, library, graph, projects, skills, skillPage, apps, settings, importPlace, mergePlace, createPlace, place]), history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
   interface Register {
