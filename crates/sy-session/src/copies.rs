@@ -269,7 +269,7 @@ fn discussions_setup(gh: Gh, owner: &str, name: &str) -> Result<(String, String)
     if r["hasDiscussionsEnabled"] != Value::Bool(true) {
         return Err(format!(
             "Discussions isn't turned on for {owner}/{name}, so its decide and answer asks have no \
-             copy. Turn it on in the repository's settings; Synapse never uses an issue instead \
+             copy. Turn it on in the repository's settings; an issue is never used instead \
              (plan 14 §6)"
         ));
     }
