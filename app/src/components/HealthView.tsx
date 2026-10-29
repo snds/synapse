@@ -10,6 +10,7 @@ import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
+import { HealthRow } from "@/components/HealthRow";
 import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_BAND, TONE_INK, useRemedyContext } from "@/components/Remedies";
 import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
 import { byRemedy, counted, groupTitle, REMEDY, type CheckGroup, type Remedy } from "@/lib/remedy";
@@ -287,29 +288,22 @@ function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
 /** One issue as a row: its severity, what's wrong, and where. */
 function IssueRow({ i, selected, onSelect, nested }: { i: HealthIssue; selected?: string; onSelect: (id: string) => void; nested?: boolean }) {
   return (
-    <button
-      type="button"
-      aria-current={selected === i.id ? "true" : undefined}
-      onClick={() => onSelect(i.id)}
-      className={cn(
-        "grid w-full grid-cols-[96px_minmax(0,1fr)] items-center gap-3 py-2.5 pr-6 text-left outline-none focus-visible:bg-accent",
-        nested ? "pl-12" : "pl-6",
-        selected === i.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
-      )}
-    >
-      <SeverityBadge severity={i.severity} />
-      <span className="min-w-0">
-        <span className="type-body-strong block truncate">{plain(i.summary)}</span>
-        <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
+    <HealthRow current={selected === i.id} onClick={() => onSelect(i.id)} nested={nested}>
+      <span className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3">
+        <SeverityBadge severity={i.severity} />
+        <span className="min-w-0">
+          <span className="type-body-strong block truncate">{plain(i.summary)}</span>
+          <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
+        </span>
       </span>
-    </button>
+    </HealthRow>
   );
 }
 
 /**
- * Issues that share a check, as one row that opens to them. The row is a toggle button
- * (`aria-expanded`) and the check's own action sits beside it, so neither is nested in the other
- * and pressing the action never opens the group.
+ * Issues that share a check, as one row that opens to them. The row is a toggle (`aria-expanded`)
+ * and the check's own action sits at its end; the whole row highlights, and pressing the action
+ * never opens the group.
  */
 function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }: {
   g: CheckGroup<HealthIssue>;
@@ -323,14 +317,14 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
   const id = useId();
   return (
     <>
-      <div className="flex items-center gap-3 pr-6">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-          className="grid min-w-0 flex-1 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 py-2.5 pl-6 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
-        >
+      <HealthRow
+        expanded={open}
+        controls={id}
+        onClick={() => setOpen(!open)}
+        action={<RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small />}
+        hideAction={!withAction}
+      >
+        <span className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3">
           <SeverityBadge severity={g.worst} />
           <span className="min-w-0">
             <span className="type-body-strong block truncate">{groupTitle(g)}</span>
@@ -339,9 +333,8 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
             </span>
           </span>
           <span className={cn("flex pr-1 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron_right" /></span>
-        </button>
-        {withAction && <RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small />}
-      </div>
+        </span>
+      </HealthRow>
       {open && (
         <ul id={id} className="divide-y border-t bg-muted/20" aria-label={groupTitle(g)}>
           {g.issues.map((i) => (
@@ -361,7 +354,8 @@ function RemedyAction({ remedy, checks, count, onReview, small }: { remedy: Reme
   const variant = small ? "outline" : "default";
   if (remedy === "waiting") return <Button variant={variant} onClick={onReview}><Icon name="rule" /> Review</Button>;
   if (remedy === "automatic") return <DraftAutomatic checks={checks} variant={variant} label={small ? "Draft these" : `Draft ${counted(count, "fix", "fixes")}`} />;
-  if (remedy === "agent") return <AgentFix scope={{ checks }} variant={variant} label={small ? "Draft these" : "Draft fixes"} />;
+  // Across kinds of fix it's a bulk fix, made and committed; one kind is drafted for review.
+  if (remedy === "agent") return <AgentFix scope={{ checks }} variant={variant} label={small ? "Draft these" : checks.length > 1 ? `Fix ${count.toLocaleString()}` : "Draft fixes"} />;
   return null;
 }
 

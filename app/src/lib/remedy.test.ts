@@ -44,14 +44,14 @@ test("issues group by remedy in order, then by check, worst and largest first", 
 test("a run's plan says what needs fixing and what changes, by kind of fix", () => {
   const plan = planOf({
     asks: [
-      { path: "03-skills/a/SKILL.md", issues: [{ check: "skills.description-length", fix: "Shorten it." }] },
-      { path: "03-skills/b/SKILL.md", issues: [{ check: "skills.description-length", fix: "Shorten it." }, { check: "x.odd", fix: "Do **this**." }] },
+      { path: "03-skills/a/SKILL.md", issues: [{ check: "skills.description-length", fix: "Shorten it (D53).", change: "Each description is cut to 1,024 characters or fewer." }] },
+      { path: "03-skills/b/SKILL.md", issues: [{ check: "skills.description-length", fix: "Shorten it (D53).", change: "Each description is cut to 1,024 characters or fewer." }, { check: "x.odd", fix: "Do **this**." }] },
     ],
   });
   assert.deepEqual(plan.map((p) => [p.check, p.files.length]), [["skills.description-length", 2], ["x.odd", 1]]);
   assert.equal(plan[0].what, "Shorten 2 skill descriptions");
-  assert.match(plan[0].change, /1,024 characters/);
-  assert.equal(plan[1].change, "Do this.", "an unknown check says its own fix, without Markdown");
+  assert.equal(plan[0].change, "Each description is cut to 1,024 characters or fewer.", "the engine's plain sentence, not the fix's reference note");
+  assert.equal(plan[1].change, "Do this.", "an older service's fix, without Markdown");
   assert.equal(shortName("03-skills/tidy/SKILL.md"), "tidy");
   assert.equal(shortName("06-context/memory/decision-3.md"), "decision-3");
 });

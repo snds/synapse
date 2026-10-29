@@ -101,12 +101,14 @@ fn short(s: &str) -> String {
     }
 }
 
-/// One issue to fix in a file: the check that found it, what it says, and how to fix it.
+/// One issue to fix in a file: the check that found it, what it says, and how to fix it. `fix` is
+/// what the agent is told; `change` is what a person reads before the run, in a plain sentence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Asked {
     pub check: String,
     pub summary: String,
     pub fix: String,
+    pub change: String,
 }
 
 /// One file and its issues.
@@ -461,6 +463,7 @@ mod tests {
                 check,
                 summary: "too long".into(),
                 fix: "shorten it".into(),
+                change: String::new(),
             }],
         };
         (d, layout, long, ask)
@@ -562,6 +565,7 @@ mod tests {
             check: "identity.unique".into(),
             summary: "shares a name".into(),
             fix: "rename".into(),
+            change: String::new(),
         });
         let (keep, left) = checkable(d.path(), &layout, vec![ask]);
         assert_eq!(keep.len(), 1);
@@ -579,6 +583,7 @@ mod tests {
                 check: "c".into(),
                 summary: "s".into(),
                 fix: "f".into(),
+                change: String::new(),
             }],
         );
         assert!(p.contains("keep every other byte") && p.contains("<file>\ntext\n</file>"));

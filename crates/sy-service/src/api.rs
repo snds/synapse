@@ -5,7 +5,8 @@
 //! - **`hello` comes first,** naming the API version the client speaks. Anything else before it is
 //!   refused.
 //! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, `agent_apps`, `region`, and for
-//!   proposals (item 5): `proposals`, `proposal`, `apply`, `undo`, `dismiss`, `release`.
+//!   proposals (item 5): `proposals`, `proposal`, `apply` (with `commit`, its files are then
+//!   committed), `undo`, `dismiss`, `release`.
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
 //!   waiting) and `contested` (a file was set aside), to clients that subscribed.
 //! - **For the screens (items 6–11):** `projects`, `skills`, `simulate` (a route with its token
@@ -400,6 +401,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .and_then(Value::as_f64)
                 .unwrap_or(1.0);
             let total = req.params.get("total_usd").and_then(Value::as_f64);
+            // A bulk fix is made and committed when the run ends; others wait for review.
+            let apply = req
+                .params
+                .get("apply")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let report = latest_checks(shared)?;
             let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
             let job = shared
@@ -412,6 +419,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                     tokens,
                     budget,
                     total,
+                    apply,
                     &now,
                 )
                 .map_err(failed)?;
@@ -1292,6 +1300,58 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
     }))
 }
 
+/// Applies a saved proposal: writes it, records a reviewed harness change, and tells conformance
+/// the writes are ours. With `commit`, the written files are then committed to the workspace's
+/// current branch, alone (a bulk fix, Sean's app feedback 2026-10-28); a workspace that isn't a
+/// git repository is written but not committed, and the answer says so.
+pub fn apply_saved(shared: &Shared, id: &str, commit: bool) -> Result<Value, RpcError> {
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let mut saved = open(shared, store.load(id).map_err(failed)?)?;
+    if saved.state == State::Applied {
+        return Err(failed(format!("{} is already applied", saved.id)));
+    }
+    let proposal = saved.proposal().map_err(failed)?;
+    let done = sy_write::apply(&root, &proposal, sy_write::proposal::QUIET)
+        .map_err(|e| failed(format!("nothing written: {e}")))?;
+    saved.state = State::Applied;
+    saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+    store.update(&saved).map_err(failed)?;
+    // A reviewed harness proposal: its new hash is what the gate now accepts (Stage H item 11).
+    if let Some(runs) = sy_index::Index::default_path(&root) {
+        let runs = sy_harness::gate::Runs::at(&runs.with_extension("runs"));
+        let at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+        sy_harness::propose::record_applied(&root, &runs, &saved.written, &saved.id, &at).map_err(
+            |e| {
+                failed(format!(
+                    "applied, but the harness approval wasn't recorded: {e}"
+                ))
+            },
+        )?;
+    }
+    let now = std::time::Instant::now();
+    {
+        let mut c = shared.conformance.lock().map_err(failed)?;
+        for w in &done.written {
+            c.applied(&w.path, &w.before_hash, now);
+        }
+    }
+    let mut v = saved_json(&saved, false);
+    if commit {
+        v["commit"] = match crate::commit::commit(&root, &saved.written, &proposal.title) {
+            Ok(sha) => json!(sha),
+            Err(e) => {
+                v["commit_error"] = json!(e);
+                Value::Null
+            }
+        };
+    }
+    Ok(v)
+}
+
 /// The proposal methods: list, show, apply, undo, dismiss, and release a set-aside file.
 fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcError> {
     if method == "release" {
@@ -1355,33 +1415,11 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
             Ok(v)
         }
         "apply" => {
-            let mut saved = open(shared, store.load(param(params, "id")?).map_err(failed)?)?;
-            if saved.state == State::Applied {
-                return Err(failed(format!("{} is already applied", saved.id)));
-            }
-            let proposal = saved.proposal().map_err(failed)?;
-            let done = sy_write::apply(&root, &proposal, sy_write::proposal::QUIET)
-                .map_err(|e| failed(format!("nothing written: {e}")))?;
-            saved.state = State::Applied;
-            saved.written = done.written.iter().map(|c| c.path.clone()).collect();
-            store.update(&saved).map_err(failed)?;
-            // A reviewed harness proposal: its new hash is what the gate now accepts (Stage H item 11).
-            if let Some(runs) = sy_index::Index::default_path(&root) {
-                let runs = sy_harness::gate::Runs::at(&runs.with_extension("runs"));
-                let at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-                sy_harness::propose::record_applied(&root, &runs, &saved.written, &saved.id, &at)
-                    .map_err(|e| {
-                    failed(format!(
-                        "applied, but the harness approval wasn't recorded: {e}"
-                    ))
-                })?;
-            }
-            let now = std::time::Instant::now();
-            let mut c = shared.conformance.lock().map_err(failed)?;
-            for w in &done.written {
-                c.applied(&w.path, &w.before_hash, now);
-            }
-            Ok(saved_json(&saved, false))
+            let commit = params
+                .get("commit")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            apply_saved(shared, param(params, "id")?, commit)
         }
         "undo" => {
             let saved = match params.get("id").and_then(Value::as_str) {

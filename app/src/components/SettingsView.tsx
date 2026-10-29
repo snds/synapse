@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AgentAppsSection } from "@/components/AgentAppsView";
 import { Page, SampleTag } from "@/components/Page";
 import { AccountsSection, DeviceSection } from "@/components/settings/ConnectionSections";
+import { CostsSection } from "@/components/settings/CostsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
 import { RulesSection, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
 import { AppearanceSection, NotificationsSection, PersonasSection, ProfileSection } from "@/components/settings/YouSections";
@@ -93,6 +94,7 @@ export function SettingsView() {
                 <AgentAppsSection app={app} onApp={(id) => navigate({ search: (prev) => ({ ...prev, app: id }), replace: true })} />
               </SettingsPage>
             )}
+            {section === "costs" && <CostsSection />}
             {section === "device" && <DeviceSection />}
             {LATER[section] && <Later section={section} />}
           </div>

@@ -13,6 +13,7 @@
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, items 5 and 6.
 
 pub mod batons;
+pub mod change;
 pub mod facts;
 pub mod fixes;
 mod integrity;

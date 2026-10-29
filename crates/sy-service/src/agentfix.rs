@@ -10,6 +10,9 @@
 //!   the run at its total.
 //! - **One proposal at the end,** of every file whose edits fixed its issues and added nothing high
 //!   or critical; each refused file comes back with its reason. Nothing is written until you accept.
+//! - **Or made at once, for a bulk fix** (Sean's app feedback, 2026-10-28): a run across several
+//!   checks asked with `apply` applies its proposal when it ends and commits the files it wrote,
+//!   through the service's applier. Only files that passed the checks are in it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -76,9 +79,15 @@ pub struct FixJob {
     /// The proposal the drafted files make, once it's saved.
     pub proposal: Option<Value>,
     pub error: Option<String>,
+    /// Asked to apply and commit the fixes when the run ends (a bulk fix), rather than wait.
+    pub apply: bool,
+    /// The commit the fixes were made in, once a bulk fix has applied them.
+    pub commit: Option<String>,
 }
 
 type Notify = Box<dyn Fn(&str, Value) + Send + Sync>;
+/// Applies a saved proposal by id and commits it, answering the commit (or none) and why not.
+type Apply = Box<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
 
 /// The runs, the agent they use, and who hears when one ends.
 #[derive(Default)]
@@ -86,6 +95,7 @@ pub struct AgentFixes {
     jobs: Mutex<Vec<FixJob>>,
     agent: Mutex<Option<PathBuf>>,
     notify: Mutex<Option<Notify>>,
+    applier: Mutex<Option<Apply>>,
 }
 
 impl std::fmt::Debug for AgentFixes {
@@ -131,6 +141,9 @@ fn asks(
                     check: i.check.clone(),
                     summary: i.summary.clone(),
                     fix: i.fix.clone(),
+                    change: sy_check::change::plain(&i.check)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| i.fix.clone()),
                 });
             }
         }
@@ -188,6 +201,13 @@ impl AgentFixes {
         }
     }
 
+    /// How a bulk fix's proposal is applied and committed: the API's, once the server is up.
+    pub fn on_apply(&self, f: impl Fn(&str) -> Result<Value, String> + Send + Sync + 'static) {
+        if let Ok(mut a) = self.applier.lock() {
+            *a = Some(Box::new(f));
+        }
+    }
+
     /// The runs, newest first.
     pub fn jobs(&self) -> Vec<FixJob> {
         self.jobs
@@ -228,6 +248,7 @@ impl AgentFixes {
         confirm_tokens: u64,
         budget_usd: f64,
         total_usd: Option<f64>,
+        apply: bool,
         now: &str,
     ) -> Result<FixJob, String> {
         let est = estimate(shared, report, checks, paths)?;
@@ -269,6 +290,8 @@ impl AgentFixes {
             cost_usd: 0.0,
             proposal: None,
             error: None,
+            apply,
+            commit: None,
         };
         self.put(job.clone());
         let (me, mut done) = (Arc::clone(self), job.clone());
@@ -314,7 +337,33 @@ impl AgentFixes {
                     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
                 match store.save(&proposal, &created) {
                     Ok(saved) => {
-                        let v = saved_json(&saved, false);
+                        let mut v = saved_json(&saved, false);
+                        if apply {
+                            // A bulk fix: made and committed now. If it can't be, it waits for
+                            // review like any other, and the run says why.
+                            let applied = me
+                                .applier
+                                .lock()
+                                .ok()
+                                .and_then(|a| a.as_ref().map(|f| f(&saved.id)))
+                                .unwrap_or_else(|| {
+                                    Err("this service can't apply fixes by itself".to_owned())
+                                });
+                            match applied {
+                                Ok(a) => {
+                                    done.commit = a["commit"].as_str().map(str::to_owned);
+                                    if let Some(why) = a["commit_error"].as_str() {
+                                        done.error = Some(why.to_owned());
+                                    }
+                                    v = a;
+                                }
+                                Err(e) => {
+                                    done.error = Some(format!(
+                                        "drafted, but not made: {e}; the fixes wait for your review"
+                                    ));
+                                }
+                            }
+                        }
                         me.announce("proposal", v.clone());
                         done.proposal = Some(v);
                     }
@@ -431,6 +480,7 @@ mod tests {
             est.tokens + 1,
             1.0,
             None,
+            false,
             "2026-10-20T12:00:00-07:00",
         );
         assert!(refused.unwrap_err().contains("confirm the expected cost"));
@@ -444,6 +494,7 @@ mod tests {
                 est.tokens,
                 1.0,
                 None,
+                false,
                 "2026-10-20T12:00:00-07:00",
             )
             .unwrap();
@@ -471,5 +522,84 @@ mod tests {
         let again = estimate(&shared, &report, None, None).unwrap();
         assert_eq!(again.files, 0);
         assert!(again.left_out[0].why.contains("waiting for your review"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_bulk_run_is_made_at_once_and_says_why_it_isnt_committed() {
+        let ws = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let path = "03-skills/tidy/SKILL.md";
+        let text = format!(
+            "---\nname: tidy\ndescription: \"{}\"\n---\n# Tidy\n\nKeeps things tidy.\n",
+            long()
+        );
+        std::fs::create_dir_all(ws.path().join("03-skills/tidy")).unwrap();
+        std::fs::write(ws.path().join(path), &text).unwrap();
+        // Changed a minute ago, past the quiet period the writer waits out.
+        std::fs::File::options()
+            .write(true)
+            .open(ws.path().join(path))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
+            .unwrap();
+        let mut ix = sy_index::Index::open_in_memory(
+            ws.path(),
+            sy_model::layout::Layout::from_json(LAYOUT).unwrap(),
+        )
+        .unwrap();
+        ix.refresh().unwrap();
+        let report = sy_check::run(&ix).unwrap();
+        let shared = Arc::new(Shared::with_store(
+            Arc::new(M::new(ix)),
+            sy_write::store::Store::at(data.path()),
+        ));
+        let fixes = Arc::new(AgentFixes::default().with_agent(fake_agent(data.path())));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = M::new(tx);
+        fixes.on_done(move |kind, data| {
+            let _ = tx.lock().unwrap().send((kind.to_owned(), data));
+        });
+        let me = Arc::downgrade(&shared);
+        fixes.on_apply(move |id| {
+            crate::api::apply_saved(&me.upgrade().unwrap(), id, true).map_err(|e| e.message)
+        });
+
+        let est = estimate(&shared, &report, None, None).unwrap();
+        let job = fixes
+            .start(
+                &shared,
+                &report,
+                None,
+                None,
+                est.tokens,
+                1.0,
+                None,
+                true,
+                "2026-10-28T12:00:00-07:00",
+            )
+            .unwrap();
+        assert!(job.apply);
+        let (kind, proposal) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+        let (_, ended) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+        assert_eq!(
+            (kind.as_str(), proposal["state"].as_str()),
+            ("proposal", Some("applied")),
+            "{proposal} {ended}"
+        );
+        assert_eq!(ended["state"], "done", "{ended}");
+        assert!(ended["commit"].is_null());
+        assert!(
+            ended["error"]
+                .as_str()
+                .unwrap()
+                .contains("isn't a git repository"),
+            "{ended}"
+        );
+        assert_ne!(
+            std::fs::read_to_string(ws.path().join(path)).unwrap(),
+            text,
+            "the fix is made"
+        );
     }
 }
