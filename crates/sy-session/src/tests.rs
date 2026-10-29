@@ -1235,7 +1235,13 @@ fn ask_changes_are_proposals_beside_the_baton() {
         by: "sean".into(),
         via: "cli".into(),
     };
+    let on_disk = std::fs::read(dir.join("asks.md")).unwrap();
     let p = asks::propose_answer(ws.path(), baton, &id, &ans, "2026-10-28").unwrap();
+    assert_eq!(
+        std::fs::read(dir.join("asks.md")).unwrap(),
+        on_disk,
+        "answering from the checklist writes nothing without review (plan 14 §12.6)"
+    );
     assert!(p.why.contains("answered by sean via cli"));
     assert!(String::from_utf8_lossy(&p.changes[0].after).contains("answer=\"Later.\""));
     assert!(asks::propose_drop(ws.path(), baton, &id, "no", "claude", "2026-10-28").is_err());
