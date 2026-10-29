@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, buttonVariants, Icon, type IconName, Input, Spinner, cn } from "@unicron/ui";
+import { Badge, buttonVariants, Icon, type IconName, Spinner, cn } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
@@ -149,15 +149,13 @@ export function SkillSections({ skill, byName, onPick, data, withDocument }: {
 }
 
 /** A skill's sheet (F1, F2): the contract first, the rest a click away, and its page for reading. */
-function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
+function SkillDetails({ skill, byName, onPick, onClose }: {
   skill?: Skill;
   byName: Map<string, Skill>;
   onPick: (s: Skill) => void;
-  onSimulate: (request: string) => void;
   onClose: () => void;
 }) {
   const data = useSkill(skill);
-  const first = data.first;
   return (
     <DetailSheet
       open={!!skill}
@@ -182,68 +180,12 @@ function SkillDetails({ skill, byName, onPick, onSimulate, onClose }: {
             <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "ghost" }))}>
               <Icon name="edit_note" /> Open in Library
             </Link>
-            {first && (
-              <Button variant="ghost" onClick={() => onSimulate(first)}>
-                <Icon name="play_arrow" /> Simulate “{first.length > 24 ? first.slice(0, 24) + "…" : first}”
-              </Button>
-            )}
           </>
         )
       }
     >
       {skill && <SkillSections skill={skill} byName={byName} onPick={onPick} data={data} withDocument />}
     </DetailSheet>
-  );
-}
-
-/** "What will this request load?" (journey 5): the router behind `sy route`, with token costs. */
-function Simulator({ request, onRequest }: { request: string; onRequest: (r: string) => void }) {
-  const [text, setText] = useState(request);
-  useEffect(() => setText(request), [request]);
-  const sim = useQuery({ ...simulateQuery(request), enabled: request.trim().length > 0 });
-  return (
-    <section className="flex flex-col gap-3 border-b px-6 py-4" aria-label="Load simulator">
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onRequest(text.trim());
-        }}
-      >
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Type a request to see what it loads, such as “dark-mode palette for this dashboard”"
-          aria-label="Request"
-        />
-      </form>
-      {request && (sim.isPending ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Routing…</p>
-      ) : sim.isError ? (
-        <p className="text-sm text-danger-text">{String(sim.error)}</p>
-      ) : sim.data.files.length === 0 ? (
-        <p className="text-sm text-muted-foreground">This request loads no skills.</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">
-            Loads <span className="tabular-nums">{sim.data.files.length}</span> skills, foundations first ·{" "}
-            <span className="tabular-nums">{sim.data.tokens.toLocaleString()}</span> tokens (estimate, {sim.data.estimator})
-          </p>
-          <ol className="divide-y rounded-lg border bg-card">
-            {sim.data.files.map((f, i) => (
-              <li key={f.path} className="flex items-center gap-3 px-4 py-2">
-                <span className="w-5 text-xs text-muted-foreground tabular-nums">{i + 1}</span>
-                <span className="flex-1 truncate font-mono text-sm">{sim.data.route.load_set.load[i] ?? f.path}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{f.tokens.toLocaleString()} tokens</span>
-              </li>
-            ))}
-          </ol>
-          <p className="text-xs text-muted-foreground">
-            Suggestions: {sim.data.route.load_set.suggest.join(", ") || "none"} · After the work: {sim.data.route.load_set.lenses.join(", ") || "no lenses"}
-          </p>
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -393,9 +335,9 @@ function Domain({ t, selected, onSelect }: { t: DomainTree; selected?: string; o
   );
 }
 
-/** Domains & skills: every skill by domain, as its structure (F23), and the load simulator. */
+/** Domains & skills: every skill by domain, as its structure (F23). */
 export function SkillsView() {
-  const { skill, q } = useSearch({ from: "/skills" });
+  const { skill } = useSearch({ from: "/skills" });
   const navigate = useNavigate({ from: "/skills" });
   const skills = useQuery(skillsQuery);
   const list = skills.data ?? [];
@@ -412,10 +354,8 @@ export function SkillsView() {
         skill={selected}
         byName={byName}
         onPick={pick}
-        onSimulate={(r) => navigate({ search: (prev) => ({ ...prev, q: r }), replace: true })}
         onClose={() => navigate({ search: (prev) => ({ ...prev, skill: undefined }), replace: true })}
       />
-      <Simulator request={q ?? ""} onRequest={(r) => navigate({ search: (prev) => ({ ...prev, q: r || undefined }), replace: true })} />
       <div className="flex items-center gap-2 px-6 pt-4">
         <p className="type-support">
           {counted(list.length, "skill")} in {counted(tree.length, "domain")}. Foundations load first; a hub opens to its spokes.

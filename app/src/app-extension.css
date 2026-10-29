@@ -59,6 +59,22 @@ html[data-own-title-bar] {
   --c-dialog-titlebar-inset: 3.25rem; /* h-13, the 52px top row */
 }
 
+/* ---- An open DetailSheet (i-vqa-sheet-cover). Wide windows: the page makes room for the sheet,
+   so the list's right-hand columns stay in view. Below 1100px that would leave the list too
+   narrow, so the sheet takes the full width and offers a way back instead. ---- */
+@media (min-width: 1100px) {
+  html[data-detail-sheet] main {
+    padding-right: var(--detail-sheet-width);
+  }
+}
+@media (max-width: 1099.98px) {
+  /* The page's full width: the rail (232px, Shell) stays in view. */
+  [data-slot="sheet-content"][data-detail-sheet] {
+    width: calc(100% - 232px);
+    max-width: none;
+  }
+}
+
 @theme inline {
   --color-danger-surface: var(--danger-surface);
   --color-danger-text: var(--danger-text);
