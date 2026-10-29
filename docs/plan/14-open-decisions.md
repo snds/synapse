@@ -136,6 +136,7 @@ Off by default. You turn it on per project, in its settings, because writing to 
 | **A3** | Copies in GitHub (Discussions or issues) | A0; repo settings |
 | **A4** | Copies in Linear and Jira | Stage 4 sign-in |
 | **A5** | An answered ask reaches the waiting session | plan 13's W4 (Stage 5) |
+| **A6** | Every ask lives in its project, in working order, with its context a sheet away (§12) | A2; the app shell's open-in-place sheets (snds/synapse#35) |
 
 Exit tests (drafted): an ask's answer is recorded word for word with who and how; a decide answer can't become a row without review; the baton view never exceeds its line count; a copy's answer from anyone but `who` is never taken; moving a field loses no words (`validate-batons.py --lossless`).
 
@@ -159,3 +160,82 @@ These take D-numbers when written into `decisions.md`, after plan 13's P1–P12.
 3. **The view:** ~~seven lines in the baton, or another number?~~ **Answered by Sean 2026-10-28:** "Keep seven lines in the baton view, as drafted."
 
 Nothing is open.
+
+---
+
+## 12. A6: asks in their project, in working order
+
+_Added 2026-10-28 from Sean's round-3 notes on the Harnesses screen, on his go ("plan moving asks into their projects, ordered to avoid conflicts, with docs opening as a sheet at their anchor"). **Approved by Sean 2026-10-28:** "Approve §12 as drafted, including the two drafted answers: asks that block nothing go at the end of their goal, and the Workspace entry sits at the top of Projects." Nothing here is built yet._
+
+**In short:** an ask means little without its project and the doc it's about. Today the Harnesses screen keeps its own "Needs you" list, apart from any project. A2 lists a project's asks beside its work, oldest first, and their links open outside the app. A6 puts every ask in its project, as part of one checklist with the work, in the order that keeps sessions from colliding. Each linked doc opens as a sheet, scrolled to the line the link points at, so you never leave the project.
+
+### 12.1 What Sean's notes ask for
+
+1. **Asks belong to a project.** The Harnesses screen "reads like nothing but a bunch of lists". Its asks should sit in their project, ordered by the order of operations that avoids collisions and conflicts.
+2. **Each ask has its context.** Treat asks like a checklist, with every link and anchor to the docs they concern. Don't take people away from the project: open the doc as a sheet, scrolled to what the link points at.
+
+### 12.2 Where things stand
+
+| Piece | Today | Gap |
+|---|---|---|
+| Project asks (`asks.md`) | Shown in Projects (A2), with a "Waits on" line on the work items they block | Listed apart from the work, by age, not by working order |
+| Harness asks: a run waiting on a person's criterion, a check waiting for trust, a proposed harness change | Only on Harnesses, under "Needs you". A run row has no project (`RunRow` in `app/src/lib/harnesses.ts`) | No project, so they can't move |
+| Links in an ask | The question is plain text. A web link opens the browser (`Rich.tsx`); a workspace path is just a label | No way to read the doc in place, and no anchor |
+| Order | Blocking asks first, then the oldest (`needing()` in `ProjectsView.tsx`) | Doesn't follow the work list's `needs` order or session claims |
+
+### 12.3 Every ask has a home
+
+- **A run knows its project.** The gate records the project when it writes a run: from the session's item in the registry (plan 13's W1), else from the working folder through `ws resolve repo`, else none. Old runs stay as they are.
+- **Harness asks join the project's asks.** A run waiting on you, or a proposal against a harness a project uses, shows in that project as a **decide** ask that blocks the item the run was for. It isn't copied into `asks.md`. The run file stays the record, and Projects reads both.
+- **Workspace-wide asks get a home too.** Trusting a check tool, or a run with no project, belongs to no project. These go under a **Workspace** entry at the top of Projects, so nothing is left only on Harnesses.
+- **Harnesses keeps one line.** "3 decisions wait in their projects", linking to each. Its tabs stay for browsing harnesses, runs and checks.
+
+### 12.4 One checklist, in working order
+
+- **The work and its asks are one list.** An ask sits right above the first item it blocks, so you answer it before that work starts. Asks that block nothing go at the end of their goal.
+- **The order follows the work list.** Items keep W2's order, which places each item after what it `needs`. An ask takes the rank of the earliest item it blocks. Ties break by what blocks the most open items, then by age.
+- **Collisions move an ask up.** If a running session has claimed paths that a blocked item would also touch (plan 13 §6), the ask that unblocks it is marked "answer before *session* reaches it" and moves to the top of its goal.
+- **Same look as a checklist.** Each row has a checkbox state (open, answered, done, dropped), its kind, who it's for, and what it blocks. Answering still goes through A2's proposal and review. Nothing changes the file without your Apply.
+
+### 12.5 Context a sheet away
+
+- **Asks carry references.** Every markdown link in an ask's question counts. A new optional `refs` attribute adds more: `refs="docs/plan/13-session-handler.md#6-claims-and-collisions | decisions.md#d144"`. Run asks get theirs from the run: the harness file, the criterion, the evidence folder.
+- **A doc opens as a sheet.** Clicking a reference opens the doc beside the checklist, rendered as the Library renders it, and scrolled to the heading or `<a name>` the anchor names, with that spot highlighted. It uses the app shell's open-in-place sheet ([snds/synapse#35](https://github.com/snds/synapse/pull/35)). An "Open in Library" link goes to the full page with the same sheet open.
+- **A missing anchor says so.** If the anchor isn't in the doc, the sheet opens at the top and says the anchor wasn't found, and `sy asks check` reports it as a problem.
+- **Web links stay external.** Only workspace and repo files open in the sheet.
+
+### 12.6 Building it
+
+| Step | What | Where |
+|---|---|---|
+| A6.1 | `refs` in the asks parser, a check for dead references and anchors, and the run's `project` field | `crates/sy-session/src/asks.rs`, `crates/sy-harness` |
+| A6.2 | The doc sheet: render a file, scroll to an anchor, highlight it | `app/src/components/`, on #35's sheet |
+| A6.3 | One checklist in working order, with collision marks | `ProjectsView.tsx`, `crates/sy-session` (ranking) |
+| A6.4 | Harness asks in their projects, the Workspace entry, and Harnesses' one line | `HarnessesView.tsx`, `ProjectsView.tsx`, `lib/harness-summary.ts` |
+
+A6.2 waits for #35 to merge. A6.4 waits for the Harnesses fixes in flight (the changed-harness reason), so it doesn't carry their bug along.
+
+Exit tests (drafted):
+- No ask shows only on Harnesses.
+- Every ask in a project sits above the first item it blocks.
+- An ask whose blocked item collides with a live claim is marked and moved up.
+- Every workspace reference opens in a sheet at its anchor, or says the anchor is missing.
+- Answering from the checklist still writes nothing without review.
+
+### 12.7 Proposals
+
+_Approved by Sean with §12, 2026-10-28._
+
+| # | Proposal | Why | Instead of |
+|---|---|---|---|
+| Q7 | Harness asks show in their project, read from the run file, never copied into `asks.md` | One record for each thing | Copying run decisions into the asks file |
+| Q8 | Asks with no project go under a Workspace entry in Projects | Nothing is left on a side screen | Keeping "Needs you" on Harnesses |
+| Q9 | An ask ranks with the first item it blocks, and a collision with a live claim moves it up | Answering in that order is what keeps sessions apart | Ordering by age |
+| Q10 | Workspace and repo references open as a sheet at their anchor; web links stay external | You stay in the project | Opening the editor or browser |
+
+### 12.8 Questions for you
+
+1. **Asks that block nothing:** ~~at the end of their goal (drafted), or in their own group at the bottom of the project?~~ **Answered by Sean 2026-10-28:** at the end of their goal, as drafted.
+2. **The Workspace entry:** ~~at the top of Projects (drafted), or on Home?~~ **Answered by Sean 2026-10-28:** at the top of Projects, as drafted.
+
+Nothing is open. Q7–Q10 are approved with §12; like Q1–Q6, they take D-numbers when written into `decisions.md`, after plan 13's P1–P12.

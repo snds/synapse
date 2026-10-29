@@ -105,13 +105,16 @@ export type AgentFixed = { path: string; state: "drafted" | "refused" | "failed"
 /** What a run would do and cost: the files and issues asked about, and the ones left out. */
 export type AgentFixEstimate = {
   files: number; issues: number; tokens: number;
-  asks: { path: string; issues: { check: string; summary: string; fix: string }[] }[];
+  /** Each issue's `change` is what fixing it changes, in a plain sentence; older services send none. */
+  asks: { path: string; issues: { check: string; summary: string; fix: string; change?: string }[] }[];
   left_out: { path: string; check: string; why: string }[];
 };
 /** One run of agent fixes. */
 export type AgentFixJob = {
   id: string; started: string; state: "running" | "done" | "failed"; files: number; tokens: number;
   results: AgentFixed[]; drafted: number; cost_usd: number; proposal: SavedProposal | null; error: string | null;
+  /** A bulk fix: made and committed when it ends, and the commit it made. */
+  apply?: boolean; commit?: string | null;
 };
 export const agentFixEstimateQuery = (scope: FixScope) =>
   queryOptions({ queryKey: ["agent_fix_estimate", scope], queryFn: () => api<AgentFixEstimate>("agent_fix_estimate", scope), staleTime: 30_000 });

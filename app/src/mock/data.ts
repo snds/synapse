@@ -16,6 +16,12 @@ import type { ToolInfo, ToolJob } from "@/lib/tools";
 import { importsApi } from "@/mock/imports";
 import { mergeApi } from "@/mock/merge";
 
+/** What the sample's agent fixes change, as the engine says it (`sy_check::change`). */
+const SAMPLE_CHANGE: Record<string, string> = {
+  "skills.description-length": "Each description is cut to 1,024 characters or fewer.",
+  "facts.markers": "The broken fact marker is fixed, or the fact moves out of the skill into a linked note.",
+};
+
 export type { Severity };
 export type Health = "ok" | "warning" | "critical";
 
@@ -245,21 +251,25 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "agent_fix_estimate": {
       // The sample's agent can draft the long descriptions; the broken link needs the rest of the workspace.
       const asks = sampleOverview.issues
-        .filter((i) => i.check === "skills.description-length" && !sampleProposals.some((x) => x.state === "proposed" && x.files.includes(i.nodes[0])))
+        .filter((i) => i.check in SAMPLE_CHANGE && !sampleProposals.some((x) => x.state === "proposed" && x.files.includes(i.nodes[0])))
+        .filter((i) => !Array.isArray(p.checks) || (p.checks as string[]).includes(i.check))
         .filter((i) => !Array.isArray(p.paths) || (p.paths as string[]).includes(i.nodes[0]))
-        .map((i) => ({ path: i.nodes[0], issues: [{ check: i.check, summary: i.summary, fix: i.fix }] }));
+        .map((i) => ({ path: i.nodes[0], issues: [{ check: i.check, summary: i.summary, fix: i.fix, change: SAMPLE_CHANGE[i.check] }] }));
       const left_out = [{ path: "06-context/memory/decision-3.md", check: "links.resolve", why: "the right target is elsewhere in the workspace, which the agent doesn't see, so it could only delete the link" }]
         .filter(() => !Array.isArray(p.checks) || (p.checks as string[]).includes("links.resolve"));
       return { files: asks.length, issues: asks.length, tokens: asks.length * 4_100, asks, left_out };
     }
     case "agent_fix": {
       // Sample data runs no agent: the run "ends" at once, drafting every file it was asked about.
-      const files = sampleOverview.issues.filter((i) => i.check === "skills.description-length").map((i) => i.nodes[0])
+      // A bulk fix (`apply`) is made and committed at once; otherwise the fixes wait for review.
+      const files = sampleOverview.issues.filter((i) => i.check in SAMPLE_CHANGE).filter((i) => !Array.isArray(p.checks) || (p.checks as string[]).includes(i.check)).map((i) => i.nodes[0])
         .filter((f) => !Array.isArray(p.paths) || (p.paths as string[]).includes(f));
-      const proposal = { ...sampleProposals[0], id: `00${sampleProposals.length + 1}-agent`, title: `Agent fixes for ${files.length} files`, why: "drafted by an agent on your OK; the checks ran before and after, and each file's issues are gone with nothing serious added", files, state: "proposed" as const };
+      const apply = p.apply === true;
+      const proposal = { ...sampleProposals[0], id: `00${sampleProposals.length + 1}-agent`, title: `Agent fixes for ${files.length} files`, why: "drafted by an agent on your OK; the checks ran before and after, and each file's issues are gone with nothing serious added", files, state: apply ? ("applied" as const) : ("proposed" as const) };
       sampleProposals.unshift(proposal);
       const job = { id: `fix-${sampleFixJobs.length + 1}`, started: new Date().toISOString(), state: "done", files: files.length, tokens: files.length * 4_100,
-        results: files.map((path) => ({ path, state: "drafted", note: "Shortened the description.", cost_usd: 0.04 })), drafted: files.length, cost_usd: files.length * 0.04, proposal, error: null };
+        results: files.map((path) => ({ path, state: "drafted", note: "Fixed.", cost_usd: 0.04 })), drafted: files.length, cost_usd: files.length * 0.04, proposal, error: null,
+        apply, commit: apply ? "3f9c2a1" : null };
       sampleFixJobs.unshift(job);
       return job;
     }
@@ -636,6 +646,12 @@ export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal
       nodes: ["03-skills/example-e/SKILL.md"], count: 1,
       summary: "The description is 1090 characters; the Agent Skills spec allows 1024.",
       fix: "Shorten it, moving routing detail into `metadata.triggers` (D53).", fix_kind: "edit",
+    },
+    {
+      check: "facts.markers", severity: "medium", category: "facts",
+      nodes: ["06-context/project-context.md"], count: 1,
+      summary: "Line 12: a fact marker that doesn't close.",
+      fix: "Fix the marker (model §7.1).", fix_kind: "edit",
     },
     {
       check: "links.resolve", severity: "high", category: "broken-link",

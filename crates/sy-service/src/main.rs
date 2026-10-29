@@ -263,6 +263,14 @@ fn tray_loop(
                     }
                 });
             }
+            // A bulk fix's proposal is applied and committed the way `apply` does it.
+            {
+                let me = Arc::downgrade(&shared);
+                shared.fixes.on_apply(move |id| {
+                    let s = me.upgrade().ok_or("the service is stopping")?;
+                    sy_service::api::apply_saved(&s, id, true).map_err(|e| e.message)
+                });
+            }
             // So is each change to an import (Stage 3 item 6).
             if let Some(api) = api.clone() {
                 shared
