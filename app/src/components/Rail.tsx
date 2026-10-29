@@ -3,10 +3,8 @@ import {
   Avatar, AvatarFallback, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, Icon, type IconName, cn,
 } from "@unicron/ui";
-import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery, profileQuery, severityCounts } from "@/lib/engine";
 import { PersonaDot } from "@/components/settings/Controls";
 import { usePersonas, usePref, useWorkspaces, useWrite } from "@/components/settings/store";
@@ -39,7 +37,11 @@ export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) 
 
 /** The place the address shows: "/" is Home, "/health" is Health, "/<place>" the rest. */
 export function usePlace(): Place {
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  return placeOf(useRouterState({ select: (s) => s.location.pathname }));
+}
+
+/** The place an address belongs to. */
+export function placeOf(path: string): Place {
   const name = path.replace(/^\//, "") || "home";
   // A skill's page (/skill) belongs to Domains & skills.
   if (name === "skill") return "skills";
@@ -82,17 +84,13 @@ const itemClass = (current: boolean) =>
   );
 
 export function Rail({ place }: { place: Place }) {
-  const titleBar = useTitleBar();
   const overview = useQuery(overviewQuery);
   const counts = overview.data ? severityCounts(overview.data.issues) : undefined;
   const urgent = counts ? counts.critical + counts.high : 0;
   return (
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-      {/* The 52px top row: on macOS the window buttons sit at its left, and the row moves the window. */}
-      <div className={cn("flex h-13 shrink-0 items-center gap-2 px-2 select-none", titleBar && "pl-21")} {...dragRegion(titleBar)}>
-        <WorkspaceSwitcher current={place === "create" || place === "import" || place === "merge"} />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2">
+      {/* The workspace switcher lives in the top bar now (f-top-bar), clear of the window buttons. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pt-3 pb-2">
         {PLACES.map((g) => (
           <div key={g.group}>
             <p className="px-2 pb-1 type-overline text-muted-foreground">{g.group}</p>
@@ -121,11 +119,11 @@ export function Rail({ place }: { place: Place }) {
 }
 
 /**
- * The workspace switcher (D150), at the top of the rail where Slack, Linear and Notion keep theirs:
- * which workspace is open, the others on this device, and how to bring more in. Managing them is
- * Settings → Workspaces; this is the quick way.
+ * The workspace switcher (D150), in the top bar beside the brand (f-top-bar): which workspace is
+ * open, the others on this device, and how to bring more in. Managing them is Settings →
+ * Workspaces; this is the quick way. It sizes to the name, so a long one isn't cut short.
  */
-function WorkspaceSwitcher({ current }: { current: boolean }) {
+export function WorkspaceSwitcher({ current }: { current: boolean }) {
   const goTo = useGoTo();
   const navigate = useNavigate();
   const list = useWorkspaces();
@@ -137,16 +135,11 @@ function WorkspaceSwitcher({ current }: { current: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<button type="button" className={cn(itemClass(current), "h-9 min-w-0")} />}
+        render={<button type="button" className={cn(itemClass(current), "w-auto max-w-96 min-w-0 shrink")} />}
         aria-label={`Workspace: ${name}. Switch or add a workspace`}
       >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <Icon name="hub" fill />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col leading-tight">
-          <span className="truncate text-sm font-semibold" title={path}>{name}</span>
-          <span className="truncate type-meta text-muted-foreground">{brand.name}</span>
-        </span>
+        <Icon name="folder_special" fill />
+        <span className="min-w-0 truncate font-semibold" title={path}>{name}</span>
         <Icon name="unfold_more" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="start">

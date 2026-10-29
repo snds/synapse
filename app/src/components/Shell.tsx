@@ -4,7 +4,9 @@ import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { appLink, linkText } from "@/lib/links";
 import { CommandPalette } from "@/components/CommandPalette";
+import { InPlaceProvider } from "@/components/InPlace";
 import { Rail, usePlace } from "@/components/Rail";
+import { TopBar } from "@/components/TopBar";
 import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
 import { usePref } from "@/components/settings/store";
 import { PrefsSourcePrompt } from "@/components/settings/PrefsBackup";
@@ -59,8 +61,9 @@ export function useShell(): ShellState {
 }
 
 /**
- * Fontface's layout (D84), less its standing inspector (Sean's review, F1): places and the main
- * view. Each route renders the main view (Page); what you select opens in a sheet over it.
+ * Fontface's layout (D84), less its standing inspector (Sean's review, F1): the top bar across the
+ * window, then places and the main view. Each route renders the main view (Page); what you select
+ * opens in a sheet over it, and a sheet another page holds can open here in place (InPlace).
  */
 export function Shell() {
   const [palette, setPalette] = useState(false);
@@ -120,10 +123,16 @@ export function Shell() {
   // second row and squeeze the three columns.
   return (
     <ShellContext.Provider value={{ openPalette: () => setPalette(true), theme, setTheme }}>
-      <div className="grid h-full grid-cols-[232px_minmax(0,1fr)]">
-        <Rail place={place} />
-        <Outlet />
-      </div>
+      <InPlaceProvider>
+        {/* The top bar across the window (f-top-bar), then the rail and the page. */}
+        <div className="flex h-full flex-col">
+          <TopBar place={place} onSearch={() => setPalette(true)} />
+          <div className="grid min-h-0 flex-1 grid-cols-[232px_minmax(0,1fr)]">
+            <Rail place={place} />
+            <Outlet />
+          </div>
+        </div>
+      </InPlaceProvider>
       <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
       <Toaster position="bottom-center" theme={theme} />
       {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}

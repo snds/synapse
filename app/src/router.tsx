@@ -24,7 +24,8 @@ const root = createRootRoute({ component: Shell });
 const home = createRoute({ getParentRoute: () => root, path: "/", component: HomeView });
 
 const SEVERITIES = new Set(["critical", "high", "medium", "low", "info"]);
-export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes" | "tools" | "scores"; fix?: string; run?: string };
+// `remedy` opens one remedy's issues as a sheet: the sheet Home opens in place (f-open-in-place).
+export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes" | "tools" | "scores"; fix?: string; run?: string; remedy?: "decision" };
 const health = createRoute({
   getParentRoute: () => root,
   path: "/health",
@@ -34,6 +35,7 @@ const health = createRoute({
     tab: s.tab === "fixes" || s.tab === "tools" || s.tab === "scores" ? s.tab : undefined,
     fix: typeof s.fix === "string" ? s.fix : undefined,
     run: typeof s.run === "string" ? s.run : undefined,
+    remedy: s.remedy === "decision" ? "decision" : undefined,
   }),
   component: HealthView,
 });
@@ -56,7 +58,7 @@ const projects = createRoute({
 const skills = createRoute({
   getParentRoute: () => root,
   path: "/skills",
-  validateSearch: (s: Record<string, unknown>): { skill?: string; q?: string } => ({ skill: str(s.skill), q: str(s.q) }),
+  validateSearch: (s: Record<string, unknown>): { skill?: string } => ({ skill: str(s.skill) }),
   component: SkillsView,
 });
 

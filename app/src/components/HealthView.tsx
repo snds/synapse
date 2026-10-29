@@ -8,6 +8,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
+import { DecisionsSheet } from "@/components/InPlace";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
 import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_BAND, TONE_INK, useRemedyContext } from "@/components/Remedies";
@@ -440,7 +441,7 @@ function Notice({ icon, title, children }: { icon: IconName; title: string; chil
  * model v1 has are one grouped item each (D88).
  */
 export function HealthView() {
-  const { issue, severity, tab, fix, run } = useSearch({ from: "/health" });
+  const { issue, severity, tab, fix, run, remedy } = useSearch({ from: "/health" });
   const navigate = useNavigate({ from: "/health" });
   const overview = useQuery(overviewQuery);
   const history = useQuery(historyQuery);
@@ -464,6 +465,12 @@ export function HealthView() {
         <RunDetails job={chosenRun} onClose={() => navigate({ search: (prev) => ({ ...prev, run: undefined }), replace: true })} />
       ) : fixes ? (
         <ProposalDetails proposal={chosenFix} onClose={() => navigate({ search: (prev) => ({ ...prev, fix: undefined }), replace: true })} />
+      ) : remedy && !selected ? (
+        <DecisionsSheet
+          open
+          onClose={() => navigate({ search: (prev) => ({ ...prev, remedy: undefined }), replace: true })}
+          onPick={(id) => navigate({ search: (prev) => ({ ...prev, issue: id, remedy: undefined }) })}
+        />
       ) : (
         <IssueDetails issue={selected} onClose={() => navigate({ search: (prev) => ({ ...prev, issue: undefined }), replace: true })} />
       )}

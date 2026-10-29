@@ -5,6 +5,7 @@ import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescript
 import { toast } from "sonner";
 import { webBaseQuery } from "@/lib/engine";
 import { appLink, linkText, webLink } from "@/lib/links";
+import { useInPlaceSource } from "@/components/InPlace";
 
 /**
  * What you select opens here (Sean's review, F1): a sheet on the right that comes and goes with
@@ -31,6 +32,7 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   // Opening lands on what you came for, the sheet's content, not its first button (Sean's review of
   // the Harnesses screen, 2026-10-28: focus went to Copy link).
   const body = useRef<HTMLDivElement>(null);
+  const source = useInPlaceSource();
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} disablePointerDismissal>
       <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body}>
@@ -56,6 +58,12 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
               <span className="line-clamp-3">{title}</span>
             </SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}
+            {/* Opened in place from another page: the way to its own page, with this sheet open there. */}
+            {source && (
+              <button type="button" onClick={source.go} className="type-support flex items-center gap-1 self-start text-primary underline-offset-2 outline-none hover:underline focus-visible:underline">
+                {source.label} <Icon name="arrow_forward" />
+              </button>
+            )}
           </SheetHeader>
           <Separator />
           <div ref={body} tabIndex={-1} aria-label={`${kind} details`} className="selectable min-h-0 flex-1 overflow-y-auto outline-none">
