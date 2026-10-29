@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/engine";
+import { heldReason } from "@/lib/harness-summary";
 
 /** One criterion as the Harnesses screen shows it (the service's `harnesses` method). */
 export type HarnessCriterion = {
@@ -58,9 +59,14 @@ export type SurfaceReach = { surface: string; label: string; mechanism: "stop-ho
 
 export type CheckRow = { id: string; rule: string; reads: string[]; planted: number; ok: boolean; problems: string[] };
 
-/** A workspace tool that implements checks, and whether a person trusted it at its current hash (D143). */
-/** A workspace tool that decides checks: trusted by you, by its merge (the intent gate), or waiting, and why. */
-export type WorkspaceCheck = { tool: string; implements: string[]; hash: string; trusted: boolean; trusted_by: "you" | "merge" | null; why: string };
+/**
+ * A workspace tool that decides checks: trusted by you, by its merge (the intent gate), or waiting,
+ * and why. `files` are what its hash covers, so approving it means approving exactly these.
+ */
+export type WorkspaceCheck = {
+  tool: string; implements: string[]; hash: string; trusted: boolean; trusted_by: "you" | "merge" | null; why: string;
+  manifest: string; entry: string; files: string[];
+};
 
 export type HarnessProposal = { id: string; title: string; state: string; created: string };
 
@@ -82,14 +88,15 @@ export function supply(c: HarnessCoverage): { pct: number; of: number } {
 }
 
 /** A verdict in a few words. */
-export function verdictWords(r: Pick<RunRow, "result" | "blocked">): string {
+export function verdictWords(r: Pick<RunRow, "result" | "blocked" | "criteria">): string {
   if (r.result !== "blocked") return r.result === "pass" ? "Passed" : "Failed";
   const why: Record<string, string> = {
     "needs-person": "Needs a person",
+    "harness-changed": "Harness changed",
     "retry-cap": "Out of retries",
     "missing-input": "Evidence missing",
     "proposal-pending": "Waiting on a proposal",
     "missing-access": "Needs access",
   };
-  return why[r.blocked?.reason ?? ""] ?? "Blocked";
+  return why[heldReason(r) ?? ""] ?? "Blocked";
 }

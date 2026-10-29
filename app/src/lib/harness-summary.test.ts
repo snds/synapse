@@ -2,7 +2,7 @@
 // supply below 100% reads as information with what's missing, never as a failure to act on.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsYou, nothingWaits, supplyNote, waitingOnYou } from "./harness-summary.ts";
+import { codeSpans, heldReason, needsYou, newestFirst, nothingWaits, resultWords, supplyNote, waitingOnYou } from "./harness-summary.ts";
 import { GLOSSARY } from "./glossary.ts";
 import type { Harnesses, HarnessRow, RunRow } from "./harnesses.ts";
 
@@ -30,14 +30,42 @@ test("a run held for your decision lists the criteria still waiting", () => {
   assert.deepEqual(waitingOnYou(untrusted), ["c2"], "a check no trusted tool can decide goes to you");
 });
 
+test("a run held because its harness changed asks you nothing: no decision of yours can count", () => {
+  const refused = { id: "c4", level: "must-not", class: "measured", result: "not-run" as const, counted: false, note: "not run: the harness isn't the reviewed one" };
+  const changed = run({ blocked: { reason: "harness-changed", note: "edited outside review" }, criteria: [refused] });
+  assert.equal(heldReason(changed), "harness-changed");
+  assert.deepEqual(waitingOnYou(changed), []);
+  // Runs gated before the reason existed said needs-person; every criterion's refusal still tells.
+  const before = run({ criteria: [refused] });
+  assert.equal(heldReason(before), "harness-changed");
+  assert.deepEqual(waitingOnYou(before), []);
+  assert.equal(heldReason(run({})), "needs-person");
+  assert.equal(heldReason(run({ result: "pass", blocked: null })), null);
+});
+
+test("results read as words, runs read newest first, and notes lose their backticks", () => {
+  assert.deepEqual(["pass", "fail", "not-run", "unknown"].map(resultWords), ["Passed", "Failed", "Not run", "Unclear"]);
+  const order = newestFirst([
+    run({ run: "a", at: "2026-10-23T03:31:02Z" }),
+    run({ run: "b", at: "2026-10-23T03:31:10Z" }),
+    run({ run: "c", at: "2026-10-22T19:58:00-07:00" }),
+  ]).map((r) => r.run);
+  assert.deepEqual(order, ["b", "a", "c"], "offsets are compared as moments, not as text");
+  assert.deepEqual(codeSpans("no built-in check `vqa.ocr-match` here"), [
+    { code: false, text: "no built-in check " },
+    { code: true, text: "vqa.ocr-match" },
+    { code: false, text: " here" },
+  ]);
+});
+
 test("the summary counts what waits for you, and only that", () => {
   const d: Harnesses = {
     harnesses: [], surfaces: [], proposals: [],
     runs: [run({}), run({ run: "run-2", result: "pass", blocked: null })],
     checks: [{ id: "a", rule: "r", reads: [], planted: 2, ok: true, problems: [] }],
     tools: [
-      { tool: "vqa", implements: ["x"], hash: "h", trusted: false, trusted_by: null, why: "" },
-      { tool: "t", implements: ["y"], hash: "h", trusted: true, trusted_by: "merge", why: "" },
+      { tool: "vqa", implements: ["x"], hash: "h", trusted: false, trusted_by: null, why: "", manifest: "", entry: "", files: [] },
+      { tool: "t", implements: ["y"], hash: "h", trusted: true, trusted_by: "merge", why: "", manifest: "", entry: "", files: [] },
     ],
   };
   const n = needsYou(d);

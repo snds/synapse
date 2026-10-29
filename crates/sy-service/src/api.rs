@@ -1276,14 +1276,16 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
     let tools: Vec<Value> = sy_harness::gate::workspace_checks(&ws, &approvals)
         .into_iter()
         .map(|(tool, implements, hash, trusted)| {
-            let (by, why) = ws
-                .tools()
-                .iter()
-                .find(|t| t.manifest.name == tool)
+            let found = ws.tools().iter().find(|t| t.manifest.name == tool);
+            let (by, why) = found
                 .map(|t| sy_harness::intent::standing(&ws, &approvals, t))
                 .unwrap_or((None, String::new()));
+            // What approving it means approving: the files its hash covers, so a person can read them first.
+            let (manifest, entry, files) = found
+                .map(|t| (t.manifest_path.clone(), t.entry_path.clone(), sy_harness::gate::tool_file_list(&root, t)))
+                .unwrap_or_default();
             json!({"tool": tool, "implements": implements, "hash": hash, "trusted": trusted,
-                   "trusted_by": by, "why": why})
+                   "trusted_by": by, "why": why, "manifest": manifest, "entry": entry, "files": files})
         })
         .collect();
     Ok(json!({
