@@ -165,7 +165,7 @@ Nothing is open.
 
 ## 12. A6: asks in their project, in working order
 
-_Added 2026-10-28 from Sean's round-3 notes on the Harnesses screen, on his go ("plan moving asks into their projects, ordered to avoid conflicts, with docs opening as a sheet at their anchor"). For review; nothing here is built._
+_Added 2026-10-28 from Sean's round-3 notes on the Harnesses screen, on his go ("plan moving asks into their projects, ordered to avoid conflicts, with docs opening as a sheet at their anchor"). **Approved by Sean 2026-10-28:** "Approve §12 as drafted, including the two drafted answers: asks that block nothing go at the end of their goal, and the Workspace entry sits at the top of Projects." Nothing here is built yet._
 
 **In short:** an ask means little without its project and the doc it's about. Today the Harnesses screen keeps its own "Needs you" list, apart from any project. A2 lists a project's asks beside its work, oldest first, and their links open outside the app. A6 puts every ask in its project, as part of one checklist with the work, in the order that keeps sessions from colliding. Each linked doc opens as a sheet, scrolled to the line the link points at, so you never leave the project.
 
@@ -224,6 +224,8 @@ Exit tests (drafted):
 
 ### 12.7 Proposals
 
+_Approved by Sean with §12, 2026-10-28._
+
 | # | Proposal | Why | Instead of |
 |---|---|---|---|
 | Q7 | Harness asks show in their project, read from the run file, never copied into `asks.md` | One record for each thing | Copying run decisions into the asks file |
@@ -233,5 +235,7 @@ Exit tests (drafted):
 
 ### 12.8 Questions for you
 
-1. **Asks that block nothing:** at the end of their goal (drafted), or in their own group at the bottom of the project?
-2. **The Workspace entry:** at the top of Projects (drafted), or on Home?
+1. **Asks that block nothing:** ~~at the end of their goal (drafted), or in their own group at the bottom of the project?~~ **Answered by Sean 2026-10-28:** at the end of their goal, as drafted.
+2. **The Workspace entry:** ~~at the top of Projects (drafted), or on Home?~~ **Answered by Sean 2026-10-28:** at the top of Projects, as drafted.
+
+Nothing is open. Q7–Q10 are approved with §12; like Q1–Q6, they take D-numbers when written into `decisions.md`, after plan 13's P1–P12.
