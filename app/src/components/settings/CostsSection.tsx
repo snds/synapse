@@ -21,10 +21,13 @@ function Dollars({ id, label, value, onSave }: { id: string; label: string; valu
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="type-meta text-muted-foreground">{label}</label>
-      <InputGroup className="w-32">
-        <InputGroupAddon><InputGroupText>$</InputGroupText></InputGroupAddon>
-        <InputGroupInput id={id} inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
-      </InputGroup>
+      {/* The width sits on a wrapper, so Unicron's InputGroup keeps its own classes. */}
+      <div className="w-32">
+        <InputGroup>
+          <InputGroupAddon><InputGroupText>$</InputGroupText></InputGroupAddon>
+          <InputGroupInput id={id} inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+        </InputGroup>
+      </div>
     </div>
   );
 }
