@@ -1,6 +1,6 @@
 import type { Overrides } from "@/generated/Overrides";
 
-/** Sample History for a plain browser: one signed override, one unverified line, and device receipts. */
+/** Sample History for a plain browser: one signed override, and one unverified line. */
 export const sampleOverrides: Overrides = {
   overrides: [
     {
@@ -17,6 +17,8 @@ export const sampleOverrides: Overrides = {
       surface: "claude-code/claude-desktop",
       session: "b9117385",
       via: "prompt-hook",
+      confirm: "code",
+      mode: null,
       verified: true,
       verify_note: "ok",
       commit: { sha: "4f3ca553373220e725a198e62b6faa60bca8e568", at: "2026-10-29T08:02:09-07:00", subject: "Unicron: DSA vs CDS suite comparison", url: null },
@@ -32,14 +34,11 @@ export const sampleOverrides: Overrides = {
       surface: "terminal",
       session: null,
       via: "terminal",
+      confirm: "terminal",
+      mode: null,
       verified: false,
       verify_note: "signature does not verify for windows-pc",
       commit: null,
     },
-  ],
-  events: [
-    { at: "2026-10-29T15:04:01Z", gate: "H25", result: "override-applied", reason: null, session: "b9117385" },
-    { at: "2026-10-29T14:58:00Z", gate: "H25", result: "refused", reason: "no live grant", session: "b9117385" },
-    { at: "2026-10-27T09:30:00Z", gate: "GATE", result: "bypass", reason: "CI is down", session: null },
   ],
 };

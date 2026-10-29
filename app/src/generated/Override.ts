@@ -15,9 +15,18 @@ gate: string, items: Array<OverrideItem>,
  */
 reason: string, reason_masked: boolean, at: string, device: string, surface: string, session: string | null, 
 /**
- * `prompt-hook` (typed in chat, confirmed in the app) or `terminal`.
+ * `prompt-hook` (asked for in chat) or `terminal`.
  */
 via: string, 
+/**
+ * How Sean confirmed it: `code` (typed `confirm <code>`), `host-prompt` (the host's Allow
+ * prompt) or `terminal`. None on lines written before it was recorded.
+ */
+confirm: string | null, 
+/**
+ * The permission mode the host reported, for a `host-prompt` confirmation.
+ */
+mode: string | null, 
 /**
  * True when the line's signature checks out against the tracked signers.
  */
