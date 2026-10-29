@@ -395,6 +395,20 @@ function ordinarySample(method: string, params: unknown): unknown {
         decisions: { place: "checkout", file: "docs/decisions.md", dir: "/Users/sample/Projects/app" },
         unread: [],
       };
+    case "ask_ref": {
+      // A reference's doc (plan 14 §12.5). The tray note has its anchor; D12's row is in the
+      // repository's log, not the workspace's, so that anchor is missing here.
+      const ref = String(p.ref);
+      const [file, anchor] = ref.split("#");
+      const docs: Record<string, string> = {
+        "docs/design/tray.md": "# The tray\n\nThe tray shows the workspace's health at a glance, and opens the app on a click.\n\n## Where it sits\n\nIn the menu bar on a Mac, in the notification area on Windows.\n\n## Colors <a name=\"colors\"></a>\n\nThe icon takes the health color: calm when nothing waits, amber when something needs you, red when a check fails.\nWhich palette those colors come from is still open: the app's own, or the system's accent colors.\n\n## Clicks\n\nA click opens Home. A right click shows the menu.\n",
+        "decisions.md": "# Decisions — This app\n\n| ID | Date | Decision |\n|---|---|---|\n| D10 <a name=\"d10\"></a> | 2026-09-30 | The service runs on its own. |\n| D11 <a name=\"d11\"></a> | 2026-10-01 | One window, with a tray. |\n",
+      };
+      const text = docs[file];
+      if (text == null) throw new Error(`${file} isn't in the workspace or the project's repository`);
+      const n = anchor ? text.split("\n").findIndex((l) => l.includes(`name="${anchor}"`)) : -1;
+      return { place: "workspace", file: file === "decisions.md" ? "07-projects/26-app/decisions.md" : file, dir: null, text, anchor: anchor ?? null, line: n >= 0 ? n + 1 : null };
+    }
     case "ask_answer":
       return {
         proposal: { id: "011-answer", title: `Answer ${String(p.id)} in 07-projects/26-app/asks.md`, why: "answered by sean in the app, quoted word for word; a decision becomes D13 (plan 14 §4.1)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/asks.md"], written: [],

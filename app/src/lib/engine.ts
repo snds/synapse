@@ -32,6 +32,7 @@ export type { Ask } from "@/generated/Ask";
 export type { Before } from "@/generated/Before";
 export type { OrderEntry } from "@/generated/OrderEntry";
 export type { RunAsk } from "@/generated/RunAsk";
+export type { RefDoc } from "@/generated/RefDoc";
 export type { DecisionDraft } from "@/generated/DecisionDraft";
 export type { Moment } from "@/generated/Moment";
 export type { Note } from "@/generated/Note";

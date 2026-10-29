@@ -23,6 +23,8 @@ import { remember } from "@/lib/palette";
 import { ago, composePrompt, gist, longTermIndex, recall } from "@/lib/resume";
 import { Lead, Rich } from "@/components/Rich";
 import { RunSheet, ToolRow } from "@/components/HarnessesView";
+import { DocSheet } from "@/components/DocSheet";
+import { isWeb, linkWords, refLabel } from "@/lib/refs";
 import { harnessesQuery, type HarnessProposal, type RunRow } from "@/lib/harnesses";
 import { type Home, homeCount, homes, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { lead, plain } from "@/lib/rich";
@@ -796,6 +798,7 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
   const [proposal, setProposal] = useState<SavedProposal | null>(null);
   const [decision, setDecision] = useState<DecisionDraft | null>(null);
   const kind = ASK_KIND[a.kind] ?? { label: a.kind, icon: "help" as IconName };
+  const [doc, setDoc] = useState<string | null>(null);
   const titles = new Map((work.work?.items ?? []).map((i) => [i.id, i.title]));
   const facts = [
     kind.label,
@@ -809,11 +812,29 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
       <span className="mt-0.5 text-muted-foreground"><Icon name={a.status === "open" ? kind.icon : a.status === "dropped" ? "block" : "check_circle"} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p>
-          <span className={cn("break-words", a.status === "dropped" && "line-through")}>{a.question}</span>
+          <span className={cn("break-words", a.status === "dropped" && "line-through")}>{linkWords(a.question)}</span>
           {a.id && <span className="ml-2 font-mono text-xs text-muted-foreground">{a.id}</span>}
           <span className="block text-xs text-muted-foreground">{facts.join(" · ")}</span>
         </p>
         {before && <BeforeNote before={before} title={titles.get(before.item) ?? before.item} />}
+        {a.refs.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span>About:</span>
+            {a.refs.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => (isWeb(r) ? open(r) : setDoc(r))}
+                className="inline-flex items-center gap-1 font-mono text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+                title={isWeb(r) ? `Opens ${r} in your browser` : `Opens ${r} here, at its place`}
+              >
+                <Icon name={isWeb(r) ? "open_in_new" : "description"} data-icon="inline-start" />
+                {refLabel(r)}
+              </button>
+            ))}
+          </p>
+        )}
+        <DocSheet project={project.path} reference={doc} onClose={() => setDoc(null)} />
         {a.status === "open" && a.options.length > 0 && (
           <p className="text-xs text-muted-foreground">Options: {a.options.join(" · ")}{a.rec && <> — recommended: <span className="text-foreground">{a.rec}</span></>}</p>
         )}

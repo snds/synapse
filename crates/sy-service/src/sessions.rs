@@ -73,6 +73,51 @@ pub struct SessionRow {
     pub paused: Vec<sy_session::registry::Paused>,
 }
 
+/// A reference's doc, for the sheet that opens it in place (plan 14 §12.5, A6.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RefDoc {
+    /// `workspace` or `checkout`.
+    pub place: String,
+    /// Its path: in the workspace, or in the checkout.
+    pub file: String,
+    /// The checkout's folder, for `checkout`.
+    pub dir: Option<String>,
+    pub text: String,
+    pub anchor: Option<String>,
+    /// The anchor's line, from 1; none when there's no anchor or it isn't in the doc.
+    #[ts(type = "number | null")]
+    pub line: Option<usize>,
+}
+
+/// The doc a project's ask refers to: found beside the asks file, in the workspace or in one of the
+/// project's checkouts, never outside them. A web link isn't a doc here; it opens in the browser.
+pub fn ref_doc(root: &Path, baton: &str, reference: &str) -> Result<RefDoc, String> {
+    use sy_session::asks;
+    if asks::is_web(reference) {
+        return Err(format!(
+            "{reference} is a web link; it opens in the browser"
+        ));
+    }
+    let (file, anchor) = asks::split_ref(reference);
+    let from = asks::asks_path(baton);
+    let own = from.rsplit('/').next().unwrap_or(asks::ASKS).to_owned();
+    let file = if file.is_empty() { own.as_str() } else { file };
+    let checkouts = sy_session::home::project_checkouts(root, baton);
+    let found = sy_session::home::find_ref(root, &from, &checkouts, file)
+        .ok_or_else(|| format!("{file} isn't in the workspace or the project's repository"))?;
+    let text = sy_session::home::read_found(root, &found)
+        .ok_or_else(|| format!("{file} can't be read as text"))?;
+    Ok(RefDoc {
+        line: anchor.and_then(|a| asks::anchor_line(&text, a)),
+        place: found.place,
+        file: found.file,
+        dir: found.dir.map(|d| d.display().to_string()),
+        text,
+        anchor: anchor.map(str::to_owned),
+    })
+}
+
 /// A harness run that waits on a person, as its project shows it: a decide ask, read from the run
 /// record and never copied into the asks file (plan 14 Q7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -863,5 +908,57 @@ mod tests {
         let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
         assert!(after.contains("status=dropped") && after.contains("by=sean"));
         assert!(drop_ask(ws.path(), &baton, "a-none", "x").is_err());
+    }
+
+    #[test]
+    fn every_workspace_reference_opens_at_its_anchor_or_says_it_is_missing() {
+        let ws = tempfile::tempdir().unwrap();
+        let dir = ws.path().join("07-projects/26-synapse");
+        std::fs::create_dir_all(&dir).unwrap();
+        let baton = "07-projects/26-synapse/SESSION-STATE.md";
+        std::fs::write(ws.path().join(baton), "# SESSION-STATE — Synapse\n").unwrap();
+        std::fs::write(
+            dir.join("decisions.md"),
+            "# Decisions\n\n| ID |\n|---|\n| D144 <a name=\"d144\"></a> |\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(ws.path().join("02-shared-references")).unwrap();
+        std::fs::write(
+            ws.path().join("02-shared-references/rules.md"),
+            "# Rules\n\nIntro.\n\n## Plain words\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("asks.md"),
+            "# Asks\n\n- [ ] One <a name=\"a-one\"></a>\n",
+        )
+        .unwrap();
+
+        let d = ref_doc(ws.path(), baton, "decisions.md#d144").unwrap();
+        assert_eq!(
+            (d.place.as_str(), d.file.as_str()),
+            ("workspace", "07-projects/26-synapse/decisions.md")
+        );
+        assert_eq!(d.line, Some(5));
+        let d = ref_doc(
+            ws.path(),
+            baton,
+            "02-shared-references/rules.md#plain-words",
+        )
+        .unwrap();
+        assert_eq!(d.line, Some(5));
+        assert_eq!(
+            ref_doc(ws.path(), baton, "#a-one").unwrap().line,
+            Some(3),
+            "the asks file itself"
+        );
+        // A missing anchor still opens the doc, at the top, with no line: the sheet says so.
+        let d = ref_doc(ws.path(), baton, "decisions.md#d999").unwrap();
+        assert_eq!((d.anchor.as_deref(), d.line), (Some("d999"), None));
+        assert!(d.text.starts_with("# Decisions"));
+        // Nothing outside the workspace or the project's checkouts, and no web pages.
+        assert!(ref_doc(ws.path(), baton, "gone.md").is_err());
+        assert!(ref_doc(ws.path(), baton, "../../../etc/hosts").is_err());
+        assert!(ref_doc(ws.path(), baton, "https://example.com/#x").is_err());
     }
 }

@@ -739,7 +739,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             Ok(json!(crate::project::web_base(&root)))
         }
         // A project's past and connections (F9). The index lock is let go before git or gh runs.
-        "project_timeline" | "project_connections" | "project_work" => {
+        "project_timeline" | "project_connections" | "project_work" | "ask_ref" => {
             let (root, path, title) = {
                 let ix = shared.index.lock().map_err(failed)?;
                 let path = crate::views::baton(&ix, param(&req.params, "path")?).map_err(failed)?;
@@ -753,6 +753,10 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             };
             if req.method == "project_timeline" {
                 serde_json::to_value(crate::project::past(&root, &path, &title).map_err(failed)?)
+                    .map_err(failed)
+            } else if req.method == "ask_ref" {
+                let r = param(&req.params, "ref")?;
+                serde_json::to_value(crate::sessions::ref_doc(&root, &path, r).map_err(failed)?)
                     .map_err(failed)
             } else if req.method == "project_work" {
                 serde_json::to_value(crate::sessions::work(&root, &path).map_err(failed)?)

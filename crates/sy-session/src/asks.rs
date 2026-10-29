@@ -445,9 +445,14 @@ pub fn heading_anchor(heading: &str) -> String {
 
 /// Whether a markdown file has this anchor: a heading's, an `<a name>` or an `id`.
 pub fn has_anchor(text: &str, anchor: &str) -> bool {
+    anchor_line(text, anchor).is_some()
+}
+
+/// The line (from 1) where a markdown file has this anchor, or none.
+pub fn anchor_line(text: &str, anchor: &str) -> Option<usize> {
     let want = anchor.to_lowercase();
     let mut fenced = false;
-    for l in text.lines() {
+    for (n, l) in text.lines().enumerate() {
         let t = l.trim_start();
         if t.starts_with("```") || t.starts_with("~~~") {
             fenced = !fenced;
@@ -459,7 +464,7 @@ pub fn has_anchor(text: &str, anchor: &str) -> bool {
         if t.starts_with('#') {
             let h = t.trim_start_matches('#');
             if (h.is_empty() || h.starts_with(' ')) && heading_anchor(&strip_tags(h)) == want {
-                return true;
+                return Some(n + 1);
             }
         }
         for key in ["name=\"", "id=\""] {
@@ -471,12 +476,12 @@ pub fn has_anchor(text: &str, anchor: &str) -> bool {
                     .next()
                     .is_some_and(|v| v.eq_ignore_ascii_case(anchor))
                 {
-                    return true;
+                    return Some(n + 1);
                 }
             }
         }
     }
-    false
+    None
 }
 
 /// A heading's words without inline HTML, such as an `<a name>` placed in it.
