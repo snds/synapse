@@ -608,7 +608,7 @@ const FINDING_CLASSES: [&str; 4] = ["visual", "implementation", "technical", "so
 const SEVERITIES: [&str; 3] = ["blocker", "major", "minor"];
 /// The layers a review's expectations cover (v3, D155): the look against its references, the
 /// states, motion, information architecture and content, and the approach itself.
-const LAYERS: [&str; 5] = ["fidelity", "state", "motion", "ia-content", "solution"];
+pub const LAYERS: [&str; 5] = ["fidelity", "state", "motion", "ia-content", "solution"];
 /// The project's stage; a finding's severity follows it.
 const STAGES: [&str; 3] = ["exploration", "work-in-progress", "release"];
 /// Source kinds that are pictures of the desired result, so a review must open them.
