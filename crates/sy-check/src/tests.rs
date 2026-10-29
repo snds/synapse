@@ -360,7 +360,7 @@ fn tools_run_with_their_manifests() {
         r,
         "09-tools/net.tool.json",
         r#"{"id": "n-0000dddd", "name": "net", "language": "python", "entry": "net.py",
-      "safety": "read-only", "network": false, "output": "exit-code"}"#,
+      "files": ["net_helper.py"], "safety": "read-only", "network": false, "output": "exit-code"}"#,
     );
     let layout = LAYOUT.replace(
         r#"{"match": "AGENTS.md", "type": "workspace"},"#,
@@ -429,9 +429,15 @@ fn tools_run_with_their_manifests() {
     assert_eq!(coverage.nodes, ["09-tools/orphan.py"]);
     let dishonest = find(&report, "tools.manifest-honesty", "09-tools/net.tool.json");
     assert!(
-        dishonest[0].summary.contains("urllib"),
-        "{}",
-        dishonest[0].summary
+        dishonest.iter().any(|i| i.summary.contains("urllib")),
+        "{dishonest:?}"
+    );
+    // A file the manifest lists that isn't there.
+    assert!(
+        dishonest
+            .iter()
+            .any(|i| i.summary.contains("Lists net_helper.py in `files`")),
+        "{dishonest:?}"
     );
 }
 

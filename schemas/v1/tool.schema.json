@@ -62,6 +62,13 @@
       },
       "description": "Check ids this tool implements. A tool may cover part of a check (for example one kind of link)."
     },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+      },
+      "description": "The other files the tool's check runs and its intent run need, relative to the manifest (helpers, its intent cases, its intent lock). With this list the tool's hash covers the manifest, the entry and these files; without it, every file in the manifest's folder and below. Set it when the folder holds other tools, so an edit to one doesn't touch the others' trust."
+    },
     "run": {
       "description": "Named runs. Each is a list of arguments, or an object whose fields override the tool's defaults for that run (D78). Arguments may use {placeholders} declared in params.",
       "type": "object",

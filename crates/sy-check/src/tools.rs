@@ -86,6 +86,10 @@ pub struct Manifest {
     pub network: bool,
     #[serde(default)]
     pub implements: Vec<String>,
+    /// The other files the tool runs or reads, relative to the manifest. When set, the tool's
+    /// hash covers these instead of its whole folder (`sy_harness::gate::tool_file_list`).
+    #[serde(default)]
+    pub files: Option<Vec<String>>,
     #[serde(default)]
     pub run: BTreeMap<String, RunSpec>,
     #[serde(default)]
@@ -666,6 +670,22 @@ pub(crate) fn honesty(snap: &Snapshot, tools: &[Tool], issues: &mut Vec<Issue>) 
             continue;
         };
         let m = &t.manifest;
+        let dir = Path::new(&t.manifest_path)
+            .parent()
+            .unwrap_or(Path::new(""));
+        for f in m.files.iter().flatten() {
+            if !snap.root.join(dir).join(f).is_file() {
+                issues.push(Issue::one(
+                    "tools.manifest-honesty",
+                    Severity::High,
+                    "tool-manifest",
+                    &t.manifest_path,
+                    format!("Lists {f} in `files`, but it isn't there."),
+                    "List only files that exist, relative to the manifest.",
+                    "edit",
+                ));
+            }
+        }
         let runs = m.run.values().filter_map(|r| match r {
             RunSpec::Full {
                 safety, network, ..
