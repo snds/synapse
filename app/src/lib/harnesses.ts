@@ -59,7 +59,8 @@ export type SurfaceReach = { surface: string; label: string; mechanism: "stop-ho
 export type CheckRow = { id: string; rule: string; reads: string[]; planted: number; ok: boolean; problems: string[] };
 
 /** A workspace tool that implements checks, and whether a person trusted it at its current hash (D143). */
-export type WorkspaceCheck = { tool: string; implements: string[]; hash: string; trusted: boolean };
+/** A workspace tool that decides checks: trusted by you, by its merge (the intent gate), or waiting, and why. */
+export type WorkspaceCheck = { tool: string; implements: string[]; hash: string; trusted: boolean; trusted_by: "you" | "merge" | null; why: string };
 
 export type HarnessProposal = { id: string; title: string; state: string; created: string };
 

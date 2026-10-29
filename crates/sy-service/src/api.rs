@@ -557,6 +557,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .map_err(failed)?;
             Ok(json!({"trusted": true, "hash": hash}))
         }
+        "harness_intent" => {
+            // The intent gate: replays each merged workspace tool against its lock and trusts the
+            // ones that hold. It can't trust an unmerged edit, so the window may ask for it.
+            let (root, layout) = {
+                let ix = shared.index.lock().map_err(failed)?;
+                (ix.root().to_path_buf(), ix.layout().clone())
+            };
+            let runs = harness_runs(&root)?;
+            let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+            let found = sy_harness::intent::record(&ws, &runs, true).map_err(failed)?;
+            Ok(serde_json::to_value(found).map_err(failed)?)
+        }
         "harness_decide" => {
             // A person's decision, taken in the app's review (D140).
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
@@ -1264,7 +1276,14 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
     let tools: Vec<Value> = sy_harness::gate::workspace_checks(&ws, &approvals)
         .into_iter()
         .map(|(tool, implements, hash, trusted)| {
-            json!({"tool": tool, "implements": implements, "hash": hash, "trusted": trusted})
+            let (by, why) = ws
+                .tools()
+                .iter()
+                .find(|t| t.manifest.name == tool)
+                .map(|t| sy_harness::intent::standing(&ws, &approvals, t))
+                .unwrap_or((None, String::new()));
+            json!({"tool": tool, "implements": implements, "hash": hash, "trusted": trusted,
+                   "trusted_by": by, "why": why})
         })
         .collect();
     Ok(json!({

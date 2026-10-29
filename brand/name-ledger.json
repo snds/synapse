@@ -159,6 +159,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/personas.md",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/00-big-picture.md",
    "kinds": {
     "former_mention": 1,
@@ -280,6 +288,14 @@
    "kinds": {
     "mention": 17,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/15-calibration.md",
+   "kinds": {
+    "mention": 1,
+    "path": 2
    }
   },
   {

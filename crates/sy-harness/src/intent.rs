@@ -572,6 +572,45 @@ pub fn verify_tool(ws: &Workspace, approvals: &Approvals, t: &sy_check::tools::T
     )
 }
 
+/// Why a workspace tool is or isn't trusted, without replaying it: cheap enough for every screen
+/// read. `trusted_by` is `you` or `merge`; `why` says what a person would need to know.
+pub fn standing(
+    ws: &Workspace,
+    approvals: &Approvals,
+    t: &sy_check::tools::Tool,
+) -> (Option<&'static str>, String) {
+    let hash = tool_hash(&ws.root, t);
+    let name = &t.manifest.name;
+    if approvals.tools.get(name).is_some_and(|l| l.contains(&hash)) {
+        return (Some("you"), "You approved this version.".to_owned());
+    }
+    if approvals
+        .merged
+        .get(name)
+        .is_some_and(|l| l.contains(&hash))
+    {
+        return (
+            Some("merge"),
+            "Trusted by its merge: its self-test replays the cases it was approved with."
+                .to_owned(),
+        );
+    }
+    let lock = Path::new(&t.manifest_path)
+        .parent()
+        .unwrap_or(Path::new(""))
+        .join("intent.lock.json");
+    let why = if !t.manifest.run.contains_key("intent") {
+        "It has no replay cases, so a change to it can't be checked against what it was meant to catch. Each new version needs you."
+    } else if !ws.root.join(&lock).is_file() {
+        "It has no intent lock yet, so there's nothing to hold its changes to. Each new version needs you."
+    } else if merged(&ws.root, &tool_file_list(&ws.root, t)).is_err() {
+        "Its files changed and the change isn't merged, so it waits for you or for the merge."
+    } else {
+        "Merged, but not checked yet: checking replays its self-test twice against its lock."
+    };
+    (None, why.to_owned())
+}
+
 /// Checks every workspace tool that decides checks; with `save`, trusts each merged version whose
 /// lock holds (D143's trust, given by the merge) and returns what it found.
 pub fn record(ws: &Workspace, runs: &Runs, save: bool) -> Result<Vec<ToolIntent>, String> {

@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 81] = [
+const ALLOWED: [&str; 82] = [
     "overview",
     "draft_fixes",
     "agent_fix_estimate",
@@ -165,6 +165,7 @@ const ALLOWED: [&str; 81] = [
     "harnesses",
     "harness_decide",
     "harness_trust_tool",
+    "harness_intent",
 ];
 
 /// One call to the service's local API, for a method on the list.
