@@ -1601,13 +1601,12 @@ const COPIED: &str = "# Asks\n<!-- sy:asks copies=\"github:snds/synapse\" logins
 - [ ] Send the fix-backs <a name=\"a-fix\"></a>\n  <!-- sy:ask id=a-fix kind=do who=sean since=2026-10-20 -->\n\
 - [ ] Apple support replies <a name=\"a-apple\"></a>\n  <!-- sy:ask id=a-apple kind=wait who=apple since=2026-10-28 -->\n";
 
+type Calls = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
 /// A stand-in for gh: answers each call from the first matching (needle, reply) and records it.
 fn fake_gh(
     replies: Vec<(&'static str, String)>,
-) -> (
-    impl FnMut(&[String]) -> Result<String, String>,
-    std::rc::Rc<std::cell::RefCell<Vec<String>>>,
-) {
+) -> (impl FnMut(&[String]) -> Result<String, String>, Calls) {
     let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let seen = calls.clone();
     let f = move |args: &[String]| {
