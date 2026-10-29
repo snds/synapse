@@ -1,4 +1,4 @@
-import type { HarnessProposal, HarnessRow, Harnesses, RunRow, VerdictLine, WorkspaceCheck } from "./harnesses.ts";
+import type { CalibrationRow, HarnessProposal, HarnessRow, Harnesses, RunRow, VerdictLine, WorkspaceCheck } from "./harnesses.ts";
 
 /** What the gate says when it refuses a harness that isn't the reviewed one, on each criterion. */
 const NOT_REVIEWED = "not run: the harness isn't the reviewed one";
@@ -143,4 +143,20 @@ export function supplyNote(h: HarnessRow): { pct: number; missing: string[]; tex
     missing,
     text: `Agents following this harness get less guidance here: ${pct}% of what it asks them to load exists in this workspace.${which} It blocks nothing; runs are gated the same.`,
   };
+}
+
+/** How often a round is due (D158), and how many days that is. */
+export const CADENCE_DAYS: Record<string, number | null> = { weekly: 7, monthly: 30, quarterly: 91, off: null };
+
+/**
+ * Whether a round is due today: on the cadence, counted from the last round; with none yet, one is
+ * due unless the cadence is off. The same rule as `sy calibrate` (sy_harness::calibrate::due).
+ */
+export function calibrationDue(row: CalibrationRow, cadence: string, today: Date = new Date()): boolean {
+  const every = CADENCE_DAYS[cadence] ?? null;
+  if (every === null) return false;
+  const last = row.rounds.at(-1)?.date;
+  if (!last) return true;
+  const days = Math.floor((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.parse(`${last}T00:00:00Z`)) / 86_400_000);
+  return days >= every;
 }

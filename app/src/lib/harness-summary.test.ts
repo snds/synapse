@@ -126,3 +126,15 @@ test("no ask shows only on Harnesses: each has a project or the Workspace entry 
   assert.equal(proposalHarness({ title: "Harness visual-qa.review: runs it would change" }), "visual-qa.review");
   assert.equal(proposalHarness({ title: "Add i-x to checklist.md" }), null);
 });
+
+test("a calibration round is due on the cadence, counted from the last round (D158)", async () => {
+  const { calibrationDue } = await import("./harness-summary.ts");
+  const round = (date: string) => ({ tool: "vqa", date, raised: 1, partly: 0, missed: 0, weakest: null, leaks: 0, line: "" });
+  const row = (dates: string[]) => ({ tool: "vqa", rounds: dates.map(round) });
+  const today = new Date(2026, 10, 27); // 27 November
+  assert.ok(calibrationDue(row([]), "monthly", today), "no round yet");
+  assert.ok(calibrationDue(row(["2026-10-28"]), "monthly", today), "30 days on");
+  assert.ok(!calibrationDue(row(["2026-10-29"]), "monthly", today));
+  assert.ok(!calibrationDue(row([]), "off", today));
+  assert.ok(calibrationDue(row(["2026-11-20"]), "weekly", today));
+});

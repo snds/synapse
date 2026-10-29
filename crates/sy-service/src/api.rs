@@ -1306,9 +1306,24 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
                    "trusted_by": by, "why": why, "manifest": manifest, "entry": entry, "files": files})
         })
         .collect();
+    // Calibration rounds (plan 15, D158, D160): each tool that can be replayed, with its rounds'
+    // counts; whether one is due follows the owner's cadence, which the window reads from prefs.
+    let rounds = sy_harness::calibrate::history(&runs.dir);
+    let calibration: Vec<Value> = ws
+        .tools()
+        .iter()
+        .filter(|t| t.manifest.run.contains_key("intent"))
+        .map(|t| {
+            let mine: Vec<&sy_harness::calibrate::Summary> = rounds
+                .iter()
+                .filter(|r| r.tool == t.manifest.name)
+                .collect();
+            json!({"tool": t.manifest.name, "rounds": mine})
+        })
+        .collect();
     Ok(json!({
         "harnesses": list, "runs": recent, "surfaces": sy_harness::surface::reach(&catalog),
-        "checks": checks, "tools": tools, "proposals": proposals,
+        "checks": checks, "tools": tools, "proposals": proposals, "calibration": calibration,
     }))
 }
 

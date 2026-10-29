@@ -9,7 +9,10 @@
 //! **Guards:** a proposal missing a field is returned before it reaches anyone; one that relaxes a
 //! gate its proposer just failed is flagged, and needs evidence from other runs; retiring a `must`
 //! needs a reason in plain words; past the harness's per-day cap a proposal is held, not queued.
-//! A proposal never waives a gate: the run it came from keeps its verdict.
+//! A proposal never waives a gate: the run it came from keeps its verdict. One that answers the
+//! owner's feedback says what kind of feedback it is (D157): only a directive, the owner's word, or
+//! a preference seen in a second project becomes a proposal; context, a question or a
+//! disagreement doesn't.
 //!
 //! An accepted proposal writes the workspace's own copy of the harness (D139), one version up;
 //! applying it records the new hash as reviewed ([`crate::gate::Approvals`]).
@@ -41,6 +44,36 @@ pub struct Filed {
     /// Other runs that show the same friction, when the change relaxes a gate.
     #[serde(default)]
     pub evidence_runs: Vec<String>,
+    /// The owner's feedback this answers, when it came from feedback (D157): sorted before it
+    /// becomes a proposal, since feedback isn't always an order to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<Feedback>,
+}
+
+/// What a piece of feedback is (D157).
+pub const FEEDBACK_KINDS: [&str; 5] = [
+    "directive",
+    "preference",
+    "context",
+    "question",
+    "not-a-change",
+];
+
+/// The owner's words a proposal answers, and what kind of feedback they are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Feedback {
+    /// One of [`FEEDBACK_KINDS`].
+    pub kind: String,
+    /// The owner's words, quoted.
+    pub quote: String,
+    /// The projects where the owner said it; a preference needs two before it changes a shared
+    /// harness, unless the owner said to.
+    #[serde(default)]
+    pub projects: Vec<String>,
+    /// The owner said to make it a rule.
+    #[serde(default)]
+    pub owner_word: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -153,11 +186,52 @@ pub fn missing(f: &Filed, h: &Harness) -> Vec<String> {
     {
         out.push("retiring a must or must-not needs change.reason in plain words".to_owned());
     }
+    if let Some(fb) = &f.feedback {
+        out.extend(feedback_problems(fb));
+    }
     if !empty(&f.friction.criterion) && h.criteria.iter().all(|c| c.id != f.friction.criterion) {
         out.push(format!(
             "{} has no criterion {}",
             h.id, f.friction.criterion
         ));
+    }
+    out
+}
+
+/// Why a piece of feedback can't become a harness proposal yet (D157); empty when it can.
+pub fn feedback_problems(fb: &Feedback) -> Vec<String> {
+    let mut out = Vec::new();
+    if empty(&fb.quote) {
+        out.push("feedback.quote, the owner's words, is empty".to_owned());
+    }
+    match fb.kind.as_str() {
+        "directive" => {}
+        "preference" => {
+            let mut projects = fb.projects.clone();
+            projects.sort();
+            projects.dedup();
+            if projects.len() < 2 && !fb.owner_word {
+                out.push(
+                    "a preference changes a shared harness only once it shows up in a second project, or the owner says so; keep it in this project for now"
+                        .to_owned(),
+                );
+            }
+        }
+        "context" => out.push(
+            "context sets the stage and severity for this project; it isn't a change to propose"
+                .to_owned(),
+        ),
+        "question" => out.push(
+            "a question gets an answer first; propose only if the answer shows a gap".to_owned(),
+        ),
+        "not-a-change" => out.push(
+            "a disagreement with no rule behind it is recorded, not proposed; one is noise, a pattern is a proposal"
+                .to_owned(),
+        ),
+        k => out.push(format!(
+            "feedback.kind {k} isn't one of {}",
+            FEEDBACK_KINDS.join(", ")
+        )),
     }
     out
 }

@@ -12,9 +12,11 @@
 //! the verdict behind the tamper wall, and [`propose`] turns an agent's harness proposal into a
 //! reviewed one (H2). [`surface`] is how every agent app reaches the gate: Claude Code's stop hook,
 //! the MCP server, CI, and each app's row saying whether it can block (H3). [`intent`] keeps a
-//! harness's and a checker's original intent through their edits, so a merged change is trusted.
+//! harness's and a checker's original intent through their edits, so a merged change is trusted;
+//! [`calibrate`] schedules and scores calibration rounds against the owner's sealed notes (plan 15).
 pub mod accept;
 pub mod brief;
+pub mod calibrate;
 pub mod checks;
 pub mod compile;
 pub mod gate;

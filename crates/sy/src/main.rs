@@ -113,6 +113,14 @@ Commands:
   harness trust-tool <workspace> <tool> [--revoke]
                         a person trusts a workspace tool, at its current hash, to decide the checks
                         it implements; at a terminal only. --revoke withdraws it, from anywhere
+  calibrate status <workspace> [--tool vqa] [--cadence monthly] [--json]
+  calibrate due <workspace> <baton> --who <name> [--tool vqa] [--cadence monthly]
+  calibrate start --request <request> --surfaces <a|b> --round <label> --out <folder>
+                  [--memory-plugins claude-mem]
+  calibrate score <workspace> <comparison.json> [--record] [--json]
+                        calibration rounds against the owner's sealed notes (plan 15): whether
+                        one is due (and an ask for it), the isolated sessions' settings and
+                        prompts, and the per-layer score; only counts are kept
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -287,6 +295,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("sessions") => sessions(&args[1..]),
         Some("work") => work(&args[1..]),
         Some("asks") => asks(&args[1..]),
+        Some("calibrate") => calibrate(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4720,6 +4729,236 @@ fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String 
 
 /// `sy asks list|check|add|answer|drop|view <workspace> <baton> …` (plan 14, A0): a project's open questions,
 /// kept in `asks.md` beside its baton. Every change is a proposal, saved for review.
+/// `sy calibrate status|due|start|score …` (plan 15, D158–D160): calibration rounds against the
+/// owner's sealed notes.
+///
+/// - `status <workspace> [--tool vqa] [--cadence monthly] [--json]`: the last rounds and whether
+///   one is due.
+/// - `due <workspace> <baton> --tool vqa --who <name> [--cadence monthly]`: when a round is due,
+///   files an ask in that project's asks (plan 14), as a proposal to review.
+/// - `start --tool vqa --request "<the review request>" --surfaces "a|b" --round <label> --out
+///   <folder> [--memory-plugins claude-mem]`: writes the isolation settings (D159) and prints one
+///   prompt per surface with the command that starts its session.
+/// - `score <workspace> <comparison.json> [--record] [--json]`: checks and counts a comparison
+///   (D160); `--record` keeps the counts, never the notes. Seal the comparison itself beside the
+///   notes (`plant.py seal-file`).
+fn calibrate(args: &[String]) -> (u8, String) {
+    use sy_harness::calibrate as c;
+    let pos = positionals(
+        args,
+        &[
+            "--tool",
+            "--cadence",
+            "--who",
+            "--request",
+            "--surfaces",
+            "--round",
+            "--out",
+            "--memory-plugins",
+            "--runs",
+            "--dialect",
+            "--project",
+        ],
+    );
+    let json = args.iter().any(|a| a == "--json");
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let tool = flag(args, "--tool").unwrap_or("vqa");
+    let cadence = flag(args, "--cadence").unwrap_or(c::DEFAULT_CADENCE);
+    if !c::CADENCES.contains(&cadence) {
+        return (
+            2,
+            format!(
+                "sy calibrate: --cadence is one of {}",
+                c::CADENCES.join(", ")
+            ),
+        );
+    }
+    match pos.first().copied() {
+        Some("status") => {
+            let Some(root) = pos.get(1) else {
+                return (2, "sy calibrate status <workspace>".to_owned());
+            };
+            let runs = match harness_runs_dir("calibrate", std::path::Path::new(root), args) {
+                Ok(r) => r,
+                Err(e) => return e,
+            };
+            let rounds: Vec<_> = c::history(&runs.dir)
+                .into_iter()
+                .filter(|s| s.tool == tool)
+                .collect();
+            let last = rounds.last().map(|s| s.date.clone());
+            let due = c::due(cadence, last.as_deref(), &today);
+            if json {
+                return (
+                    0,
+                    serde_json::json!({"tool": tool, "cadence": cadence, "due": due, "rounds": rounds})
+                        .to_string(),
+                );
+            }
+            let mut out = format!(
+                "{tool}: calibration {cadence}; {}\n",
+                match (&last, due) {
+                    (None, true) => "no round yet, one is due".to_owned(),
+                    (Some(d), true) => format!("last round {d}, one is due"),
+                    (Some(d), false) => format!("last round {d}"),
+                    (None, false) => "off".to_owned(),
+                }
+            );
+            for r in &rounds {
+                out.push_str(&format!("  {}  {}\n", r.date, r.line));
+            }
+            (0, out)
+        }
+        Some("due") => {
+            let (Some(root_s), Some(baton)) = (pos.get(1), pos.get(2)) else {
+                return (
+                    2,
+                    "sy calibrate due <workspace> <baton> --who <name>".to_owned(),
+                );
+            };
+            let Some(who) = flag(args, "--who") else {
+                return (
+                    2,
+                    "sy calibrate due: --who, the person who answers, is needed".to_owned(),
+                );
+            };
+            let root = std::path::Path::new(root_s);
+            let runs = match harness_runs_dir("calibrate", root, args) {
+                Ok(r) => r,
+                Err(e) => return e,
+            };
+            let last = c::last_round(&runs.dir, tool);
+            if !c::due(cadence, last.as_deref(), &today) {
+                return (
+                    0,
+                    format!(
+                        "{tool}: no calibration round due ({cadence}; last {})",
+                        last.unwrap_or_else(|| "none".to_owned())
+                    ),
+                );
+            }
+            let new = sy_session::asks::NewAsk {
+                question: format!(
+                    "Calibration round for {tool} is due: write your notes on the surfaces first, then start the round"
+                ),
+                id: Some(format!("a-calibrate-{tool}-{}", &today[..7])),
+                kind: "do".to_owned(),
+                who: who.to_owned(),
+                from: Some("sy calibrate due".to_owned()),
+                blocks: Vec::new(),
+                refs: Vec::new(),
+                options: Vec::new(),
+                rec: None,
+            };
+            let project = project_name(root, baton, args);
+            match sy_session::asks::propose_add(root, baton, &project, &new, &today) {
+                Ok((p, _)) => save_and_show("calibrate due", &args[1..], &p, json),
+                Err(e) => (1, format!("sy calibrate due: {e}")),
+            }
+        }
+        Some("start") => {
+            let (Some(request), Some(surfaces), Some(round), Some(out)) = (
+                flag(args, "--request"),
+                flag(args, "--surfaces"),
+                flag(args, "--round"),
+                flag(args, "--out"),
+            ) else {
+                return (
+                    2,
+                    "sy calibrate start --request \"<request>\" --surfaces \"a|b\" --round <label> --out <folder>".to_owned(),
+                );
+            };
+            let surfaces: Vec<String> = surfaces
+                .split('|')
+                .map(|x| x.trim().to_owned())
+                .filter(|x| !x.is_empty())
+                .collect();
+            let memory: Vec<String> = flag(args, "--memory-plugins")
+                .map(|m| m.split(',').map(|x| x.trim().to_owned()).collect())
+                .unwrap_or_else(|| {
+                    c::DEFAULT_MEMORY_PLUGINS
+                        .iter()
+                        .map(|x| (*x).to_owned())
+                        .collect()
+                });
+            // The user's own plugin ids, so each memory plugin is switched off by its full name.
+            let enabled = std::env::var_os("HOME")
+                .map(|h| std::path::Path::new(&h).join(".claude/settings.json"))
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|v| v.get("enabledPlugins").and_then(|e| e.as_object()).cloned())
+                .unwrap_or_default();
+            let settings = c::isolation(&memory, &enabled);
+            let out = std::path::Path::new(out);
+            if let Err(e) = std::fs::create_dir_all(out) {
+                return (1, format!("sy calibrate start: {e}"));
+            }
+            let file = out.join("calibration-settings.json");
+            if let Err(e) = std::fs::write(
+                &file,
+                serde_json::to_string_pretty(&settings).expect("serializes"),
+            ) {
+                return (1, format!("sy calibrate start: {e}"));
+            }
+            let file = std::path::absolute(&file).unwrap_or(file);
+            let mut text = format!(
+                "Isolation settings: {}\nStart each session in a fresh terminal with its prompt; write your notes first.\n",
+                file.display()
+            );
+            for (surface, prompt) in c::prompts(request, &surfaces, round) {
+                text.push_str(&format!(
+                    "\n{surface}:\n  claude --settings {} \"{}\"\n",
+                    file.display(),
+                    prompt.replace('"', "\\\"")
+                ));
+            }
+            (0, text)
+        }
+        Some("score") => {
+            let (Some(root), Some(file)) = (pos.get(1), pos.get(2)) else {
+                return (
+                    2,
+                    "sy calibrate score <workspace> <comparison.json> [--record]".to_owned(),
+                );
+            };
+            let comparison: c::Comparison = match std::fs::read_to_string(file)
+                .map_err(|e| e.to_string())
+                .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            {
+                Ok(v) => v,
+                Err(e) => return (1, format!("sy calibrate score: {file}: {e}")),
+            };
+            let summary = match c::score(&comparison) {
+                Ok(s) => s,
+                Err(p) => return (1, format!("sy calibrate score: {}", p.join("; "))),
+            };
+            if args.iter().any(|a| a == "--record") {
+                let runs = match harness_runs_dir("calibrate", std::path::Path::new(root), args) {
+                    Ok(r) => r,
+                    Err(e) => return e,
+                };
+                if let Err(e) = c::record(&runs.dir, &summary) {
+                    return (1, format!("sy calibrate score: {e}"));
+                }
+            }
+            if json {
+                return (
+                    0,
+                    serde_json::to_string_pretty(&summary).expect("serializes"),
+                );
+            }
+            (
+                0,
+                format!("{} {}: {}", summary.tool, summary.date, summary.line),
+            )
+        }
+        _ => (
+            2,
+            "usage: sy calibrate status|due|start|score …; run 'sy --help'".to_owned(),
+        ),
+    }
+}
+
 fn asks(args: &[String]) -> (u8, String) {
     use sy_session::asks as a;
     const VALUED: [&str; 13] = [

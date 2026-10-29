@@ -72,6 +72,12 @@ export type WorkspaceCheck = {
   manifest: string; entry: string; files: string[];
 };
 
+/** One calibration round's counts (plan 15, D160): never the owner's notes. */
+export type CalibrationRound = { tool: string; date: string; raised: number; partly: number; missed: number; weakest: string | null; leaks: number; line: string };
+
+/** A tool that calibration rounds can measure, with its rounds, oldest first. */
+export type CalibrationRow = { tool: string; rounds: CalibrationRound[] };
+
 export type HarnessProposal = { id: string; title: string; state: string; created: string };
 
 export type Harnesses = {
@@ -80,6 +86,7 @@ export type Harnesses = {
   surfaces: SurfaceReach[];
   checks: CheckRow[];
   tools: WorkspaceCheck[];
+  calibration?: CalibrationRow[];
   proposals: HarnessProposal[];
 };
 

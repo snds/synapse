@@ -340,7 +340,44 @@ fn filed(run: &str, quote_limit: u64) -> Filed {
         },
         proof: "The quote-length fixtures at the new limit.".to_owned(),
         evidence_runs: Vec::new(),
+        feedback: None,
     }
+}
+
+/// D157: feedback is sorted before it becomes a proposal.
+#[test]
+fn feedback_becomes_a_proposal_only_as_a_directive_the_owners_word_or_a_second_project() {
+    use sy_harness::propose::{Feedback, missing};
+    let h = research();
+    let with = |kind: &str, projects: &[&str], owner_word: bool| {
+        let mut f = filed("run-1", 30);
+        f.feedback = Some(Feedback {
+            kind: kind.to_owned(),
+            quote: "Quotes should stay whole when the wording is the evidence.".to_owned(),
+            projects: projects.iter().map(|p| (*p).to_owned()).collect(),
+            owner_word,
+        });
+        missing(&f, &h)
+    };
+    assert!(with("directive", &[], false).is_empty());
+    assert!(
+        !with("preference", &["legion"], false).is_empty(),
+        "one project"
+    );
+    assert!(with("preference", &["legion", "unicron"], false).is_empty());
+    assert!(
+        with("preference", &["legion"], true).is_empty(),
+        "the owner's word"
+    );
+    for kind in ["context", "question", "not-a-change", "whim"] {
+        assert!(!with(kind, &[], false).is_empty(), "{kind}");
+    }
+    let mut f = filed("run-1", 30);
+    f.feedback = Some(Feedback {
+        kind: "directive".to_owned(),
+        ..Default::default()
+    });
+    assert!(missing(&f, &h).iter().any(|m| m.contains("quote")));
 }
 
 #[test]

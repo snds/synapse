@@ -26,8 +26,9 @@ export function useRegionPrefs() {
 /**
  * A moment as Region & language says to show it (D152): its formats, hour cycle and time zone, to
  * the minute. Seconds and the browser's own locale read as a log, not a time (round 3, R4 F13).
+ * `"day"` shows a date alone, for things that happen on a day rather than at a moment.
  */
-export function useWhen(): (iso: string) => string {
+export function useWhen(only: "moment" | "day" = "moment"): (iso: string) => string {
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<{ region: Region }>("settings") });
   const { prefs } = useRegionPrefs();
   const fromSystem = settings.data && settings.data.region.source !== "setting";
@@ -35,9 +36,13 @@ export function useWhen(): (iso: string) => string {
   const zone = settings.data?.region.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return useMemo(() => {
     const e = effective(prefs, { locale, time_zone: zone });
-    const f = new Intl.DateTimeFormat(e.locale, { dateStyle: "medium", timeStyle: "short", hour12: e.hour12, timeZone: e.timeZone });
+    // A day (a calibration round's date) has no time of day, and no time zone to shift it by.
+    const f =
+      only === "day"
+        ? new Intl.DateTimeFormat(e.locale, { dateStyle: "medium", timeZone: "UTC" })
+        : new Intl.DateTimeFormat(e.locale, { dateStyle: "medium", timeStyle: "short", hour12: e.hour12, timeZone: e.timeZone });
     return (iso: string) => f.format(new Date(iso));
     // prefs is rebuilt each render; its values are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(prefs), locale, zone]);
+  }, [JSON.stringify(prefs), locale, zone, only]);
 }

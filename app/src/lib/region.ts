@@ -154,12 +154,27 @@ function regionHour12(locale: string): boolean {
 }
 
 /**
+ * A locale tag the formatters accept. A system can report a POSIX locale (`en_US.UTF-8`,
+ * `en-US@posix`, `C`), which `Intl` refuses with a RangeError that takes the whole screen down; so
+ * the encoding and modifier go, `_` becomes `-`, and a tag `Intl` still rejects becomes `en`.
+ */
+export function cleanTag(tag: string | null | undefined): string {
+  const t = (tag ?? "").split(/[.@]/)[0].replace(/_/g, "-").trim();
+  if (!t || t === "C" || t === "POSIX") return "en";
+  try {
+    return Intl.getCanonicalLocales(t)[0] ?? "en";
+  } catch {
+    return "en";
+  }
+}
+
+/**
  * What the window shows with these choices. `system` is the device's own (the engine's Region):
  * its locale and time zone stand in for whatever isn't set.
  */
 export function effective(p: RegionPrefs, system: { locale: string; time_zone: string | null }): Effective {
-  const language = p.language ?? system.locale;
-  const formatsRegion = p.formats ?? regionOf(language) ?? regionOf(system.locale);
+  const language = cleanTag(p.language ?? system.locale);
+  const formatsRegion = p.formats ?? regionOf(language) ?? regionOf(cleanTag(system.locale));
   const locale = formatsRegion ? `${baseLanguage(language)}-${formatsRegion}` : language;
   const facts = formatsRegion ? REGIONS[formatsRegion] : undefined;
   return {
