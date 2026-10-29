@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList, TabsTrigger, Textarea, ToggleGroup, ToggleGroupItem,
+  Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, type IconName, Input, NativeSelect, NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea, ToggleGroup, ToggleGroupItem,
 } from "@unicron/ui";
 import { CopyLink } from "@/components/DetailSheet";
 import { Editor, type EditorHandle } from "@/components/Editor";
@@ -107,7 +107,7 @@ export function LibraryView() {
             edited. So unlike the other places' sheets (F1), this panel is shown or hidden, and
             remembered on this device. */}
         {file && answer && details && (
-          <aside aria-label="File details" className="flex w-[clamp(280px,28vw,360px)] shrink-0 flex-col overflow-y-auto border-l">
+          <aside aria-label="File details" className="flex w-[clamp(240px,22vw,300px)] shrink-0 flex-col overflow-y-auto border-l">
             <LibraryInspector key={file} path={file} answer={answer} editor={editor} version={version} entries={entries} onOpen={openPath} />
           </aside>
         )}
@@ -580,7 +580,14 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
   );
 }
 
-/** The inspector's tabs for the open file. */
+/** The file panel's flyouts, each opened from its control under the outline. */
+type Flyout = "properties" | "links" | "checks";
+
+/**
+ * The file panel (Sean's feedback, 2026-10-28, f-library-panel): the outline always shows, and the
+ * controls under it open the rest as flyouts. Each is a Unicron sheet with its own close button
+ * that also closes on a click outside, so the panel stays narrow and the text gets the room.
+ */
 function LibraryInspector({ path, answer, editor, version, entries, onOpen }: {
   path: string;
   answer: FileAnswer;
@@ -589,31 +596,48 @@ function LibraryInspector({ path, answer, editor, version, entries, onOpen }: {
   entries: Entry[];
   onOpen: (path: string) => void;
 }) {
-  const [tab, setTab] = useState("properties");
+  const [open, setOpen] = useState<Flyout | null>(null);
   // The open document's text, re-read when edits settle (and once the editor exists).
   const [text, setText] = useState(answer.file?.text ?? "");
   useEffect(() => {
     setText(editor.current?.text() ?? answer.file?.text ?? "");
   }, [version, answer.file, editor]);
+  const issues = answer.issues.length;
+  const control = (id: Flyout, icon: IconName, label: string, count?: number) => (
+    <Button variant="ghost" aria-expanded={open === id} aria-haspopup="dialog" onClick={() => setOpen(open === id ? null : id)}>
+      <Icon name={icon} /> {label}
+      {count ? <span className="tabular-nums text-muted-foreground">{count}</span> : null}
+    </Button>
+  );
 
   return (
     <>
-      <PaneBar className="items-stretch px-2">
-        <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-          <TabsList variant="line" size="fill">
-            <TabsTrigger value="properties">Properties</TabsTrigger>
-            <TabsTrigger value="outline">Outline</TabsTrigger>
-            <TabsTrigger value="links">Links</TabsTrigger>
-            <TabsTrigger value="checks">
-              Checks {answer.issues.length > 0 && <span className="tabular-nums">{answer.issues.length}</span>}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+      <PaneBar className="px-3">
+        <p className="type-overline text-muted-foreground">Outline</p>
       </PaneBar>
-      {tab === "properties" && <Properties answer={answer} editor={editor} text={text} />}
-      {tab === "outline" && <Outline text={text} editor={editor} />}
-      {tab === "links" && <Links path={path} text={text} entries={entries} onOpen={onOpen} />}
-      {tab === "checks" && <Checks path={path} answer={answer} />}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Outline text={text} editor={editor} />
+      </div>
+      <div className="flex flex-wrap gap-1 border-t p-2">
+        {control("properties", "tune", "Properties")}
+        {control("links", "link", "Links")}
+        {control("checks", "rule", "Checks", issues)}
+      </div>
+      <Sheet open={open !== null} onOpenChange={(next) => !next && setOpen(null)} modal={false}>
+        <SheetContent backdrop={false} size="md" beforeContent={<TitleBarDragStrip />}>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <SheetHeader>
+              <SheetTitle>{open === "properties" ? "Properties" : open === "links" ? "Links" : "Checks"}</SheetTitle>
+              <SheetDescription><span className="font-mono break-all">{path}</span></SheetDescription>
+            </SheetHeader>
+            <div className="selectable min-h-0 flex-1 overflow-y-auto">
+              {open === "properties" && <Properties answer={answer} editor={editor} text={text} />}
+              {open === "links" && <Links path={path} text={text} entries={entries} onOpen={(p) => { setOpen(null); onOpen(p); }} />}
+              {open === "checks" && <Checks path={path} answer={answer} />}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

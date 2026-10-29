@@ -204,7 +204,7 @@ const theme = EditorView.theme({
   "&": { height: "100%", fontSize: "15px", color: "var(--foreground)", backgroundColor: "var(--background)" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-sans)", lineHeight: "1.65" },
-  ".cm-content": { maxWidth: "46rem", margin: "0 auto", padding: "28px 24px 40vh", caretColor: "var(--foreground)" },
+  ".cm-content": { maxWidth: "56rem", margin: "0 auto", padding: "28px 24px 40vh", caretColor: "var(--foreground)" },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
     backgroundColor: "color-mix(in oklab, var(--primary) 22%, transparent)",
