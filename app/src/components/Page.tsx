@@ -1,11 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, cn, Icon, IconButton, Kbd, Spinner } from "@unicron/ui";
-import { toast } from "sonner";
-import { placeLabel, type Place } from "@/components/Rail";
-import { useShell } from "@/components/Shell";
-import { dragRegion, useTitleBar } from "@/components/TitleBar";
-import { overviewQuery, SOURCE } from "@/lib/engine";
-import { worstCase } from "@/mock/worst";
+import { useEffect } from "react";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { Badge, cn, IconButton } from "@unicron/ui";
+import { placeLabel, placeOf, type Place } from "@/components/Rail";
 
 /**
  * The bar across the top of a pane, or a toolbar row under the page header: one height everywhere
@@ -28,55 +24,51 @@ export function SampleTag() {
   );
 }
 
-/** Re-reads the workspace now, and says what the refresh did. */
-function IndexRefresh() {
-  const overview = useQuery(overviewQuery);
-  const refresh = async () => {
-    const r = await overview.refetch();
-    if (r.error) toast.error(`Couldn't read the workspace: ${String(r.error)}`);
-    else if (r.data?.source === "engine") {
-      const { parsed, millis } = r.data.report;
-      toast(`Index refreshed: ${parsed.toLocaleString()} ${parsed === 1 ? "file" : "files"} re-read in ${millis} ms`);
-    }
-  };
+/**
+ * Each history entry's address, by its place in the history, so Back can say where it goes. A
+ * selection replaces its entry, so Back skips it and lands on the page or section before. After a
+ * reload the earlier entries are unknown, and Back says only "Back".
+ */
+const visited = new Map<number, string>();
+
+/** Back to the previous page or section, if there is one (f-page-header). */
+function useBack(): { label: string; go: () => void } | null {
+  const router = useRouter();
+  const at = useRouterState({ select: (s) => ({ index: s.location.state.__TSR_index ?? 0, path: s.location.pathname }) });
+  useEffect(() => {
+    visited.set(at.index, at.path);
+  }, [at.index, at.path]);
+  if (at.index <= 0) return null;
+  const prev = visited.get(at.index - 1);
+  const label = !prev ? "Back" : prev === at.path ? "Back to the previous section" : `Back to ${placeLabel(placeOf(prev))}`;
+  return { label, go: () => router.history.back() };
+}
+
+/**
+ * A page's heading (f-page-header): it stays in the content area, apart from the top bar, with a way
+ * back to the previous page or section. `actions` sit at its end.
+ */
+export function PageHeader({ title, actions }: { title: React.ReactNode; actions?: React.ReactNode }) {
+  const back = useBack();
   return (
-    // While it refreshes, the glyph spins but says nothing: the button's name stays its label
-    // (WCAG 2.5.3), and aria-busy says it's working.
-    <IconButton label="Refresh the index" disabled={overview.isFetching} aria-busy={overview.isFetching} onClick={refresh}>
-      {overview.isFetching ? <Spinner role="presentation" aria-label="" aria-hidden /> : <Icon name="refresh" />}
-    </IconButton>
+    <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-6", back && "pl-3")}>
+      {back && <IconButton label={back.label} icon="arrow_back" onClick={back.go} />}
+      <h1 className="type-section-title min-w-0 truncate">{title}</h1>
+      <div className="flex-1" />
+      {actions}
+    </header>
   );
 }
 
 /**
- * One place: its main view, the grid's second column. Its top row is 52px, matching the rail's, so
- * the two line up into one bar (the title bar on macOS). What you select opens in a DetailSheet
- * (Sean's review, F1), not a standing column.
+ * One place: its main view, the grid's second column, under the top bar (TopBar). Its heading is
+ * the page header. What you select opens in a DetailSheet (Sean's review, F1), not a standing column.
  */
-export function Page({ place, children }: { place: Place; children: React.ReactNode }) {
-  // Appearance and the persona live in Settings and the profile menu, not in every page's header.
-  const { openPalette } = useShell();
-  const titleBar = useTitleBar();
+export function Page({ place, title, actions, children }: { place: Place; title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <>
-      <main className="flex min-h-0 min-w-0 flex-col">
-        <header className="flex h-13 shrink-0 items-center gap-3 border-b px-6 select-none" {...dragRegion(titleBar)}>
-          <h1 className="text-sm font-semibold whitespace-nowrap">{placeLabel(place)}</h1>
-          {SOURCE === "sample" && worstCase() && (
-            <Badge variant="outline">
-              <Icon name="science" data-icon="inline-start" /> Worst-case sample
-            </Badge>
-          )}
-          <div className="flex-1" />
-          <IndexRefresh />
-          <Button variant="outline" className="w-72 justify-start text-muted-foreground" onClick={openPalette}>
-            <Icon name="search" />
-            <span className="flex-1 text-left">Search or run a command</span>
-            <Kbd>⌘K</Kbd>
-          </Button>
-        </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
-      </main>
-    </>
+    <main className="flex min-h-0 min-w-0 flex-col">
+      <PageHeader title={title ?? placeLabel(place)} actions={actions} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+    </main>
   );
 }

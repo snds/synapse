@@ -10,6 +10,7 @@ import { dollars } from "@/lib/imports";
 import { ANY_SCOPE } from "@/lib/prefs";
 import { blindKey, counted, planOf, shortName, type Context, type Tone } from "@/lib/remedy";
 import { ago } from "@/lib/resume";
+import { useOpenInPlace } from "@/components/InPlace";
 
 /**
  * What remedies are read against, the same on every screen: the overview's hints, the files a
@@ -29,10 +30,14 @@ export function useRemedyContext() {
   return { overview, hints: overview.data ?? {}, waiting, ctx };
 }
 
-/** Opens a waiting fix in Health's review, where it's accepted or rejected. */
+/**
+ * Opens a waiting fix's review, where it's accepted or rejected: in place, over the page you're on
+ * (f-open-in-place), or Health's waiting fixes when there's no one fix to open.
+ */
 export function useReview() {
   const navigate = useNavigate();
-  return (id?: string) => void navigate({ to: "/health", search: { tab: "fixes", fix: id } });
+  const open = useOpenInPlace();
+  return (id?: string) => (id ? open({ kind: "fix", id }) : void navigate({ to: "/health", search: { tab: "fixes" } }));
 }
 
 /**

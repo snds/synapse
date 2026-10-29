@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandItemAction, CommandList,
-  CommandSeparator, Icon, type IconName,
+  Icon, type IconName,
 } from "@unicron/ui";
 import { PLACES, useGoTo } from "@/components/Rail";
 import { SETTINGS_SECTIONS } from "@/lib/settings";
@@ -202,10 +202,6 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
                   {g.offers.map((o) => item(o.offer))}
                 </CommandGroup>
               ))}
-              <CommandSeparator />
-              <CommandGroup heading="Ask">
-                {item({ id: "ask:load", label: `What would “${q}” load?`, detail: "The load simulator, with token costs", icon: "alt_route", run: () => void navigate({ to: "/skills", search: { q } }) })}
-              </CommandGroup>
             </>
           )}
         </CommandList>

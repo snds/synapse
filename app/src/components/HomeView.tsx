@@ -3,6 +3,7 @@ import { Button, buttonVariants, Icon, type IconName, cn } from "@unicron/ui";
 import { Link } from "@tanstack/react-router";
 import { changedOn } from "@/components/Inspector";
 import { Page, SampleTag } from "@/components/Page";
+import { useOpenInPlace } from "@/components/InPlace";
 import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_INK, useRemedyContext, useReview } from "@/components/Remedies";
 import { Lead, Rich } from "@/components/Rich";
 import { agentFixJobsQuery, overviewQuery, profileQuery, projectsQuery, proposalsQuery, severityCounts, SOURCE, toolJobsQuery, type OverviewData, type Project, type SavedProposal } from "@/lib/engine";
@@ -170,6 +171,7 @@ const LINE: Record<Remedy, (n: number) => string> = {
 function HealthCard({ data }: { data: OverviewData }) {
   const review = useReview();
   const { waiting, ctx } = useRemedyContext();
+  const openInPlace = useOpenInPlace();
   const c = severityCounts(data.issues);
   const serious = c.critical + c.high;
   const sections = byRemedy(data.issues, data, ctx);
@@ -181,7 +183,7 @@ function HealthCard({ data }: { data: OverviewData }) {
     ) : r === "agent" ? (
       <AgentFix scope={{ checks }} variant="outline" />
     ) : r === "decision" ? (
-      <Link to="/health" className={cn(buttonVariants({ variant: "outline"}))}>See them</Link>
+      <Button variant="outline" onClick={() => openInPlace({ kind: "decisions" })}>See them</Button>
     ) : null;
   const { files, typed, excluded, unknown } = data.coverage;
   return (
