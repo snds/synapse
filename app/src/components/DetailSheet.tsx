@@ -13,7 +13,7 @@ export const COPY_FAILED = "Couldn't copy the link. Your system blocked the clip
 /** The sheets open now and their widths, so the page makes room for the widest (app-extension.css). */
 const roomFor = new Map<symbol, string>();
 
-function useMakeRoom(open: boolean, width: string) {
+export function useMakeRoom(open: boolean, width: string) {
   useEffect(() => {
     if (!open) return;
     const key = Symbol();

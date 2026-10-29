@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GraphNode } from "../generated/GraphNode";
-import { describeEdges, edgeStyle, heightOf, layout, oklchToHex, regionOf, visible } from "./graph.ts";
+import { describeEdges, edgeShown, edgeStyle, findMatches, heightOf, layout, nodeRadius, oklchToHex, regionOf, visible } from "./graph.ts";
 
 function node(path: string, extra: Partial<GraphNode> = {}): GraphNode {
   return { path, label: path.split("/").pop()!, node_type: "note", tier: null, domain: null, area: null, hub: null, modified: 0, issues: 0, ...extra };
@@ -105,4 +105,40 @@ test("3D heights: a load chain climbs, recent work stands out, and flat is the 2
   assert.ok(r(0) > r(7) && r(7) > r(90) && r(90) > r(364));
   assert.equal(r(400), 0);
   assert.equal(heightOf(node(null, 0), "recency", now), 0, "no date stays on the ground");
+});
+
+test("legend: a hidden type hides its files, a hidden kind its edges", () => {
+  const skill = node("03-skills/a/SKILL.md", { node_type: "skill" });
+  const note = node("06-context/n.md");
+  const f = { types: [], hidden: ["skill"], hiddenEdges: ["link"] };
+  assert.equal(visible(skill, f, 0), false);
+  assert.equal(visible(note, f, 0), true);
+  assert.equal(edgeShown("link", f), false);
+  assert.equal(edgeShown("hub", f), true);
+  assert.equal(edgeShown("link", { types: [] }), true);
+});
+
+test("find: names that match come before paths that do, the exact name first", () => {
+  const nodes = [
+    node("08-knowledge/colour/notes.md"),
+    node("03-skills/colour-theory/SKILL.md", { label: "colour-theory" }),
+    node("06-context/my-colour.md"),
+    node("06-context/colour.md"),
+    node("06-context/other.md"),
+  ];
+  assert.deepEqual(findMatches(nodes, " Colour ").map((n) => n.path), [
+    "06-context/colour.md",
+    "03-skills/colour-theory/SKILL.md",
+    "06-context/my-colour.md",
+    "08-knowledge/colour/notes.md",
+  ]);
+  assert.deepEqual(findMatches(nodes, "  "), []);
+  const numbered = ["note-10", "note-2", "note-1"].map((n) => node(`06-context/${n}.md`, { label: n }));
+  assert.deepEqual(findMatches(numbered, "note").map((n) => n.label), ["note-1", "note-2", "note-10"]);
+});
+
+test("size: more links, a bigger node, up to a cap", () => {
+  assert.ok(nodeRadius(0) < nodeRadius(10));
+  assert.ok(nodeRadius(10) < nodeRadius(100));
+  assert.equal(nodeRadius(10_000), 1.1);
 });

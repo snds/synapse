@@ -171,16 +171,55 @@ export type Filters = {
   issues?: boolean;
   /** Text a node's label or path must contain. */
   query?: string;
+  /** Node types the legend hides (the graph only). */
+  hidden?: string[];
+  /** Edge kinds the legend hides (the graph only). */
+  hiddenEdges?: string[];
 };
 
 export function visible(n: GraphNode, f: Filters, nowSeconds: number): boolean {
   if (f.types.length > 0 && !f.types.includes(n.node_type ?? "unknown")) return false;
+  if (f.hidden?.includes(n.node_type ?? "unknown")) return false;
   if (f.region && regionOf(n) !== f.region) return false;
   if (f.days !== undefined && nowSeconds - n.modified > f.days * 86400) return false;
   if (f.issues && n.issues === 0) return false;
   const q = f.query?.trim().toLowerCase();
   if (q && !n.label.toLowerCase().includes(q) && !n.path.toLowerCase().includes(q)) return false;
   return true;
+}
+
+/** Whether the legend leaves this kind of edge shown. */
+export function edgeShown(kind: string, f: Filters): boolean {
+  return !f.hiddenEdges?.includes(kind);
+}
+
+/**
+ * Find (Sean's review, 2026-10-28): the files whose name or path contains the text, best first: a
+ * name that is the text (with or without its extension), then names that start with it, then names that contain it, then paths.
+ */
+export function findMatches(nodes: GraphNode[], query: string): GraphNode[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const rank = (n: GraphNode) => {
+    const name = n.label.toLowerCase();
+    if (name === q || name.replace(/\.[a-z0-9]+$/, "") === q) return 0;
+    if (name.startsWith(q)) return 1;
+    if (name.includes(q)) return 2;
+    return n.path.toLowerCase().includes(q) ? 3 : -1;
+  };
+  return nodes
+    .map((n) => ({ n, r: rank(n) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || natural.compare(a.n.label, b.n.label) || natural.compare(a.n.path, b.n.path))
+    .map((x) => x.n);
+}
+
+/** Names in the order a person expects: decision-2 before decision-10. */
+const natural = new Intl.Collator(undefined, { numeric: true });
+
+/** A node's size in layout units: bigger with more links, so hubs stand out. The legend shows the scale. */
+export function nodeRadius(links: number): number {
+  return Math.min(1.1, 0.28 + Math.sqrt(links) * 0.07);
 }
 
 /** How a kind of edge looks: a hue, whether it's an arrow, and its words. */
