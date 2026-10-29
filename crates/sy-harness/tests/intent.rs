@@ -169,3 +169,90 @@ fn revoking_withdraws_a_merge_given_trust_too() {
             .any(|(n, _, _, t)| n == "checker" && !*t)
     );
 }
+
+#[test]
+fn checkers_sharing_a_folder_lock_apart_and_hash_only_their_listed_files() {
+    let (_dir, root, runs) = bench();
+    let tools = root.join("tools");
+    // A second checker in the same folder, listing its own files, as 09-tools' checkers do.
+    fs::write(tools.join("other.py"), TOOL).unwrap();
+    fs::write(tools.join("other-cases.txt"), "its cases").unwrap();
+    fs::write(
+        tools.join("other.tool.json"),
+        serde_json::to_string_pretty(&json!({
+            "id": "n-0abc1dee", "name": "other", "language": "python", "entry": "other.py",
+            "safety": "read-only", "network": false, "implements": ["vqa.planted-defect"],
+            "files": ["other-cases.txt", "other.intent.lock.json"],
+            "run": {"intent": ["cases"]}, "output": "exit-code"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        tools.join("other.intent.lock.json"),
+        lock()
+            .replace("checker", "other")
+            .replace("vqa.literal-diff", "vqa.planted-defect"),
+    )
+    .unwrap();
+    // The first checker's lock moves to its own name once the folder is shared.
+    fs::rename(
+        tools.join("intent.lock.json"),
+        tools.join("checker.intent.lock.json"),
+    )
+    .unwrap();
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-qm", "two checkers"]);
+
+    let ws = open(&root);
+    let other = ws
+        .tools()
+        .iter()
+        .find(|t| t.manifest.name == "other")
+        .unwrap();
+    let checker = ws
+        .tools()
+        .iter()
+        .find(|t| t.manifest.name == "checker")
+        .unwrap();
+    assert_eq!(
+        intent::lock_path(&root, other),
+        Path::new("tools/other.intent.lock.json")
+    );
+    assert_eq!(
+        intent::lock_path(&root, checker),
+        Path::new("tools/checker.intent.lock.json")
+    );
+    assert_eq!(
+        gate::tool_file_list(&root, other),
+        vec![
+            "tools/other-cases.txt",
+            "tools/other.intent.lock.json",
+            "tools/other.py",
+            "tools/other.tool.json"
+        ]
+    );
+    let before = gate::tool_hash(&root, other);
+    for name in ["checker", "other"] {
+        let s = intent::record(&ws, &runs, false)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.tool == name)
+            .unwrap();
+        assert_eq!(s.status, "holds", "{s:?}");
+    }
+
+    // An uncommitted file beside them blocks only the checker that hashes its whole folder.
+    fs::write(tools.join("scratch.py"), "print('local')").unwrap();
+    let ws = open(&root);
+    let other = ws
+        .tools()
+        .iter()
+        .find(|t| t.manifest.name == "other")
+        .unwrap();
+    assert_eq!(gate::tool_hash(&root, other), before);
+    let found = intent::record(&ws, &runs, false).unwrap();
+    let by = |n: &str| found.iter().find(|t| t.tool == n).unwrap().status.clone();
+    assert_eq!(by("other"), "holds");
+    assert_eq!(by("checker"), "not-merged");
+}

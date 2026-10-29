@@ -208,11 +208,20 @@ pub fn tool_hash(root: &Path, t: &sy_check::tools::Tool) -> String {
     h.finalize().to_hex().to_string()
 }
 
-/// Every file a tool's hash covers, relative to the workspace, sorted.
+/// Every file a tool's hash covers, relative to the workspace, sorted: the manifest, the entry and
+/// the manifest's `files` when it lists them, else every file in the manifest's folder and below.
 pub fn tool_file_list(root: &Path, t: &sy_check::tools::Tool) -> Vec<String> {
     let mut files = vec![t.manifest_path.clone(), t.entry_path.clone()];
-    if let Some(dir) = Path::new(&t.manifest_path).parent() {
-        tool_files(root, dir, &mut files);
+    let dir = Path::new(&t.manifest_path)
+        .parent()
+        .unwrap_or(Path::new(""));
+    match &t.manifest.files {
+        Some(listed) => files.extend(
+            listed
+                .iter()
+                .map(|f| dir.join(f).to_string_lossy().replace('\\', "/")),
+        ),
+        None => tool_files(root, dir, &mut files),
     }
     files.sort();
     files.dedup();

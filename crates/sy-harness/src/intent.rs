@@ -9,8 +9,9 @@
 //!   [`gate_harness`] passes a change only when every loosening and change of meaning is listed in
 //!   a new amendment with its reason, the version is bumped, and the amendments already there are
 //!   untouched, so the history replays from the first version to this one.
-//! - **Workspace tools.** A tool that decides checks carries `intent.lock.json` beside its manifest
-//!   (`intent-lock/1`, written by the workspace's `09-tools/intent-gate.py`): each case its
+//! - **Workspace tools.** A tool that decides checks carries an intent lock beside its manifest
+//!   ([`lock_path`]: `intent.lock.json`, or `<name>.intent.lock.json` when tools share a folder;
+//!   `intent-lock/1`, written by the workspace's `09-tools/intent-gate.py`): each case its
 //!   self-test plants, with its expectation and measures. [`verify_tool`] replays the manifest's
 //!   `intent` run twice and passes when both replays equal the lock, every case passes, the tool
 //!   implements what the lock says, and every file the tool's hash covers is committed as it is on
@@ -21,7 +22,7 @@
 //! the merge; this side only accepts a version whose lock holds.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
@@ -462,6 +463,32 @@ fn replay(ws: &Workspace, t: &sy_check::tools::Tool) -> Result<Value, String> {
         .map_err(|e| format!("its intent run printed no intent-cases/1 JSON: {e}"))
 }
 
+/// A tool's intent lock, relative to the workspace: `<manifest name>.intent.lock.json` beside the
+/// manifest, or `intent.lock.json` when the manifest has its folder to itself (the workspace's
+/// `intent-gate.py` decides the same way, so several checkers in one folder lock apart).
+pub fn lock_path(root: &Path, t: &sy_check::tools::Tool) -> PathBuf {
+    let mf = Path::new(&t.manifest_path);
+    let dir = mf.parent().unwrap_or(Path::new(""));
+    let name = mf
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let own = dir.join(format!(
+        "{}.intent.lock.json",
+        name.strip_suffix(".tool.json").unwrap_or(&name)
+    ));
+    let siblings = std::fs::read_dir(root.join(dir)).map_or(0, |d| {
+        d.flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tool.json"))
+            .count()
+    });
+    if root.join(&own).is_file() || siblings > 1 {
+        own
+    } else {
+        dir.join("intent.lock.json")
+    }
+}
+
 /// Checks one workspace tool against its lock (module docs).
 pub fn verify_tool(ws: &Workspace, approvals: &Approvals, t: &sy_check::tools::Tool) -> ToolIntent {
     let hash = tool_hash(&ws.root, t);
@@ -482,10 +509,7 @@ pub fn verify_tool(ws: &Workspace, approvals: &Approvals, t: &sy_check::tools::T
             )],
         );
     }
-    let lock_rel = Path::new(&t.manifest_path)
-        .parent()
-        .unwrap_or(Path::new(""))
-        .join("intent.lock.json");
+    let lock_rel = lock_path(&ws.root, t);
     let Some(lock) = std::fs::read_to_string(ws.root.join(&lock_rel))
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
@@ -493,7 +517,8 @@ pub fn verify_tool(ws: &Workspace, approvals: &Approvals, t: &sy_check::tools::T
         return out(
             "no-lock",
             vec![format!(
-                "{name} has no intent.lock.json, so there's nothing to hold its changes to"
+                "{name} has no intent lock ({}), so there's nothing to hold its changes to",
+                lock_rel.display()
             )],
         );
     };
@@ -595,10 +620,7 @@ pub fn standing(
                 .to_owned(),
         );
     }
-    let lock = Path::new(&t.manifest_path)
-        .parent()
-        .unwrap_or(Path::new(""))
-        .join("intent.lock.json");
+    let lock = lock_path(&ws.root, t);
     let why = if !t.manifest.run.contains_key("intent") {
         "It has no replay cases, so a change to it can't be checked against what it was meant to catch. Each new version needs you."
     } else if !ws.root.join(&lock).is_file() {
