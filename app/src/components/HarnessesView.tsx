@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, cn } from "@unicron/ui";
+import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
 import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { api, projectsQuery, SOURCE } from "@/lib/engine";
 import { useEffect, useRef, useState } from "react";
 import { useWhen } from "@/components/settings/region-prefs";
-import { harnessesQuery, verdictWords, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
-import { codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
+import { usePref } from "@/components/settings/store";
+import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
+import { calibrationDue, codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
 /** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
@@ -454,6 +455,54 @@ function gateSentence(label: string, canBlock: boolean): string {
  * every recent run's verdict, the proposals waiting for review, and how each agent app reaches the
  * gate.
  */
+const CADENCE_LABEL: Record<string, string> = { weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly", off: "Off" };
+
+/**
+ * Calibration rounds (plan 15, D158, D160): how close a tool's reviews come to your own notes,
+ * round by round, and how often a round is due. Only counts are shown; your notes stay sealed.
+ */
+function CalibrationSection({ rows }: { rows: CalibrationRow[] }) {
+  const cadence = usePref<string>("calibration.cadence", "monthly", ["everywhere"]);
+  const day = useWhen("day");
+  return (
+    <Section title="Calibration" count={rows.length}>
+      <div className="flex flex-wrap items-center gap-3 pb-2">
+        <p className="flex-1 text-xs text-muted-foreground">
+          Every so often you write your own notes on a few pieces of work first, then fresh sessions review the same work without memory or your notes, and the
+          app counts how many of your notes they raised. A round that's due shows up as an ask in its project.
+        </p>
+        <ToggleGroup variant="outline" aria-label="How often a round is due" value={[cadence.value]} onValueChange={(v: string[]) => v[0] && cadence.set(v[0])}>
+          {Object.entries(CADENCE_LABEL).map(([k, label]) => (
+            <ToggleGroupItem key={k} value={k}>
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <ul className="divide-y rounded-lg border bg-card">
+        {rows.map((r) => {
+          const last = r.rounds.at(-1);
+          const due = calibrationDue(r, cadence.value);
+          return (
+            <li key={r.tool} className="flex flex-col gap-1 px-4 py-2">
+              <span className="flex items-center gap-2">
+                <span className="flex-1 text-sm">{r.tool}</span>
+                <span className={cn("text-xs", due ? "text-foreground" : "text-muted-foreground")}>
+                  {due ? "A round is due" : cadence.value === "off" ? "Rounds are off" : "Up to date"}
+                </span>
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {last ? `Last round ${day(`${last.date}T00:00:00Z`)}: ${last.line}.` : "No round yet."}
+                {r.rounds.length > 1 && ` ${r.rounds.length} rounds so far.`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
+
 export function HarnessesView() {
   const search = useSearch({ from: "/harnesses" });
   const navigate = useNavigate({ from: "/harnesses" });
@@ -608,6 +657,7 @@ export function HarnessesView() {
                 </ul>
               </Section>
             )}
+            {(d.calibration?.length ?? 0) > 0 && <CalibrationSection rows={d.calibration ?? []} />}
             <Section title="Built into the app" count={d.checks.length}>
               <p className="pb-2 text-xs text-muted-foreground">
                 {d.checks.every((c) => c.ok)

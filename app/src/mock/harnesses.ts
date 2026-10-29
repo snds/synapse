@@ -694,6 +694,12 @@ export const sampleHarnesses: Harnesses = {
       "problems": []
     }
   ],
+  calibration: [
+    {
+      tool: "vqa",
+      rounds: [{ tool: "vqa", date: "2026-10-28", raised: 9, partly: 11, missed: 8, weakest: "ia-content", leaks: 4, line: "28 notes: 9 raised, 11 partly, 8 missed; weakest layer IA and content; 4 independence leaks" }],
+    },
+  ],
   tools: [
     {
       tool: "vqa", implements: ["vqa.literal-diff", "vqa.planted-defect"], hash: "05d6115fb823c1d0a6b1e0f3a9d2c4b5e6f708192a3b4c5d6e7f8091a2b3c4d5", trusted: false, trusted_by: null,
