@@ -165,7 +165,7 @@ Nothing is open.
 
 ## 12. A6: asks in their project, in working order
 
-_Added 2026-10-28 from Sean's round-3 notes on the Harnesses screen, on his go ("plan moving asks into their projects, ordered to avoid conflicts, with docs opening as a sheet at their anchor"). **Approved by Sean 2026-10-28:** "Approve §12 as drafted, including the two drafted answers: asks that block nothing go at the end of their goal, and the Workspace entry sits at the top of Projects." Nothing here is built yet._
+_Added 2026-10-28 from Sean's round-3 notes on the Harnesses screen, on his go ("plan moving asks into their projects, ordered to avoid conflicts, with docs opening as a sheet at their anchor"). **Approved by Sean 2026-10-28:** "Approve §12 as drafted, including the two drafted answers: asks that block nothing go at the end of their goal, and the Workspace entry sits at the top of Projects." **Built 2026-10-28:** A6.1, A6.3 and A6.4. A6.2 (the doc sheet) waits for #35._
 
 **In short:** an ask means little without its project and the doc it's about. Today the Harnesses screen keeps its own "Needs you" list, apart from any project. A2 lists a project's asks beside its work, oldest first, and their links open outside the app. A6 puts every ask in its project, as part of one checklist with the work, in the order that keeps sessions from colliding. Each linked doc opens as a sheet, scrolled to the line the link points at, so you never leave the project.
 
