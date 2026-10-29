@@ -2,7 +2,7 @@
 title: Synapse — Self-improvement and calibration rounds
 type: plan
 project: 26-synapse
-status: draft
+status: approved
 updated: 2026-10-28
 ---
 
@@ -10,7 +10,7 @@ updated: 2026-10-28
 
 **TL;DR:** Tools like the visual review improve themselves from the owner's feedback by default, behind the intent gate. Feedback isn't always an order to change, so each piece is weighed before it becomes a proposal. Once a month (the owner's setting) the app runs a **calibration round** like the visual QA trial's rounds 1–3. The owner writes notes first and they're sealed. Several fresh sessions review without memory or other sessions. The app then measures how far the reviews reach the notes, and the result tunes the tool. Set by Sean, 2026-10-28.
 
-Nothing here is built except what §5 lists. This page is for review.
+Approved 2026-10-29 (D156–D160). §5 says what's built.
 
 ---
 
@@ -55,21 +55,23 @@ A rule enters a shared skill or harness only on a directive, on the owner's word
 - **Surfaces:** the owner picks which work a round reviews. By default it uses the surfaces of the last round.
 - **Reminders:** an ask in the project, plus a notification on the due day.
 
-## 5. What exists today
+## 5. What's built (2026-10-29)
 
-- **The manual protocol:** rounds 1–3 of the visual QA trial (`07-projects/26-synapse/visual-qa-trial.md` in the workspace).
-- **Sealing:** `plant.py seal-file` and `open-file`, to the owner's certificate.
-- **The procedure:** `lead-visual-qa`'s step 6 splits normal use from calibration rounds (2026-10-28).
-- **The intent gate:** harness amendments and checker locks (Stage H, I1–I4).
+- **Two modes (D156):** `lead-visual-qa`'s step 6 in the workspace: normal use lists "Guidance used"; a calibration round reads none of it.
+- **Feedback sorting (D157):** a harness proposal that answers feedback carries `feedback` (`kind`, `quote`, `projects`, `owner_word`). `propose::missing` refuses context, a question or a disagreement, and a preference seen in only one project unless the owner said so (`sy_harness::propose::feedback_problems`).
+- **Schedule (D158):** `calibration.cadence` in the shared preferences, set on the Harnesses screen's Checks tab (weekly, monthly, quarterly, off). `sy calibrate due <workspace> <baton> --who <name>` files a due round as an ask in that project (a proposal to review, plan 14). The service doesn't file it on its own yet; that waits on a daily tick in the service.
+- **Isolation (D159):** `sy calibrate start --request … --surfaces "a|b" --round … --out …` writes `calibration-settings.json`. It denies reading `held-out/`, sealed files, the trial document, the memory store and other sessions' transcripts, and switches off each memory plugin by its full id from your own `~/.claude/settings.json`. It prints one `claude --settings … "<prompt>"` line per surface. The app starting those sessions itself waits on Stage 5's agent bridge.
+- **Score and trend (D160):** `sy calibrate score <workspace> <comparison.json> --record` checks a `calibration-comparison/1` file and keeps only its counts. The Checks tab shows each tool's last round as one line, and whether one is due. Seal the comparison itself with `plant.py seal-file`.
+- **Already there:** sealing (`plant.py seal-file`, `open-file`), the trial's rounds 1–3, the intent gate (D161–D164).
 
 ## 6. Proposals
 
-Numbered here; they take D-numbers when approved, from the decision log's last row.
+Approved by Sean 2026-10-29 as D156–D160.
 
 | # | Proposal | Why |
 |---|---|---|
-| C1 | **Two modes of review:** normal use reads memory and earlier sessions and lists what it used; a calibration round reads neither | Sean, 2026-10-28: guidance should be found in normal use, and isolation is only for measuring |
-| C2 | **Feedback is sorted before it becomes a proposal** (directive, preference, context, question, not a change); a rule enters a shared skill or harness only on a directive, the owner's word, or a second project | Feedback isn't always a binary order to change |
-| C3 | **Calibration rounds run on a schedule the owner sets, monthly by default,** started by the app as an ask in the tool's project | The trial's rounds are the strongest evidence a tool has; they shouldn't depend on someone remembering them |
-| C4 | **A calibration session starts with memory plugins off and the held-out material denied by the sandbox,** and says so in its report if anything reached it anyway | Round 3 leaked through a memory plugin in four of five sessions |
-| C5 | **The comparison is scored per note and per layer,** sealed, and summarised as one line and a trend on the project's page | So the owner sees whether the tool is getting closer to their judgement, month by month |
+| C1 (D156) | **Two modes of review:** normal use reads memory and earlier sessions and lists what it used; a calibration round reads neither | Sean, 2026-10-28: guidance should be found in normal use, and isolation is only for measuring |
+| C2 (D157) | **Feedback is sorted before it becomes a proposal** (directive, preference, context, question, not a change); a rule enters a shared skill or harness only on a directive, the owner's word, or a second project | Feedback isn't always a binary order to change |
+| C3 (D158) | **Calibration rounds run on a schedule the owner sets, monthly by default,** started by the app as an ask in the tool's project | The trial's rounds are the strongest evidence a tool has; they shouldn't depend on someone remembering them |
+| C4 (D159) | **A calibration session starts with memory plugins off and the held-out material denied by the sandbox,** and says so in its report if anything reached it anyway | Round 3 leaked through a memory plugin in four of five sessions |
+| C5 (D160) | **The comparison is scored per note and per layer,** sealed, and summarised as one line and a trend on the project's page | So the owner sees whether the tool is getting closer to their judgement, month by month |
