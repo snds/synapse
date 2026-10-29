@@ -679,6 +679,7 @@ pub fn render(r: &SessionReport) -> String {
 
 pub mod asks;
 pub mod home;
+pub mod order;
 pub mod registry;
 pub mod score;
 pub mod work;

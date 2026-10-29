@@ -48,6 +48,9 @@ pub struct ProjectWork {
     pub has_view: bool,
     /// The project's open questions (plan 14), when it has an asks file.
     pub asks: Option<sy_session::asks::Asks>,
+    /// The checklist and its open asks as one list, in working order (plan 14 §12.4), when the
+    /// checklist is the work list.
+    pub order: Option<Vec<sy_session::order::OrderEntry>>,
     /// Whether the baton has the open-asks view's markers.
     pub has_asks_view: bool,
     /// Where a decide answer's row goes, when the project names a decision log.
@@ -66,6 +69,23 @@ pub struct SessionRow {
     pub claims: Vec<sy_session::registry::Claim>,
     pub score: sy_session::score::Score,
     pub paused: Vec<sy_session::registry::Paused>,
+}
+
+/// The sessions still running, and what they hold, for the checklist's collision marks.
+fn live(rows: &[SessionRow]) -> Vec<sy_session::order::Live> {
+    rows.iter()
+        .filter(|r| matches!(r.state.as_str(), "active" | "quiet"))
+        .map(|r| sy_session::order::Live {
+            session: r.session.id.clone(),
+            label: r
+                .session
+                .branch
+                .clone()
+                .unwrap_or_else(|| r.session.agent.clone()),
+            item: r.session.item.clone(),
+            claims: r.claims.clone(),
+        })
+        .collect()
 }
 
 /// How many recent events Projects shows.
@@ -94,6 +114,13 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
     let decisions = asks
         .as_ref()
         .and_then(|a| decision_log(root, baton, a, &links));
+    let order = work.as_ref().map(|w| {
+        let pending = asks
+            .as_ref()
+            .map(sy_session::order::pending)
+            .unwrap_or_default();
+        sy_session::order::working_order(w, &pending, &live(&sessions))
+    });
     Ok(ProjectWork {
         tracker,
         reports,
@@ -102,6 +129,7 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
         work,
         has_view,
         asks,
+        order,
         has_asks_view: text.contains(&format!("<!-- sy:view {} -->", sy_session::asks::ASKS_VIEW)),
         decisions,
         unread,

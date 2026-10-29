@@ -17,6 +17,8 @@
 //! - **References** (plan 14 §12.5): every markdown link in the question, and any more in a
 //!   `refs="path#anchor | path"` field. A workspace or repo file opens in place at its anchor; a web
 //!   link stays external. [`check_refs`] reports a file that isn't there or an anchor it lacks.
+//! - **Order** (§12.4): an ask sits above the first item it `blocks`; one that blocks nothing open
+//!   goes at the end of its goal (`goal=`), as [`crate::order`] places it.
 //! - Inside a quoted value, `&`, `"`, `<` and `>` are written as HTML entities, so an answer can hold
 //!   any words without ending its comment.
 
@@ -41,9 +43,9 @@ pub const ASKS_VIEW: &str = "open-asks";
 pub const ASKS_SHOWN: usize = 7;
 
 /// The order fields are written in; any others follow, as they were.
-const ORDER: [&str; 16] = [
-    "id", "kind", "status", "who", "since", "from", "blocks", "refs", "options", "rec", "answer",
-    "by", "via", "answered", "decision", "reason",
+const ORDER: [&str; 17] = [
+    "id", "kind", "status", "who", "since", "from", "blocks", "goal", "refs", "options", "rec",
+    "answer", "by", "via", "answered", "decision", "reason",
 ];
 /// Fields that get a line of their own when written, since they hold sentences.
 const LONG: [&str; 4] = ["options", "rec", "answer", "reason"];
@@ -65,6 +67,8 @@ pub struct Ask {
     pub from: Option<String>,
     /// Work items it holds up.
     pub blocks: Vec<String>,
+    /// The goal it belongs to when it blocks nothing open, so it sits at that goal's end.
+    pub goal: Option<String>,
     /// What it's about: the question's links, then its `refs`, each once, as written
     /// (`path#anchor`, `#anchor` in the asks file itself, or a web address).
     pub refs: Vec<String>,
@@ -237,6 +241,7 @@ pub fn parse(text: &str, from: &str, today: &str) -> Asks {
             since,
             from: f.get("from").cloned(),
             blocks: list("blocks", ','),
+            goal: f.get("goal").cloned(),
             refs: {
                 let mut r = links_in(question);
                 for x in list("refs", '|') {

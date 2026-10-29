@@ -13,7 +13,8 @@
 //!
 //!   An item belongs to the goal heading above it unless it names another (`goal=`). Its status is
 //!   the checkbox, or `status=doing|waiting|dropped`. A `needs` that isn't an item here (`bridge-v2`)
-//!   is outside work the item waits on.
+//!   is outside work the item waits on. `paths="app/src/**, crates/x"` names what it will change, so
+//!   a session's claim on those paths shows on the asks that hold it up (plan 14 §12.4).
 //! - **GitHub issues** are the list when the repo's tracker leads (P12): open issues oldest first,
 //!   their dependencies from GitHub's own "blocked by" links and from "Blocked by #N" lines, and the
 //!   pull requests that close them as evidence.
@@ -59,6 +60,9 @@ pub struct WorkItem {
     pub pr: Option<String>,
     /// Who it waits on, such as `sean`.
     pub ask: Option<String>,
+    /// Paths it will touch, as claim patterns (`app/src/**`), so a session's claim on them shows
+    /// as a collision before the item starts (plan 14 §12.4).
+    pub paths: Vec<String>,
     /// Where it opens: the issue on GitHub, or none for a checklist item.
     pub url: Option<String>,
     /// Its line in the checklist, from 1; zero for an issue.
@@ -224,6 +228,7 @@ pub fn parse(text: &str, from: &str) -> WorkList {
             priority: f.get("priority").and_then(|p| p.parse().ok()),
             pr: f.get("pr").cloned(),
             ask: f.get("ask").cloned(),
+            paths: list("paths"),
             url: None,
             line: n + 1,
             blocked_by: Vec::new(),
@@ -712,6 +717,7 @@ pub fn from_github(repo: &str, issues: &str, prs: &str) -> Result<WorkList, Stri
             priority: None,
             pr: closes.get(&num).cloned(),
             ask: None,
+            paths: Vec::new(),
             url: n["url"].as_str().map(str::to_owned),
             line: 0,
             blocked_by: Vec::new(),

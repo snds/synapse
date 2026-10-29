@@ -26,6 +26,10 @@ from: string | null,
  */
 blocks: Array<string>, 
 /**
+ * The goal it belongs to when it blocks nothing open, so it sits at that goal's end.
+ */
+goal: string | null, 
+/**
  * What it's about: the question's links, then its `refs`, each once, as written
  * (`path#anchor`, `#anchor` in the asks file itself, or a web address).
  */

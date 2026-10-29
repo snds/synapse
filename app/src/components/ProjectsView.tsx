@@ -15,7 +15,7 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
-  type Ask, type Connection, type DecisionDraft, type Moment, type Note, type Project, type ProjectWork, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
+  type Ask, type Before, type Connection, type DecisionDraft, type Moment, type Note, type OrderEntry, type Project, type ProjectWork, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
@@ -194,12 +194,21 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
         <SheetSection title="Now" defaultOpen>
           <BatonFields project={project} skip={["last_action"]} linkable />
         </SheetSection>
-        <SheetSection title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
-          <AsksSection project={project} work={work.data} loading={work.isPending} />
-        </SheetSection>
-        <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
-          <WorkSection project={project} work={work.data} loading={work.isPending} />
-        </SheetSection>
+        {work.data?.order && work.data.work ? (
+          // The checklist is the work list: its items and their asks are one list (plan 14 §12.4).
+          <SheetSection title="Work" count={(work.data.work.items.filter((i) => i.next).length + (work.data.asks ? needing(work.data.asks.asks).length : 0)) || undefined} defaultOpen>
+            <ChecklistSection project={project} work={work.data} list={work.data.work} order={work.data.order} />
+          </SheetSection>
+        ) : (
+          <>
+            <SheetSection title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
+              <AsksSection project={project} work={work.data} loading={work.isPending} />
+            </SheetSection>
+            <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
+              <WorkSection project={project} work={work.data} loading={work.isPending} />
+            </SheetSection>
+          </>
+        )}
         <SheetSection title="Active work" count={findings || undefined} defaultOpen>
           <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
         </SheetSection>
@@ -448,6 +457,78 @@ function WorkSection({ project, work, loading }: { project: Project; work?: Proj
   );
 }
 
+/**
+ * One checklist in working order (plan 14 §12.4, A6.3): the work items in the list's order, each
+ * open ask right above the first item it holds up, asks that hold up nothing at the end of their
+ * goal, and an ask moved to the top of its goal when a running session would reach what it holds
+ * up. Answering is still a proposal: the diff first, then Apply.
+ */
+function ChecklistSection({ project, work, list, order }: { project: Project; work: ProjectWork; list: WorkList; order: OrderEntry[] }) {
+  const items = new Map(list.items.map((i) => [i.id ?? `line:${i.line}`, i]));
+  const asks = new Map((work.asks?.asks ?? []).map((a) => [a.id ?? `line:${a.line}`, a]));
+  const goals = new Map(list.goals.map((g) => [g.id, g.title]));
+  // Rows under one goal sit together; the service already put them in order.
+  const groups: { goal: string | null; rows: OrderEntry[] }[] = [];
+  for (const e of order) {
+    const last = groups.at(-1);
+    if (last && last.goal === e.goal) last.rows.push(e);
+    else groups.push({ goal: e.goal, rows: [e] });
+  }
+  const closed = (work.asks?.asks ?? []).filter((a) => a.status !== "open");
+  if (order.length === 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">No items yet. Add the first one below; it starts the checklist beside the baton.</p>
+        <AddWorkForm project={project} list={list} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      {groups.map((g, n) => (
+        <section key={`${g.goal ?? "none"}-${n}`} aria-label={g.goal ? goals.get(g.goal) ?? g.goal : "Not in a goal"} className="flex flex-col gap-2">
+          {(g.goal || list.goals.length > 0) && <h4 className="type-meta text-muted-foreground">{g.goal ? goals.get(g.goal) ?? g.goal : "Not in a goal"}</h4>}
+          <ul className="flex flex-col gap-2.5">
+            {g.rows.map((e) => {
+              if (e.kind === "item") {
+                const i = items.get(e.id);
+                return i ? <WorkRow key={`item-${e.id}`} item={i} /> : null;
+              }
+              const a = asks.get(e.id);
+              return a ? <AskRow key={`ask-${e.id}`} project={project} ask={a} work={work} before={e.before} inList /> : null;
+            })}
+          </ul>
+        </section>
+      ))}
+      {closed.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Answered and dropped asks ({closed.length})</summary>
+          <ul className="mt-2 flex flex-col gap-3">{closed.map((a) => <AskRow key={a.id ?? a.line} project={project} ask={a} work={work} />)}</ul>
+        </details>
+      )}
+      <Problems problems={[...list.problems, ...(work.asks?.problems ?? [])]} />
+      {work.asks && <AsksViewUpdate project={project} hasView={work.has_asks_view} />}
+      <ViewUpdate project={project} hasView={work.has_view} repo={null} />
+      <AddWorkForm project={project} list={list} />
+      <p className="text-xs text-muted-foreground">
+        From <span className="font-mono break-all">{list.from}</span>{work.asks && <> and <span className="font-mono break-all">{work.asks.from}</span></>}. An ask sits above the first item it holds up, so you answer it before that work starts.
+        {work.decisions ? <> A decision's answer goes into <span className="font-mono break-all">{work.decisions.file}</span>{work.decisions.place === "checkout" ? " in the project's repository" : ""}.</> : null}
+      </p>
+    </div>
+  );
+}
+
+/** Why an ask moved up: a running session will reach what it holds up. */
+function BeforeNote({ before: b, title }: { before: Before; title: string }) {
+  const how = b.why === "is on it" ? "That session is working on it now." : b.why === "claimed it" ? "That session claimed it." : `That session ${b.why}, which this item will change too.`;
+  return (
+    <p className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+      <Icon name="warning" data-icon="inline-start" />
+      <span><span className="font-medium">Answer before <span className="font-mono">{b.label}</span> reaches “{title}”.</span> {how}</span>
+    </p>
+  );
+}
+
 function WorkItems({ list, asks = [] }: { list: WorkList; asks?: Ask[] }) {
   if (list.items.length === 0) {
     return <p className="text-sm text-muted-foreground">{list.source === "github" ? "No open issues." : "No items yet. Add the first one below; it starts the checklist beside the baton."}</p>;
@@ -570,7 +651,7 @@ function AsksSection({ project, work, loading }: { project: Project; work?: Proj
   );
 }
 
-function AskRow({ project, ask: a, work }: { project: Project; ask: Ask; work: ProjectWork }) {
+function AskRow({ project, ask: a, work, before, inList }: { project: Project; ask: Ask; work: ProjectWork; before?: Before | null; inList?: boolean }) {
   const [mode, setMode] = useState<"answer" | "drop" | null>(null);
   const [proposal, setProposal] = useState<SavedProposal | null>(null);
   const [decision, setDecision] = useState<DecisionDraft | null>(null);
@@ -584,7 +665,7 @@ function AskRow({ project, ask: a, work }: { project: Project; ask: Ask; work: P
   ].filter(Boolean);
   const done = () => { setProposal(null); setDecision(null); setMode(null); };
   return (
-    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground")}>
+    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground", inList && "border-l-2 border-primary/40 pl-2")}>
       <span className="mt-0.5 text-muted-foreground"><Icon name={a.status === "open" ? kind.icon : a.status === "dropped" ? "block" : "check_circle"} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p>
@@ -592,6 +673,7 @@ function AskRow({ project, ask: a, work }: { project: Project; ask: Ask; work: P
           {a.id && <span className="ml-2 font-mono text-xs text-muted-foreground">{a.id}</span>}
           <span className="block text-xs text-muted-foreground">{facts.join(" · ")}</span>
         </p>
+        {before && <BeforeNote before={before} title={titles.get(before.item) ?? before.item} />}
         {a.status === "open" && a.options.length > 0 && (
           <p className="text-xs text-muted-foreground">Options: {a.options.join(" · ")}{a.rec && <> — recommended: <span className="text-foreground">{a.rec}</span></>}</p>
         )}

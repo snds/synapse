@@ -1420,3 +1420,166 @@ fn the_check_reports_a_dead_reference_and_a_missing_anchor() {
         "beside the asks file, then the workspace root; a closed ask isn't checked"
     );
 }
+
+const ORDER_LIST: &str = r#"# Checklist — Synapse
+
+## Goal: Ship the updater <!-- sy:goal id=g-updater -->
+- [x] Build the bundle <!-- sy:item id=i-bundle -->
+- [ ] Sign it <!-- sy:item id=i-sign needs=i-bundle -->
+- [ ] Publish updates <!-- sy:item id=i-updater needs=i-sign paths="crates/sy-service/src/updater.rs" -->
+- [ ] Release notes <!-- sy:item id=i-notes needs=i-updater -->
+
+## Goal: Asks in projects <!-- sy:goal id=g-asks -->
+- [ ] The doc sheet <!-- sy:item id=i-sheet paths="app/src/components/**" -->
+- [ ] The Workspace entry <!-- sy:item id=i-ws needs=i-sheet -->
+"#;
+
+fn pend(id: &str, blocks: &[&str], age: Option<i64>) -> order::Pending {
+    order::Pending {
+        id: id.into(),
+        blocks: blocks.iter().map(|b| (*b).to_owned()).collect(),
+        goal: None,
+        age_days: age,
+    }
+}
+
+fn ids(v: &[order::OrderEntry]) -> Vec<&str> {
+    v.iter().map(|e| e.id.as_str()).collect()
+}
+
+#[test]
+fn every_ask_sits_above_the_first_open_item_it_blocks() {
+    let w = work::parse(ORDER_LIST, "checklist.md");
+    let asks = [
+        // Blocks two items: it goes above the earlier one, in the list's order.
+        pend("a-host", &["i-notes", "i-updater"], Some(3)),
+        // Blocks a done item and an open one: the open one. It holds up as much as the next two,
+        // and is newer, so it comes after them.
+        pend("a-key", &["i-bundle", "i-sign"], Some(1)),
+        // Above the same item: the one holding up more goes first, then the older.
+        pend("a-older", &["i-sign"], Some(9)),
+        pend("a-newer", &["i-sign"], Some(2)),
+        // Blocks nothing open: the end of its item's goal.
+        pend("a-done-only", &["i-bundle"], Some(5)),
+        // Blocks nothing at all, but names a goal.
+        pend("a-goal", &[], Some(1)),
+        // Blocks nothing and names nothing: the end of the list.
+        pend("a-loose", &[], None),
+    ];
+    let mut asks = asks.to_vec();
+    asks[5].goal = Some("g-asks".into());
+    let o = order::working_order(&w, &asks, &[]);
+    assert_eq!(
+        ids(&o),
+        [
+            "i-bundle",
+            "a-older",
+            "a-newer",
+            "a-key",
+            "i-sign",
+            "a-host",
+            "i-updater",
+            "i-notes",
+            "a-done-only",
+            "i-sheet",
+            "i-ws",
+            "a-goal",
+            "a-loose",
+        ]
+    );
+    // The exit test, stated plainly: each ask comes right before, or in the run of asks right
+    // before, the first open item it blocks.
+    for (n, e) in o.iter().enumerate().filter(|(_, e)| e.kind == "ask") {
+        let Some(above) = &e.above else { continue };
+        let next_item = o[n..].iter().find(|x| x.kind == "item").unwrap();
+        assert_eq!(&next_item.id, above, "{} sits above {above}", e.id);
+        let first_open = w
+            .items
+            .iter()
+            .find(|i| {
+                i.open()
+                    && asks
+                        .iter()
+                        .find(|a| a.id == e.id)
+                        .unwrap()
+                        .blocks
+                        .contains(i.id.as_ref().unwrap())
+            })
+            .unwrap();
+        assert_eq!(first_open.id.as_deref(), Some(above.as_str()));
+    }
+    assert_eq!(o[1].goal.as_deref(), Some("g-updater"));
+    assert_eq!(o[12].goal, None);
+}
+
+#[test]
+fn an_ask_whose_item_collides_with_a_live_claim_is_marked_and_moved_up() {
+    let w = work::parse(ORDER_LIST, "checklist.md");
+    let asks = [
+        pend("a-key", &["i-sign"], Some(1)),
+        pend("a-host", &["i-updater"], Some(3)),
+        pend("a-sheet", &["i-ws"], Some(1)),
+    ];
+    let claim = |kind: &str, v: &str| registry::Claim {
+        session: "s1".into(),
+        kind: kind.into(),
+        values: vec![v.into()],
+        at: 1,
+    };
+    let live = [
+        order::Live {
+            session: "s1".into(),
+            label: "claude/updater".into(),
+            item: None,
+            claims: vec![claim("paths", "crates/sy-service/src/**")],
+        },
+        order::Live {
+            session: "s2".into(),
+            label: "claude/ws".into(),
+            item: Some("i-ws".into()),
+            claims: Vec::new(),
+        },
+    ];
+    let o = order::working_order(&w, &asks, &live);
+    assert_eq!(
+        ids(&o),
+        [
+            "a-host",
+            "i-bundle",
+            "a-key",
+            "i-sign",
+            "i-updater",
+            "i-notes",
+            "a-sheet",
+            "i-sheet",
+            "i-ws"
+        ]
+    );
+    let b = o[0].before.as_ref().unwrap();
+    assert_eq!(
+        (b.label.as_str(), b.item.as_str(), b.why.as_str()),
+        (
+            "claude/updater",
+            "i-updater",
+            "claimed crates/sy-service/src/**"
+        )
+    );
+    assert_eq!(o[6].before.as_ref().unwrap().why, "is on it");
+    assert!(o[2].before.is_none(), "no claim reaches i-sign");
+    // No live session, no marks: the same asks go back above their items.
+    let calm = order::working_order(&w, &asks, &[]);
+    assert!(calm.iter().all(|e| e.before.is_none()));
+    assert_eq!(ids(&calm)[3], "a-host");
+
+    // More held up beats older.
+    let more = order::working_order(
+        &w,
+        &[
+            pend("a-old", &["i-notes"], Some(30)),
+            pend("a-wide", &["i-notes", "i-updater"], Some(1)),
+            pend("a-x", &["i-updater"], Some(30)),
+        ],
+        &[],
+    );
+    assert_eq!(ids(&more)[2..6], ["a-wide", "a-x", "i-updater", "a-old"]);
+}
