@@ -1,4 +1,4 @@
-import type { HarnessRow, Harnesses, RunRow, VerdictLine } from "./harnesses.ts";
+import type { HarnessProposal, HarnessRow, Harnesses, RunRow, VerdictLine, WorkspaceCheck } from "./harnesses.ts";
 
 /** What the gate says when it refuses a harness that isn't the reviewed one, on each criterion. */
 const NOT_REVIEWED = "not run: the harness isn't the reviewed one";
@@ -70,6 +70,58 @@ export function needsYou(d: Harnesses): NeedsYou {
     proposals: d.proposals.length,
     brokenChecks: d.checks.filter((c) => !c.ok).length,
   };
+}
+
+/** The address Projects gives its Workspace entry, which holds asks that belong to no project. */
+export const WORKSPACE_ENTRY = "@workspace";
+
+/** What waits for you in one place: a project, or the Workspace entry. */
+export type Home = {
+  /** Runs held for your decision. */
+  decisions: { run: RunRow; criteria: string[] }[];
+  /** Harness changes against a harness this place's runs use (or, for the Workspace, one no project uses). */
+  proposals: HarnessProposal[];
+  /** Workspace tools waiting for your trust: the Workspace entry's only. */
+  untrusted: WorkspaceCheck[];
+};
+
+const emptyHome = (): Home => ({ decisions: [], proposals: [], untrusted: [] });
+
+/** The harness a change is for, from its title (`Harness <id>…`). */
+export function proposalHarness(p: Pick<HarnessProposal, "title">): string | null {
+  const m = /^(?:⚑\s*)?Harness\s+([^\s:]+)/.exec(p.title);
+  return m ? m[1] : null;
+}
+
+/**
+ * Where each thing on Harnesses that waits for you belongs (plan 14 §12.3, A6.4): a run in the
+ * project the gate recorded for it; a harness change in every project whose runs use that harness;
+ * a check waiting for trust, a run with no project (or one that isn't here), and a change no
+ * project's runs use, in the Workspace entry. Nothing is left only on Harnesses.
+ */
+export function homes(d: Harnesses, projects: string[]): { projects: Map<string, Home>; workspace: Home } {
+  const known = new Set(projects);
+  const out = new Map<string, Home>();
+  const workspace = emptyHome();
+  const at = (project: string | null | undefined) => {
+    if (!project || !known.has(project)) return workspace;
+    if (!out.has(project)) out.set(project, emptyHome());
+    return out.get(project)!;
+  };
+  for (const x of needsYou(d).decisions) at(x.run.project).decisions.push(x);
+  for (const p of d.proposals) {
+    const h = proposalHarness(p);
+    const users = [...new Set(d.runs.filter((r) => r.harness === h && r.project && known.has(r.project)).map((r) => r.project!))];
+    if (users.length === 0) workspace.proposals.push(p);
+    for (const u of users) at(u).proposals.push(p);
+  }
+  workspace.untrusted = d.tools.filter((t) => !t.trusted);
+  return { projects: out, workspace };
+}
+
+/** How many things wait in one place. */
+export function homeCount(h: Home): number {
+  return h.decisions.length + h.proposals.length + h.untrusted.length;
 }
 
 /** True when nothing on the screen waits for you. */

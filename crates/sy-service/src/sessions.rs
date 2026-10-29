@@ -48,6 +48,11 @@ pub struct ProjectWork {
     pub has_view: bool,
     /// The project's open questions (plan 14), when it has an asks file.
     pub asks: Option<sy_session::asks::Asks>,
+    /// Harness runs for this project that wait on a person's decision (plan 14 §12.3).
+    pub runs: Vec<RunAsk>,
+    /// The checklist and its open asks as one list, in working order (plan 14 §12.4), when the
+    /// checklist is the work list.
+    pub order: Option<Vec<sy_session::order::OrderEntry>>,
     /// Whether the baton has the open-asks view's markers.
     pub has_asks_view: bool,
     /// Where a decide answer's row goes, when the project names a decision log.
@@ -66,6 +71,123 @@ pub struct SessionRow {
     pub claims: Vec<sy_session::registry::Claim>,
     pub score: sy_session::score::Score,
     pub paused: Vec<sy_session::registry::Paused>,
+}
+
+/// A reference's doc, for the sheet that opens it in place (plan 14 §12.5, A6.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RefDoc {
+    /// `workspace` or `checkout`.
+    pub place: String,
+    /// Its path: in the workspace, or in the checkout.
+    pub file: String,
+    /// The checkout's folder, for `checkout`.
+    pub dir: Option<String>,
+    pub text: String,
+    pub anchor: Option<String>,
+    /// The anchor's line, from 1; none when there's no anchor or it isn't in the doc.
+    #[ts(type = "number | null")]
+    pub line: Option<usize>,
+}
+
+/// The doc a project's ask refers to: found beside the asks file, in the workspace or in one of the
+/// project's checkouts, never outside them. A web link isn't a doc here; it opens in the browser.
+pub fn ref_doc(root: &Path, baton: &str, reference: &str) -> Result<RefDoc, String> {
+    use sy_session::asks;
+    if asks::is_web(reference) {
+        return Err(format!(
+            "{reference} is a web link; it opens in the browser"
+        ));
+    }
+    let (file, anchor) = asks::split_ref(reference);
+    let from = asks::asks_path(baton);
+    let own = from.rsplit('/').next().unwrap_or(asks::ASKS).to_owned();
+    let file = if file.is_empty() { own.as_str() } else { file };
+    let checkouts = sy_session::home::project_checkouts(root, baton);
+    let found = sy_session::home::find_ref(root, &from, &checkouts, file)
+        .ok_or_else(|| format!("{file} isn't in the workspace or the project's repository"))?;
+    let text = sy_session::home::read_found(root, &found)
+        .ok_or_else(|| format!("{file} can't be read as text"))?;
+    Ok(RefDoc {
+        line: anchor.and_then(|a| asks::anchor_line(&text, a)),
+        place: found.place,
+        file: found.file,
+        dir: found.dir.map(|d| d.display().to_string()),
+        text,
+        anchor: anchor.map(str::to_owned),
+    })
+}
+
+/// A harness run that waits on a person, as its project shows it: a decide ask, read from the run
+/// record and never copied into the asks file (plan 14 Q7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RunAsk {
+    pub run: String,
+    pub harness: String,
+    pub task: String,
+    /// The criteria waiting on you.
+    pub criteria: Vec<String>,
+    /// The work-list item the run was for, which it holds up.
+    pub item: Option<String>,
+    /// When its latest attempt was gated.
+    pub at: String,
+    #[ts(type = "number | null")]
+    pub age_days: Option<i64>,
+}
+
+/// The harness runs recorded for this project that wait on a person.
+pub fn run_asks(root: &Path, baton: &str) -> Vec<RunAsk> {
+    let Some(dir) = sy_index::Index::default_path(root).map(|p| p.with_extension("runs")) else {
+        return Vec::new();
+    };
+    let today = chrono::Local::now().date_naive();
+    sy_harness::gate::Runs::at(&dir)
+        .list()
+        .into_iter()
+        .filter(|r| r.project.as_deref() == Some(baton))
+        .filter_map(|r| {
+            let criteria = r.waiting_on_person();
+            if criteria.is_empty() {
+                return None;
+            }
+            let at = r
+                .attempts
+                .last()
+                .and_then(|a| a.verdict["at"].as_str())
+                .unwrap_or("")
+                .to_owned();
+            let age_days = chrono::DateTime::parse_from_rfc3339(&at)
+                .ok()
+                .map(|d| (today - d.date_naive()).num_days());
+            Some(RunAsk {
+                run: r.run,
+                harness: r.harness,
+                task: r.task,
+                criteria,
+                item: r.item,
+                at,
+                age_days,
+            })
+        })
+        .collect()
+}
+
+/// The sessions still running, and what they hold, for the checklist's collision marks.
+fn live(rows: &[SessionRow]) -> Vec<sy_session::order::Live> {
+    rows.iter()
+        .filter(|r| matches!(r.state.as_str(), "active" | "quiet"))
+        .map(|r| sy_session::order::Live {
+            session: r.session.id.clone(),
+            label: r
+                .session
+                .branch
+                .clone()
+                .unwrap_or_else(|| r.session.agent.clone()),
+            item: r.session.item.clone(),
+            claims: r.claims.clone(),
+        })
+        .collect()
 }
 
 /// How many recent events Projects shows.
@@ -94,6 +216,21 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
     let decisions = asks
         .as_ref()
         .and_then(|a| decision_log(root, baton, a, &links));
+    let runs = run_asks(root, baton);
+    let order = work.as_ref().map(|w| {
+        let mut pending = asks
+            .as_ref()
+            .map(sy_session::order::pending)
+            .unwrap_or_default();
+        pending.extend(runs.iter().map(|r| sy_session::order::Pending {
+            kind: "run".into(),
+            id: r.run.clone(),
+            blocks: r.item.iter().cloned().collect(),
+            goal: None,
+            age_days: r.age_days,
+        }));
+        sy_session::order::working_order(w, &pending, &live(&sessions))
+    });
     Ok(ProjectWork {
         tracker,
         reports,
@@ -102,6 +239,8 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
         work,
         has_view,
         asks,
+        runs,
+        order,
         has_asks_view: text.contains(&format!("<!-- sy:view {} -->", sy_session::asks::ASKS_VIEW)),
         decisions,
         unread,
@@ -142,10 +281,8 @@ pub fn asks_of(root: &Path, baton: &str) -> Option<sy_session::asks::Asks> {
         .ok()
         .filter(|t| !t.trim().is_empty())?;
     let mut a = asks::parse(&text, &asks::asks_path(baton), &today());
-    let list = checklist(root, baton);
-    if !list.items.is_empty() {
-        a.problems.extend(asks::check_blocks(&a, &list));
-    }
+    let more = asks::check_all(&a, root, baton);
+    a.problems.extend(more);
     Some(a)
 }
 
@@ -771,5 +908,57 @@ mod tests {
         let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
         assert!(after.contains("status=dropped") && after.contains("by=sean"));
         assert!(drop_ask(ws.path(), &baton, "a-none", "x").is_err());
+    }
+
+    #[test]
+    fn every_workspace_reference_opens_at_its_anchor_or_says_it_is_missing() {
+        let ws = tempfile::tempdir().unwrap();
+        let dir = ws.path().join("07-projects/26-synapse");
+        std::fs::create_dir_all(&dir).unwrap();
+        let baton = "07-projects/26-synapse/SESSION-STATE.md";
+        std::fs::write(ws.path().join(baton), "# SESSION-STATE — Synapse\n").unwrap();
+        std::fs::write(
+            dir.join("decisions.md"),
+            "# Decisions\n\n| ID |\n|---|\n| D144 <a name=\"d144\"></a> |\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(ws.path().join("02-shared-references")).unwrap();
+        std::fs::write(
+            ws.path().join("02-shared-references/rules.md"),
+            "# Rules\n\nIntro.\n\n## Plain words\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("asks.md"),
+            "# Asks\n\n- [ ] One <a name=\"a-one\"></a>\n",
+        )
+        .unwrap();
+
+        let d = ref_doc(ws.path(), baton, "decisions.md#d144").unwrap();
+        assert_eq!(
+            (d.place.as_str(), d.file.as_str()),
+            ("workspace", "07-projects/26-synapse/decisions.md")
+        );
+        assert_eq!(d.line, Some(5));
+        let d = ref_doc(
+            ws.path(),
+            baton,
+            "02-shared-references/rules.md#plain-words",
+        )
+        .unwrap();
+        assert_eq!(d.line, Some(5));
+        assert_eq!(
+            ref_doc(ws.path(), baton, "#a-one").unwrap().line,
+            Some(3),
+            "the asks file itself"
+        );
+        // A missing anchor still opens the doc, at the top, with no line: the sheet says so.
+        let d = ref_doc(ws.path(), baton, "decisions.md#d999").unwrap();
+        assert_eq!((d.anchor.as_deref(), d.line), (Some("d999"), None));
+        assert!(d.text.starts_with("# Decisions"));
+        // Nothing outside the workspace or the project's checkouts, and no web pages.
+        assert!(ref_doc(ws.path(), baton, "gone.md").is_err());
+        assert!(ref_doc(ws.path(), baton, "../../../etc/hosts").is_err());
+        assert!(ref_doc(ws.path(), baton, "https://example.com/#x").is_err());
     }
 }

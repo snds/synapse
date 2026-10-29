@@ -53,6 +53,10 @@ export type RunRow = {
   criteria: VerdictLine[];
   proposals: string[];
   decisions: Record<string, { result: string; by: string; at: string }>;
+  /** The project the run is for, as its baton's path; null for a run outside any project, or one gated before runs knew. */
+  project?: string | null;
+  /** The work-list item it was for, when its session named one. */
+  item?: string | null;
 };
 
 export type SurfaceReach = { surface: string; label: string; mechanism: "stop-hook" | "mcp" | "rules" | "none"; can_block: boolean; note: string };

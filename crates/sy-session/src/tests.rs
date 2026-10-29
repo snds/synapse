@@ -1235,7 +1235,13 @@ fn ask_changes_are_proposals_beside_the_baton() {
         by: "sean".into(),
         via: "cli".into(),
     };
+    let on_disk = std::fs::read(dir.join("asks.md")).unwrap();
     let p = asks::propose_answer(ws.path(), baton, &id, &ans, "2026-10-28").unwrap();
+    assert_eq!(
+        std::fs::read(dir.join("asks.md")).unwrap(),
+        on_disk,
+        "answering from the checklist writes nothing without review (plan 14 §12.6)"
+    );
     assert!(p.why.contains("answered by sean via cli"));
     assert!(String::from_utf8_lossy(&p.changes[0].after).contains("answer=\"Later.\""));
     assert!(asks::propose_drop(ws.path(), baton, &id, "no", "claude", "2026-10-28").is_err());
@@ -1331,4 +1337,256 @@ fn the_open_asks_view_needs_its_markers_and_a_sound_file() {
             .unwrap_err()
             .contains("fix p/asks.md first")
     );
+}
+
+#[test]
+fn an_asks_references_are_its_links_and_refs_each_once() {
+    let text = "# Asks\n\n- [ ] Is [the claims rule](docs/plan/13-session-handler.md#6-claims-and-collisions) right? See [the site](https://example.com). <a name=\"a-claims\"></a>\n  <!-- sy:ask id=a-claims kind=decide who=sean since=2026-10-28\n       refs=\"decisions.md#d144 | docs/plan/13-session-handler.md#6-claims-and-collisions\" -->\n";
+    let a = asks::parse(text, "07-projects/26-synapse/asks.md", "2026-10-28");
+    let x = a.get("a-claims").unwrap();
+    assert_eq!(
+        x.refs,
+        [
+            "docs/plan/13-session-handler.md#6-claims-and-collisions",
+            "https://example.com",
+            "decisions.md#d144"
+        ]
+    );
+    assert!(asks::is_web(&x.refs[1]));
+    assert_eq!(asks::split_ref(&x.refs[2]), ("decisions.md", Some("d144")));
+    assert_eq!(asks::split_ref("#a-x"), ("", Some("a-x")));
+
+    // Adding one writes refs= and reads it back.
+    let new = asks::NewAsk {
+        question: "Which log?".into(),
+        kind: "answer".into(),
+        who: "sean".into(),
+        refs: vec!["decisions.md#d144".into(), "docs/a.md".into()],
+        ..Default::default()
+    };
+    let (t, id) = asks::add("", "S", &new, "2026-10-28").unwrap();
+    assert!(t.contains("refs=\"decisions.md#d144 | docs/a.md\""), "{t}");
+    assert_eq!(
+        asks::parse(&t, "asks.md", "2026-10-28")
+            .get(&id)
+            .unwrap()
+            .refs,
+        ["decisions.md#d144", "docs/a.md"]
+    );
+}
+
+#[test]
+fn anchors_are_headings_names_and_ids() {
+    let doc = "# Plan\n\n## 6. Claims and collisions\n\n| D144 <a name=\"d144\"></a> | x |\n<div id=\"note\"></div>\n```\n# not a heading\n```\n";
+    assert!(asks::has_anchor(doc, "6-claims-and-collisions"));
+    assert!(asks::has_anchor(doc, "d144"));
+    assert!(asks::has_anchor(doc, "D144"));
+    assert!(asks::has_anchor(doc, "note"));
+    assert!(!asks::has_anchor(doc, "not-a-heading"), "inside a fence");
+    assert!(!asks::has_anchor(doc, "7-other"));
+    assert_eq!(
+        asks::heading_anchor("12.4 One checklist, in working order"),
+        "124-one-checklist-in-working-order"
+    );
+}
+
+#[test]
+fn the_check_reports_a_dead_reference_and_a_missing_anchor() {
+    let ws = tempfile::tempdir().unwrap();
+    let dir = ws.path().join("07-projects/26-synapse");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("SESSION-STATE.md"), "# SESSION-STATE — Synapse\n").unwrap();
+    std::fs::write(
+        dir.join("decisions.md"),
+        "# Decisions\n\n| D144 <a name=\"d144\"></a> |\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(ws.path().join("02-shared-references")).unwrap();
+    std::fs::write(
+        ws.path().join("02-shared-references/rules.md"),
+        "# Rules\n\n## Plain words\n",
+    )
+    .unwrap();
+    let text = "- [ ] One? <a name=\"a-one\"></a>\n  <!-- sy:ask id=a-one kind=answer who=sean since=2026-10-28\n       refs=\"decisions.md#d144 | 02-shared-references/rules.md#plain-words | decisions.md#d999 | gone.md | ../../etc/passwd | #a-one | #a-two\" -->\n- [x] Closed [dead](gone-too.md) <a name=\"a-closed\"></a>\n  <!-- sy:ask id=a-closed kind=answer who=sean since=2026-10-20 answered=2026-10-21 answer=\"yes\" by=sean via=app -->\n";
+    std::fs::write(dir.join("asks.md"), text).unwrap();
+    let baton = "07-projects/26-synapse/SESSION-STATE.md";
+    let a = asks::parse(text, &asks::asks_path(baton), "2026-10-28");
+    let p: Vec<String> = asks::check_all(&a, ws.path(), baton)
+        .into_iter()
+        .map(|p| p.what)
+        .collect();
+    assert_eq!(
+        p,
+        [
+            "a-one: decisions.md has no anchor #d999",
+            "a-one: refers to gone.md, which isn't there",
+            "a-one: refers to ../../etc/passwd, which isn't there",
+            "a-one: asks.md has no anchor #a-two",
+        ],
+        "beside the asks file, then the workspace root; a closed ask isn't checked"
+    );
+}
+
+const ORDER_LIST: &str = r#"# Checklist — Synapse
+
+## Goal: Ship the updater <!-- sy:goal id=g-updater -->
+- [x] Build the bundle <!-- sy:item id=i-bundle -->
+- [ ] Sign it <!-- sy:item id=i-sign needs=i-bundle -->
+- [ ] Publish updates <!-- sy:item id=i-updater needs=i-sign paths="crates/sy-service/src/updater.rs" -->
+- [ ] Release notes <!-- sy:item id=i-notes needs=i-updater -->
+
+## Goal: Asks in projects <!-- sy:goal id=g-asks -->
+- [ ] The doc sheet <!-- sy:item id=i-sheet paths="app/src/components/**" -->
+- [ ] The Workspace entry <!-- sy:item id=i-ws needs=i-sheet -->
+"#;
+
+fn pend(id: &str, blocks: &[&str], age: Option<i64>) -> order::Pending {
+    order::Pending {
+        kind: "ask".into(),
+        id: id.into(),
+        blocks: blocks.iter().map(|b| (*b).to_owned()).collect(),
+        goal: None,
+        age_days: age,
+    }
+}
+
+fn ids(v: &[order::OrderEntry]) -> Vec<&str> {
+    v.iter().map(|e| e.id.as_str()).collect()
+}
+
+#[test]
+fn every_ask_sits_above_the_first_open_item_it_blocks() {
+    let w = work::parse(ORDER_LIST, "checklist.md");
+    let asks = [
+        // Blocks two items: it goes above the earlier one, in the list's order.
+        pend("a-host", &["i-notes", "i-updater"], Some(3)),
+        // Blocks a done item and an open one: the open one. It holds up as much as the next two,
+        // and is newer, so it comes after them.
+        pend("a-key", &["i-bundle", "i-sign"], Some(1)),
+        // Above the same item: the one holding up more goes first, then the older.
+        pend("a-older", &["i-sign"], Some(9)),
+        pend("a-newer", &["i-sign"], Some(2)),
+        // Blocks nothing open: the end of its item's goal.
+        pend("a-done-only", &["i-bundle"], Some(5)),
+        // Blocks nothing at all, but names a goal.
+        pend("a-goal", &[], Some(1)),
+        // Blocks nothing and names nothing: the end of the list.
+        pend("a-loose", &[], None),
+    ];
+    let mut asks = asks.to_vec();
+    asks[5].goal = Some("g-asks".into());
+    let o = order::working_order(&w, &asks, &[]);
+    assert_eq!(
+        ids(&o),
+        [
+            "i-bundle",
+            "a-older",
+            "a-newer",
+            "a-key",
+            "i-sign",
+            "a-host",
+            "i-updater",
+            "i-notes",
+            "a-done-only",
+            "i-sheet",
+            "i-ws",
+            "a-goal",
+            "a-loose",
+        ]
+    );
+    // The exit test, stated plainly: each ask comes right before, or in the run of asks right
+    // before, the first open item it blocks.
+    for (n, e) in o.iter().enumerate().filter(|(_, e)| e.kind == "ask") {
+        let Some(above) = &e.above else { continue };
+        let next_item = o[n..].iter().find(|x| x.kind == "item").unwrap();
+        assert_eq!(&next_item.id, above, "{} sits above {above}", e.id);
+        let first_open = w
+            .items
+            .iter()
+            .find(|i| {
+                i.open()
+                    && asks
+                        .iter()
+                        .find(|a| a.id == e.id)
+                        .unwrap()
+                        .blocks
+                        .contains(i.id.as_ref().unwrap())
+            })
+            .unwrap();
+        assert_eq!(first_open.id.as_deref(), Some(above.as_str()));
+    }
+    assert_eq!(o[1].goal.as_deref(), Some("g-updater"));
+    assert_eq!(o[12].goal, None);
+}
+
+#[test]
+fn an_ask_whose_item_collides_with_a_live_claim_is_marked_and_moved_up() {
+    let w = work::parse(ORDER_LIST, "checklist.md");
+    let asks = [
+        pend("a-key", &["i-sign"], Some(1)),
+        pend("a-host", &["i-updater"], Some(3)),
+        pend("a-sheet", &["i-ws"], Some(1)),
+    ];
+    let claim = |kind: &str, v: &str| registry::Claim {
+        session: "s1".into(),
+        kind: kind.into(),
+        values: vec![v.into()],
+        at: 1,
+    };
+    let live = [
+        order::Live {
+            session: "s1".into(),
+            label: "claude/updater".into(),
+            item: None,
+            claims: vec![claim("paths", "crates/sy-service/src/**")],
+        },
+        order::Live {
+            session: "s2".into(),
+            label: "claude/ws".into(),
+            item: Some("i-ws".into()),
+            claims: Vec::new(),
+        },
+    ];
+    let o = order::working_order(&w, &asks, &live);
+    assert_eq!(
+        ids(&o),
+        [
+            "a-host",
+            "i-bundle",
+            "a-key",
+            "i-sign",
+            "i-updater",
+            "i-notes",
+            "a-sheet",
+            "i-sheet",
+            "i-ws"
+        ]
+    );
+    let b = o[0].before.as_ref().unwrap();
+    assert_eq!(
+        (b.label.as_str(), b.item.as_str(), b.why.as_str()),
+        (
+            "claude/updater",
+            "i-updater",
+            "claimed crates/sy-service/src/**"
+        )
+    );
+    assert_eq!(o[6].before.as_ref().unwrap().why, "is on it");
+    assert!(o[2].before.is_none(), "no claim reaches i-sign");
+    // No live session, no marks: the same asks go back above their items.
+    let calm = order::working_order(&w, &asks, &[]);
+    assert!(calm.iter().all(|e| e.before.is_none()));
+    assert_eq!(ids(&calm)[3], "a-host");
+
+    // More held up beats older.
+    let more = order::working_order(
+        &w,
+        &[
+            pend("a-old", &["i-notes"], Some(30)),
+            pend("a-wide", &["i-notes", "i-updater"], Some(1)),
+            pend("a-x", &["i-updater"], Some(30)),
+        ],
+        &[],
+    );
+    assert_eq!(ids(&more)[2..6], ["a-wide", "a-x", "i-updater", "a-old"]);
 }

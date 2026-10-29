@@ -4,11 +4,11 @@ import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, cn } from "
 import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { api, SOURCE } from "@/lib/engine";
+import { api, projectsQuery, SOURCE } from "@/lib/engine";
 import { useEffect, useRef, useState } from "react";
 import { useWhen } from "@/components/settings/region-prefs";
 import { harnessesQuery, verdictWords, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
-import { codeSpans, heldReason, needsYou, newestFirst, nothingWaits, resultWords, supplyNote, waitingOnYou } from "@/lib/harness-summary";
+import { codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
 /** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
@@ -144,7 +144,7 @@ function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
 }
 
 /** One run: each criterion's result, and the person's call where the gate waits for one (D140). */
-function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; proposals: HarnessProposal[]; onClose: () => void }) {
+export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; proposals: HarnessProposal[]; onClose: () => void }) {
   const queries = useQueryClient();
   const when = useWhen();
   const changed = r && heldReason(r) === "harness-changed";
@@ -152,6 +152,8 @@ function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; pr
     mutationFn: (v: { criterion: string; result: "pass" | "fail" }) => api("harness_decide", { run: r?.run, ...v }),
     onSuccess: (_, v) => {
       void queries.invalidateQueries({ queryKey: ["harnesses"] });
+      // The run is also an ask in its project's checklist (plan 14 §12.3).
+      void queries.invalidateQueries({ queryKey: ["work"] });
       toast(`Recorded ${v.criterion} as ${v.result}. It counts the next time the run is gated.`);
     },
     onError: (e) => toast.error(`Not recorded: ${String(e)}`),
@@ -304,7 +306,7 @@ function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; pr
  * trusted by its merge (Stage H, I1), so most rows only say so. A row asks for you only when no
  * merge can vouch for the version, and then it says why, before offering to approve it by hand.
  */
-function ToolRow({ t }: { t: WorkspaceCheck }) {
+export function ToolRow({ t }: { t: WorkspaceCheck }) {
   const queries = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   // The confirmation opens where the button was: bring it into view and put focus on Cancel, the
@@ -455,7 +457,6 @@ function gateSentence(label: string, canBlock: boolean): string {
 export function HarnessesView() {
   const search = useSearch({ from: "/harnesses" });
   const navigate = useNavigate({ from: "/harnesses" });
-  const go = useNavigate();
   const when = useWhen();
   const q = useQuery(harnessesQuery);
   const d = q.data;
@@ -466,6 +467,15 @@ export function HarnessesView() {
   const set = (s: { harness?: string; run?: string }) => void navigate({ search: (prev) => ({ ...prev, harness: s.harness, run: s.run }) });
   const show = (t?: HarnessTab) => void navigate({ search: { tab: t }, replace: true });
   const you = d && needsYou(d);
+  const projects = useQuery(projectsQuery);
+  const where = d && projects.data ? homes(d, projects.data.map((p) => p.path)) : null;
+  const places = where
+    ? [
+        ...(homeCount(where.workspace) > 0 ? [{ path: WORKSPACE_ENTRY, title: "Workspace", count: homeCount(where.workspace) }] : []),
+        ...[...where.projects].map(([path, h]) => ({ path, title: projects.data?.find((p) => p.path === path)?.title ?? path, count: homeCount(h) })),
+      ]
+    : [];
+  const waiting = places.reduce((n, p) => n + p.count, 0);
   const asks = d?.tools.filter((t) => !t.trusted) ?? [];
   const trusted = d?.tools.filter((t) => t.trusted) ?? [];
   return (
@@ -491,62 +501,32 @@ export function HarnessesView() {
         {q.isPending && <Loading />}
         {d && you && !tab && (
           <>
-            {!nothingWaits(you) && (
-              <Section title="Needs you" count={you.decisions.length + you.untrusted.length + you.proposals + (you.brokenChecks > 0 ? 1 : 0)}>
-                <ul className="divide-y rounded-lg border bg-card">
-                  {you.decisions.map(({ run: r, criteria }) => (
-                    <li key={r.run}>
-                      <button type="button" onClick={() => set({ run: r.run })} className={cn(rowClass(run?.run === r.run), "grid-cols-[auto_1fr_auto]")}>
-                        <Icon name="gavel" />
-                        <span className="flex min-w-0 flex-col">
-                          <span className={cn("truncate text-sm", !r.task && "italic")}>{r.task || "A run with no task given"}</span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            {criteria.length === 1 ? "1 decision waits for you" : `${criteria.length} decisions wait for you`} · {r.harness} · {when(r.at)}
-                          </span>
-                        </span>
-                        <span className="text-xs text-muted-foreground">Open</span>
-                      </button>
-                    </li>
-                  ))}
-                  {you.untrusted.length > 0 && (
-                    <li>
-                      <button type="button" onClick={() => show("checks")} className={cn(rowClass(false), "grid-cols-[auto_1fr_auto]")}>
-                        <Icon name="verified_user" />
-                        <span className="text-sm">
-                          {you.untrusted.length === 1 ? `${you.untrusted[0]} needs` : `${you.untrusted.length} checks need`} you before{" "}
-                          {you.untrusted.length === 1 ? "its" : "their"} verdicts count
-                        </span>
-                        <span className="text-xs text-muted-foreground">Checks</span>
-                      </button>
-                    </li>
-                  )}
-                  {you.proposals > 0 && (
-                    <li>
-                      {/* One change opens on itself; more open the list they're in. */}
-                      <button
-                        type="button"
-                        onClick={() => void go({ to: "/health", search: { tab: "fixes", fix: d.proposals.length === 1 ? d.proposals[0].id : undefined } })}
-                        className={cn(rowClass(false), "grid-cols-[auto_1fr_auto]")}
-                      >
-                        <Icon name="rule" />
-                        <span className="text-sm">
-                          {you.proposals} harness {you.proposals === 1 ? "change waits" : "changes wait"} for your review
-                        </span>
-                        <span className="text-xs text-muted-foreground">Review</span>
-                      </button>
-                    </li>
-                  )}
-                  {you.brokenChecks > 0 && (
-                    <li className="flex items-center gap-3 px-4 py-2 text-sm text-danger-text">
-                      <Icon name="error" />
-                      <span className="flex-1">
-                        {you.brokenChecks} built-in {you.brokenChecks === 1 ? "check fails" : "checks fail"} {you.brokenChecks === 1 ? "its" : "their"} own self-test, so{" "}
-                        {you.brokenChecks === 1 ? "its" : "their"} verdicts can't be trusted. Update the app.
-                      </span>
-                    </li>
-                  )}
-                </ul>
-              </Section>
+            {/* What waits for you lives in its project (plan 14 §12.3): here, one line pointing there. */}
+            {places.length > 0 && (
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
+                <Icon name="gavel" />
+                <span>
+                  {waiting === 1 ? "1 decision waits" : `${waiting} decisions wait`} for you in {places.length === 1 ? "its project" : "their projects"}:
+                </span>
+                {places.map((p, n) => (
+                  <span key={p.path}>
+                    <Link to="/projects" search={{ project: p.path }} className="text-primary underline-offset-2 hover:underline focus-visible:underline outline-none">
+                      {p.title}
+                    </Link>{" "}
+                    <span className="tabular-nums text-muted-foreground">({p.count})</span>
+                    {n < places.length - 1 ? " ·" : ""}
+                  </span>
+                ))}
+              </p>
+            )}
+            {you.brokenChecks > 0 && (
+              <p className="flex items-center gap-3 rounded-lg border px-4 py-2 text-sm text-danger-text">
+                <Icon name="error" />
+                <span className="flex-1">
+                  {you.brokenChecks} built-in {you.brokenChecks === 1 ? "check fails" : "checks fail"} {you.brokenChecks === 1 ? "its" : "their"} own self-test, so{" "}
+                  {you.brokenChecks === 1 ? "its" : "their"} verdicts can't be trusted. Update the app.
+                </span>
+              </p>
             )}
 
             <Section title="Harnesses" count={d.harnesses.length}>

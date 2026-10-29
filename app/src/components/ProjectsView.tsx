@@ -15,13 +15,18 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
-  type Ask, type Connection, type DecisionDraft, type Moment, type Note, type Project, type ProjectWork, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
+  type Ask, type Before, type Connection, type DecisionDraft, type Moment, type Note, type OrderEntry, type Project, type ProjectWork, type RunAsk, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
 import { remember } from "@/lib/palette";
 import { ago, composePrompt, gist, longTermIndex, recall } from "@/lib/resume";
 import { Lead, Rich } from "@/components/Rich";
+import { RunSheet, ToolRow } from "@/components/HarnessesView";
+import { DocSheet } from "@/components/DocSheet";
+import { isWeb, linkWords, refLabel } from "@/lib/refs";
+import { harnessesQuery, type HarnessProposal, type RunRow } from "@/lib/harnesses";
+import { type Home, homeCount, homes, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { lead, plain } from "@/lib/rich";
 
 /** Days after which a baton counts as stale. */
@@ -39,8 +44,12 @@ export function ProjectsView() {
   const navigate = useNavigate({ from: "/projects" });
   const batons = useQuery(projectsQuery);
   const list = useMemo(() => batons.data ?? [], [batons.data]);
+  // Asks that belong to no project wait in the Workspace entry, at the top (plan 14 §12.3).
+  const harnesses = useQuery(harnessesQuery);
+  const where = harnesses.data ? homes(harnesses.data, list.map((p) => p.path)) : null;
+  const onWorkspace = project === WORKSPACE_ENTRY;
   // A list and its detail: the newest project shows until you pick another.
-  const selected = list.find((p) => p.path === project) ?? list[0];
+  const selected = onWorkspace ? undefined : list.find((p) => p.path === project) ?? list[0];
   useEffect(() => {
     if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
   }, [selected]);
@@ -56,8 +65,9 @@ export function ProjectsView() {
         </Empty>
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
-          <ProjectList list={list} selected={selected?.path} onPick={(p) => navigate({ search: { project: p }, replace: true })} />
+          <ProjectList list={list} selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path} workspace={where ? homeCount(where.workspace) : undefined} onPick={(p) => navigate({ search: { project: p }, replace: true })} />
           <div className="min-h-0 overflow-y-auto">
+            {onWorkspace && <WorkspaceDetail home={where?.workspace} loading={harnesses.isPending} error={harnesses.isError ? String(harnesses.error) : undefined} />}
             {selected && (
               <ProjectDetail
                 key={selected.path}
@@ -74,7 +84,7 @@ export function ProjectsView() {
   );
 }
 
-function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: string; onPick: (path: string) => void }) {
+function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; selected?: string; workspace?: number; onPick: (path: string) => void }) {
   const [find, setFind] = useState("");
   const now = Date.now() / 1000;
   const shown = list.filter((p) => !find || p.title.toLowerCase().includes(find.toLowerCase()) || p.path.toLowerCase().includes(find.toLowerCase()));
@@ -89,6 +99,23 @@ function ProjectList({ list, selected, onPick }: { list: Project[]; selected?: s
         {SOURCE === "sample" && <SampleTag />}
       </PaneBar>
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {!find && (
+          <button
+            type="button"
+            aria-current={selected === WORKSPACE_ENTRY ? "true" : undefined}
+            onClick={() => onPick(WORKSPACE_ENTRY)}
+            className={cn(
+              "flex w-full flex-col gap-0.5 border-b border-l-2 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
+              selected === WORKSPACE_ENTRY ? "border-l-primary bg-accent text-accent-foreground" : "border-l-transparent hover:bg-muted/60",
+            )}
+          >
+            <span className="flex items-baseline gap-2">
+              <span className="type-body-strong min-w-0 flex-1 truncate">Workspace</span>
+              {!!workspace && <Badge variant="secondary"><span className="tabular-nums">{workspace}</span></Badge>}
+            </span>
+            <span className="type-support line-clamp-2">{workspace ? `${workspace} waiting for you, not tied to one project.` : "What waits for you outside any one project shows here."}</span>
+          </button>
+        )}
         {groups.map(([persona, ps]) => (
           <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"}>
             {personas.length > 1 && (
@@ -194,12 +221,21 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
         <SheetSection title="Now" defaultOpen>
           <BatonFields project={project} skip={["last_action"]} linkable />
         </SheetSection>
-        <SheetSection title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
-          <AsksSection project={project} work={work.data} loading={work.isPending} />
-        </SheetSection>
-        <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
-          <WorkSection project={project} work={work.data} loading={work.isPending} />
-        </SheetSection>
+        {work.data?.order && work.data.work ? (
+          // The checklist is the work list: its items and their asks are one list (plan 14 §12.4).
+          <SheetSection title="Work" count={(work.data.work.items.filter((i) => i.next).length + (work.data.asks ? needing(work.data.asks.asks).length : 0) + work.data.runs.length) || undefined} defaultOpen>
+            <ChecklistSection project={project} work={work.data} list={work.data.work} order={work.data.order} />
+          </SheetSection>
+        ) : (
+          <>
+            <SheetSection title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
+              <AsksSection project={project} work={work.data} loading={work.isPending} />
+            </SheetSection>
+            <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
+              <WorkSection project={project} work={work.data} loading={work.isPending} />
+            </SheetSection>
+          </>
+        )}
         <SheetSection title="Active work" count={findings || undefined} defaultOpen>
           <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
         </SheetSection>
@@ -448,6 +484,193 @@ function WorkSection({ project, work, loading }: { project: Project; work?: Proj
   );
 }
 
+/**
+ * One checklist in working order (plan 14 §12.4, A6.3): the work items in the list's order, each
+ * open ask right above the first item it holds up, asks that hold up nothing at the end of their
+ * goal, and an ask moved to the top of its goal when a running session would reach what it holds
+ * up. Answering is still a proposal: the diff first, then Apply.
+ */
+function ChecklistSection({ project, work, list, order }: { project: Project; work: ProjectWork; list: WorkList; order: OrderEntry[] }) {
+  const [openRun, setOpenRun] = useState<string | null>(null);
+  const harnesses = useQuery(harnessesQuery);
+  const mine = harnesses.data ? homes(harnesses.data, [project.path]).projects.get(project.path) : undefined;
+  const runs = new Map(work.runs.map((r) => [r.run, r]));
+  const items = new Map(list.items.map((i) => [i.id ?? `line:${i.line}`, i]));
+  const asks = new Map((work.asks?.asks ?? []).map((a) => [a.id ?? `line:${a.line}`, a]));
+  const goals = new Map(list.goals.map((g) => [g.id, g.title]));
+  // Rows under one goal sit together; the service already put them in order.
+  const groups: { goal: string | null; rows: OrderEntry[] }[] = [];
+  for (const e of order) {
+    const last = groups.at(-1);
+    if (last && last.goal === e.goal) last.rows.push(e);
+    else groups.push({ goal: e.goal, rows: [e] });
+  }
+  const closed = (work.asks?.asks ?? []).filter((a) => a.status !== "open");
+  if (order.length === 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">No items yet. Add the first one below; it starts the checklist beside the baton.</p>
+        <AddWorkForm project={project} list={list} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      {groups.map((g, n) => (
+        <section key={`${g.goal ?? "none"}-${n}`} aria-label={g.goal ? goals.get(g.goal) ?? g.goal : "Not in a goal"} className="flex flex-col gap-2">
+          {(g.goal || list.goals.length > 0) && <h4 className="type-meta text-muted-foreground">{g.goal ? goals.get(g.goal) ?? g.goal : "Not in a goal"}</h4>}
+          <ul className="flex flex-col gap-2.5">
+            {g.rows.map((e) => {
+              if (e.kind === "item") {
+                const i = items.get(e.id);
+                return i ? <WorkRow key={`item-${e.id}`} item={i} /> : null;
+              }
+              if (e.kind === "run") {
+                const r = runs.get(e.id);
+                return r ? <RunAskRow key={`run-${e.id}`} r={r} blocks={r.item ? items.get(r.item)?.title ?? r.item : null} before={e.before} onOpen={() => setOpenRun(r.run)} /> : null;
+              }
+              const a = asks.get(e.id);
+              return a ? <AskRow key={`ask-${e.id}`} project={project} ask={a} work={work} before={e.before} inList /> : null;
+            })}
+          </ul>
+        </section>
+      ))}
+      {mine && mine.proposals.length > 0 && <HarnessChanges proposals={mine.proposals} />}
+      <InPlaceRun run={openRun} onClose={() => setOpenRun(null)} />
+      {closed.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Answered and dropped asks ({closed.length})</summary>
+          <ul className="mt-2 flex flex-col gap-3">{closed.map((a) => <AskRow key={a.id ?? a.line} project={project} ask={a} work={work} />)}</ul>
+        </details>
+      )}
+      <Problems problems={[...list.problems, ...(work.asks?.problems ?? [])]} />
+      {work.asks && <AsksViewUpdate project={project} hasView={work.has_asks_view} />}
+      <ViewUpdate project={project} hasView={work.has_view} repo={null} />
+      <AddWorkForm project={project} list={list} />
+      <p className="text-xs text-muted-foreground">
+        From <span className="font-mono break-all">{list.from}</span>{work.asks && <> and <span className="font-mono break-all">{work.asks.from}</span></>}. An ask sits above the first item it holds up, so you answer it before that work starts.
+        {work.decisions ? <> A decision's answer goes into <span className="font-mono break-all">{work.decisions.file}</span>{work.decisions.place === "checkout" ? " in the project's repository" : ""}.</> : null}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A harness run held for your decision, as an ask in its project (plan 14 §12.3, Q7): read from the
+ * run record, never copied into the asks file. Deciding opens the run's sheet here.
+ */
+function RunAskRow({ r, blocks, before, onOpen }: { r: RunAsk; blocks: string | null; before?: Before | null; onOpen: () => void }) {
+  const facts = [
+    "Decide",
+    `${r.criteria.length === 1 ? "1 criterion" : `${r.criteria.length} criteria`} of ${r.harness}`,
+    r.age_days == null ? null : r.age_days === 0 ? "today" : r.age_days === 1 ? "1 day" : `${r.age_days} days`,
+    blocks && `blocks ${blocks}`,
+  ].filter(Boolean);
+  return (
+    <li className="flex items-start gap-2 border-l-2 border-primary/40 pl-2 text-sm">
+      <span className="mt-0.5 text-muted-foreground"><Icon name="gavel" /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p>
+          <span className={cn("break-words", !r.task && "italic")}>A run waits for your decision: {r.task || "no task given"}</span>
+          <span className="block text-xs text-muted-foreground">{facts.join(" · ")}</span>
+        </p>
+        {before && <BeforeNote before={before} title={blocks ?? before.item} />}
+        <div>
+          <Button variant="outline" onClick={onOpen}><Icon name="gavel" /> Decide</Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** A run's sheet, opened over the project rather than on Harnesses, so you stay where you are. */
+function InPlaceRun({ run, onClose }: { run: string | null; onClose: () => void }) {
+  const q = useQuery(harnessesQuery);
+  const r: RunRow | undefined = run ? q.data?.runs.find((x) => x.run === run) : undefined;
+  useEffect(() => {
+    if (run && q.data && !r) toast.error("That run is older than the ones Harnesses keeps at hand. Open it from Harnesses → Recent runs.");
+  }, [run, q.data, r]);
+  return <RunSheet r={r} h={q.data?.harnesses.find((h) => h.id === r?.harness)} proposals={q.data?.proposals ?? []} onClose={onClose} />;
+}
+
+/** Harness changes against a harness this place's runs use: each waits for your review in Health. */
+function HarnessChanges({ proposals, section }: { proposals: HarnessProposal[]; section?: boolean }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {section ? <h3 className="type-section-title">Harness changes waiting for your review</h3> : <h4 className="type-meta text-muted-foreground">Harness changes waiting for your review</h4>}
+      <ul className="flex flex-col gap-2">
+        {proposals.map((p) => (
+          <li key={p.id} className="flex items-start gap-2 border-l-2 border-primary/40 pl-2 text-sm">
+            <span className="mt-0.5 text-muted-foreground"><Icon name="rule" /></span>
+            <span className="min-w-0 flex-1 break-words">{p.title.replace(/^⚑\s*/, "")}</span>
+            <Link to="/health" search={{ tab: "fixes", fix: p.id }} className={cn(buttonVariants({ variant: "outline" }))}>Review</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The Workspace entry (plan 14 §12.3, A6.4): what waits for you that belongs to no one project. A
+ * check tool waiting for your trust, a run the gate couldn't place in a project, and a harness
+ * change no project's runs use. Each is decided here, as on Harnesses.
+ */
+function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boolean; error?: string }) {
+  const [openRun, setOpenRun] = useState<string | null>(null);
+  const when = (iso: string) => ago(iso);
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
+      <header className="flex flex-col gap-1">
+        <h2 className="type-page-title">Workspace</h2>
+        <p className="text-sm text-muted-foreground">What waits for you that belongs to no one project. Asks for a project are in that project, beside its work.</p>
+      </header>
+      {loading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading what waits…</p>}
+      {error && <p className="text-sm text-danger-text">Couldn't read the harnesses: {error}</p>}
+      {home && homeCount(home) === 0 && <p className="text-sm text-muted-foreground">Nothing is waiting for you here.</p>}
+      {home && home.decisions.length > 0 && (
+        <section aria-label="Runs with no project" className="flex flex-col gap-2">
+          <h3 className="type-section-title">Runs with no project</h3>
+          <p className="text-xs text-muted-foreground">The gate couldn't tell which project these runs were for, so their decisions wait here.</p>
+          <ul className="flex flex-col gap-2.5">
+            {home.decisions.map(({ run: r, criteria }) => (
+              <li key={r.run} className="flex items-start gap-2 border-l-2 border-primary/40 pl-2 text-sm">
+                <span className="mt-0.5 text-muted-foreground"><Icon name="gavel" /></span>
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <p>
+                    <span className={cn("break-words", !r.task && "italic")}>{r.task || "A run with no task given"}</span>
+                    <span className="block text-xs text-muted-foreground">Decide · {criteria.length === 1 ? "1 criterion" : `${criteria.length} criteria`} of {r.harness} · {when(r.at)}</span>
+                  </p>
+                  <div><Button variant="outline" onClick={() => setOpenRun(r.run)}><Icon name="gavel" /> Decide</Button></div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {home && home.untrusted.length > 0 && (
+        <section aria-label="Checks waiting for your trust" className="flex flex-col gap-2">
+          <h3 className="type-section-title">Checks waiting for your trust</h3>
+          <ul className="divide-y rounded-lg border bg-card">{home.untrusted.map((t) => <ToolRow key={t.tool} t={t} />)}</ul>
+        </section>
+      )}
+      {home && home.proposals.length > 0 && <HarnessChanges proposals={home.proposals} section />}
+      <InPlaceRun run={openRun} onClose={() => setOpenRun(null)} />
+    </div>
+  );
+}
+
+/** Why an ask moved up: a running session will reach what it holds up. */
+function BeforeNote({ before: b, title }: { before: Before; title: string }) {
+  const how = b.why === "is on it" ? "That session is working on it now." : b.why === "claimed it" ? "That session claimed it." : `That session ${b.why}, which this item will change too.`;
+  return (
+    <p className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+      <Icon name="warning" data-icon="inline-start" />
+      <span><span className="font-medium">Answer before <span className="font-mono">{b.label}</span> reaches “{title}”.</span> {how}</span>
+    </p>
+  );
+}
+
 function WorkItems({ list, asks = [] }: { list: WorkList; asks?: Ask[] }) {
   if (list.items.length === 0) {
     return <p className="text-sm text-muted-foreground">{list.source === "github" ? "No open issues." : "No items yet. Add the first one below; it starts the checklist beside the baton."}</p>;
@@ -570,11 +793,12 @@ function AsksSection({ project, work, loading }: { project: Project; work?: Proj
   );
 }
 
-function AskRow({ project, ask: a, work }: { project: Project; ask: Ask; work: ProjectWork }) {
+function AskRow({ project, ask: a, work, before, inList }: { project: Project; ask: Ask; work: ProjectWork; before?: Before | null; inList?: boolean }) {
   const [mode, setMode] = useState<"answer" | "drop" | null>(null);
   const [proposal, setProposal] = useState<SavedProposal | null>(null);
   const [decision, setDecision] = useState<DecisionDraft | null>(null);
   const kind = ASK_KIND[a.kind] ?? { label: a.kind, icon: "help" as IconName };
+  const [doc, setDoc] = useState<string | null>(null);
   const titles = new Map((work.work?.items ?? []).map((i) => [i.id, i.title]));
   const facts = [
     kind.label,
@@ -584,14 +808,33 @@ function AskRow({ project, ask: a, work }: { project: Project; ask: Ask; work: P
   ].filter(Boolean);
   const done = () => { setProposal(null); setDecision(null); setMode(null); };
   return (
-    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground")}>
+    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground", inList && "border-l-2 border-primary/40 pl-2")}>
       <span className="mt-0.5 text-muted-foreground"><Icon name={a.status === "open" ? kind.icon : a.status === "dropped" ? "block" : "check_circle"} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p>
-          <span className={cn("break-words", a.status === "dropped" && "line-through")}>{a.question}</span>
+          <span className={cn("break-words", a.status === "dropped" && "line-through")}>{linkWords(a.question)}</span>
           {a.id && <span className="ml-2 font-mono text-xs text-muted-foreground">{a.id}</span>}
           <span className="block text-xs text-muted-foreground">{facts.join(" · ")}</span>
         </p>
+        {before && <BeforeNote before={before} title={titles.get(before.item) ?? before.item} />}
+        {a.refs.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span>About:</span>
+            {a.refs.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => (isWeb(r) ? open(r) : setDoc(r))}
+                className="inline-flex items-center gap-1 font-mono text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+                title={isWeb(r) ? `Opens ${r} in your browser` : `Opens ${r} here, at its place`}
+              >
+                <Icon name={isWeb(r) ? "open_in_new" : "description"} data-icon="inline-start" />
+                {refLabel(r)}
+              </button>
+            ))}
+          </p>
+        )}
+        <DocSheet project={project.path} reference={doc} onClose={() => setDoc(null)} />
         {a.status === "open" && a.options.length > 0 && (
           <p className="text-xs text-muted-foreground">Options: {a.options.join(" · ")}{a.rec && <> — recommended: <span className="text-foreground">{a.rec}</span></>}</p>
         )}

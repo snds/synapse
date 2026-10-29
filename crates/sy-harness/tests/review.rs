@@ -74,6 +74,7 @@ fn bench() -> (tempfile::TempDir, PathBuf, Runs) {
             mode: "ship",
             run: None,
             escape: None,
+            project: None,
             approvals: &Approvals::default(),
             now: "2026-10-23T10:00:00Z",
             dry: false,

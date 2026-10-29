@@ -21,6 +21,7 @@ sy-model = { path = "../sy-model" }
 sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
 sy-write = { path = "../sy-write" }
+sy-session = { path = "../sy-session" }
 tempfile = "3.27.0"
 
 

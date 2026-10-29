@@ -352,10 +352,10 @@ function ordinarySample(method: string, params: unknown): unknown {
           from: "07-projects/26-app/checklist.md",
           goals: [{ id: "g-stage2", title: "Stage 2: app and tray", done: "every screen reads the service" }],
           items: [
-            { id: "i-service", title: "The service and its local API", status: "done", goal: "g-stage2", needs: [], priority: null, pr: "sample/app#28", ask: null, url: null, line: 5, blocked_by: [], next: false, dependents: 0 },
-            { id: "i-screens", title: "Build the screens on the service's API", status: "doing", goal: "g-stage2", needs: ["i-service"], priority: null, pr: null, ask: null, url: null, line: 6, blocked_by: [], next: true, dependents: 1 },
-            { id: "i-signing", title: "Sign the Mac and Windows builds", status: "waiting", goal: "g-stage2", needs: [], priority: null, pr: null, ask: "sean", url: null, line: 7, blocked_by: [], next: false, dependents: 0 },
-            { id: "i-tray", title: "Tray colors follow health", status: "open", goal: "g-stage2", needs: ["i-screens"], priority: null, pr: null, ask: null, url: null, line: 8, blocked_by: ["i-screens"], next: false, dependents: 0 },
+            { id: "i-service", title: "The service and its local API", status: "done", goal: "g-stage2", needs: [], priority: null, pr: "sample/app#28", ask: null, paths: [], url: null, line: 5, blocked_by: [], next: false, dependents: 0 },
+            { id: "i-screens", title: "Build the screens on the service's API", status: "doing", goal: "g-stage2", needs: ["i-service"], priority: null, pr: null, ask: null, paths: [], url: null, line: 6, blocked_by: [], next: true, dependents: 1 },
+            { id: "i-signing", title: "Sign the Mac and Windows builds", status: "waiting", goal: "g-stage2", needs: [], priority: null, pr: null, ask: "sean", paths: [], url: null, line: 7, blocked_by: [], next: false, dependents: 0 },
+            { id: "i-tray", title: "Tray colors follow health", status: "open", goal: "g-stage2", needs: ["i-screens"], priority: null, pr: null, ask: null, paths: ["src/tray.rs"], url: null, line: 8, blocked_by: ["i-screens"], next: false, dependents: 0 },
           ],
           problems: [],
         },
@@ -365,18 +365,50 @@ function ordinarySample(method: string, params: unknown): unknown {
           decisions: null,
           problems: [{ level: "note", what: "a-name: a decision with no options listed" }],
           asks: [
-            { id: "a-updates", question: "Where are updates published? The repo is private, so its releases can't serve the updater", kind: "decide", status: "open", who: "sean", since: "2026-10-06", from: "session:cc-7f3a", blocks: ["i-signing"], options: ["a public releases repo", "a Cloudflare bucket", "a Pages site"], rec: "a public releases repo", answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 3, age_days: 10 },
-            { id: "a-name", question: "The public name (the trademark check isn't done)", kind: "decide", status: "open", who: "sean", since: "2026-10-14", from: null, blocks: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 5, age_days: 2 },
-            { id: "a-d101", question: "Confirm or change D101–D105 (work proceeds on them)", kind: "answer", status: "open", who: "sean", since: "2026-10-01", from: null, blocks: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 7, age_days: 15 },
-            { id: "a-cloud", question: "Try resuming to the cloud once", kind: "do", status: "open", who: "sean", since: "2026-10-12", from: null, blocks: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 9, age_days: 4 },
-            { id: "a-apple", question: "Apple Developer Program: emailed Apple support", kind: "wait", status: "open", who: "apple", since: "2026-10-08", from: null, blocks: ["i-signing"], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 11, age_days: 8 },
-            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", line: 13, age_days: 14 },
+            { id: "a-updates", question: "Where are updates published? The repo is private, so its releases can't serve the updater", kind: "decide", status: "open", who: "sean", since: "2026-10-06", from: "session:cc-7f3a", blocks: ["i-signing"], goal: null, refs: [], options: ["a public releases repo", "a Cloudflare bucket", "a Pages site"], rec: "a public releases repo", answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 3, age_days: 10 },
+            { id: "a-name", question: "The public name (the trademark check isn't done)", kind: "decide", status: "open", who: "sean", since: "2026-10-14", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 5, age_days: 2 },
+            { id: "a-d101", question: "Confirm or change D101–D105 (work proceeds on them)", kind: "answer", status: "open", who: "sean", since: "2026-10-01", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 7, age_days: 15 },
+            { id: "a-cloud", question: "Try resuming to the cloud once", kind: "do", status: "open", who: "sean", since: "2026-10-12", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 9, age_days: 4 },
+            { id: "a-apple", question: "Apple Developer Program: emailed Apple support", kind: "wait", status: "open", who: "apple", since: "2026-10-08", from: null, blocks: ["i-signing"], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 11, age_days: 8 },
+            { id: "a-palette", question: "Do the tray's health colors follow the app's palette, or the system's accent colors?", kind: "decide", status: "open", who: "sean", since: "2026-10-15", from: "session:cc-7f3a", blocks: ["i-tray"], goal: null, refs: ["docs/design/tray.md#colors", "decisions.md#d12"], options: ["the app's palette", "the system's accents"], rec: "the app's palette", answer: null, by: null, via: null, answered: null, reason: null, decision: null, line: 13, age_days: 1 },
+            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], goal: null, refs: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", line: 15, age_days: 14 },
           ],
         },
+        // A harness run the gate recorded for this project, waiting on a person (plan 14 §12.3).
+        runs: [{ run: "run-c517c0ba11a5a24b", harness: "visual-qa.literal", task: "check the settings screen against the reference", criteria: ["c2", "c3", "c4", "c5"], item: "i-tray", at: "2026-10-28T18:57:43-07:00", age_days: 0 }],
+        // The service's working order (plan 14 §12.4): a-palette's item collides with cc-7f3a's
+        // claim on src/tray.rs, so it moves to the top of its goal.
+        order: [
+          { kind: "ask", id: "a-palette", goal: "g-stage2", above: "i-tray", before: { session: "cc-7f3a", label: "claude/tray-colors", item: "i-tray", why: "claimed src/tray.rs" } },
+          { kind: "run", id: "run-c517c0ba11a5a24b", goal: "g-stage2", above: "i-tray", before: { session: "cc-7f3a", label: "claude/tray-colors", item: "i-tray", why: "claimed src/tray.rs" } },
+          { kind: "item", id: "i-service", goal: "g-stage2", above: null, before: null },
+          { kind: "item", id: "i-screens", goal: "g-stage2", above: null, before: null },
+          { kind: "ask", id: "a-updates", goal: "g-stage2", above: "i-signing", before: null },
+          { kind: "ask", id: "a-apple", goal: "g-stage2", above: "i-signing", before: null },
+          { kind: "item", id: "i-signing", goal: "g-stage2", above: null, before: null },
+          { kind: "item", id: "i-tray", goal: "g-stage2", above: null, before: null },
+          { kind: "ask", id: "a-d101", goal: null, above: null, before: null },
+          { kind: "ask", id: "a-cloud", goal: null, above: null, before: null },
+          { kind: "ask", id: "a-name", goal: null, above: null, before: null },
+        ],
         has_asks_view: false,
         decisions: { place: "checkout", file: "docs/decisions.md", dir: "/Users/sample/Projects/app" },
         unread: [],
       };
+    case "ask_ref": {
+      // A reference's doc (plan 14 §12.5). The tray note has its anchor; D12's row is in the
+      // repository's log, not the workspace's, so that anchor is missing here.
+      const ref = String(p.ref);
+      const [file, anchor] = ref.split("#");
+      const docs: Record<string, string> = {
+        "docs/design/tray.md": "# The tray\n\nThe tray shows the workspace's health at a glance, and opens the app on a click.\n\n## Where it sits\n\nIn the menu bar on a Mac, in the notification area on Windows.\n\n## Colors <a name=\"colors\"></a>\n\nThe icon takes the health color: calm when nothing waits, amber when something needs you, red when a check fails.\nWhich palette those colors come from is still open: the app's own, or the system's accent colors.\n\n## Clicks\n\nA click opens Home. A right click shows the menu.\n",
+        "decisions.md": "# Decisions — This app\n\n| ID | Date | Decision |\n|---|---|---|\n| D10 <a name=\"d10\"></a> | 2026-09-30 | The service runs on its own. |\n| D11 <a name=\"d11\"></a> | 2026-10-01 | One window, with a tray. |\n",
+      };
+      const text = docs[file];
+      if (text == null) throw new Error(`${file} isn't in the workspace or the project's repository`);
+      const n = anchor ? text.split("\n").findIndex((l) => l.includes(`name="${anchor}"`)) : -1;
+      return { place: "workspace", file: file === "decisions.md" ? "07-projects/26-app/decisions.md" : file, dir: null, text, anchor: anchor ?? null, line: n >= 0 ? n + 1 : null };
+    }
     case "ask_answer":
       return {
         proposal: { id: "011-answer", title: `Answer ${String(p.id)} in 07-projects/26-app/asks.md`, why: "answered by sean in the app, quoted word for word; a decision becomes D13 (plan 14 §4.1)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/asks.md"], written: [],

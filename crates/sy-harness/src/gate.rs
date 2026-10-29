@@ -445,6 +445,14 @@ pub struct RunRecord {
     pub harness: String,
     pub harness_hash: String,
     pub task: String,
+    /// The project the run is for, as its baton's path (plan 14 §12.3): from the session's
+    /// work-list item, else from the working folder. None for a run outside any project, and for
+    /// runs written before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// The work-list item the run was for, when its session named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
     #[serde(default)]
     pub attempts: Vec<Attempt>,
     #[serde(default)]
@@ -454,6 +462,41 @@ pub struct RunRecord {
     /// The evidence folder of the latest attempt, so a proposal can be replayed against it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<String>,
+}
+
+impl RunRecord {
+    /// The criteria of its latest attempt that wait on a person (plan 14 §12.3: a run's ask): held
+    /// as `needs-person`, not run, decided only by a person (or a measured check no trusted tool
+    /// decides here), `must` or `must-not`, and not yet decided. None when the harness changed, or
+    /// for a run gated before that reason, whose every criterion carries the refusal: the gate
+    /// refuses it whatever you decide. The Harnesses screen's `waitingOnYou` says the same.
+    pub fn waiting_on_person(&self) -> Vec<String> {
+        let Some(v) = self.attempts.last().map(|a| &a.verdict) else {
+            return Vec::new();
+        };
+        let criteria = v["criteria"].as_array().map_or(&[][..], Vec::as_slice);
+        let refused = !criteria.is_empty()
+            && criteria
+                .iter()
+                .all(|c| c["note"] == "not run: the harness isn't the reviewed one");
+        if v["result"] != "blocked"
+            || v.pointer("/blocked/reason") != Some(&json!("needs-person"))
+            || refused
+        {
+            return Vec::new();
+        }
+        criteria
+            .iter()
+            .filter(|c| c["result"] == "not-run")
+            .filter(|c| {
+                c["class"] == "person" || (c["class"] == "measured" && c["counted"] != true)
+            })
+            .filter(|c| c["level"] != "should")
+            .filter_map(|c| c["id"].as_str())
+            .filter(|id| !self.decisions.contains_key(*id))
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 /// A workspace's run records, in its state folder.
@@ -530,6 +573,9 @@ pub struct Gate<'a> {
     pub run: Option<&'a str>,
     /// Take the escape hatch with this reason.
     pub escape: Option<&'a str>,
+    /// The project the run is for, and the item, as [`sy_session::home::project_of`] finds them;
+    /// kept by the run once set.
+    pub project: Option<&'a sy_session::home::Belongs>,
     pub approvals: &'a Approvals,
     pub now: &'a str,
     /// Decide without saving or reusing, and without the tamper wall: a proposal's replay of the
@@ -611,11 +657,19 @@ pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
         harness: h.id.clone(),
         harness_hash: h.hash(),
         task: p.key.task.clone(),
+        project: None,
+        item: None,
         attempts: Vec::new(),
         decisions: BTreeMap::new(),
         proposals: Vec::new(),
         evidence: None,
     });
+    if record.project.is_none()
+        && let Some(b) = g.project
+    {
+        record.project = Some(b.project.clone());
+        record.item = b.item.clone();
+    }
     if record.harness != h.id && !g.dry {
         return Err(format!(
             "{run_id} is a run of {}, not {}",

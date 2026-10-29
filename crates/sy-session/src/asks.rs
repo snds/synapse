@@ -14,6 +14,11 @@
 //!   sign-off), `do` (a task with a real output) and `wait` (on someone outside).
 //! - **An answer is quoted word for word**, with who gave it, how it arrived and when (§4.1). Only
 //!   the ask's `who` may answer or drop it (Q4). Every change is a proposal, never a silent edit.
+//! - **References** (plan 14 §12.5): every markdown link in the question, and any more in a
+//!   `refs="path#anchor | path"` field. A workspace or repo file opens in place at its anchor; a web
+//!   link stays external. [`check_refs`] reports a file that isn't there or an anchor it lacks.
+//! - **Order** (§12.4): an ask sits above the first item it `blocks`; one that blocks nothing open
+//!   goes at the end of its goal (`goal=`), as [`crate::order`] places it.
 //! - Inside a quoted value, `&`, `"`, `<` and `>` are written as HTML entities, so an answer can hold
 //!   any words without ending its comment.
 
@@ -38,9 +43,9 @@ pub const ASKS_VIEW: &str = "open-asks";
 pub const ASKS_SHOWN: usize = 7;
 
 /// The order fields are written in; any others follow, as they were.
-const ORDER: [&str; 15] = [
-    "id", "kind", "status", "who", "since", "from", "blocks", "options", "rec", "answer", "by",
-    "via", "answered", "decision", "reason",
+const ORDER: [&str; 17] = [
+    "id", "kind", "status", "who", "since", "from", "blocks", "goal", "refs", "options", "rec",
+    "answer", "by", "via", "answered", "decision", "reason",
 ];
 /// Fields that get a line of their own when written, since they hold sentences.
 const LONG: [&str; 4] = ["options", "rec", "answer", "reason"];
@@ -62,6 +67,11 @@ pub struct Ask {
     pub from: Option<String>,
     /// Work items it holds up.
     pub blocks: Vec<String>,
+    /// The goal it belongs to when it blocks nothing open, so it sits at that goal's end.
+    pub goal: Option<String>,
+    /// What it's about: the question's links, then its `refs`, each once, as written
+    /// (`path#anchor`, `#anchor` in the asks file itself, or a web address).
+    pub refs: Vec<String>,
     pub options: Vec<String>,
     pub rec: Option<String>,
     /// The answer, word for word.
@@ -231,6 +241,16 @@ pub fn parse(text: &str, from: &str, today: &str) -> Asks {
             since,
             from: f.get("from").cloned(),
             blocks: list("blocks", ','),
+            goal: f.get("goal").cloned(),
+            refs: {
+                let mut r = links_in(question);
+                for x in list("refs", '|') {
+                    if !r.contains(&x) {
+                        r.push(x);
+                    }
+                }
+                r
+            },
             options: list("options", '|'),
             rec: f.get("rec").cloned(),
             answer: f.get("answer").cloned(),
@@ -377,6 +397,159 @@ pub fn check_blocks(asks: &Asks, work: &WorkList) -> Vec<Problem> {
         .collect()
 }
 
+// ------------------------------------------------------------------ references
+
+/// The targets of a text's markdown links, `[words](target)`, each once.
+pub fn links_in(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("](") {
+        rest = &rest[at + 2..];
+        let Some(end) = rest.find(')') else { break };
+        let target = rest[..end].trim();
+        // A link may carry a title: `(path "title")`.
+        let target = target.split_whitespace().next().unwrap_or("");
+        if !target.is_empty() && !out.iter().any(|t| t == target) {
+            out.push(target.to_owned());
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// Whether a reference is a web address (or mail), which stays outside the app.
+pub fn is_web(r: &str) -> bool {
+    r.contains("://") || r.starts_with("mailto:")
+}
+
+/// A reference's file and anchor: `docs/a.md#six` is (`docs/a.md`, `six`). The file is empty for
+/// an anchor in the asks file itself.
+pub fn split_ref(r: &str) -> (&str, Option<&str>) {
+    match r.split_once('#') {
+        Some((f, a)) if !a.is_empty() => (f, Some(a)),
+        Some((f, _)) => (f, None),
+        None => (r, None),
+    }
+}
+
+/// A heading's anchor as GitHub makes it: lower case, punctuation dropped, each space a dash.
+pub fn heading_anchor(heading: &str) -> String {
+    heading
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .map(|c| if c == ' ' { '-' } else { c })
+        .collect()
+}
+
+/// Whether a markdown file has this anchor: a heading's, an `<a name>` or an `id`.
+pub fn has_anchor(text: &str, anchor: &str) -> bool {
+    anchor_line(text, anchor).is_some()
+}
+
+/// The line (from 1) where a markdown file has this anchor, or none.
+pub fn anchor_line(text: &str, anchor: &str) -> Option<usize> {
+    let want = anchor.to_lowercase();
+    let mut fenced = false;
+    for (n, l) in text.lines().enumerate() {
+        let t = l.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        if t.starts_with('#') {
+            let h = t.trim_start_matches('#');
+            if (h.is_empty() || h.starts_with(' ')) && heading_anchor(&strip_tags(h)) == want {
+                return Some(n + 1);
+            }
+        }
+        for key in ["name=\"", "id=\""] {
+            let mut rest = l;
+            while let Some(at) = rest.find(key) {
+                rest = &rest[at + key.len()..];
+                if rest
+                    .split('"')
+                    .next()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(anchor))
+                {
+                    return Some(n + 1);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// A heading's words without inline HTML, such as an `<a name>` placed in it.
+fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in s.chars() {
+        match c {
+            '<' => inside = true,
+            '>' if inside => inside = false,
+            c if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Problems with the asks' references: a file that isn't there, or an anchor it lacks. `read`
+/// finds a reference's file (as written, or the asks file itself for an empty path) and returns
+/// its text. Web links aren't checked; answered and dropped asks aren't either.
+pub fn check_refs(asks: &Asks, read: impl Fn(&str) -> Option<String>) -> Vec<Problem> {
+    let own = asks.from.rsplit('/').next().unwrap_or(ASKS);
+    let mut out = Vec::new();
+    for a in asks.asks.iter().filter(|a| a.open()) {
+        let name = a.id.clone().unwrap_or_else(|| format!("line {}", a.line));
+        for r in a.refs.iter().filter(|r| !is_web(r)) {
+            let (file, anchor) = split_ref(r);
+            let file = if file.is_empty() { own } else { file };
+            match read(file) {
+                None => out.push(Problem {
+                    level: "warning".into(),
+                    what: format!("{name}: refers to {file}, which isn't there"),
+                }),
+                Some(text) => {
+                    if let Some(anchor) = anchor
+                        && !has_anchor(&text, anchor)
+                    {
+                        out.push(Problem {
+                            level: "warning".into(),
+                            what: format!("{name}: {file} has no anchor #{anchor}"),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every check on a project's asks file beyond its own: `blocks` against the checklist, and each
+/// reference against the files it names, beside the asks file, in the workspace or in a checkout.
+pub fn check_all(asks: &Asks, root: &Path, baton: &str) -> Vec<Problem> {
+    let mut out = Vec::new();
+    let checklist = crate::work::checklist_path(baton);
+    if let Ok(t) = std::fs::read_to_string(root.join(&checklist)) {
+        let work = crate::work::parse(&t, &checklist);
+        if !work.items.is_empty() {
+            out.extend(check_blocks(asks, &work));
+        }
+    }
+    let checkouts = crate::home::project_checkouts(root, baton);
+    out.extend(check_refs(asks, |file| {
+        let f = crate::home::find_ref(root, &asks.from, &checkouts, file)?;
+        crate::home::read_found(root, &f)
+    }));
+    out
+}
+
 // ------------------------------------------------------------------ writing
 
 /// An ask's lines: the question, then its comment, long fields each on a line of their own.
@@ -430,6 +603,8 @@ pub struct NewAsk {
     pub who: String,
     pub from: Option<String>,
     pub blocks: Vec<String>,
+    /// Docs it's about beyond the question's own links: `path#anchor`.
+    pub refs: Vec<String>,
     pub options: Vec<String>,
     pub rec: Option<String>,
 }
@@ -484,6 +659,18 @@ pub fn add(
     }
     if !new.blocks.is_empty() {
         f.insert("blocks".to_owned(), new.blocks.join(","));
+    }
+    if !new.refs.is_empty() {
+        let refs: Result<Vec<String>, String> = new
+            .refs
+            .iter()
+            .map(|r| one_line("a reference", r))
+            .collect();
+        let refs = refs?;
+        if let Some(r) = refs.iter().find(|r| r.contains('|')) {
+            return Err(format!("{r}: a reference has no |"));
+        }
+        f.insert("refs".to_owned(), refs.join(" | "));
     }
     if !new.options.is_empty() {
         let options: Result<Vec<String>, String> = new

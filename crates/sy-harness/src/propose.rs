@@ -291,6 +291,7 @@ pub fn propose(
                 mode: "ship",
                 run: None,
                 escape: None,
+                project: None,
                 approvals: &Approvals::default(),
                 now,
                 dry: true,

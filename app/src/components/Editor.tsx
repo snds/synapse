@@ -188,7 +188,19 @@ function linkCompletion(names: () => { name: string; detail: string }[]) {
   };
 }
 
+/** Marks the line a link pointed at, so it stands out where the editor opens. */
+function arrivedAt(n: number) {
+  return EditorView.decorations.of((v) => {
+    const line = v.state.doc.line(Math.min(n, v.state.doc.lines));
+    return Decoration.set([Decoration.line({ class: "cm-arrived" }).range(line.from)]);
+  });
+}
+
 const theme = EditorView.theme({
+  ".cm-arrived": {
+    backgroundColor: "color-mix(in oklab, var(--primary) 14%, transparent)",
+    boxShadow: "inset 3px 0 0 var(--primary)",
+  },
   "&": { height: "100%", fontSize: "15px", color: "var(--foreground)", backgroundColor: "var(--background)" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-sans)", lineHeight: "1.65" },
@@ -214,7 +226,7 @@ const theme = EditorView.theme({
  * The Library's editor: CodeMirror 6 with the editor spike's rules. The document keeps the file's
  * own line ending, the text read back is exact, and a read-only file can't be changed.
  */
-export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames }: {
+export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames, highlightLine }: {
   ref: React.Ref<EditorHandle>;
   path: string;
   text: string;
@@ -224,6 +236,8 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
   onSave: () => void;
   onOpenLink: (target: string) => void;
   linkNames: () => { name: string; detail: string }[];
+  /** A line (from 1) to open at and mark, as a reference's anchor (plan 14 §12.5). */
+  highlightLine?: number | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -252,6 +266,7 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
         ...searchKeymap,
         indentWithTab,
       ]),
+      ...(highlightLine ? [arrivedAt(highlightLine)] : []),
       EditorState.readOnly.of(readOnly),
       EditorView.editable.of(!readOnly),
       // tabindex: the editable text is in the tab order already; saying so lets checkers see the
@@ -264,13 +279,17 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
     ]);
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
+    if (highlightLine) {
+      const line = v.state.doc.line(Math.min(highlightLine, v.state.doc.lines));
+      v.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 24 }) });
+    }
     return () => {
       v.destroy();
       view.current = null;
     };
     // A new document is a new editor: the path, the text it opened with, or its writability.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ending, readOnly, text]);
+  }, [path, ending, readOnly, text, highlightLine]);
 
   useImperativeHandle(ref, () => ({
     text: () => (view.current ? readBack(view.current.state) : text),

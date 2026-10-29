@@ -22,6 +22,11 @@ pr: string | null,
  */
 ask: string | null, 
 /**
+ * Paths it will touch, as claim patterns (`app/src/**`), so a session's claim on them shows
+ * as a collision before the item starts (plan 14 §12.4).
+ */
+paths: Array<string>, 
+/**
  * Where it opens: the issue on GitHub, or none for a checklist item.
  */
 url: string | null, 
