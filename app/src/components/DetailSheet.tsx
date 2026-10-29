@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetHeaderActions, SheetTitle } from "@unicron/ui";
@@ -6,6 +6,32 @@ import { toast } from "sonner";
 import { webBaseQuery } from "@/lib/engine";
 import { appLink, linkText, webLink } from "@/lib/links";
 import { useInPlaceSource } from "@/components/InPlace";
+
+/** What copying a link says when it fails, here and in the shell (i-vqa-clipboard). */
+export const COPY_FAILED = "Couldn't copy the link. Your system blocked the clipboard.";
+
+/** The sheets open now and their widths, so the page makes room for the widest (app-extension.css). */
+const roomFor = new Map<symbol, string>();
+
+function useMakeRoom(open: boolean, width: string) {
+  useEffect(() => {
+    if (!open) return;
+    const key = Symbol();
+    roomFor.set(key, width);
+    const apply = () => {
+      const root = document.documentElement;
+      const widths = [...roomFor.values()];
+      root.toggleAttribute("data-detail-sheet", widths.length > 0);
+      if (widths.length) root.style.setProperty("--detail-sheet-width", widths.includes("42rem") ? "42rem" : "32rem");
+      else root.style.removeProperty("--detail-sheet-width");
+    };
+    apply();
+    return () => {
+      roomFor.delete(key);
+      apply();
+    };
+  }, [open, width]);
+}
 
 /**
  * What you select opens here (Sean's review, F1): a sheet on the right that comes and goes with
@@ -33,9 +59,10 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   // the Harnesses screen, 2026-10-28: focus went to Copy link).
   const body = useRef<HTMLDivElement>(null);
   const source = useInPlaceSource();
+  useMakeRoom(open, wide ? "42rem" : "32rem");
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} disablePointerDismissal>
-      <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body}>
+      <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body} data-detail-sheet="">
         {/* One column with no gaps, so the dividers sit flush between the header, the body and the
             footer (the sheet's own gap would space them apart). */}
         <div className="flex min-h-0 flex-1 flex-col">
@@ -48,7 +75,11 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
                 <CopyLink primary size="icon-sm" path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />
               </SheetHeaderActions>
             )}
-            <div className="-mt-1 flex min-h-7 items-center pr-20">
+            <div className="-mt-1 flex min-h-7 items-center gap-1 pr-20">
+              {/* A narrow window gets the sheet full width, so it needs a way back to the list. */}
+              <span className="-ml-2 flex min-[1100px]:hidden">
+                <IconButton label="Back to the list" icon="arrow_back" size="icon-sm" onClick={onClose} />
+              </span>
               <p className="type-overline flex-1 text-muted-foreground">{kind}</p>
             </div>
             {badge && <div className="py-1">{badge}</div>}
@@ -173,8 +204,9 @@ export function CopyLink({ path, anchor, line, extra, primary, size, label = "Co
       const web = path ? webLink(base.data, path, at) : undefined;
       await navigator.clipboard.writeText(linkText(app, web));
       toast.success(web ? "Link copied, for the app and the web" : "Link copied, for the app");
-    } catch (e) {
-      toast.error(`Couldn't copy the link: ${String(e)}`);
+    } catch {
+      // Plain words, not the raw error (i-vqa-clipboard).
+      toast.error(COPY_FAILED);
     }
   };
   return <IconButton icon="link" size={size} label={label} shortcut={primary ? "⌘⇧C" : undefined} data-copy-link={primary ? "primary" : undefined} onClick={() => void copy()} />;

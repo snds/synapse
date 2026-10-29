@@ -4,6 +4,7 @@ import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { appLink, linkText } from "@/lib/links";
 import { CommandPalette } from "@/components/CommandPalette";
+import { COPY_FAILED } from "@/components/DetailSheet";
 import { InPlaceProvider } from "@/components/InPlace";
 import { Rail, usePlace } from "@/components/Rail";
 import { TopBar } from "@/components/TopBar";
@@ -87,8 +88,8 @@ export function Shell() {
     try {
       await navigator.clipboard.writeText(linkText(appLink(location.pathname, location.search as Record<string, unknown>)));
       toast.success("Link copied, for the app");
-    } catch (e) {
-      toast.error(`Couldn't copy the link: ${String(e)}`);
+    } catch {
+      toast.error(COPY_FAILED);
     }
   }, [location]);
   const copyLinkRef = useRef(copyLink);
