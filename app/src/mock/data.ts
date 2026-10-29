@@ -3,7 +3,7 @@
 // no engine at all. Each place it appears is marked "Sample".
 
 import { settingsApi } from "@/mock/settings";
-import { sampleHarnesses } from "@/mock/harnesses";
+import { sampleHarnessAction, sampleHarnesses } from "@/mock/harnesses";
 import { sampleAccess, samplePlan, sampleResolve, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
 import type { Project as GenProject } from "@/generated/Project";
@@ -87,6 +87,11 @@ export const sampleProposals: SavedProposal[] = [
   {
     id: "001-fix-1-issue-in-1-file", title: "Fix 1 issue in 1 file", why: "conformance: a file changed and has a mechanical fix",
     created: "2026-10-16T17:58:00-07:00", state: "proposed", files: ["07-projects/18-generator/SPEC.md"], written: [],
+  },
+  // The harness change the Harnesses screen's changed run points to (round 3, R4 F16).
+  {
+    id: "002-harness-research-finding-v2", title: "Harness research.finding v2: allow quotes up to 40 words", why: "an agent proposed loosening the quote limit during run-b3cac6801d909c63",
+    created: "2026-10-28T18:57:30-07:00", state: "proposed", files: ["harnesses/research.finding.json"], written: [],
   },
 ];
 
@@ -196,7 +201,8 @@ function ordinarySample(method: string, params: unknown): unknown {
         critical: 1, high: 52 - Math.min(i, 3), medium: 1, low: 1, info: 6,
       }));
     case "harnesses":
-      return sampleHarnesses;
+      // A copy, so a change the sample's actions make reads as new data.
+      return structuredClone(sampleHarnesses);
     case "access":
       return sampleAccess;
     case "access_resolve":
@@ -212,11 +218,9 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "setup_dismiss":
       return true;
     case "harness_decide":
-      return { recorded: true };
     case "harness_intent":
-      return [];
     case "harness_trust_tool":
-      return p.revoke ? { trusted: false, revoked: 1 } : { trusted: true, hash: "" };
+      return sampleHarnessAction(method, p);
     case "tools":
       return sampleTools;
     case "tool_jobs":
@@ -243,7 +247,7 @@ function ordinarySample(method: string, params: unknown): unknown {
       return { proposal: drafted, fixed: 2, left: [] };
     }
     case "proposal":
-      return { ...sampleProposals[0], id: String(p.id), diff: sampleDiff };
+      return { ...(sampleProposals.find((x) => x.id === p.id) ?? sampleProposals[0]), id: String(p.id), diff: sampleDiff };
     case "agent_fix_estimate": {
       // The sample's agent can draft the long descriptions; the broken link needs the rest of the workspace.
       const asks = sampleOverview.issues

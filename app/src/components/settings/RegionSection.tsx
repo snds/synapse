@@ -4,33 +4,16 @@ import { Button, Icon, IconButton, NativeSelect, NativeSelectOption } from "@uni
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
+import { useRegionPrefs } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";
 import type { Region } from "@/generated/Region";
 import { api } from "@/lib/engine";
-import { ANY_SCOPE } from "@/lib/prefs";
 import {
-  dayLabel, effective, engineTag, fromRegion, LANGUAGES, languageName, preview, REGION_KEYS, REGIONS, regionName,
-  timeZones, unitsLabel, type ExtraRegion, type FirstDay, type HourCycle, type RegionPrefs, type Units,
+  dayLabel, effective, engineTag, fromRegion, LANGUAGES, languageName, preview, REGIONS, regionName,
+  timeZones, unitsLabel, type ExtraRegion, type FirstDay, type HourCycle, type Units,
 } from "@/lib/region";
 
 type Settings = { region: Region; region_setting: string | null };
-
-/** Every region preference, each with its own scope. */
-function useRegionPrefs() {
-  const language = usePref<string | null>(REGION_KEYS.language, null, ANY_SCOPE);
-  const formats = usePref<string | null>(REGION_KEYS.formats, null, ANY_SCOPE);
-  const hour = usePref<HourCycle>(REGION_KEYS.hour_cycle, "auto", ANY_SCOPE);
-  const first = usePref<FirstDay>(REGION_KEYS.first_day, "auto", ANY_SCOPE);
-  const units = usePref<Units>(REGION_KEYS.units, "auto", ANY_SCOPE);
-  const currency = usePref<string | null>(REGION_KEYS.currency, null, ANY_SCOPE);
-  const zone = usePref<string | null>(REGION_KEYS.time_zone, null, ["everywhere", "persona", "device"]);
-  const extra = usePref<ExtraRegion[]>(REGION_KEYS.extra, [], ANY_SCOPE);
-  const prefs: RegionPrefs = {
-    language: language.value, formats: formats.value, hour_cycle: hour.value, first_day: first.value,
-    units: units.value, currency: currency.value, time_zone: zone.value, extra: extra.value,
-  };
-  return { prefs, language, formats, hour, first, units, currency, zone, extra };
-}
 
 const CURRENCIES = [...new Set(Object.values(REGIONS).map((r) => r.currency))].sort();
 const REGION_CODES = Object.keys(REGIONS).sort((a, b) => regionName(a).localeCompare(regionName(b)));

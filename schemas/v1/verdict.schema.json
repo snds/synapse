@@ -114,6 +114,7 @@
         "reason": {
           "enum": [
             "needs-person",
+            "harness-changed",
             "proposal-pending",
             "retry-cap",
             "missing-input",

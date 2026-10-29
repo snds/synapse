@@ -32,6 +32,10 @@ export const GLOSSARY = {
     term: "Needs a person",
     means: "A criterion only you can decide is waiting. Open the run and decide it; nothing else can.",
   },
+  "harness-changed": {
+    term: "Harness changed",
+    means: "The harness this run was checked against isn't the version a review approved. The gate won't pass it, whatever anyone decides, until the change is reviewed.",
+  },
   supplied: {
     term: "Supplied",
     means: "How much of the guidance this harness asks for exists in this workspace: the skills and knowledge an agent loads. Below 100% the agent gets less help. It isn't a failure and blocks nothing.",

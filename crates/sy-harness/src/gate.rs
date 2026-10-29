@@ -17,7 +17,8 @@
 //! **The tamper wall:** the verdict carries the harness's hash and every check's. A harness is
 //! gated only as reviewed: the library's own, or a workspace copy whose hash an applied proposal
 //! recorded ([`Approvals`]). Anything else, or a harness that changed in the middle of a run, is
-//! refused with a blocked verdict naming the hashes (HE7).
+//! refused with `blocked: harness-changed`, the note naming the hashes (HE7). No person's decision
+//! can count on such a run: the criteria it would decide aren't the reviewed ones.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -776,7 +777,10 @@ pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
                         "judged",
                         "not-run".to_owned(),
                         false,
-                        Some("judges run in H4; shown, not counted".to_owned()),
+                        Some(
+                            "a judge decides this once judges are built; shown, not counted"
+                                .to_owned(),
+                        ),
                         None,
                     )
                 }
@@ -833,7 +837,7 @@ pub fn gate(g: &Gate, runs: &Runs) -> Result<Outcome, String> {
     }
 
     let (result, blocked): (&str, Option<(String, String)>) = if let Some(t) = &tamper {
-        ("blocked", Some(("needs-person".to_owned(), t.clone())))
+        ("blocked", Some(("harness-changed".to_owned(), t.clone())))
     } else if let Some(reason) = g.escape {
         (
             "blocked",
@@ -1018,6 +1022,16 @@ pub fn decide(
     });
     if !known {
         return Err(format!("{run} has no criterion {criterion}"));
+    }
+    // A run gated against an unreviewed harness can't pass on a person's word (HE7).
+    if r.attempts
+        .last()
+        .and_then(|a| a.verdict.pointer("/blocked/reason"))
+        == Some(&json!("harness-changed"))
+    {
+        return Err(format!(
+            "{run} is held because its harness isn't the reviewed one; a decision can't count until a review approves the change"
+        ));
     }
     r.decisions.insert(
         criterion.to_owned(),

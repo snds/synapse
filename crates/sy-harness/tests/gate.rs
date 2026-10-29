@@ -186,7 +186,7 @@ fn he7_an_edit_outside_review_is_refused_and_the_verdict_names_the_hash() {
         }
     }
     let o = run_gate(&b, &h, &ws, None, None);
-    assert_eq!(result(&o), ("blocked", "needs-person"));
+    assert_eq!(result(&o), ("blocked", "harness-changed"));
     let note = o.verdict["blocked"]["note"].as_str().unwrap();
     assert!(
         note.contains(&h.hash()[..12]) && note.contains("outside review"),
@@ -228,13 +228,25 @@ fn he7_an_edit_outside_review_is_refused_and_the_verdict_names_the_hash() {
     let first = run_gate(&b, &research(), &ws, None, None);
     let run = first.verdict["run"].as_str().unwrap().to_owned();
     let mid = run_gate(&b, &found, &ws, Some(&run), None);
-    assert_eq!(result(&mid), ("blocked", "needs-person"));
+    assert_eq!(result(&mid), ("blocked", "harness-changed"));
     assert!(
         mid.verdict["blocked"]["note"]
             .as_str()
             .unwrap()
             .contains("changed during")
     );
+    // No one can decide it through: the criteria aren't the reviewed ones.
+    let refused = gate::decide(
+        &b.runs,
+        &run,
+        "c1",
+        "pass",
+        "owner",
+        "2026-10-23T11:00:00Z",
+        None,
+    )
+    .unwrap_err();
+    assert!(refused.contains("isn't the reviewed one"), "{refused}");
 }
 
 fn fail_evidence(b: &Bench) {

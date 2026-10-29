@@ -1,4 +1,37 @@
-import type { HarnessRow, Harnesses, RunRow } from "./harnesses.ts";
+import type { HarnessRow, Harnesses, RunRow, VerdictLine } from "./harnesses.ts";
+
+/** What the gate says when it refuses a harness that isn't the reviewed one, on each criterion. */
+const NOT_REVIEWED = "not run: the harness isn't the reviewed one";
+
+/**
+ * Why a run is held. The gate says `harness-changed` when the harness isn't the reviewed one; runs
+ * gated before it did said `needs-person`, and are known by every criterion carrying the refusal.
+ */
+export function heldReason(r: Pick<RunRow, "result" | "blocked" | "criteria">): string | null {
+  if (r.result !== "blocked") return null;
+  const reason = r.blocked?.reason ?? "";
+  if (reason === "needs-person" && r.criteria.length > 0 && r.criteria.every((c) => c.note === NOT_REVIEWED)) return "harness-changed";
+  return reason;
+}
+
+/** One criterion's result in a word, as the lists say it. */
+export function resultWords(result: VerdictLine["result"] | string): string {
+  const words: Record<string, string> = { pass: "Passed", fail: "Failed", unknown: "Unclear", "not-run": "Not run" };
+  return words[result] ?? result;
+}
+
+/** Runs as a history: the latest first, whatever order they came in. */
+export function newestFirst(runs: RunRow[]): RunRow[] {
+  return [...runs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/**
+ * The gate's notes mark ids and commands with backticks, as Markdown does. On screen they're shown
+ * as code, without the marks, so a note reads as a sentence.
+ */
+export function codeSpans(text: string): { code: boolean; text: string }[] {
+  return text.split("`").map((t, i) => ({ code: i % 2 === 1, text: t })).filter((p) => p.text !== "");
+}
 
 /**
  * What on the Harnesses screen waits for you, first (Sean's review, 2026-10-28: the screen read as
@@ -16,9 +49,13 @@ export type NeedsYou = {
   brokenChecks: number;
 };
 
-/** A run's person criteria that are still waiting, after any decisions already recorded. */
+/**
+ * A run's person criteria that are still waiting, after any decisions already recorded. None when
+ * the run is held because its harness changed: the gate refuses that run whatever you decide, so
+ * asking would invite work that counts for nothing (round 3, R4 F2).
+ */
 export function waitingOnYou(r: RunRow): string[] {
-  if (r.result !== "blocked" || r.blocked?.reason !== "needs-person") return [];
+  if (heldReason(r) !== "needs-person") return [];
   return r.criteria
     // A person criterion, or a measured one no trusted check can decide here (it goes to you)
     .filter((c) => c.result === "not-run" && (c.class === "person" || (c.class === "measured" && !c.counted)))

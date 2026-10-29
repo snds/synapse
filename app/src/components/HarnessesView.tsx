@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, Button, Icon, Tabs, TabsList, TabsTrigger, cn } from "@unicron/ui";
+import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, cn } from "@unicron/ui";
 import { toast } from "sonner";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { api, SOURCE } from "@/lib/engine";
-import { useState } from "react";
-import { harnessesQuery, verdictWords, type HarnessCriterion, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
-import { needsYou, nothingWaits, supplyNote, waitingOnYou } from "@/lib/harness-summary";
+import { useEffect, useRef, useState } from "react";
+import { useWhen } from "@/components/settings/region-prefs";
+import { harnessesQuery, verdictWords, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
+import { codeSpans, heldReason, needsYou, newestFirst, nothingWaits, resultWords, supplyNote, waitingOnYou } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
 /** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
@@ -19,6 +20,32 @@ function tone(result: string): string {
 }
 
 const LEVEL: Record<HarnessCriterion["level"], string> = { must: "Must", "must-not": "Must not", should: "Should" };
+
+/** A note from the gate, with its backticked ids shown as code rather than as marks. */
+function Note({ text }: { text: string }) {
+  return (
+    <>
+      {codeSpans(text).map((p, i) =>
+        p.code ? (
+          <span key={i} className="font-mono">
+            {p.text}
+          </span>
+        ) : (
+          p.text
+        ),
+      )}
+    </>
+  );
+}
+
+/** A proposal by its title, opened where it's reviewed (Health's fixes). */
+function ProposalLink({ id, proposals }: { id: string; proposals: HarnessProposal[] }) {
+  return (
+    <Link to="/health" search={{ tab: "fixes", fix: id }} className="text-sm underline">
+      {proposals.find((p) => p.id === id)?.title ?? id}
+    </Link>
+  );
+}
 
 /** How a criterion is decided, in a few words, with the word explained on hover. */
 function DecidedBy({ c }: { c: HarnessCriterion }) {
@@ -117,8 +144,10 @@ function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
 }
 
 /** One run: each criterion's result, and the person's call where the gate waits for one (D140). */
-function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () => void }) {
+function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; proposals: HarnessProposal[]; onClose: () => void }) {
   const queries = useQueryClient();
+  const when = useWhen();
+  const changed = r && heldReason(r) === "harness-changed";
   const decide = useMutation({
     mutationFn: (v: { criterion: string; result: "pass" | "fail" }) => api("harness_decide", { run: r?.run, ...v }),
     onSuccess: (_, v) => {
@@ -132,12 +161,19 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
       open={!!r}
       onClose={onClose}
       kind="Run"
-      title={r && verdictWords(r)}
+      // Titled by its task, so two runs of one task read apart by their verdicts (round 3, R4 F8).
+      title={r && (r.task || "A run with no task given")}
+      badge={
+        r && (
+          <Badge variant="outline" className={tone(r.result)}>
+            {verdictWords(r)}
+          </Badge>
+        )
+      }
       description={
         r && (
           <>
-            {r.harness} · {r.task || <span className="italic">no task given</span>} · <Term id="attempt">attempt</Term> {r.attempts} ·{" "}
-            <Term id={r.mode === "ship" ? "ship-mode" : "explore-mode"} />
+            {r.harness} · <Term id="attempt">attempt</Term> {r.attempts}, {when(r.at)} · <Term id={r.mode === "ship" ? "ship-mode" : "explore-mode"} />
           </>
         )
       }
@@ -168,10 +204,43 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
               </ul>
             </SheetSection>
           )}
-          {/* "Your decision" already says what a person-held run needs; the gate's own note is for other holds. */}
-          {r.blocked?.note && !(r.blocked.reason === "needs-person" && waitingOnYou(r).length > 0) && (
+          {/*
+            A changed harness can't be decided through: the gate refuses it until a review approves
+            the change, so this says why and where the review is, instead of asking (R4 F2, V2 f17).
+          */}
+          {changed && (
             <SheetSection title="Why it's blocked" defaultOpen>
-              <p className="text-sm">{r.blocked.note}</p>
+              <p className="text-sm">
+                The <Term id="harness-changed">harness changed</Term>: {r.harness} isn't the version a review approved. The gate won't pass this run, and no decision of
+                yours can change that.
+              </p>
+              <p className="text-sm">
+                {r.proposals.length > 0
+                  ? "Review the change below. Once it's applied, the agent's next check uses the new version."
+                  : "Change a harness through a proposal. Once one is applied, the agent's next check uses the new version."}
+              </p>
+              {r.proposals.length > 0 && (
+                <ul className="flex flex-col gap-1">
+                  {r.proposals.map((p) => (
+                    <li key={p}>
+                      <ProposalLink id={p} proposals={proposals} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {r.blocked?.note && (
+                <p className="text-xs text-muted-foreground">
+                  <Note text={r.blocked.note} />
+                </p>
+              )}
+            </SheetSection>
+          )}
+          {/* "Your decision" already says what a person-held run needs; the gate's own note is for other holds. */}
+          {!changed && r.blocked?.note && !(heldReason(r) === "needs-person" && waitingOnYou(r).length > 0) && (
+            <SheetSection title="Why it's blocked" defaultOpen>
+              <p className="text-sm">
+                <Note text={r.blocked.note} />
+              </p>
             </SheetSection>
           )}
           <SheetSection title="Criteria" count={r.criteria.length} defaultOpen={waitingOnYou(r).length === 0}>
@@ -184,7 +253,7 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
                   <li key={c.id} className="flex flex-col gap-1">
                     <span className="flex items-center gap-2 text-sm">
                       <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
-                      <span className={tone(c.result)}>{c.result}</span>
+                      <span className={tone(c.result)}>{resultWords(c.result)}</span>
                       <span className="text-xs text-muted-foreground">
                         <Term id={c.class === "person" ? "person" : c.class === "judged" ? "judged" : "measured"}>{c.class === "person" ? "you" : c.class}</Term>
                         {!c.counted && (
@@ -196,10 +265,15 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
                       </span>
                     </span>
                     {statement && <span className="text-sm">{statement}</span>}
-                    {c.note && <span className="text-xs text-muted-foreground">{c.note}</span>}
+                    {/* On a changed harness every criterion carries the same refusal; "Why it's blocked" says it once. */}
+                    {c.note && !changed && (
+                      <span className="text-xs text-muted-foreground">
+                        <Note text={c.note} />
+                      </span>
+                    )}
                     {decided && (
                       <span className="text-xs text-muted-foreground">
-                        Decided {decided.result} by the {decided.by}
+                        {decided.result === "pass" ? "You decided it meets this" : "You decided it doesn't meet this"}, {when(decided.at)}
                       </span>
                     )}
                   </li>
@@ -207,15 +281,13 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
               })}
             </ul>
           </SheetSection>
-          {r.proposals.length > 0 && (
+          {!changed && r.proposals.length > 0 && (
             <SheetSection title="Proposals filed in this run" count={r.proposals.length}>
               <p className="text-xs text-muted-foreground">A proposal never changes this run's verdict.</p>
               <ul className="flex flex-col gap-1">
                 {r.proposals.map((p) => (
                   <li key={p}>
-                    <Link to="/health" search={{ tab: "fixes", fix: p }} className="font-mono text-xs underline">
-                      {p}
-                    </Link>
+                    <ProposalLink id={p} proposals={proposals} />
                   </li>
                 ))}
               </ul>
@@ -235,6 +307,15 @@ function RunSheet({ r, h, onClose }: { r?: RunRow; h?: HarnessRow; onClose: () =
 function ToolRow({ t }: { t: WorkspaceCheck }) {
   const queries = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  // The confirmation opens where the button was: bring it into view and put focus on Cancel, the
+  // safe choice, so focus isn't lost with the button (round 3, R4 F3).
+  const panel = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!confirming) return;
+    panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    cancel.current?.focus({ preventScroll: true });
+  }, [confirming]);
   const refresh = () => void queries.invalidateQueries({ queryKey: ["harnesses"] });
   const trust = useMutation({
     mutationFn: () => api("harness_trust_tool", { tool: t.tool }),
@@ -264,11 +345,13 @@ function ToolRow({ t }: { t: WorkspaceCheck }) {
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{t.tool}</span>
-          <span className="block text-xs text-muted-foreground">{t.why}</span>
+          <span className="block text-xs text-muted-foreground">
+            <Note text={t.why} />
+          </span>
         </span>
         {t.trusted ? (
           // Withdrawing only tightens the gate, so it needs no confirmation (D144).
-          <Button variant="ghost" disabled={revoke.isPending} onClick={() => revoke.mutate()}>
+          <Button variant="outline" disabled={revoke.isPending} onClick={() => revoke.mutate()}>
             Revoke
           </Button>
         ) : unchecked ? (
@@ -284,13 +367,34 @@ function ToolRow({ t }: { t: WorkspaceCheck }) {
         )}
       </div>
       {confirming && (
-        <div className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+        <div ref={panel} role="group" aria-label={`Approve ${t.tool}`} className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
           <p>
             {t.tool} would decide {t.implements.length === 1 ? "a check" : `${t.implements.length} checks`} for every harness here, and no merge vouches for this
             version. Approve it only if you know what changed in it.
           </p>
+          {/* What approving approves: every file its hash covers, each one a click from being read (R4 F4). */}
+          {t.files.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-xs text-muted-foreground">
+                Approving covers {t.files.length === 1 ? "this file" : `these ${t.files.length} files`} as they are now. Any change to one needs approving again.
+              </p>
+              <ul className="flex flex-col gap-0.5">
+                {t.files.map((f) => (
+                  <li key={f}>
+                    <Link to="/library" search={{ file: f }} className="font-mono text-xs underline">
+                      {f}
+                    </Link>
+                    {f === t.manifest && <span className="text-xs text-muted-foreground"> · what it runs and what it checks</span>}
+                    {f === t.entry && f !== t.manifest && <span className="text-xs text-muted-foreground"> · the script</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button ref={cancel} variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
             <Button disabled={trust.isPending} onClick={() => trust.mutate()}>
               Approve
             </Button>
@@ -298,6 +402,21 @@ function ToolRow({ t }: { t: WorkspaceCheck }) {
         </div>
       )}
     </li>
+  );
+}
+
+/** Rows in the shape of what's coming while the harnesses are read (R4 f15): Unicron's list-row skeleton. */
+function Loading() {
+  return (
+    <div role="status" aria-label="Reading the harnesses" className="flex flex-col gap-6">
+      {[2, 3].map((n, i) => (
+        <div key={i} className="flex flex-col gap-1">
+          {Array.from({ length: n }, (_, j) => (
+            <Skeleton key={j} variant="row" />
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -337,8 +456,10 @@ export function HarnessesView() {
   const search = useSearch({ from: "/harnesses" });
   const navigate = useNavigate({ from: "/harnesses" });
   const go = useNavigate();
+  const when = useWhen();
   const q = useQuery(harnessesQuery);
   const d = q.data;
+  const runs = d ? newestFirst(d.runs) : [];
   const harness = d?.harnesses.find((h) => h.id === search.harness);
   const run = d?.runs.find((r) => r.run === search.run);
   const tab = search.tab;
@@ -350,7 +471,7 @@ export function HarnessesView() {
   return (
     <Page place="harnesses">
       <HarnessSheet h={harness} onClose={() => set({})} />
-      <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run?.harness)} onClose={() => set({})} />
+      <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run?.harness)} proposals={d?.proposals ?? []} onClose={() => set({})} />
       <PaneBar className="items-stretch gap-3 px-6">
         <Tabs value={tab ?? "overview"} onValueChange={(v) => show(v === "runs" || v === "checks" || v === "gates" ? v : undefined)}>
           <TabsList variant="line" size="fill">
@@ -367,6 +488,7 @@ export function HarnessesView() {
       </PaneBar>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
         {q.error && <p className="text-sm text-danger-text">Couldn't read the harnesses: {String(q.error)}</p>}
+        {q.isPending && <Loading />}
         {d && you && !tab && (
           <>
             {!nothingWaits(you) && (
@@ -379,8 +501,7 @@ export function HarnessesView() {
                         <span className="flex min-w-0 flex-col">
                           <span className={cn("truncate text-sm", !r.task && "italic")}>{r.task || "A run with no task given"}</span>
                           <span className="truncate text-xs text-muted-foreground">
-                            {criteria.length === 1 ? "1 decision waits for you" : `${criteria.length} decisions wait for you`} · {r.harness} ·{" "}
-                            {new Date(r.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                            {criteria.length === 1 ? "1 decision waits for you" : `${criteria.length} decisions wait for you`} · {r.harness} · {when(r.at)}
                           </span>
                         </span>
                         <span className="text-xs text-muted-foreground">Open</span>
@@ -401,7 +522,12 @@ export function HarnessesView() {
                   )}
                   {you.proposals > 0 && (
                     <li>
-                      <button type="button" onClick={() => void go({ to: "/health", search: { tab: "fixes" } })} className={cn(rowClass(false), "grid-cols-[auto_1fr_auto]")}>
+                      {/* One change opens on itself; more open the list they're in. */}
+                      <button
+                        type="button"
+                        onClick={() => void go({ to: "/health", search: { tab: "fixes", fix: d.proposals.length === 1 ? d.proposals[0].id : undefined } })}
+                        className={cn(rowClass(false), "grid-cols-[auto_1fr_auto]")}
+                      >
                         <Icon name="rule" />
                         <span className="text-sm">
                           {you.proposals} harness {you.proposals === 1 ? "change waits" : "changes wait"} for your review
@@ -461,13 +587,13 @@ export function HarnessesView() {
               </p>
             ) : (
               <ul className="divide-y rounded-lg border bg-card">
-                {d.runs.map((r) => (
+                {runs.map((r) => (
                   <li key={r.run}>
                     <button type="button" aria-current={run?.run === r.run ? "true" : undefined} onClick={() => set({ run: r.run })} className={cn(rowClass(run?.run === r.run), "grid-cols-[1fr_auto_auto]")}>
                       <span className="flex min-w-0 flex-col">
                         <span className={cn("truncate text-sm", !r.task && "italic text-muted-foreground")}>{r.task || "No task given"}</span>
                         <span className="truncate text-xs text-muted-foreground">
-                          {r.harness} · {new Date(r.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                          {r.harness} · {when(r.at)}
                         </span>
                       </span>
                       <span className={cn("text-xs", tone(r.result))}>{verdictWords(r)}</span>
