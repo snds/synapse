@@ -35,6 +35,9 @@ export type { OrderEntry } from "@/generated/OrderEntry";
 export type { RunAsk } from "@/generated/RunAsk";
 export type { RefDoc } from "@/generated/RefDoc";
 export type { DecisionDraft } from "@/generated/DecisionDraft";
+export type { Asks } from "@/generated/Asks";
+export type { CopyReport } from "@/generated/CopyReport";
+export type { SyncReport } from "@/generated/SyncReport";
 export type { Moment } from "@/generated/Moment";
 export type { Note } from "@/generated/Note";
 

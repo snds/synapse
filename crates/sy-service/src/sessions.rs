@@ -331,11 +331,12 @@ pub fn answer(
     baton: &str,
     id: &str,
     words: &str,
+    via: &str,
 ) -> Result<(sy_write::Proposal, Option<DecisionDraft>), String> {
     let store = sy_session::registry::Store::default_dir()
         .map(sy_session::registry::Store::at)
         .ok_or_else(|| "no data folder on this system".to_owned())?;
-    answer_in(&store, root, baton, id, words)
+    answer_via(&store, root, baton, id, words, via)
 }
 
 /// `answer`, reserving the number in this registry.
@@ -346,7 +347,25 @@ pub fn answer_in(
     id: &str,
     words: &str,
 ) -> Result<(sy_write::Proposal, Option<DecisionDraft>), String> {
+    answer_via(store, root, baton, id, words, "app")
+}
+
+/// `answer_in`, saying how the words arrived: `app`, or `github` when they were read from the
+/// ask's copy (plan 14 §6) and recorded with a click.
+pub fn answer_via(
+    store: &sy_session::registry::Store,
+    root: &Path,
+    baton: &str,
+    id: &str,
+    words: &str,
+    via: &str,
+) -> Result<(sy_write::Proposal, Option<DecisionDraft>), String> {
     use sy_session::asks;
+    if !matches!(via, "app" | "github") {
+        return Err(format!(
+            "an answer arrives through the app or its GitHub copy, not {via}"
+        ));
+    }
     let text = asks::read(root, baton)?;
     let day = today();
     let list = asks::parse(&text, &asks::asks_path(baton), &day);
@@ -360,7 +379,7 @@ pub fn answer_in(
     let a = asks::Answer {
         words: words.to_owned(),
         by: who,
-        via: "app".into(),
+        via: via.into(),
     };
     let rel = asks::asks_path(baton);
     let links = project::connections(root, baton).unwrap_or_default();
@@ -413,9 +432,14 @@ pub fn answer_in(
         sy_write::Proposal {
             title,
             why: format!(
-                "answered by {} in the app, quoted word for word; a decision becomes {number} \
+                "answered by {} {}, quoted word for word; a decision becomes {number} \
                  (plan 14 §4.1)",
-                a.by
+                a.by,
+                if via == "github" {
+                    "on the ask's GitHub copy"
+                } else {
+                    "in the app"
+                }
             ),
             changes,
         },
@@ -443,6 +467,37 @@ pub fn drop_ask(
         .and_then(|a| a.who.clone())
         .ok_or_else(|| format!("{id} isn't an ask with someone to answer it"))?;
     asks::propose_drop(root, baton, id, reason, &who, &day)
+}
+
+/// The project's open asks copied to GitHub (plan 14 §6, A3), and a proposal linking each copy.
+/// This publishes the questions there, so it runs only on a person's click.
+pub fn asks_copy(
+    root: &Path,
+    baton: &str,
+) -> Result<(Option<sy_write::Proposal>, sy_session::copies::CopyReport), String> {
+    use sy_session::copies::{self, Record};
+    let path = Record::default_path().ok_or_else(|| "no data folder on this system".to_owned())?;
+    let mut record = Record::load(&path);
+    let mut gh = copies::gh_cli;
+    let made = copies::propose_copies(root, baton, &today(), &mut record, &mut gh);
+    // What was made is recorded even if linking failed, so a copy is never made twice.
+    record
+        .save(&path)
+        .map_err(|e| format!("made copies but couldn't record them: {e}"))?;
+    made
+}
+
+/// What the project's GitHub copies say (plan 14 §6): answers by each ask's who, and notes on
+/// the rest. Reads only; each answer is recorded with its own click.
+pub fn asks_sync(root: &Path, baton: &str) -> Result<sy_session::copies::SyncReport, String> {
+    let text = sy_session::asks::read(root, baton)?;
+    let mut gh = sy_session::copies::gh_cli;
+    sy_session::copies::sync(
+        &text,
+        &sy_session::asks::asks_path(baton),
+        &today(),
+        &mut gh,
+    )
 }
 
 /// The baton's open-asks view brought up to date, or none when it already is.

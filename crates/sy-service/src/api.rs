@@ -927,11 +927,17 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let mut decision = None;
             let proposal = match req.method.as_str() {
                 "ask_answer" => {
+                    let via = req
+                        .params
+                        .get("via")
+                        .and_then(Value::as_str)
+                        .unwrap_or("app");
                     let (p, d) = crate::sessions::answer(
                         &root,
                         &path,
                         param(&req.params, "id")?,
                         param(&req.params, "answer")?,
+                        via,
                     )
                     .map_err(failed)?;
                     decision = d;
@@ -962,6 +968,35 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             } else {
                 Ok(saved_json(&saved, true))
             }
+        }
+        // Asks' GitHub copies (plan 14 §6, A3). Making them publishes the questions, so only on a
+        // person's click; reading them back writes nothing.
+        "asks_copy" | "asks_sync" => {
+            let path = {
+                let ix = shared.index.lock().map_err(failed)?;
+                crate::views::baton(&ix, param(&req.params, "path")?).map_err(failed)?
+            };
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            if req.method == "asks_sync" {
+                return serde_json::to_value(
+                    crate::sessions::asks_sync(&root, &path).map_err(failed)?,
+                )
+                .map_err(failed);
+            }
+            let (proposal, report) = crate::sessions::asks_copy(&root, &path).map_err(failed)?;
+            let saved = match proposal {
+                Some(p) => {
+                    let store = shared
+                        .store
+                        .as_ref()
+                        .ok_or_else(|| failed("this service keeps no proposals"))?;
+                    let created =
+                        chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                    Some(saved_json(&store.save(&p, &created).map_err(failed)?, true))
+                }
+                None => None,
+            };
+            Ok(json!({"proposal": saved, "report": report}))
         }
         // A person puts a session first, or not (plan 13 §6.3). The window is a person's click;
         // agents reach the registry through the CLI, which asks at a terminal for this.

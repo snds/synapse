@@ -1590,3 +1590,340 @@ fn an_ask_whose_item_collides_with_a_live_claim_is_marked_and_moved_up() {
     );
     assert_eq!(ids(&more)[2..6], ["a-wide", "a-x", "i-updater", "a-old"]);
 }
+
+// ------------------------------------------------------------------ copies (plan 14 §6, A3)
+
+use crate::copies::{self, Record};
+
+const COPIED: &str = "# Asks\n<!-- sy:asks copies=\"github:snds/synapse\" logins=\"sean=snds\" -->\n\n\
+- [ ] Where are updates published? <a name=\"a-up\"></a>\n  \
+<!-- sy:ask id=a-up kind=decide who=sean since=2026-10-18 options=\"releases repo | bucket\" -->\n\
+- [ ] Send the fix-backs <a name=\"a-fix\"></a>\n  <!-- sy:ask id=a-fix kind=do who=sean since=2026-10-20 -->\n\
+- [ ] Apple support replies <a name=\"a-apple\"></a>\n  <!-- sy:ask id=a-apple kind=wait who=apple since=2026-10-28 -->\n";
+
+type Calls = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
+/// A stand-in for gh: answers each call from the first matching (needle, reply) and records it.
+fn fake_gh(
+    replies: Vec<(&'static str, String)>,
+) -> (impl FnMut(&[String]) -> Result<String, String>, Calls) {
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = calls.clone();
+    let f = move |args: &[String]| {
+        let line = args.join(" ");
+        seen.borrow_mut().push(line.clone());
+        replies
+            .iter()
+            .find(|(needle, _)| line.contains(needle))
+            .map(|(_, r)| Ok(r.clone()))
+            .unwrap_or_else(|| Err(format!("unexpected gh call: {line}")))
+    };
+    (f, calls)
+}
+
+const SETUP_ON: &str = r#"{"data":{"repository":{"id":"R1","hasDiscussionsEnabled":true,"discussionCategories":{"nodes":[{"id":"C0","name":"General","isAnswerable":false},{"id":"C9","name":"Q&A","isAnswerable":true}]}}}}"#;
+
+#[test]
+fn copies_are_off_until_the_header_names_a_repo() {
+    let text = COPIED.replace(" copies=\"github:snds/synapse\"", "");
+    let mut gh = |_: &[String]| -> Result<String, String> { panic!("no call when copies are off") };
+    let err = copies::make(
+        &text,
+        "asks.md",
+        "2026-10-29",
+        &mut Record::default(),
+        &mut gh,
+    )
+    .unwrap_err();
+    assert!(err.contains("copies are off"), "{err}");
+    let asks = asks::parse(COPIED, "asks.md", "2026-10-29");
+    assert_eq!(
+        copies::repo_of(&asks).unwrap(),
+        ("snds".to_owned(), "synapse".to_owned())
+    );
+    assert_eq!(copies::login_of(&asks, "sean"), "snds");
+}
+
+#[test]
+fn a_decide_ask_gets_a_qa_discussion_and_a_do_ask_an_issue() {
+    let (mut gh, calls) = fake_gh(vec![
+        ("hasDiscussionsEnabled", SETUP_ON.to_owned()),
+        ("createDiscussion", r#"{"data":{"createDiscussion":{"discussion":{"url":"https://github.com/snds/synapse/discussions/7"}}}}"#.to_owned()),
+        ("issue create", "https://github.com/snds/synapse/issues/41\n".to_owned()),
+    ]);
+    let mut record = Record::default();
+    let (after, rep) =
+        copies::make(COPIED, "p/asks.md", "2026-10-29", &mut record, &mut gh).unwrap();
+    let kinds: Vec<(&str, &str)> = rep
+        .made
+        .iter()
+        .map(|m| (m.id.as_str(), m.kind.as_str()))
+        .collect();
+    assert_eq!(kinds, [("a-up", "discussion"), ("a-fix", "issue")]);
+    assert!(
+        calls.borrow().iter().any(|c| c.contains("cat=C9")),
+        "the Q&A category, not General"
+    );
+    assert!(
+        rep.notes.iter().any(|n| n.contains("wait ask")),
+        "{:?}",
+        rep.notes
+    );
+    let parsed = asks::parse(&after, "p/asks.md", "2026-10-29");
+    assert_eq!(
+        parsed.get("a-up").unwrap().copy.as_deref(),
+        Some("https://github.com/snds/synapse/discussions/7")
+    );
+    assert_eq!(
+        parsed.get("a-fix").unwrap().copy.as_deref(),
+        Some("https://github.com/snds/synapse/issues/41")
+    );
+    assert!(parsed.get("a-apple").unwrap().copy.is_none());
+    assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
+    assert_eq!(record.copies.len(), 2);
+    // The body points back at the file and names whose answer counts.
+    let body = copies::body(&parsed, parsed.get("a-up").unwrap());
+    assert!(
+        body.contains("`p/asks.md` as `a-up`") && body.contains("Only @snds's answer"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_copy_in_the_record_is_linked_not_made_again() {
+    let mut record = Record::default();
+    record.copies.insert(
+        "asks.md#a-up".to_owned(),
+        "https://github.com/snds/synapse/discussions/7".to_owned(),
+    );
+    record.copies.insert(
+        "asks.md#a-fix".to_owned(),
+        "https://github.com/snds/synapse/issues/41".to_owned(),
+    );
+    let mut gh = |a: &[String]| -> Result<String, String> {
+        Err(format!("no call expected: {}", a.join(" ")))
+    };
+    let (after, rep) = copies::make(COPIED, "asks.md", "2026-10-29", &mut record, &mut gh).unwrap();
+    assert!(
+        rep.made.iter().all(|m| m.recorded) && rep.made.len() == 2,
+        "{rep:?}"
+    );
+    assert!(after.contains("copy=https://github.com/snds/synapse/discussions/7"));
+}
+
+#[test]
+fn no_discussions_means_no_copy_never_an_issue() {
+    let (mut gh, calls) = fake_gh(vec![
+        ("hasDiscussionsEnabled", r#"{"data":{"repository":{"id":"R1","hasDiscussionsEnabled":false,"discussionCategories":{"nodes":[]}}}}"#.to_owned()),
+        ("issue create", "https://github.com/snds/synapse/issues/41\n".to_owned()),
+    ]);
+    let (after, rep) = copies::make(
+        COPIED,
+        "asks.md",
+        "2026-10-29",
+        &mut Record::default(),
+        &mut gh,
+    )
+    .unwrap();
+    assert_eq!(
+        rep.made.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        ["a-fix"]
+    );
+    assert!(
+        rep.notes
+            .iter()
+            .any(|n| n.contains("Discussions isn't turned on")),
+        "{:?}",
+        rep.notes
+    );
+    assert_eq!(
+        calls
+            .borrow()
+            .iter()
+            .filter(|c| c.contains("issue create"))
+            .count(),
+        1,
+        "only the do ask"
+    );
+    assert!(
+        asks::parse(&after, "asks.md", "2026-10-29")
+            .get("a-up")
+            .unwrap()
+            .copy
+            .is_none()
+    );
+}
+
+fn linked() -> String {
+    COPIED
+        .replace("options=\"releases repo | bucket\" -->", "copy=https://github.com/snds/synapse/discussions/7\n       options=\"releases repo | bucket\" -->")
+        .replace("since=2026-10-20 -->", "since=2026-10-20 copy=https://github.com/snds/synapse/issues/41 -->")
+}
+
+fn discussion_answer(login: &str, body: &str) -> String {
+    format!(
+        r#"{{"data":{{"repository":{{"discussion":{{"url":"https://github.com/snds/synapse/discussions/7","answer":{{"body":{},"url":"https://github.com/snds/synapse/discussions/7#discussioncomment-9","author":{{"login":"{login}"}}}}}}}}}}}}"#,
+        serde_json::json!(body)
+    )
+}
+
+fn closed_issue(closer: &str, comment_by: &str) -> String {
+    format!(
+        r#"{{"data":{{"repository":{{"issue":{{"url":"https://github.com/snds/synapse/issues/41","state":"CLOSED","comments":{{"nodes":[{{"body":"Sent both.","url":"https://github.com/snds/synapse/issues/41#issuecomment-3","author":{{"login":"{comment_by}"}}}}]}},"timelineItems":{{"nodes":[{{"actor":{{"login":"{closer}"}}}}]}}}}}}}}}}"#
+    )
+}
+
+#[test]
+fn answers_by_who_come_back_word_for_word() {
+    let text = linked();
+    assert!(
+        asks::parse(&text, "asks.md", "2026-10-29")
+            .problems
+            .is_empty()
+    );
+    let (mut gh, _) = fake_gh(vec![
+        (
+            "discussion(number",
+            discussion_answer(
+                "snds",
+                "The releases repo.\n\nPublic, so the updater can read it.",
+            ),
+        ),
+        ("issue(number", closed_issue("snds", "snds")),
+    ]);
+    let rep = copies::sync(&text, "asks.md", "2026-10-29", &mut gh).unwrap();
+    let got: Vec<(&str, &str, &str)> = rep
+        .found
+        .iter()
+        .map(|f| (f.id.as_str(), f.words.as_str(), f.by.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "a-up",
+                "The releases repo. Public, so the updater can read it.",
+                "sean"
+            ),
+            ("a-fix", "Sent both.", "sean")
+        ]
+    );
+    let after = copies::apply(&text, &rep.found, "2026-10-29").unwrap();
+    let parsed = asks::parse(&after, "asks.md", "2026-10-29");
+    let up = parsed.get("a-up").unwrap();
+    assert_eq!(
+        (up.status.as_str(), up.via.as_deref(), up.by.as_deref()),
+        ("answered", Some("github"), Some("sean"))
+    );
+    assert_eq!(parsed.get("a-fix").unwrap().status, "done");
+}
+
+#[test]
+fn someone_elses_answer_or_close_is_reported_not_taken() {
+    let text = linked();
+    let (mut gh, _) = fake_gh(vec![
+        (
+            "discussion(number",
+            discussion_answer("helpful-bot", "Use a bucket."),
+        ),
+        ("issue(number", closed_issue("someone", "snds")),
+    ]);
+    let rep = copies::sync(&text, "asks.md", "2026-10-29", &mut gh).unwrap();
+    assert!(rep.found.is_empty(), "{:?}", rep.found);
+    assert!(
+        rep.notes
+            .iter()
+            .any(|n| n.contains("@helpful-bot's, not @snds's")),
+        "{:?}",
+        rep.notes
+    );
+    assert!(
+        rep.notes.iter().any(|n| n.contains("closed by @someone")),
+        "{:?}",
+        rep.notes
+    );
+    // Sean closing without a comment records nothing either.
+    let (mut gh, _) = fake_gh(vec![
+        (
+            "discussion(number",
+            r#"{"data":{"repository":{"discussion":{"url":"x","answer":null}}}}"#.to_owned(),
+        ),
+        ("issue(number", closed_issue("snds", "someone")),
+    ]);
+    let rep = copies::sync(&text, "asks.md", "2026-10-29", &mut gh).unwrap();
+    assert!(
+        rep.found.is_empty() && rep.notes.iter().any(|n| n.contains("without a comment")),
+        "{rep:?}"
+    );
+}
+
+#[test]
+fn a_file_and_copy_that_disagree_are_both_shown() {
+    let answered = asks::answer(
+        &linked(),
+        "a-up",
+        &asks::Answer {
+            words: "The bucket.".to_owned(),
+            by: "sean".to_owned(),
+            via: "app".to_owned(),
+        },
+        "2026-10-29",
+    )
+    .unwrap();
+    let (mut gh, _) = fake_gh(vec![
+        ("discussion(number", discussion_answer("snds", "The releases repo.")),
+        ("issue(number", r#"{"data":{"repository":{"issue":{"url":"x","state":"OPEN","comments":{"nodes":[]},"timelineItems":{"nodes":[]}}}}}"#.to_owned()),
+    ]);
+    let rep = copies::sync(&answered, "asks.md", "2026-10-29", &mut gh).unwrap();
+    assert!(rep.found.is_empty());
+    assert!(
+        rep.notes.iter().any(|n| n.contains("disagree")
+            && n.contains("The bucket.")
+            && n.contains("The releases repo.")),
+        "{:?}",
+        rep.notes
+    );
+}
+
+#[test]
+fn a_copy_link_is_written_once_and_kept_through_an_answer() {
+    let once = asks::set_copy(
+        COPIED,
+        "a-up",
+        "https://github.com/snds/synapse/discussions/7",
+        "2026-10-29",
+    )
+    .unwrap();
+    assert!(
+        asks::set_copy(
+            &once,
+            "a-up",
+            "https://github.com/snds/synapse/discussions/8",
+            "2026-10-29"
+        )
+        .is_err()
+    );
+    assert!(
+        asks::set_copy(COPIED, "a-up", "docs/x.md", "2026-10-29").is_err(),
+        "only a web link"
+    );
+    let answered = asks::answer(
+        &once,
+        "a-up",
+        &asks::Answer {
+            words: "Yes.".into(),
+            by: "sean".into(),
+            via: "app".into(),
+        },
+        "2026-10-29",
+    )
+    .unwrap();
+    assert_eq!(
+        asks::parse(&answered, "asks.md", "2026-10-29")
+            .get("a-up")
+            .unwrap()
+            .copy
+            .as_deref(),
+        Some("https://github.com/snds/synapse/discussions/7")
+    );
+}

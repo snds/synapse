@@ -15,7 +15,7 @@ import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
-  type Ask, type Before, type Connection, type DecisionDraft, type Moment, type Note, type OrderEntry, type Project, type ProjectWork, type RunAsk, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
+  type Ask, type Asks, type Before, type Connection, type CopyReport, type DecisionDraft, type SyncReport, type Moment, type Note, type OrderEntry, type Project, type ProjectWork, type RunAsk, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
 import { fieldItem, fieldKey } from "@/lib/links";
@@ -545,6 +545,7 @@ function ChecklistSection({ project, work, list, order }: { project: Project; wo
       )}
       <Problems problems={[...list.problems, ...(work.asks?.problems ?? [])]} />
       {work.asks && <AsksViewUpdate project={project} hasView={work.has_asks_view} />}
+      {work.asks && <AskCopies project={project} asks={work.asks} />}
       <ViewUpdate project={project} hasView={work.has_view} repo={null} />
       <AddWorkForm project={project} list={list} />
       <p className="text-xs text-muted-foreground">
@@ -788,6 +789,7 @@ function AsksSection({ project, work, loading }: { project: Project; work?: Proj
       )}
       <Problems problems={asks.problems} />
       <AsksViewUpdate project={project} hasView={work.has_asks_view} />
+      <AskCopies project={project} asks={asks} />
       <p className="text-xs text-muted-foreground">From <span className="font-mono break-all">{asks.from}</span>.{work.decisions ? <> A decision's answer goes into <span className="font-mono break-all">{work.decisions.file}</span>{work.decisions.place === "checkout" ? " in the project's repository" : ""}.</> : " No decision log is named, so a decision's answer is recorded here only."}</p>
     </div>
   );
@@ -844,6 +846,13 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
           </blockquote>
         )}
         {a.reason && <p className="text-xs">Dropped: {a.reason}</p>}
+        {a.copy && (
+          <p className="text-xs">
+            <button type="button" onClick={() => open(a.copy!)} className="inline-flex items-center gap-1 text-primary underline-offset-2 outline-none hover:underline focus-visible:underline" title={`Opens ${a.copy} in your browser`}>
+              <Icon name="open_in_new" data-icon="inline-start" /> Its copy on GitHub
+            </button>
+          </p>
+        )}
         {proposal ? (
           <>
             {decision && <DecisionNote d={decision} />}
@@ -935,6 +944,121 @@ function DecisionNote({ d }: { d: DecisionDraft }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Asks a copy would be made for: open, with an id, and copied by kind (do → issue; decide and answer → Q&A). */
+function wantingCopy(asks: Asks): Ask[] {
+  return asks.asks.filter((a) => a.status === "open" && a.id && !a.copy && a.kind !== "wait");
+}
+
+/**
+ * The asks' copies on GitHub (plan 14 §6, A3), when the asks file's header turns them on. Making
+ * copies posts the questions there, so it asks first. Checking reads the copies and lists each
+ * answer the ask's own person wrote; you record each one, and it goes through the same review as an
+ * answer given here. Anything else they hold is only reported.
+ */
+function AskCopies({ project, asks }: { project: Project; asks: Asks }) {
+  const [confirming, setConfirming] = useState(false);
+  const [made, setMade] = useState<{ proposal: SavedProposal | null; report: CopyReport } | null>(null);
+  const [synced, setSynced] = useState<SyncReport | null>(null);
+  const make = useMutation({
+    mutationFn: () => api<{ proposal: SavedProposal | null; report: CopyReport }>("asks_copy", { path: project.path }),
+    onSuccess: (r) => { setConfirming(false); setMade(r); },
+    onError: (e) => toast.error(String(e)),
+  });
+  const check = useMutation({
+    mutationFn: () => api<SyncReport>("asks_sync", { path: project.path }),
+    onSuccess: (r) => (r.found.length === 0 && r.notes.length === 0 ? toast("No new answers on the copies") : setSynced(r)),
+    onError: (e) => toast.error(String(e)),
+  });
+  if (!asks.copies) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Copies on GitHub are off for this project. To turn them on, add <span className="font-mono">copies="github:owner/name"</span> and <span className="font-mono">logins="you=your-login"</span> to the <span className="font-mono">sy:asks</span> line at the top of <span className="font-mono break-all">{asks.from}</span>.
+      </p>
+    );
+  }
+  const repo = asks.copies.replace(/^github:/, "");
+  const want = wantingCopy(asks);
+  const questions = want.filter((a) => a.kind !== "do").length;
+  const tasks = want.length - questions;
+  const asksById = new Map(asks.asks.map((a) => [a.id, a]));
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      <p className="text-muted-foreground">Copies go to <span className="font-mono">{repo}</span> on GitHub. The asks file stays the record; only an answer by the ask's own person is taken from a copy.</p>
+      {confirming ? (
+        <div className="flex flex-col gap-2 rounded-md border p-3">
+          <p>
+            This posts {questions > 0 && (questions === 1 ? "1 question as a Q&A discussion" : `${questions} questions as Q&A discussions`)}{questions > 0 && tasks > 0 && " and "}{tasks > 0 && (tasks === 1 ? "1 task as an issue" : `${tasks} tasks as issues`)} to <span className="font-mono">{repo}</span>, where anyone who can see the repository can read them. If Discussions is off there, the questions get no copy.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={make.isPending} onClick={() => make.mutate()}>{make.isPending ? <Spinner /> : <Icon name="publish" />} Post them</Button>
+            <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {want.length > 0 && !made && (
+            <Button variant="outline" onClick={() => setConfirming(true)}><Icon name="publish" /> Copy {want.length} ask{want.length === 1 ? "" : "s"} to GitHub</Button>
+          )}
+          {asks.asks.some((a) => a.copy) && (
+            <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending ? <Spinner /> : <Icon name="sync" />} Check the copies for answers</Button>
+          )}
+        </div>
+      )}
+      {made && (
+        <div className="flex flex-col gap-2">
+          {made.report.made.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {made.report.made.map((m) => (
+                <li key={m.id}><span className="font-mono">{m.id}</span>: {m.kind === "issue" ? "an issue" : "a Q&A discussion"}{m.recorded ? ", made before" : ""} — <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => open(m.url)}>{m.url.replace("https://github.com/", "")}</button></li>
+              ))}
+            </ul>
+          )}
+          {made.report.notes.map((n) => <p key={n} className="text-muted-foreground">{n}</p>)}
+          {made.proposal ? <ProposalReview proposal={made.proposal} onDone={() => setMade(null)} /> : <Button variant="ghost" onClick={() => setMade(null)}>Done</Button>}
+        </div>
+      )}
+      {synced && (
+        <div className="flex flex-col gap-2 rounded-md border p-3">
+          {synced.found.length > 0 ? (
+            <ul className="flex flex-col gap-3">
+              {synced.found.map((f) => <FoundAnswer key={f.id} project={project} ask={asksById.get(f.id)} found={f} />)}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No new answers on the copies.</p>
+          )}
+          {synced.notes.map((n) => <p key={n} className="text-muted-foreground">{n}</p>)}
+          <div><Button variant="ghost" onClick={() => setSynced(null)}>Close</Button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One answer found on a copy: its words, and a click to record them, reviewed like any answer. */
+function FoundAnswer({ project, ask, found }: { project: Project; ask?: Ask; found: SyncReport["found"][number] }) {
+  const [proposal, setProposal] = useState<SavedProposal | null>(null);
+  const [decision, setDecision] = useState<DecisionDraft | null>(null);
+  const record = useMutation({
+    mutationFn: () => api<{ proposal: SavedProposal; decision: DecisionDraft | null }>("ask_answer", { path: project.path, id: found.id, answer: found.words, via: "github" }),
+    onSuccess: (r) => { setProposal(r.proposal); setDecision(r.decision); },
+    onError: (e) => toast.error(String(e)),
+  });
+  return (
+    <li className="flex flex-col gap-1.5">
+      <p className="break-words">{ask ? linkWords(ask.question) : found.id}</p>
+      <blockquote className="border-l-2 pl-2 break-words">“{found.words}” <span className="text-muted-foreground">— {found.by}, on <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => open(found.url)}>its copy</button></span></blockquote>
+      {proposal ? (
+        <>
+          {decision && <DecisionNote d={decision} />}
+          <ProposalReview proposal={proposal} onDone={() => setProposal(null)} />
+        </>
+      ) : (
+        <div><Button variant="outline" disabled={record.isPending} onClick={() => record.mutate()}><Icon name="check" /> Record it</Button></div>
+      )}
+    </li>
   );
 }
 

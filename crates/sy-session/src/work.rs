@@ -765,7 +765,7 @@ fn blocked_lines(body: &str) -> BTreeSet<String> {
     out
 }
 
-fn gh(args: &[&str]) -> Result<String, String> {
+pub(crate) fn gh(args: &[&str]) -> Result<String, String> {
     let mut child = Command::new("gh")
         .args(args)
         .env("GH_PROMPT_DISABLED", "1")
