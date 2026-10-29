@@ -17,6 +17,7 @@
 pub mod agentfix;
 pub mod api;
 pub mod autostart;
+pub mod commit;
 pub mod conform;
 pub mod creates;
 pub mod icon;

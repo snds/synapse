@@ -23,7 +23,7 @@ export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decisio
 export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top"; tone: Tone }> = {
   waiting: { title: "Drafted, waiting for your review", does: "A fix for these is ready. Review the change, then accept or reject it.", icon: "rule", tone: "brand" },
   automatic: { title: "Fixes the app makes", does: "Mechanical fixes, drafted as one change for you to review.", icon: "build_circle", tone: "success" },
-  agent: { title: "Fixes Claude can draft", does: "Edits drafted on your OK and checked before and after. You review each change.", icon: "smart_toy", tone: "info" },
+  agent: { title: "Fixes Claude can draft", does: "Edits Claude makes on your OK, checked before and after. Fix them all at once, or draft one kind to review each change.", icon: "smart_toy", tone: "info" },
   decision: { title: "Needs your decision", does: "Moves and edits only you can decide. Each names its fix.", icon: "person", tone: "warning" },
   migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass_top", tone: "muted" },
 };
@@ -32,18 +32,12 @@ export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" 
 export type Tone = "brand" | "success" | "info" | "warning" | "muted";
 
 /**
- * What a fix changes, in words, for the checks an agent drafts most: what the dialog says before
- * a run. Other checks fall back to the issue's own "how to fix it".
+ * A fix's heading in the dialog, for the checks an agent drafts most. What the fix changes comes
+ * from the engine, a plain sentence per check (`sy_check::change`).
  */
-export const CHECK_CHANGE: Record<string, { what: (n: number) => string; change: string }> = {
-  "skills.description-length": {
-    what: (n) => `Shorten ${counted(n, "skill description")}`,
-    change: "Each description is cut to 1,024 characters or fewer. Routing detail can move into metadata.triggers.",
-  },
-  "structure.schema": {
-    what: (n) => `Fix the frontmatter in ${counted(n, "file")}`,
-    change: "Each value that doesn't match its schema is corrected to a value that does.",
-  },
+export const CHECK_CHANGE: Record<string, { what: (n: number) => string }> = {
+  "skills.description-length": { what: (n) => `Shorten ${counted(n, "skill description")}` },
+  "structure.schema": { what: (n) => `Fix the frontmatter in ${counted(n, "file")}` },
 };
 
 /** The overview's remedy hints: older services send none. */
@@ -128,11 +122,12 @@ export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLoca
 export type Planned = { check: string; files: string[]; what: string; change: string };
 
 /** A run's asks as kinds of fix, largest first, each in words. */
-export function planOf(e: { asks: { path: string; issues: { check: string; fix: string }[] }[] }): Planned[] {
-  const byCheck = new Map<string, { files: string[]; fix: string }>();
+export function planOf(e: { asks: { path: string; issues: { check: string; fix: string; change?: string }[] }[] }): Planned[] {
+  const byCheck = new Map<string, { files: string[]; change: string }>();
   for (const a of e.asks)
     for (const i of a.issues) {
-      const g = byCheck.get(i.check) ?? { files: [], fix: i.fix };
+      // The engine's plain sentence; an older service sends only the fix, in the agent's words.
+      const g = byCheck.get(i.check) ?? { files: [], change: i.change || plain(i.fix) };
       if (!g.files.includes(a.path)) g.files.push(a.path);
       byCheck.set(i.check, g);
     }
@@ -143,7 +138,7 @@ export function planOf(e: { asks: { path: string; issues: { check: string; fix: 
         check,
         files: g.files,
         what: known ? known.what(g.files.length) : `${groupTitle({ check, issues: [], files: g.files.length, worst: "info" })} (${counted(g.files.length, "file")})`,
-        change: known ? known.change : plain(g.fix),
+        change: g.change,
       };
     })
     .sort((a, b) => b.files.length - a.files.length);

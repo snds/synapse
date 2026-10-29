@@ -158,7 +158,7 @@ function NextSteps({ list }: { list: Step[] }) {
 const LINE: Record<Remedy, (n: number) => string> = {
   waiting: (n) => `${counted(n, "issue")} with a drafted fix to review`,
   automatic: (n) => `${counted(n, "issue")} the app can fix`,
-  agent: (n) => `${counted(n, "issue")} Claude can draft`,
+  agent: (n) => `${counted(n, "issue")} Claude can fix`,
   decision: (n) => `${counted(n, "issue")} ${n === 1 ? "needs" : "need"} your decision`,
   migration: (n) => `${counted(n, "issue")} ${n === 1 ? "waits" : "wait"} on the migration`,
 };
@@ -179,7 +179,7 @@ function HealthCard({ data }: { data: OverviewData }) {
     ) : r === "automatic" ? (
       <DraftAutomatic checks={checks} variant="outline" label="Draft" />
     ) : r === "agent" ? (
-      <AgentFix scope={{ checks }} variant="outline" label="Draft" />
+      <AgentFix scope={{ checks }} variant="outline" />
     ) : r === "decision" ? (
       <Link to="/health" className={cn(buttonVariants({ variant: "outline"}))}>See them</Link>
     ) : null;
