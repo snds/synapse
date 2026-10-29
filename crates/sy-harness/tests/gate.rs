@@ -491,3 +491,60 @@ fn a_run_records_its_project_and_item_once_and_old_runs_read_without_them() {
     assert_eq!((&rec.project, &rec.item), (&None, &None));
     assert!(!serde_json::to_string(&rec).unwrap().contains("project"));
 }
+
+#[test]
+fn a_run_waits_on_a_person_only_for_undecided_must_criteria_it_can_still_count() {
+    let rec = |reason: &str, criteria: Value, decided: &[&str]| {
+        let mut r: gate::RunRecord = serde_json::from_value(serde_json::json!({
+            "run": "run-0000000000000001", "harness": "x", "harness_hash": "h", "task": "t",
+            "attempts": [{"attempt": 1, "key": "k", "verdict": {
+                "result": "blocked", "blocked": {"reason": reason}, "criteria": criteria}}],
+        }))
+        .unwrap();
+        for d in decided {
+            r.decisions.insert(
+                (*d).to_owned(),
+                gate::Decision {
+                    result: "pass".into(),
+                    by: "sean".into(),
+                    at: "now".into(),
+                    note: None,
+                },
+            );
+        }
+        r
+    };
+    let criteria = serde_json::json!([
+        {"id": "C1", "level": "must", "class": "person", "result": "not-run", "counted": true},
+        {"id": "C2", "level": "should", "class": "person", "result": "not-run", "counted": true},
+        {"id": "C3", "level": "must", "class": "measured", "result": "not-run", "counted": false},
+        {"id": "C4", "level": "must", "class": "measured", "result": "pass", "counted": true},
+        {"id": "C5", "level": "must-not", "class": "person", "result": "not-run", "counted": true},
+    ]);
+    assert_eq!(
+        rec("needs-person", criteria.clone(), &[]).waiting_on_person(),
+        ["C1", "C3", "C5"]
+    );
+    assert_eq!(
+        rec("needs-person", criteria.clone(), &["C1"]).waiting_on_person(),
+        ["C3", "C5"]
+    );
+    assert!(
+        rec("harness-changed", criteria.clone(), &[])
+            .waiting_on_person()
+            .is_empty()
+    );
+    assert!(
+        rec("retry-cap", criteria, &[])
+            .waiting_on_person()
+            .is_empty()
+    );
+    // Gated before the harness-changed reason: every criterion carries the refusal.
+    let refused = serde_json::json!([{"id": "C1", "level": "must", "class": "person", "result": "not-run",
+        "counted": true, "note": "not run: the harness isn't the reviewed one"}]);
+    assert!(
+        rec("needs-person", refused, &[])
+            .waiting_on_person()
+            .is_empty()
+    );
+}

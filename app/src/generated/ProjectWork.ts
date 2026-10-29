@@ -3,6 +3,7 @@ import type { Asks } from "./Asks";
 import type { DecisionLog } from "./DecisionLog";
 import type { Event } from "./Event";
 import type { OrderEntry } from "./OrderEntry";
+import type { RunAsk } from "./RunAsk";
 import type { SessionReport } from "./SessionReport";
 import type { SessionRow } from "./SessionRow";
 import type { Tracker } from "./Tracker";
@@ -34,6 +35,10 @@ has_view: boolean,
  * The project's open questions (plan 14), when it has an asks file.
  */
 asks: Asks | null, 
+/**
+ * Harness runs for this project that wait on a person's decision (plan 14 §12.3).
+ */
+runs: Array<RunAsk>, 
 /**
  * The checklist and its open asks as one list, in working order (plan 14 §12.4), when the
  * checklist is the work list.

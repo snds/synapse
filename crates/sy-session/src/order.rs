@@ -21,6 +21,8 @@ use crate::work::{WorkItem, WorkList};
 /// An open ask as the order sees it: from the asks file, or a harness run waiting on a person.
 #[derive(Debug, Clone, Default)]
 pub struct Pending {
+    /// `ask` for the asks file's, `run` for a harness run waiting on a person.
+    pub kind: String,
     pub id: String,
     pub blocks: Vec<String>,
     pub goal: Option<String>,
@@ -55,9 +57,9 @@ pub struct Before {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[ts(export)]
 pub struct OrderEntry {
-    /// `item` or `ask`.
+    /// `item`, `ask`, or `run` (a harness run waiting on a person).
     pub kind: String,
-    /// The item's id (`line:<n>` for one without), or the ask's.
+    /// The item's id (`line:<n>` for one without), the ask's, or the run's.
     pub id: String,
     /// The goal it's listed under; none for items outside any goal.
     pub goal: Option<String>,
@@ -160,7 +162,11 @@ pub fn working_order(work: &WorkList, asks: &[Pending], live: &[Live]) -> Vec<Or
         )
     };
     let ask_entry = |p: &Placed| OrderEntry {
-        kind: "ask".into(),
+        kind: if asks[p.n].kind.is_empty() {
+            "ask".into()
+        } else {
+            asks[p.n].kind.clone()
+        },
         id: asks[p.n].id.clone(),
         goal: p.goal.clone(),
         above: p.above.map(|m| item_id(&work.items[m])),
@@ -223,6 +229,7 @@ pub fn pending(asks: &crate::asks::Asks) -> Vec<Pending> {
         .filter(|a| a.open())
         .filter_map(|a| {
             Some(Pending {
+                kind: "ask".into(),
                 id: a.id.clone()?,
                 blocks: a.blocks.clone(),
                 goal: a.goal.clone(),

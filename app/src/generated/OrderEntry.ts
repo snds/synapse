@@ -6,11 +6,11 @@ import type { Before } from "./Before";
  */
 export type OrderEntry = { 
 /**
- * `item` or `ask`.
+ * `item`, `ask`, or `run` (a harness run waiting on a person).
  */
 kind: string, 
 /**
- * The item's id (`line:<n>` for one without), or the ask's.
+ * The item's id (`line:<n>` for one without), the ask's, or the run's.
  */
 id: string, 
 /**

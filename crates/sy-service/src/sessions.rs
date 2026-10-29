@@ -48,6 +48,8 @@ pub struct ProjectWork {
     pub has_view: bool,
     /// The project's open questions (plan 14), when it has an asks file.
     pub asks: Option<sy_session::asks::Asks>,
+    /// Harness runs for this project that wait on a person's decision (plan 14 §12.3).
+    pub runs: Vec<RunAsk>,
     /// The checklist and its open asks as one list, in working order (plan 14 §12.4), when the
     /// checklist is the work list.
     pub order: Option<Vec<sy_session::order::OrderEntry>>,
@@ -69,6 +71,61 @@ pub struct SessionRow {
     pub claims: Vec<sy_session::registry::Claim>,
     pub score: sy_session::score::Score,
     pub paused: Vec<sy_session::registry::Paused>,
+}
+
+/// A harness run that waits on a person, as its project shows it: a decide ask, read from the run
+/// record and never copied into the asks file (plan 14 Q7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RunAsk {
+    pub run: String,
+    pub harness: String,
+    pub task: String,
+    /// The criteria waiting on you.
+    pub criteria: Vec<String>,
+    /// The work-list item the run was for, which it holds up.
+    pub item: Option<String>,
+    /// When its latest attempt was gated.
+    pub at: String,
+    #[ts(type = "number | null")]
+    pub age_days: Option<i64>,
+}
+
+/// The harness runs recorded for this project that wait on a person.
+pub fn run_asks(root: &Path, baton: &str) -> Vec<RunAsk> {
+    let Some(dir) = sy_index::Index::default_path(root).map(|p| p.with_extension("runs")) else {
+        return Vec::new();
+    };
+    let today = chrono::Local::now().date_naive();
+    sy_harness::gate::Runs::at(&dir)
+        .list()
+        .into_iter()
+        .filter(|r| r.project.as_deref() == Some(baton))
+        .filter_map(|r| {
+            let criteria = r.waiting_on_person();
+            if criteria.is_empty() {
+                return None;
+            }
+            let at = r
+                .attempts
+                .last()
+                .and_then(|a| a.verdict["at"].as_str())
+                .unwrap_or("")
+                .to_owned();
+            let age_days = chrono::DateTime::parse_from_rfc3339(&at)
+                .ok()
+                .map(|d| (today - d.date_naive()).num_days());
+            Some(RunAsk {
+                run: r.run,
+                harness: r.harness,
+                task: r.task,
+                criteria,
+                item: r.item,
+                at,
+                age_days,
+            })
+        })
+        .collect()
 }
 
 /// The sessions still running, and what they hold, for the checklist's collision marks.
@@ -114,11 +171,19 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
     let decisions = asks
         .as_ref()
         .and_then(|a| decision_log(root, baton, a, &links));
+    let runs = run_asks(root, baton);
     let order = work.as_ref().map(|w| {
-        let pending = asks
+        let mut pending = asks
             .as_ref()
             .map(sy_session::order::pending)
             .unwrap_or_default();
+        pending.extend(runs.iter().map(|r| sy_session::order::Pending {
+            kind: "run".into(),
+            id: r.run.clone(),
+            blocks: r.item.iter().cloned().collect(),
+            goal: None,
+            age_days: r.age_days,
+        }));
         sy_session::order::working_order(w, &pending, &live(&sessions))
     });
     Ok(ProjectWork {
@@ -129,6 +194,7 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
         work,
         has_view,
         asks,
+        runs,
         order,
         has_asks_view: text.contains(&format!("<!-- sy:view {} -->", sy_session::asks::ASKS_VIEW)),
         decisions,

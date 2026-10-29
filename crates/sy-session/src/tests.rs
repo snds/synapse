@@ -1436,6 +1436,7 @@ const ORDER_LIST: &str = r#"# Checklist — Synapse
 
 fn pend(id: &str, blocks: &[&str], age: Option<i64>) -> order::Pending {
     order::Pending {
+        kind: "ask".into(),
         id: id.into(),
         blocks: blocks.iter().map(|b| (*b).to_owned()).collect(),
         goal: None,

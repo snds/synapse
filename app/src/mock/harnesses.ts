@@ -320,6 +320,8 @@ export const sampleHarnesses: Harnesses = {
   runs: [
     {
       "run": "run-c517c0ba11a5a24b",
+      "project": "07-projects/26-app/SESSION-STATE.md",
+      "item": "i-tray",
       "harness": "visual-qa.literal",
       "task": "check the settings screen against the reference",
       "attempts": 1,

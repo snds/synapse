@@ -464,6 +464,41 @@ pub struct RunRecord {
     pub evidence: Option<String>,
 }
 
+impl RunRecord {
+    /// The criteria of its latest attempt that wait on a person (plan 14 §12.3: a run's ask): held
+    /// as `needs-person`, not run, decided only by a person (or a measured check no trusted tool
+    /// decides here), `must` or `must-not`, and not yet decided. None when the harness changed, or
+    /// for a run gated before that reason, whose every criterion carries the refusal: the gate
+    /// refuses it whatever you decide. The Harnesses screen's `waitingOnYou` says the same.
+    pub fn waiting_on_person(&self) -> Vec<String> {
+        let Some(v) = self.attempts.last().map(|a| &a.verdict) else {
+            return Vec::new();
+        };
+        let criteria = v["criteria"].as_array().map_or(&[][..], Vec::as_slice);
+        let refused = !criteria.is_empty()
+            && criteria
+                .iter()
+                .all(|c| c["note"] == "not run: the harness isn't the reviewed one");
+        if v["result"] != "blocked"
+            || v.pointer("/blocked/reason") != Some(&json!("needs-person"))
+            || refused
+        {
+            return Vec::new();
+        }
+        criteria
+            .iter()
+            .filter(|c| c["result"] == "not-run")
+            .filter(|c| {
+                c["class"] == "person" || (c["class"] == "measured" && c["counted"] != true)
+            })
+            .filter(|c| c["level"] != "should")
+            .filter_map(|c| c["id"].as_str())
+            .filter(|id| !self.decisions.contains_key(*id))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
 /// A workspace's run records, in its state folder.
 pub struct Runs {
     pub dir: PathBuf,

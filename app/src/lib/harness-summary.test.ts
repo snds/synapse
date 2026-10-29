@@ -2,7 +2,7 @@
 // supply below 100% reads as information with what's missing, never as a failure to act on.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeSpans, heldReason, needsYou, newestFirst, nothingWaits, resultWords, supplyNote, waitingOnYou } from "./harness-summary.ts";
+import { codeSpans, heldReason, homeCount, homes, needsYou, proposalHarness, newestFirst, nothingWaits, resultWords, supplyNote, waitingOnYou } from "./harness-summary.ts";
 import { GLOSSARY } from "./glossary.ts";
 import type { Harnesses, HarnessRow, RunRow } from "./harnesses.ts";
 
@@ -90,4 +90,39 @@ test("every glossary entry is a short plain sentence", () => {
     assert.ok(g.means.length <= 220, `${id}: ${g.means.length} characters is too long for hover help`);
     assert.ok(!/\b(TODO|TBD)\b/.test(g.means), id);
   }
+});
+
+test("no ask shows only on Harnesses: each has a project or the Workspace entry (plan 14 §12.3)", () => {
+  const app = "07-projects/26-app/SESSION-STATE.md";
+  const d: Harnesses = {
+    harnesses: [], surfaces: [], checks: [],
+    runs: [
+      run({ run: "run-a", project: app, item: "i-tray" }),
+      run({ run: "run-b", project: null }),
+      run({ run: "run-c", project: "07-projects/99-gone/SESSION-STATE.md" }),
+      run({ run: "run-d", project: app, harness: "research.summary", result: "pass", blocked: null }),
+    ],
+    tools: [
+      { tool: "colors", implements: ["c3"], hash: "x", trusted: false, trusted_by: null, why: "", manifest: "", entry: "", files: [] },
+      { tool: "links", implements: ["c4"], hash: "y", trusted: true, trusted_by: "you", why: "", manifest: "", entry: "", files: [] },
+    ],
+    proposals: [
+      { id: "p1", title: "⚑ Harness research.summary: what changes", state: "pending", created: "" },
+      { id: "p2", title: "Harness nobody.uses", state: "pending", created: "" },
+    ],
+  };
+  const h = homes(d, [app]);
+  const inApp = h.projects.get(app)!;
+  assert.deepEqual(inApp.decisions.map((x) => x.run.run), ["run-a"]);
+  assert.deepEqual(inApp.proposals.map((p) => p.id), ["p1"], "a change shows where its harness is used");
+  assert.deepEqual(h.workspace.decisions.map((x) => x.run.run), ["run-b", "run-c"], "no project, or one not here");
+  assert.deepEqual(h.workspace.untrusted.map((t) => t.tool), ["colors"]);
+  assert.deepEqual(h.workspace.proposals.map((p) => p.id), ["p2"]);
+  // Every thing Harnesses would list as waiting for you has a home.
+  const n = needsYou(d);
+  const homed = homeCount(h.workspace) + [...h.projects.values()].reduce((t, x) => t + x.decisions.length, 0);
+  assert.equal(n.decisions.length + n.untrusted.length + h.workspace.proposals.length, homed);
+  for (const p of d.proposals) assert.ok(h.workspace.proposals.includes(p) || [...h.projects.values()].some((x) => x.proposals.includes(p)), p.id);
+  assert.equal(proposalHarness({ title: "Harness visual-qa.review: runs it would change" }), "visual-qa.review");
+  assert.equal(proposalHarness({ title: "Add i-x to checklist.md" }), null);
 });

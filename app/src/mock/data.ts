@@ -374,10 +374,13 @@ function ordinarySample(method: string, params: unknown): unknown {
             { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], goal: null, refs: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", line: 15, age_days: 14 },
           ],
         },
+        // A harness run the gate recorded for this project, waiting on a person (plan 14 §12.3).
+        runs: [{ run: "run-c517c0ba11a5a24b", harness: "visual-qa.literal", task: "check the settings screen against the reference", criteria: ["c2", "c3", "c4", "c5"], item: "i-tray", at: "2026-10-28T18:57:43-07:00", age_days: 0 }],
         // The service's working order (plan 14 §12.4): a-palette's item collides with cc-7f3a's
         // claim on src/tray.rs, so it moves to the top of its goal.
         order: [
           { kind: "ask", id: "a-palette", goal: "g-stage2", above: "i-tray", before: { session: "cc-7f3a", label: "claude/tray-colors", item: "i-tray", why: "claimed src/tray.rs" } },
+          { kind: "run", id: "run-c517c0ba11a5a24b", goal: "g-stage2", above: "i-tray", before: { session: "cc-7f3a", label: "claude/tray-colors", item: "i-tray", why: "claimed src/tray.rs" } },
           { kind: "item", id: "i-service", goal: "g-stage2", above: null, before: null },
           { kind: "item", id: "i-screens", goal: "g-stage2", above: null, before: null },
           { kind: "ask", id: "a-updates", goal: "g-stage2", above: "i-signing", before: null },
