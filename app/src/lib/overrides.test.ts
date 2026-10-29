@@ -1,21 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eventWords, gateLabel, whoLine } from "./overrides.ts";
+import { confirmWords, gateLabel, whoLine } from "./overrides.ts";
 
 test("gates read as plain words", () => {
   assert.equal(gateLabel("H25"), "employer-substance check");
   assert.equal(gateLabel("GATE"), "pre-push hold");
 });
 
-test("who and where names the device, surface, session and how it was authorised", () => {
-  assert.equal(
-    whoLine({ device: "personal-mbp", surface: "claude-code/claude-desktop", session: "abc", via: "prompt-hook" }),
-    "personal-mbp · claude-code/claude-desktop · session abc · typed in chat, allowed in the app",
-  );
-  assert.equal(whoLine({ device: "pc", surface: "terminal", session: null, via: "terminal" }), "pc · terminal · typed in a terminal");
+test("where names the device, surface and session", () => {
+  assert.equal(whoLine({ device: "personal-mbp", surface: "claude-code/claude-desktop", session: "abc" }), "personal-mbp · claude-code/claude-desktop · session abc");
+  assert.equal(whoLine({ device: "pc", surface: "terminal", session: null }), "pc · terminal");
 });
 
-test("a refused override reads as refused", () => {
-  assert.equal(eventWords("refused").label, "Override refused");
-  assert.equal(eventWords("bypass-refused").tone, "text-danger-text");
+test("how it was confirmed comes from the record, item by item", () => {
+  assert.equal(confirmWords({ confirm: "code", mode: null, via: "prompt-hook" }), "You typed the confirm code in chat.");
+  assert.match(confirmWords({ confirm: "host-prompt", mode: "default", via: "prompt-hook" }), /default mode/);
+  assert.match(confirmWords({ confirm: null, mode: null, via: "prompt-hook" }), /predates/);
 });

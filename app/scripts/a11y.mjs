@@ -48,7 +48,6 @@ const SCREENS = [
   { name: "Harnesses: a run waiting for a person", route: "/harnesses?run=run-98163414cc31b57a" },
   { name: "History", route: "/history" },
   { name: "History: an override's sheet", route: "/history?override=ovr-20261029-1a2b3c" },
-  { name: "History: on this device", route: "/history?tab=device" },
   { name: "Library", route: "/library" },
   { name: "Library: a file open", route: "/library?file=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
   { name: "Graph", route: "/graph" },

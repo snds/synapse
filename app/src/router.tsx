@@ -111,10 +111,7 @@ const harnesses = createRoute({
 const history = createRoute({
   getParentRoute: () => root,
   path: "/history",
-  validateSearch: (s: Record<string, unknown>): { override?: string; tab?: "device" } => ({
-    override: str(s.override),
-    tab: s.tab === "device" ? "device" : undefined,
-  }),
+  validateSearch: (s: Record<string, unknown>): { override?: string } => ({ override: str(s.override) }),
   component: HistoryView,
 });
 

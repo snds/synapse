@@ -1,6 +1,5 @@
 //! Sean's gate overrides, for the History place: the workspace's signed ledger
-//! (`02-shared-references/gate-overrides.jsonl`, written by `09-tools/gate_override.py`) and the
-//! local receipts of overrides refused or used. Read-only. Each ledger line is checked against the
+//! (`02-shared-references/gate-overrides.jsonl`, written by `09-tools/gate_override.py`). Read-only. Each ledger line is checked against the
 //! tracked signers with `ssh-keygen -Y verify`, the same check the workspace's CI runs.
 
 use std::io::Write;
@@ -13,7 +12,6 @@ use serde_json::{Map, Value};
 
 pub const LEDGER: &str = "02-shared-references/gate-overrides.jsonl";
 pub const SIGNERS: &str = "02-shared-references/override-signers";
-pub const RECEIPTS: &str = ".workspace/state/receipts.jsonl";
 const NAMESPACE: &str = "ws-gate-override";
 
 /// One file an override let through: the H25 rule and how many hits above what was allowed.
@@ -50,24 +48,17 @@ pub struct Override {
     pub device: String,
     pub surface: String,
     pub session: Option<String>,
-    /// `prompt-hook` (typed in chat, confirmed in the app) or `terminal`.
+    /// `prompt-hook` (asked for in chat) or `terminal`.
     pub via: String,
+    /// How Sean confirmed it: `code` (typed `confirm <code>`), `host-prompt` (the host's Allow
+    /// prompt) or `terminal`. None on lines written before it was recorded.
+    pub confirm: Option<String>,
+    /// The permission mode the host reported, for a `host-prompt` confirmation.
+    pub mode: Option<String>,
     /// True when the line's signature checks out against the tracked signers.
     pub verified: bool,
     pub verify_note: String,
     pub commit: Option<OverrideCommit>,
-}
-
-/// A local receipt: an override applied, used at a push, or refused.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
-#[ts(export)]
-pub struct OverrideEvent {
-    pub at: String,
-    pub gate: Option<String>,
-    /// `override-applied`, `override`, `refused`, `bypass` or `bypass-refused`.
-    pub result: String,
-    pub reason: Option<String>,
-    pub session: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -75,8 +66,6 @@ pub struct OverrideEvent {
 pub struct Overrides {
     /// Newest first.
     pub overrides: Vec<Override>,
-    /// This device's receipts, newest first (never synced).
-    pub events: Vec<OverrideEvent>,
 }
 
 fn s(v: &Map<String, Value>, k: &str) -> String {
@@ -207,6 +196,8 @@ pub fn parse_ledger(text: &str, signers: &str) -> Vec<(Override, Map<String, Val
                 surface: s(&m, "surface"),
                 session: opt(&m, "session"),
                 via: opt(&m, "via").unwrap_or_else(|| "prompt-hook".into()),
+                confirm: opt(&m, "confirm"),
+                mode: opt(&m, "mode"),
                 verified,
                 verify_note,
                 commit: None,
@@ -215,40 +206,6 @@ pub fn parse_ledger(text: &str, signers: &str) -> Vec<(Override, Map<String, Val
         ));
     }
     out.sort_by(|a, b| b.0.at.cmp(&a.0.at));
-    out
-}
-
-/// This device's override receipts (gate overrides and pre-push bypasses), newest first.
-pub fn parse_receipts(text: &str) -> Vec<OverrideEvent> {
-    let mut out: Vec<OverrideEvent> = text
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter_map(|v| v.as_object().cloned())
-        .filter(|m| {
-            matches!(
-                m.get("action_class").and_then(Value::as_str),
-                Some("gate-override" | "gate-bypass")
-            )
-        })
-        .map(|m| {
-            let verdict = m.get("verdict").and_then(Value::as_object);
-            OverrideEvent {
-                at: s(&m, "ts"),
-                gate: opt(&m, "gate").or_else(|| {
-                    (m.get("action_class").and_then(Value::as_str) == Some("gate-bypass"))
-                        .then(|| "GATE".to_owned())
-                }),
-                result: verdict
-                    .and_then(|v| v.get("result"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_owned(),
-                reason: opt(&m, "reason").or_else(|| verdict.and_then(|v| opt(v, "reason"))),
-                session: opt(&m, "session"),
-            }
-        })
-        .collect();
-    out.sort_by(|a, b| b.at.cmp(&a.at));
     out
 }
 
@@ -263,10 +220,7 @@ pub fn list(root: &Path) -> Overrides {
             o
         })
         .collect();
-    Overrides {
-        overrides,
-        events: parse_receipts(&read(RECEIPTS)),
-    }
+    Overrides { overrides }
 }
 
 #[cfg(test)]
@@ -296,19 +250,5 @@ mod tests {
         assert_eq!((o.gate.as_str(), o.items[0].count), ("H25", 2));
         assert!(!o.verified);
         assert_eq!(o.verify_note, "unsigned");
-    }
-
-    #[test]
-    fn receipts_keep_only_override_rows_newest_first() {
-        let ev = parse_receipts(concat!(
-            r#"{"ts":"2026-10-29T10:00:00Z","action_class":"gate-override","gate":"H25","verdict":{"result":"refused","reason":"no live grant"}}"#,
-            "\n",
-            r#"{"ts":"2026-10-29T11:00:00Z","action_class":"close-out","verdict":{"result":"ok"}}"#,
-            "\n",
-            r#"{"ts":"2026-10-29T12:00:00Z","action_class":"gate-bypass","verdict":{"result":"bypass","reason":"CI down"}}"#,
-        ));
-        assert_eq!(ev.len(), 2);
-        assert_eq!(ev[0].gate.as_deref(), Some("GATE"));
-        assert_eq!(ev[1].reason.as_deref(), Some("no live grant"));
     }
 }
