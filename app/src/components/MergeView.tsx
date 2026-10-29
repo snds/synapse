@@ -220,7 +220,7 @@ function PickFolder({ open, onClose, onPlanned }: { open: boolean; onClose: () =
     onError: (e) => toast.error(`Couldn't plan it: ${String(e)}`),
   });
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()} closeOnOutsideClick={false}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Import into this workspace</DialogTitle>

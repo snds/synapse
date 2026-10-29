@@ -37,7 +37,7 @@ function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open
   const needsHost = provider === "other" || enterprise;
   const valid = login.trim() && (needsHost ? host.trim() : true);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} closeOnOutsideClick={false}>
       <DialogContent beforeContent={<TitleBarDragStrip />}>
         <DialogHeader>
           <DialogTitle>Add a {p.label} account</DialogTitle>
@@ -124,7 +124,7 @@ function AccountRow({ a }: { a: GitAccount }) {
       )}
       <DropdownMenu>
         <DropdownMenuTrigger render={<IconButton label={`More for ${a.login}`} icon="more_horiz" />} />
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" width="auto">
           <DropdownMenuItem disabled><Icon name="key" /> Kept in: {a.kept}</DropdownMenuItem>
           {a.state === "connected" && (
             <DropdownMenuItem onClick={() => update.mutate({ id: a.id, patch: { state: "signed-out", kept: "Not signed in here" } })}><Icon name="logout" /> Sign out on this device</DropdownMenuItem>

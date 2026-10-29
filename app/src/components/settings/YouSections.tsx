@@ -98,7 +98,7 @@ function PersonaDialog({ persona, open, onOpenChange }: { persona: Persona | nul
   const set = <K extends keyof Persona>(k: K, v: Persona[K]) => setP((x) => ({ ...x, [k]: v }));
   const valid = p.label.trim().length > 0;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} closeOnOutsideClick={false}>
       <DialogContent beforeContent={<TitleBarDragStrip />}>
         <DialogHeader>
           <DialogTitle>{persona ? `Edit ${persona.label}` : "Add a persona"}</DialogTitle>

@@ -61,7 +61,7 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   const source = useInPlaceSource();
   useMakeRoom(open, wide ? "42rem" : "32rem");
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} disablePointerDismissal>
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} closeOnOutsideClick={false}>
       <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body} data-detail-sheet="">
         {/* One column with no gaps, so the dividers sit flush between the header, the body and the
             footer (the sheet's own gap would space them apart). */}

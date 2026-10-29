@@ -116,9 +116,8 @@ export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof use
         {pref.overrides.length > 0 && <span className="rounded border px-1 type-meta">+{pref.overrides.length}</span>}
         <Icon name="keyboard_arrow_down" />
       </DropdownMenuTrigger>
-      {/* Unicron sizes a menu to its trigger; this trigger is a small chip, so the menu sets its own
-          width (the one accepted override here, for a width prop on DropdownMenuContent upstream). */}
-      <DropdownMenuContent align="end" className="min-w-60">
+      {/* The trigger is a small chip, so the menu fits its items instead of the chip. */}
+      <DropdownMenuContent align="end" width="fit">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Where this applies</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={key(current)} onValueChange={(v) => {
