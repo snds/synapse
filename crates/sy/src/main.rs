@@ -2444,6 +2444,7 @@ fn harness_checks(args: &[String]) -> (u8, String) {
         if list.iter().any(|x| !x.3) {
             out.push_str("An untrusted tool's checks go to a person. Trust one at a terminal: sy harness trust-tool <workspace> <tool>\n");
         }
+        out.push_str(&unreadable_tools(&ws));
         return (0, out);
     }
     let all = sy_harness::checks::all();
@@ -3174,7 +3175,21 @@ fn harness_intent(args: &[String]) -> (u8, String) {
             out.push_str(&format!("      {n}\n"));
         }
     }
+    out.push_str(&unreadable_tools(&ws));
     (0, out)
+}
+
+/// The manifests `sy` couldn't read as tools, one line each with why (empty when there are none).
+/// A tool that doesn't load isn't checked or trusted, so it's named here instead of left out.
+fn unreadable_tools(ws: &sy_harness::Workspace) -> String {
+    let mut out = String::new();
+    for (path, why) in ws.tool_problems() {
+        out.push_str(&format!("  {path}  unreadable     {why}\n"));
+    }
+    if !out.is_empty() {
+        out.push_str("  An unreadable manifest's tool isn't checked or trusted. If it uses a field this sy doesn't know, rebuild sy (cargo build -p sy).\n");
+    }
+    out
 }
 
 /// `sy harness intent-diff <before.json> <after.json> [--json]`: what a harness change does to

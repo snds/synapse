@@ -712,6 +712,7 @@ export const sampleHarnesses: Harnesses = {
       manifest: "09-tools/research-check.tool.json", entry: "09-tools/research-check.py", files: ["09-tools/research-check.py", "09-tools/research-check.tool.json"],
     },
   ],
+  unreadable: [{ path: "09-tools/vault-health.tool.json", why: "Doesn't match the tool schema: Additional properties are not allowed ('files' was unexpected)" }],
   proposals: [{ id: "002-harness-research-finding-v2", title: "Harness research.finding v2: allow quotes up to 40 words", state: "proposed", created: "2026-10-28T18:57:30-07:00" }],
 };
 

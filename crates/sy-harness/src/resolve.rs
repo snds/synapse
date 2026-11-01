@@ -72,6 +72,9 @@ pub struct Workspace {
     pub(crate) index_hash: String,
     /// The workspace's tools (`tool.json` manifests), for checks a built-in doesn't cover.
     pub(crate) tools: Vec<sy_check::tools::Tool>,
+    /// Manifests that couldn't be read as tools, each with why (`path`, `reason`): listed by
+    /// `sy harness intent` and `checks`, never dropped without a word.
+    pub(crate) tool_problems: Vec<(String, String)>,
     pub(crate) router: Arc<Router>,
 }
 
@@ -194,6 +197,11 @@ impl Workspace {
         &self.tools
     }
 
+    /// Manifests that couldn't be read as tools, as (`path`, `reason`).
+    pub fn tool_problems(&self) -> &[(String, String)] {
+        &self.tool_problems
+    }
+
     /// Reads a workspace through a fresh in-memory index with `layout`.
     pub fn open(root: &Path, layout: Layout) -> Result<Workspace, String> {
         let mut ix = Index::open_in_memory(root, layout.clone()).map_err(|e| e.to_string())?;
@@ -203,12 +211,35 @@ impl Workspace {
         let mut areas = BTreeMap::new();
         let mut sizes = BTreeMap::new();
         let index_hash = ix.content_hash().map_err(|e| e.to_string())?;
-        let tools = match (
+        let (tools, tool_problems) = match (
             sy_check::Snapshot::read(&ix),
             sy_model::schema::Schemas::load(),
         ) {
-            (Ok(snap), Ok(schemas)) => sy_check::tools::discover(&snap, &schemas).0,
-            _ => Vec::new(),
+            (Ok(snap), Ok(schemas)) => {
+                let (tools, issues) = sy_check::tools::discover(&snap, &schemas);
+                let problems = issues
+                    .into_iter()
+                    .flat_map(|i| {
+                        let why = i.summary;
+                        i.nodes.into_iter().map(move |n| (n, why.clone()))
+                    })
+                    .collect();
+                (tools, problems)
+            }
+            (Err(e), _) => (
+                Vec::new(),
+                vec![(
+                    "*".to_owned(),
+                    format!("can't read the workspace's files: {e}"),
+                )],
+            ),
+            (_, Err(e)) => (
+                Vec::new(),
+                vec![(
+                    "*".to_owned(),
+                    format!("the built-in schemas don't load: {e}"),
+                )],
+            ),
         };
         for f in ix.files().map_err(|e| e.to_string())? {
             sizes.insert(f.path.clone(), f.size);
@@ -309,6 +340,7 @@ impl Workspace {
             sizes,
             index_hash,
             tools,
+            tool_problems,
             router: Arc::new(Router::load(root)),
         })
     }
