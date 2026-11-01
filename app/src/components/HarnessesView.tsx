@@ -469,7 +469,7 @@ function UnreadableSection({ rows }: { rows: UnreadableTool[] }) {
   return (
     <Section title="Couldn't be read" count={rows.length}>
       <p className="pb-2 text-xs text-muted-foreground">
-        These tools aren't run or trusted until their manifest can be read. If one uses something this version of Synapse doesn't know yet, update Synapse.
+        These tools aren't run or trusted until their manifest can be read. If one uses something this version of the app doesn't know yet, update the app.
       </p>
       <ul className="divide-y rounded-lg border bg-card">
         {rows.map((r) => (
