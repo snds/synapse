@@ -256,3 +256,22 @@ fn checkers_sharing_a_folder_lock_apart_and_hash_only_their_listed_files() {
     assert_eq!(by("other"), "holds");
     assert_eq!(by("checker"), "not-merged");
 }
+
+#[test]
+fn a_manifest_that_doesnt_load_is_named_with_why_not_dropped() {
+    let (_dir, root, _runs) = bench();
+    let mf = root.join("tools/checker.tool.json");
+    let mut m: serde_json::Value = serde_json::from_str(&fs::read_to_string(&mf).unwrap()).unwrap();
+    m["a_field_this_sy_doesnt_know"] = json!(true);
+    fs::write(&mf, m.to_string()).unwrap();
+    let ws = open(&root);
+    assert!(ws.tools().iter().all(|t| t.manifest.name != "checker"));
+    let problems = ws.tool_problems();
+    assert!(
+        problems
+            .iter()
+            .any(|(p, why)| p == "tools/checker.tool.json"
+                && why.contains("a_field_this_sy_doesnt_know")),
+        "{problems:?}"
+    );
+}

@@ -15,6 +15,10 @@ fn main() {
         "/// (schema name, JSON text), one per schemas/v1/*.schema.json.\npub const EMBEDDED: &[(&str, &str)] = &[\n",
     );
     for p in &entries {
+        // Each file too: a directory alone is watched for added and removed files, and a schema
+        // edited in place once left a stale copy baked in (2026-10-31, sy hid every manifest
+        // that used the new field).
+        println!("cargo:rerun-if-changed={}", p.display());
         let name = p
             .file_name()
             .unwrap()
