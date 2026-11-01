@@ -1356,9 +1356,16 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
             json!({"tool": t.manifest.name, "rounds": mine})
         })
         .collect();
+    // Manifests that don't load as tools: named with why, so a tool never vanishes from the screen.
+    let unreadable: Vec<Value> = ws
+        .tool_problems()
+        .iter()
+        .map(|(path, why)| json!({"path": path, "why": why}))
+        .collect();
     Ok(json!({
         "harnesses": list, "runs": recent, "surfaces": sy_harness::surface::reach(&catalog),
         "checks": checks, "tools": tools, "proposals": proposals, "calibration": calibration,
+        "unreadable": unreadable,
     }))
 }
 

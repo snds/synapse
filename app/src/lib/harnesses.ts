@@ -78,6 +78,9 @@ export type CalibrationRound = { tool: string; date: string; raised: number; par
 /** A tool that calibration rounds can measure, with its rounds, oldest first. */
 export type CalibrationRow = { tool: string; rounds: CalibrationRound[] };
 
+/** A tool manifest that couldn't be read, with why. Its tool isn't run or trusted until it can be. */
+export type UnreadableTool = { path: string; why: string };
+
 export type HarnessProposal = { id: string; title: string; state: string; created: string };
 
 export type Harnesses = {
@@ -87,6 +90,7 @@ export type Harnesses = {
   checks: CheckRow[];
   tools: WorkspaceCheck[];
   calibration?: CalibrationRow[];
+  unreadable?: UnreadableTool[];
   proposals: HarnessProposal[];
 };
 

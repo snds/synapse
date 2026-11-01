@@ -8,7 +8,7 @@ import { api, projectsQuery, SOURCE } from "@/lib/engine";
 import { useEffect, useRef, useState } from "react";
 import { useWhen } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";
-import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type WorkspaceCheck } from "@/lib/harnesses";
+import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type UnreadableTool, type WorkspaceCheck } from "@/lib/harnesses";
 import { calibrationDue, codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
@@ -461,6 +461,28 @@ const CADENCE_LABEL: Record<string, string> = { weekly: "Weekly", monthly: "Mont
  * Calibration rounds (plan 15, D158, D160): how close a tool's reviews come to your own notes,
  * round by round, and how often a round is due. Only counts are shown; your notes stay sealed.
  */
+/**
+ * Tool manifests the app couldn't read. Their checks aren't run or trusted, so they're named here
+ * with why instead of left out; most often the manifest uses a field this version doesn't know yet.
+ */
+function UnreadableSection({ rows }: { rows: UnreadableTool[] }) {
+  return (
+    <Section title="Couldn't be read" count={rows.length}>
+      <p className="pb-2 text-xs text-muted-foreground">
+        These tools aren't run or trusted until their manifest can be read. If one uses something this version of Synapse doesn't know yet, update Synapse.
+      </p>
+      <ul className="divide-y rounded-lg border bg-card">
+        {rows.map((r) => (
+          <li key={r.path} className="flex flex-col gap-0.5 px-4 py-2">
+            <span className="truncate text-sm">{r.path}</span>
+            <span className="text-xs text-danger-text">{r.why}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function CalibrationSection({ rows }: { rows: CalibrationRow[] }) {
   const cadence = usePref<string>("calibration.cadence", "monthly", ["everywhere"]);
   const day = useWhen("day");
@@ -639,6 +661,7 @@ export function HarnessesView() {
 
         {d && tab === "checks" && (
           <>
+            {(d.unreadable?.length ?? 0) > 0 && <UnreadableSection rows={d.unreadable ?? []} />}
             {asks.length > 0 && (
               <Section title="Waiting for you" count={asks.length}>
                 <ul className="divide-y rounded-lg border bg-card">
