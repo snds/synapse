@@ -210,8 +210,8 @@ The full rules are in the [workspace model](01-workspace-model.md#domains-areas-
 
 1. **The public name.** "Synapse" is a codename. Several software products already use the word, so a public name needs a trademark check. The name is a tracked [fact](01-workspace-model.md#facts-one-source-many-places), so the swap is mechanical.
 2. **Frontmatter placement.** Move workspace fields (`tier`, `hub`, `domain`, `triggers` and the rest) under `metadata` (D40). The spec allows only text values there (checked 2026-10-14), so lists become comma-separated text, with a small file in the skill folder as the fallback (D51).
-3. **Generator engine.**
-   - Recommendation: build the new model, parser and checks in the Rust core from the start.
+3. **Generator engine.** Settled by [D101](decisions.md#d101) (approved by Sean 2026-11-02): Create is rebuilt in the Rust core, with `wsx` as its spec and test oracle until parity.
+   - Recommendation, as it stood: build the new model, parser and checks in the Rust core from the start.
    - Keep running the existing Python tools through manifests.
    - Rebuild Create in the core, using `wsx` as the spec and the test oracle.
 4. **Plugin runtime.**
