@@ -114,6 +114,8 @@ The access plan's six questions, each answered with throwaway code before anythi
 
 **SP1 on Linux (2026-11-02): answered yes** ([result](../../spikes/sp1-git-helper/RESULT.md)). git passes the path only with `useHttpPath` on, so item 11 sets it for routed hosts; it starts the helper in the repo's top folder (a worktree's remotes come through `commondir`), so the helper reads every remote without asking git; a clone has no repo yet and is classified by its URL. `git credential fill` p95 7.0 ms, the helper's own work p95 0.04 ms. The Mac half is next, on the Personal MBP.
 
+**SP4, local half (2026-11-02):** a byte-level stdio relay reaches a stand-in MCP server that needs a bearer token, two identities side by side from one binary, and no token ever reaches the app's side; a refused token comes back as "sign in again" ([result](../../spikes/sp4-mcp-relay/RESULT.md)). Linear's hosted server offers dynamic registration, public clients with PKCE and client metadata documents (read from its public metadata; nothing registered). The OAuth sign-in to two real Linear workspaces waits for Sean.
+
 ### 3. Personas, instances and the policy
 
 - **Personas in the model:** users define their own; work and personal are defaults. Each app install is an **instance** tied to one persona, so two Claude desktop apps can belong to two personas ([workspace model](../plan/01-workspace-model.md)).
