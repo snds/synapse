@@ -2,8 +2,8 @@
 title: Synapse — Sessions and goals (the session handler)
 type: plan
 project: 26-synapse
-status: draft
-updated: 2026-10-27
+status: approved
+updated: 2026-11-02
 ---
 
 # Sessions and goals
@@ -405,24 +405,24 @@ W0, W1 and W2 can start now, beside Stage 3. W3 rides with Stage 4, W4 with Stag
 
 ---
 
-## 15. Proposed decisions
+## 15. Decisions
 
-Numbered P1–P12 here. They get real D-numbers when this merges, from the decision log's last row at that moment. That's the number-clash problem in §1, handled by hand until §6.4 exists.
+Approved by Sean 2026-11-02 ("P1–P12 approved") as D165–D176, in P order. Numbered P1–P12 while proposed; D156–D164 had gone to plan 15 and Stage H in the meantime, the number-clash problem in §1, handled by hand until §6.4 exists.
 
 | # | Proposal | Why | Rejected |
 |---|---|---|---|
-| P1 | The session handler lives in the tray service and works with no agent; agents add judgment | Principle 6, and collisions are mostly deterministic | An agent-only coordinator |
-| P2 | Sessions live in Projects, which becomes the hub for a project's active work, history, handoff state and non-agent actions. No separate module. | Sean, 2026-10-27: sessions are project-bound | A separate Sessions module |
-| P3 | The work list is the project's tracker when it has one (Linear through OAE, Jira, GitHub issues); the tracker stays the source for its fields and dependencies; writes to it are approved proposals | One source per fact; D147's pattern | Mirroring tracker data as the truth; always a Synapse list |
-| P4 | A project with no tracker gets a simple checklist file, plain task-list markdown, extra fields in one HTML comment, placed by fixed rules (needs, goal, priority, age) as a proposal | Readable without Synapse; predictable order | A database; appending to the bottom |
-| P5 | A collision means two sessions in one repo will write the same file, branch, `main` or baton field. The lower-scored session's writes to those paths pause; the whole session pauses only on a shared branch or a person's Pause. | Sean, 2026-10-27; pausing paths keeps the paused session useful | Pausing on any overlap; pausing whole sessions; warnings only |
-| P6 | The priority score is internal, from plain facts, with every reason shown and one click to swap; your word overrides it; it fails open | A pause has to be explainable and reversible | A hidden ranking; an agent judging priority |
-| P7 | Autonomous sessions are off by default in Settings. A project turns them on at creation or in its settings, for a time window (a default length, or Always), and the project's setting wins. They take items in work-list order only, within plain limits on agent, budget and concurrency. | Sean, 2026-10-27: a person's setting for a period of time, never judgment from context | Always on; global switch only; items qualifying by label or by an agent's judgment |
-| P12 | One tracker leads per project: Linear if OAE is set up, otherwise the tracker tied to the repo. For GitHub, issues are the work list's items. | Sean, 2026-10-27 | Merging several trackers into one list |
-| P8 | **Approved by Sean 2026-10-27 (side chat):** OAE splits into three parts in three places. The Linear connection lives in Settings → Integrations: the lane check from `linear-lanes.py --json`, then Linear sign-in and a live identity check in Stage 4. The workflow lives in Projects: Linear is an OAE project's tracker. Setup goes through Create (an optional step), Import (detection and unfinished-setup findings) and D147's preview, click, write. Until Stage 4 the lane check is shown read-only. | OAE is a connection, a workflow and a setup, and each already has a home; the doctor check can't prove which workspace a lane reaches | One OAE screen holding all three; leaving OAE outside the generator; setup by agent only |
-| P9 | In an OAE project, an item claim is OAE's claim lock | One claim, two readers, never disagreeing | Synapse claims beside OAE's |
-| P10 | Signals come only from Synapse's checks or a person; sessions can't signal each other directly | Keeps a misled agent from steering others | Session-to-session messages |
-| P11 | Sequenced IDs come from `reserve_id` when Synapse runs; a duplicate check runs either way | The D146–D148 clash | Leaving numbering to each session |
+| P1 (D165) | The session handler lives in the tray service and works with no agent; agents add judgment | Principle 6, and collisions are mostly deterministic | An agent-only coordinator |
+| P2 (D166) | Sessions live in Projects, which becomes the hub for a project's active work, history, handoff state and non-agent actions. No separate module. | Sean, 2026-10-27: sessions are project-bound | A separate Sessions module |
+| P3 (D167) | The work list is the project's tracker when it has one (Linear through OAE, Jira, GitHub issues); the tracker stays the source for its fields and dependencies; writes to it are approved proposals | One source per fact; D147's pattern | Mirroring tracker data as the truth; always a Synapse list |
+| P4 (D168) | A project with no tracker gets a simple checklist file, plain task-list markdown, extra fields in one HTML comment, placed by fixed rules (needs, goal, priority, age) as a proposal | Readable without Synapse; predictable order | A database; appending to the bottom |
+| P5 (D169) | A collision means two sessions in one repo will write the same file, branch, `main` or baton field. The lower-scored session's writes to those paths pause; the whole session pauses only on a shared branch or a person's Pause. | Sean, 2026-10-27; pausing paths keeps the paused session useful | Pausing on any overlap; pausing whole sessions; warnings only |
+| P6 (D170) | The priority score is internal, from plain facts, with every reason shown and one click to swap; your word overrides it; it fails open | A pause has to be explainable and reversible | A hidden ranking; an agent judging priority |
+| P7 (D171) | Autonomous sessions are off by default in Settings. A project turns them on at creation or in its settings, for a time window (a default length, or Always), and the project's setting wins. They take items in work-list order only, within plain limits on agent, budget and concurrency. | Sean, 2026-10-27: a person's setting for a period of time, never judgment from context | Always on; global switch only; items qualifying by label or by an agent's judgment |
+| P12 (D176) | One tracker leads per project: Linear if OAE is set up, otherwise the tracker tied to the repo. For GitHub, issues are the work list's items. | Sean, 2026-10-27 | Merging several trackers into one list |
+| P8 (D172) | **Approved by Sean 2026-10-27 (side chat):** OAE splits into three parts in three places. The Linear connection lives in Settings → Integrations: the lane check from `linear-lanes.py --json`, then Linear sign-in and a live identity check in Stage 4. The workflow lives in Projects: Linear is an OAE project's tracker. Setup goes through Create (an optional step), Import (detection and unfinished-setup findings) and D147's preview, click, write. Until Stage 4 the lane check is shown read-only. | OAE is a connection, a workflow and a setup, and each already has a home; the doctor check can't prove which workspace a lane reaches | One OAE screen holding all three; leaving OAE outside the generator; setup by agent only |
+| P9 (D173) | In an OAE project, an item claim is OAE's claim lock | One claim, two readers, never disagreeing | Synapse claims beside OAE's |
+| P10 (D174) | Signals come only from Synapse's checks or a person; sessions can't signal each other directly | Keeps a misled agent from steering others | Session-to-session messages |
+| P11 (D175) | Sequenced IDs come from `reserve_id` when Synapse runs; a duplicate check runs either way | The D146–D148 clash | Leaving numbering to each session |
 
 ---
 
