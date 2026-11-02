@@ -2,7 +2,7 @@
 
 **Goal:** the right login and the right tools for each persona, everywhere. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-4-personas-and-access); the design is the access module ([overview](../plan/access/00-overview.md), [systems](../plan/access/01-systems.md), [how it works](../plan/access/03-how-it-works.md), [security](../plan/access/04-security.md), [phases](../plan/access/06-phases.md)). Size: 10–15 focused weeks in the roadmap, which counted the access phases alone. With personas, sealed facts and the Integrations screen this plan sizes it at about 19.
 
-**Status:** **draft, 2026-10-19, for Sean's go.** Nothing in it is built. Stage 3's open parts (agent runs, the skill library, Windows) run alongside; nothing here waits on them. The decisions at the end are proposed; work would proceed on them unless Sean says otherwise.
+**Status:** **started 2026-11-02, on Sean's go ("Stage 4: go").** Drafted 2026-10-19. **Item 1 done (2026-11-02):** this plan brought up to date, and the [stage's security review](security-review.md) (K1–K15). Built ahead of the access process: the connections slice (D146) and workspace setup (D147), both read-only or approval-gated (item 10 below). Stage 3's open parts (agent runs, the skill library, Windows) run alongside; nothing here waits on them. D109–D113 are proposed; work proceeds on them unless Sean says otherwise. **New since the draft:** an Apple Development certificate (team `Q8C2VK86HS`, 2026-11-01), so SP2 and SP3 can start on the Mac (K2, K3).
 
 **TL;DR:**
 
@@ -111,6 +111,8 @@ The access plan's six questions, each answered with throwaway code before anythi
 | SP6 | Does Synapse coexist with Git Credential Manager on Windows, and which `ssh` does `core.sshCommand` reach? | The Windows PC |
 
 **Done when** every spike is answered, or the design changed to match what was learned.
+
+**SP1 on Linux (2026-11-02): answered yes** ([result](../../spikes/sp1-git-helper/RESULT.md)). git passes the path only with `useHttpPath` on, so item 11 sets it for routed hosts; it starts the helper in the repo's top folder (a worktree's remotes come through `commondir`), so the helper reads every remote without asking git; a clone has no repo yet and is classified by its URL. `git credential fill` p95 7.0 ms, the helper's own work p95 0.04 ms. The Mac half is next, on the Personal MBP.
 
 ### 3. Personas, instances and the policy
 
@@ -236,7 +238,7 @@ Per persona: each MCP server, CLI and API connection, its account and status, an
 
 ## What you'll be asked for
 
-- **Your go** for this stage, and to confirm or change D109–D113.
+- ~~Your go for this stage~~ (given 2026-11-02), and to confirm or change D109–D113.
 - **An Apple team** (the free Personal Team first): SP2 and SP3, and with them the employer class (D110).
 - **A GitHub App** registered under your account (D112); Claude gives the exact settings.
 - **Sign-ins:** each identity once (GitHub, both Linear workspaces, Jira) as items 7 and 12 land; employer ones on the Work MBP only.

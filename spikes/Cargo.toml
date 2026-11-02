@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["index-speed", "age-sealed", "watch-guard"]
+members = ["index-speed", "age-sealed", "watch-guard", "sp1-git-helper"]
 
 [workspace.package]
 edition = "2024"
