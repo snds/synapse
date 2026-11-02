@@ -76,6 +76,14 @@ flowchart TB
 
 Callers are never trusted. Synapse's own helper programs are trusted code, but the requests they carry come from untrusted callers. The daemon makes every decision itself.
 
+### What Stages 2 and 3 put inside these boundaries (reviewed 2026-11-02)
+
+- **The tray service and its local API** (D91, D96): one user, one machine, a socket or pipe only your account opens, a lock, and a window allow-list. It holds no provider secret; the access process stays a separate program.
+- **The Surface installer** (Stage 3 item 12): marked blocks in other apps' settings, each write recorded and backed up, uninstall byte for byte. Stage 4's installs reuse it.
+- **Read-only connections** (D146): which identity a repo gets, from the workspace's rules and what `gh` and git name on this device; never a token's value, never a grant.
+- **Workspace setup** (D147): agents request, a person previews and applies one exact diff.
+- Each is reviewed as K12–K14 in the [Stage 4 security review](../../stage-4/security-review.md).
+
 ## Controls
 
 ### 1. Storage: secrets at rest

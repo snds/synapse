@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-10-29",
+ "updated": "2026-11-02",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -371,7 +371,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 35
+    "pinned": 40
    }
   },
   {
@@ -472,6 +472,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-4/security-review.md",
+   "kinds": {
+    "mention": 5,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-h/STAGE-H.md",
    "kinds": {
     "mention": 2
@@ -566,6 +574,20 @@
    "path": "spikes/index-speed/RESULT.md",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/sp1-git-helper/RESULT.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/sp4-mcp-relay/RESULT.md",
+   "kinds": {
+    "mention": 2
    }
   },
   {
