@@ -205,6 +205,13 @@ Commands:
                         disk encryption, the access policy and process. Looks only, never a
                         token. Exits 0 when nothing is high or critical, 1 otherwise
   doctor [same flags]   the same, with each fix and what was and wasn't checked
+  git-credential get|store|erase
+                        git's door (Stage 4): asks the access process for the repo's identity's
+                        credential; a refusal answers quit=1 so git tries nothing else
+  gh [--shim-dir <dir>] -- <gh args>
+                        the gh stand-in: runs the real gh with GH_TOKEN for that command only,
+                        or refuses and runs nothing. gh auth, --version and --help pass through
+  access doors          what installing the doors changes, as commands to run; writes nothing
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -321,6 +328,8 @@ fn run(args: &[String]) -> (u8, String) {
         Some("harness") => harness(&args[1..]),
         Some("access") => access(&args[1..]),
         Some(cmd @ ("status" | "doctor")) => watch(cmd, &args[1..]),
+        Some("git-credential") => git_credential(&args[1..]),
+        Some("gh") => gh_door(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
         Some("work") => work(&args[1..]),
@@ -5757,6 +5766,16 @@ fn access(args: &[String]) -> (u8, String) {
                 .to_owned(),
         );
     };
+    if *cmd == "doors" {
+        // What installing the doors changes, for you to run; writes nothing (Stage 4 item 8).
+        let sy = std::env::current_exe()
+            .and_then(std::fs::canonicalize)
+            .unwrap_or_default();
+        let shim = sy_access::daemon::data_dir()
+            .map(|d| d.join("shim"))
+            .unwrap_or_default();
+        return (0, sy_access::doors::plan(&sy, &shim));
+    }
     if matches!(*cmd, "check" | "explain") {
         return access_policy(cmd, std::path::Path::new(root), args, json);
     }
@@ -5851,6 +5870,67 @@ fn access(args: &[String]) -> (u8, String) {
             2,
             format!("sy access: no command {other}. Run 'sy --help'."),
         ),
+    }
+}
+
+/// The access process's folder: --access <dir>, else the app's own.
+fn access_dir(args: &[String]) -> Result<std::path::PathBuf, String> {
+    flag(args, "--access")
+        .map(std::path::PathBuf::from)
+        .or_else(sy_access::daemon::data_dir)
+        .ok_or_else(|| "no data folder for the access process".to_owned())
+}
+
+/// `sy git-credential get|store|erase` (Stage 4 item 8): git's door. git writes the request on
+/// stdin; the answer goes to stdout and is wiped. A refusal is `quit=1` and a sentence on stderr.
+fn git_credential(args: &[String]) -> (u8, String) {
+    use std::io::{Read, Write};
+    // git appends the operation after the helper's own arguments (`… --access <dir> get`).
+    let op = positionals(args, &["--access"])
+        .first()
+        .copied()
+        .unwrap_or_default();
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(args)) else {
+        return (0, "quit=1".to_owned());
+    };
+    let (mut out, err) = sy_access::doors::git_credential(op, &input, &cwd, &data);
+    let _ = std::io::stdout().write_all(out.as_bytes());
+    let _ = std::io::stdout().flush();
+    zeroize::Zeroize::zeroize(&mut out);
+    eprint!("{err}");
+    (0, String::new())
+}
+
+/// `sy gh [--shim-dir <dir>] -- <gh args>` (Stage 4 item 8): the `gh` stand-in. It asks the access
+/// process, then runs the real gh with `GH_TOKEN` set for that process only. A refusal runs nothing.
+fn gh_door(args: &[String]) -> (u8, String) {
+    let split = args.iter().position(|a| a == "--").map_or(0, |i| i + 1);
+    let (own, gh_args) = args.split_at(split);
+    let shim = flag(own, "--shim-dir").map(std::path::PathBuf::from);
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let Some(real) = sy_access::doors::real_gh(&path, shim.as_deref()) else {
+        return (1, "sy gh: the real gh isn't on PATH".to_owned());
+    };
+    let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(own)) else {
+        return (1, "sy gh: no working folder or data folder".to_owned());
+    };
+    let token = match sy_access::doors::gh_shim(gh_args, &cwd, &data) {
+        Ok(t) => t,
+        Err(refusal) => return (1, refusal),
+    };
+    let mut cmd = std::process::Command::new(real);
+    cmd.args(gh_args);
+    if let Some(t) = &token {
+        cmd.env("GH_TOKEN", t.expose());
+    }
+    match cmd.status() {
+        Ok(s) => (
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        ),
+        Err(e) => (1, format!("sy gh: {e}")),
     }
 }
 

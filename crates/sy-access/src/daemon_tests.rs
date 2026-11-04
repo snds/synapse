@@ -17,6 +17,7 @@ fn ctx_with_policy(policy: Option<&str>) -> (tempfile::TempDir, Ctx) {
         data: d.path().to_path_buf(),
         device: None,
         hostname: "personal-mbp.local".into(),
+        gh: "gh".into(),
     };
     (d, ctx)
 }
@@ -271,6 +272,7 @@ fn start(data: &Path, policy: Option<&str>) {
         data: data.to_path_buf(),
         device: Some("personal-mbp".into()),
         hostname: String::new(),
+        gh: "gh".into(),
     };
     transport::start(ctx).unwrap();
 }
@@ -322,6 +324,7 @@ fn the_socket_and_its_folder_are_yours_alone() {
         data: d.path().to_path_buf(),
         device: None,
         hostname: String::new(),
+        gh: "gh".into(),
     });
     assert!(again.err().unwrap().contains("already running"));
 }
@@ -377,4 +380,99 @@ fn a_remembered_hash_is_forgotten_when_the_file_changes() {
     std::fs::write(&g, b"three").unwrap();
     std::fs::rename(&g, &f).unwrap();
     assert_eq!(cached_sha256(&f).unwrap(), sha256_file(&f).unwrap());
+}
+
+// ---- credentials (item 8) ----
+
+/// A stand-in `gh` that records each call and prints `token` (or fails when it's empty).
+fn stand_in_gh(dir: &Path, token: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let p = dir.join("gh");
+    let body = if token.is_empty() {
+        format!(
+            "#!/bin/sh\necho \"$@\" >> {}/gh-calls\nexit 1\n",
+            dir.display()
+        )
+    } else {
+        format!(
+            "#!/bin/sh\necho \"$@\" >> {}/gh-calls\necho {token}\n",
+            dir.display()
+        )
+    };
+    std::fs::write(&p, body).unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p.display().to_string()
+}
+
+#[test]
+fn a_helper_gets_the_personal_identitys_token_from_its_own_account() {
+    let (d, mut ctx) = ctx_with_policy(Some(POLICY));
+    ctx.gh = stand_in_gh(d.path(), "ghu_standin");
+    let r = call(
+        &ctx,
+        &mut greeted(Role::Helper),
+        "credential",
+        personal_ask(),
+    );
+    assert_eq!(r["result"]["outcome"]["identity"], "gh-personal", "{r}");
+    assert_eq!(r["result"]["username"], "snds");
+    assert_eq!(r["result"]["password"], "ghu_standin");
+    let calls = std::fs::read_to_string(d.path().join("gh-calls")).unwrap();
+    assert_eq!(
+        calls.trim(),
+        "auth token --hostname github.com --user snds",
+        "asked for that account only"
+    );
+}
+
+#[test]
+fn only_helpers_get_a_credential_and_never_by_override() {
+    let (d, mut ctx) = ctx_with_policy(Some(POLICY));
+    ctx.gh = stand_in_gh(d.path(), "ghu_standin");
+    for role in [Role::Ui, Role::Admin] {
+        assert_eq!(
+            call(&ctx, &mut greeted(role), "credential", personal_ask())["error"]["code"],
+            -32003
+        );
+    }
+    let mut over = personal_ask();
+    over["as"] = json!("gh-personal");
+    assert_eq!(
+        call(&ctx, &mut greeted(Role::Helper), "credential", over)["error"]["code"],
+        -32003
+    );
+    assert!(!d.path().join("gh-calls").exists(), "gh was never asked");
+}
+
+#[test]
+fn a_refusal_asks_gh_for_nothing_and_a_missing_token_says_how_to_sign_in() {
+    let (d, mut ctx) = ctx_with_policy(Some(POLICY));
+    ctx.gh = stand_in_gh(d.path(), "ghu_standin");
+    ctx.hostname = "work-mbp.local".into();
+    let employer = json!({"target": {"kind": "repo", "value": "https://github.com/acme-employer/app.git"},
+        "remotes": ["https://github.com/acme-employer/app.git"], "surface": "claude-code"});
+    let r = call(&ctx, &mut greeted(Role::Helper), "credential", employer);
+    assert_eq!(r["result"]["outcome"]["outcome"], "refuse");
+    assert!(r["result"].get("password").is_none());
+    assert!(
+        !d.path().join("gh-calls").exists(),
+        "D110 refused before any token was read"
+    );
+    // gh signed out of the personal account.
+    let (d2, mut ctx2) = ctx_with_policy(Some(POLICY));
+    ctx2.gh = stand_in_gh(d2.path(), "");
+    let r = call(
+        &ctx2,
+        &mut greeted(Role::Helper),
+        "credential",
+        personal_ask(),
+    );
+    assert!(
+        r["result"]["outcome"]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("gh auth login"),
+        "{r}"
+    );
+    assert!(r["result"].get("password").is_none());
 }

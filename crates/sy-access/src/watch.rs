@@ -40,6 +40,8 @@ const EXPIRY_DAYS: i64 = 14;
 const MIN_EXPIRY_DAYS: i64 = 7;
 /// What a marked block in a startup file starts with: every block this project writes.
 const MARKER: &str = "# >>> sy-";
+/// Blocks an install put there on purpose (item 8's `gh` stand-in): not leftovers.
+const INSTALLED: [&str; 1] = ["sy-doors"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -486,7 +488,10 @@ pub fn run(p: &Probe) -> Report {
                             .map(str::trim)
                             .filter(|l| !l.is_empty())
                             .collect();
-                        let from_gh = helpers.iter().any(|h| h.contains("gh auth git-credential"));
+                        // gh's own helper, or the doors' (`sy git-credential`, item 8), which asks the access process.
+                        let from_gh = helpers.iter().any(|h| {
+                            h.contains("gh auth git-credential") || h.contains(" git-credential")
+                        });
                         if !from_gh {
                             f.push(finding("watch.git-credential/github.com", "watch.git-credential", Level::Low,
                                 format!("git gets github.com's token from {}, not from gh, so the two can disagree (a stale token there fails `git pull` while gh works)",
@@ -585,6 +590,7 @@ pub fn run(p: &Probe) -> Report {
                 .lines()
                 .filter_map(|l| l.trim().strip_prefix(MARKER))
                 .map(|rest| format!("sy-{}", rest.split_whitespace().next().unwrap_or("")))
+                .filter(|b| !INSTALLED.contains(&b.as_str()))
                 .collect();
             for b in blocks {
                 f.push(finding(format!("watch.shell-leftovers/{name}/{b}"), "watch.shell-leftovers", Level::Medium,
