@@ -1,0 +1,380 @@
+//! Item 4's tests: the protocol and its roles (no socket), then the real socket with the caller
+//! check, failing closed when the process is gone (S12), and a fuzz pass over the protocol.
+use crate::client;
+use crate::daemon::*;
+use crate::engine::Outcome;
+use serde_json::{Value, json};
+use std::path::Path;
+
+const POLICY: &str = include_str!("../../../docs/stage-4/policy.example.toml");
+
+fn ctx_with_policy(policy: Option<&str>) -> (tempfile::TempDir, Ctx) {
+    let d = tempfile::tempdir().unwrap();
+    if let Some(p) = policy {
+        std::fs::write(policy_path(d.path()), p).unwrap();
+    }
+    let ctx = Ctx {
+        data: d.path().to_path_buf(),
+        device: None,
+        hostname: "personal-mbp.local".into(),
+    };
+    (d, ctx)
+}
+
+fn call(ctx: &Ctx, s: &mut Session, method: &str, params: Value) -> Value {
+    let line = json!({"jsonrpc": "2.0", "id": 7, "method": method, "params": params}).to_string();
+    serde_json::from_str(&handle_line(ctx, s, &line).unwrap()).unwrap()
+}
+
+fn greeted(role: Role) -> Session {
+    let mut s = Session::new(role);
+    s.greeted = true;
+    s
+}
+
+fn personal_ask() -> Value {
+    json!({"target": {"kind": "repo", "value": "https://github.com/snds/app.git"}, "remotes": ["https://github.com/snds/app.git"], "surface": "claude-code"})
+}
+
+// ---- the protocol ----
+
+#[test]
+fn hello_comes_first_and_names_the_role_the_registry_gave() {
+    let (_d, ctx) = ctx_with_policy(Some(POLICY));
+    let mut s = Session::new(Role::Helper);
+    assert_eq!(
+        call(&ctx, &mut s, "status", json!({}))["error"]["code"],
+        -32002
+    );
+    let h = call(&ctx, &mut s, "hello", json!({"api": 1, "client": "git"}));
+    assert_eq!(h["result"]["role"], "helper");
+    assert_eq!(
+        call(
+            &ctx,
+            &mut Session::new(Role::Ui),
+            "hello",
+            json!({"api": 2, "client": "app"})
+        )["error"]["code"],
+        -32600
+    );
+    // A caller can't claim a role: an unknown field is refused.
+    let e = call(
+        &ctx,
+        &mut Session::new(Role::Helper),
+        "hello",
+        json!({"api": 1, "client": "git", "role": "admin"}),
+    );
+    assert_eq!(e["error"]["code"], -32602);
+}
+
+#[test]
+fn each_role_reaches_only_its_methods() {
+    let (_d, ctx) = ctx_with_policy(Some(POLICY));
+    let denied =
+        |role, m: &str, p: Value| call(&ctx, &mut greeted(role), m, p)["error"]["code"] == -32003;
+    assert!(
+        denied(Role::Ui, "decide", personal_ask()),
+        "the UI asks for no credential"
+    );
+    assert!(denied(Role::Helper, "explain", personal_ask()));
+    assert!(denied(Role::Helper, "policy.check", json!({})));
+    let mut over = personal_ask();
+    over["as"] = json!("gh-personal");
+    assert!(
+        denied(Role::Helper, "decide", over.clone()),
+        "only the admin CLI overrides"
+    );
+    assert!(!denied(Role::Admin, "decide", over));
+    assert!(!denied(Role::Ui, "explain", personal_ask()));
+    assert!(!denied(Role::Ui, "policy.check", json!({})));
+}
+
+#[test]
+fn a_helper_gets_the_personal_identity_and_d110_holds_back_the_employer_one() {
+    let (_d, mut ctx) = ctx_with_policy(Some(POLICY));
+    let r = call(&ctx, &mut greeted(Role::Helper), "decide", personal_ask());
+    assert_eq!(r["result"]["outcome"]["outcome"], "release");
+    assert_eq!(r["result"]["outcome"]["identity"], "gh-personal");
+    // On the Work MBP the policy would release gh-employer; until signed builds, D110 refuses it.
+    ctx.hostname = "work-mbp.local".into();
+    let ask = json!({"target": {"kind": "repo", "value": "https://github.com/acme-employer/app.git"},
+        "remotes": ["https://github.com/acme-employer/app.git"], "surface": "claude-code"});
+    let r = call(&ctx, &mut greeted(Role::Helper), "decide", ask);
+    assert_eq!(r["result"]["outcome"]["outcome"], "refuse");
+    assert!(
+        r["result"]["outcome"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("D110"),
+        "{r}"
+    );
+}
+
+#[test]
+fn the_device_comes_from_the_machine_never_the_caller() {
+    let (_d, mut ctx) = ctx_with_policy(Some(POLICY));
+    let mut ask = personal_ask();
+    ask["device"] = json!("work-mbp");
+    assert_eq!(
+        call(&ctx, &mut greeted(Role::Helper), "decide", ask)["error"]["code"],
+        -32602
+    );
+    ctx.hostname = "someone-elses-laptop".into();
+    let r = call(&ctx, &mut greeted(Role::Helper), "decide", personal_ask());
+    assert_eq!(r["result"]["outcome"]["outcome"], "refuse");
+    // `.local` or not, the same device.
+    ctx.hostname = "Personal-MBP".into();
+    let r = call(&ctx, &mut greeted(Role::Helper), "decide", personal_ask());
+    assert_eq!(r["result"]["outcome"]["identity"], "gh-personal", "{r}");
+}
+
+#[test]
+fn a_missing_or_broken_policy_refuses() {
+    let (_d, ctx) = ctx_with_policy(None);
+    let r = call(&ctx, &mut greeted(Role::Helper), "decide", personal_ask());
+    assert_eq!(r["result"]["outcome"]["outcome"], "refuse");
+    let broken = POLICY.replace("use = \"gh-personal\"", "use = \"nobody\"");
+    let (_d2, ctx2) = ctx_with_policy(Some(&broken));
+    let r = call(&ctx2, &mut greeted(Role::Helper), "decide", personal_ask());
+    assert!(
+        r["result"]["outcome"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("error"),
+        "{r}"
+    );
+    let r = call(&ctx2, &mut greeted(Role::Ui), "policy.check", json!({}));
+    assert!(
+        r["result"]["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["severity"] == "error")
+    );
+}
+
+#[test]
+fn malformed_messages_get_errors_not_answers() {
+    let (_d, ctx) = ctx_with_policy(Some(POLICY));
+    let mut s = greeted(Role::Admin);
+    let code = |s: &mut Session, line: &str| -> Value {
+        handle_line(&ctx, s, line)
+            .map(|a| serde_json::from_str::<Value>(&a).unwrap()["error"]["code"].clone())
+            .unwrap_or(Value::Null)
+    };
+    assert_eq!(code(&mut s, "not json"), -32700);
+    assert_eq!(
+        code(&mut s, r#"{"jsonrpc":"1.0","id":1,"method":"status"}"#),
+        -32600
+    );
+    assert_eq!(
+        code(
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":1,"method":"status","extra":1}"#
+        ),
+        -32600
+    );
+    assert_eq!(
+        code(&mut s, r#"{"jsonrpc":"2.0","id":1,"method":"steal"}"#),
+        -32601
+    );
+    assert_eq!(
+        code(
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":{"x":1},"method":"status"}"#
+        ),
+        -32600
+    );
+    assert_eq!(
+        code(&mut s, r#"{"jsonrpc":"2.0","method":"status"}"#),
+        Value::Null,
+        "a notification gets no answer"
+    );
+}
+
+#[test]
+fn lines_are_limited() {
+    let long = format!("{}\nnext\n", "x".repeat(MAX_LINE + 1));
+    let mut r = std::io::BufReader::new(long.as_bytes());
+    assert!(read_line_limited(&mut r, MAX_LINE).is_err());
+    let ok = format!("{}\r\nnext\n", "y".repeat(MAX_LINE));
+    let mut r = std::io::BufReader::with_capacity(17, ok.as_bytes());
+    assert_eq!(
+        read_line_limited(&mut r, MAX_LINE).unwrap().unwrap().len(),
+        MAX_LINE
+    );
+    assert_eq!(
+        read_line_limited(&mut r, MAX_LINE).unwrap().unwrap(),
+        "next"
+    );
+    assert_eq!(read_line_limited(&mut r, MAX_LINE).unwrap(), None);
+}
+
+#[test]
+fn fuzz_no_line_panics_or_gets_an_answer_it_shouldnt() {
+    // Random bytes, and random mutations of real messages, through every role.
+    let (_d, ctx) = ctx_with_policy(Some(POLICY));
+    let seeds = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api":1,"client":"x"}}"#.to_owned(),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "decide", "params": personal_ask()})
+            .to_string(),
+        r#"{"jsonrpc":"2.0","id":3,"method":"policy.check"}"#.to_owned(),
+    ];
+    let mut x: u64 = 0x5eed_0004;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    for i in 0..20_000 {
+        let mut bytes = seeds[(next() % 3) as usize].clone().into_bytes();
+        for _ in 0..(next() % 6) {
+            let at = (next() as usize) % (bytes.len() + 1);
+            match next() % 3 {
+                0 if at < bytes.len() => bytes[at] = (next() % 128) as u8,
+                1 => bytes.insert(at, b"{}[]\":,0a\\"[(next() % 10) as usize]),
+                _ if at < bytes.len() => {
+                    bytes.remove(at);
+                }
+                _ => {}
+            }
+        }
+        let line = String::from_utf8_lossy(&bytes).into_owned();
+        let role = [Role::Helper, Role::Ui, Role::Admin][i % 3];
+        let mut s = Session::new(role);
+        for _ in 0..2 {
+            if let Some(a) = handle_line(&ctx, &mut s, &line) {
+                let v: Value = serde_json::from_str(&a)
+                    .unwrap_or_else(|_| panic!("unreadable answer to {line:?}"));
+                assert_eq!(v["jsonrpc"], "2.0");
+                // Whatever came back, a UI never got a decision for a credential.
+                if role == Role::Ui && v["result"]["outcome"].is_object() {
+                    assert!(line.contains("explain"), "{line:?} → {a}");
+                }
+            }
+        }
+    }
+}
+
+// ---- the socket ----
+
+fn this_test_program() -> std::path::PathBuf {
+    std::env::current_exe().unwrap().canonicalize().unwrap()
+}
+
+fn start(data: &Path, policy: Option<&str>) {
+    if let Some(p) = policy {
+        std::fs::write(policy_path(data), p).unwrap();
+    }
+    let ctx = Ctx {
+        data: data.to_path_buf(),
+        device: Some("personal-mbp".into()),
+        hostname: String::new(),
+    };
+    transport::start(ctx).unwrap();
+}
+
+#[test]
+fn an_unregistered_program_is_refused_before_anything_is_read() {
+    let d = tempfile::tempdir().unwrap();
+    start(d.path(), Some(POLICY));
+    let e = client::Client::connect(d.path(), "test").err().unwrap();
+    assert!(e.contains("isn't a registered helper"), "{e}");
+    let dec = client::decide(d.path(), "test", personal_ask());
+    assert!(matches!(dec.outcome, Outcome::Refuse { .. }));
+}
+
+#[test]
+fn a_registered_helper_is_served_and_a_changed_one_is_refused() {
+    let d = tempfile::tempdir().unwrap();
+    // The test program stands in for git's helper: registered by path and SHA-256.
+    Registry::register(d.path(), &this_test_program(), Role::Helper).unwrap();
+    start(d.path(), Some(POLICY));
+    let mut c = client::Client::connect(d.path(), "test").unwrap();
+    assert_eq!(c.role, "helper");
+    let dec = client::decide(d.path(), "test", personal_ask());
+    assert_eq!(dec.released(), Some("gh-personal"), "{dec:?}");
+    assert_eq!(
+        c.call("policy.check", json!({})).err().unwrap(),
+        "policy.check isn't for the helper role"
+    );
+    // The registry records a different hash, as if the program had been replaced.
+    let mut reg = Registry::load(d.path()).unwrap();
+    reg.helpers[0].sha256 = "0".repeat(64);
+    std::fs::write(helpers_path(d.path()), serde_json::to_string(&reg).unwrap()).unwrap();
+    let e = client::Client::connect(d.path(), "test").err().unwrap();
+    assert!(e.contains("has changed since it was registered"), "{e}");
+}
+
+#[test]
+fn the_socket_and_its_folder_are_yours_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    start(d.path(), Some(POLICY));
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let sock = socket_path(d.path());
+    assert_eq!(mode(&sock), 0o600);
+    assert_eq!(mode(sock.parent().unwrap()), 0o700);
+    assert_eq!(mode(d.path()), 0o700);
+    // A second copy doesn't take over the socket.
+    let again = transport::start(Ctx {
+        data: d.path().to_path_buf(),
+        device: None,
+        hostname: String::new(),
+    });
+    assert!(again.err().unwrap().contains("already running"));
+}
+
+#[test]
+fn an_oversized_line_closes_the_connection() {
+    use std::io::{BufRead, Write};
+    let d = tempfile::tempdir().unwrap();
+    Registry::register(d.path(), &this_test_program(), Role::Helper).unwrap();
+    start(d.path(), Some(POLICY));
+    let mut s = std::os::unix::net::UnixStream::connect(socket_path(d.path())).unwrap();
+    let _ = s.write_all(&vec![b'a'; MAX_LINE + 10]);
+    let _ = s.write_all(b"\n");
+    let mut r = std::io::BufReader::new(s.try_clone().unwrap());
+    let mut first = String::new();
+    r.read_line(&mut first).unwrap();
+    assert!(
+        first.contains(&format!("a line over {MAX_LINE} bytes")),
+        "{first}"
+    );
+    let mut rest = String::new();
+    assert_eq!(r.read_line(&mut rest).unwrap_or(0), 0, "closed after");
+}
+
+#[test]
+fn when_the_process_is_gone_every_tool_is_refused_with_a_fix() {
+    // S12: nothing is listening (never started, crashed, or stopped).
+    let d = tempfile::tempdir().unwrap();
+    let dec = client::decide(d.path(), "git", personal_ask());
+    match dec.outcome {
+        Outcome::Refuse { reason, fix, .. } => {
+            assert_eq!(reason, "the access process isn't running");
+            assert!(fix.contains("sy-access serve"), "{fix}");
+        }
+        Outcome::Release { .. } => panic!("released with no process"),
+    }
+}
+
+#[test]
+fn a_remembered_hash_is_forgotten_when_the_file_changes() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("helper");
+    std::fs::write(&f, b"one").unwrap();
+    let first = cached_sha256(&f).unwrap();
+    assert_eq!(first, sha256_file(&f).unwrap());
+    assert_eq!(cached_sha256(&f).unwrap(), first, "remembered");
+    // Same size, rewritten in place: the change time moves, so it is hashed again.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(&f, b"two").unwrap();
+    assert_ne!(cached_sha256(&f).unwrap(), first);
+    // Replaced by another file under the same name.
+    let g = d.path().join("other");
+    std::fs::write(&g, b"three").unwrap();
+    std::fs::rename(&g, &f).unwrap();
+    assert_eq!(cached_sha256(&f).unwrap(), sha256_file(&f).unwrap());
+}

@@ -165,6 +165,36 @@ The access plan's six questions, each answered with throwaway code before anythi
 - **The caller check** on every connection (D110 until builds are signed).
 - **Fails closed:** stopped means every door hands out nothing and says how to fix it (S12).
 
+**Built 2026-11-04 (Mac and Linux; Windows with item 17):**
+
+- **`sy-access`** is its own small program (1.8 MB), built from `crates/sy-access/src/main.rs`.
+  - `serve` runs the process.
+  - `autostart on` writes a launch agent (`design.snds.sy.access`) and loads it, so the process starts at login and again after a crash.
+  - `register`, `helpers`, `status` and `ask` are its admin commands.
+- **The channel** (`crates/sy-access/src/daemon.rs`): one JSON-RPC 2.0 message per line.
+  - It uses a socket at `…/access/run/access.sock`. The socket is readable only by you (0600), and so is its folder (0700).
+  - Lines over 64 KiB, unknown fields, the wrong `api` and requests before `hello` are refused.
+  - It serves at most 32 connections at once, and closes one that's idle for 30 s.
+  - A fuzz test sends it 20,000 mangled messages per run.
+- **The caller check, D110's version:**
+  - The caller must be your own user, from the socket itself.
+  - Its program must be one recorded in `helpers.json`, by path and SHA-256, with the role it may have. The caller never names its own role, and never names the device.
+  - A program changed since it was registered is refused.
+  - The hash is remembered only while the file's identity and change time stay the same. Any rewrite or replacement changes the change time, so the program is hashed again.
+- **Roles:**
+  - a helper may `decide`;
+  - the UI may `explain` and `policy.check`, and never gets a decision for a credential;
+  - the admin may do both, and is the only role that may override with `as`.
+- **D110:** only personal identities are released, whatever the policy says, until callers are checked by signature.
+- **Fails closed:** a missing or broken policy, an unknown device, an unregistered caller, a timeout, or no process at all each give a refusal with a fix (S12).
+- **Speed:** on Linux, release build, a full request takes p50 2.6 ms and p95 3.4 ms, including starting the asking program. A3's budget is 50 ms.
+- **No credential is held yet.** A release names the identity; storage is item 6 and the doors are item 8.
+
+**Still to do for item 4:**
+1. **On the Mac:** run it as a launch agent. The Mac reads the caller's program path through `ps`, a stopgap.
+2. **The signature check:** use SP2's check (audit token, then code signature) in place of path and hash. It closes a race in which a process id is reused. With that check in place, D110 can lift for employer identities, on your word.
+3. **Presence** for the admin's sensitive commands, built with item 6's unlock.
+
 ### 5. Watch
 
 The access plan's Phase 1, moved here by D95. It holds no secret and works before anything else in this stage.

@@ -4874,8 +4874,10 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "directories",
+ "nix",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sy-model",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
