@@ -216,6 +216,8 @@ pub struct Ctx {
 pub struct Session {
     pub role: Role,
     pub greeted: bool,
+    /// The calling program's path, from the caller check, for the audit log.
+    pub caller: String,
 }
 
 impl Session {
@@ -223,6 +225,7 @@ impl Session {
         Self {
             role,
             greeted: false,
+            caller: String::new(),
         }
     }
 }
@@ -385,16 +388,116 @@ pub fn ask(
     d
 }
 
+fn now_s() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+}
+
+fn target_text(t: &Target) -> String {
+    match t {
+        Target::Repo(u) => u.clone(),
+        Target::Service(x) => format!("service:{x}"),
+        Target::Default => "default".into(),
+    }
+}
+
+/// Writes one decision to the audit log (item 9). Ok(()) when it's recorded.
+fn record(
+    ctx: &Ctx,
+    s: &Session,
+    kind: &str,
+    target: &Target,
+    surface: Option<&str>,
+    d: &Decision,
+) -> Result<(), String> {
+    let (granted, identity, why, wall, overridden) = match &d.outcome {
+        Outcome::Release {
+            identity,
+            overridden,
+            ..
+        } => {
+            let rule = d
+                .steps
+                .iter()
+                .rev()
+                .find(|x| x.step == "rule")
+                .map(|x| x.detail.clone())
+                .unwrap_or_default();
+            (true, Some(identity.clone()), rule, None, *overridden)
+        }
+        Outcome::Refuse { reason, wall, .. } => (
+            false,
+            None,
+            reason.clone(),
+            wall.map(|w| {
+                serde_json::to_value(w)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default()
+            }),
+            false,
+        ),
+    };
+    crate::audit::append(
+        &ctx.data,
+        crate::audit::Decision {
+            at: now_s(),
+            kind: kind.into(),
+            caller: s.caller.clone(),
+            role: s.role.name().into(),
+            surface: surface.map(str::to_owned),
+            target: target_text(target),
+            granted,
+            identity,
+            why,
+            wall,
+            overridden,
+        },
+    )
+    .map(|_| ())
+}
+
+/// A caller refused at the door, before it could ask anything (item 9).
+pub fn record_refused_caller(data: &Path, caller: &str, why: &str) {
+    let _ = crate::audit::append(
+        data,
+        crate::audit::Decision {
+            at: now_s(),
+            kind: "connect".into(),
+            caller: caller.into(),
+            role: "none".into(),
+            target: "-".into(),
+            why: why.into(),
+            ..Default::default()
+        },
+    );
+}
+
 /// A decision, and for a release, the identity's token (item 8). Until item 6 the token is read
 /// from `gh` for that identity's own account at this moment, and nothing is kept; only GitHub
 /// identities have one this way. The answer is the only place the token appears, and the
 /// transport wipes it once written.
-fn credential(ctx: &Ctx, target: Target, remotes: Vec<String>, surface: Option<String>) -> Value {
-    let d = ask(ctx, target, remotes, surface, None);
+fn credential(
+    ctx: &Ctx,
+    s: &Session,
+    target: Target,
+    remotes: Vec<String>,
+    surface: Option<String>,
+) -> Value {
+    let d = ask(ctx, target.clone(), remotes, surface.clone(), None);
+    let logged = record(ctx, s, "credential", &target, surface.as_deref(), &d);
     let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
     let Some(id) = d.released().map(str::to_owned) else {
         return serde_json::to_value(&d).unwrap_or(Value::Null);
     };
+    // Nothing is handed out that the log didn't record.
+    if let Err(e) = logged {
+        return refused(
+            format!("the audit log couldn't record this ({e})"),
+            "check the access process's folder",
+        );
+    }
     let Ok(policy) = load_policy(&ctx.data) else {
         return refused("the policy changed while deciding".into(), "try again");
     };
@@ -535,8 +638,18 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            serde_json::to_value(ask(ctx, target, a.remotes, a.surface, a.as_identity))
-                .unwrap_or(Value::Null)
+            let d = ask(
+                ctx,
+                target.clone(),
+                a.remotes,
+                a.surface.clone(),
+                a.as_identity,
+            );
+            // `explain` is a rule test from the UI, not a decision: only `decide` is recorded.
+            if msg.method == "decide" {
+                let _ = record(ctx, s, "decide", &target, a.surface.as_deref(), &d);
+            }
+            serde_json::to_value(d).unwrap_or(Value::Null)
         }
         "credential" => {
             if s.role != Role::Helper {
@@ -568,7 +681,7 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            credential(ctx, target, a.remotes, a.surface)
+            credential(ctx, s, target, a.remotes, a.surface)
         }
         "policy.check" => {
             if !allowed(&[Role::Ui, Role::Admin]) {
@@ -702,29 +815,46 @@ pub mod transport {
     }
 
     /// Who may connect: Ok(role), or the sentence the caller gets before the connection closes.
-    pub fn check_caller(data: &Path, stream: &UnixStream) -> Result<Role, String> {
+    /// Ok((role, program)), or (why, the program when known): the audit log records both.
+    pub fn check_caller(
+        data: &Path,
+        stream: &UnixStream,
+    ) -> Result<(Role, String), (String, String)> {
         let me = nix::unistd::Uid::current().as_raw();
         let Some((uid, pid)) = peer(stream) else {
-            return Err("the caller can't be identified".into());
+            return Err(("the caller can't be identified".into(), String::new()));
         };
         if uid != me {
-            return Err("only your own user may connect".into());
+            return Err((
+                "only your own user may connect".into(),
+                format!("uid {uid}"),
+            ));
         }
-        let exe = exe_of(pid).ok_or("the caller's program can't be found")?;
-        Registry::load(data)?.role_of(&exe)
+        let Some(exe) = exe_of(pid) else {
+            return Err((
+                "the caller's program can't be found".into(),
+                format!("pid {pid}"),
+            ));
+        };
+        let shown = exe.display().to_string();
+        match Registry::load(data).and_then(|r| r.role_of(&exe)) {
+            Ok(role) => Ok((role, shown)),
+            Err(e) => Err((e, shown)),
+        }
     }
 
     pub struct Server {
         pub path: PathBuf,
     }
 
-    fn serve(ctx: Arc<Ctx>, role: Role, stream: UnixStream) {
+    fn serve(ctx: Arc<Ctx>, role: Role, caller: String, stream: UnixStream) {
         let _ = stream.set_read_timeout(Some(IDLE));
         let Ok(mut write) = stream.try_clone() else {
             return;
         };
         let mut read = BufReader::new(stream);
         let mut session = Session::new(role);
+        session.caller = caller;
         loop {
             let line = match read_line_limited(&mut read, MAX_LINE) {
                 Ok(Some(l)) => l,
@@ -779,9 +909,10 @@ pub mod transport {
                     refuse(&mut stream, "too many connections; try again");
                     continue;
                 }
-                let role = match check_caller(&ctx.data, &stream) {
+                let (role, caller) = match check_caller(&ctx.data, &stream) {
                     Ok(r) => r,
-                    Err(why) => {
+                    Err((why, caller)) => {
+                        record_refused_caller(&ctx.data, &caller, &why);
                         refuse(&mut stream, &why);
                         continue;
                     }
@@ -789,7 +920,7 @@ pub mod transport {
                 open.fetch_add(1, Ordering::SeqCst);
                 let (ctx, open) = (ctx.clone(), open.clone());
                 std::thread::spawn(move || {
-                    serve(ctx, role, stream);
+                    serve(ctx, role, caller, stream);
                     open.fetch_sub(1, Ordering::SeqCst);
                 });
             }

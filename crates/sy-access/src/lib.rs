@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub mod audit;
 pub mod client;
 pub mod daemon;
 pub mod doors;
@@ -842,6 +843,8 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
     Ok((status.code().unwrap_or(-1), out, err))
 }
 
+#[cfg(test)]
+mod audit_tests;
 #[cfg(all(test, unix))]
 mod daemon_tests;
 #[cfg(all(test, unix))]
