@@ -153,6 +153,8 @@ pub struct Shared {
     pub merges: Arc<crate::merges::Merges>,
     /// Fixes an agent drafts on your OK (round 2, F22; D114).
     pub fixes: Arc<crate::agentfix::AgentFixes>,
+    /// Watch's latest report (Stage 4 item 5): its findings join Health's one issue list.
+    pub watch: Mutex<Option<sy_access::watch::Report>>,
 }
 
 impl Shared {
@@ -171,6 +173,7 @@ impl Shared {
             imports: Arc::new(crate::imports::Imports::default()),
             merges: Arc::new(crate::merges::Merges::default()),
             fixes: Arc::new(crate::agentfix::AgentFixes::default()),
+            watch: Mutex::new(None),
         }
     }
 
@@ -214,6 +217,36 @@ impl Shared {
 }
 
 /// A status as the API sends it, in answers and events.
+/// A Watch finding as one of Health's issues. It names no file: it's about the device. Its fix
+/// is yours to run, so it's a decision, never a draft for an agent.
+pub fn watch_issue(f: &sy_access::watch::Finding) -> Issue {
+    use sy_access::watch::Level;
+    Issue {
+        check: f.check.clone(),
+        severity: match f.level {
+            Level::Critical => sy_check::Severity::Critical,
+            Level::High => sy_check::Severity::High,
+            Level::Medium => sy_check::Severity::Medium,
+            Level::Low => sy_check::Severity::Low,
+            Level::Info => sy_check::Severity::Info,
+        },
+        category: if matches!(
+            f.check.as_str(),
+            "watch.commit-identity" | "watch.gh-account"
+        ) {
+            "wall-leak"
+        } else {
+            "other"
+        }
+        .to_owned(),
+        nodes: vec![],
+        count: 1,
+        summary: f.summary.clone(),
+        fix: f.fix.clone(),
+        fix_kind: "decide".to_owned(),
+    }
+}
+
 pub fn status_json(status: Option<&Status>) -> Value {
     match status {
         Some(s) => json!({"level": format!("{:?}", s.level), "words": s.words}),
@@ -334,6 +367,13 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             // The checks' issues, then each tool's latest failed run from Health (item 7).
             let mut issues = checks.issues;
             issues.extend(shared.runs.issues());
+            // And Watch's, about this device's accounts and setup (Stage 4 item 5).
+            if let Ok(w) = shared.watch.lock()
+                && let Some(r) = w.as_ref()
+            {
+                issues.extend(r.findings.iter().map(watch_issue));
+            }
+            issues.sort_by_key(|i| i.severity);
             let overview = Overview {
                 workspace: ix.root().display().to_string(),
                 report: shared.last_report.lock().map_err(failed)?.clone(),
@@ -1561,6 +1601,47 @@ mod tests {
 
     fn call(shared: &Shared, session: &mut Session, line: &str) -> Value {
         serde_json::from_str(&handle_line(shared, session, line).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn watch_findings_join_healths_issues_as_decisions() {
+        let ws = tempfile::tempdir().unwrap();
+        std::fs::write(ws.path().join("AGENTS.md"), "# Contract\n").unwrap();
+        let layout = sy_model::layout::Layout::from_json(crate::settings::DEFAULT_LAYOUT).unwrap();
+        let mut ix = Index::open_in_memory(ws.path(), layout).unwrap();
+        ix.refresh().unwrap();
+        let shared = Shared::new(Arc::new(Mutex::new(ix)));
+        *shared.watch.lock().unwrap() = Some(sy_access::watch::Report {
+            at: 0,
+            findings: vec![sy_access::watch::Finding {
+                key: "watch.gh-token/github.com/snds".into(),
+                check: "watch.gh-token".into(),
+                level: sy_access::watch::Level::High,
+                summary: "gh can't sign in to github.com as snds".into(),
+                fix: "gh auth login --hostname github.com --git-protocol https --web".into(),
+            }],
+            ran: vec!["watch.gh-token".into()],
+            skipped: vec![],
+        });
+        let mut s = Session::default();
+        call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api":1}}"#,
+        );
+        let o = call(
+            &shared,
+            &mut s,
+            r#"{"jsonrpc":"2.0","id":2,"method":"overview"}"#,
+        );
+        let issues = o["result"]["issues"].as_array().unwrap();
+        let w = issues
+            .iter()
+            .find(|i| i["check"] == "watch.gh-token")
+            .unwrap();
+        assert_eq!(w["severity"], "high");
+        assert_eq!(w["fix_kind"], "decide");
+        assert_eq!(w["nodes"], serde_json::json!([]));
     }
 
     #[test]

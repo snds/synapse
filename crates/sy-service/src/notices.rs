@@ -66,6 +66,24 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 link: format!("sy-app://health?tab=fixes#set-aside:{}", encode(path)),
             })
         }
+        // Watch found a new problem with an account or this device's setup (Stage 4 item 5).
+        "watch" => {
+            let key = data["key"].as_str()?;
+            let body = if details {
+                data["summary"]
+                    .as_str()
+                    .unwrap_or("A problem with an account or this device's setup.")
+                    .to_owned()
+            } else {
+                "A problem with an account or this device's setup. Open Health to see it."
+                    .to_owned()
+            };
+            Some(Notice {
+                title: "Something needs your attention".to_owned(),
+                body,
+                link: format!("sy-app://health#watch:{}", encode(key)),
+            })
+        }
         _ => None,
     }
 }
@@ -91,6 +109,24 @@ mod tests {
             d.body.contains("03-skills/a/SKILL.md"),
             "details when allowed"
         );
+    }
+
+    #[test]
+    fn a_watch_problem_notifies_without_its_details_by_default() {
+        let data = json!({"key": "watch.gh-token/github.com/snds", "summary": "gh can't sign in to github.com as snds"});
+        let n = for_event("watch", &data, false).unwrap();
+        assert!(!n.body.contains("snds"), "{}", n.body);
+        assert_eq!(
+            n.link,
+            "sy-app://health#watch:watch.gh-token%2Fgithub.com%2Fsnds"
+        );
+        assert!(
+            for_event("watch", &data, true)
+                .unwrap()
+                .body
+                .contains("snds")
+        );
+        assert!(for_event("watch", &json!({}), false).is_none());
     }
 
     #[test]

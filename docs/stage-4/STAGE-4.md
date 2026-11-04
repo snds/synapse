@@ -204,6 +204,42 @@ The access plan's Phase 1, moved here by D95. It holds no secret and works befor
 - **`sy status`** and **`sy doctor`.**
 - **Ships alone:** Watch can run on all three devices for its two weeks (A1) while Broker is built.
 
+**Built 2026-11-04** (`crates/sy-access/src/watch.rs`). Watch looks and changes nothing. It never reads a token's value: it asks `gh` for its JSON status (which carries no token) and for one `/user` call's headers, and never for `--show-token`.
+
+**The checks:**
+
+| Check | Finds | Level |
+|---|---|---|
+| `watch.gh-token` | a `gh` account that can't sign in (expired or revoked), or a token that belongs to another login | high |
+| `watch.token-expiry` | the active token expiring within the warning window (the policy's `expiry_warning_days`, 14 by default) | medium; high in its last day |
+| `watch.gh-account` | `gh`'s active account isn't the device's default identity's | medium |
+| `watch.git-credential` | git gets github.com's token from somewhere other than `gh`, so the two can disagree | low |
+| `watch.commit-identity` | a repo commits as another identity's email, judged by the policy's routes | high |
+| `watch.shell-leftovers` | a marked `# >>> sy-…` block left in a shell startup file | medium |
+| `watch.clock` | the clock is more than 2 minutes off GitHub's | medium |
+| `watch.disk-encryption` | FileVault is off (Mac) | high |
+| `watch.policy`, `watch.access` | the access policy has errors; the access process isn't running | high; medium |
+
+Two of these come straight from the night of 2026-11-03.
+- A stale keychain token failed `git pull` while `gh` was signed in: `watch.git-credential` and `watch.gh-token` would each have said so.
+- SP5's shell blocks outlived its teardown and hid the real `gh`: `watch.shell-leftovers` finds them.
+
+**Where it shows:**
+- **`sy status`:** one line per problem. It exits 1 when any problem is high or critical.
+- **`sy doctor`:** each problem with its fix, plus what was and wasn't checked.
+- **The tray service:** it runs Watch 20 s after starting, then every 30 minutes.
+  - Each finding joins Health's issue list as a decision for you. No file is attached, and no agent is offered to draft a fix.
+  - A new problem notifies once. The notification names no account unless Settings allows details, and never while locked.
+  - The last report is kept in `…/access/watch.json`.
+
+**Not yet:**
+- MCP configs per surface, which come with the gateway (item 12);
+- Vaultwarden, once that track is up;
+- SSO state, which shows only on an org's own resources;
+- Windows' disk encryption (item 17).
+
+The two-week run on all three devices (A1) starts once this is on the Macs.
+
 ### 6. Secure storage
 
 - **Mac:** Keychain items in Synapse's access group, this device only; two class keys wrapped by a Secure Enclave key. The personal class unlocks with your session; the employer class needs Touch ID, held for the presence interval (8 hours by default), then wiped.
