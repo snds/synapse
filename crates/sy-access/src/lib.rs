@@ -21,6 +21,7 @@ pub mod engine;
 pub mod gh;
 pub mod policy;
 pub mod setup;
+pub mod watch;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
 pub const OWNERS: &str = "02-shared-references/delivery-playbooks/context-remotes.json";
@@ -797,7 +798,7 @@ fn run_resolver(root: &Path, env: &Env, args: &[&str]) -> Result<(i32, Value), S
 }
 
 /// Runs a command with a time limit: exit code, stdout, stderr.
-fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, String), String> {
+pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, String), String> {
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -844,3 +845,5 @@ mod daemon_tests;
 mod policy_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod watch_tests;

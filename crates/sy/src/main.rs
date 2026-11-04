@@ -198,6 +198,13 @@ Commands:
                         the handoff hook: which identity, account and credential route a repo
                         gets, from the workspace's own resolver. Never a token. Exits 0 ready,
                         1 refused by a wall, 2 undetermined, 3 the account isn't signed in here
+  status [--repo <folder>]... [--access <dir>] [--json]
+                        Watch (Stage 4): what's wrong with this device's accounts and setup:
+                        gh sign-ins and token expiry, the active account, where git gets
+                        github.com's token, commit identity, leftover shell blocks, the clock,
+                        disk encryption, the access policy and process. Looks only, never a
+                        token. Exits 0 when nothing is high or critical, 1 otherwise
+  doctor [same flags]   the same, with each fix and what was and wasn't checked
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -313,6 +320,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("create") => create(&args[1..]),
         Some("harness") => harness(&args[1..]),
         Some("access") => access(&args[1..]),
+        Some(cmd @ ("status" | "doctor")) => watch(cmd, &args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
         Some("work") => work(&args[1..]),
@@ -5844,6 +5852,63 @@ fn access(args: &[String]) -> (u8, String) {
             format!("sy access: no command {other}. Run 'sy --help'."),
         ),
     }
+}
+
+/// `sy status` and `sy doctor` (Stage 4 item 5): Watch's checks of this device. Status is one
+/// line per problem; doctor adds each fix and what was and wasn't looked at. Both only look.
+fn watch(cmd: &str, args: &[String]) -> (u8, String) {
+    use sy_access::watch::{self, Level, Probe};
+    let json = args.iter().any(|a| a == "--json");
+    let mut repos: Vec<std::path::PathBuf> = args
+        .iter()
+        .zip(args.iter().skip(1))
+        .filter(|(a, _)| *a == "--repo")
+        .map(|(_, v)| std::path::PathBuf::from(v))
+        .collect();
+    if repos.is_empty()
+        && let Ok(here) = std::env::current_dir()
+        && sy_access::policy::remotes_in(&here).is_ok_and(|r| !r.is_empty())
+    {
+        repos.push(here);
+    }
+    let run = watch::run_real;
+    let read = watch::read_real;
+    let mut probe = Probe::device(&run, &read, repos);
+    if let Some(dir) = flag(args, "--access") {
+        probe.access = Some(std::path::PathBuf::from(dir));
+    }
+    let report = watch::run(&probe);
+    let serious = report.findings.iter().any(|f| f.level <= Level::High);
+    let code = u8::from(serious);
+    if json {
+        return (
+            code,
+            serde_json::to_string_pretty(&report).unwrap_or_default(),
+        );
+    }
+    let mut out = vec![];
+    if report.findings.is_empty() {
+        out.push(format!(
+            "Nothing wrong: {} check(s) looked.",
+            report.ran.len()
+        ));
+    }
+    for f in &report.findings {
+        let level = format!("{:?}", f.level).to_lowercase();
+        out.push(format!("[{level}] {}", f.summary));
+        if cmd == "doctor" {
+            out.push(format!("         fix: {}", f.fix));
+        }
+    }
+    if cmd == "doctor" {
+        out.push(format!("Looked at: {}", report.ran.join(", ")));
+        for s in &report.skipped {
+            out.push(format!("Not checked: {s}"));
+        }
+    } else if !report.findings.is_empty() {
+        out.push("Run `sy doctor` for the fixes.".to_owned());
+    }
+    (code, out.join("\n"))
 }
 
 /// `sy access check|explain <policy.toml>` (Stage 4 item 3): the policy checker and the rule

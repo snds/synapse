@@ -298,6 +298,45 @@ fn tray_loop(
                     }
                 });
             }
+            // Watch (Stage 4 item 5): it looks at this device's accounts and setup soon after
+            // start, then every 30 minutes. A new problem notifies once; every finding joins
+            // Health's issues. It reads no token and changes nothing.
+            {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(20));
+                    loop {
+                        let repos: Vec<std::path::PathBuf> = ix
+                            .lock()
+                            .map(|i| vec![i.root().to_path_buf()])
+                            .unwrap_or_default();
+                        let run = sy_access::watch::run_real;
+                        let read = sy_access::watch::read_real;
+                        let probe = sy_access::watch::Probe::device(&run, &read, repos);
+                        let report = sy_access::watch::run(&probe);
+                        let before = probe
+                            .access
+                            .as_deref()
+                            .and_then(sy_access::watch::load_last);
+                        for f in sy_access::watch::new_since(before.as_ref(), &report) {
+                            let data = serde_json::json!({"key": f.key, "check": f.check, "summary": f.summary});
+                            notify(&shared, "watch", &data);
+                            if let Some(api) = &api {
+                                api.broadcast("watch", shared.event_data("watch", data));
+                            }
+                        }
+                        if let Some(dir) = probe.access.as_deref()
+                            && let Err(e) = sy_access::watch::save_last(dir, &report)
+                        {
+                            eprintln!("sy-service: watch: {e}");
+                        }
+                        if let Ok(mut slot) = shared.watch.lock() {
+                            *slot = Some(report);
+                        }
+                        std::thread::sleep(Duration::from_secs(30 * 60));
+                    }
+                });
+            }
             lock_target = Some((shared.clone(), api.clone()));
             let notify_shared = shared.clone();
             let announce = move |kind: &str, data: serde_json::Value| {
