@@ -150,7 +150,7 @@ The access plan's six questions, each answered with throwaway code before anythi
   They found two gaps while being written, and both are fixed. A walled identity could serve a "default" request made from inside a repo no rule covers. And in a policy that was never checked, two rules with the same pattern let the file's order decide; that tie is now refused.
 - **Personas and instances** were already in the model: persona files, with surface instances such as `claude-desktop@work`. The engine works on each identity's class. Tying persona files to the policy's classes comes with the screens (item 10) and placement (item 14).
 
-**Choices made while building, for your review:**
+**Choices made while building, approved by Sean 2026-11-04 ("confirm") as [D177–D181](../plan/decisions.md#d177):**
 1. **`personal` is the open class.** Any other class (`employer`, or one you add) takes over a whole repo as soon as one of its remotes matches. A repo that two different walled classes claim is refused.
 2. **A walled identity serves only a repo its own class claims.** In a repo no rule covers, only a personal identity can act, even with `sy as`. The one exception is a request from outside any repo with no target, which gets the device's default.
 3. **Walls are two fixed names,** `cross-class` and `off-device`, not free text. They're always on; listing them in the file only says so.
