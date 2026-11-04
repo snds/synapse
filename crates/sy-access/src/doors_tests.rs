@@ -179,3 +179,65 @@ fn the_real_gh_is_found_past_the_stand_in() {
     assert_eq!(real_gh(&path, Some(&shim)), Some(real.join("gh")));
     assert_eq!(real_gh(&path, None), Some(shim.join("gh")));
 }
+
+#[test]
+fn every_door_decision_is_logged_and_no_token_is() {
+    let d = tempfile::tempdir().unwrap();
+    serve(d.path(), "ghu_CANARY_not_a_real_token");
+    let r = repo(d.path(), &["https://github.com/snds/app.git"]);
+    let (out, _) = git_credential(
+        "get",
+        "protocol=https\nhost=github.com\npath=snds/app.git\n",
+        &r,
+        d.path(),
+    );
+    assert!(out.contains("CANARY"), "the token was handed to git");
+    let leak = repo(
+        &d.path().join("other"),
+        &[
+            "https://github.com/acme-employer/a.git",
+            "https://github.com/snds/leak.git",
+        ],
+    );
+    let _ = git_credential(
+        "get",
+        "protocol=https\nhost=github.com\npath=snds/leak.git\n",
+        &leak,
+        d.path(),
+    );
+    // Both decisions are in the chain, the refusal with its wall; the token is nowhere in it.
+    assert_eq!(crate::audit::verify(d.path()), Ok(2));
+    let log = std::fs::read_to_string(crate::audit::log_path(d.path())).unwrap();
+    assert!(
+        !log.contains("CANARY"),
+        "a token was written to the audit log"
+    );
+    let entries = crate::audit::recent(d.path(), 10);
+    assert_eq!(entries[0].outcome, "refused");
+    assert_eq!(entries[0].wall.as_deref(), Some("cross-class"));
+    assert_eq!(entries[1].identity.as_deref(), Some("gh-personal"));
+    assert!(
+        entries[1].caller.ends_with(
+            std::env::current_exe()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+        )
+    );
+}
+
+#[test]
+fn a_caller_refused_at_the_door_is_logged() {
+    let d = tempfile::tempdir().unwrap();
+    serve(d.path(), "ghu_x");
+    std::fs::remove_file(helpers_path(d.path())).unwrap(); // nobody is registered now
+    let _ = crate::client::Client::connect(d.path(), "test");
+    let e = &crate::audit::recent(d.path(), 1)[0];
+    assert_eq!(
+        (e.kind.as_str(), e.outcome.as_str()),
+        ("connect", "refused")
+    );
+    assert!(e.why.contains("isn't a registered helper"), "{}", e.why);
+}

@@ -324,3 +324,68 @@ fn the_doors_install_is_neither_a_leftover_nor_a_diverging_helper() {
     assert!(!checks(&r).contains(&"watch.shell-leftovers"), "{r:#?}");
     assert!(!checks(&r).contains(&"watch.git-credential"), "{r:#?}");
 }
+
+#[test]
+fn a_broken_audit_chain_is_critical() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().to_path_buf();
+    crate::audit::append(
+        &dir,
+        crate::audit::Decision {
+            kind: "decide".into(),
+            target: "x".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    crate::audit::append(
+        &dir,
+        crate::audit::Decision {
+            kind: "decide".into(),
+            target: "y".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut dev = Device::healthy();
+    dev.files.insert(dir.join("policy.toml"), POLICY.to_owned());
+    let report = |dev: &Device| {
+        let run = |cmd: &str, args: &[&str], _: Option<&Path>| {
+            let line = std::iter::once(cmd)
+                .chain(args.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
+            dev.commands.get(&line).map(|(code, out)| Out {
+                code: *code,
+                stdout: out.clone(),
+                stderr: String::new(),
+            })
+        };
+        let read = |p: &Path| dev.files.get(p).cloned();
+        crate::watch::run(&Probe {
+            run: &run,
+            read: &read,
+            home: None,
+            os: "macos",
+            now: NOW,
+            access: Some(dir.clone()),
+            repos: vec![],
+            hostname: "personal-mbp".into(),
+        })
+    };
+    assert!(
+        !checks(&report(&dev)).contains(&"watch.audit"),
+        "an intact chain is quiet"
+    );
+    let log = crate::audit::log_path(&dir);
+    let text = std::fs::read_to_string(&log).unwrap();
+    std::fs::write(&log, text.lines().next().unwrap().to_owned() + "\n").unwrap();
+    let r = report(&dev);
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.check == "watch.audit")
+        .unwrap();
+    assert_eq!(f.level, Level::Critical);
+    assert!(f.summary.contains("cut short"), "{}", f.summary);
+}

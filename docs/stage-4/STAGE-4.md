@@ -341,6 +341,23 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 
 Every decision: granted or refused, which program and surface asked, the target, the identity, the rule. Hash-chained, checked daily, never a secret value. **Activity** shows it, refusals first.
 
+**Built 2026-11-04** (`crates/sy-access/src/audit.rs`):
+
+- **What's recorded:**
+  - every `decide` and `credential` the access process answers;
+  - every caller refused at the door (an unregistered or changed program).
+
+  Each entry holds the program that asked and its role, the surface, the target, granted or refused, the identity, the rule (or the refusal's reason), any wall, and whether it was an override. `explain` isn't recorded: it's the UI's rule tester, not a decision.
+- **No secret, ever.** A test hands a canary token to git through the door, then searches the log for it. It isn't there.
+- **Hash-chained.** Each line carries the previous line's SHA-256 and its own.
+  - `audit.head` keeps the last entry's number and hash, so cutting lines off the end is caught too.
+  - An edited, removed, reordered or cut-off entry is each caught and named.
+  - One writer at a time, each line flushed to disk; tested with 8 threads writing at once.
+- **Fails closed.** If a credential's grant can't be recorded, the credential isn't handed out.
+- **Checked:** Watch verifies the chain on every run (`watch.audit`); a broken chain is critical.
+- **Command:** `sy-access audit [--last n]` shows the newest entries, refusals first, then whether the chain holds. `--verify` checks it alone. Activity, the screen, comes with item 10.
+- **Residual:** a program running as you could rewrite the log and its head together (T2, as for K14). Signing the head with the device key comes with item 6.
+
 ### 10. Personas & access screens
 
 #### Connections, first slice (D146)

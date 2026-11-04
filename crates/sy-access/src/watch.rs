@@ -16,6 +16,7 @@
 //! - `watch.clock`: the clock is off by more than two minutes (from GitHub's `Date` header).
 //! - `watch.disk-encryption`: FileVault is off (Mac).
 //! - `watch.policy` and `watch.access`: the access policy has errors; the access process isn't running.
+//! - `watch.audit`: the audit log's hash chain is broken (item 9, K15).
 //!
 //! Not yet: MCP configs per surface (they come with the gateway, item 12), Vaultwarden (its own
 //! track; Watch adds it once it's up), SSO state (it shows only on an org's own resources), and
@@ -316,6 +317,21 @@ pub fn run(p: &Probe) -> Report {
                     format!("The access policy has {errors} error(s), so the access process refuses every request"),
                     "run `sy access check` on it and fix them"));
             }
+        }
+    }
+    // The audit log's chain (item 9, K15): a broken chain means a decision was hidden or edited.
+    if let Some(dir) = &p.access
+        && crate::audit::log_path(dir).exists()
+    {
+        ran.push("watch.audit".into());
+        if let Err(why) = crate::audit::verify(dir) {
+            f.push(finding(
+                "watch.audit/broken",
+                "watch.audit",
+                Level::Critical,
+                format!("The access process's audit log has been tampered with: {why}"),
+                "find out what changed it; the log's entries up to the break are still good",
+            ));
         }
     }
     if let Some(dir) = &p.access

@@ -8,6 +8,7 @@
 //!                 [--surface <id>] [--as <identity>] [--data <dir>]
 //!   sy-access autostart on|off|status
 //!   sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)
+//!   sy-access audit [--last <n>] [--verify]
 //!
 //! Nothing here reads, prints or stores a secret: none exists yet (item 6).
 
@@ -17,7 +18,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use sy_access::daemon::{self, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> …. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify]. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -120,6 +121,46 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
         }
         "autostart" => autostart(args.get(1).map(String::as_str).unwrap_or("status")),
         "signin" => signin(args),
+        "audit" => {
+            let dir = data(args)?;
+            let check = sy_access::audit::verify(&dir);
+            if args.iter().any(|a| a == "--verify") {
+                return Ok(match check {
+                    Ok(n) => (0, format!("The audit log's chain holds: {n} entries.")),
+                    Err(e) => (1, format!("The audit log's chain is broken: {e}")),
+                });
+            }
+            let n = flag(args, "--last")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(20);
+            let mut out: Vec<String> = sy_access::audit::recent(&dir, n)
+                .iter()
+                .map(|e| {
+                    format!(
+                        "#{} {} {} {} for {} ({}){}: {}",
+                        e.n,
+                        e.outcome,
+                        e.kind,
+                        e.identity.as_deref().unwrap_or("-"),
+                        e.target,
+                        e.caller.rsplit('/').next().unwrap_or(&e.caller),
+                        e.wall
+                            .as_deref()
+                            .map(|w| format!(", wall {w}"))
+                            .unwrap_or_default(),
+                        e.why
+                    )
+                })
+                .collect();
+            if out.is_empty() {
+                out.push("No decisions yet.".into());
+            }
+            out.push(match check {
+                Ok(n) => format!("Chain holds ({n} entries)."),
+                Err(e) => format!("CHAIN BROKEN: {e}"),
+            });
+            Ok((0, out.join("\n")))
+        }
         _ => Ok((2, USAGE.into())),
     }
 }
