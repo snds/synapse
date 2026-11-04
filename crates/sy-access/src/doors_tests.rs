@@ -25,6 +25,7 @@ fn serve(data: &Path, token: &str) {
         device: Some("personal-mbp".into()),
         hostname: String::new(),
         gh: gh.display().to_string(),
+        tokens: Default::default(),
     })
     .unwrap();
 }

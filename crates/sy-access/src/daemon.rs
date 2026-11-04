@@ -209,15 +209,20 @@ pub struct Ctx {
     /// Until secure storage (item 6), where a released identity's token comes from: `gh`, asked
     /// at that moment for that account's token. Nothing is kept. Tests point it at a stand-in.
     pub gh: String,
+    /// Tokens handed to the running process for identities `gh` can't serve (`sy-access token
+    /// set`), in memory only and wiped when the process stops, until secure storage (item 6).
+    pub tokens:
+        std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, crate::signin::Secret>>>,
 }
 
 /// One connection's state. The role comes from the caller check, never from the caller.
-#[derive(Debug, Clone)]
 pub struct Session {
     pub role: Role,
     pub greeted: bool,
     /// The calling program's path, from the caller check, for the audit log.
     pub caller: String,
+    /// Once `gateway.open` succeeds, the connection only relays MCP messages (item 12).
+    pub gateway: Option<Box<crate::gateway::Session>>,
 }
 
 impl Session {
@@ -226,6 +231,7 @@ impl Session {
             role,
             greeted: false,
             caller: String::new(),
+            gateway: None,
         }
     }
 }
@@ -478,6 +484,61 @@ pub fn record_refused_caller(data: &Path, caller: &str, why: &str) {
 /// from `gh` for that identity's own account at this moment, and nothing is kept; only GitHub
 /// identities have one this way. The answer is the only place the token appears, and the
 /// transport wipes it once written.
+/// An identity's token, until secure storage (item 6): `gh`'s for a GitHub account, else one
+/// handed to the running process. Err is (reason, fix).
+pub fn token_for(
+    ctx: &Ctx,
+    identity: &crate::policy::Identity,
+) -> Result<crate::signin::Secret, (String, String)> {
+    if let Ok(t) = ctx.tokens.lock()
+        && let Some(tok) = t.get(&identity.id)
+    {
+        return Ok(crate::signin::Secret::new(tok.expose().as_bytes().to_vec()));
+    }
+    let (Some(account), "github") = (identity.account.as_deref(), identity.provider.as_str())
+    else {
+        return Err((
+            format!(
+                "{} has no token here yet: until secure storage (item 6), hand one to the running process",
+                identity.id
+            ),
+            format!(
+                "sy-access token set {} (reads the token from stdin)",
+                identity.id
+            ),
+        ));
+    };
+    let out = std::process::Command::new(&ctx.gh)
+        .args([
+            "auth",
+            "token",
+            "--hostname",
+            "github.com",
+            "--user",
+            account,
+        ])
+        .env("GH_PROMPT_DISABLED", "1")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let token = match out {
+        Ok(o) if o.status.success() => crate::signin::Secret::new(o.stdout),
+        _ => crate::signin::Secret::new(vec![]),
+    };
+    if token.is_empty() {
+        return Err((
+            format!(
+                "gh holds no token for {account}, so {} can't be served",
+                identity.id
+            ),
+            format!(
+                "sign in: gh auth login --hostname github.com --git-protocol https --web (as {account})"
+            ),
+        ));
+    }
+    Ok(token)
+}
+
 fn credential(
     ctx: &Ctx,
     s: &Session,
@@ -504,45 +565,83 @@ fn credential(
     let Some(identity) = policy.identity(&id) else {
         return refused(format!("{id} isn't defined"), "fix the policy");
     };
-    let (Some(account), "github") = (identity.account.as_deref(), identity.provider.as_str())
-    else {
-        return refused(
-            format!(
-                "{id} has no token source yet: until secure storage (item 6), only GitHub accounts signed in to gh have one"
-            ),
-            "use the provider's own sign-in for now",
-        );
+    let token = match token_for(ctx, identity) {
+        Ok(t) => t,
+        Err((reason, fix)) => return refused(reason, &fix),
     };
-    let out = std::process::Command::new(&ctx.gh)
-        .args([
-            "auth",
-            "token",
-            "--hostname",
-            "github.com",
-            "--user",
-            account,
-        ])
-        .env("GH_PROMPT_DISABLED", "1")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output();
-    let token = match out {
-        Ok(o) if o.status.success() => crate::signin::Secret::new(o.stdout),
-        _ => crate::signin::Secret::new(vec![]),
-    };
-    if token.is_empty() {
-        return refused(
-            format!("gh holds no token for {account}, so {id} can't be served"),
-            &format!(
-                "sign in: gh auth login --hostname github.com --git-protocol https --web (as {account})"
-            ),
-        );
-    }
+    let account = identity.account.clone().unwrap_or_default();
     json!({
         "outcome": {"outcome": "release", "identity": id},
         "username": account,
         "password": token.expose(),
     })
+}
+
+/// Opens a gateway connection: the rules pick the identity for the service in this repo, the
+/// token is found, and the connection turns into a relay. A refusal answers with why.
+fn gateway_open(
+    ctx: &Ctx,
+    s: &mut Session,
+    service: String,
+    remotes: Vec<String>,
+    surface: Option<String>,
+) -> Value {
+    let target = Target::Service(service.clone());
+    let d = ask(ctx, target.clone(), remotes, surface.clone(), None);
+    let logged = record(ctx, s, "gateway", &target, surface.as_deref(), &d);
+    let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
+    let Some(id) = d.released().map(str::to_owned) else {
+        return serde_json::to_value(&d).unwrap_or(Value::Null);
+    };
+    if let Err(e) = logged {
+        return refused(
+            format!("the audit log couldn't record this ({e})"),
+            "check the access process's folder",
+        );
+    }
+    let Ok(policy) = load_policy(&ctx.data) else {
+        return refused("the policy changed while deciding".into(), "try again");
+    };
+    let Some(identity) = policy.identity(&id) else {
+        return refused(format!("{id} isn't defined"), "fix the policy");
+    };
+    let Some(url) = crate::gateway::endpoint(&ctx.data, &service) else {
+        return refused(
+            format!("no MCP server is known for {service}"),
+            "name it in services.toml in the access process's folder",
+        );
+    };
+    let token = match token_for(ctx, identity) {
+        Ok(t) => t,
+        Err((reason, fix)) => return refused(reason, &fix),
+    };
+    s.gateway = Some(Box::new(crate::gateway::Session::new(
+        &service,
+        &id,
+        url,
+        token,
+        &policy.thresholds_for(&id),
+    )));
+    json!({"outcome": {"outcome": "release", "identity": id}, "service": service, "relay": true})
+}
+
+/// A tool call through the gateway, for the audit log.
+pub fn record_tool(ctx: &Ctx, s: &Session, t: &crate::gateway::ToolDecision) {
+    let Some(g) = &s.gateway else { return };
+    let _ = crate::audit::append(
+        &ctx.data,
+        crate::audit::Decision {
+            at: now_s(),
+            kind: "tool".into(),
+            caller: s.caller.clone(),
+            role: s.role.name().into(),
+            target: format!("{}:{}", g.service, t.tool),
+            granted: t.allowed,
+            identity: Some(g.identity.clone()),
+            why: t.why.clone(),
+            ..Default::default()
+        },
+    );
 }
 
 /// Handles one line. Returns the answer to write, or None for a notification (no `id`).
@@ -650,6 +749,65 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 let _ = record(ctx, s, "decide", &target, a.surface.as_deref(), &d);
             }
             serde_json::to_value(d).unwrap_or(Value::Null)
+        }
+        "gateway.open" => {
+            if s.role != Role::Helper {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!(
+                        "gateway.open is only for helpers, not the {} role",
+                        s.role.name()
+                    ),
+                ));
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Open {
+                service: String,
+                #[serde(default)]
+                remotes: Vec<String>,
+                #[serde(default)]
+                surface: Option<String>,
+            }
+            let o: Open = match serde_json::from_value(params) {
+                Ok(o) => o,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            if o.remotes.len() > 64 {
+                return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
+            }
+            gateway_open(ctx, s, o.service, o.remotes, o.surface)
+        }
+        "token.set" | "token.clear" => {
+            if s.role != Role::Admin {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} is only for the admin CLI", msg.method),
+                ));
+            }
+            let Some(identity) = params["identity"].as_str().map(str::to_owned) else {
+                return Some(error(&id, BAD_PARAMS, "identity is needed"));
+            };
+            let Ok(mut store) = ctx.tokens.lock() else {
+                return Some(error(&id, INVALID, "the token store's lock is broken"));
+            };
+            if msg.method == "token.clear" {
+                store.remove(&identity);
+                json!({"cleared": identity})
+            } else {
+                let mut params = params;
+                let Some(Value::String(mut t)) = params.get_mut("token").map(Value::take) else {
+                    return Some(error(&id, BAD_PARAMS, "token is needed"));
+                };
+                store.insert(
+                    identity.clone(),
+                    crate::signin::Secret::new(t.as_bytes().to_vec()),
+                );
+                zeroize::Zeroize::zeroize(&mut t);
+                json!({"held": identity, "until": "this process stops"})
+            }
         }
         "credential" => {
             if s.role != Role::Helper {
@@ -865,6 +1023,23 @@ pub mod transport {
                 }
             };
             if line.trim().is_empty() {
+                continue;
+            }
+            // A gateway connection (item 12) only relays, and may sit idle as long as the app does.
+            if session.gateway.is_some() {
+                let _ = read.get_ref().set_read_timeout(None);
+                let (out, tool) = match session.gateway.as_deref_mut() {
+                    Some(g) => crate::gateway::relay(g, &line),
+                    None => (vec![], None),
+                };
+                if let Some(t) = &tool {
+                    record_tool(&ctx, &session, t);
+                }
+                for o in out {
+                    if writeln!(write, "{o}").and_then(|()| write.flush()).is_err() {
+                        return;
+                    }
+                }
                 continue;
             }
             if let Some(mut a) = handle_line(&ctx, &mut session, &line) {

@@ -9,6 +9,7 @@
 //!   sy-access autostart on|off|status
 //!   sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)
 //!   sy-access audit [--last <n>] [--verify]
+//!   sy-access token set|clear <identity>   (the token on stdin; held in memory by the running process)
 //!
 //! Nothing here reads, prints or stores a secret: none exists yet (item 6).
 
@@ -18,7 +19,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use sy_access::daemon::{self, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify]. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity>. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -121,6 +122,7 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
         }
         "autostart" => autostart(args.get(1).map(String::as_str).unwrap_or("status")),
         "signin" => signin(args),
+        "token" => token(args),
         "audit" => {
             let dir = data(args)?;
             let check = sy_access::audit::verify(&dir);
@@ -191,6 +193,7 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
         device: flag(args, "--device").map(str::to_owned),
         hostname,
         gh: flag(args, "--gh").unwrap_or("gh").to_owned(),
+        tokens: Default::default(),
     };
     let server = daemon::transport::start(ctx)?;
     eprintln!("sy-access: serving on {}", server.path.display());
@@ -405,4 +408,47 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
         )),
         Err(why) => Ok((1, format!("{id}: refused: {why}"))),
     }
+}
+
+/// `sy-access token set|clear <identity>` (item 12): hands a token to the running access process
+/// for an identity `gh` can't serve (a Linear workspace, say), read from stdin and held in memory
+/// only, until the process stops. Never on disk, never printed. Secure storage (item 6) replaces it.
+#[cfg(unix)]
+fn token(args: &[String]) -> Result<(u8, String), String> {
+    let (Some(op), Some(id)) = (
+        args.get(1).map(String::as_str),
+        args.get(2).filter(|a| !a.starts_with("--")),
+    ) else {
+        return Ok((2, "sy-access token set|clear <identity>".into()));
+    };
+    let mut c = sy_access::client::Client::connect(&data(args)?, "sy-access")?;
+    match op {
+        "clear" => {
+            c.call("token.clear", json!({"identity": id}))?;
+            Ok((0, format!("{id}: no token held now")))
+        }
+        "set" => {
+            let mut buf = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf)
+                .map_err(|e| e.to_string())?;
+            let secret = sy_access::signin::Secret::new(buf);
+            if secret.is_empty() {
+                return Ok((2, "no token on stdin".into()));
+            }
+            c.call(
+                "token.set",
+                json!({"identity": id, "token": secret.expose()}),
+            )?;
+            Ok((
+                0,
+                format!("{id}: token held in memory until the access process stops"),
+            ))
+        }
+        _ => Ok((2, "sy-access token set|clear <identity>".into())),
+    }
+}
+
+#[cfg(not(unix))]
+fn token(_: &[String]) -> Result<(u8, String), String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
 }

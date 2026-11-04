@@ -439,6 +439,35 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **Upstream modes:** remote with OAuth, remote with a bearer token, a local server process with the token in its environment only.
 - **Tool policy per identity:** allow, deny, read-only, or ask first; an "ask first" arrives as a notification and the call waits for you (S8). The token never reaches the app or the model.
 
+**Built 2026-11-04, first slice** (`crates/sy-access/src/gateway.rs`, `sy mcp`, `sy-access token`):
+
+- **`sy mcp <service>`** is the relay an agent app starts as a local MCP server.
+  - It asks the access process to open the service for its folder's repo, then only passes lines between the app and the access process.
+  - It never holds a token.
+  - A refusal goes to stderr and the relay exits.
+- **The access process** decides the identity by the service's rule, under the same walls and D110, finds the token, and talks to the real server.
+  - It speaks MCP's streamable HTTP: each message is POSTed with the bearer token, and the answer is JSON or an event stream.
+  - It keeps the server's `Mcp-Session-Id`.
+  - Endpoints are built in for Linear, GitHub and Atlassian, and can be overridden in `services.toml` in the access process's folder.
+- **The tool policy,** per identity:
+  - a tool matching `mcp_deny` is refused, and left out of `tools/list`;
+  - with `mcp_writes = "deny"`, a tool the server doesn't mark read-only (`readOnlyHint`) is refused, and so is any tool called before the list is known;
+  - with `mcp_writes = "ask"`, writes are refused too, with a sentence saying so, until the approval prompt exists, so nothing runs unasked.
+- **Tokens, for now:**
+  - `gh`'s, for GitHub's MCP server;
+  - otherwise one handed to the running process with `sy-access token set <identity>`. It's read from stdin, admin only, held in memory, and gone when the process stops. It's never on disk and never printed.
+- **Audit:** every gateway open, and every tool call the policy allows or refuses, is recorded.
+- **Checked:**
+  - 5 tests against a stand-in MCP server on a local port: pass-through with the bearer token and the server's session, event streams, denied tools hidden and refused, read-only and ask-first refusing writes but not reads, and `gateway.open` with a held token (refused before one is held, and refused in an employer repo).
+  - An end-to-end run with the real programs, through `sy mcp linear` from a personal repo: the read ran, the write was refused, only the server saw the token, and all three decisions were logged.
+
+**Not yet:**
+- the MCP OAuth sign-in (discovery, dynamic registration, PKCE, loopback), which needs your Linear sign-in;
+- "ask first" as a notification you answer;
+- the server's own event stream (GET);
+- local server processes;
+- keeping tokens (item 6).
+
 ### 13. Surfaces
 
 - **The gateway's entries** (`sy mcp linear`, `sy mcp jira`, `sy mcp github`) placed in each app's MCP config by the Surface installer, reviewed once, recorded, removable byte for byte. The Stage 3 installer never wrote MCP config; this item adds it.

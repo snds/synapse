@@ -25,6 +25,16 @@ pub struct Client {
 
 #[cfg(unix)]
 impl Client {
+    /// The connection itself, once a gateway is open: from here it only relays lines (item 12).
+    pub fn into_relay(
+        self,
+    ) -> (
+        BufReader<std::os::unix::net::UnixStream>,
+        std::os::unix::net::UnixStream,
+    ) {
+        (self.read, self.write)
+    }
+
     /// Connects and says hello. An error is a sentence for the person.
     pub fn connect(data: &Path, client: &str) -> Result<Self, String> {
         let path = socket_path(data);
