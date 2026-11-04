@@ -72,7 +72,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 86] = [
+const ALLOWED: [&str; 90] = [
     "overview",
     "overrides",
     "draft_fixes",
@@ -158,6 +158,11 @@ const ALLOWED: [&str; 86] = [
     // Personas & access, read-only (D146): what the device holds, and the handoff hook's answer.
     "access",
     "access_resolve",
+    // Identities & access (Stage 4 item 10), read-only: the access process's files and Watch's report.
+    "access_identities",
+    "access_rules",
+    "access_explain",
+    "access_activity",
     // Workspace setup (D147): installer status, agents' requests, previews, your approvals and standing permissions.
     "setup",
     "setup_plan",
