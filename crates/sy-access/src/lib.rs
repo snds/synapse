@@ -21,6 +21,7 @@ pub mod engine;
 pub mod gh;
 pub mod policy;
 pub mod setup;
+pub mod signin;
 pub mod watch;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
@@ -843,6 +844,8 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
 mod daemon_tests;
 #[cfg(test)]
 mod policy_tests;
+#[cfg(test)]
+mod signin_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

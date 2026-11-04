@@ -36,6 +36,8 @@ const LIMIT: Duration = Duration::from_secs(15);
 const SKEW_S: i64 = 120;
 /// Warn this many days before a token expires, unless the policy says otherwise.
 const EXPIRY_DAYS: i64 = 14;
+/// Never fewer days of warning than this (item 7).
+const MIN_EXPIRY_DAYS: i64 = 7;
 /// What a marked block in a startup file starts with: every block this project writes.
 const MARKER: &str = "# >>> sy-";
 
@@ -367,13 +369,15 @@ pub fn run(p: &Probe) -> Report {
                     ),
                 ));
             }
+            // Item 7: expiry is flagged at least 7 days ahead, whatever the policy says.
             let expiry_days = policy_ok
                 .map(|pol| {
                     pol.thresholds_for("")
                         .expiry_warning_days
                         .map_or(EXPIRY_DAYS, i64::from)
                 })
-                .unwrap_or(EXPIRY_DAYS);
+                .unwrap_or(EXPIRY_DAYS)
+                .max(MIN_EXPIRY_DAYS);
             for a in accounts.iter().filter(|a| a.active && a.state == "success") {
                 let Some((status, headers, login)) = gh_user(p, &a.host) else {
                     skipped.push(format!("watch.token-expiry: {} didn't answer", a.host));
