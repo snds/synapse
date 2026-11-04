@@ -211,7 +211,11 @@ Commands:
   gh [--shim-dir <dir>] -- <gh args>
                         the gh stand-in: runs the real gh with GH_TOKEN for that command only,
                         or refuses and runs nothing. gh auth, --version and --help pass through
-  access doors          what installing the doors changes, as commands to run; writes nothing
+  access doors [--apply | --uninstall]
+                        installing git's helper and the gh stand-in (Stage 4): with no flag, the
+                        changes it would make, writing nothing; --apply makes them, each backed
+                        up and recorded; --uninstall puts every byte back. Refused in an agent's
+                        shell: only a person installs or removes them
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -5767,14 +5771,7 @@ fn access(args: &[String]) -> (u8, String) {
         );
     };
     if *cmd == "doors" {
-        // What installing the doors changes, for you to run; writes nothing (Stage 4 item 8).
-        let sy = std::env::current_exe()
-            .and_then(std::fs::canonicalize)
-            .unwrap_or_default();
-        let shim = sy_access::daemon::data_dir()
-            .map(|d| d.join("shim"))
-            .unwrap_or_default();
-        return (0, sy_access::doors::plan(&sy, &shim));
+        return access_doors(args);
     }
     if matches!(*cmd, "check" | "explain") {
         return access_policy(cmd, std::path::Path::new(root), args, json);
@@ -5879,6 +5876,112 @@ fn access_dir(args: &[String]) -> Result<std::path::PathBuf, String> {
         .map(std::path::PathBuf::from)
         .or_else(sy_access::daemon::data_dir)
         .ok_or_else(|| "no data folder for the access process".to_owned())
+}
+
+/// `sy access doors [--apply | --uninstall]` (Stage 4 items 8 and 11): with no flag, every change
+/// installing git's helper and the gh stand-in would make, writing nothing; `--apply` makes them,
+/// each with a backup and a record; `--uninstall` puts every byte back. Only a person applies or
+/// undoes it: an agent's environment gets the preview only.
+fn access_doors(args: &[String]) -> (u8, String) {
+    use sy_access::install;
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let (Some(home), Ok(access)) = (home, access_dir(args)) else {
+        return (
+            2,
+            "sy access doors: no home folder or data folder".to_owned(),
+        );
+    };
+    let sy = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_default();
+    let places = install::Places {
+        home,
+        access,
+        sy: sy.clone(),
+        git: "git".to_owned(),
+    };
+    let apply = args.iter().any(|a| a == "--apply");
+    let undo = args.iter().any(|a| a == "--uninstall");
+    if (apply || undo)
+        && let Some(sign) = install::agent_sign(&|k| std::env::var(k).ok())
+    {
+        return (
+            1,
+            format!(
+                "sy access doors: {sign} is set, so this looks like an agent's shell. Only a person installs or removes the doors; run it in your own terminal."
+            ),
+        );
+    }
+    if undo {
+        let r = install::uninstall(&places);
+        let mut out = vec![];
+        for (label, list) in [
+            ("put back exactly as it was", &r.restored),
+            (
+                "only the doors' lines taken out, your later edits kept",
+                &r.unblocked,
+            ),
+            ("removed (the install made it)", &r.deleted),
+        ] {
+            for p in list {
+                out.push(format!("  {p}: {label}"));
+            }
+        }
+        for (p, why) in &r.kept {
+            out.push(format!("  {p}: left as it is ({why})"));
+        }
+        if out.is_empty() {
+            out.push("Nothing to undo: the doors aren't installed.".to_owned());
+        } else {
+            out.push(install::REOPEN.to_owned());
+            out.push("git asks gh again only if you run `gh auth setup-git`.".to_owned());
+        }
+        return (
+            u8::from(!r.kept.iter().all(|(_, w)| w == "already gone")),
+            out.join("\n"),
+        );
+    }
+    let plan = install::plan(&places);
+    let register = format!(
+        "The access process must know this `sy` as a helper (again after each rebuild):\n  sy-access register helper \"{}\"",
+        sy.display()
+    );
+    if plan.installed {
+        return (
+            0,
+            format!("The doors are installed as planned.\n{register}"),
+        );
+    }
+    let mut out: Vec<String> = plan
+        .changes
+        .iter()
+        .map(|c| format!("  {} ({}): {}", c.path, c.mode, c.what))
+        .collect();
+    if !apply {
+        out.insert(0, "Installing the doors would change:".to_owned());
+        out.push("Nothing was written. To make these changes: sy access doors --apply".to_owned());
+        out.push(register);
+        return (0, out.join("\n"));
+    }
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    match install::apply(&places, &plan, &now) {
+        Ok(done) => {
+            out.insert(
+                0,
+                format!("Installed ({} change(s), each backed up):", done.len()),
+            );
+            out.push(install::REOPEN.to_owned());
+            out.push(register);
+            out.push("To undo it all: sy access doors --uninstall".to_owned());
+            (0, out.join("\n"))
+        }
+        Err(e) => (
+            1,
+            format!(
+                "sy access doors: stopped: {e}. What was written is recorded; `sy access doors --uninstall` undoes it."
+            ),
+        ),
+    }
 }
 
 /// `sy git-credential get|store|erase` (Stage 4 item 8): git's door. git writes the request on

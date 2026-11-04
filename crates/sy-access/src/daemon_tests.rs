@@ -212,6 +212,29 @@ fn lines_are_limited() {
 }
 
 #[test]
+fn an_interrupted_read_is_read_again() {
+    // A reader whose first read is interrupted by a signal, as when a child process exits.
+    struct Flaky(bool, &'static [u8]);
+    impl std::io::Read for Flaky {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if !self.0 {
+                self.0 = true;
+                return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
+            }
+            let n = self.1.len().min(buf.len());
+            buf[..n].copy_from_slice(&self.1[..n]);
+            self.1 = &self.1[n..];
+            Ok(n)
+        }
+    }
+    let mut r = std::io::BufReader::new(Flaky(false, b"hello\n"));
+    assert_eq!(
+        read_line_limited(&mut r, MAX_LINE).unwrap().as_deref(),
+        Some("hello")
+    );
+}
+
+#[test]
 fn fuzz_no_line_panics_or_gets_an_answer_it_shouldnt() {
     // Random bytes, and random mutations of real messages, through every role.
     let (_d, ctx) = ctx_with_policy(Some(POLICY));
