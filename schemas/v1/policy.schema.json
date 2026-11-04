@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:policy",
+  "title": "Access policy (policy.toml, read as TOML; v1 frozen with Stage 4 item 3)",
+  "description": "Devices, identities, routes, walls and limits. Names only, never a secret. Lives in the app's data folder on each device, never in git. The checker (sy access check) adds what a schema can't say: references resolve, no two rules are equally specific, and no route is refused by a wall on every request.",
+  "type": "object",
+  "required": ["schema", "fleet"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "fleet": {
+      "type": "object",
+      "required": ["name", "default"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "default": { "enum": ["deny"], "description": "What an unmatched request gets." }
+      }
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "os", "classes", "role"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "urn:sy:schema:v1:common#/$defs/slug" },
+          "os": { "enum": ["macos", "windows", "linux"] },
+          "hostnames": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "classes": { "type": "array", "minItems": 1, "items": { "$ref": "urn:sy:schema:v1:common#/$defs/slug" } },
+          "role": { "enum": ["admin", "member"] },
+          "default": { "$ref": "urn:sy:schema:v1:common#/$defs/slug", "description": "The identity for a request from outside any repo." }
+        }
+      }
+    },
+    "identities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "provider", "class"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "urn:sy:schema:v1:common#/$defs/slug" },
+          "provider": { "type": "string", "minLength": 1 },
+          "class": { "$ref": "urn:sy:schema:v1:common#/$defs/slug", "description": "personal is the open class; any other class takes over a whole repo." },
+          "account": { "type": "string" },
+          "workspace": { "type": "string" },
+          "site": { "type": "string" },
+          "sign_in": { "type": "array", "items": { "type": "string" } },
+          "commit": {
+            "type": "object",
+            "required": ["name", "email"],
+            "additionalProperties": false,
+            "properties": { "name": { "type": "string" }, "email": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["use"],
+        "additionalProperties": false,
+        "properties": {
+          "match": { "$ref": "#/$defs/pattern" },
+          "service": { "$ref": "urn:sy:schema:v1:common#/$defs/slug" },
+          "where": { "type": "string", "pattern": "^repo:", "description": "repo:<pattern>" },
+          "use": { "$ref": "urn:sy:schema:v1:common#/$defs/slug" }
+        },
+        "oneOf": [
+          { "required": ["match"], "not": { "anyOf": [{ "required": ["service"] }, { "required": ["where"] }] } },
+          { "required": ["service"], "not": { "required": ["match"] } }
+        ]
+      }
+    },
+    "walls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["never"],
+        "additionalProperties": false,
+        "properties": { "never": { "enum": ["cross-class", "off-device"] } }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expiry_warning_days": { "type": "integer", "minimum": 0 },
+          "max_token_lifetime_days": { "type": "integer", "minimum": 0 },
+          "handouts_per_minute_alert": { "type": "integer", "minimum": 0 },
+          "refuse_scopes": { "type": "array", "items": { "type": "string" } },
+          "presence": { "type": "string", "pattern": "^(always|never|[1-9][0-9]*[hm])$" },
+          "surfaces": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(@[a-z0-9]+(-[a-z0-9]+)*)?$" } },
+          "mcp_writes": { "enum": ["allow", "ask", "deny"] },
+          "mcp_deny": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "pattern": {
+      "type": "string",
+      "pattern": "^[a-z0-9.:-]+/(\\*|[a-z0-9._-]+/(\\*|[a-z0-9._-]+(/[a-z0-9._-]+)*))$",
+      "description": "host/owner/name, host/owner/* or host/*"
+    }
+  }
+}

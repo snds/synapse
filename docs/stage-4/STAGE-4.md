@@ -129,6 +129,34 @@ The access plan's six questions, each answered with throwaway code before anythi
 - **The rule tester and validator:** overlapping rules, unreachable identities and wall conflicts caught before saving.
 - **Property tests (A4).**
 
+**Built 2026-11-04 (engine side; the screens are item 10):**
+
+- **The policy:** `crates/sy-access/src/policy.rs` reads the TOML and refuses any field the schema doesn't name. [`schemas/v1/policy.schema.json`](../../schemas/v1/policy.schema.json) is v1 and freezes when this merges. A test checks the two against each other, so they can't drift. The worked example is [`policy.example.toml`](policy.example.toml), with a made-up employer.
+- **The checker** (`sy access check <policy>`) names what a schema can't:
+  - an id, identity or device default that doesn't resolve;
+  - two equally specific rules;
+  - a service route that a wall would refuse on every request;
+  - a device default that would break the off-device wall;
+  - an identity no route reaches, or no device allows.
+- **The rule engine** (`crates/sy-access/src/engine.rs`) decides one request and writes down each step. `sy access explain <policy> --url … | --service … | --default` prints those steps, and is the Rule tester's logic. It hands out nothing.
+- **Property tests (A4):** about 60,000 random policies and requests on every test run. They show:
+  - a wall is never crossed;
+  - nothing unmatched is released;
+  - an override always needs presence;
+  - surface limits hold;
+  - the order of a repo's remotes never changes the answer;
+  - a checked policy never ties at request time.
+
+  They found two gaps while being written, and both are fixed. A walled identity could serve a "default" request made from inside a repo no rule covers. And in a policy that was never checked, two rules with the same pattern let the file's order decide; that tie is now refused.
+- **Personas and instances** were already in the model: persona files, with surface instances such as `claude-desktop@work`. The engine works on each identity's class. Tying persona files to the policy's classes comes with the screens (item 10) and placement (item 14).
+
+**Choices made while building, for your review:**
+1. **`personal` is the open class.** Any other class (`employer`, or one you add) takes over a whole repo as soon as one of its remotes matches. A repo that two different walled classes claim is refused.
+2. **A walled identity serves only a repo its own class claims.** In a repo no rule covers, only a personal identity can act, even with `sy as`. The one exception is a request from outside any repo with no target, which gets the device's default.
+3. **Walls are two fixed names,** `cross-class` and `off-device`, not free text. They're always on; listing them in the file only says so.
+4. **Push URLs count:** a remote's `pushurl` classifies the repo as well as its `url`. A remote URL the engine can't read refuses the request instead of being skipped.
+5. **The policy file lives in the app's data folder on each device, never in git,** because an employer identity's routes name the employer's org.
+
 ### 4. The access process
 
 - **`sy-access`,** its own program (D91), running as you from login: a launch agent on the Mac, a logon task on Windows, beside the tray service.

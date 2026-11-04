@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "fleet": {
+    "name": "sean",
+    "default": "deny"
+  },
+  "devices": [
+    {
+      "id": "work-mbp",
+      "os": "macos",
+      "hostnames": [
+        "work-mbp.local"
+      ],
+      "classes": [
+        "personal",
+        "employer"
+      ],
+      "role": "admin",
+      "default": "gh-personal"
+    },
+    {
+      "id": "personal-mbp",
+      "os": "macos",
+      "hostnames": [
+        "personal-mbp.local"
+      ],
+      "classes": [
+        "personal"
+      ],
+      "role": "admin",
+      "default": "gh-personal"
+    },
+    {
+      "id": "windows-pc",
+      "os": "windows",
+      "classes": [
+        "personal"
+      ],
+      "role": "member"
+    }
+  ],
+  "identities": [
+    {
+      "id": "gh-personal",
+      "provider": "github",
+      "account": "snds",
+      "class": "personal",
+      "sign_in": [
+        "github-app",
+        "ssh-key"
+      ],
+      "commit": {
+        "name": "Sean Sands",
+        "email": "personal@example.com"
+      }
+    },
+    {
+      "id": "gh-employer",
+      "provider": "github",
+      "account": "sean-acme",
+      "class": "employer",
+      "sign_in": [
+        "gh-import"
+      ],
+      "commit": {
+        "name": "Sean Sands",
+        "email": "sean@acme-employer.example"
+      }
+    },
+    {
+      "id": "linear-personal",
+      "provider": "linear",
+      "workspace": "snds",
+      "class": "personal"
+    },
+    {
+      "id": "jira-employer",
+      "provider": "atlassian",
+      "site": "acme-employer.atlassian.net",
+      "class": "employer"
+    }
+  ],
+  "routes": [
+    {
+      "match": "github.com/snds/*",
+      "use": "gh-personal",
+      "service": "github"
+    },
+    {
+      "match": "github.com/acme-employer/*",
+      "use": "gh-employer"
+    },
+    {
+      "service": "linear",
+      "where": "repo:github.com/snds/*",
+      "use": "linear-personal"
+    },
+    {
+      "service": "jira",
+      "where": "repo:github.com/acme-employer/*",
+      "use": "jira-employer"
+    }
+  ],
+  "walls": [
+    {
+      "never": "cross-class"
+    },
+    {
+      "never": "off-device"
+    }
+  ],
+  "thresholds": {
+    "default": {
+      "expiry_warning_days": 14,
+      "max_token_lifetime_days": 90,
+      "handouts_per_minute_alert": 30,
+      "refuse_scopes": [
+        "delete_repo",
+        "admin:org",
+        "admin:enterprise"
+      ]
+    },
+    "gh-employer": {
+      "presence": "8h",
+      "surfaces": [
+        "terminal",
+        "claude-code",
+        "cursor"
+      ]
+    },
+    "jira-employer": {
+      "mcp_writes": "ask",
+      "mcp_deny": [
+        "delete_*"
+      ]
+    }
+  }
+}
