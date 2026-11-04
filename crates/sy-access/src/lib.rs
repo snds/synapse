@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub mod engine;
 pub mod gh;
+pub mod policy;
 pub mod setup;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
@@ -834,5 +836,7 @@ fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, String), Stri
     Ok((status.code().unwrap_or(-1), out, err))
 }
 
+#[cfg(test)]
+mod policy_tests;
 #[cfg(test)]
 mod tests;

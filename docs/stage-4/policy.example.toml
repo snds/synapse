@@ -1,0 +1,101 @@
+# An example access policy (schema v1). The real one lives in the app's data folder on each
+# device, never in git: an employer identity's routes name the employer's org. The employer
+# here is a made-up stand-in, acme-employer. Check a policy with: sy access check <file>
+schema = 1
+
+[fleet]
+name = "sean"
+default = "deny"                 # anything unmatched gets no credential
+
+# Devices, and which classes of identity may be released on each
+[[devices]]
+id = "work-mbp"
+os = "macos"
+hostnames = ["work-mbp.local"]
+classes = ["personal", "employer"]
+role = "admin"
+default = "gh-personal"          # for requests from outside any repo
+
+[[devices]]
+id = "personal-mbp"
+os = "macos"
+hostnames = ["personal-mbp.local"]
+classes = ["personal"]
+role = "admin"
+default = "gh-personal"
+
+[[devices]]
+id = "windows-pc"
+os = "windows"
+classes = ["personal"]
+role = "member"
+
+# Identities: names and accounts only, never a secret
+[[identities]]
+id = "gh-personal"
+provider = "github"
+account = "snds"                 # a sign-in must match this login
+class = "personal"
+sign_in = ["github-app", "ssh-key"]
+commit = { name = "Sean Sands", email = "personal@example.com" }
+
+[[identities]]
+id = "gh-employer"
+provider = "github"
+account = "sean-acme"
+class = "employer"
+sign_in = ["gh-import"]
+commit = { name = "Sean Sands", email = "sean@acme-employer.example" }
+
+[[identities]]
+id = "linear-personal"
+provider = "linear"
+workspace = "snds"
+class = "personal"
+
+[[identities]]
+id = "jira-employer"
+provider = "atlassian"
+site = "acme-employer.atlassian.net"
+class = "employer"
+
+# Routes: what uses which identity. The most specific match wins: repo, then owner, then host.
+[[routes]]
+match = "github.com/snds/*"
+use = "gh-personal"
+
+[[routes]]
+match = "github.com/acme-employer/*"
+use = "gh-employer"
+
+[[routes]]
+service = "linear"
+where = "repo:github.com/snds/*"     # inside personal repos, Linear means this account
+use = "linear-personal"
+
+[[routes]]
+service = "jira"
+where = "repo:github.com/acme-employer/*"
+use = "jira-employer"
+
+# Walls: always enforced, never overridable, not even with `sy as`. Listed here so the file says so.
+[[walls]]
+never = "cross-class"            # an identity is never used in a repo of another class
+
+[[walls]]
+never = "off-device"             # nor released on a device that doesn't allow its class
+
+# Limits per identity; `default` applies to all, and an identity's own entry wins field by field
+[thresholds.default]
+expiry_warning_days = 14
+max_token_lifetime_days = 90
+handouts_per_minute_alert = 30
+refuse_scopes = ["delete_repo", "admin:org", "admin:enterprise"]
+
+[thresholds.gh-employer]
+presence = "8h"                  # Touch ID or Hello, then good for 8 hours
+surfaces = ["terminal", "claude-code", "cursor"]
+
+[thresholds.jira-employer]
+mcp_writes = "ask"               # agents must get your OK before writing
+mcp_deny = ["delete_*"]

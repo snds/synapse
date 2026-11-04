@@ -198,6 +198,17 @@ Commands:
                         the handoff hook: which identity, account and credential route a repo
                         gets, from the workspace's own resolver. Never a token. Exits 0 ready,
                         1 refused by a wall, 2 undetermined, 3 the account isn't signed in here
+  access check <policy.toml> [--json]
+                        the access policy's checks (Stage 4): the schema, references, two
+                        equally specific rules, routes a wall always refuses, unreachable
+                        identities. Exits 0 clean or warnings only, 1 errors
+  access explain <policy.toml> (--url <repo URL> | --service <name> | --default)
+                 [--repo <folder>] [--remote <url>]... [--device <id>] [--surface <id>]
+                 [--as <identity>] [--json]
+                        the rule tester: each step of a decision (context, class, rule,
+                        walls, limits) and the identity released or why not. Hands out
+                        nothing. --device defaults to the policy's device for this hostname.
+                        Exits 0 released, 1 refused
   setup request <workspace> <installer>[=ARG] --why <text> [--uninstall] [--from <app>] [--json]
                         ask the app to run one of the workspace's installers (D147). It runs
                         nothing: the app previews it, then you approve it there, or a standing
@@ -5718,14 +5729,29 @@ fn sessions_hooks() -> String {
 
 fn access(args: &[String]) -> (u8, String) {
     let json = args.iter().any(|a| a == "--json");
-    let pos = positionals(args, &["--repo", "--family"]);
+    let pos = positionals(
+        args,
+        &[
+            "--repo",
+            "--family",
+            "--url",
+            "--service",
+            "--remote",
+            "--device",
+            "--surface",
+            "--as",
+        ],
+    );
     let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
         return (
             2,
-            "sy access: show <workspace>, or resolve <workspace> --repo <path>. Run 'sy --help'."
+            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, or explain <policy.toml> …. Run 'sy --help'."
                 .to_owned(),
         );
     };
+    if matches!(*cmd, "check" | "explain") {
+        return access_policy(cmd, std::path::Path::new(root), args, json);
+    }
     let root = std::path::Path::new(root);
     let env = sy_access::Env::from_process();
     match *cmd {
@@ -5818,6 +5844,161 @@ fn access(args: &[String]) -> (u8, String) {
             format!("sy access: no command {other}. Run 'sy --help'."),
         ),
     }
+}
+
+/// `sy access check|explain <policy.toml>` (Stage 4 item 3): the policy checker and the rule
+/// tester, from the command line. Neither reads or hands out a credential.
+fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool) -> (u8, String) {
+    use sy_access::engine::{Outcome, Request, Target, decide};
+    use sy_access::policy::{Policy, Severity, remotes_in};
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => return (2, format!("sy access {cmd}: {}: {e}", path.display())),
+    };
+    let policy = match Policy::parse(&text) {
+        Ok(p) => p,
+        Err(e) => {
+            return (
+                1,
+                format!(
+                    "sy access {cmd}: {} doesn't read as a v1 policy: {e}",
+                    path.display()
+                ),
+            );
+        }
+    };
+    if cmd == "check" {
+        let problems = policy.check();
+        let errors = problems
+            .iter()
+            .filter(|p| p.severity == Severity::Error)
+            .count();
+        let code = u8::from(errors > 0);
+        if json {
+            return (
+                code,
+                serde_json::to_string_pretty(&problems).unwrap_or_default(),
+            );
+        }
+        if problems.is_empty() {
+            return (0, format!("{}: clean", path.display()));
+        }
+        let mut out: Vec<String> = problems
+            .iter()
+            .map(|p| {
+                format!(
+                    "[{}] {}",
+                    if p.severity == Severity::Error {
+                        "error"
+                    } else {
+                        "warning"
+                    },
+                    p.message
+                )
+            })
+            .collect();
+        out.push(format!(
+            "{errors} error(s), {} warning(s){}",
+            problems.len() - errors,
+            if errors > 0 {
+                "; fix the errors before saving"
+            } else {
+                ""
+            }
+        ));
+        return (code, out.join("\n"));
+    }
+    // explain: what is asked for, from where, on which device.
+    let target = match (
+        flag(args, "--url"),
+        flag(args, "--service"),
+        args.iter().any(|a| a == "--default"),
+    ) {
+        (Some(u), None, false) => Target::Repo(u.to_owned()),
+        (None, Some(s), false) => Target::Service(s.to_owned()),
+        (None, None, true) => Target::Default,
+        _ => {
+            return (
+                2,
+                "sy access explain: name one of --url <repo URL>, --service <name> or --default."
+                    .to_owned(),
+            );
+        }
+    };
+    let mut remotes: Vec<String> = args
+        .iter()
+        .zip(args.iter().skip(1))
+        .filter(|(a, _)| *a == "--remote")
+        .map(|(_, v)| v.clone())
+        .collect();
+    if let Some(dir) = flag(args, "--repo") {
+        match remotes_in(std::path::Path::new(dir)) {
+            Ok(r) => remotes.extend(r),
+            Err(e) => return (2, format!("sy access explain: {e}")),
+        }
+    }
+    let device = match flag(args, "--device") {
+        Some(d) => d.to_owned(),
+        None => {
+            let host = std::process::Command::new("hostname")
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+                .unwrap_or_default();
+            match policy.device_by_hostname(&host) {
+                Some(d) => d.id.clone(),
+                None => {
+                    return (
+                        2,
+                        format!(
+                            "sy access explain: no device in the policy has the hostname {host:?}; name one with --device."
+                        ),
+                    );
+                }
+            }
+        }
+    };
+    let req = Request {
+        target,
+        remotes,
+        device,
+        surface: flag(args, "--surface").map(str::to_owned),
+        as_identity: flag(args, "--as").map(str::to_owned),
+    };
+    let d = decide(&policy, &req);
+    let code = u8::from(d.released().is_none());
+    if json {
+        return (code, serde_json::to_string_pretty(&d).unwrap_or_default());
+    }
+    let mut out: Vec<String> = d
+        .steps
+        .iter()
+        .map(|s| format!("  {:<9} {}", s.step, s.detail))
+        .collect();
+    out.push(match &d.outcome {
+        Outcome::Release {
+            identity,
+            presence,
+            overridden,
+            ..
+        } => format!(
+            "Released: {identity}{}{}. No credential is handed out by explain.",
+            if *presence { ", after presence" } else { "" },
+            if *overridden {
+                " (override, logged)"
+            } else {
+                ""
+            }
+        ),
+        Outcome::Refuse { reason, fix, wall } => format!(
+            "Refused{}: {reason}. {}{}.",
+            wall.map(|w| format!(" by a wall ({})", w.sentence()))
+                .unwrap_or_default(),
+            fix.get(..1).unwrap_or_default().to_uppercase(),
+            fix.get(1..).unwrap_or_default()
+        ),
+    });
+    (code, out.join("\n"))
 }
 
 fn main() -> ExitCode {
