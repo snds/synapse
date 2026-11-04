@@ -48,9 +48,20 @@ impl Client {
         self.next += 1;
         let id = self.next;
         let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        writeln!(self.write, "{line}")
+        if writeln!(self.write, "{line}")
             .and_then(|()| self.write.flush())
-            .map_err(|_| "the access process closed the connection".to_owned())?;
+            .is_err()
+        {
+            // The process may have refused this caller and closed before reading: its one line
+            // saying why is still waiting, so read it rather than lose it.
+            if let Ok(Some(text)) = read_line_limited(&mut self.read, MAX_LINE)
+                && let Ok(msg) = serde_json::from_str::<Value>(&text)
+                && let Some(m) = msg["error"]["message"].as_str()
+            {
+                return Err(m.to_owned());
+            }
+            return Err("the access process closed the connection".to_owned());
+        }
         loop {
             let Some(text) = read_line_limited(&mut self.read, MAX_LINE)? else {
                 return Err("the access process closed the connection".into());
