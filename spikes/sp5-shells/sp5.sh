@@ -17,7 +17,11 @@ END="# <<< sy-sp5 <<<"
 
 setup() {
   [ -d "$D" ] && { echo "already set up ($D); run teardown first"; exit 1; }
+  if grep -qF "$BEGIN" "${FILES[@]/#/$HOME/}" 2>/dev/null; then
+    echo "a spike block is already in a startup file; remove it before setup" >&2; exit 1
+  fi
   mkdir -p "$D/backup" "$D/log"
+  date > "$D/set-up-at"
   cp "$0" "$D/sp5.sh"; chmod +x "$D/sp5.sh"
   for f in "${FILES[@]}"; do
     tag=${f#.}
@@ -61,7 +65,14 @@ teardown() {
     elif [ -e "$D/backup/$f" ]; then cp -p "$D/backup/$f" "$HOME/$f"; fi
   done
   [ -s "$D/log/probes.tsv" ] && cp "$D/log/probes.tsv" "$HOME/sy-sp5-probes.tsv" && echo "probes kept in ~/sy-sp5-probes.tsv"
+  # Check, don't assume: a block still in any file means the restore didn't take.
+  local left=""
+  for f in "${FILES[@]}"; do grep -qF "$BEGIN" "$HOME/$f" 2>/dev/null && left="$left ~/$f"; done
+  if [ -n "$left" ]; then
+    echo "teardown FAILED: a spike block is still in$left; backups kept in $D/backup" >&2; exit 1
+  fi
   rm -rf "$D"; echo "every startup file is back as it was"
+  echo "Shells already open keep the stand-in on PATH until closed: open a new Terminal window."
 }
 
 case "${1:-}" in setup) setup;; probe) shift; probe "$@";; report) report;; teardown) teardown;; *) sed -n '2,12p' "$0";; esac
