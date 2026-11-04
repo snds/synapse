@@ -116,7 +116,7 @@ The access plan's six questions, each answered with throwaway code before anythi
 
 **SP4, local half (2026-11-02):** a byte-level stdio relay reaches a stand-in MCP server that needs a bearer token, two identities side by side from one binary, and no token ever reaches the app's side; a refused token comes back as "sign in again" ([result](../../spikes/sp4-mcp-relay/RESULT.md)). Linear's hosted server offers dynamic registration, public clients with PKCE and client metadata documents (read from its public metadata; nothing registered). The OAuth sign-in to two real Linear workspaces waits for Sean.
 
-**SP5, ready to run (2026-11-04):** `spikes/sp5-shells/sp5.sh` marks each shell startup file with its own stand-in `gh` and marker, records what each agent app's shell sees, and puts every file back byte for byte ([how](../../spikes/sp5-shells/RESULT.md)). In this container a plain `bash -c` reads no startup file and zsh reads `.zshenv` every time, so `.zshenv` is the likely home for the shim's PATH line; Sean's Mac decides it.
+**SP5, ready to run (2026-11-04):** `spikes/sp5-shells/sp5.sh` marks each shell startup file with its own stand-in `gh` and marker, records what each agent app's shell sees, and puts every file back byte for byte ([how](../../spikes/sp5-shells/RESULT.md)). **On the Personal MBP (2026-11-04):** Codex's shell reads only `.zshenv`; Claude Code's login shell reads `.zshenv`, `.zprofile` and `.zshrc`, and macOS reorders PATH between them, so the last prepend wins. Item 11 therefore puts the shim's folder first in `.zshenv` and again at the end of `.zshrc`, without a duplicate. The Claude desktop app and Cursor's agent weren't probed; they can be added later.
 
 ### 3. Personas, instances and the policy
 
