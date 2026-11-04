@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { AgentAppsSection } from "@/components/AgentAppsView";
 import { Page, SampleTag } from "@/components/Page";
+import { AccessSection } from "@/components/settings/AccessSection";
 import { AccountsSection, DeviceSection } from "@/components/settings/ConnectionSections";
 import { CostsSection } from "@/components/settings/CostsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
@@ -89,6 +90,7 @@ export function SettingsView() {
             {section === "rules" && <RulesSection />}
             {section === "upkeep" && <UpkeepSection />}
             {section === "accounts" && <AccountsSection />}
+            {section === "access" && <AccessSection />}
             {section === "apps" && (
               <SettingsPage title="Agent apps" description="The agent apps found on this device, what each reads from the workspace, and how to connect the ones that aren't yet.">
                 <AgentAppsSection app={app} onApp={(id) => navigate({ search: (prev) => ({ ...prev, app: id }), replace: true })} />

@@ -118,10 +118,12 @@ const history = createRoute({
 const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
-  validateSearch: (s: Record<string, unknown>): { section?: SettingsSection; app?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { section?: SettingsSection; app?: string; tab?: string } => ({
     // An older section's name (general, setup) still lands on the one that replaced it.
     section: settingsSection(s.section),
     app: str(s.app),
+    // A section's own tab, such as Identities, Rules or Activity in Identities & access.
+    tab: str(s.tab),
   }),
   component: SettingsView,
 });

@@ -217,6 +217,26 @@ impl Shared {
 }
 
 /// A status as the API sends it, in answers and events.
+/// The access process's folder, where the policy and the audit log live.
+fn access_dir() -> Result<std::path::PathBuf, RpcError> {
+    sy_access::daemon::data_dir()
+        .ok_or_else(|| RpcError::new(RpcError::FAILED, "no data folder for the access process"))
+}
+
+/// This machine's hostname, which the policy's devices are matched by.
+fn hostname() -> String {
+    #[cfg(unix)]
+    {
+        nix::unistd::gethostname()
+            .map(|h| h.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+    #[cfg(not(unix))]
+    {
+        std::env::var("COMPUTERNAME").unwrap_or_default()
+    }
+}
+
 /// A Watch finding as one of Health's issues. It names no file: it's about the device. Its fix
 /// is yours to run, so it's a decision, never a draft for an agent.
 pub fn watch_issue(f: &sy_access::watch::Finding) -> Issue {
@@ -876,6 +896,81 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "access" => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             serde_json::to_value(sy_access::overview(&root, &sy_access::Env::from_process()))
+                .map_err(failed)
+        }
+        // Stage 4 item 10, read-only: Identities, Rules and the rule tester, Activity. They read
+        // the access process's own files and Watch's last report; none reads a secret.
+        "access_identities" => {
+            let dir = access_dir()?;
+            let watch = shared.watch.lock().map_err(failed)?.clone();
+            serde_json::to_value(sy_access::screens::identities(
+                &dir,
+                &hostname(),
+                watch.as_ref(),
+            ))
+            .map_err(failed)
+        }
+        "access_rules" => {
+            serde_json::to_value(sy_access::screens::rules(&access_dir()?, &hostname()))
+                .map_err(failed)
+        }
+        "access_explain" => {
+            let kind = param(&req.params, "kind")?;
+            let value = req
+                .params
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let target = match kind {
+                "repo" if !value.is_empty() => sy_access::engine::Target::Repo(value),
+                "service" if !value.is_empty() => sy_access::engine::Target::Service(value),
+                "default" => sy_access::engine::Target::Default,
+                _ => {
+                    return Err(RpcError::new(
+                        RpcError::BAD_PARAMS,
+                        "kind is repo, service or default, with a value for the first two",
+                    ));
+                }
+            };
+            let mut remotes: Vec<String> = req
+                .params
+                .get("remotes")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(folder) = req
+                .params
+                .get("folder")
+                .and_then(Value::as_str)
+                .filter(|f| !f.is_empty())
+            {
+                remotes.extend(
+                    sy_access::policy::remotes_in(std::path::Path::new(folder)).map_err(failed)?,
+                );
+            }
+            let device = req
+                .params
+                .get("device")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let d =
+                sy_access::screens::explain(&access_dir()?, &hostname(), target, remotes, device)
+                    .map_err(failed)?;
+            serde_json::to_value(d).map_err(failed)
+        }
+        "access_activity" => {
+            let limit = req
+                .params
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(200)
+                .min(2_000) as usize;
+            serde_json::to_value(sy_access::screens::activity(&access_dir()?, limit))
                 .map_err(failed)
         }
         // The handoff hook (D146): which connection a repo gets, never a token.

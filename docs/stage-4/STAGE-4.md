@@ -374,6 +374,34 @@ Every decision: granted or refused, which program and surface asked, the target,
 
 The access plan's screens, in the app's place for them (D84): **Identities** (provider, class, devices, token status, last use; add, reconnect, remove), **Rules** with the tester ("Repos owned by snds on GitHub → Personal GitHub"), **Activity**. Overview's issues live in Health. **Devices** waits for Stage 6. By design, no secret is ever shown and there's no copy-token button.
 
+**Built 2026-11-04, read-only (Sean: "read-only", "straight to code"):** Settings → **Identities & access**, with three tabs. Each tab has its own address (`?section=access&tab=rules`).
+
+- **Identities:** each identity's provider, class and pinned account.
+  - Whether it signs in, from Watch's last report: signs in, a problem in Watch's own words, or not checked yet.
+  - When it was last used, and for what, from the audit log.
+  - Whether this device holds its class, and whether it waits for signed builds (D110).
+- **Rules:**
+  - the checker's problems first;
+  - each rule as a plain sentence, most specific first ("Repos owned by snds on github.com → gh-personal");
+  - the walls, stated as always on;
+  - which classes each device holds;
+  - **Try a request:** a repo URL, a service, or a request from outside a repo, optionally from a folder (its remotes classify the repo), on this or another device. It shows each step of the decision. It hands out nothing and logs nothing.
+- **Activity:** the audit log, refusals first, with a line saying whether the chain holds, and filters for refused, granted and identity.
+- **No policy, or one that doesn't read,** is said plainly, with where to start.
+- **Code:**
+  - `crates/sy-access/src/screens.rs`;
+  - the service's `access_identities`, `access_rules`, `access_explain` and `access_activity`;
+  - `app/src/components/settings/AccessSection.tsx`;
+  - sample data for the browser preview.
+- **Checked:**
+  - 5 tests on the screens' data;
+  - the accessibility check (axe and APCA) on all three tabs, in both themes, with 0 serious or critical findings;
+  - screenshots of each tab from the browser preview.
+- **Not yet:**
+  - editing the policy in the app;
+  - Add, Reconnect and Remove for identities (with item 6's storage);
+  - Devices (Stage 6).
+
 ### 11. Install and uninstall
 
 The shims on PATH, the credential helper and `sshCommand` in git config, and each app's settings, each backed up and recorded like the Surface installer's writes; `sy uninstall` puts every one back byte for byte (A11).

@@ -23,6 +23,7 @@ pub mod engine;
 pub mod gh;
 pub mod install;
 pub mod policy;
+pub mod screens;
 pub mod setup;
 pub mod signin;
 pub mod watch;
@@ -853,6 +854,8 @@ mod doors_tests;
 mod install_tests;
 #[cfg(test)]
 mod policy_tests;
+#[cfg(test)]
+mod screens_tests;
 #[cfg(test)]
 mod signin_tests;
 #[cfg(test)]
