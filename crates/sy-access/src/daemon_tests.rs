@@ -18,6 +18,7 @@ fn ctx_with_policy(policy: Option<&str>) -> (tempfile::TempDir, Ctx) {
         device: None,
         hostname: "personal-mbp.local".into(),
         gh: "gh".into(),
+        tokens: Default::default(),
     };
     (d, ctx)
 }
@@ -296,6 +297,7 @@ fn start(data: &Path, policy: Option<&str>) {
         device: Some("personal-mbp".into()),
         hostname: String::new(),
         gh: "gh".into(),
+        tokens: Default::default(),
     };
     transport::start(ctx).unwrap();
 }
@@ -348,6 +350,7 @@ fn the_socket_and_its_folder_are_yours_alone() {
         device: None,
         hostname: String::new(),
         gh: "gh".into(),
+        tokens: Default::default(),
     });
     assert!(again.err().unwrap().contains("already running"));
 }

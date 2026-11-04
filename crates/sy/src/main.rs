@@ -211,6 +211,10 @@ Commands:
   gh [--shim-dir <dir>] -- <gh args>
                         the gh stand-in: runs the real gh with GH_TOKEN for that command only,
                         or refuses and runs nothing. gh auth, --version and --help pass through
+  mcp <service> [--surface <id>]
+                        the gateway's relay (Stage 4): an agent app runs it as a local MCP
+                        server; the access process picks the identity for this folder's repo,
+                        holds the token, applies the tool policy and talks to the real server
   access doors [--apply | --uninstall]
                         installing git's helper and the gh stand-in (Stage 4): with no flag, the
                         changes it would make, writing nothing; --apply makes them, each backed
@@ -334,6 +338,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some(cmd @ ("status" | "doctor")) => watch(cmd, &args[1..]),
         Some("git-credential") => git_credential(&args[1..]),
         Some("gh") => gh_door(&args[1..]),
+        Some("mcp") => mcp_relay(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
         Some("work") => work(&args[1..]),
@@ -6004,6 +6009,85 @@ fn git_credential(args: &[String]) -> (u8, String) {
     zeroize::Zeroize::zeroize(&mut out);
     eprint!("{err}");
     (0, String::new())
+}
+
+/// `sy mcp <service>` (Stage 4 item 12): the gateway's relay. An agent app starts it like any
+/// local MCP server; it asks the access process to open the service for this folder's repo, then
+/// passes lines between the app (stdin, stdout) and the access process, which holds the token
+/// and talks to the real server. A refusal goes to stderr and the relay exits.
+fn mcp_relay(args: &[String]) -> (u8, String) {
+    #[cfg(unix)]
+    {
+        use std::io::{BufRead, Write};
+        let Some(service) = args.first().filter(|a| !a.starts_with("--")) else {
+            return (2, "sy mcp <service>".to_owned());
+        };
+        let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(args)) else {
+            return (1, "sy mcp: no working folder or data folder".to_owned());
+        };
+        let remotes = sy_access::policy::remotes_in(&cwd).unwrap_or_default();
+        let surface = flag(args, "--surface").unwrap_or("mcp").to_owned();
+        let mut client = match sy_access::client::Client::connect(&data, "sy mcp") {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("sy mcp {service}: refused: {e}. Start it with `sy-access serve`.");
+                return (1, String::new());
+            }
+        };
+        let opened = match client.call(
+            "gateway.open",
+            serde_json::json!({"service": service, "remotes": remotes, "surface": surface}),
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("sy mcp {service}: refused: {e}");
+                return (1, String::new());
+            }
+        };
+        if opened["relay"] != true {
+            let o = &opened["outcome"];
+            eprintln!(
+                "sy mcp {service}: refused: {}. {}",
+                o["reason"].as_str().unwrap_or("refused"),
+                o["fix"].as_str().unwrap_or("")
+            );
+            return (1, String::new());
+        }
+        let (mut from_access, mut to_access) = client.into_relay();
+        // The app's lines go up on their own thread; answers come back here.
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                if writeln!(to_access, "{line}")
+                    .and_then(|()| to_access.flush())
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            let _ = to_access.shutdown(std::net::Shutdown::Write);
+        });
+        let mut out = std::io::stdout().lock();
+        let mut line = String::new();
+        while from_access.read_line(&mut line).unwrap_or(0) > 0 {
+            if out
+                .write_all(line.as_bytes())
+                .and_then(|()| out.flush())
+                .is_err()
+            {
+                break;
+            }
+            line.clear();
+        }
+        (0, String::new())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = args;
+        (
+            1,
+            "sy mcp: the access process isn't built for Windows yet (item 17)".to_owned(),
+        )
+    }
 }
 
 /// `sy gh [--shim-dir <dir>] -- <gh args>` (Stage 4 item 8): the `gh` stand-in. It asks the access

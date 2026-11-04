@@ -20,6 +20,7 @@ pub mod client;
 pub mod daemon;
 pub mod doors;
 pub mod engine;
+pub mod gateway;
 pub mod gh;
 pub mod install;
 pub mod policy;
@@ -850,6 +851,8 @@ mod audit_tests;
 mod daemon_tests;
 #[cfg(all(test, unix))]
 mod doors_tests;
+#[cfg(all(test, unix))]
+mod gateway_tests;
 #[cfg(all(test, unix))]
 mod install_tests;
 #[cfg(test)]
