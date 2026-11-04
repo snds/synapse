@@ -361,6 +361,32 @@ The access plan's screens, in the app's place for them (D84): **Identities** (pr
 
 The shims on PATH, the credential helper and `sshCommand` in git config, and each app's settings, each backed up and recorded like the Surface installer's writes; `sy uninstall` puts every one back byte for byte (A11).
 
+**Built 2026-11-04, for the doors** (`crates/sy-access/src/install.rs`, `sy access doors`).
+
+**What it writes:**
+- the `gh` stand-in, in the access process's own folder;
+- the `# >>> sy-doors` PATH block, in `~/.zshenv` and at the end of `~/.zshrc`, where SP5 found it must go;
+- in git's global config, the github.com helper (only `sy git-credential`) and `useHttpPath`.
+
+**How:**
+- **Plan, then apply.**
+  - With no flag, `sy access doors` lists every change, including what the git helper replaces, and writes nothing.
+  - `--apply` writes exactly that plan, and stops if a file changed since it was read. Anything written before the stop stays recorded, so uninstall still cleans it up.
+- **Only a person applies or undoes it.** In a shell showing an agent app's signs (`CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX` and others, the same signs the workspace uses), it previews only.
+- **Each write is backed up and recorded,** in the access process's folder (`installs.json`, `backups/`), never in the workspace.
+- **`--uninstall`:**
+  - restores each file from its backup when nothing else changed it, byte for byte;
+  - when something did, takes out only what the install added and keeps your later edits;
+  - for git config, puts the helper keys back as they were and keeps your other settings;
+  - removes files the install created;
+  - says to open a new terminal, because shells already open keep their PATH (SP5's lesson).
+- **Tested** with the real git in a throwaway home folder: install, nothing to do the second time, a byte-for-byte uninstall, later edits kept, and a changed file stopping the install. It was also run end to end in the cloud: the preview, the refusal in an agent's shell, then apply and uninstall leaving `.zshrc` exactly as it was.
+
+**Not yet:**
+- `sshCommand` (with `sy ssh`, item 6);
+- each app's settings (with the gateway, item 12);
+- one `sy uninstall` that also covers the Surface installer's writes.
+
 ### 12. The gateway
 
 - **`sy mcp <service>`:** a tiny relay agent apps start like any local MCP server. It passes the app's folder and process chain; the access process picks the identity and opens the upstream connection.

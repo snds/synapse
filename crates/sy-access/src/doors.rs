@@ -8,8 +8,8 @@
 //! - **The `gh` stand-in** (`sy gh`): it finds the repo from `-R`/`--repo` or the folder, asks,
 //!   and runs the real `gh` with `GH_TOKEN` set in that one process only. `gh auth …`,
 //!   `--version` and `--help` pass straight through, untouched. A refusal runs nothing.
-//! - **What to install** ([`plan`]): printed for you to run; item 11's installer will write it
-//!   with backups and a byte-for-byte uninstall.
+//! - **Installing them** is item 11's: [`crate::install`] writes them with backups and puts every
+//!   byte back on uninstall.
 //!
 //! `sy ssh` waits for per-identity keys, which come with secure storage (item 6).
 
@@ -196,31 +196,4 @@ pub fn gh_shim(args: &[String], cwd: &Path, data: &Path) -> Result<Option<Secret
         Answer::Release { token, .. } => Ok(Some(token)),
         Answer::Refuse { reason, fix } => Err(format!("sy: {}", sentence(&reason, &fix))),
     }
-}
-
-/// What installing the doors changes, as commands for you to run. Nothing here writes anything.
-pub fn plan(sy: &Path, shim_dir: &Path) -> String {
-    let sy = sy.display();
-    let shim = shim_dir.display();
-    format!(
-        r#"# 1. Let the access process know `sy` is a helper (again after each rebuild of sy):
-sy-access register helper "{sy}"
-
-# 2. git asks `sy` for github.com, with the repo's path, and nothing else (the empty line clears
-#    other helpers for github.com, such as the keychain's or gh's own):
-git config --global credential.https://github.com.useHttpPath true
-git config --global --replace-all credential.https://github.com.helper ""
-git config --global --add credential.https://github.com.helper "!'{sy}' git-credential"
-
-# 3. The gh stand-in, first on PATH (SP5: in ~/.zshenv for non-interactive shells, and again at
-#    the end of ~/.zshrc, because macOS reorders PATH for login shells):
-mkdir -p "{shim}"
-printf '#!/bin/sh\nexec "%s" gh --shim-dir "%s" -- "$@"\n' "{sy}" "{shim}" > "{shim}/gh"
-chmod +x "{shim}/gh"
-printf '\n# >>> sy-doors >>>\nexport PATH="%s:$PATH"\n# <<< sy-doors <<<\n' "{shim}" | tee -a ~/.zshenv >> ~/.zshrc
-
-# To undo: remove the two `sy-doors` blocks, `git config --global --unset-all
-# credential.https://github.com.helper`, and run `gh auth setup-git` to give git back to gh.
-# Then open a new terminal."#
-    )
 }

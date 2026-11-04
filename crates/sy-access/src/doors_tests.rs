@@ -179,15 +179,3 @@ fn the_real_gh_is_found_past_the_stand_in() {
     assert_eq!(real_gh(&path, Some(&shim)), Some(real.join("gh")));
     assert_eq!(real_gh(&path, None), Some(shim.join("gh")));
 }
-
-#[test]
-fn the_plan_writes_nothing_and_says_how_to_undo_it() {
-    let p = plan(
-        Path::new("/Users/x/bin/sy"),
-        Path::new("/Users/x/.local/share/sy/shim"),
-    );
-    assert!(p.contains("credential.https://github.com.useHttpPath true"));
-    assert!(p.contains("git-credential"));
-    assert!(p.contains("# >>> sy-doors >>>"));
-    assert!(p.contains("To undo"));
-}

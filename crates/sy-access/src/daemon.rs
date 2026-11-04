@@ -602,7 +602,13 @@ pub fn read_line_limited(
 ) -> Result<Option<String>, String> {
     let mut buf = Vec::new();
     loop {
-        let chunk = r.fill_buf().map_err(|e| e.to_string())?;
+        // A signal (a child process exiting, say) can interrupt a read; it isn't a failure, so
+        // read again, as std's own line reader does.
+        let chunk = match r.fill_buf() {
+            Ok(c) => c,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.to_string()),
+        };
         if chunk.is_empty() {
             return if buf.is_empty() {
                 Ok(None)

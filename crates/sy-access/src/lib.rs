@@ -20,6 +20,7 @@ pub mod daemon;
 pub mod doors;
 pub mod engine;
 pub mod gh;
+pub mod install;
 pub mod policy;
 pub mod setup;
 pub mod signin;
@@ -845,6 +846,8 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
 mod daemon_tests;
 #[cfg(all(test, unix))]
 mod doors_tests;
+#[cfg(all(test, unix))]
+mod install_tests;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
