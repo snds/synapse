@@ -1,0 +1,317 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Badge, Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldLabel, Icon, Input,
+  Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList,
+  TabsTrigger, ToggleGroup, ToggleGroupItem, cn,
+} from "@unicron/ui";
+import { useState } from "react";
+import { Group, SettingsPage } from "@/components/settings/Controls";
+import {
+  ago, policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
+  type ActivityView, type AuditEntry, type Decision, type IdentitiesView, type IdentityRow, type PolicyState, type RulesView, type TestKind,
+} from "@/lib/access-screens";
+import { api } from "@/lib/engine";
+
+type Tab = "identities" | "rules" | "activity";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "identities", label: "Identities" },
+  { id: "rules", label: "Rules" },
+  { id: "activity", label: "Activity" },
+];
+
+/**
+ * Identities & access (Stage 4, item 10), read-only: who may act for which repo, the rules that
+ * decide it with a tester, and every decision the access process made. Nothing here shows a
+ * secret or changes anything; the policy is edited as text and checked with `sy access check`.
+ */
+export function AccessSection() {
+  const { tab: chosen } = useSearch({ from: "/settings" });
+  const navigate = useNavigate({ from: "/settings" });
+  const tab: Tab = chosen === "rules" || chosen === "activity" ? chosen : "identities";
+  return (
+    <SettingsPage
+      title="Identities & access"
+      description="Which account may act for each repo is decided by your rules, never by the agent asking. No token is ever shown here, and nothing here changes anything."
+      actions={<Badge variant="outline"><Icon name="visibility" data-icon="inline-start" /> Read-only</Badge>}
+    >
+      <Tabs value={tab} onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "identities" ? undefined : String(v) }), replace: true })}>
+        <TabsList variant="line">
+          {TABS.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}</TabsTrigger>)}
+        </TabsList>
+      </Tabs>
+      {tab === "identities" && <IdentitiesTab />}
+      {tab === "rules" && <RulesTab />}
+      {tab === "activity" && <ActivityTab />}
+    </SettingsPage>
+  );
+}
+
+function Loading({ what }: { what: string }) {
+  return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> {what}</div>;
+}
+
+function Failed({ error }: { error: unknown }) {
+  return <p className="text-sm text-danger-text">Couldn't read it: {String(error)}</p>;
+}
+
+/** No policy yet, or one that doesn't read: said plainly, with where to start. */
+function NoPolicy({ policy }: { policy: PolicyState }) {
+  const m = policyMessage(policy);
+  if (!m) return null;
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><Icon name="policy" /></EmptyMedia>
+        <EmptyTitle>{m.title}</EmptyTitle>
+        <EmptyDescription>{m.body}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+function classIcon(c: string) {
+  return c === "personal" ? "person" : c === "employer" ? "work" : "badge";
+}
+
+function StatusLine({ i }: { i: IdentityRow }) {
+  if (i.status === "problem") {
+    return <span className="flex items-start gap-1.5 text-warning-text"><Icon name="error" /> {i.status_detail}</span>;
+  }
+  if (i.status === "ok") {
+    return <span className="flex items-center gap-1.5 text-success-text"><Icon name="check_circle" /> Signs in</span>;
+  }
+  return <span className="flex items-center gap-1.5 text-muted-foreground"><Icon name="radio_button_unchecked" /> Not checked yet</span>;
+}
+
+function IdentitiesTab() {
+  const q = useQuery({ queryKey: ["access_identities"], queryFn: () => api<IdentitiesView>("access_identities"), staleTime: 30_000 });
+  if (q.isPending) return <Loading what="Reading the policy and the activity log…" />;
+  if (q.isError) return <Failed error={q.error} />;
+  const v = q.data;
+  if (v.policy.state !== "ok") return <NoPolicy policy={v.policy} />;
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        {v.device ? <>This device is <span className="font-mono">{v.device}</span> in the policy.</> : "This device's hostname isn't in the policy, so nothing is released here."}{" "}
+        Sign-in status comes from Watch; last use from the activity log.
+      </p>
+      <ItemGroup>
+        {v.identities.map((i) => (
+          <Item role="listitem" key={i.id} variant="outline">
+            <ItemMedia variant="icon"><Icon name={classIcon(i.class)} /></ItemMedia>
+            <ItemContent>
+              <ItemTitle>
+                <span className="font-mono">{i.id}</span>
+                <Badge variant="outline">{i.class}</Badge>
+                {!i.allowed_here && <Badge variant="secondary">Not on this device</Badge>}
+                {i.allowed_here && !i.brokered && <Badge variant="secondary">Waits for signed builds</Badge>}
+              </ItemTitle>
+              <ItemDescription>
+                {providerLabel(i.provider)}{i.account ? <> · <span className="font-mono">{i.account}</span></> : " · no account pinned"}
+              </ItemDescription>
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                <StatusLine i={i} />
+                <span className="text-muted-foreground">
+                  {i.last_used ? <>Last used {ago(i.last_used)} for <span className="break-all font-mono">{i.last_target}</span></> : "Not used yet"}
+                </span>
+              </div>
+            </ItemContent>
+          </Item>
+        ))}
+      </ItemGroup>
+      <p className="text-xs text-muted-foreground">
+        “Waits for signed builds”: until the app is signed for distribution, only personal identities are handed out (D110).
+      </p>
+    </>
+  );
+}
+
+function RulesTab() {
+  const q = useQuery({ queryKey: ["access_rules"], queryFn: () => api<RulesView>("access_rules"), staleTime: 30_000 });
+  if (q.isPending) return <Loading what="Reading the policy…" />;
+  if (q.isError) return <Failed error={q.error} />;
+  const v = q.data;
+  const errors = v.problems.filter((p) => p.severity === "error");
+  return (
+    <>
+      {v.policy.state !== "ok" ? <NoPolicy policy={v.policy} /> : (
+        <>
+          {v.problems.length > 0 && (
+            <Group title={`Problems (${v.problems.length})`} description={errors.length > 0 ? "With an error, the access process refuses every request until it's fixed." : undefined}>
+              {v.problems.map((p) => (
+                <p key={p.message} className={cn("flex items-start gap-2 px-4 py-3", p.severity === "error" ? "text-danger-text" : "text-warning-text")}>
+                  <Icon name={p.severity === "error" ? "error" : "warning"} /> {p.message}
+                </p>
+              ))}
+            </Group>
+          )}
+          <Group title="Rules" description="The most specific rule wins: a repo, then an owner, then a host.">
+            {v.rules.map((r) => (
+              <div key={r.sentence} className="flex items-center gap-3 px-4 py-3">
+                <Icon name={r.kind === "repo" ? "folder_code" : "cable"} tone="muted" />
+                <span className="flex-1">{r.sentence}</span>
+                {r.class && <Badge variant="outline">{r.class}</Badge>}
+              </div>
+            ))}
+          </Group>
+        </>
+      )}
+      <Group title="Walls" description="Always on. No rule and no override can cross them.">
+        {v.walls.map((w) => <p key={w} className="flex items-start gap-2 px-4 py-3"><Icon name="block" tone="muted" /> {w}</p>)}
+      </Group>
+      {v.devices.length > 0 && (
+        <Group title="Devices" description="Which classes of identity each device may hold.">
+          {v.devices.map((d) => (
+            <div key={d.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+              <span className="font-mono">{d.id}</span>
+              {d.this_device && <Badge variant="secondary">This device</Badge>}
+              <span className="text-muted-foreground">holds {d.classes.join(", ")}{d.default && <>; outside a repo, <span className="font-mono">{d.default}</span></>}</span>
+            </div>
+          ))}
+        </Group>
+      )}
+      {v.policy.state === "ok" && <Tester devices={v.devices.map((d) => d.id)} />}
+    </>
+  );
+}
+
+/** The rule tester: the same decision the access process would make, step by step. Hands out nothing. */
+function Tester({ devices }: { devices: string[] }) {
+  const [kind, setKind] = useState<TestKind>("repo");
+  const [value, setValue] = useState("");
+  const [folder, setFolder] = useState("");
+  const [device, setDevice] = useState("");
+  const run = useMutation({
+    mutationFn: () => api<Decision>("access_explain", { kind, value: value.trim(), folder: folder.trim() || undefined, device: device || undefined }),
+  });
+  const ready = kind === "default" || value.trim() !== "";
+  return (
+    <Group title="Try a request" description="What the rules decide, and why. Nothing is handed out and nothing is logged.">
+      <form className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); if (ready) run.mutate(); }}>
+        <ToggleGroup variant="outline" aria-label="What's asked for" value={[kind]} onValueChange={(v: string[]) => v[0] && setKind(v[0] as TestKind)}>
+          <ToggleGroupItem value="repo"><Icon name="folder_code" /> A repo</ToggleGroupItem>
+          <ToggleGroupItem value="service"><Icon name="cable" /> A service</ToggleGroupItem>
+          <ToggleGroupItem value="default"><Icon name="terminal" /> Outside a repo</ToggleGroupItem>
+        </ToggleGroup>
+        {kind !== "default" && (
+          <Field>
+            <FieldLabel htmlFor="tester-value">{kind === "repo" ? "Repo URL" : "Service"}</FieldLabel>
+            <Input id="tester-value" value={value} onChange={(e) => setValue(e.target.value)}
+              placeholder={kind === "repo" ? "https://github.com/owner/repo.git" : "linear"} />
+          </Field>
+        )}
+        <Field>
+          <FieldLabel htmlFor="tester-folder">From the folder</FieldLabel>
+          <Input id="tester-folder" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/Users/you/Projects/app (optional)" />
+          <FieldDescription>Its remotes decide the repo's class, as they would for git or an agent working there.</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="tester-device">On</FieldLabel>
+          <NativeSelect id="tester-device" value={device} onChange={(e) => setDevice(e.target.value)}>
+            <NativeSelectOption value="">This device</NativeSelectOption>
+            {devices.map((d) => <NativeSelectOption key={d} value={d}>{d}</NativeSelectOption>)}
+          </NativeSelect>
+        </Field>
+        <div><Button type="submit" disabled={!ready || run.isPending}><Icon name="play_arrow" /> Decide</Button></div>
+      </form>
+      {run.isError && <div className="p-4"><Failed error={run.error} /></div>}
+      {run.data && <DecisionView d={run.data} />}
+    </Group>
+  );
+}
+
+const sentenceCase = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+function DecisionView({ d }: { d: Decision }) {
+  const o = d.outcome;
+  return (
+    <div className="flex flex-col gap-2 p-4" aria-live="polite">
+      <p className={cn("flex items-start gap-2 text-sm font-medium", o.outcome === "release" ? "text-success-text" : "text-danger-text")}>
+        <Icon name={o.outcome === "release" ? "check_circle" : "block"} />
+        {o.outcome === "release"
+          ? <>Released: <span className="font-mono">{o.identity}</span>{o.presence && ", after Touch ID or Hello"}</>
+          : <>Refused{o.wall && <> by a wall ({WALL_LABEL[o.wall]})</>}: {o.reason}</>}
+      </p>
+      {o.outcome === "refuse" && o.fix && <p className="text-sm text-muted-foreground">{sentenceCase(o.fix)}.</p>}
+      <ol className="flex flex-col gap-1 text-xs">
+        {d.steps.map((s, n) => (
+          <li key={n} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
+            <span className="text-muted-foreground">{STEP_LABEL[s.step] ?? s.step}</span>
+            <span className="break-all">{s.detail}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+type Show = "all" | "refused" | "granted";
+
+function ActivityTab() {
+  const q = useQuery({ queryKey: ["access_activity"], queryFn: () => api<ActivityView>("access_activity", { limit: 500 }), staleTime: 15_000 });
+  const [show, setShow] = useState<Show>("all");
+  const [who, setWho] = useState("");
+  if (q.isPending) return <Loading what="Reading the activity log…" />;
+  if (q.isError) return <Failed error={q.error} />;
+  const v = q.data;
+  const identities = [...new Set(v.entries.map((e) => e.identity).filter((x): x is string => !!x))].sort();
+  const shown = v.entries.filter((e) => (show === "all" || e.outcome === show) && (!who || e.identity === who));
+  return (
+    <>
+      <p className={cn("flex items-start gap-2 rounded-md px-3 py-2 text-sm", v.chain_ok ? "bg-muted/50" : "bg-warning-surface text-warning-text")}>
+        <Icon name={v.chain_ok ? "verified" : "gpp_bad"} />
+        <span>{v.chain_ok ? v.chain : <>The log has been tampered with: {v.chain}</>}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <ToggleGroup variant="outline" aria-label="Show" value={[show]} onValueChange={(x: string[]) => x[0] && setShow(x[0] as Show)}>
+          <ToggleGroupItem value="all">All</ToggleGroupItem>
+          <ToggleGroupItem value="refused">Refused</ToggleGroupItem>
+          <ToggleGroupItem value="granted">Granted</ToggleGroupItem>
+        </ToggleGroup>
+        {identities.length > 0 && (
+          <NativeSelect aria-label="Identity" value={who} onChange={(e) => setWho(e.target.value)}>
+            <NativeSelectOption value="">Every identity</NativeSelectOption>
+            {identities.map((i) => <NativeSelectOption key={i} value={i}>{i}</NativeSelectOption>)}
+          </NativeSelect>
+        )}
+      </div>
+      {v.entries.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Icon name="receipt_long" /></EmptyMedia>
+            <EmptyTitle>No decisions yet</EmptyTitle>
+            <EmptyDescription>Each time git, gh or an agent asks the access process for a credential, the decision is recorded here, refusals first.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing matches.</p>
+      ) : (
+        <ul className="flex flex-col divide-y rounded-lg border">{shown.map((e) => <EntryRow key={e.n} e={e} />)}</ul>
+      )}
+    </>
+  );
+}
+
+function EntryRow({ e }: { e: AuditEntry }) {
+  const refused = e.outcome === "refused";
+  return (
+    <li className="flex items-start gap-3 px-3 py-2 text-sm">
+      <span className={refused ? "text-danger-text" : "text-success-text"}><Icon name={refused ? "block" : "check_circle"} /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex flex-wrap items-center gap-x-2">
+          <span className="font-medium">{refused ? "Refused" : "Granted"}</span>
+          {e.identity && <span className="font-mono">{e.identity}</span>}
+          <span className="text-muted-foreground">for</span>
+          <span className="break-all font-mono text-xs">{e.target === "-" ? "a connection" : e.target}</span>
+          {e.wall && <Badge variant="outline">{WALL_LABEL[e.wall] ?? e.wall}</Badge>}
+          {e.overridden && <Badge variant="secondary">Override</Badge>}
+        </span>
+        <span className="text-xs text-muted-foreground">{e.why}</span>
+      </div>
+      <span className="shrink-0 text-right text-xs text-muted-foreground">
+        {programName(e.caller)}{e.surface && ` · ${e.surface}`}<br />{ago(e.at)} · #{e.n}
+      </span>
+    </li>
+  );
+}

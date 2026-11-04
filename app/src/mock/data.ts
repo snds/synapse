@@ -5,7 +5,7 @@
 import { settingsApi } from "@/mock/settings";
 import { sampleHarnessAction, sampleHarnesses } from "@/mock/harnesses";
 import { sampleOverrides } from "@/mock/overrides";
-import { sampleAccess, samplePlan, sampleResolve, sampleSetup } from "@/mock/access";
+import { sampleAccess, sampleActivity, sampleExplain, sampleIdentities, samplePlan, sampleResolve, sampleRules, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
 import type { Project as GenProject } from "@/generated/Project";
 import type { Skill as GenSkill } from "@/generated/Skill";
@@ -210,6 +210,14 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleAccess;
     case "access_resolve":
       return sampleResolve(p);
+    case "access_identities":
+      return sampleIdentities;
+    case "access_rules":
+      return sampleRules;
+    case "access_explain":
+      return sampleExplain(p);
+    case "access_activity":
+      return sampleActivity;
     case "setup":
       return sampleSetup;
     case "setup_plan":
