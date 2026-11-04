@@ -2,7 +2,7 @@
 
 **Goal:** the right login and the right tools for each persona, everywhere. The goal comes from the [roadmap](../plan/07-roadmap.md#stage-4-personas-and-access); the design is the access module ([overview](../plan/access/00-overview.md), [systems](../plan/access/01-systems.md), [how it works](../plan/access/03-how-it-works.md), [security](../plan/access/04-security.md), [phases](../plan/access/06-phases.md)). Size: 10–15 focused weeks in the roadmap, which counted the access phases alone. With personas, sealed facts and the Integrations screen this plan sizes it at about 19.
 
-**Status:** **started 2026-11-02, on Sean's go ("Stage 4: go").** Drafted 2026-10-19. **Item 1 done (2026-11-02):** this plan brought up to date, and the [stage's security review](security-review.md) (K1–K15). Built ahead of the access process: the connections slice (D146) and workspace setup (D147), both read-only or approval-gated (item 10 below). Stage 3's open parts (agent runs, the skill library, Windows) run alongside; nothing here waits on them. D109–D113 are proposed; work proceeds on them unless Sean says otherwise. **New since the draft:** an Apple Development certificate (team `Q8C2VK86HS`, 2026-11-01), so SP2 and SP3 can start on the Mac (K2, K3).
+**Status:** **started 2026-11-02, on Sean's go ("Stage 4: go").** Drafted 2026-10-19. **Item 1 done (2026-11-02):** this plan brought up to date, and the [stage's security review](security-review.md) (K1–K15). Built ahead of the access process: the connections slice (D146) and workspace setup (D147), both read-only or approval-gated (item 10 below). Stage 3's open parts (agent runs, the skill library, Windows) run alongside; nothing here waits on them. D109–D113 approved by Sean 2026-11-04. **New since the draft:** an Apple Development certificate on the free Personal Team (team `Q8C2VK86HS`, 2026-11-01; Sean, 2026-11-04), so SP2 and SP3 can start on the Mac (K2, K3); Developer ID and notarization still wait for the paid membership (D94).
 
 **TL;DR:**
 
@@ -112,9 +112,11 @@ The access plan's six questions, each answered with throwaway code before anythi
 
 **Done when** every spike is answered, or the design changed to match what was learned.
 
-**SP1 on Linux (2026-11-02): answered yes** ([result](../../spikes/sp1-git-helper/RESULT.md)). git passes the path only with `useHttpPath` on, so item 11 sets it for routed hosts; it starts the helper in the repo's top folder (a worktree's remotes come through `commondir`), so the helper reads every remote without asking git; a clone has no repo yet and is classified by its URL. `git credential fill` p95 7.0 ms, the helper's own work p95 0.04 ms. The Mac half is next, on the Personal MBP.
+**SP1 on Linux (2026-11-02): answered yes** ([result](../../spikes/sp1-git-helper/RESULT.md)). git passes the path only with `useHttpPath` on, so item 11 sets it for routed hosts; it starts the helper in the repo's top folder (a worktree's remotes come through `commondir`), so the helper reads every remote without asking git; a clone has no repo yet and is classified by its URL. `git credential fill` p95 7.0 ms, the helper's own work p95 0.04 ms. **On the Personal MBP (2026-11-04): the same answers.** macOS's temporary folder is reached as `/private/var/…`, and the helper sees the resolved path; `git credential fill` p95 11.1 ms, the helper's own work p95 0.05 ms.
 
 **SP4, local half (2026-11-02):** a byte-level stdio relay reaches a stand-in MCP server that needs a bearer token, two identities side by side from one binary, and no token ever reaches the app's side; a refused token comes back as "sign in again" ([result](../../spikes/sp4-mcp-relay/RESULT.md)). Linear's hosted server offers dynamic registration, public clients with PKCE and client metadata documents (read from its public metadata; nothing registered). The OAuth sign-in to two real Linear workspaces waits for Sean.
+
+**SP5, ready to run (2026-11-04):** `spikes/sp5-shells/sp5.sh` marks each shell startup file with its own stand-in `gh` and marker, records what each agent app's shell sees, and puts every file back byte for byte ([how](../../spikes/sp5-shells/RESULT.md)). In this container a plain `bash -c` reads no startup file and zsh reads `.zshenv` every time, so `.zshenv` is the likely home for the shim's PATH line; Sean's Mac decides it.
 
 ### 3. Personas, instances and the policy
 
@@ -229,6 +231,8 @@ Per persona: each MCP server, CLI and API connection, its account and status, an
 
 ## Decisions (proposed 2026-10-19)
 
+D109–D113 approved by Sean 2026-11-04 ("confirm"), as written below.
+
 | ID | Decision | Why | Rejected |
 |---|---|---|---|
 | D109 | **The order:** personas and the rules first; Watch ships on its own as soon as the access process runs; then Broker, personal identities on the Personal MBP first; then the gateway; sealed facts in parallel with the gateway. | Each step is useful alone, and Watch needs no secret, so its two weeks start early. | The access plan's strict phase gates (slower); everything at once |
@@ -240,7 +244,7 @@ Per persona: each MCP server, CLI and API connection, its account and status, an
 
 ## What you'll be asked for
 
-- ~~Your go for this stage~~ (given 2026-11-02), and to confirm or change D109–D113.
+- ~~Your go for this stage~~ (given 2026-11-02), and ~~to confirm or change D109–D113~~ (confirmed 2026-11-04).
 - **An Apple team** (the free Personal Team first): SP2 and SP3, and with them the employer class (D110).
 - **A GitHub App** registered under your account (D112); Claude gives the exact settings.
 - **Sign-ins:** each identity once (GitHub, both Linear workspaces, Jira) as items 7 and 12 land; employer ones on the Work MBP only.

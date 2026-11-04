@@ -6,7 +6,7 @@
 # machine. Usage: scripts/run.sh <relay binary>
 set -euo pipefail
 RELAY=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-T=$(mktemp -d); trap 'kill $SRV 2>/dev/null; rm -rf "$T"' EXIT
+T=$(mktemp -d); trap 'kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; rm -rf "$T"' EXIT
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 python3 - "$PORT" >/dev/null 2>&1 <<'PY' &
 import sys, json, uuid, http.server

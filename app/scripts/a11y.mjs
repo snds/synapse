@@ -246,13 +246,26 @@ async function main() {
         }
         await sleep(300);
         // Contrast is measured at rest: a sheet still fading in reads as low contrast. Wait for every
-        // finite animation and transition (spinners and the graph loop run forever), at most 2 s.
-        await evaluate(`Promise.race([
-          Promise.all(document.getAnimations()
-            .filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity)
-            .map((a) => a.finished.catch(() => null))),
-          new Promise((r) => setTimeout(r, 2000)),
-        ]).then(() => true)`);
+        // finite animation and transition (spinners and the graph loop run forever), and again for
+        // any that start meanwhile (a sheet can open once its data arrives, after the first wait):
+        // at rest means none running across two quiet checks 100 ms apart, at most 3 s in all.
+        await evaluate(`(async () => {
+          const running = () => document.getAnimations().filter((a) =>
+            a.effect && a.effect.getTiming().iterations !== Infinity && a.playState === "running");
+          const end = Date.now() + 3000;
+          let quiet = 0;
+          while (quiet < 2 && Date.now() < end) {
+            const now = running();
+            if (now.length === 0) quiet++;
+            else {
+              quiet = 0;
+              await Promise.race([Promise.all(now.map((a) => a.finished.catch(() => null))),
+                new Promise((r) => setTimeout(r, Math.max(0, end - Date.now())))]);
+            }
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return true;
+        })()`);
         if (!(await evaluate(`typeof window.axe === "object"`))) {
           await evaluate(axe);
           await evaluate(apca);

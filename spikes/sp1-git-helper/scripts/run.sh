@@ -4,7 +4,7 @@
 # leaves the machine. Usage: scripts/run.sh <helper binary>
 set -euo pipefail
 HELPER=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-T=$(mktemp -d); trap 'kill $SRV 2>/dev/null; rm -rf "$T"' EXIT
+T=$(mktemp -d); trap 'kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 SP1_LOG="$T/log.jsonl"
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 python3 - "$PORT" >/dev/null 2>&1 <<'PY' &
