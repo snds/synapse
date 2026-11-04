@@ -254,6 +254,49 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 - **Identity pinning:** a sign-in to the wrong account is refused (S11). Tokens broader or longer-lived than an identity's limits are refused at sign-in.
 - **Token lifecycle:** refresh before expiry; expiry flagged at least 7 days ahead.
 
+**Built 2026-11-04, GitHub** (`crates/sy-access/src/signin.rs`):
+
+- **Three ways in, one gate.**
+  - The device flow through your GitHub App (D112). It waits as GitHub asks, slows down when told, and gives up when the code expires or you cancel.
+  - A token imported from `gh` (`gh auth token`, read straight into a protected value).
+  - A token piped in.
+
+  Each one ends at `verify`:
+  - The token must belong to the identity's own account (S11); a sign-in to any other account is refused.
+  - It's refused if it carries a scope the policy refuses.
+  - It's refused if it outlives `max_token_lifetime_days`, or never expires while that limit is set.
+- **Refresh:** GitHub App tokens last 8 hours. A refresh is due in the last 15 minutes, and a rejected refresh says to sign in again.
+- **Expiry warnings:** Watch flags expiry at least 7 days ahead, even if the policy asks for fewer.
+- **Tokens never print.** A token is a `Secret`: it can't be printed, logged or serialized, and it's wiped from memory when dropped. GitHub's answer text and the token's own string are wiped once copied. The JSON parser's working copies are a residual, measured by item 6's leak tests (A6).
+- **HTTPS** goes through `ureq`, using the operating system's trust store, so a company certificate authority works on the Work MBP.
+- **`sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)`** runs one sign-in and its checks, then lets the token go. Keeping it is item 6.
+- **Tests:** 8 against a stand-in GitHub (the device flow, refresh, S11, the limits, nothing printed), plus one real HTTP round trip on a local socket.
+
+**Not yet:**
+- keeping tokens (item 6);
+- SSH keys per identity, which come with storage;
+- other providers (Linear's OAuth comes with the gateway, item 12).
+
+**Your GitHub App (D112), when you're ready:**
+1. Go to github.com → Settings → Developer settings → GitHub Apps → **New GitHub App**.
+2. Name it something like `sy-access (snds)`. Homepage: your site or the repo. Callback URL: leave empty.
+3. Tick **Expire user authorization tokens** and **Enable Device Flow**. Untick **Webhook → Active**.
+4. Repository permissions:
+   - **Contents: Read and write**
+   - **Metadata: Read** (required)
+   - **Pull requests: Read and write**
+   - **Issues: Read and write**
+   - **Workflows: Read and write**, only if agents should edit `.github/workflows`
+
+   Nothing else.
+5. **Where can it be installed: Only on this account.** Create it, then **Install App** on the repos you pick.
+6. Copy the **Client ID** (it starts `Iv`). It isn't a secret, and no client secret is needed for the device flow.
+7. Try it:
+
+   ```bash
+   sy-access signin gh-personal --github-app <client id>
+   ```
+
 ### 8. The doors
 
 | Door | For | How |

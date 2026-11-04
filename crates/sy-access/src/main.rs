@@ -7,6 +7,7 @@
 //!   sy-access ask (--url <repo URL> | --service <name> | --default) [--remote <url>]...
 //!                 [--surface <id>] [--as <identity>] [--data <dir>]
 //!   sy-access autostart on|off|status
+//!   sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)
 //!
 //! Nothing here reads, prints or stores a secret: none exists yet (item 6).
 
@@ -16,7 +17,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use sy_access::daemon::{self, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> …. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -118,6 +119,7 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
             Ok((code, serde_json::to_string_pretty(&d).unwrap_or_default()))
         }
         "autostart" => autostart(args.get(1).map(String::as_str).unwrap_or("status")),
+        "signin" => signin(args),
         _ => Ok((2, USAGE.into())),
     }
 }
@@ -284,4 +286,81 @@ fn desktop_entry(exe: &Path) -> String {
         "[Desktop Entry]\nType=Application\nName=sy-access\nExec=\"{}\" serve\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n",
         exe.display()
     )
+}
+
+/// `sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)` (item 7):
+/// signs in one way, then checks the token belongs to the identity's account and is within its
+/// limits. Nothing is kept yet (secure storage is item 6): the result is reported and the token let go.
+fn signin(args: &[String]) -> Result<(u8, String), String> {
+    use sy_access::signin::{self, Endpoints, Https, Secret, Tokens};
+    let Some(id) = args.get(1).filter(|a| !a.starts_with("--")) else {
+        return Ok((
+            2,
+            "sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)"
+                .into(),
+        ));
+    };
+    let dir = data(args)?;
+    let policy = daemon::load_policy(&dir)?;
+    let identity = policy
+        .identity(id)
+        .ok_or_else(|| format!("no identity {id} in the policy"))?
+        .clone();
+    let limits = policy.thresholds_for(id);
+    let account = identity.account.clone().unwrap_or_default();
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+    };
+    let ep = Endpoints::default();
+    let tokens = if let Some(client) = flag(args, "--github-app") {
+        let dc = signin::start_device(&Https, &ep, client, now())?;
+        eprintln!(
+            "Open {} and enter the code {} (signed in to GitHub as {account}).",
+            dc.verification_uri, dc.user_code
+        );
+        signin::poll_device(&Https, &ep, client, &dc, &now, &|s| {
+            std::thread::sleep(std::time::Duration::from_secs(s))
+        })?
+    } else if args.iter().any(|a| a == "--from-gh") {
+        Tokens {
+            access: signin::import_from_gh("github.com", &account)?,
+            expires_at: None,
+            refresh: None,
+            refresh_expires_at: None,
+        }
+    } else if args.iter().any(|a| a == "--token-stdin") {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf).map_err(|e| e.to_string())?;
+        Tokens {
+            access: Secret::new(buf),
+            expires_at: None,
+            refresh: None,
+            refresh_expires_at: None,
+        }
+    } else {
+        return Ok((
+            2,
+            "name one way in: --github-app <client id>, --from-gh or --token-stdin".into(),
+        ));
+    };
+    match signin::verify(&Https, &ep, &identity, &limits, &tokens, now()) {
+        Ok(v) => Ok((
+            0,
+            format!(
+                "{id}: signed in as {}{}{}. Not kept: secure storage comes with item 6.",
+                v.login,
+                if v.scopes.is_empty() {
+                    String::new()
+                } else {
+                    format!(", scopes {}", v.scopes.join(" "))
+                },
+                v.expires_at
+                    .map(|t| format!(", expires in {} h", (t - now()) / 3600))
+                    .unwrap_or_default()
+            ),
+        )),
+        Err(why) => Ok((1, format!("{id}: refused: {why}"))),
+    }
 }
