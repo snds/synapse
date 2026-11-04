@@ -118,6 +118,8 @@ The access plan's six questions, each answered with throwaway code before anythi
 
 **SP5, ready to run (2026-11-04):** `spikes/sp5-shells/sp5.sh` marks each shell startup file with its own stand-in `gh` and marker, records what each agent app's shell sees, and puts every file back byte for byte ([how](../../spikes/sp5-shells/RESULT.md)). **On the Personal MBP (2026-11-04):** Codex's shell reads only `.zshenv`; Claude Code's login shell reads `.zshenv`, `.zprofile` and `.zshrc`, and macOS reorders PATH between them, so the last prepend wins. Item 11 therefore puts the shim's folder first in `.zshenv` and again at the end of `.zshrc`, without a duplicate. The Claude desktop app and Cursor's agent weren't probed; they can be added later.
 
+**SP2 and SP3, ready to run on the Mac (2026-11-04):** [SP2](../../spikes/sp2-caller-check/RESULT.md) signs a stand-in server and caller with the Apple Development certificate and checks which callers the server accepts by the audit token's code signature (ours; our team with another identifier; ad hoc; changed after signing; a script). [SP3](../../spikes/sp3-keychain/RESULT.md) measures what a signed command-line program gets from the login keychain, the data protection keychain and the Secure Enclave on the free Personal Team. Both are Swift, written in the cloud without a compiler, so the first run may need a small fix.
+
 ### 3. Personas, instances and the policy
 
 - **Personas in the model:** users define their own; work and personal are defaults. Each app install is an **instance** tied to one persona, so two Claude desktop apps can belong to two personas ([workspace model](../plan/01-workspace-model.md)).

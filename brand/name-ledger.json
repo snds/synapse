@@ -585,6 +585,20 @@
   },
   {
    "root": "repo",
+   "path": "spikes/sp2-caller-check/RESULT.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/sp3-keychain/RESULT.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "spikes/sp4-mcp-relay/RESULT.md",
    "kinds": {
     "mention": 2
