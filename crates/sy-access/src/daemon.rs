@@ -1,0 +1,698 @@
+//! The access process (Stage 4, item 4): `sy-access serve`. It is the only part of the app that
+//! will ever hold a secret (D91), so it is its own small program, beside the tray service and
+//! never inside it. This module is its protocol and its rules; [`transport`] is the socket.
+//!
+//! - **The channel:** one JSON-RPC 2.0 message per line, over a Unix socket in a folder only you
+//!   can open (0700; the socket 0600). A line over [`MAX_LINE`] bytes, a field the method doesn't
+//!   name, or a request before `hello` is refused. Windows waits for item 17; there the program
+//!   says so and serves nothing.
+//! - **Who's calling:** every connection must come from your own user, and from a program
+//!   registered in `helpers.json` with its install path and SHA-256 (D110, until builds are
+//!   signed and SP2's signature check replaces it). The registry, not the caller, sets the role.
+//! - **Three roles:** a *helper* (git's helper, the `gh` shim, the relay) may ask for a decision;
+//!   the *UI* (the app) may check the policy and test rules, and reads no secret; the *admin* CLI
+//!   may do both, and only it may override with `as`.
+//! - **D110:** until callers are checked by signature, only the open class (personal) is
+//!   released. An employer identity is refused with that reason, whatever the policy says.
+//! - **Fails closed:** a missing or broken policy, an unknown device, or anything unexpected
+//!   refuses. A tool that can't reach the process at all gets a refusal too ([`crate::client`]).
+//!
+//! No credential is held or handed out yet: secure storage is item 6 and the doors item 8. A
+//! release here names the identity, nothing more.
+
+use crate::engine::{Decision, Outcome, Request, Target, decide};
+use crate::policy::{OPEN_CLASS, Policy, Severity};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+/// The protocol's version; `hello` must name it.
+pub const API: u32 = 1;
+/// The longest line read. Anything longer closes the connection.
+pub const MAX_LINE: usize = 64 * 1024;
+
+/// The access process's folder: the policy, the registry of helpers, and the socket.
+pub fn data_dir() -> Option<PathBuf> {
+    Some(
+        directories::ProjectDirs::from("design", "snds", "sy")?
+            .data_local_dir()
+            .join("access"),
+    )
+}
+
+pub fn socket_path(data: &Path) -> PathBuf {
+    data.join("run").join("access.sock")
+}
+
+pub fn policy_path(data: &Path) -> PathBuf {
+    data.join("policy.toml")
+}
+
+pub fn helpers_path(data: &Path) -> PathBuf {
+    data.join("helpers.json")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Role {
+    Helper,
+    Ui,
+    Admin,
+}
+
+impl Role {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "helper" => Some(Self::Helper),
+            "ui" => Some(Self::Ui),
+            "admin" => Some(Self::Admin),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Helper => "helper",
+            Self::Ui => "ui",
+            Self::Admin => "admin",
+        }
+    }
+}
+
+/// One registered program (D110): its install path and the SHA-256 recorded when it was registered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Registered {
+    pub path: String,
+    pub sha256: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Registry {
+    pub helpers: Vec<Registered>,
+}
+
+impl Registry {
+    pub fn load(data: &Path) -> Result<Self, String> {
+        let p = helpers_path(data);
+        match std::fs::read_to_string(&p) {
+            Ok(t) => serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(format!("{}: {e}", p.display())),
+        }
+    }
+
+    /// Records `exe` (resolved to its real path) with its current SHA-256, replacing an older entry.
+    pub fn register(data: &Path, exe: &Path, role: Role) -> Result<Registered, String> {
+        let path = std::fs::canonicalize(exe).map_err(|e| format!("{}: {e}", exe.display()))?;
+        let entry = Registered {
+            path: path.display().to_string(),
+            sha256: sha256_file(&path)?,
+            role,
+        };
+        let mut reg = Self::load(data)?;
+        reg.helpers.retain(|h| h.path != entry.path);
+        reg.helpers.push(entry.clone());
+        private_dir(data)?;
+        let text = serde_json::to_string_pretty(&reg).map_err(|e| e.to_string())?;
+        std::fs::write(helpers_path(data), text + "\n").map_err(|e| e.to_string())?;
+        Ok(entry)
+    }
+
+    /// The role of the program at `exe`, if it is registered and unchanged since.
+    pub fn role_of(&self, exe: &Path) -> Result<Role, String> {
+        let shown = exe.display().to_string();
+        let Some(h) = self.helpers.iter().find(|h| h.path == shown) else {
+            return Err(format!("{shown} isn't a registered helper"));
+        };
+        let now = cached_sha256(exe)?;
+        if now != h.sha256 {
+            return Err(format!("{shown} has changed since it was registered"));
+        }
+        Ok(h.role)
+    }
+}
+
+/// The SHA-256 of `p`, remembered while the file is provably the same one: same device, inode,
+/// size, modification time and change time. Any write, rename over it or permission change moves
+/// the change time, which no program can set back, so a replaced or edited program is hashed
+/// again. Hashing a large program on every connection would cost more than A3's 50 ms.
+pub fn cached_sha256(p: &Path) -> Result<String, String> {
+    #[cfg(unix)]
+    {
+        use std::collections::HashMap;
+        use std::os::unix::fs::MetadataExt;
+        use std::sync::{Mutex, OnceLock};
+        type Key = (u64, u64, u64, i64, i64, i64, i64);
+        static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Key, String)>>> = OnceLock::new();
+        let key_of = |m: &std::fs::Metadata| -> Key {
+            (
+                m.dev(),
+                m.ino(),
+                m.size(),
+                m.mtime(),
+                m.mtime_nsec(),
+                m.ctime(),
+                m.ctime_nsec(),
+            )
+        };
+        let before = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let cache = CACHE.get_or_init(Mutex::default);
+        if let Ok(c) = cache.lock()
+            && let Some((k, sha)) = c.get(p)
+            && *k == key_of(&before)
+        {
+            return Ok(sha.clone());
+        }
+        let sha = sha256_file(p)?;
+        // Only remember it if nothing changed while it was read.
+        let after = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if key_of(&before) == key_of(&after)
+            && let Ok(mut c) = cache.lock()
+        {
+            c.insert(p.to_path_buf(), (key_of(&after), sha.clone()));
+        }
+        Ok(sha)
+    }
+    #[cfg(not(unix))]
+    {
+        sha256_file(p)
+    }
+}
+
+pub fn sha256_file(p: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    Ok(format!("{:x}", Sha256::digest(&bytes)))
+}
+
+/// The folder, created if needed, readable only by you.
+pub fn private_dir(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    Ok(())
+}
+
+/// What every connection shares: where the files are, and which device this is.
+#[derive(Debug, Clone)]
+pub struct Ctx {
+    pub data: PathBuf,
+    /// The policy's device id for this machine; None: worked out from the hostname per request.
+    pub device: Option<String>,
+    pub hostname: String,
+}
+
+/// One connection's state. The role comes from the caller check, never from the caller.
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub role: Role,
+    pub greeted: bool,
+}
+
+impl Session {
+    pub fn new(role: Role) -> Self {
+        Self {
+            role,
+            greeted: false,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Message {
+    jsonrpc: String,
+    /// Read from the raw message before this is parsed; named here so it isn't an unknown field.
+    #[allow(dead_code)]
+    id: Value,
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Hello {
+    api: u32,
+    client: String,
+}
+
+/// What a tool asks: the same shape the engine takes, minus the device, which the process
+/// works out itself (a caller never names the device it runs on).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ask {
+    target: AskTarget,
+    #[serde(default)]
+    remotes: Vec<String>,
+    #[serde(default)]
+    surface: Option<String>,
+    #[serde(default, rename = "as")]
+    as_identity: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(
+    deny_unknown_fields,
+    rename_all = "kebab-case",
+    tag = "kind",
+    content = "value"
+)]
+enum AskTarget {
+    Repo(String),
+    Service(String),
+    Default,
+}
+
+const PARSE: i64 = -32700;
+const INVALID: i64 = -32600;
+const NO_METHOD: i64 = -32601;
+const BAD_PARAMS: i64 = -32602;
+const NOT_GREETED: i64 = -32002;
+const NOT_ALLOWED: i64 = -32003;
+
+fn error(id: &Value, code: i64, message: impl Into<String>) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.into()}})
+        .to_string()
+}
+
+fn answer(id: &Value, result: Value) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()
+}
+
+/// Reads the policy and refuses to use one with errors: it fails closed rather than guess.
+pub fn load_policy(data: &Path) -> Result<Policy, String> {
+    let p = policy_path(data);
+    let text =
+        std::fs::read_to_string(&p).map_err(|e| format!("no policy at {}: {e}", p.display()))?;
+    let policy = Policy::parse(&text)
+        .map_err(|e| format!("{} doesn't read as a v1 policy: {e}", p.display()))?;
+    let errors: Vec<String> = policy
+        .check()
+        .into_iter()
+        .filter(|x| x.severity == Severity::Error)
+        .map(|x| x.message)
+        .collect();
+    if !errors.is_empty() {
+        return Err(format!(
+            "the policy has {} error(s); `sy access check` names them",
+            errors.len()
+        ));
+    }
+    Ok(policy)
+}
+
+/// This machine's device id: the one the process was started with, or the policy's device whose
+/// hostnames include this machine's (with or without `.local`).
+fn device_of(ctx: &Ctx, policy: &Policy) -> Option<String> {
+    if let Some(d) = &ctx.device {
+        return Some(d.clone());
+    }
+    let h = ctx.hostname.to_ascii_lowercase();
+    let bare = h.strip_suffix(".local").unwrap_or(&h).to_owned();
+    [h.clone(), bare.clone(), format!("{bare}.local")]
+        .iter()
+        .find_map(|n| policy.device_by_hostname(n))
+        .map(|d| d.id.clone())
+}
+
+fn refusal(reason: impl Into<String>, fix: impl Into<String>) -> Decision {
+    Decision {
+        outcome: Outcome::Refuse {
+            reason: reason.into(),
+            fix: fix.into(),
+            wall: None,
+        },
+        steps: vec![],
+    }
+}
+
+/// One decision, with the process's own rules on top of the engine's (the device, D110).
+pub fn ask(
+    ctx: &Ctx,
+    req_target: Target,
+    remotes: Vec<String>,
+    surface: Option<String>,
+    as_identity: Option<String>,
+) -> Decision {
+    let policy = match load_policy(&ctx.data) {
+        Ok(p) => p,
+        Err(e) => return refusal(e, "fix the policy, then try again"),
+    };
+    let Some(device) = device_of(ctx, &policy) else {
+        return refusal(
+            format!(
+                "no device in the policy has this machine's hostname ({})",
+                ctx.hostname
+            ),
+            "add it to the device's hostnames, or start the process with --device",
+        );
+    };
+    let req = Request {
+        target: req_target,
+        remotes,
+        device,
+        surface,
+        as_identity,
+    };
+    let mut d = decide(&policy, &req);
+    // D110: until callers are checked by code signature, only the open class is released.
+    if let Some(id) = d.released().map(str::to_owned)
+        && policy.identity(&id).is_some_and(|i| i.class != OPEN_CLASS)
+    {
+        let reason = format!(
+            "{id} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
+        );
+        d.steps.push(crate::engine::Step {
+            step: "refuse",
+            detail: reason.clone(),
+        });
+        d.outcome = Outcome::Refuse {
+            reason,
+            fix: "employer identities wait for signed builds and the signature check (SP2)".into(),
+            wall: None,
+        };
+    }
+    d
+}
+
+/// Handles one line. Returns the answer to write, or None for a notification (no `id`).
+pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
+    let raw: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(_) => return Some(error(&Value::Null, PARSE, "not JSON")),
+    };
+    let id = raw.get("id").cloned().unwrap_or(Value::Null);
+    if !(id.is_number() || id.is_string()) {
+        // JSON-RPC notifications get no answer; this protocol has none, so they are ignored.
+        return raw
+            .get("id")
+            .map(|_| error(&Value::Null, INVALID, "an id is a number or a string"));
+    }
+    let msg: Message = match serde_json::from_value(raw) {
+        Ok(m) => m,
+        Err(e) => return Some(error(&id, INVALID, e.to_string())),
+    };
+    if msg.jsonrpc != "2.0" {
+        return Some(error(&id, INVALID, "jsonrpc must be \"2.0\""));
+    }
+    if msg.method != "hello" && !s.greeted {
+        return Some(error(&id, NOT_GREETED, "say hello first"));
+    }
+    let params = if msg.params.is_null() {
+        json!({})
+    } else {
+        msg.params
+    };
+    let allowed = |roles: &[Role]| roles.contains(&s.role);
+    let out = match msg.method.as_str() {
+        "hello" => {
+            let h: Hello = match serde_json::from_value(params) {
+                Ok(h) => h,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            if h.api != API {
+                return Some(error(
+                    &id,
+                    INVALID,
+                    format!("this process speaks api {API}, not {}", h.api),
+                ));
+            }
+            if h.client.is_empty() || h.client.len() > 64 {
+                return Some(error(&id, BAD_PARAMS, "client is a short name"));
+            }
+            s.greeted = true;
+            json!({"api": API, "role": s.role.name()})
+        }
+        "status" => {
+            if params != json!({}) {
+                return Some(error(&id, BAD_PARAMS, "status takes no params"));
+            }
+            let policy = load_policy(&ctx.data);
+            json!({
+                "api": API,
+                "policy": match &policy { Ok(_) => "loaded".to_owned(), Err(e) => e.clone() },
+                "device": policy.ok().and_then(|p| device_of(ctx, &p)),
+                "brokering": OPEN_CLASS,
+                "credentials": "none held yet (secure storage is item 6)",
+            })
+        }
+        "decide" | "explain" => {
+            let who: &[Role] = if msg.method == "decide" {
+                &[Role::Helper, Role::Admin]
+            } else {
+                &[Role::Ui, Role::Admin]
+            };
+            if !allowed(who) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} isn't for the {} role", msg.method, s.role.name()),
+                ));
+            }
+            let a: Ask = match serde_json::from_value(params) {
+                Ok(a) => a,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            if a.as_identity.is_some() && s.role != Role::Admin {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    "only the admin CLI may override with `as`",
+                ));
+            }
+            if a.remotes.len() > 64 {
+                return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
+            }
+            let target = match a.target {
+                AskTarget::Repo(u) => Target::Repo(u),
+                AskTarget::Service(x) => Target::Service(x),
+                AskTarget::Default => Target::Default,
+            };
+            serde_json::to_value(ask(ctx, target, a.remotes, a.surface, a.as_identity))
+                .unwrap_or(Value::Null)
+        }
+        "policy.check" => {
+            if !allowed(&[Role::Ui, Role::Admin]) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("policy.check isn't for the {} role", s.role.name()),
+                ));
+            }
+            if params != json!({}) {
+                return Some(error(&id, BAD_PARAMS, "policy.check takes no params"));
+            }
+            let p = policy_path(&ctx.data);
+            match std::fs::read_to_string(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|t| Policy::parse(&t))
+            {
+                Ok(policy) => json!({"read": true, "problems": policy.check()}),
+                Err(e) => json!({"read": false, "error": e}),
+            }
+        }
+        other => return Some(error(&id, NO_METHOD, format!("no method {other}"))),
+    };
+    Some(answer(&id, out))
+}
+
+/// Reads one line of at most `max` bytes. Ok(None): the connection closed. Err: too long or broken.
+pub fn read_line_limited(
+    r: &mut impl std::io::BufRead,
+    max: usize,
+) -> Result<Option<String>, String> {
+    let mut buf = Vec::new();
+    loop {
+        let chunk = r.fill_buf().map_err(|e| e.to_string())?;
+        if chunk.is_empty() {
+            return if buf.is_empty() {
+                Ok(None)
+            } else {
+                Err("the connection closed mid-line".into())
+            };
+        }
+        let (take, done) = match chunk.iter().position(|b| *b == b'\n') {
+            Some(i) => (i + 1, true),
+            None => (chunk.len(), false),
+        };
+        // Room for the line ending (\r\n); the content itself is checked below.
+        if buf.len() + take > max + 2 {
+            return Err(format!("a line over {max} bytes"));
+        }
+        buf.extend_from_slice(&chunk[..take]);
+        r.consume(take);
+        if done {
+            buf.pop();
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            if buf.len() > max {
+                return Err(format!("a line over {max} bytes"));
+            }
+            return String::from_utf8(buf)
+                .map(Some)
+                .map_err(|_| "a line that isn't UTF-8".into());
+        }
+    }
+}
+
+#[cfg(unix)]
+pub mod transport {
+    //! The socket (Mac and Linux). Each connection is checked before anything is read: your own
+    //! user, then a registered program (D110). A refused connection gets one error line, so the
+    //! tool can say why, and is closed.
+    use super::*;
+    use std::io::{BufReader, Write};
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    /// Connections served at once; more are refused rather than queued.
+    pub const MAX_CONNECTIONS: usize = 32;
+    /// A connection that sends nothing for this long is closed.
+    pub const IDLE: Duration = Duration::from_secs(30);
+
+    /// The caller's user id and process id, from the socket itself.
+    fn peer(stream: &UnixStream) -> Option<(u32, i32)> {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            let c =
+                nix::sys::socket::getsockopt(stream, nix::sys::socket::sockopt::PeerCredentials)
+                    .ok()?;
+            Some((c.uid(), c.pid()))
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let (uid, _) = nix::unistd::getpeereid(stream).ok()?;
+            let pid = nix::sys::socket::getsockopt(stream, nix::sys::socket::sockopt::LocalPeerPid)
+                .ok()?;
+            Some((uid.as_raw(), pid))
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+        {
+            let _ = stream;
+            None
+        }
+    }
+
+    /// The executable a process runs. On Linux, from /proc; on the Mac, from `ps`, which prints
+    /// the full path (a stopgap: SP2's audit-token signature check replaces this whole step).
+    pub fn exe_of(pid: i32) -> Option<PathBuf> {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            // A binary replaced since it started reads as "… (deleted)" and won't match.
+            std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            let out = std::process::Command::new("ps")
+                .args(["-o", "comm=", "-p", &pid.to_string()])
+                .output()
+                .ok()?;
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            (out.status.success() && p.starts_with('/')).then(|| PathBuf::from(p))
+        }
+    }
+
+    /// Who may connect: Ok(role), or the sentence the caller gets before the connection closes.
+    pub fn check_caller(data: &Path, stream: &UnixStream) -> Result<Role, String> {
+        let me = nix::unistd::Uid::current().as_raw();
+        let Some((uid, pid)) = peer(stream) else {
+            return Err("the caller can't be identified".into());
+        };
+        if uid != me {
+            return Err("only your own user may connect".into());
+        }
+        let exe = exe_of(pid).ok_or("the caller's program can't be found")?;
+        Registry::load(data)?.role_of(&exe)
+    }
+
+    pub struct Server {
+        pub path: PathBuf,
+    }
+
+    fn serve(ctx: Arc<Ctx>, role: Role, stream: UnixStream) {
+        let _ = stream.set_read_timeout(Some(IDLE));
+        let Ok(mut write) = stream.try_clone() else {
+            return;
+        };
+        let mut read = BufReader::new(stream);
+        let mut session = Session::new(role);
+        loop {
+            let line = match read_line_limited(&mut read, MAX_LINE) {
+                Ok(Some(l)) => l,
+                Ok(None) => return,
+                Err(e) => {
+                    let _ = writeln!(write, "{}", super::error(&Value::Null, super::INVALID, e));
+                    return; // a long or broken line ends the connection
+                }
+            };
+            if line.trim().is_empty() {
+                continue;
+            }
+            if let Some(a) = handle_line(&ctx, &mut session, &line)
+                && writeln!(write, "{a}").and_then(|()| write.flush()).is_err()
+            {
+                return;
+            }
+        }
+    }
+
+    pub fn start(ctx: Ctx) -> Result<Server, String> {
+        let path = socket_path(&ctx.data);
+        private_dir(&ctx.data)?;
+        let dir = path.parent().ok_or("no folder for the socket")?;
+        private_dir(dir)?;
+        // Another copy already serving? Then this one stops, rather than taking its socket.
+        if UnixStream::connect(&path).is_ok() {
+            return Err(format!(
+                "the access process is already running ({})",
+                path.display()
+            ));
+        }
+        let _ = std::fs::remove_file(&path); // a socket left by a copy that crashed
+        let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| e.to_string())?;
+        let ctx = Arc::new(ctx);
+        let open = Arc::new(AtomicUsize::new(0));
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let refuse = |stream: &mut UnixStream, why: &str| {
+                    let _ = writeln!(
+                        stream,
+                        "{}",
+                        super::error(&Value::Null, super::NOT_ALLOWED, why)
+                    );
+                };
+                if open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                    refuse(&mut stream, "too many connections; try again");
+                    continue;
+                }
+                let role = match check_caller(&ctx.data, &stream) {
+                    Ok(r) => r,
+                    Err(why) => {
+                        refuse(&mut stream, &why);
+                        continue;
+                    }
+                };
+                open.fetch_add(1, Ordering::SeqCst);
+                let (ctx, open) = (ctx.clone(), open.clone());
+                std::thread::spawn(move || {
+                    serve(ctx, role, stream);
+                    open.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+        Ok(Server { path })
+    }
+}

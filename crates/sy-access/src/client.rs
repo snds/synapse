@@ -1,0 +1,152 @@
+//! How a tool asks the access process (item 4), and what it gets when the process can't answer:
+//! a refusal that says how to fix it, never a guess and never a partial answer (S12, K7).
+
+#[cfg(unix)]
+use crate::daemon::{API, MAX_LINE, read_line_limited, socket_path};
+use crate::engine::{Decision, Outcome};
+use serde_json::Value;
+#[cfg(unix)]
+use serde_json::json;
+#[cfg(unix)]
+use std::io::{BufReader, Write};
+use std::path::Path;
+use std::time::Duration;
+
+/// How long a tool waits for an answer before it refuses on its own.
+pub const WAIT: Duration = Duration::from_secs(10);
+
+#[cfg(unix)]
+pub struct Client {
+    read: BufReader<std::os::unix::net::UnixStream>,
+    write: std::os::unix::net::UnixStream,
+    next: u64,
+    pub role: String,
+}
+
+#[cfg(unix)]
+impl Client {
+    /// Connects and says hello. An error is a sentence for the person.
+    pub fn connect(data: &Path, client: &str) -> Result<Self, String> {
+        let path = socket_path(data);
+        let s = std::os::unix::net::UnixStream::connect(&path)
+            .map_err(|_| "the access process isn't running".to_owned())?;
+        s.set_read_timeout(Some(WAIT)).map_err(|e| e.to_string())?;
+        let write = s.try_clone().map_err(|e| e.to_string())?;
+        let mut c = Self {
+            read: BufReader::new(s),
+            write,
+            next: 0,
+            role: String::new(),
+        };
+        let hello = c.call("hello", json!({"api": API, "client": client}))?;
+        c.role = hello["role"].as_str().unwrap_or_default().to_owned();
+        Ok(c)
+    }
+
+    /// One request and its answer.
+    pub fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.next += 1;
+        let id = self.next;
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        writeln!(self.write, "{line}")
+            .and_then(|()| self.write.flush())
+            .map_err(|_| "the access process closed the connection".to_owned())?;
+        loop {
+            let Some(text) = read_line_limited(&mut self.read, MAX_LINE)? else {
+                return Err("the access process closed the connection".into());
+            };
+            let msg: Value = serde_json::from_str(&text)
+                .map_err(|_| "the access process answered with something unreadable".to_owned())?;
+            // A refusal before hello (the caller check) comes with a null id.
+            if let Some(e) = msg.get("error")
+                && (msg["id"] == json!(id) || msg["id"].is_null())
+            {
+                return Err(e["message"].as_str().unwrap_or("refused").to_owned());
+            }
+            if msg["id"] == json!(id) {
+                return Ok(msg["result"].clone());
+            }
+        }
+    }
+}
+
+/// Asks for a decision. Whatever goes wrong (not running, refused caller, timeout, a malformed
+/// answer), the tool gets a refusal with a fix, so it hands out nothing.
+pub fn decide(data: &Path, client: &str, params: Value) -> Decision {
+    let closed = |why: String| {
+        Decision {
+        outcome: Outcome::Refuse {
+            reason: why,
+            fix: "start it with `sy-access serve`, or turn on starting at login (`sy-access autostart on`)".into(),
+            wall: None,
+        },
+        steps: vec![],
+    }
+    };
+    #[cfg(unix)]
+    {
+        let answer = Client::connect(data, client).and_then(|mut c| c.call("decide", params));
+        match answer {
+            Ok(v) => serde_json::from_value::<DecisionIn>(v)
+                .map(DecisionIn::into_decision)
+                .unwrap_or_else(|_| {
+                    closed("the access process answered with something unreadable".into())
+                }),
+            Err(e) => closed(e),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (data, client, params);
+        closed("the access process isn't built for Windows yet (item 17)".into())
+    }
+}
+
+/// A decision as it comes over the wire. A tool needs only the outcome; `explain` shows steps.
+#[derive(serde::Deserialize)]
+struct DecisionIn {
+    outcome: OutcomeIn,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "outcome", rename_all = "kebab-case")]
+enum OutcomeIn {
+    Release {
+        identity: String,
+        presence: bool,
+        presence_window_minutes: Option<u32>,
+        #[serde(rename = "override")]
+        overridden: bool,
+    },
+    Refuse {
+        reason: String,
+        fix: String,
+    },
+}
+
+impl DecisionIn {
+    fn into_decision(self) -> Decision {
+        let outcome = match self.outcome {
+            OutcomeIn::Release {
+                identity,
+                presence,
+                presence_window_minutes,
+                overridden,
+            } => Outcome::Release {
+                identity,
+                presence,
+                presence_window_minutes,
+                overridden,
+            },
+            OutcomeIn::Refuse { reason, fix } => Outcome::Refuse {
+                reason,
+                fix,
+                wall: None,
+            },
+        };
+        Decision {
+            outcome,
+            steps: vec![],
+        }
+    }
+}
