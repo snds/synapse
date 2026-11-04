@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-02",
+ "updated": "2026-11-04",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -586,6 +586,20 @@
   {
    "root": "repo",
    "path": "spikes/sp4-mcp-relay/RESULT.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/sp5-shells/RESULT.md",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "spikes/sp5-shells/sp5.sh",
    "kinds": {
     "mention": 2
    }
