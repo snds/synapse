@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 pub mod client;
 pub mod daemon;
+pub mod doors;
 pub mod engine;
 pub mod gh;
 pub mod policy;
@@ -842,6 +843,8 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
 
 #[cfg(all(test, unix))]
 mod daemon_tests;
+#[cfg(all(test, unix))]
+mod doors_tests;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]

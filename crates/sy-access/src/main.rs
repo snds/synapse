@@ -149,6 +149,7 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
         data: data(args)?,
         device: flag(args, "--device").map(str::to_owned),
         hostname,
+        gh: flag(args, "--gh").unwrap_or("gh").to_owned(),
     };
     let server = daemon::transport::start(ctx)?;
     eprintln!("sy-access: serving on {}", server.path.display());

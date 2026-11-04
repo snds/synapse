@@ -5066,6 +5066,7 @@ dependencies = [
  "sy-surface",
  "sy-write",
  "tempfile",
+ "zeroize",
 ]
 
 [[package]]

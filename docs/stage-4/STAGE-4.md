@@ -308,6 +308,35 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 | `sy run -- <command>` | Other CLIs | Secrets placed from references like `sy://gh-personal/token` |
 | `sy as`, `sy explain` | You | A one-off override (presence, logged, never across a wall); "why this identity" |
 
+**Built 2026-11-04: git's helper and the `gh` stand-in** (`crates/sy-access/src/doors.rs`).
+
+- **The access process's `credential` method,** for helpers only, and never with an override:
+  - it decides as before;
+  - for a release, it reads that identity's own account's token from `gh` at that moment, and keeps nothing;
+  - the answer is wiped once written.
+
+  Until secure storage (item 6), `gh` is the token source, so only GitHub identities have one. D110 still holds: an employer identity is refused before any token is read.
+- **`sy git-credential get`** is git's door.
+  - git passes the repo's path (SP1), and the helper runs in the repo, so the request carries every remote.
+  - A refusal answers `quit=1`, so git tries no other helper and never falls back to a stored token. It fails with the reason.
+  - `store` and `erase` keep nothing.
+  - Tried with the real git (`git credential fill`) in a throwaway home folder: a personal repo got the personal token. Adding an employer remote made git stop with "refused: gh-personal is personal, and this repo is employer".
+- **`sy gh -- …`** is the `gh` stand-in.
+  - It reads the repo from `-R`/`--repo` or the folder.
+  - It runs the real `gh`, found on PATH past the stand-in's own folder, with `GH_TOKEN` set for that one process.
+  - A refusal runs nothing. `gh auth`, `help`, `config`, `--version` and `--help` pass straight through.
+- **`sy access doors`** prints the install as commands to run, with how to undo it. It writes nothing; item 11's installer will write it with backups.
+- **Watch knows the doors:**
+  - git getting github.com's token from `sy git-credential` is healthy;
+  - the installed `# >>> sy-doors` block isn't a leftover.
+- **The test run found one bug.** git adds its operation after the helper's own arguments, so `--access <dir> get` had been read as operation `--access`. Fixed.
+
+**Not yet:**
+- `sy ssh`, which needs per-identity keys (item 6);
+- commit identity through `includeIf`;
+- `sy run`;
+- `sy as` as a door.
+
 ### 9. The audit log
 
 Every decision: granted or refused, which program and surface asked, the target, the identity, the rule. Hash-chained, checked daily, never a secret value. **Activity** shows it, refusals first.

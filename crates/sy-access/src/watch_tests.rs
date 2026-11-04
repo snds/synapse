@@ -307,3 +307,20 @@ fn dates_read_without_a_date_library() {
     assert_eq!(parse_http_date("Wed, 04 Nov 2026 12:00:00 GMT"), Some(NOW));
     assert_eq!(parse_expiry("not a date"), None);
 }
+
+#[test]
+fn the_doors_install_is_neither_a_leftover_nor_a_diverging_helper() {
+    let mut d = Device::healthy();
+    d.files.insert(
+        PathBuf::from("/home/.zshenv"),
+        "# >>> sy-doors >>>\nexport PATH=\"/x/shim:$PATH\"\n# <<< sy-doors <<<\n".into(),
+    );
+    d.cmd(
+        "git config --global --get-all credential.https://github.com.helper",
+        0,
+        "\n!'/Users/x/bin/sy' git-credential\n",
+    );
+    let r = d.report();
+    assert!(!checks(&r).contains(&"watch.shell-leftovers"), "{r:#?}");
+    assert!(!checks(&r).contains(&"watch.git-credential"), "{r:#?}");
+}

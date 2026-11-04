@@ -206,6 +206,9 @@ pub struct Ctx {
     /// The policy's device id for this machine; None: worked out from the hostname per request.
     pub device: Option<String>,
     pub hostname: String,
+    /// Until secure storage (item 6), where a released identity's token comes from: `gh`, asked
+    /// at that moment for that account's token. Nothing is kept. Tests point it at a stand-in.
+    pub gh: String,
 }
 
 /// One connection's state. The role comes from the caller check, never from the caller.
@@ -382,6 +385,63 @@ pub fn ask(
     d
 }
 
+/// A decision, and for a release, the identity's token (item 8). Until item 6 the token is read
+/// from `gh` for that identity's own account at this moment, and nothing is kept; only GitHub
+/// identities have one this way. The answer is the only place the token appears, and the
+/// transport wipes it once written.
+fn credential(ctx: &Ctx, target: Target, remotes: Vec<String>, surface: Option<String>) -> Value {
+    let d = ask(ctx, target, remotes, surface, None);
+    let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
+    let Some(id) = d.released().map(str::to_owned) else {
+        return serde_json::to_value(&d).unwrap_or(Value::Null);
+    };
+    let Ok(policy) = load_policy(&ctx.data) else {
+        return refused("the policy changed while deciding".into(), "try again");
+    };
+    let Some(identity) = policy.identity(&id) else {
+        return refused(format!("{id} isn't defined"), "fix the policy");
+    };
+    let (Some(account), "github") = (identity.account.as_deref(), identity.provider.as_str())
+    else {
+        return refused(
+            format!(
+                "{id} has no token source yet: until secure storage (item 6), only GitHub accounts signed in to gh have one"
+            ),
+            "use the provider's own sign-in for now",
+        );
+    };
+    let out = std::process::Command::new(&ctx.gh)
+        .args([
+            "auth",
+            "token",
+            "--hostname",
+            "github.com",
+            "--user",
+            account,
+        ])
+        .env("GH_PROMPT_DISABLED", "1")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let token = match out {
+        Ok(o) if o.status.success() => crate::signin::Secret::new(o.stdout),
+        _ => crate::signin::Secret::new(vec![]),
+    };
+    if token.is_empty() {
+        return refused(
+            format!("gh holds no token for {account}, so {id} can't be served"),
+            &format!(
+                "sign in: gh auth login --hostname github.com --git-protocol https --web (as {account})"
+            ),
+        );
+    }
+    json!({
+        "outcome": {"outcome": "release", "identity": id},
+        "username": account,
+        "password": token.expose(),
+    })
+}
+
 /// Handles one line. Returns the answer to write, or None for a notification (no `id`).
 pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
     let raw: Value = match serde_json::from_str(line) {
@@ -477,6 +537,38 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             };
             serde_json::to_value(ask(ctx, target, a.remotes, a.surface, a.as_identity))
                 .unwrap_or(Value::Null)
+        }
+        "credential" => {
+            if s.role != Role::Helper {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!(
+                        "credential is only for helpers, not the {} role",
+                        s.role.name()
+                    ),
+                ));
+            }
+            let a: Ask = match serde_json::from_value(params) {
+                Ok(a) => a,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            if a.as_identity.is_some() {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    "only the admin CLI may override with `as`",
+                ));
+            }
+            if a.remotes.len() > 64 {
+                return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
+            }
+            let target = match a.target {
+                AskTarget::Repo(u) => Target::Repo(u),
+                AskTarget::Service(x) => Target::Service(x),
+                AskTarget::Default => Target::Default,
+            };
+            credential(ctx, target, a.remotes, a.surface)
         }
         "policy.check" => {
             if !allowed(&[Role::Ui, Role::Admin]) {
@@ -639,10 +731,13 @@ pub mod transport {
             if line.trim().is_empty() {
                 continue;
             }
-            if let Some(a) = handle_line(&ctx, &mut session, &line)
-                && writeln!(write, "{a}").and_then(|()| write.flush()).is_err()
-            {
-                return;
+            if let Some(mut a) = handle_line(&ctx, &mut session, &line) {
+                let sent = writeln!(write, "{a}").and_then(|()| write.flush());
+                // An answer may carry a token (`credential`): wiped once written.
+                zeroize::Zeroize::zeroize(&mut a);
+                if sent.is_err() {
+                    return;
+                }
             }
         }
     }
