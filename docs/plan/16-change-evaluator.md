@@ -114,8 +114,10 @@ Verdicts on Create's own template patterns (a default route, a starter check, a 
 ## 9. Build order
 
 1. **The workspace first (built 2026-11-05, snds/workspace#83):** the ledger, with route, check and repeat tests, in Sean's workspace (`09-tools/change-ledger.py`). It proves the row shape on real changes before the model fixes it.
-2. **Cost and dead tests** in the workspace, once session fragments record which skills loaded.
-3. **The model node and Create wiring:** the schema, the generated self-improve step, the service tick.
+2. **Cost and dead tests** in the workspace **(built 2026-11-05, snds/workspace#86).** Session fragments don't record which skills loaded, so the prompt router keeps a per-device route log instead (`telemetry/routes/`, never the prompt). A dead verdict therefore means "not used on this device", and its evidence says so.
+3. **The model node and Create wiring:**
+   - **3a (built 2026-11-05):** the `change-effect` schema (`schemas/v1/change-effect.schema.json`), the `changes.ledger` check in `sy check` (every line against the schema, ids used once, verdicts that name a change), the layout rule (`data`, subtype `change-ledger`), and Create's empty ledger, `self-improve` pattern skill and session-end step.
+   - **3b:** `sy changes` to run the due tests in the engine (route through `sy route`, repeat, cost), and the service's daily tick (with D158's) to run them with no agent and file asks.
 4. **Import:** rebuilt baselines and never-fired candidates.
 5. **T3 planted changes** and metrics 22–23.
 6. **Task replay,** with Stage 5's agent bridge and the calibration schedule.

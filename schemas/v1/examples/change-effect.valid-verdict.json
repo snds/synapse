@@ -1,0 +1,11 @@
+{
+  "kind": "verdict",
+  "id": "route-dark-mode-palette",
+  "ts": "2026-11-19T15:12:21Z",
+  "verdict": "holds",
+  "evidence": "loads design-foundations, found-color, lead-ui-designer, uid-color-for-ui; 6 relevant session(s) on this device",
+  "by": "check",
+  "surface": "claude-code",
+  "family": "claude",
+  "device": "personal-mbp"
+}

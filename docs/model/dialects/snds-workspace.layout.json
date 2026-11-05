@@ -251,6 +251,12 @@
       "type": "memory"
     },
     {
+      "match": "06-context/change-ledger.jsonl",
+      "type": "data",
+      "subtype": "change-ledger",
+      "note": "the change ledger (plan 16); one change-effect row per line"
+    },
+    {
       "match": "06-context/sessions/**",
       "type": "session",
       "subtype": "fragment"

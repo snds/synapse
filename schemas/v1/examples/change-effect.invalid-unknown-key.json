@@ -1,0 +1,23 @@
+{
+  "kind": "change",
+  "id": "route-dark-mode-palette",
+  "ts": "2026-11-05T15:12:21Z",
+  "ref": "03-skills/uid-color-for-ui/SKILL.md",
+  "class": "route",
+  "guess": "If I add this trigger, dark-mode palette requests load uid-color-for-ui.",
+  "test": {
+    "type": "route",
+    "utterance": "dark-mode palette for this dashboard",
+    "expect": [
+      "uid-color-for-ui"
+    ]
+  },
+  "window_days": 14,
+  "surface": "claude-code",
+  "family": "claude",
+  "device": "personal-mbp",
+  "fires": [
+    "03-skills/uid-color-for-ui/SKILL.md"
+  ],
+  "score": 3
+}

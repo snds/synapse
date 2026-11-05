@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:change-effect",
+  "title": "Change effect (ledger row)",
+  "description": "One line of a workspace's change ledger, 06-context/change-ledger.jsonl (plan 16, D182–D190). A change row records the guess a change was made on, the test that proves it and its window; a verdict row, appended later, names the change. Rows are appended, never edited. Matches the workspace's 09-tools/change-ledger.py.",
+  "oneOf": [
+    {
+      "title": "change",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "ts",
+        "ref",
+        "class",
+        "guess",
+        "test",
+        "window_days",
+        "surface",
+        "family",
+        "device"
+      ],
+      "properties": {
+        "kind": {
+          "const": "change"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+        },
+        "ts": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "description": "ISO-8601 UTC, to the second"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A commit SHA, or a workspace-relative path"
+        },
+        "class": {
+          "enum": [
+            "route",
+            "detector",
+            "knowledge",
+            "spoke",
+            "hub",
+            "rule",
+            "preference",
+            "other"
+          ]
+        },
+        "guess": {
+          "type": "string",
+          "minLength": 10,
+          "description": "The decision rule, word for word"
+        },
+        "test": {
+          "oneOf": [
+            {
+              "title": "route",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "utterance",
+                "expect"
+              ],
+              "properties": {
+                "type": {
+                  "const": "route"
+                },
+                "utterance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expect": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "forbid": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "Holds when every expect skill loads, in order, and no forbid skill loads"
+            },
+            {
+              "title": "check",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "tool"
+              ],
+              "properties": {
+                "type": {
+                  "const": "check"
+                },
+                "tool": {
+                  "type": "string",
+                  "pattern": "^09-tools/[A-Za-z0-9_.-]+\\.py$"
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Holds when the named workspace tool exits 0"
+            },
+            {
+              "title": "repeat",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "pattern"
+              ],
+              "properties": {
+                "type": {
+                  "const": "repeat"
+                },
+                "pattern": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+                }
+              },
+              "description": "Holds when the rule-of-three pattern doesn't come back after the change"
+            },
+            {
+              "title": "cost",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "metric"
+              ],
+              "properties": {
+                "type": {
+                  "const": "cost"
+                },
+                "metric": {
+                  "enum": [
+                    "session_floor",
+                    "contract_floor",
+                    "claude_floor",
+                    "cursor_floor",
+                    "web_pack",
+                    "loadset_p95",
+                    "loadset_max",
+                    "worst_case_legal"
+                  ]
+                },
+                "max_increase": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "description": "Holds while the token metric is inside its budget and within max_increase of the baseline"
+            },
+            {
+              "title": "none",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "none"
+                }
+              },
+              "description": "No test can prove the guess; only the owner closes it"
+            }
+          ]
+        },
+        "window_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fires": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/\\\\].*$",
+            "description": "A workspace-relative path"
+          },
+          "description": "Paths whose routing shows the change in use: turns on the dead test and the session window"
+        },
+        "window_sessions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "baseline": {
+          "type": "integer",
+          "description": "A cost test's metric when the change was recorded"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "test": {
+                "properties": {
+                  "type": {
+                    "const": "cost"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "baseline"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "baseline"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "window_sessions"
+            ]
+          },
+          "then": {
+            "required": [
+              "fires"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "verdict",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "ts",
+        "verdict",
+        "evidence",
+        "by",
+        "surface",
+        "family",
+        "device"
+      ],
+      "properties": {
+        "kind": {
+          "const": "verdict"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+        },
+        "ts": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "description": "ISO-8601 UTC, to the second"
+        },
+        "verdict": {
+          "enum": [
+            "holds",
+            "probation",
+            "regressed",
+            "dead"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "by": {
+          "enum": [
+            "check",
+            "owner",
+            "sean"
+          ],
+          "description": "Who gave the verdict: the ledger's check, or the workspace's owner. `sean` is the owner's name in the workspace this model was taken from, where the tool writes it. Never the change's author alone (D186)."
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  ]
+}
