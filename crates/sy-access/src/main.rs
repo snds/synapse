@@ -8,10 +8,13 @@
 //!                 [--surface <id>] [--as <identity>] [--data <dir>]
 //!   sy-access autostart on|off|status
 //!   sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)
+//!   sy-access signin <identity> --mcp [--service <name>]   (a browser sign-in to an MCP server;
+//!                 the tokens go to the running process, in memory)
 //!   sy-access audit [--last <n>] [--verify]
 //!   sy-access token set|clear <identity>   (the token on stdin; held in memory by the running process)
+//!   sy-access approvals | approve <n> | deny <n>   ("ask first" calls waiting for an answer)
 //!
-//! Nothing here reads, prints or stores a secret: none exists yet (item 6).
+//! Nothing here prints or stores a secret. Tokens pass through to the running process only.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -19,7 +22,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use sy_access::daemon::{self, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity>. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -123,6 +126,58 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
         "autostart" => autostart(args.get(1).map(String::as_str).unwrap_or("status")),
         "signin" => signin(args),
         "token" => token(args),
+        "approvals" => {
+            let (code, text) = client_call(args, "approvals.list", json!({}))?;
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            let waiting = v["waiting"].as_array().cloned().unwrap_or_default();
+            if waiting.is_empty() {
+                return Ok((code, "Nothing is waiting for an answer.".into()));
+            }
+            Ok((
+                code,
+                waiting
+                    .iter()
+                    .map(|w| {
+                        format!(
+                            "{}\t{} wants {} on {} (refused in {} s){}",
+                            w["n"],
+                            w["identity"].as_str().unwrap_or(""),
+                            w["tool"].as_str().unwrap_or(""),
+                            w["service"].as_str().unwrap_or(""),
+                            w["refused_in"],
+                            w["arguments"]
+                                .as_str()
+                                .filter(|a| !a.is_empty())
+                                .map(|a| format!("\n\targuments, as the agent wrote them: {a}"))
+                                .unwrap_or_default()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ))
+        }
+        "approve" | "deny" => {
+            let Some(n) = args.get(1).and_then(|n| n.parse::<u64>().ok()) else {
+                return Ok((
+                    2,
+                    format!("sy-access {cmd} <n> (the number from sy-access approvals)"),
+                ));
+            };
+            let allow = cmd == "approve";
+            let (_, text) = client_call(args, "approvals.answer", json!({"n": n, "allow": allow}))?;
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            Ok(if v["answered"] == true {
+                (
+                    0,
+                    format!("{n}: {}", if allow { "allowed, once" } else { "denied" }),
+                )
+            } else {
+                (
+                    1,
+                    format!("{n}: nothing by that number is waiting (answered, or timed out)"),
+                )
+            })
+        }
         "audit" => {
             let dir = data(args)?;
             let check = sy_access::audit::verify(&dir);
@@ -194,6 +249,8 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
         hostname,
         gh: flag(args, "--gh").unwrap_or("gh").to_owned(),
         tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: sy_access::approvals::prompt,
     };
     let server = daemon::transport::start(ctx)?;
     eprintln!("sy-access: serving on {}", server.path.display());
@@ -358,6 +415,9 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
     };
+    if args.iter().any(|a| a == "--mcp") {
+        return signin_mcp(args, &dir, &identity, now());
+    }
     let ep = Endpoints::default();
     let tokens = if let Some(client) = flag(args, "--github-app") {
         let dc = signin::start_device(&Https, &ep, client, now())?;
@@ -408,6 +468,79 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
         )),
         Err(why) => Ok((1, format!("{id}: refused: {why}"))),
     }
+}
+
+/// `sy-access signin <identity> --mcp`: the browser sign-in to the identity's MCP server, checked
+/// against the identity's workspace, then handed to the running access process, which holds it in
+/// memory and renews it. The tokens never reach disk or the screen.
+#[cfg(unix)]
+fn signin_mcp(
+    args: &[String],
+    dir: &Path,
+    identity: &sy_access::policy::Identity,
+    now: i64,
+) -> Result<(u8, String), String> {
+    use sy_access::mcp_oauth;
+    let id = &identity.id;
+    let service = flag(args, "--service").unwrap_or(&identity.provider);
+    let url = sy_access::gateway::endpoint(dir, service)
+        .ok_or_else(|| format!("no MCP server is known for {service}; name it in services.toml"))?;
+    // Reach the running process first, so a sign-in isn't wasted on a process that isn't there.
+    let mut c = sy_access::client::Client::connect(dir, "sy-access")?;
+    let server = mcp_oauth::discover(&url)?;
+    let pending = mcp_oauth::begin(&server)?;
+    eprintln!(
+        "Opening the sign-in page for {id} in your browser.{}\nIf it doesn't open, go to:\n{}\n",
+        identity
+            .workspace
+            .as_deref()
+            .map(|w| format!(" Sign in to the workspace {w}."))
+            .unwrap_or_default(),
+        pending.url
+    );
+    mcp_oauth::open_browser(&pending.url);
+    let grant = mcp_oauth::finish(pending, mcp_oauth::WAIT, now)?;
+    let owner = match mcp_oauth::check_owner(&url, identity, &grant.access) {
+        Ok(o) => o,
+        Err(why) => return Ok((1, format!("{id}: refused: {why}"))),
+    };
+    let mut params = json!({
+        "identity": id,
+        "token": grant.access.expose(),
+        "expires_at": grant.expires_at,
+    });
+    if let Some(r) = &grant.refresh {
+        params["refresh"] = json!(r.expose());
+        params["token_endpoint"] = json!(grant.token_endpoint);
+        params["client_id"] = json!(grant.client_id);
+        params["resource"] = json!(grant.resource);
+    }
+    let held = c.call("token.set", params);
+    let v = held?;
+    Ok((
+        0,
+        format!(
+            "{id}: signed in{}, held in memory until the access process stops{}.",
+            owner
+                .map(|o| format!(" ({o})"))
+                .unwrap_or_else(|| " (no workspace to check it against)".into()),
+            if v["renews"] == true {
+                "; it renews itself"
+            } else {
+                ""
+            }
+        ),
+    ))
+}
+
+#[cfg(not(unix))]
+fn signin_mcp(
+    _: &[String],
+    _: &Path,
+    _: &sy_access::policy::Identity,
+    _: i64,
+) -> Result<(u8, String), String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
 }
 
 /// `sy-access token set|clear <identity>` (item 12): hands a token to the running access process

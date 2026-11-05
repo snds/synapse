@@ -7,19 +7,23 @@
 //!   The server's session id (`Mcp-Session-Id`) is kept for the connection.
 //! - **Tool policy, per identity** (the policy's thresholds): a tool matching `mcp_deny` is
 //!   refused and left out of `tools/list`. With `mcp_writes = "deny"`, a tool the server doesn't
-//!   mark read-only (`readOnlyHint`) is refused; `"ask"` is refused too, with a sentence, until the
-//!   approval prompt exists, so a write never slips through unasked.
+//!   mark read-only (`readOnlyHint`) is refused; with `"ask"` it waits for a person's answer
+//!   ([`crate::approvals`]), and no answer is a no.
+//! - **Tokens:** a token the server refuses (401) is renewed once with its refresh token, when the
+//!   MCP sign-in left one ([`crate::mcp_oauth`]), and the call is sent again.
 //! - **Audit:** every tool call the policy allows or refuses is recorded (item 9).
 //!
-//! Not yet: the MCP OAuth sign-in (discovery, dynamic registration, PKCE), the server's own
-//! event stream (a GET), and local server processes. Tokens: `gh`'s for GitHub, otherwise one
-//! handed to the running process (`sy-access token set`), held in memory only.
+//! Not yet: the server's own event stream (a GET), and local server processes. Tokens: `gh`'s for
+//! GitHub, otherwise one from the MCP sign-in or `sy-access token set`, held in memory only.
 
+use crate::approvals::{Approvals, Outcome, Request};
 use crate::policy::McpWrites;
 use crate::signin::Secret;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 use zeroize::Zeroize;
 
 /// Where each service's MCP server is, unless `services.toml` in the access folder says otherwise.
@@ -79,6 +83,20 @@ pub struct Session {
     read_only: BTreeMap<String, bool>,
     /// Requests whose answer is a tool list, to filter and learn from.
     lists: BTreeSet<String>,
+    /// Where "ask first" waits for an answer; None refuses instead of asking.
+    pub ask: Option<Ask>,
+    /// Gets a fresh token when the server refuses this one; None when there's no way to.
+    pub renew: Option<Box<dyn FnMut() -> Option<Secret> + Send>>,
+}
+
+/// Shows a prompt for a waiting call (the Mac's dialog in the access process; nothing in tests).
+pub type Prompt = fn(Arc<Approvals>, u64, &Request);
+
+/// How "ask first" asks.
+pub struct Ask {
+    pub approvals: Arc<Approvals>,
+    pub prompt: Prompt,
+    pub wait: Duration,
 }
 
 impl Session {
@@ -99,28 +117,58 @@ impl Session {
             deny: limits.mcp_deny.clone().unwrap_or_default(),
             read_only: BTreeMap::new(),
             lists: BTreeSet::new(),
+            ask: None,
+            renew: None,
         }
     }
 }
 
-/// What the policy says about one tool call: Ok(()) to pass it on, Err(why) to refuse it.
-pub fn judge(s: &Session, tool: &str) -> Result<(), String> {
+/// What the policy says about one tool call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Allow,
+    /// A person decides (mcp_writes: ask).
+    Ask,
+    Refuse(String),
+}
+
+/// What the policy says about one tool call. A tool the server hasn't listed as read-only
+/// (or any tool, before the list is known) counts as one that may change something.
+pub fn judge(s: &Session, tool: &str) -> Verdict {
     if let Some(p) = s.deny.iter().find(|p| glob(p, tool)) {
-        return Err(format!(
+        return Verdict::Refuse(format!(
             "{tool} is denied for {} (mcp_deny: {p})",
             s.identity
         ));
     }
     let read_only = s.read_only.get(tool).copied().unwrap_or(false);
     match (s.writes, read_only) {
-        (_, true) | (None | Some(McpWrites::Allow), _) => Ok(()),
-        (Some(McpWrites::Deny), false) => Err(format!(
+        (_, true) | (None | Some(McpWrites::Allow), _) => Verdict::Allow,
+        (Some(McpWrites::Deny), false) => Verdict::Refuse(format!(
             "{tool} may change something, and {} runs read-only (mcp_writes: deny)",
             s.identity
         )),
-        (Some(McpWrites::Ask), false) => Err(format!(
-            "{tool} may change something, and {} asks first (mcp_writes: ask); the approval prompt isn't built yet, so it's refused rather than run unasked",
+        (Some(McpWrites::Ask), false) => Verdict::Ask,
+    }
+}
+
+/// Asks a person about one call and waits. Ok(why it may run) or Err(why it's refused).
+fn ask_person(s: &Session, tool: &str, args: &Value) -> Result<String, String> {
+    let Some(a) = &s.ask else {
+        return Err(format!(
+            "{tool} may change something, and {} asks first (mcp_writes: ask), but nothing here can ask you",
             s.identity
+        ));
+    };
+    let req = Request::new(&s.service, &s.identity, tool, args);
+    let n = a.approvals.add(req.clone(), a.wait);
+    (a.prompt)(a.approvals.clone(), n, &req);
+    match a.approvals.wait(n) {
+        Outcome::Allowed => Ok(format!("you allowed it when asked (request {n})")),
+        Outcome::Denied => Err(format!("you denied {tool} when asked (request {n})")),
+        Outcome::TimedOut => Err(format!(
+            "{tool} asks first, and no one answered within {} s (request {n})",
+            a.wait.as_secs()
         )),
     }
 }
@@ -232,12 +280,21 @@ pub fn relay(s: &mut Session, line: &str) -> (Vec<String>, Option<ToolDecision>)
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        match judge(s, &tool) {
-            Ok(()) => {
+        let args = msg
+            .pointer("/params/arguments")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let verdict = match judge(s, &tool) {
+            Verdict::Allow => Ok("the policy allows it".to_owned()),
+            Verdict::Ask => ask_person(s, &tool, &args),
+            Verdict::Refuse(why) => Err(why),
+        };
+        match verdict {
+            Ok(why) => {
                 decision = Some(ToolDecision {
                     tool,
                     allowed: true,
-                    why: "the policy allows it".into(),
+                    why,
                 })
             }
             Err(why) => {
@@ -271,18 +328,28 @@ pub fn relay(s: &mut Session, line: &str) -> (Vec<String>, Option<ToolDecision>)
             })
             .unwrap_or_default()
     };
-    let (status, sid, ct, body) = match post(s, line) {
+    let (mut status, mut sid, mut ct, mut body) = match post(s, line) {
         Ok(a) => a,
         Err(e) => return (fail(e), decision),
     };
+    // A refused token is renewed once, if it can be, and the message sent again.
+    if status == 401
+        && let Some(fresh) = s.renew.as_mut().and_then(|r| r())
+    {
+        s.token = fresh;
+        (status, sid, ct, body) = match post(s, line) {
+            Ok(a) => a,
+            Err(e) => return (fail(e), decision),
+        };
+    }
     if let Some(sid) = sid {
         s.upstream_session = Some(sid);
     }
     if status == 401 || status == 403 {
         return (
             fail(format!(
-                "{} refused {}'s token (HTTP {status}); sign in again",
-                s.service, s.identity
+                "{} refused {}'s token (HTTP {status}); sign in again: sy-access signin {} --mcp",
+                s.service, s.identity, s.identity
             )),
             decision,
         );

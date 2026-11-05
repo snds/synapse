@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-04",
+ "updated": "2026-11-05",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -93,7 +93,21 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-access/src/approvals.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-access/src/lib.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-access/src/mcp_oauth.rs",
    "kinds": {
     "mention": 2
    }
@@ -474,7 +488,7 @@
    "root": "repo",
    "path": "docs/stage-4/STAGE-4.md",
    "kinds": {
-    "mention": 5
+    "mention": 6
    }
   },
   {

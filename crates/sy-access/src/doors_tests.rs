@@ -26,6 +26,8 @@ fn serve(data: &Path, token: &str) {
         hostname: String::new(),
         gh: gh.display().to_string(),
         tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
     })
     .unwrap();
 }
