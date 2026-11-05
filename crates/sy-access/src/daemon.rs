@@ -209,10 +209,78 @@ pub struct Ctx {
     /// Until secure storage (item 6), where a released identity's token comes from: `gh`, asked
     /// at that moment for that account's token. Nothing is kept. Tests point it at a stand-in.
     pub gh: String,
-    /// Tokens handed to the running process for identities `gh` can't serve (`sy-access token
-    /// set`), in memory only and wiped when the process stops, until secure storage (item 6).
-    pub tokens:
-        std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, crate::signin::Secret>>>,
+    /// Tokens handed to the running process for identities `gh` can't serve (the MCP sign-in, or
+    /// `sy-access token set`), in memory only and wiped when the process stops, until secure
+    /// storage (item 6).
+    pub tokens: Tokens,
+    /// Gateway calls waiting for a person's answer ("ask first").
+    pub approvals: std::sync::Arc<crate::approvals::Approvals>,
+    /// How a waiting call is shown: the Mac's dialog in the real process, nothing in tests.
+    pub prompt: crate::gateway::Prompt,
+}
+
+/// The tokens the running process holds, by identity.
+pub type Tokens = std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, Held>>>;
+
+/// One identity's token, and how to renew it when the MCP sign-in left a refresh token.
+#[derive(Debug)]
+pub struct Held {
+    pub token: crate::signin::Secret,
+    /// Unix seconds; None when unknown.
+    pub expires_at: Option<i64>,
+    pub renewal: Option<Renewal>,
+}
+
+#[derive(Debug)]
+pub struct Renewal {
+    pub refresh: crate::signin::Secret,
+    pub token_endpoint: String,
+    pub client_id: String,
+    pub resource: String,
+}
+
+impl Held {
+    pub fn from_grant(g: crate::mcp_oauth::Grant) -> Self {
+        Self {
+            token: g.access,
+            expires_at: g.expires_at,
+            renewal: g.refresh.map(|refresh| Renewal {
+                refresh,
+                token_endpoint: g.token_endpoint,
+                client_id: g.client_id,
+                resource: g.resource,
+            }),
+        }
+    }
+}
+
+/// Renews a held token with its refresh token. The network call runs with the store unlocked.
+pub fn renew_held(tokens: &Tokens, identity: &str) -> Option<crate::signin::Secret> {
+    let (endpoint, client, resource, refresh) = {
+        let t = tokens.lock().ok()?;
+        let r = t.get(identity)?.renewal.as_ref()?;
+        (
+            r.token_endpoint.clone(),
+            r.client_id.clone(),
+            r.resource.clone(),
+            crate::signin::Secret::new(r.refresh.expose().as_bytes().to_vec()),
+        )
+    };
+    let g = crate::mcp_oauth::refresh(&endpoint, &client, &resource, &refresh, now_s()).ok()?;
+    let fresh = crate::signin::Secret::new(g.access.expose().as_bytes().to_vec());
+    tokens
+        .lock()
+        .ok()?
+        .insert(identity.to_owned(), Held::from_grant(g));
+    Some(fresh)
+}
+
+/// Shows nothing: for tests, and anywhere a dialog can't be shown.
+pub fn no_prompt(
+    _: std::sync::Arc<crate::approvals::Approvals>,
+    _: u64,
+    _: &crate::approvals::Request,
+) {
 }
 
 /// One connection's state. The role comes from the caller check, never from the caller.
@@ -490,10 +558,27 @@ pub fn token_for(
     ctx: &Ctx,
     identity: &crate::policy::Identity,
 ) -> Result<crate::signin::Secret, (String, String)> {
-    if let Ok(t) = ctx.tokens.lock()
-        && let Some(tok) = t.get(&identity.id)
-    {
-        return Ok(crate::signin::Secret::new(tok.expose().as_bytes().to_vec()));
+    let held = ctx.tokens.lock().ok().and_then(|t| {
+        t.get(&identity.id).map(|h| {
+            (
+                crate::signin::Secret::new(h.token.expose().as_bytes().to_vec()),
+                h.expires_at,
+                h.renewal.is_some(),
+            )
+        })
+    });
+    if let Some((tok, expires, renewable)) = held {
+        // About to expire: renew first, if the sign-in left a way to.
+        if expires.is_some_and(|e| e <= now_s() + 60) {
+            if renewable && let Some(fresh) = renew_held(&ctx.tokens, &identity.id) {
+                return Ok(fresh);
+            }
+            return Err((
+                format!("{}'s token has expired", identity.id),
+                format!("sy-access signin {} --mcp", identity.id),
+            ));
+        }
+        return Ok(tok);
     }
     let (Some(account), "github") = (identity.account.as_deref(), identity.provider.as_str())
     else {
@@ -503,8 +588,8 @@ pub fn token_for(
                 identity.id
             ),
             format!(
-                "sy-access token set {} (reads the token from stdin)",
-                identity.id
+                "sy-access signin {} --mcp (a browser sign-in), or sy-access token set {} (reads a token from stdin)",
+                identity.id, identity.id
             ),
         ));
     };
@@ -615,13 +700,16 @@ fn gateway_open(
         Ok(t) => t,
         Err((reason, fix)) => return refused(reason, &fix),
     };
-    s.gateway = Some(Box::new(crate::gateway::Session::new(
-        &service,
-        &id,
-        url,
-        token,
-        &policy.thresholds_for(&id),
-    )));
+    let mut g =
+        crate::gateway::Session::new(&service, &id, url, token, &policy.thresholds_for(&id));
+    g.ask = Some(crate::gateway::Ask {
+        approvals: ctx.approvals.clone(),
+        prompt: ctx.prompt,
+        wait: crate::approvals::WAIT,
+    });
+    let (tokens, who) = (ctx.tokens.clone(), id.clone());
+    g.renew = Some(Box::new(move || renew_held(&tokens, &who)));
+    s.gateway = Some(Box::new(g));
     json!({"outcome": {"outcome": "release", "identity": id}, "service": service, "relay": true})
 }
 
@@ -798,15 +886,73 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 json!({"cleared": identity})
             } else {
                 let mut params = params;
-                let Some(Value::String(mut t)) = params.get_mut("token").map(Value::take) else {
+                let mut secret = |k: &str| match params.get_mut(k).map(Value::take) {
+                    Some(Value::String(mut t)) => {
+                        let s = crate::signin::Secret::new(t.as_bytes().to_vec());
+                        zeroize::Zeroize::zeroize(&mut t);
+                        Some(s)
+                    }
+                    _ => None,
+                };
+                let Some(token) = secret("token") else {
                     return Some(error(&id, BAD_PARAMS, "token is needed"));
                 };
+                let refresh = secret("refresh");
+                let text = |k: &str| params[k].as_str().map(str::to_owned);
+                let renewal = match (
+                    refresh,
+                    text("token_endpoint"),
+                    text("client_id"),
+                    text("resource"),
+                ) {
+                    (Some(refresh), Some(token_endpoint), Some(client_id), Some(resource)) => {
+                        if !crate::mcp_oauth::safe_url(&token_endpoint) {
+                            return Some(error(&id, BAD_PARAMS, "token_endpoint must be https"));
+                        }
+                        Some(Renewal {
+                            refresh,
+                            token_endpoint,
+                            client_id,
+                            resource,
+                        })
+                    }
+                    (None, None, None, None) => None,
+                    _ => {
+                        return Some(error(
+                            &id,
+                            BAD_PARAMS,
+                            "a refresh token needs token_endpoint, client_id and resource",
+                        ));
+                    }
+                };
+                let renews = renewal.is_some();
                 store.insert(
                     identity.clone(),
-                    crate::signin::Secret::new(t.as_bytes().to_vec()),
+                    Held {
+                        token,
+                        expires_at: params["expires_at"].as_i64(),
+                        renewal,
+                    },
                 );
-                zeroize::Zeroize::zeroize(&mut t);
-                json!({"held": identity, "until": "this process stops"})
+                json!({"held": identity, "until": "this process stops", "renews": renews})
+            }
+        }
+        "approvals.list" | "approvals.answer" => {
+            if !allowed(&[Role::Ui, Role::Admin]) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} isn't for the {} role", msg.method, s.role.name()),
+                ));
+            }
+            if msg.method == "approvals.list" {
+                json!({"waiting": ctx.approvals.list()})
+            } else {
+                let (Some(n), Some(allow)) = (params["n"].as_u64(), params["allow"].as_bool())
+                else {
+                    return Some(error(&id, BAD_PARAMS, "n and allow are needed"));
+                };
+                json!({"answered": ctx.approvals.answer(n, allow)})
             }
         }
         "credential" => {
