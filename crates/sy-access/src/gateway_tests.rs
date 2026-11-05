@@ -218,6 +218,8 @@ fn the_access_process_opens_a_gateway_with_a_token_it_holds_in_memory() {
         hostname: String::new(),
         gh: "gh".into(),
         tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
     };
     let call = |s: &mut crate::daemon::Session, m: &str, p: Value| -> Value {
         serde_json::from_str(

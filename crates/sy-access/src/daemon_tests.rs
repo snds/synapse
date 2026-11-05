@@ -19,6 +19,8 @@ fn ctx_with_policy(policy: Option<&str>) -> (tempfile::TempDir, Ctx) {
         hostname: "personal-mbp.local".into(),
         gh: "gh".into(),
         tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
     };
     (d, ctx)
 }
@@ -298,6 +300,8 @@ fn start(data: &Path, policy: Option<&str>) {
         hostname: String::new(),
         gh: "gh".into(),
         tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
     };
     transport::start(ctx).unwrap();
 }
@@ -351,6 +355,8 @@ fn the_socket_and_its_folder_are_yours_alone() {
         hostname: String::new(),
         gh: "gh".into(),
         tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
     });
     assert!(again.err().unwrap().contains("already running"));
 }

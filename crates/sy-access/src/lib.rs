@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub mod approvals;
 pub mod audit;
 pub mod client;
 pub mod daemon;
@@ -23,6 +24,7 @@ pub mod engine;
 pub mod gateway;
 pub mod gh;
 pub mod install;
+pub mod mcp_oauth;
 pub mod policy;
 pub mod screens;
 pub mod setup;
@@ -855,6 +857,8 @@ mod doors_tests;
 mod gateway_tests;
 #[cfg(all(test, unix))]
 mod install_tests;
+#[cfg(test)]
+mod mcp_oauth_tests;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]

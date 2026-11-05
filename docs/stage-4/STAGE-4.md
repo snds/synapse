@@ -461,12 +461,29 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - 5 tests against a stand-in MCP server on a local port: pass-through with the bearer token and the server's session, event streams, denied tools hidden and refused, read-only and ask-first refusing writes but not reads, and `gateway.open` with a held token (refused before one is held, and refused in an employer repo).
   - An end-to-end run with the real programs, through `sy mcp linear` from a personal repo: the read ran, the write was refused, only the server saw the token, and all three decisions were logged.
 
+**Built 2026-11-05, second slice** (`crates/sy-access/src/mcp_oauth.rs`, `approvals.rs`):
+
+- **The MCP sign-in:** `sy-access signin <identity> --mcp`.
+  - Discovery: the server's protected-resource metadata (RFC 9728) names its authorization server, whose metadata (RFC 8414) names the endpoints. The metadata must name the server it came from, and offer PKCE with S256.
+  - A public client is registered on the spot (RFC 7591) with a loopback redirect on 127.0.0.1.
+  - Your browser opens the sign-in page with PKCE, a random `state`, and the server as `resource`. An answer with the wrong `state` is ignored; the sign-in keeps waiting for 5 minutes.
+  - **Pinned (S11):** before anything is kept, the server's `whoami` must name the identity's workspace (`workspace = "snds"`), or the sign-in is refused.
+  - The tokens go straight to the running access process, in memory. Nothing is written to disk or printed.
+  - Every endpoint must be https, except on the loopback address.
+- **Renewal:** a token that's about to expire, or that the server refuses (401), is renewed once with the refresh token, and the call is sent again.
+- **Ask first:** with `mcp_writes = "ask"`, a tool that may change something waits for your answer.
+  - On the Mac, a dialog: "Allow once" or "Deny", with Deny the default.
+  - Anywhere: `sy-access approvals` lists what's waiting; `sy-access approve <n>` or `sy-access deny <n>` answers.
+  - No answer in 2 minutes is a no. An answer covers that one call only.
+  - The arguments shown are labelled as the agent's words, unchecked, and cut to 400 characters.
+  - The audit log records each call and who decided.
+- **Checked:** 6 tests against a stand-in authorization server and MCP server: the whole sign-in with a forged answer ignored, the workspace check, a refused sign-in and a browser that never comes back, PKCE against RFC 7636's example, renewal through the access process, and ask first allowed, denied, timed out, and listed only for people (not helpers).
+
 **Not yet:**
-- the MCP OAuth sign-in (discovery, dynamic registration, PKCE, loopback), which needs your Linear sign-in;
-- "ask first" as a notification you answer;
 - the server's own event stream (GET);
 - local server processes;
-- keeping tokens (item 6).
+- keeping tokens across restarts (item 6);
+- answering "ask first" in the Synapse app (the methods exist: `approvals.list`, `approvals.answer`).
 
 ### 13. Surfaces
 
