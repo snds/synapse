@@ -6030,7 +6030,10 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
         let mut client = match sy_access::client::Client::connect(&data, "sy mcp") {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("sy mcp {service}: refused: {e}. Start it with `sy-access serve`.");
+                eprintln!(
+                    "sy mcp {service}: refused: {e}. Fix: {}.",
+                    sy_access::client::fix_for(&e)
+                );
                 return (1, String::new());
             }
         };
