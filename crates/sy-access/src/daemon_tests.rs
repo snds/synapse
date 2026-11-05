@@ -339,6 +339,18 @@ fn a_registered_helper_is_served_and_a_changed_one_is_refused() {
 }
 
 #[test]
+fn a_relay_may_stay_quiet_past_the_answer_limit() {
+    // A normal request gets its answer within client::WAIT. A relay can sit quiet much longer
+    // (an idle agent app, or you deciding on an "ask first" call), so the limit is lifted.
+    let d = tempfile::tempdir().unwrap();
+    Registry::register(d.path(), &this_test_program(), Role::Helper).unwrap();
+    start(d.path(), Some(POLICY));
+    let c = client::Client::connect(d.path(), "test").unwrap();
+    let (read, _write) = c.into_relay();
+    assert_eq!(read.get_ref().read_timeout().unwrap(), None);
+}
+
+#[test]
 fn the_socket_and_its_folder_are_yours_alone() {
     use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
@@ -414,6 +426,17 @@ fn a_blocked_socket_isnt_reported_as_a_stopped_process() {
         fix.contains("sandbox") && !fix.contains("sy-access serve"),
         "{fix}"
     );
+    // A caller turned away is never told to start a process that's already running.
+    for why in [
+        "the caller's program can't be found",
+        "/x/sy isn't a registered helper",
+        "/x/sy has changed since it was registered",
+        "only your own user may connect",
+    ] {
+        assert!(!client::fix_for(why).contains("sy-access serve"), "{why}");
+    }
+    assert!(client::fix_for("the caller's program can't be found").contains("full path"));
+    assert!(client::fix_for("/x/sy isn't a registered helper").contains("register"));
 }
 
 #[test]

@@ -479,6 +479,12 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - The audit log records each call and who decided.
 - **Checked:** 6 tests against a stand-in authorization server and MCP server: the whole sign-in with a forged answer ignored, the workspace check, a refused sign-in and a browser that never comes back, PKCE against RFC 7636's example, renewal through the access process, and ask first allowed, denied, timed out, and listed only for people (not helpers).
 
+**Fixed 2026-11-05, after the first run on the Personal MBP:**
+
+- The relay dropped its connection after 10 seconds of quiet. The answer limit for ordinary requests had carried over, so a slow "Allow once" looked like a failure (the issue was still created), and an idle app lost `linear-sy`. A relay now has no limit.
+- An agent that called tools without listing them first was asked about every read. The gateway now looks up a tool it hasn't seen, once per connection, before deciding. A tool the server never lists still counts as a write.
+- A refused caller was told to start the access process, which was already running. Each refusal now names its own fix: the full path, registering again, or the sandbox.
+
 **Not yet:**
 - the server's own event stream (GET);
 - local server processes;
