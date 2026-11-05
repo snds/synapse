@@ -1,0 +1,18 @@
+{
+  "kind": "change",
+  "id": "rule-plain-asks",
+  "ts": "2026-11-05T15:12:21Z",
+  "ref": "03-skills/uid-color-for-ui/SKILL.md",
+  "class": "rule",
+  "guess": "If I add this rule, the session floor grows by under 200 tokens.",
+  "test": {
+    "type": "cost",
+    "metric": "session_floor",
+    "max_increase": 200
+  },
+  "window_days": 14,
+  "surface": "claude-code",
+  "family": "claude",
+  "device": "personal-mbp",
+  "baseline": 16824
+}

@@ -9,4 +9,4 @@ The files every workspace `sy create` makes start from: generic patterns only, n
 | `skill-authoring.md` | The rule for every skill: the defaults the first scan taught |
 | `conventions.md` | How notes, memory, decisions and batons are written |
 | `baton.md` | A project's `SESSION-STATE.md`, with its Live handoff |
-| `skills/*.md` | The pattern skills every workspace gets: session start, close-out, plan-ahead, session end |
+| `skills/*.md` | The pattern skills every workspace gets: session start, close-out, plan-ahead, session end, self-improve |

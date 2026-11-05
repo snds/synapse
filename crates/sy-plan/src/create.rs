@@ -31,7 +31,7 @@ const SKILL_AUTHORING: &str = include_str!("../../../templates/create/skill-auth
 const CONVENTIONS: &str = include_str!("../../../templates/create/conventions.md");
 const BATON: &str = include_str!("../../../templates/create/baton.md");
 /// The pattern skills every workspace gets.
-pub const PATTERN_SKILLS: [(&str, &str); 4] = [
+pub const PATTERN_SKILLS: [(&str, &str); 5] = [
     (
         "session-start",
         include_str!("../../../templates/create/skills/session-start.md"),
@@ -47,6 +47,10 @@ pub const PATTERN_SKILLS: [(&str, &str); 4] = [
     (
         "plan-ahead",
         include_str!("../../../templates/create/skills/plan-ahead.md"),
+    ),
+    (
+        "self-improve",
+        include_str!("../../../templates/create/skills/self-improve.md"),
     ),
 ];
 
@@ -514,6 +518,13 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         "06-context/memory/MEMORY.md",
         "# Memory\n\n_One line per fact file in this folder._\n".to_owned(),
         "the memory index",
+    );
+    // The change ledger (plan 16, D187): empty, so the first change self-improve records has a
+    // home, and `sy check` validates every line against the change-effect schema.
+    add(
+        "06-context/change-ledger.jsonl",
+        String::new(),
+        "the change ledger",
     );
     add("06-context/decisions/README.md", "# Decisions\n\n_One file per decision: what was decided, why, and what else was considered._\n".to_owned(), "the decisions home");
     if !personal_interests.is_empty() || get(spec, "contexts.personal.private").is_some() {

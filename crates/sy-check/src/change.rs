@@ -22,6 +22,10 @@ const CHANGES: &[(&str, &str)] = &[
         "One link in the loop of prerequisites is removed, so the loop ends.",
     ),
     (
+        "changes.ledger",
+        "The broken ledger line is corrected by a new row below it; old rows are never edited.",
+    ),
+    (
         "coverage.accounted",
         "The file gets a layout rule, or is left out on purpose with a reason.",
     ),

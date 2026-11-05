@@ -1,0 +1,11 @@
+{
+  "kind": "verdict",
+  "id": "route-dark-mode-palette",
+  "ts": "2026-11-19T15:12:21Z",
+  "verdict": "holds",
+  "evidence": "looks good",
+  "by": "claude",
+  "surface": "claude-code",
+  "family": "claude",
+  "device": "personal-mbp"
+}
