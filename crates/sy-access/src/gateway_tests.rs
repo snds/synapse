@@ -156,15 +156,17 @@ fn read_only_and_ask_first_refuse_writes_but_not_reads() {
     for writes in [McpWrites::Deny, McpWrites::Ask] {
         let (url, _) = stand_in();
         let mut s = session(&url, Some(writes), &[]);
-        // Before the tool list, nothing is known to be read-only, so a write isn't assumed safe.
-        let (out, _) = relay(
+        // Called before the app listed the tools: the gateway looks the tool up itself, so a
+        // read isn't refused or asked about just because the app skipped the list.
+        let (out, d) = relay(
             &mut s,
             &req(1, "tools/call", json!({"name": "list_issues"})),
         );
         assert!(
-            out[0].contains("refused"),
-            "{writes:?}: unknown tools count as writes"
+            out[0].contains("done"),
+            "{writes:?}: looked up, then run: {out:?}"
         );
+        assert!(d.unwrap().allowed);
         relay(&mut s, &req(2, "tools/list", json!({})));
         let (out, d) = relay(
             &mut s,
@@ -187,6 +189,27 @@ fn read_only_and_ask_first_refuse_writes_but_not_reads() {
         &req(1, "tools/call", json!({"name": "create_issue"})),
     );
     assert!(out[0].contains("done"));
+}
+
+#[test]
+fn a_tool_the_server_never_lists_still_counts_as_a_write() {
+    let (url, seen) = stand_in();
+    let mut s = session(&url, Some(McpWrites::Deny), &[]);
+    let (out, _) = relay(&mut s, &req(1, "tools/call", json!({"name": "unlisted"})));
+    assert!(
+        out[0].contains("refused") && out[0].contains("read-only"),
+        "{out:?}"
+    );
+    // The list is fetched once per connection, not on every unknown call.
+    relay(
+        &mut s,
+        &req(2, "tools/call", json!({"name": "also_unlisted"})),
+    );
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        1,
+        "one lookup, and no call reached the server"
+    );
 }
 
 #[test]

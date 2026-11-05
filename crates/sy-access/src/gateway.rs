@@ -8,6 +8,7 @@
 //! - **Tool policy, per identity** (the policy's thresholds): a tool matching `mcp_deny` is
 //!   refused and left out of `tools/list`. With `mcp_writes = "deny"`, a tool the server doesn't
 //!   mark read-only (`readOnlyHint`) is refused; with `"ask"` it waits for a person's answer
+//!   (a tool not seen in a list yet is looked up first, so a read never asks)
 //!   ([`crate::approvals`]), and no answer is a no.
 //! - **Tokens:** a token the server refuses (401) is renewed once with its refresh token, when the
 //!   MCP sign-in left one ([`crate::mcp_oauth`]), and the call is sent again.
@@ -83,6 +84,8 @@ pub struct Session {
     read_only: BTreeMap<String, bool>,
     /// Requests whose answer is a tool list, to filter and learn from.
     lists: BTreeSet<String>,
+    /// Whether the gateway has fetched the server's tool list itself (see [`learn_tools`]).
+    looked_up: bool,
     /// Where "ask first" waits for an answer; None refuses instead of asking.
     pub ask: Option<Ask>,
     /// Gets a fresh token when the server refuses this one; None when there's no way to.
@@ -117,6 +120,7 @@ impl Session {
             deny: limits.mcp_deny.clone().unwrap_or_default(),
             read_only: BTreeMap::new(),
             lists: BTreeSet::new(),
+            looked_up: false,
             ask: None,
             renew: None,
         }
@@ -259,6 +263,46 @@ fn filter_list(s: &mut Session, msg: &mut Value) {
     });
 }
 
+/// Fetches the server's tool list on the gateway's own account, once per connection, when a call
+/// names a tool it hasn't seen listed. Only then can it tell a read from a write: an agent that
+/// calls before listing would otherwise get every read refused (`deny`) or asked about (`ask`).
+/// A list that can't be fetched leaves the tool unknown, which still counts as a write.
+fn learn_tools(s: &mut Session) {
+    if s.looked_up {
+        return;
+    }
+    s.looked_up = true;
+    let mut cursor: Option<String> = None;
+    // A server may page its list; ten pages is far more than any tracker has.
+    for page in 0..10 {
+        let params = cursor.as_ref().map_or(json!({}), |c| json!({"cursor": c}));
+        let req = json!({"jsonrpc": "2.0", "id": format!("sy-tools-{page}"), "method": "tools/list", "params": params}).to_string();
+        let Ok((200..=299, sid, ct, body)) = post(s, &req) else {
+            return;
+        };
+        if let Some(sid) = sid {
+            s.upstream_session = Some(sid);
+        }
+        let raw = if ct.starts_with("text/event-stream") {
+            sse_messages(&body)
+        } else {
+            vec![body]
+        };
+        let Some(mut v) = raw
+            .iter()
+            .filter_map(|m| serde_json::from_str::<Value>(m).ok())
+            .find(|v| v.get("result").is_some())
+        else {
+            return;
+        };
+        filter_list(s, &mut v);
+        match v.pointer("/result/nextCursor").and_then(Value::as_str) {
+            Some(c) if !c.is_empty() => cursor = Some(c.to_owned()),
+            _ => return,
+        }
+    }
+}
+
 /// What happened to one tool call, for the audit log.
 pub struct ToolDecision {
     pub tool: String,
@@ -284,6 +328,12 @@ pub fn relay(s: &mut Session, line: &str) -> (Vec<String>, Option<ToolDecision>)
             .pointer("/params/arguments")
             .cloned()
             .unwrap_or(Value::Null);
+        // A tool not seen in a list yet: look it up before treating it as a write.
+        if !s.read_only.contains_key(&tool)
+            && matches!(s.writes, Some(McpWrites::Deny | McpWrites::Ask))
+        {
+            learn_tools(s);
+        }
         let verdict = match judge(s, &tool) {
             Verdict::Allow => Ok("the policy allows it".to_owned()),
             Verdict::Ask => ask_person(s, &tool, &args),

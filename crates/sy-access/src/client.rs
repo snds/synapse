@@ -26,12 +26,15 @@ pub struct Client {
 #[cfg(unix)]
 impl Client {
     /// The connection itself, once a gateway is open: from here it only relays lines (item 12).
+    /// The answer limit ([`WAIT`]) is lifted: a relay may sit quiet as long as the app does, or
+    /// while you decide on an "ask first" call, and that quiet isn't the end of the connection.
     pub fn into_relay(
         self,
     ) -> (
         BufReader<std::os::unix::net::UnixStream>,
         std::os::unix::net::UnixStream,
     ) {
+        let _ = self.read.get_ref().set_read_timeout(None);
         (self.read, self.write)
     }
 
@@ -108,13 +111,23 @@ pub const NOT_RUNNING: &str = "the access process isn't running";
 /// How a blocked connection's reason starts.
 pub const BLOCKED: &str = "this tool isn't allowed to reach the access process's socket";
 
-/// The fix that goes with a connection failure's reason.
+/// The fix that goes with a refusal's reason, when the access process never got to answer the
+/// request itself: it isn't running, its socket is blocked, or it turned the caller away.
 pub fn fix_for(reason: &str) -> String {
     if reason.starts_with(BLOCKED) {
         "a sandbox is likely blocking the socket: allow that path for this tool (in Claude Code, add the socket's path to `sandbox.network.allowUnixSockets` in its settings), or run the tool outside the sandbox".into()
-    } else {
+    } else if reason == NOT_RUNNING {
         "start it with `sy-access serve`, or turn on starting at login (`sy-access autostart on`)"
             .into()
+    } else if reason.contains("can't be found") {
+        // On the Mac the caller check reads the path as it was typed (K2's known gap until SP3b).
+        "start the program by its full path (/Users/…/sy, not target/debug/sy)".into()
+    } else if reason.contains("isn't a registered helper")
+        || reason.contains("has changed since it was registered")
+    {
+        "register it again from a plain terminal: `sy-access register helper <full path>` (a rebuild changes its SHA-256)".into()
+    } else {
+        "see `sy-access audit --last 5` for what the access process recorded".into()
     }
 }
 
