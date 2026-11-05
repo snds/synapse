@@ -38,8 +38,8 @@ impl Client {
     /// Connects and says hello. An error is a sentence for the person.
     pub fn connect(data: &Path, client: &str) -> Result<Self, String> {
         let path = socket_path(data);
-        let s = std::os::unix::net::UnixStream::connect(&path)
-            .map_err(|_| "the access process isn't running".to_owned())?;
+        let s =
+            std::os::unix::net::UnixStream::connect(&path).map_err(|e| connect_error(&path, &e))?;
         s.set_read_timeout(Some(WAIT)).map_err(|e| e.to_string())?;
         let write = s.try_clone().map_err(|e| e.to_string())?;
         let mut c = Self {
@@ -91,18 +91,43 @@ impl Client {
     }
 }
 
+/// What a failed connection means. No socket, or no one listening on it, is a stopped process.
+/// Anything else (most often "Operation not permitted" from a sandbox such as Claude Code's, which
+/// denies the agent's tools the socket) means the process may be running but this caller can't
+/// reach it, and starting it again wouldn't help.
+pub fn connect_error(path: &Path, e: &std::io::Error) -> String {
+    use std::io::ErrorKind::{ConnectionRefused, NotFound};
+    match e.kind() {
+        NotFound | ConnectionRefused => NOT_RUNNING.to_owned(),
+        _ => format!("{BLOCKED} ({e}) at {}", path.display()),
+    }
+}
+
+/// The reason when nothing is listening.
+pub const NOT_RUNNING: &str = "the access process isn't running";
+/// How a blocked connection's reason starts.
+pub const BLOCKED: &str = "this tool isn't allowed to reach the access process's socket";
+
+/// The fix that goes with a connection failure's reason.
+pub fn fix_for(reason: &str) -> String {
+    if reason.starts_with(BLOCKED) {
+        "a sandbox is likely blocking the socket: allow that path for this tool (in Claude Code, add the socket's path to `sandbox.network.allowUnixSockets` in its settings), or run the tool outside the sandbox".into()
+    } else {
+        "start it with `sy-access serve`, or turn on starting at login (`sy-access autostart on`)"
+            .into()
+    }
+}
+
 /// Asks for a decision. Whatever goes wrong (not running, refused caller, timeout, a malformed
 /// answer), the tool gets a refusal with a fix, so it hands out nothing.
 pub fn decide(data: &Path, client: &str, params: Value) -> Decision {
-    let closed = |why: String| {
-        Decision {
+    let closed = |why: String| Decision {
         outcome: Outcome::Refuse {
+            fix: fix_for(&why),
             reason: why,
-            fix: "start it with `sy-access serve`, or turn on starting at login (`sy-access autostart on`)".into(),
             wall: None,
         },
         steps: vec![],
-    }
     };
     #[cfg(unix)]
     {

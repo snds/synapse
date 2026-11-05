@@ -24,11 +24,9 @@ pub enum Answer {
 
 /// Asks the access process for a credential. Every failure on the way is a refusal (S12).
 pub fn ask(data: &Path, client: &str, params: serde_json::Value) -> Answer {
-    let refuse = |reason: String| {
-        Answer::Refuse {
+    let refuse = |reason: String| Answer::Refuse {
+        fix: crate::client::fix_for(&reason),
         reason,
-        fix: "start it with `sy-access serve`, or turn on starting at login (`sy-access autostart on`)".into(),
-    }
     };
     #[cfg(unix)]
     {

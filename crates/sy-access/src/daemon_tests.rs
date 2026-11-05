@@ -390,6 +390,27 @@ fn when_the_process_is_gone_every_tool_is_refused_with_a_fix() {
 }
 
 #[test]
+fn a_blocked_socket_isnt_reported_as_a_stopped_process() {
+    // Claude Code's sandbox denies its tools the socket with "Operation not permitted": the
+    // process is running, so "start it" would send the person the wrong way.
+    use std::io::{Error, ErrorKind};
+    let path = std::path::Path::new("/x/access/run/access.sock");
+    for kind in [ErrorKind::NotFound, ErrorKind::ConnectionRefused] {
+        let why = client::connect_error(path, &Error::from(kind));
+        assert_eq!(why, client::NOT_RUNNING);
+        assert!(client::fix_for(&why).contains("sy-access serve"));
+    }
+    let why = client::connect_error(path, &Error::from_raw_os_error(1));
+    assert!(why.starts_with(client::BLOCKED), "{why}");
+    assert!(why.contains("/x/access/run/access.sock"), "{why}");
+    let fix = client::fix_for(&why);
+    assert!(
+        fix.contains("sandbox") && !fix.contains("sy-access serve"),
+        "{fix}"
+    );
+}
+
+#[test]
 fn a_remembered_hash_is_forgotten_when_the_file_changes() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("helper");
