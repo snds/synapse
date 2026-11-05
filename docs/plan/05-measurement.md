@@ -36,6 +36,8 @@ updated: 2026-10-14
 | 20 | **Scan cost** | What does a deep scan cost? | Agent tokens and wall-clock minutes per 1,000 files. Baseline (first scan, 2026-10-14): about 6.1 million agent tokens and 35 minutes for 730 files across 11 parallel passes, which is about 8.4 million tokens per 1,000 files. | Falls each release as rules replace agent work (metric 11) |
 | 21 | **Routing correctness** | Does each request reach the skill that owns it, in order, without loading what it didn't ask for? | `sy routing test` ([plan 11](11-routing-suite.md)): every trigger bare and in carriers, quoted description phrases, chains, reach, everyday sentences, architecture lints, the workspace's cases, tokens and time per answer | 0 gate failures; own-trigger recall 100%; 0 unreachable; everyday sentences under 5%; p95 under 16,000 tokens. Hub depth (`sy routing hubs`) is tracked, not gated |
 
+[Plan 16](16-change-evaluator.md#7-proving-the-evaluator-works) (draft) proposes metrics 22, change yield, and 23, dead-rule share. Both are tracked, not gated, until a baseline exists.
+
 ## Test workspaces (the corpus)
 
 | Set | What it is | Where it runs |
