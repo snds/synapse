@@ -2,13 +2,13 @@
 title: Synapse — The change evaluator
 type: plan
 project: 26-synapse
-status: draft
+status: approved
 updated: 2026-11-05
 ---
 
 # The change evaluator
 
-**TL;DR:** A workspace improves itself: agents add rules, routes, skills, checks and knowledge as they work. Nothing yet checks whether a change made later sessions better. The change evaluator closes that loop. Every change records a guess ("the next cold agent will load, find or prove Y"), a test that proves the guess, and a window. When the window ends, the test runs and the change gets a verdict: **holds**, **probation**, **regressed** or **dead**. A regressed or dead change becomes a proposal, never an automatic revert. Every workspace the app creates or imports gets the evaluator, switched on, with the cheap tests running with no agent. Drafted 2026-11-05 for Sean's review.
+**TL;DR:** A workspace improves itself: agents add rules, routes, skills, checks and knowledge as they work. Nothing yet checks whether a change made later sessions better. The change evaluator closes that loop. Every change records a guess ("the next cold agent will load, find or prove Y"), a test that proves the guess, and a window. When the window ends, the test runs and the change gets a verdict: **holds**, **probation**, **regressed** or **dead**. A regressed or dead change becomes a proposal, never an automatic revert. Every workspace the app creates or imports gets the evaluator, switched on, with the cheap tests running with no agent. Drafted and approved 2026-11-05 (D182–D190). The workspace's first slice is built ([snds/workspace#83](https://github.com/snds/workspace/pull/83)).
 
 ---
 
@@ -113,7 +113,7 @@ Verdicts on Create's own template patterns (a default route, a starter check, a 
 
 ## 9. Build order
 
-1. **The workspace first:** the ledger, with route, check and repeat tests, in Sean's workspace (`09-tools/change-ledger.py`). It proves the row shape on real changes before the model fixes it.
+1. **The workspace first (built 2026-11-05, snds/workspace#83):** the ledger, with route, check and repeat tests, in Sean's workspace (`09-tools/change-ledger.py`). It proves the row shape on real changes before the model fixes it.
 2. **Cost and dead tests** in the workspace, once session fragments record which skills loaded.
 3. **The model node and Create wiring:** the schema, the generated self-improve step, the service tick.
 4. **Import:** rebuilt baselines and never-fired candidates.
@@ -122,7 +122,7 @@ Verdicts on Create's own template patterns (a default route, a starter check, a 
 
 ## 10. Proposals
 
-For Sean's review. Each becomes a decision (D182 and up) once approved.
+Approved by Sean 2026-11-05 as D182–D190, in order (V1 is D182).
 
 | # | Proposal | Why |
 |---|---|---|

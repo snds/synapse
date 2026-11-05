@@ -232,7 +232,7 @@ Only after the go decision. Adds hosted sign-in (SSO and passkeys) for commercia
 |---|---|---|
 | Measurement | Corpus, scorecards, gates | From Stage 0. Gates tighten each stage. |
 | Harnesses ([Stage H](../stage-h/STAGE-H.md)) | Portable definitions of good work: the reading before, the gate after (D115–D123) | H0–H3 beside Stage 4; H4 with Stage 5; H5 with Create and Import. H0 built 2026-10-22. |
-| Change evaluator ([plan 16](16-change-evaluator.md), draft) | Every change to a workspace records a guess and a test; a verdict follows when its window ends | The workspace's ledger first; the model node with Create and Import; task replay with Stage 5 |
+| Change evaluator ([plan 16](16-change-evaluator.md)) | Every change to a workspace records a guess and a test; a verdict follows when its window ends (D182–D190) | The workspace's ledger first (built 2026-11-05); the model node with Create and Import; task replay with Stage 5 |
 | Security | Threat review and scenarios | Start of every stage |
 | Vaultwarden | Deploy, back up, trial, cut over ([access/05-vaultwarden](access/05-vaultwarden.md)) | Any time. Independent of code. |
 | Sensitive-data cleanup (D65) | Generalize the files that hold employer or private specifics (56 found by the first scan), move the specifics into the persona store as sealed facts, then decide on history rewriting and repo visibility | **After Stage 3,** once the round trip shows a stable, idempotent workspace. Sean's decision, 2026-10-14. |
