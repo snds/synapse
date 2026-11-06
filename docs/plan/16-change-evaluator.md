@@ -99,7 +99,7 @@ An imported workspace has rules but no guesses on record. The app doesn't preten
 
 The evaluator is itself measured, the same way the scanner is.
 
-- **T3 planted changes,** each with an answer key: a route that steals another skill's trigger (must be **regressed**), a rule that never fires (must be **dead**), a rule that adds tokens to every session past the budget (must be **regressed**), and a sound change (must **hold**). The evaluator runs on each planted copy in CI.
+- **T3 planted changes,** each with an answer key: a route that steals another skill's trigger (must be **regressed**, caught by an `exact` route test), a rule that never fires (must be **dead**), a rule that adds tokens to every session past the budget (must be **regressed**), and a sound change (must **hold**). The evaluator runs on each planted copy in CI.
 - **Two new metrics for [plan 05](05-measurement.md#what-we-measure)**, tracked, not gated, until a baseline exists:
 
 | # | Metric | The question | How it's measured |
@@ -119,7 +119,7 @@ Verdicts on Create's own template patterns (a default route, a starter check, a 
    - **3a (built 2026-11-05):** the `change-effect` schema (`schemas/v1/change-effect.schema.json`), the `changes.ledger` check in `sy check` (every line against the schema, ids used once, verdicts that name a change), the layout rule (`data`, subtype `change-ledger`), and Create's empty ledger, `self-improve` pattern skill and session-end step.
    - **3b (built 2026-11-06):** `sy changes list|due|check|propose|floor` runs the due tests in the engine (`crates/sy-harness/src/changes.rs`): route through `sy-route`, repeat from the rule-of-three log, cost by the engine's own `session_floor` (only where the workspace has no token harness of its own, so two formulas never compare), and the dead test and session window from the same route log. A `check` test is never run here: it runs a workspace script, and the service runs only approved tools (D80), so it's probation. The service's daily tick proposes the due verdicts as one reviewable proposal (D184), makes no second one while one waits, and leaves a workspace with its own evaluator (`09-tools/change-ledger.py`) to it.
 4. **Import (built 2026-11-06):** `sy import changes <source> <workspace> [--write]` adds one unproven row per routable skill and check tool (`import_rows` in `crates/sy-harness/src/changes.rs`). Its `ref` is the commit that added the rule in the source's history, and the row's window starts at the import, so no retire proposal comes before a full window of the owner's use. A skill this device's route log covers and never reached gets a probation verdict at once, never dead. Rules already in the ledger are skipped, so a second import adds nothing. On Sean's workspace this is 332 rows (199 spokes, 65 hubs, 53 other routes, 15 check tools), and their first windows end together: the service proposes them as one review.
-5. **T3 planted changes** and metrics 22–23.
+5. **T3 planted changes and metrics 22–23 (built 2026-11-06).** `corpus/t3/changes/` holds a trigger thief, a dead rule, a token bloater and a sound change with an answer key, and CI runs `scripts/t3-changes.py` against it (100% recall and precision). A trigger thief adds a skill rather than removing one, so a route test can now say `exact`: nothing outside the expected skills' own load chains may load. `sy changes stats` gives metrics 22 and 23, which plan 05 now lists as tracked.
 6. **Task replay,** with Stage 5's agent bridge and the calibration schedule.
 
 ## 10. Proposals

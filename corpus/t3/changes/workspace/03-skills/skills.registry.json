@@ -1,0 +1,32 @@
+{
+  "skills": {
+    "palette": {
+      "path": "03-skills/palette/SKILL.md",
+      "triggers": [
+        "palette"
+      ],
+      "tier": "spoke"
+    },
+    "thief": {
+      "path": "03-skills/thief/SKILL.md",
+      "triggers": [
+        "dark-mode palette"
+      ],
+      "tier": "spoke"
+    },
+    "voice": {
+      "path": "03-skills/voice/SKILL.md",
+      "triggers": [
+        "brand voice"
+      ],
+      "tier": "spoke"
+    },
+    "quiet": {
+      "path": "03-skills/quiet/SKILL.md",
+      "triggers": [
+        "quiet thing"
+      ],
+      "tier": "spoke"
+    }
+  }
+}

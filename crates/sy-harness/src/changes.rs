@@ -8,7 +8,8 @@
 //! - **Due (D185):** `window_days` passed since the change (or its latest probation), and with
 //!   `fires`, `window_sessions` relevant sessions in the route log; a change that never fired is
 //!   due at `window_days`, and any change at four times `window_days`.
-//! - **route:** every `expect` skill loads, in order, and no `forbid` skill, through `sy-route`.
+//! - **route:** every `expect` skill loads, in order, and no `forbid` skill, through `sy-route`;
+//!   with `exact`, nothing outside the expected skills' own load chains loads either.
 //! - **repeat:** the rule-of-three log (`06-context/rule-of-three.jsonl`) has no row for the
 //!   pattern after the change.
 //! - **cost:** `session_floor` measured by the engine ([`floor`]), against the baseline. Only in a
@@ -300,6 +301,16 @@ fn route_test(test: &Value, root: &Path) -> (String, String) {
             bits.push(format!("loaded forbidden {}", join(&extra)));
         }
         return ("regressed".into(), bits.join("; "));
+    }
+    if test.get("exact").and_then(Value::as_bool) == Some(true) {
+        let allowed: BTreeSet<String> = expect.iter().flat_map(|e| router.load_chain(e)).collect();
+        let stray: Vec<&String> = load.iter().filter(|s| !allowed.contains(*s)).collect();
+        if !stray.is_empty() {
+            return (
+                "regressed".into(),
+                format!("also loaded {}, which it didn't ask for", join(&stray)),
+            );
+        }
     }
     let mut it = load.iter();
     if !expect.iter().all(|x| it.any(|y| y == x)) {
@@ -728,6 +739,72 @@ pub fn import_rows(
     out
 }
 
+/// Plan 05 metrics 22 and 23 (D189), from a ledger. Tracked, not gated, until a baseline exists.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Stats {
+    /// Changes in the ledger.
+    pub changes: usize,
+    /// Changes with a closing verdict (holds, regressed or dead).
+    pub closed: usize,
+    pub holds: usize,
+    pub regressed: usize,
+    pub dead: usize,
+    /// Changes whose latest verdict is probation.
+    pub probation: usize,
+    /// Metric 22, change yield: holds ÷ closed. None until something has closed.
+    pub change_yield: Option<f64>,
+    /// Metric 23, dead-rule share: (dead + imported rules put on probation as never fired) ÷
+    /// changes. None for an empty ledger.
+    pub dead_share: Option<f64>,
+}
+
+/// Counts the ledger's latest verdicts into metrics 22 and 23.
+pub fn stats(rows: &[Value]) -> Stats {
+    let states = state(rows, &[]);
+    let latest = |s: &State| {
+        s.verdicts
+            .last()
+            .and_then(|v| v.get("verdict"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let count = |v: &str| {
+        states
+            .iter()
+            .filter(|s| s.closed.as_deref() == Some(v))
+            .count()
+    };
+    let (holds, regressed, dead) = (count("holds"), count("regressed"), count("dead"));
+    let closed = holds + regressed + dead;
+    let probation = states
+        .iter()
+        .filter(|s| latest(s).as_deref() == Some("probation"))
+        .count();
+    let never_fired = states
+        .iter()
+        .filter(|s| s.closed.is_none())
+        .filter(|s| {
+            s.verdicts.iter().any(|v| {
+                v.get("verdict").and_then(Value::as_str) == Some("probation")
+                    && v.get("evidence")
+                        .and_then(Value::as_str)
+                        .is_some_and(|e| e.starts_with("never reached"))
+            })
+        })
+        .count();
+    let n = states.len();
+    Stats {
+        changes: n,
+        closed,
+        holds,
+        regressed,
+        dead,
+        probation,
+        change_yield: (closed > 0).then(|| holds as f64 / closed as f64),
+        dead_share: (n > 0).then(|| (dead + never_fired) as f64 / n as f64),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1019,5 +1096,53 @@ mod tests {
         assert_eq!(out.dated, 0);
         assert_eq!(out.changes[0]["ref"], "09-tools/tool.json");
         assert_eq!(out.changes[0]["id"], "imported-tool-09-tools");
+    }
+
+    #[test]
+    fn exact_catches_a_skill_it_didnt_ask_for() {
+        let d = ws();
+        std::fs::create_dir_all(d.path().join("03-skills")).unwrap();
+        std::fs::write(
+            d.path().join("03-skills/skills.registry.json"),
+            r#"{"skills":{"palette":{"triggers":["palette"]},"thief":{"triggers":["dark-mode palette"]},
+                "base":{"triggers":["zzz"]}},"load_chains":{"palette":["base","palette"]}}"#,
+        )
+        .unwrap();
+        let t = |exact: bool| json!({"type":"route","utterance":"dark-mode palette","expect":["palette"],"exact":exact});
+        let rows = vec![change("route-palette", t(false), json!({}))];
+        assert_eq!(evaluate(&state(&rows, &[])[0], d.path()).verdict, "holds");
+        let rows = vec![change("route-palette", t(true), json!({}))];
+        let o = evaluate(&state(&rows, &[])[0], d.path());
+        assert_eq!(o.verdict, "regressed", "{}", o.evidence);
+        assert!(
+            o.evidence.contains("thief") && !o.evidence.contains("base"),
+            "{}",
+            o.evidence
+        );
+    }
+
+    #[test]
+    fn stats_count_yield_and_dead_share() {
+        let v = |id: &str, verdict: &str, ev: &str| json!({"kind":"verdict","id":id,"ts":"2026-10-20T00:00:00Z","verdict":verdict,"evidence":ev});
+        let mut rows: Vec<Value> = ["aa", "bb", "cc", "dd", "ee"]
+            .iter()
+            .map(|id| change(id, json!({"type":"none"}), json!({})))
+            .collect();
+        rows.push(v("aa", "holds", "x"));
+        rows.push(v("bb", "holds", "x"));
+        rows.push(v("cc", "dead", "x"));
+        rows.push(v(
+            "dd",
+            "probation",
+            "never reached in this device's route log",
+        ));
+        let s = stats(&rows);
+        assert_eq!(
+            (s.changes, s.closed, s.holds, s.dead, s.probation),
+            (5, 3, 2, 1, 1)
+        );
+        assert_eq!(s.change_yield, Some(2.0 / 3.0));
+        assert_eq!(s.dead_share, Some(2.0 / 5.0));
+        assert_eq!(stats(&[]).change_yield, None);
     }
 }

@@ -1,0 +1,25 @@
+{
+  "about": "The answer key for the planted changes (plan 16 \u00a77, D189): each change in workspace/06-context/change-ledger.jsonl, the verdict the evaluator must give, and whether the owner must decide. home/ holds the route log the dead test reads. scripts/t3-changes.py checks `sy changes check` against it in CI; any miss or extra fails.",
+  "verdicts": {
+    "route-palette": {
+      "verdict": "regressed",
+      "needs_owner": true,
+      "planted": "a trigger thief: thief's longer trigger also loads on the palette request"
+    },
+    "route-voice": {
+      "verdict": "holds",
+      "needs_owner": false,
+      "planted": "a sound change"
+    },
+    "rule-quiet": {
+      "verdict": "dead",
+      "needs_owner": true,
+      "planted": "a rule nothing reaches: the route log covers the window and never reaches it"
+    },
+    "rule-bloat": {
+      "verdict": "regressed",
+      "needs_owner": true,
+      "planted": "a token bloater: the contract grew 500 tokens past the baseline"
+    }
+  }
+}

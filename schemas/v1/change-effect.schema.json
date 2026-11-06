@@ -88,9 +88,13 @@
                     "type": "string",
                     "minLength": 1
                   }
+                },
+                "exact": {
+                  "type": "boolean",
+                  "description": "Also refuse any skill outside the expected skills' own load chains: nothing it didn't ask for (catches a trigger thief)"
                 }
               },
-              "description": "Holds when every expect skill loads, in order, and no forbid skill loads"
+              "description": "Holds when every expect skill loads, in order, and no forbid skill loads; with exact, nothing outside the expected skills' load chains loads either"
             },
             {
               "title": "check",
