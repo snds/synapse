@@ -537,6 +537,197 @@ pub fn propose(
     ))
 }
 
+/// The oldest commit that added each path, from one pass over the source's history:
+/// `path -> (sha, commit time)`. Empty when the source isn't a git repository.
+pub fn added_commits(source: &Path) -> BTreeMap<String, (String, String)> {
+    let mut out = BTreeMap::new();
+    let Ok(o) = std::process::Command::new("git")
+        .arg("-C")
+        .arg(source)
+        .args([
+            "log",
+            "--diff-filter=A",
+            "--no-renames",
+            "--format=>%H %cI",
+            "--name-only",
+        ])
+        .output()
+    else {
+        return out;
+    };
+    if !o.status.success() {
+        return out;
+    }
+    let mut cur: Option<(String, String)> = None;
+    // Newest first, so a later line (an older commit) overwrites: the oldest add wins.
+    for line in String::from_utf8_lossy(&o.stdout).lines() {
+        if let Some(rest) = line.strip_prefix('>') {
+            let mut it = rest.splitn(2, ' ');
+            cur = Some((
+                it.next().unwrap_or("").to_owned(),
+                it.next().unwrap_or("").to_owned(),
+            ));
+        } else if !line.is_empty()
+            && let Some(c) = &cur
+        {
+            out.insert(line.to_owned(), c.clone());
+        }
+    }
+    out
+}
+
+fn slug(prefix: &str, name: &str) -> String {
+    let mut s = String::from(prefix);
+    for ch in name.chars().flat_map(char::to_lowercase) {
+        if ch.is_ascii_alphanumeric() {
+            s.push(ch);
+        } else if !s.ends_with('-') {
+            s.push('-');
+        }
+    }
+    let s: String = s.trim_end_matches('-').chars().take(64).collect();
+    s.trim_end_matches('-').to_owned()
+}
+
+/// The files of a workspace: git's tracked files, or a walk when it isn't a repository.
+fn files(root: &Path) -> Vec<String> {
+    if let Some(t) = sy_check::git_tracked(root) {
+        return t;
+    }
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            if p.is_dir() {
+                stack.push(p);
+            } else if let Ok(rel) = p.strip_prefix(root) {
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// What importing a workspace's existing rules adds to its ledger (plan 16 §6, D188).
+#[derive(Debug, Clone, Default)]
+pub struct Imported {
+    /// Change rows, one per routable skill and per check tool, not already in the ledger.
+    pub changes: Vec<Value>,
+    /// Probation verdicts for skills this device's route log covers and never reached.
+    pub probation: Vec<Value>,
+    /// How many rows the source's git history dated.
+    pub dated: usize,
+}
+
+/// Rows for the rules an imported workspace already has. Every rule starts unproven: the test is
+/// `none`, the guess says none was recorded, and the window starts now, at the import, so no
+/// retire proposal comes before a full window of the owner's own use. The commit that added the
+/// rule, from `source`'s history, is its `ref`. A skill that the route log covers and never
+/// reached is put on probation at once, never dead (a first import can't tell "never needed"
+/// from "needed rarely").
+pub fn import_rows(
+    source: &Path,
+    dest: &Path,
+    existing: &[Value],
+    routes: &[Value],
+    now: DateTime<Utc>,
+) -> Imported {
+    let known: BTreeSet<String> = existing
+        .iter()
+        .filter(|r| r.get("kind").and_then(Value::as_str) == Some("change"))
+        .filter_map(|r| r.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    let added = added_commits(source);
+    let ts = stamp(now);
+    let first_route = routes
+        .iter()
+        .filter_map(|r| r.get("ts").and_then(Value::as_str).and_then(parse_ts))
+        .min();
+    let reached: BTreeSet<String> = routes.iter().flat_map(|r| strs(r.get("targets"))).collect();
+    let mut out = Imported::default();
+    let mut seen = known;
+    let mut push = |id: String, path: &str, class: &str, fires: bool, out: &mut Imported| {
+        if !seen.insert(id.clone()) {
+            return;
+        }
+        let (refr, note) = match added.get(path) {
+            Some((sha, when)) => {
+                out.dated += 1;
+                (
+                    sha.clone(),
+                    format!(
+                        "imported; added in {} on {}; no guess was recorded",
+                        &sha[..7.min(sha.len())],
+                        &when[..10.min(when.len())]
+                    ),
+                )
+            }
+            None => (
+                path.to_owned(),
+                "imported; no git history; no guess was recorded".to_owned(),
+            ),
+        };
+        let mut row = json!({
+            "kind": "change", "id": id, "ts": ts, "ref": refr, "class": class,
+            "guess": "No guess was recorded: this rule was in place before the ledger, so it starts unproven.",
+            "test": {"type": "none"}, "window_days": 14,
+            "surface": "sy", "family": "sy", "device": "import", "note": note,
+        });
+        if fires {
+            row["fires"] = json!([path]);
+            if first_route.is_some_and(|f| f <= now) && !reached.contains(path) {
+                let from = first_route.map(stamp).unwrap_or_default();
+                out.probation.push(json!({
+                    "kind": "verdict", "id": row["id"], "ts": ts, "verdict": "probation",
+                    "evidence": format!("never reached in this device's route log (from {}) before the import; on probation, never retired in the first window", &from[..10.min(from.len())]),
+                    "by": "check", "surface": "sy", "family": "sy", "device": "import",
+                }));
+            }
+        }
+        out.changes.push(row);
+    };
+    let router = sy_route::Router::load(dest);
+    for s in router.skill_views() {
+        if s.triggers.is_empty() {
+            continue;
+        }
+        let class = match s.tier.as_deref() {
+            Some("hub") | Some("foundation") => "hub",
+            Some("spoke") => "spoke",
+            _ => "route",
+        };
+        push(slug("imported-", &s.name), &s.path, class, true, &mut out);
+    }
+    for f in files(dest) {
+        let manifest = f.ends_with(".tool.json") || f == "tool.json" || f.ends_with("/tool.json");
+        if !manifest {
+            continue;
+        }
+        let stem = f
+            .trim_end_matches(".json")
+            .trim_end_matches(".tool")
+            .trim_end_matches("/tool");
+        let name = stem.rsplit('/').next().unwrap_or(stem);
+        push(
+            slug("imported-tool-", name),
+            &f,
+            "detector",
+            false,
+            &mut out,
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -689,5 +880,144 @@ mod tests {
         std::fs::create_dir_all(d.path().join("09-tools")).unwrap();
         std::fs::write(d.path().join(OWN_TOOL), "").unwrap();
         assert!(propose(d.path(), &[], now, "mbp").is_none());
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+
+    fn imported_ws() -> tempfile::TempDir {
+        let d = ws();
+        let r = d.path();
+        std::fs::create_dir_all(r.join("03-skills/palette")).unwrap();
+        std::fs::create_dir_all(r.join("03-skills/quiet")).unwrap();
+        std::fs::create_dir_all(r.join("09-tools")).unwrap();
+        std::fs::write(
+            r.join("03-skills/palette/SKILL.md"),
+            "---\nname: palette\n---\n",
+        )
+        .unwrap();
+        std::fs::write(
+            r.join("03-skills/quiet/SKILL.md"),
+            "---\nname: quiet\n---\n",
+        )
+        .unwrap();
+        std::fs::write(r.join("09-tools/lint.tool.json"), "{}").unwrap();
+        std::fs::write(
+            r.join("03-skills/skills.registry.json"),
+            r#"{"skills":{"palette":{"path":"03-skills/palette/SKILL.md","triggers":["dark-mode palette"],"tier":"spoke"},
+                "quiet":{"path":"03-skills/quiet/SKILL.md","triggers":["quiet thing"],"tier":"hub"},
+                "untriggered":{"path":"03-skills/untriggered/SKILL.md"}}}"#,
+        )
+        .unwrap();
+        git(r, &["init", "-q"]);
+        git(r, &["add", "-A"]);
+        git(r, &["commit", "-q", "-m", "first"]);
+        d
+    }
+
+    #[test]
+    fn import_records_each_rule_unproven_dated_by_git() {
+        let d = imported_ws();
+        let now = at("2026-11-06T00:00:00Z");
+        let out = import_rows(d.path(), d.path(), &[], &[], now);
+        let ids: Vec<&str> = out
+            .changes
+            .iter()
+            .map(|r| r["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            ["imported-palette", "imported-quiet", "imported-tool-lint"]
+        );
+        assert_eq!(out.dated, 3);
+        let palette = &out.changes[0];
+        assert_eq!(palette["test"]["type"], "none");
+        assert_eq!(
+            palette["ts"], "2026-11-06T00:00:00Z",
+            "the window starts at the import"
+        );
+        assert_eq!(
+            palette["ref"].as_str().unwrap().len(),
+            40,
+            "the commit that added it"
+        );
+        assert_eq!(palette["fires"], json!(["03-skills/palette/SKILL.md"]));
+        assert_eq!(out.changes[1]["class"], "hub");
+        assert_eq!(out.changes[2]["class"], "detector");
+        assert!(out.changes[2].get("fires").is_none());
+        assert!(out.probation.is_empty(), "no route log, no claim");
+        let schemas = sy_model::schema::Schemas::load().unwrap();
+        let text = appended("", &out.changes);
+        assert!(
+            sy_check::changes::problems(&text, &schemas).is_empty(),
+            "{:?}",
+            sy_check::changes::problems(&text, &schemas)
+        );
+    }
+
+    #[test]
+    fn import_is_idempotent_and_never_fired_rules_go_on_probation() {
+        let d = imported_ws();
+        let now = at("2026-11-06T00:00:00Z");
+        let routes = vec![json!({"ts":"2026-10-01T00:00:00Z","session":"s1",
+            "targets":["03-skills/palette/SKILL.md"]})];
+        let first = import_rows(d.path(), d.path(), &[], &routes, now);
+        let ids: Vec<&str> = first
+            .probation
+            .iter()
+            .map(|r| r["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            ["imported-quiet"],
+            "only the skill the log never reached"
+        );
+        let mut ledger = first.changes.clone();
+        ledger.extend(first.probation.clone());
+        let schemas = sy_model::schema::Schemas::load().unwrap();
+        assert!(sy_check::changes::problems(&appended("", &ledger), &schemas).is_empty());
+        let again = import_rows(d.path(), d.path(), &ledger, &routes, now);
+        assert!(
+            again.changes.is_empty() && again.probation.is_empty(),
+            "a second import adds nothing"
+        );
+        let s = state(&ledger, &routes);
+        let quiet = s.iter().find(|s| s.id() == "imported-quiet").unwrap();
+        assert!(
+            !is_due(quiet, at("2026-11-10T00:00:00Z")),
+            "no verdict inside the first window"
+        );
+        assert_eq!(
+            evaluate(quiet, d.path()).verdict,
+            "dead",
+            "dead only once its own window ends"
+        );
+    }
+
+    #[test]
+    fn import_without_git_uses_the_path() {
+        let d = ws();
+        std::fs::create_dir_all(d.path().join("09-tools")).unwrap();
+        std::fs::write(d.path().join("09-tools/tool.json"), "{}").unwrap();
+        let out = import_rows(d.path(), d.path(), &[], &[], at("2026-11-06T00:00:00Z"));
+        assert_eq!(out.dated, 0);
+        assert_eq!(out.changes[0]["ref"], "09-tools/tool.json");
+        assert_eq!(out.changes[0]["id"], "imported-tool-09-tools");
     }
 }
