@@ -132,12 +132,17 @@ Commands:
   changes propose <workspace> [--db <path>] [--json]
   changes floor <workspace>
   changes stats <workspace> [--json]
+  changes replay start <workspace> --change <id> --tasks <tasks.json> --out <folder>
+  changes replay score <workspace> --out <folder> --owner <name> [--db <path>]
                         the change ledger (plan 16): each change's guess, tested once its window
                         ends. check runs the due tests (route, repeat, cost; a check test is left
                         to the workspace's own tool) and --write appends the verdicts; propose
                         saves them as a proposal to review, as the service does; floor prints the
                         session_floor a cost test's baseline records; stats gives metrics 22
                         (change yield) and 23 (dead-rule share), tracked, not gated
+                        replay (step 6a, before the agent bridge): a held-out task set run in
+                        copies before and after a change, graded blind by someone other than its
+                        author; score proposes the verdict
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -4878,9 +4883,242 @@ fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String 
         })
 }
 
+/// A commit's tracked files, exported as a plain folder (no `.git`), as Import's snapshot does.
+fn export_commit(repo: &std::path::Path, rev: &str, dest: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let archive = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["archive", "--format=tar", rev])
+        .output()
+        .map_err(|e| format!("git archive: {e}"))?;
+    if !archive.status.success() {
+        return Err(format!(
+            "git archive {rev}: {}",
+            String::from_utf8_lossy(&archive.stderr).trim()
+        ));
+    }
+    let mut tar = std::process::Command::new("tar")
+        .arg("-x")
+        .arg("-C")
+        .arg(dest)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("tar: {e}"))?;
+    if let Some(mut stdin) = tar.stdin.take() {
+        use std::io::Write;
+        stdin
+            .write_all(&archive.stdout)
+            .map_err(|e| format!("tar: {e}"))?;
+    }
+    let status = tar.wait().map_err(|e| format!("tar: {e}"))?;
+    if !status.success() {
+        return Err("tar couldn't unpack the export".into());
+    }
+    Ok(())
+}
+
+/// `sy changes replay start|score` (plan 16 step 6a): task replay before the agent bridge.
+fn changes_replay(args: &[String]) -> (u8, String) {
+    use sy_harness::changes as c;
+    use sy_harness::replay as r;
+    let pos = positionals(
+        args,
+        &[
+            "--change",
+            "--tasks",
+            "--out",
+            "--memory-plugins",
+            "--owner",
+            "--db",
+        ],
+    );
+    let json = args.iter().any(|a| a == "--json");
+    let usage = "sy changes replay start <workspace> --change <id> --tasks <tasks.json> --out <folder>\nsy changes replay score <workspace> --out <folder> --owner <name>";
+    let (Some(which), Some(root_s), Some(out_s)) =
+        (pos.first().copied(), pos.get(1), flag(args, "--out"))
+    else {
+        return (2, usage.to_owned());
+    };
+    let root = std::path::Path::new(root_s);
+    let out = std::path::absolute(out_s).unwrap_or_else(|_| std::path::PathBuf::from(out_s));
+    let rows = c::load(root);
+    match which {
+        "start" => {
+            let (Some(id), Some(tasks_s)) = (flag(args, "--change"), flag(args, "--tasks")) else {
+                return (2, usage.to_owned());
+            };
+            let Some(change) = rows.iter().find(|row| {
+                row.get("kind").and_then(|k| k.as_str()) == Some("change")
+                    && row.get("id").and_then(|i| i.as_str()) == Some(id)
+            }) else {
+                return (
+                    1,
+                    format!("sy changes replay: no change {id} in the ledger"),
+                );
+            };
+            let sha = change.get("ref").and_then(|v| v.as_str()).unwrap_or("");
+            if sha.len() < 7 || !sha.chars().all(|ch| ch.is_ascii_hexdigit()) {
+                return (
+                    1,
+                    format!(
+                        "sy changes replay: {id}'s ref is {sha:?}, not a commit; a replay compares a commit with its parent"
+                    ),
+                );
+            }
+            let tasks_path =
+                std::path::absolute(tasks_s).unwrap_or_else(|_| std::path::PathBuf::from(tasks_s));
+            let set = match std::fs::read_to_string(&tasks_path)
+                .map_err(|e| e.to_string())
+                .and_then(|t| r::TaskSet::parse(&t))
+            {
+                Ok(s) => s,
+                Err(e) => return (1, format!("sy changes replay: {tasks_s}: {e}")),
+            };
+            if out.exists()
+                && std::fs::read_dir(&out)
+                    .map(|mut d| d.next().is_some())
+                    .unwrap_or(true)
+            {
+                return (
+                    1,
+                    format!("sy changes replay: {} isn't empty", out.display()),
+                );
+            }
+            let order = r::blind_order(id, &set.tasks);
+            for (task, a_is_after) in &order {
+                for (label, after) in [("A", *a_is_after), ("B", !*a_is_after)] {
+                    let rev = if after {
+                        sha.to_owned()
+                    } else {
+                        format!("{sha}^")
+                    };
+                    if let Err(e) = export_commit(root, &rev, &out.join(task).join(label)) {
+                        return (1, format!("sy changes replay: {e}"));
+                    }
+                }
+            }
+            let memory: Vec<String> = flag(args, "--memory-plugins")
+                .map(|m| m.split(',').map(|x| x.trim().to_owned()).collect())
+                .unwrap_or_else(|| {
+                    sy_harness::calibrate::DEFAULT_MEMORY_PLUGINS
+                        .iter()
+                        .map(|x| (*x).to_owned())
+                        .collect()
+                });
+            let enabled = std::env::var_os("HOME")
+                .map(|h| std::path::Path::new(&h).join(".claude/settings.json"))
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|v| v.get("enabledPlugins").and_then(|e| e.as_object()).cloned())
+                .unwrap_or_default();
+            let settings = r::isolation(&memory, &enabled, &out, &tasks_path);
+            let key = serde_json::json!({"format": "replay-key/1", "change": id, "after": sha, "before": format!("{sha}^"), "order": order});
+            let writes = [
+                ("replay-settings.json", settings),
+                ("key.json", key),
+                ("grades.json", r::grades_template(id, &set)),
+            ];
+            for (name, v) in writes {
+                if let Err(e) = std::fs::write(
+                    out.join(name),
+                    serde_json::to_string_pretty(&v).expect("serializes"),
+                ) {
+                    return (1, format!("sy changes replay: {e}"));
+                }
+            }
+            let settings_file = out.join("replay-settings.json");
+            let mut text = format!(
+                "Replay of {id}: {} task(s), each in two copies, A and B, one before the change and one after, in an order only key.json knows.\nRun each command in a fresh terminal. Then have someone other than the change's author fill in {} without opening key.json, and run sy changes replay score.\n",
+                set.tasks.len(),
+                out.join("grades.json").display()
+            );
+            for t in &set.tasks {
+                for label in ["A", "B"] {
+                    text.push_str(&format!(
+                        "\n{}/{label}:\n  cd {} && claude --settings {} \"{}\"\n",
+                        t.id,
+                        out.join(&t.id).join(label).display(),
+                        settings_file.display(),
+                        r::prompt(t).replace('"', "\\\"")
+                    ));
+                }
+            }
+            (0, text)
+        }
+        "score" => {
+            let Some(owner) = flag(args, "--owner") else {
+                return (2, usage.to_owned());
+            };
+            let read = |name: &str| -> Result<serde_json::Value, String> {
+                std::fs::read_to_string(out.join(name))
+                    .map_err(|e| format!("{name}: {e}"))
+                    .and_then(|t| serde_json::from_str(&t).map_err(|e| format!("{name}: {e}")))
+            };
+            let (key, grades) = match (read("key.json"), read("grades.json")) {
+                (Ok(k), Ok(g)) => (k, g),
+                (Err(e), _) | (_, Err(e)) => return (1, format!("sy changes replay: {e}")),
+            };
+            let id = key
+                .get("change")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_owned();
+            let order: Vec<(String, bool)> =
+                serde_json::from_value(key.get("order").cloned().unwrap_or_default())
+                    .unwrap_or_default();
+            let author = rows
+                .iter()
+                .find(|row| {
+                    row.get("kind").and_then(|k| k.as_str()) == Some("change")
+                        && row.get("id").and_then(|i| i.as_str()) == Some(id.as_str())
+                })
+                .and_then(|row| row.get("surface").and_then(|s| s.as_str()))
+                .unwrap_or("")
+                .to_owned();
+            if author.is_empty() {
+                return (
+                    1,
+                    format!("sy changes replay: no change {id} in the ledger"),
+                );
+            }
+            let scored = match r::score(&grades, &order, &author, owner) {
+                Ok(s) => s,
+                Err(e) => return (1, format!("sy changes replay: {e}")),
+            };
+            let now = chrono::Utc::now();
+            let row = serde_json::json!({"kind": "verdict", "id": id, "ts": c::stamp(now), "verdict": scored.verdict,
+                "evidence": scored.evidence, "by": scored.by, "surface": "sy", "family": "sy", "device": "replay"});
+            let before = std::fs::read(root.join(c::LEDGER)).unwrap_or_default();
+            let after = c::appended(&String::from_utf8_lossy(&before), &[row]);
+            let p = sy_write::Proposal {
+                title: format!("Record {id}'s task replay verdict in {}", c::LEDGER),
+                why: format!("Task replay (plan 16 step 6a): {}", scored.evidence),
+                changes: vec![sy_write::Change::new(c::LEDGER, before, after.into_bytes())],
+            };
+            let mut store_args = vec![root_s.to_string()];
+            if let Some(db) = flag(args, "--db") {
+                store_args.extend(["--db".to_owned(), db.to_owned()]);
+            }
+            let shown = save_and_show("changes replay score", &store_args, &p, json);
+            if json {
+                return shown;
+            }
+            (
+                shown.0,
+                format!("{}: {}\n{}", scored.verdict, scored.evidence, shown.1),
+            )
+        }
+        _ => (2, usage.to_owned()),
+    }
+}
+
 /// `sy changes`: the change ledger (plan 16 step 3b).
 fn changes(args: &[String]) -> (u8, String) {
     use sy_harness::changes as c;
+    if args.first().map(String::as_str) == Some("replay") {
+        return changes_replay(&args[1..]);
+    }
     let pos = positionals(args, &["--id", "--db"]);
     let json = args.iter().any(|a| a == "--json");
     let Some(root_s) = pos.get(1) else {

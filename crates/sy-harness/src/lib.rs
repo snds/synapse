@@ -26,6 +26,7 @@ pub mod library;
 pub mod lint;
 pub mod model;
 pub mod propose;
+pub mod replay;
 pub mod research;
 pub mod resolve;
 pub mod review;
