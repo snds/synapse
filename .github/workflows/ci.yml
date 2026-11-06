@@ -85,6 +85,8 @@ jobs:
         run: |
           cargo build -q -p sy
           python scripts/t3-check.py target/debug/sy
+      - name: Planted changes (T3, plan 16 §7, against its answer key)
+        run: python scripts/t3-changes.py target/debug/sy
       - name: Intent gate (every harness change since the base explains each loosening)
         if: github.event_name == 'pull_request'
         run: |

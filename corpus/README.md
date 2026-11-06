@@ -6,7 +6,7 @@ Test workspaces for scoring Create, Import and the scanner. The sets are defined
 |---|---|---|
 | **T1: Sean's workspace** | `~/Projects/synapse-sandbox/t1-workspace@<commit>/`, read-only, with a `.snapshot.json` manifest beside it | **Never.** It stays on Sean's Mac. |
 | **T2: Generated workspaces** | `corpus/t2/`: ten fictional people (`profiles.json`, D104), each a workspace `wsx` made (`scripts/build-t2.py`), as git keeps it, with `<id>.expected.json` beside it | Yes |
-| **T3: Seeded breakage** | `corpus/t3/`, with an answer key per copy. Copies based on T1 stay in `corpus/local/`, which is git-ignored. | T2-based copies only |
+| **T3: Seeded breakage** | `corpus/t3/`, with an answer key per copy: `seeded/` for the checks (`scripts/t3-check.py`) and `changes/` for the change evaluator's planted changes, a trigger thief, a dead rule, a token bloater and a sound change (`scripts/t3-changes.py`, plan 16 §7). Copies based on T1 stay in `corpus/local/`, which is git-ignored. | T2-based copies only |
 | **T4: Other formats** | `corpus/t4/`: an Obsidian vault, an `AGENTS.md` repo, Cursor rules, Claude Code skills, a flat `wsx` workspace, plain files | Yes |
 | **Scan fixtures** | `corpus/scan/`: workspaces for the deep scan's security tests. `u1-injection/` has a note that tries to steer a scanning agent (U1); its live test runs Claude Code only when asked. | Yes |
 

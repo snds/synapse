@@ -131,11 +131,13 @@ Commands:
   changes check <workspace> [--id <change>] [--write] [--json]
   changes propose <workspace> [--db <path>] [--json]
   changes floor <workspace>
+  changes stats <workspace> [--json]
                         the change ledger (plan 16): each change's guess, tested once its window
                         ends. check runs the due tests (route, repeat, cost; a check test is left
                         to the workspace's own tool) and --write appends the verdicts; propose
                         saves them as a proposal to review, as the service does; floor prints the
-                        session_floor a cost test's baseline records
+                        session_floor a cost test's baseline records; stats gives metrics 22
+                        (change yield) and 23 (dead-rule share), tracked, not gated
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -4884,7 +4886,7 @@ fn changes(args: &[String]) -> (u8, String) {
     let Some(root_s) = pos.get(1) else {
         return (
             2,
-            "sy changes list|due|check|propose|floor <workspace>".to_owned(),
+            "sy changes list|due|check|propose|floor|stats <workspace>".to_owned(),
         );
     };
     let root = std::path::Path::new(root_s);
@@ -4900,6 +4902,28 @@ fn changes(args: &[String]) -> (u8, String) {
     let device = "unknown";
     match pos.first().copied() {
         Some("floor") => (0, c::floor(root).to_string()),
+        Some("stats") => {
+            let s = c::stats(&rows);
+            if json {
+                return (0, serde_json::to_string(&s).unwrap_or_default());
+            }
+            let pct =
+                |v: Option<f64>| v.map_or("none yet".to_owned(), |x| format!("{:.0}%", x * 100.0));
+            (
+                0,
+                format!(
+                    "{} change(s), {} closed: {} hold, {} regressed, {} dead; {} on probation.\nMetric 22, change yield: {}.\nMetric 23, dead-rule share: {}.",
+                    s.changes,
+                    s.closed,
+                    s.holds,
+                    s.regressed,
+                    s.dead,
+                    s.probation,
+                    pct(s.change_yield),
+                    pct(s.dead_share)
+                ),
+            )
+        }
         Some("list") | Some("due") => {
             let due_only = pos.first() == Some(&"due");
             let shown: Vec<&c::State> = states
@@ -5018,7 +5042,7 @@ fn changes(args: &[String]) -> (u8, String) {
         },
         _ => (
             2,
-            "sy changes list|due|check|propose|floor <workspace>".to_owned(),
+            "sy changes list|due|check|propose|floor|stats <workspace>".to_owned(),
         ),
     }
 }
