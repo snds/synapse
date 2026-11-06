@@ -17,6 +17,7 @@
 pub mod accept;
 pub mod brief;
 pub mod calibrate;
+pub mod changes;
 pub mod checks;
 pub mod compile;
 pub mod gate;

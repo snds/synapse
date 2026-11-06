@@ -121,6 +121,15 @@ Commands:
                         calibration rounds against the owner's sealed notes (plan 15): whether
                         one is due (and an ask for it), the isolated sessions' settings and
                         prompts, and the per-layer score; only counts are kept
+  changes list|due <workspace> [--json]
+  changes check <workspace> [--id <change>] [--write] [--json]
+  changes propose <workspace> [--db <path>] [--json]
+  changes floor <workspace>
+                        the change ledger (plan 16): each change's guess, tested once its window
+                        ends. check runs the due tests (route, repeat, cost; a check test is left
+                        to the workspace's own tool) and --write appends the verdicts; propose
+                        saves them as a proposal to review, as the service does; floor prints the
+                        session_floor a cost test's baseline records
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -344,6 +353,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("work") => work(&args[1..]),
         Some("asks") => asks(&args[1..]),
         Some("calibrate") => calibrate(&args[1..]),
+        Some("changes") => changes(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -4788,6 +4798,153 @@ fn project_name(root: &std::path::Path, baton: &str, args: &[String]) -> String 
                 .filter(|h| !h.is_empty())
                 .unwrap_or_else(|| baton.rsplit('/').nth(1).unwrap_or("Project").to_owned())
         })
+}
+
+/// `sy changes`: the change ledger (plan 16 step 3b).
+fn changes(args: &[String]) -> (u8, String) {
+    use sy_harness::changes as c;
+    let pos = positionals(args, &["--id", "--db"]);
+    let json = args.iter().any(|a| a == "--json");
+    let Some(root_s) = pos.get(1) else {
+        return (
+            2,
+            "sy changes list|due|check|propose|floor <workspace>".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root_s);
+    if !root.is_dir() {
+        return (2, format!("sy changes: can't find the folder {root_s}"));
+    }
+    let routes = std::env::var_os("HOME")
+        .map(|h| c::read_routes(&c::route_log_dir(std::path::Path::new(&h))))
+        .unwrap_or_default();
+    let now = chrono::Utc::now();
+    let rows = c::load(root);
+    let states = c::state(&rows, &routes);
+    let device = "unknown";
+    match pos.first().copied() {
+        Some("floor") => (0, c::floor(root).to_string()),
+        Some("list") | Some("due") => {
+            let due_only = pos.first() == Some(&"due");
+            let shown: Vec<&c::State> = states
+                .iter()
+                .filter(|s| !due_only || c::is_due(s, now))
+                .collect();
+            if json {
+                let v: Vec<serde_json::Value> = shown
+                    .iter()
+                    .map(|s| {
+                        serde_json::json!({"id": s.id(), "closed": s.closed, "due_at": c::stamp(s.due_at),
+                            "due": c::is_due(s, now), "test": s.change.get("test").and_then(|t| t.get("type"))})
+                    })
+                    .collect();
+                return (0, serde_json::Value::Array(v).to_string());
+            }
+            if shown.is_empty() {
+                return (
+                    0,
+                    if due_only {
+                        "Nothing is due."
+                    } else {
+                        "The ledger is empty."
+                    }
+                    .to_owned(),
+                );
+            }
+            let lines: Vec<String> = shown
+                .iter()
+                .map(|s| {
+                    let last = s
+                        .verdicts
+                        .last()
+                        .and_then(|v| v.get("verdict"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("open");
+                    format!(
+                        "{:<32} {:<10} due {}",
+                        s.id(),
+                        last,
+                        &c::stamp(s.due_at)[..10]
+                    )
+                })
+                .collect();
+            (0, lines.join("\n"))
+        }
+        Some("check") => {
+            let picked: Vec<&c::State> = match flag(args, "--id") {
+                Some(id) => states.iter().filter(|s| s.id() == id).collect(),
+                None => states.iter().filter(|s| c::is_due(s, now)).collect(),
+            };
+            if picked.is_empty() {
+                return (
+                    0,
+                    if json {
+                        "[]".to_owned()
+                    } else {
+                        "Nothing to check.".to_owned()
+                    },
+                );
+            }
+            let outs: Vec<c::Outcome> = picked.iter().map(|s| c::evaluate(s, root)).collect();
+            if args.iter().any(|a| a == "--write") {
+                let path = root.join(c::LEDGER);
+                let before = std::fs::read_to_string(&path).unwrap_or_default();
+                let vrows: Vec<serde_json::Value> = outs
+                    .iter()
+                    .map(|o| c::verdict_row(o, now, device))
+                    .collect();
+                if let Err(e) = std::fs::write(&path, c::appended(&before, &vrows)) {
+                    return (1, format!("sy changes check: {e}"));
+                }
+            }
+            let regressed = outs.iter().any(|o| o.verdict == "regressed");
+            if json {
+                let v: Vec<serde_json::Value> = outs
+                    .iter()
+                    .map(|o| serde_json::json!({"id": o.id, "verdict": o.verdict, "evidence": o.evidence, "needs_owner": o.needs_owner}))
+                    .collect();
+                return (u8::from(regressed), serde_json::Value::Array(v).to_string());
+            }
+            let mut lines: Vec<String> = outs
+                .iter()
+                .map(|o| {
+                    format!(
+                        "{:<10} {}: {}{}",
+                        o.verdict,
+                        o.id,
+                        o.evidence,
+                        if o.needs_owner {
+                            "  → for the owner"
+                        } else {
+                            ""
+                        }
+                    )
+                })
+                .collect();
+            if root.join(c::OWN_TOOL).is_file() {
+                lines.push(format!("This workspace has its own evaluator ({}); its verdicts are the ones its session end records.", c::OWN_TOOL));
+            }
+            (u8::from(regressed), lines.join("\n"))
+        }
+        Some("propose") => match c::propose(root, &routes, now, device) {
+            Some((p, _)) => save_and_show("changes propose", &args[1..], &p, json),
+            None => (
+                0,
+                if root.join(c::OWN_TOOL).is_file() {
+                    format!(
+                        "This workspace evaluates its own ledger ({}); nothing to propose.",
+                        c::OWN_TOOL
+                    )
+                } else {
+                    "Nothing is due.".to_owned()
+                },
+            ),
+        },
+        _ => (
+            2,
+            "sy changes list|due|check|propose|floor <workspace>".to_owned(),
+        ),
+    }
 }
 
 /// `sy asks list|check|add|answer|drop|view|copy|sync <workspace> <baton> …` (plan 14, A0–A3): a
