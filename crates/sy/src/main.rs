@@ -73,6 +73,12 @@ Commands:
   import inventory <folder> [--dialect <d>] [--json]
                         Import B: the dialect (detected, with why), every file typed, excluded
                         or unknown, and coverage: the share accounted for and mapped
+  import changes <source> <workspace> [--write] [--json]
+                        plan 16 §6: one change-ledger row for each rule the imported workspace
+                        already has (each routable skill and check tool), unproven, dated by the
+                        commit that added it in the source's git history, its window starting
+                        now; a skill this device's route log never reached goes on probation.
+                        Rows already in the ledger are skipped; --write appends the rest
   import baseline <folder> [--edge <jsonl>] [--out <file>] [--json]
                         Import C: the source's routing answers for a fixed request set, twice
   import compare <baseline.json> <folder> [--json]
@@ -1952,6 +1958,75 @@ fn load_exceptions(
     }
 }
 
+/// `sy import changes`: the imported workspace's existing rules, as unproven ledger rows.
+fn import_changes(args: &[String], source: &str, workspace: &str, json: bool) -> (u8, String) {
+    use sy_harness::changes as c;
+    let (src, dest) = (
+        std::path::Path::new(source),
+        std::path::Path::new(workspace),
+    );
+    if !src.is_dir() || !dest.is_dir() {
+        return (
+            2,
+            "sy import changes <source> <workspace>: both must be folders".to_owned(),
+        );
+    }
+    let routes = std::env::var_os("HOME")
+        .map(|h| c::read_routes(&c::route_log_dir(std::path::Path::new(&h))))
+        .unwrap_or_default();
+    let existing = c::load(dest);
+    let out = c::import_rows(src, dest, &existing, &routes, chrono::Utc::now());
+    let mut rows = out.changes.clone();
+    rows.extend(out.probation.clone());
+    if args.iter().any(|a| a == "--write") && !rows.is_empty() {
+        let path = dest.join(c::LEDGER);
+        let before = std::fs::read_to_string(&path).unwrap_or_default();
+        if let Some(dir) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(dir)
+        {
+            return (1, format!("sy import changes: {e}"));
+        }
+        if let Err(e) = std::fs::write(&path, c::appended(&before, &rows)) {
+            return (1, format!("sy import changes: {e}"));
+        }
+    }
+    if json {
+        return (
+            0,
+            serde_json::json!({"changes": out.changes, "probation": out.probation, "dated": out.dated}).to_string(),
+        );
+    }
+    if out.changes.is_empty() {
+        return (
+            0,
+            "Every rule is already in the ledger; nothing to add.".to_owned(),
+        );
+    }
+    let mut text = format!(
+        "{} rule(s) start unproven ({} dated by the source's git history); their window starts now.",
+        out.changes.len(),
+        out.dated
+    );
+    if routes.is_empty() {
+        text.push_str("\nNo route log on this device, so no rule is called never-fired.");
+    } else if !out.probation.is_empty() {
+        let ids: Vec<&str> = out
+            .probation
+            .iter()
+            .filter_map(|r| r["id"].as_str())
+            .collect();
+        text.push_str(&format!(
+            "\n{} skill(s) this device's route log never reached go on probation, never retire: {}",
+            ids.len(),
+            ids.join(", ")
+        ));
+    }
+    if !args.iter().any(|a| a == "--write") {
+        text.push_str("\nNothing written; add --write to append them to the ledger.");
+    }
+    (0, text)
+}
+
 /// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.
 fn import(args: &[String]) -> (u8, String) {
     let json = args.iter().any(|a| a == "--json");
@@ -1975,6 +2050,7 @@ fn import(args: &[String]) -> (u8, String) {
         ],
     );
     match pos.as_slice() {
+        ["changes", source, workspace] => import_changes(args, source, workspace, json),
         ["snapshot", source] => {
             let Some(into) = flag(args, "--into") else {
                 return (2, "sy import snapshot: --into <folder> is required (where the snapshot goes)".to_owned());
