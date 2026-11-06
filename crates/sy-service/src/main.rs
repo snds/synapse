@@ -298,6 +298,64 @@ fn tray_loop(
                     }
                 });
             }
+            // The change ledger (plan 16 step 3b, D187): once a day, the due changes' tests run
+            // with no agent, and their verdicts become one proposal to review (D184: never an
+            // undo, never a write on its own). A workspace with its own evaluator is left to it,
+            // and while an earlier verdict proposal waits for review, no second one is made.
+            if let Some(store) = shared.store.clone() {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(5 * 60));
+                    loop {
+                        if let Ok(root) = ix.lock().map(|i| i.root().to_path_buf()) {
+                            let waiting = store.list().unwrap_or_default().iter().any(|s| {
+                                s.state == sy_write::store::State::Proposed
+                                    && s.changes
+                                        .iter()
+                                        .any(|c| c.path == sy_harness::changes::LEDGER)
+                            });
+                            let routes = std::env::var_os("HOME")
+                                .map(|h| {
+                                    sy_harness::changes::read_routes(
+                                        &sy_harness::changes::route_log_dir(std::path::Path::new(
+                                            &h,
+                                        )),
+                                    )
+                                })
+                                .unwrap_or_default();
+                            let made = if waiting {
+                                None
+                            } else {
+                                sy_harness::changes::propose(
+                                    &root,
+                                    &routes,
+                                    chrono::Utc::now(),
+                                    "unknown",
+                                )
+                            };
+                            if let Some((proposal, _)) = made {
+                                let created = chrono::Local::now()
+                                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                                match store.save(&proposal, &created) {
+                                    Ok(saved) => {
+                                        let data = serde_json::json!({"id": saved.id, "title": saved.title,
+                                            "files": [sy_harness::changes::LEDGER]});
+                                        notify(&shared, "proposal", &data);
+                                        if let Some(api) = &api {
+                                            api.broadcast(
+                                                "proposal",
+                                                shared.event_data("proposal", data),
+                                            );
+                                        }
+                                    }
+                                    Err(e) => eprintln!("sy-service: change ledger: {e}"),
+                                }
+                            }
+                        }
+                        std::thread::sleep(Duration::from_secs(24 * 3600));
+                    }
+                });
+            }
             // Watch (Stage 4 item 5): it looks at this device's accounts and setup soon after
             // start, then every 30 minutes. A new problem notifies once; every finding joins
             // Health's issues. It reads no token and changes nothing.

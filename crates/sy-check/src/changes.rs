@@ -99,6 +99,18 @@ fn schema_problem(row: &Value, errs: Vec<String>) -> String {
     {
         return format!("is a {kind} row with a field the schema doesn't have: `{extra}`");
     }
+    let id = row.get("id").and_then(Value::as_str).unwrap_or_default();
+    let slug = id.len() >= 2
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !id.starts_with('-');
+    if !slug {
+        return format!(
+            "is a {kind} row whose `id` `{id}` isn't a slug of 2 to 64 lowercase letters, digits and hyphens"
+        );
+    }
     if kind == "verdict" {
         let by = row.get("by").and_then(Value::as_str).unwrap_or_default();
         if !matches!(by, "check" | "owner" | "sean") {
@@ -179,6 +191,13 @@ mod tests {
         let found = problems(&format!("{VERDICT}\n{CHANGE}\n"), &schemas());
         assert_eq!(found.len(), 1);
         assert!(found[0].1.contains("no change above"));
+    }
+
+    #[test]
+    fn a_short_id_is_named() {
+        let bad = CHANGE.replace(r#""id":"route-palette""#, r#""id":"a""#);
+        let found = problems(&format!("{bad}\n"), &schemas());
+        assert!(found[0].1.contains("isn't a slug"), "{}", found[0].1);
     }
 
     #[test]

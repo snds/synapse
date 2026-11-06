@@ -1,0 +1,693 @@
+//! The change evaluator in the engine (plan 16 step 3b, D182–D190).
+//!
+//! A workspace's change ledger (`06-context/change-ledger.jsonl`, schema
+//! `schemas/v1/change-effect.schema.json`) records each change's guess, test and window; this
+//! module works out which changes are due and runs their tests, with no agent. It mirrors the
+//! workspace's `09-tools/change-ledger.py`, so the two give the same verdict on the same row:
+//!
+//! - **Due (D185):** `window_days` passed since the change (or its latest probation), and with
+//!   `fires`, `window_sessions` relevant sessions in the route log; a change that never fired is
+//!   due at `window_days`, and any change at four times `window_days`.
+//! - **route:** every `expect` skill loads, in order, and no `forbid` skill, through `sy-route`.
+//! - **repeat:** the rule-of-three log (`06-context/rule-of-three.jsonl`) has no row for the
+//!   pattern after the change.
+//! - **cost:** `session_floor` measured by the engine ([`floor`]), against the baseline. Only in a
+//!   workspace without its own harness (`09-tools/workspace-harness.py`): there, the baseline was
+//!   measured by that harness's formula, and comparing the two would raise false regressions.
+//!   Every other metric, and any cost test where a harness exists, is probation that says so.
+//! - **check:** never run here. A `check` test runs a workspace script, and the service runs only
+//!   tools a person approved (D80, X2), so it's probation: "run by the workspace's own tool".
+//! - **dead:** with `fires`, no routed turn in this device's route log reached those paths since
+//!   the change. With no log, or one that starts after the change, the dead test is skipped and
+//!   the evidence says so.
+//!
+//! Nothing here writes. The CLI appends verdicts when asked (`sy changes check --write`); the
+//! service proposes them for review (D184: a regressed or dead change is an ask, never an undo).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+use serde_json::{Value, json};
+
+/// Where the ledger lives (D190).
+pub const LEDGER: &str = "06-context/change-ledger.jsonl";
+/// The rule-of-three log the repeat test reads.
+pub const RULE3: &str = "06-context/rule-of-three.jsonl";
+/// A workspace with its own evaluator: the service leaves its ledger to it.
+pub const OWN_TOOL: &str = "09-tools/change-ledger.py";
+/// A workspace with its own token harness: the engine doesn't measure its costs.
+pub const OWN_HARNESS: &str = "09-tools/workspace-harness.py";
+/// The files every session reads at start, as the engine measures them.
+pub const FLOOR: [&str; 4] = [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "06-context/CRITICAL_FACTS.md",
+    "04-preferences/user-preferences.md",
+];
+const DEFAULT_WINDOW_SESSIONS: i64 = 5;
+const DEFAULT_MAX_INCREASE: i64 = 200;
+const WINDOW_CAP: i64 = 4;
+const CLOSING: [&str; 3] = ["holds", "regressed", "dead"];
+
+/// The engine's `session_floor`: a quarter of the bytes of the [`FLOOR`] files.
+pub fn floor(root: &Path) -> i64 {
+    FLOOR
+        .iter()
+        .map(|f| std::fs::metadata(root.join(f)).map_or(0, |m| m.len() as i64) / 4)
+        .sum()
+}
+
+fn parse_ts(s: &str) -> Option<DateTime<Utc>> {
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%SZ")
+        .ok()
+        .map(|n| n.and_utc())
+}
+
+/// `2026-11-05T15:12:21Z`.
+pub fn stamp(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn read_jsonl(path: &Path) -> Vec<Value> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(Value::is_object)
+        .collect()
+}
+
+/// This device's routed turns: `~/.config/snds-workspace/telemetry/routes/*.jsonl`.
+pub fn route_log_dir(home: &Path) -> PathBuf {
+    home.join(".config/snds-workspace/telemetry/routes")
+}
+
+/// Every routed turn in a route-log folder, oldest file first.
+pub fn read_routes(dir: &Path) -> Vec<Value> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = rd
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .flat_map(|f| read_jsonl(f))
+        .filter(|r| {
+            r.get("ts")
+                .and_then(Value::as_str)
+                .and_then(parse_ts)
+                .is_some()
+        })
+        .collect()
+}
+
+/// Relevant sessions for a change with `fires`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fires {
+    /// False when there's no log, or it starts after the change was recorded.
+    pub covered: bool,
+    pub sessions: i64,
+    pub log_from: Option<String>,
+}
+
+fn strs(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn fire_stats(change: &Value, routes: &[Value]) -> Option<Fires> {
+    let fires: BTreeSet<String> = strs(change.get("fires")).into_iter().collect();
+    if fires.is_empty() {
+        return None;
+    }
+    let since = change.get("ts").and_then(Value::as_str).and_then(parse_ts);
+    let times: Vec<DateTime<Utc>> = routes
+        .iter()
+        .filter_map(|r| r.get("ts").and_then(Value::as_str).and_then(parse_ts))
+        .collect();
+    let Some(first) = times.iter().min().copied() else {
+        return Some(Fires {
+            covered: false,
+            sessions: 0,
+            log_from: None,
+        });
+    };
+    let mut hits = BTreeSet::new();
+    for r in routes {
+        let t = r.get("ts").and_then(Value::as_str).and_then(parse_ts);
+        let reached = strs(r.get("targets")).iter().any(|t| fires.contains(t));
+        if let (Some(t), Some(s)) = (t, since)
+            && t >= s
+            && reached
+        {
+            let key = r
+                .get("session")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .or_else(|| r.get("ts").and_then(Value::as_str))
+                .unwrap_or_default();
+            hits.insert(key.to_owned());
+        }
+    }
+    Some(Fires {
+        covered: since.is_some_and(|s| first <= s),
+        sessions: hits.len() as i64,
+        log_from: Some(stamp(first)),
+    })
+}
+
+/// One change and what's known about it.
+#[derive(Debug, Clone)]
+pub struct State {
+    pub change: Value,
+    pub verdicts: Vec<Value>,
+    pub closed: Option<String>,
+    pub probations: usize,
+    pub due_at: DateTime<Utc>,
+    pub cap_at: DateTime<Utc>,
+    pub fires: Option<Fires>,
+}
+
+impl State {
+    pub fn id(&self) -> &str {
+        self.change.get("id").and_then(Value::as_str).unwrap_or("")
+    }
+}
+
+/// Every change in the ledger, in ledger order.
+pub fn state(rows: &[Value], routes: &[Value]) -> Vec<State> {
+    let mut order = Vec::new();
+    let mut by_id: BTreeMap<String, State> = BTreeMap::new();
+    for r in rows {
+        let id = r
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        match r.get("kind").and_then(Value::as_str) {
+            Some("change") if !by_id.contains_key(&id) => {
+                order.push(id.clone());
+                by_id.insert(
+                    id,
+                    State {
+                        change: r.clone(),
+                        verdicts: Vec::new(),
+                        closed: None,
+                        probations: 0,
+                        due_at: Utc::now(),
+                        cap_at: Utc::now(),
+                        fires: None,
+                    },
+                );
+            }
+            Some("verdict") => {
+                if let Some(s) = by_id.get_mut(&id) {
+                    s.verdicts.push(r.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|id| by_id.remove(&id))
+        .map(|mut s| {
+            let v = |r: &Value| {
+                r.get("verdict")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            s.closed = s
+                .verdicts
+                .iter()
+                .rev()
+                .map(v)
+                .find(|x| CLOSING.contains(&x.as_str()));
+            let probations: Vec<&Value> =
+                s.verdicts.iter().filter(|r| v(r) == "probation").collect();
+            s.probations = probations.len();
+            let start_s = probations
+                .last()
+                .map(|r| r.get("ts").and_then(Value::as_str).unwrap_or(""))
+                .unwrap_or_else(|| s.change.get("ts").and_then(Value::as_str).unwrap_or(""));
+            let start = parse_ts(start_s).unwrap_or_else(Utc::now);
+            let days = s
+                .change
+                .get("window_days")
+                .and_then(Value::as_i64)
+                .unwrap_or(14);
+            s.due_at = start + Duration::days(days);
+            s.cap_at = start + Duration::days(days * WINDOW_CAP);
+            s.fires = fire_stats(&s.change, routes);
+            s
+        })
+        .collect()
+}
+
+/// Whether a change is due a verdict now.
+pub fn is_due(s: &State, now: DateTime<Utc>) -> bool {
+    if s.closed.is_some() || s.due_at > now {
+        return false;
+    }
+    let Some(f) = &s.fires else { return true };
+    if !f.covered || f.sessions == 0 || s.cap_at <= now {
+        return true;
+    }
+    let need = s
+        .change
+        .get("window_sessions")
+        .and_then(Value::as_i64)
+        .unwrap_or(DEFAULT_WINDOW_SESSIONS);
+    f.sessions >= need
+}
+
+/// A verdict and its one line of evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outcome {
+    pub id: String,
+    pub verdict: String,
+    pub evidence: String,
+    /// Regressed, dead, or a second probation: the owner decides (D184).
+    pub needs_owner: bool,
+}
+
+fn route_test(test: &Value, root: &Path) -> (String, String) {
+    let router = sy_route::Router::load(root);
+    let utterance = test.get("utterance").and_then(Value::as_str).unwrap_or("");
+    let load = router.load_set(utterance).load;
+    let expect = strs(test.get("expect"));
+    let forbid = strs(test.get("forbid"));
+    let missing: Vec<&String> = expect.iter().filter(|s| !load.contains(s)).collect();
+    let extra: Vec<&String> = forbid.iter().filter(|s| load.contains(s)).collect();
+    if !missing.is_empty() || !extra.is_empty() {
+        let mut bits = Vec::new();
+        if !missing.is_empty() {
+            bits.push(format!("missing {}", join(&missing)));
+        }
+        if !extra.is_empty() {
+            bits.push(format!("loaded forbidden {}", join(&extra)));
+        }
+        return ("regressed".into(), bits.join("; "));
+    }
+    let mut it = load.iter();
+    if !expect.iter().all(|x| it.any(|y| y == x)) {
+        return (
+            "regressed".into(),
+            format!("out of order: loaded {}", load.join(", ")),
+        );
+    }
+    let shown = if load.is_empty() {
+        "nothing".to_owned()
+    } else {
+        load.join(", ")
+    };
+    ("holds".into(), format!("loads {shown}"))
+}
+
+fn join(v: &[&String]) -> String {
+    v.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+}
+
+fn repeat_test(test: &Value, change: &Value, root: &Path) -> (String, String) {
+    let pattern = test.get("pattern").and_then(Value::as_str).unwrap_or("");
+    let since = change.get("ts").and_then(Value::as_str).and_then(parse_ts);
+    let hits: Vec<String> = read_jsonl(&root.join(RULE3))
+        .iter()
+        .filter(|r| r.get("pattern").and_then(Value::as_str) == Some(pattern))
+        .filter(|r| {
+            let t = r.get("ts").and_then(Value::as_str).and_then(parse_ts);
+            matches!((t, since), (Some(t), Some(s)) if t > s)
+        })
+        .map(|r| {
+            r.get("instance_ref")
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+                .to_owned()
+        })
+        .collect();
+    if hits.is_empty() {
+        return (
+            "holds".into(),
+            format!("pattern {pattern} has not come back"),
+        );
+    }
+    let shown: Vec<&str> = hits.iter().take(3).map(String::as_str).collect();
+    (
+        "regressed".into(),
+        format!(
+            "pattern {pattern} came back {} time(s): {}",
+            hits.len(),
+            shown.join(", ")
+        ),
+    )
+}
+
+fn cost_test(test: &Value, change: &Value, root: &Path) -> (String, String) {
+    let metric = test.get("metric").and_then(Value::as_str).unwrap_or("");
+    if root.join(OWN_HARNESS).is_file() {
+        return (
+            "probation".into(),
+            format!("{metric} is measured by the workspace's own harness; run its ledger tool"),
+        );
+    }
+    if metric != "session_floor" {
+        return (
+            "probation".into(),
+            format!("the engine measures only session_floor, not {metric}"),
+        );
+    }
+    let Some(base) = change.get("baseline").and_then(Value::as_i64) else {
+        return ("probation".into(), "the cost test has no baseline".into());
+    };
+    let now = floor(root);
+    let allowed = test
+        .get("max_increase")
+        .and_then(Value::as_i64)
+        .unwrap_or(DEFAULT_MAX_INCREASE);
+    if now - base > allowed {
+        return (
+            "regressed".into(),
+            format!(
+                "session_floor grew {} tokens ({base} → {now}), more than {allowed}",
+                now - base
+            ),
+        );
+    }
+    ("holds".into(), format!("session_floor {base} → {now}"))
+}
+
+fn apply_fires(s: &State, v: String, ev: String) -> (String, String) {
+    let Some(f) = &s.fires else { return (v, ev) };
+    if !f.covered {
+        let why = match &f.log_from {
+            None => "no route log on this device".to_owned(),
+            Some(from) => format!("route log starts {}", &from[..10.min(from.len())]),
+        };
+        return (v, format!("{ev}; dead test skipped ({why})"));
+    }
+    let fires = strs(s.change.get("fires")).join(", ");
+    let since = s.change.get("ts").and_then(Value::as_str).unwrap_or("");
+    if f.sessions == 0 {
+        return (
+            "dead".into(),
+            format!(
+                "no routed turn on this device reached {fires} since {}",
+                &since[..10.min(since.len())]
+            ),
+        );
+    }
+    let need = s
+        .change
+        .get("window_sessions")
+        .and_then(Value::as_i64)
+        .unwrap_or(DEFAULT_WINDOW_SESSIONS);
+    if f.sessions < need && v == "holds" {
+        return (
+            "probation".into(),
+            format!(
+                "{ev}; only {} of {need} relevant sessions by the window's cap",
+                f.sessions
+            ),
+        );
+    }
+    (
+        v,
+        format!("{ev}; {} relevant session(s) on this device", f.sessions),
+    )
+}
+
+/// Runs one change's test, then the dead test and the session window.
+pub fn evaluate(s: &State, root: &Path) -> Outcome {
+    let test = s.change.get("test").cloned().unwrap_or(Value::Null);
+    let (v, ev) = match test.get("type").and_then(Value::as_str) {
+        Some("route") => route_test(&test, root),
+        Some("repeat") => repeat_test(&test, &s.change, root),
+        Some("cost") => cost_test(&test, &s.change, root),
+        Some("check") => (
+            "probation".into(),
+            "a check test is run by the workspace's own tool, never unattended".into(),
+        ),
+        _ => (
+            "probation".into(),
+            "no test can prove this guess; the owner closes it".into(),
+        ),
+    };
+    let (verdict, evidence) = apply_fires(s, v, ev);
+    let needs_owner = verdict == "regressed"
+        || verdict == "dead"
+        || (verdict == "probation" && s.probations >= 1);
+    let evidence: String = evidence.chars().take(200).collect();
+    Outcome {
+        id: s.id().to_owned(),
+        verdict,
+        evidence,
+        needs_owner,
+    }
+}
+
+/// The ledger's rows, read from a workspace.
+pub fn load(root: &Path) -> Vec<Value> {
+    read_jsonl(&root.join(LEDGER))
+}
+
+/// A verdict row for the ledger, by the engine's check (D186).
+pub fn verdict_row(o: &Outcome, now: DateTime<Utc>, device: &str) -> Value {
+    json!({
+        "kind": "verdict", "id": o.id, "ts": stamp(now), "verdict": o.verdict,
+        "evidence": o.evidence, "by": "check", "surface": "sy", "family": "sy", "device": device,
+    })
+}
+
+/// The ledger's text with these verdicts appended, one line each.
+pub fn appended(before: &str, rows: &[Value]) -> String {
+    let mut out = before.to_owned();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    for r in rows {
+        out.push_str(&r.to_string());
+        out.push('\n');
+    }
+    out
+}
+
+/// The service's proposal for the due changes: their verdicts appended to the ledger, for the
+/// owner to accept. None when nothing is due, or the workspace evaluates its own ledger.
+pub fn propose(
+    root: &Path,
+    routes: &[Value],
+    now: DateTime<Utc>,
+    device: &str,
+) -> Option<(sy_write::Proposal, Vec<Outcome>)> {
+    if root.join(OWN_TOOL).is_file() {
+        return None;
+    }
+    let rows = load(root);
+    let due: Vec<State> = state(&rows, routes)
+        .into_iter()
+        .filter(|s| is_due(s, now))
+        .collect();
+    if due.is_empty() {
+        return None;
+    }
+    let outcomes: Vec<Outcome> = due.iter().map(|s| evaluate(s, root)).collect();
+    let before = std::fs::read(root.join(LEDGER)).unwrap_or_default();
+    let vrows: Vec<Value> = outcomes
+        .iter()
+        .map(|o| verdict_row(o, now, device))
+        .collect();
+    let after = appended(&String::from_utf8_lossy(&before), &vrows);
+    let owner: Vec<&str> = outcomes
+        .iter()
+        .filter(|o| o.needs_owner)
+        .map(|o| o.id.as_str())
+        .collect();
+    let why = if owner.is_empty() {
+        format!(
+            "{} change(s) reached the end of their window (plan 16)",
+            outcomes.len()
+        )
+    } else {
+        format!(
+            "{} change(s) reached the end of their window (plan 16); {} need your decision: {}",
+            outcomes.len(),
+            owner.len(),
+            owner.join(", ")
+        )
+    };
+    Some((
+        sy_write::Proposal {
+            title: format!("Record {} change verdict(s) in {LEDGER}", outcomes.len()),
+            why,
+            changes: vec![sy_write::Change::new(LEDGER, before, after.into_bytes())],
+        },
+        outcomes,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ws() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("06-context")).unwrap();
+        d
+    }
+
+    fn change(id: &str, test: Value, extra: Value) -> Value {
+        let mut c = json!({"kind":"change","id":id,"ts":"2026-10-01T00:00:00Z","ref":"x","class":"route",
+            "guess":"If I add this, the next agent does y.","test":test,"window_days":14,
+            "surface":"s","family":"f","device":"d"});
+        if let (Some(o), Some(e)) = (c.as_object_mut(), extra.as_object()) {
+            for (k, v) in e {
+                o.insert(k.clone(), v.clone());
+            }
+        }
+        c
+    }
+
+    fn at(s: &str) -> DateTime<Utc> {
+        parse_ts(s).unwrap()
+    }
+
+    #[test]
+    fn due_after_the_window_and_not_before() {
+        let rows = vec![change("a", json!({"type":"none"}), json!({}))];
+        let s = &state(&rows, &[])[0];
+        assert!(!is_due(s, at("2026-10-10T00:00:00Z")));
+        assert!(is_due(s, at("2026-10-16T00:00:00Z")));
+    }
+
+    #[test]
+    fn a_closing_verdict_ends_it_and_probation_extends_it() {
+        let mut rows = vec![change("a", json!({"type":"none"}), json!({}))];
+        rows.push(
+            json!({"kind":"verdict","id":"a","ts":"2026-10-16T00:00:00Z","verdict":"probation"}),
+        );
+        let s = &state(&rows, &[])[0];
+        assert!(!is_due(s, at("2026-10-20T00:00:00Z")));
+        assert!(is_due(s, at("2026-10-31T00:00:00Z")));
+        rows.push(json!({"kind":"verdict","id":"a","ts":"2026-10-31T00:00:00Z","verdict":"holds"}));
+        assert!(!is_due(&state(&rows, &[])[0], at("2026-12-31T00:00:00Z")));
+    }
+
+    #[test]
+    fn check_tests_never_run_and_a_second_probation_needs_the_owner() {
+        let d = ws();
+        let mut rows = vec![change(
+            "a",
+            json!({"type":"check","tool":"09-tools/x.py"}),
+            json!({}),
+        )];
+        let o = evaluate(&state(&rows, &[])[0], d.path());
+        assert_eq!((o.verdict.as_str(), o.needs_owner), ("probation", false));
+        rows.push(
+            json!({"kind":"verdict","id":"a","ts":"2026-10-16T00:00:00Z","verdict":"probation"}),
+        );
+        assert!(evaluate(&state(&rows, &[])[0], d.path()).needs_owner);
+    }
+
+    #[test]
+    fn repeat_regresses_when_the_pattern_comes_back() {
+        let d = ws();
+        let rows = vec![change(
+            "a",
+            json!({"type":"repeat","pattern":"gap"}),
+            json!({}),
+        )];
+        assert_eq!(evaluate(&state(&rows, &[])[0], d.path()).verdict, "holds");
+        std::fs::write(
+            d.path().join(RULE3),
+            "{\"ts\":\"2026-10-03T00:00:00Z\",\"pattern\":\"gap\",\"instance_ref\":\"a.md\"}\n",
+        )
+        .unwrap();
+        let o = evaluate(&state(&rows, &[])[0], d.path());
+        assert_eq!(o.verdict, "regressed");
+        assert!(o.needs_owner);
+    }
+
+    #[test]
+    fn cost_uses_the_engine_floor_unless_the_workspace_has_a_harness() {
+        let d = ws();
+        std::fs::write(d.path().join("AGENTS.md"), "x".repeat(4000)).unwrap();
+        let t = json!({"type":"cost","metric":"session_floor","max_increase":100});
+        let rows = vec![change("a", t.clone(), json!({"baseline": 1000}))];
+        assert_eq!(evaluate(&state(&rows, &[])[0], d.path()).verdict, "holds");
+        let rows = vec![change("a", t, json!({"baseline": 800}))];
+        assert_eq!(
+            evaluate(&state(&rows, &[])[0], d.path()).verdict,
+            "regressed"
+        );
+        std::fs::create_dir_all(d.path().join("09-tools")).unwrap();
+        std::fs::write(d.path().join(OWN_HARNESS), "").unwrap();
+        assert_eq!(
+            evaluate(&state(&rows, &[])[0], d.path()).verdict,
+            "probation"
+        );
+    }
+
+    #[test]
+    fn dead_when_nothing_reached_the_change_and_skipped_without_a_log() {
+        let d = ws();
+        let rows = vec![change(
+            "a",
+            json!({"type":"none"}),
+            json!({"fires":["03-skills/x/SKILL.md"]}),
+        )];
+        let old =
+            json!({"ts":"2026-09-01T00:00:00Z","session":"s0","targets":["03-skills/y/SKILL.md"]});
+        let o = evaluate(&state(&rows, std::slice::from_ref(&old))[0], d.path());
+        assert_eq!((o.verdict.as_str(), o.needs_owner), ("dead", true));
+        let o = evaluate(&state(&rows, &[])[0], d.path());
+        assert!(o.evidence.contains("dead test skipped"));
+        let hit = |t: &str, s: &str| json!({"ts":t,"session":s,"targets":["03-skills/x/SKILL.md"]});
+        let routes = vec![old, hit("2026-10-02T00:00:00Z", "s1")];
+        let s = &state(&rows, &routes)[0];
+        assert!(
+            !is_due(s, at("2026-10-20T00:00:00Z")),
+            "one of five sessions waits"
+        );
+        assert!(is_due(s, at("2026-11-27T00:00:00Z")), "due at the cap");
+    }
+
+    #[test]
+    fn the_service_proposes_verdicts_and_leaves_a_workspace_with_its_own_tool_alone() {
+        let d = ws();
+        let line = change(
+            "gap-fix",
+            json!({"type":"repeat","pattern":"gap"}),
+            json!({}),
+        )
+        .to_string();
+        std::fs::write(d.path().join(LEDGER), format!("{line}\n")).unwrap();
+        let now = at("2026-10-20T00:00:00Z");
+        let (p, outs) = propose(d.path(), &[], now, "mbp").expect("one change is due");
+        assert_eq!(outs.len(), 1);
+        let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
+        let last: Value = serde_json::from_str(after.lines().last().unwrap()).unwrap();
+        assert_eq!(last["by"], "check");
+        assert_eq!(last["verdict"], "holds");
+        let schemas = sy_model::schema::Schemas::load().unwrap();
+        assert!(
+            sy_check::changes::problems(&after, &schemas).is_empty(),
+            "the verdict fits the schema: {:?}",
+            sy_check::changes::problems(&after, &schemas)
+        );
+        std::fs::create_dir_all(d.path().join("09-tools")).unwrap();
+        std::fs::write(d.path().join(OWN_TOOL), "").unwrap();
+        assert!(propose(d.path(), &[], now, "mbp").is_none());
+    }
+}
