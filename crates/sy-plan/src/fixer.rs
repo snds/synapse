@@ -269,7 +269,10 @@ fn issues_alone(path: &str, text: &str, layout: &Layout) -> Result<Vec<(String, 
     Ok(report
         .issues
         .iter()
-        .filter(|i| i.nodes.iter().any(|n| n == path))
+        // A migration-pending note shares its check's name with the defect it isn't (an invalid
+        // frontmatter fixed into a valid but unmigrated one is still `structure.schema`), so it
+        // would read as "still there". It's never asked about, so it's never counted.
+        .filter(|i| i.nodes.iter().any(|n| n == path) && !i.is_pending())
         .map(|i| (i.check.clone(), format!("{:?}", i.severity).to_lowercase()))
         .collect())
 }
@@ -506,6 +509,34 @@ mod tests {
             }],
         };
         (d, layout, long, ask)
+    }
+
+    /// A note whose title holds ": " is invalid YAML; quoted, it's valid but not yet migrated,
+    /// which the checks note under the same name. That note isn't the issue, so it's fixed.
+    #[test]
+    fn a_fix_that_leaves_only_a_migration_note_is_a_fix() {
+        let layout = crate::dialect::layout("wsx").unwrap();
+        let path = "07-projects/25-fontface/notes/plan.md";
+        let before = "---\ntitle: Fontface — fonts: a plan\ntype: note\n---\n# Plan\n";
+        let after = "---\ntitle: \"Fontface — fonts: a plan\"\ntype: note\n---\n# Plan\n";
+        let asked = [Asked {
+            check: "structure.schema".into(),
+            summary: "Frontmatter no YAML reader accepts".into(),
+            fix: "Quote the value the message points at.".into(),
+            change: String::new(),
+        }];
+        assert_eq!(verify(path, before, after, &asked, &layout), Ok(()));
+        assert!(
+            verify(
+                path,
+                before,
+                &before.replace("# Plan", "# Plans"),
+                &asked,
+                &layout
+            )
+            .unwrap_err()
+            .contains("still there")
+        );
     }
 
     #[test]
