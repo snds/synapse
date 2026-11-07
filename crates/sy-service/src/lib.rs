@@ -40,6 +40,7 @@ pub mod sessions;
 pub mod settings;
 pub mod status;
 pub mod uninstall;
+pub mod upkeep;
 pub mod views;
 pub mod watch;
 

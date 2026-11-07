@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { forYou } from "@/lib/remedy";
 import {
   Avatar, AvatarFallback, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, Icon, IconButton, type IconName,
@@ -104,14 +105,15 @@ function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: s
       )}
     >
       {n > 9 ? "9+" : n}
-      <span className="sr-only"> ({n}) {label}</span>
+      <span className="sr-only">{n > 9 ? ` (${n})` : ""} {label}</span>
     </span>
   );
 }
 
 export function Rail({ place, collapsed = false, onCollapse }: { place: Place; collapsed?: boolean; onCollapse?: (next: boolean) => void }) {
   const overview = useQuery(overviewQuery);
-  const counts = overview.data ? severityCounts(overview.data.issues) : undefined;
+  // Upkeep is Synapse's (D193): the badge counts only what's yours.
+  const counts = overview.data ? severityCounts(forYou(overview.data.issues, overview.data)) : undefined;
   const urgent = counts ? counts.critical + counts.high : 0;
   return (
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">

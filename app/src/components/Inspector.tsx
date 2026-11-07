@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -204,8 +205,40 @@ function IssueActions({ issue: i }: { issue: HealthIssue }) {
       </>
     );
   if (remedy === "automatic") return <><DraftAutomatic checks={[i.check]} label="Draft the fix" />{open}</>;
-  if (remedy === "agent") return <><AgentFix scope={{ checks: [i.check], paths: i.nodes }} label="Draft a fix" />{open}</>;
+  if (remedy === "agent") return <><AgentFix scope={{ checks: [i.check], paths: i.nodes }} label="Draft a fix" /><CopyPrompt id={i.id} variant="outline" />{open}</>;
+  // Your decision (D193): hand it to an agent, whose fix Synapse checks before you see it (D194),
+  // or fix it yourself in the file.
+  if ((remedy === "decision" || remedy === "upkeep") && i.fix_kind === "edit" && i.count === 1) return <><CopyPrompt id={i.id} variant="default" />{open && <OpenAsOutline file={file} />}</>;
   return open || null;
+}
+
+/** The issue as a prompt for any agent (D194), on the clipboard, with a two-second mark. */
+function CopyPrompt({ id, variant }: { id: string; variant: "default" | "outline" }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      const { prompt } = await api<{ prompt: string }>("issue_prompt", { id });
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+      toast.success("Copied. Paste it into your agent; the fix it hands back comes here for review.");
+    } catch (e) {
+      toast.error(`Couldn't copy the prompt: ${String(e)}`);
+    }
+  };
+  return (
+    <Button variant={variant} onClick={() => void copy()}>
+      <Icon name={copied ? "check" : "smart_toy"} /> {copied ? "Copied" : "Hand to an agent"}
+    </Button>
+  );
+}
+
+function OpenAsOutline({ file }: { file: string }) {
+  return (
+    <Link to="/library" search={{ file }} className={cn(buttonVariants({ variant: "outline" }))}>
+      <Icon name="edit_note" /> Fix it myself
+    </Link>
+  );
 }
 
 /** What happens when you act on an issue, in a line under its fix. */
@@ -217,7 +250,8 @@ function RemedyNote({ issue }: { issue: HealthIssue }) {
       <span className="mt-0.5 flex"><Icon name={REMEDY[remedy].icon} /></span>
       <span>
         <span className="font-medium text-foreground">{REMEDY[remedy].title}.</span> {REMEDY[remedy].does}
-        {why && ` Claude isn't asked to draft it: ${why}.`}
+        {why && remedy !== "decision" && ` Claude isn't asked to draft it: ${why}.`}
+        {why && remedy === "decision" && ` Claude doesn't draft it here because ${why}; an agent you hand it to can see more, and Synapse checks its fix.`}
       </span>
     </p>
   );

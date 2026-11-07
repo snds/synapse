@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { forYou } from "@/lib/remedy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -103,7 +104,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   const needs: Offer[] = [];
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
   if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "rule", detail: "Health", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
-  const counts = overview.data ? severityCounts(overview.data.issues) : undefined;
+  const counts = overview.data ? severityCounts(forYou(overview.data.issues, overview.data)) : undefined;
   if (counts && counts.critical + counts.high > 0) {
     const level = counts.critical ? "critical" : "high";
     needs.push({ id: "urgent", label: `${counts.critical + counts.high} critical or high ${counts.critical + counts.high === 1 ? "issue" : "issues"}`, icon: "warning", detail: "Health", run: () => void navigate({ to: "/health", search: { severity: level } }) });

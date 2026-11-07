@@ -6,26 +6,30 @@
  * - **agent:** an edit an agent can draft on your OK, checked before and after (`agent_fix`).
  * - **decision:** a move, or an edit no agent is asked to make: yours to decide, with the fix named.
  * - **migration:** a model v1 rule the migration fixes everywhere at once (D88).
+ * - **upkeep:** how the workspace works inside (a baton's size, a layout rule, a tool manifest):
+ *   Synapse resolves it for the workspace and keeps a quiet log (D193). Not counted on Home or the
+ *   sidebar.
  *
  * A file already in a waiting proposal is **waiting** instead: there's a draft to review.
  */
 import type { Issue } from "@/generated/Issue";
 import { plain } from "./rich.ts";
 
-export type Remedy = "waiting" | "automatic" | "agent" | "decision" | "migration";
+export type Remedy = "waiting" | "automatic" | "agent" | "decision" | "migration" | "upkeep";
 
-export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decision", "migration"];
+export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decision", "migration", "upkeep"];
 
 /**
  * Each remedy in words: a heading, what happens when you act on it, and its tone, a tinted band
  * that sets each group apart from the next (Sean's review of round 2: the groups read together).
  */
-export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top"; tone: Tone }> = {
+export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top" | "handyman"; tone: Tone }> = {
   waiting: { title: "Drafted, waiting for your review", does: "A fix for these is ready. Review the change, then accept or reject it.", icon: "rule", tone: "brand" },
   automatic: { title: "Fixes the app makes", does: "Mechanical fixes, drafted as one change for you to review.", icon: "build_circle", tone: "success" },
   agent: { title: "Fixes Claude can draft", does: "Edits Claude makes on your OK, checked before and after. Fix them all at once, or draft one kind to review each change.", icon: "smart_toy", tone: "info" },
-  decision: { title: "Needs your decision", does: "Moves and edits only you can decide. Each names its fix.", icon: "person", tone: "warning" },
+  decision: { title: "Needs your decision", does: "Choices only you can make. Pick one, or hand it to an agent; Synapse checks what comes back.", icon: "person", tone: "warning" },
   migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass_top", tone: "muted" },
+  upkeep: { title: "Upkeep", does: "How the workspace works inside. Synapse looks after these; nothing for you to do.", icon: "handyman", tone: "muted" },
 };
 
 /** A remedy's tint: the extension layer's status surfaces, and neutral for the migration. */
@@ -41,7 +45,7 @@ export const CHECK_CHANGE: Record<string, { what: (n: number) => string }> = {
 };
 
 /** The overview's remedy hints: older services send none. */
-export type Hints = { automatic?: string[]; not_for_agents?: Record<string, string> };
+export type Hints = { automatic?: string[]; not_for_agents?: Record<string, string>; upkeep?: Record<string, string> };
 
 /** What the files and issues around a remedy are: the files a proposal waits on, and the issues an
  * agent estimate left out (by `blindKey`), each with why. */
@@ -60,6 +64,7 @@ export function whyNotAgent(i: Issue, hints: Hints, ctx: Context = {}): string |
 /** An issue's remedy. */
 export function remedyOf(i: Issue, hints: Hints, ctx: Context = {}): Remedy {
   if (i.summary.startsWith("Migration pending")) return "migration";
+  if (i.check in (hints.upkeep ?? {})) return "upkeep";
   if (i.nodes.length > 0 && i.nodes.every((n) => ctx.waiting?.has(n))) return "waiting";
   if (i.fix_kind === "mechanical" && (hints.automatic ?? []).includes(i.check)) return "automatic";
   const blind = i.nodes.length > 0 && i.nodes.every((n) => ctx.blind?.has(blindKey(n, i.check)));
@@ -91,6 +96,11 @@ export function byRemedy<T extends Issue>(issues: T[], hints: Hints, ctx: Contex
     groups.sort((a, b) => RANK[a.worst] - RANK[b.worst] || b.files - a.files);
     return { remedy, groups, count: groups.reduce((n, g) => n + g.issues.length, 0) };
   });
+}
+
+/** The issues that are yours: everything but upkeep (D193), for Home's counts and the sidebar's badge. */
+export function forYou<T extends Issue>(issues: T[], hints: Hints): T[] {
+  return issues.filter((i) => !(i.check in (hints.upkeep ?? {})));
 }
 
 /** Words for the checks the real workspace raises most, so a group reads as what's wrong. */

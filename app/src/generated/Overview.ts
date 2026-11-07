@@ -22,4 +22,9 @@ automatic: Array<string>,
 /**
  * The checks whose edits no agent is asked to draft, and why.
  */
-not_for_agents: { [key in string]: string }, };
+not_for_agents: { [key in string]: string }, 
+/**
+ * Workspace upkeep (D193): the checks Synapse resolves for the workspace, and how. They
+ * don't count toward Home or the sidebar.
+ */
+upkeep: { [key in string]: string }, };

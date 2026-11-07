@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Issue } from "../generated/Issue.ts";
-import { blindKey, byRemedy, groupTitle, planOf, remedyOf, shortName, whyNotAgent } from "./remedy.ts";
+import { blindKey, byRemedy, forYou, groupTitle, planOf, remedyOf, shortName, whyNotAgent } from "./remedy.ts";
 
 const issue = (check: string, fix_kind: string, extra: Partial<Issue> = {}): Issue => ({
   check, fix_kind, severity: "high", category: "c", nodes: [`${check}.md`], count: 1, summary: "s", fix: "f", ...extra,
@@ -54,4 +54,13 @@ test("a run's plan says what needs fixing and what changes, by kind of fix", () 
   assert.equal(plan[1].change, "Do this.", "an older service's fix, without Markdown");
   assert.equal(shortName("03-skills/tidy/SKILL.md"), "tidy");
   assert.equal(shortName("06-context/memory/decision-3.md"), "decision-3");
+});
+
+test("upkeep is Synapse's: its own remedy, and not counted as yours (D193)", () => {
+  const h = { ...hints, upkeep: { "batons.size": "moves by itself" } };
+  assert.equal(remedyOf(issue("batons.size", "edit"), h), "upkeep");
+  assert.equal(remedyOf(issue("batons.size", "edit"), hints), "decision", "an older service sends no upkeep");
+  const all = [issue("batons.size", "edit"), issue("skills.description-length", "edit")];
+  assert.deepEqual(forYou(all, h).map((i) => i.check), ["skills.description-length"]);
+  assert.deepEqual(byRemedy(all, h).map((s) => s.remedy), ["agent", "upkeep"], "upkeep comes last");
 });

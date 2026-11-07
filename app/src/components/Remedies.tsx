@@ -8,7 +8,7 @@ import { usePref } from "@/components/settings/store";
 import { COST_LIMITS_KEY, DEFAULT_LIMITS, likelyCost, limitsOf, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
 import { ANY_SCOPE } from "@/lib/prefs";
-import { blindKey, counted, planOf, shortName, type Context, type Tone } from "@/lib/remedy";
+import { blindKey, counted, planOf, shortName, type Context, type Hints, type Tone } from "@/lib/remedy";
 import { ago } from "@/lib/resume";
 import { useOpenInPlace } from "@/components/InPlace";
 import { Progress } from "@/components/Progress";
@@ -28,7 +28,8 @@ export function useRemedyContext() {
     waiting: new Set(waiting.flatMap((p) => p.files)),
     blind: new Map((est.data?.left_out ?? []).map((l) => [blindKey(l.path, l.check), l.why])),
   };
-  return { overview, hints: overview.data ?? {}, waiting, ctx };
+  const hints: Hints = overview.data ?? {};
+  return { overview, hints, waiting, ctx };
 }
 
 /**
