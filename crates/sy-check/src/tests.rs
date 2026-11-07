@@ -496,6 +496,18 @@ fn facts_fixture() -> (tempfile::TempDir, String) {
         "06-context/sessions/a.md",
         "Renamed the app to Quokka.\n",
     );
+    // A work list with its asks, and the asks view the engine renders itself (no views.json entry).
+    write(
+        r,
+        "06-context/work.md",
+        concat!(
+            "## Goal: ship <!-- sy:goal id=g-ship -->\n",
+            "- [ ] Router <a name=\"i-router\"></a> <!-- sy:item id=i-router ask=sean -->\n",
+            "<!-- sy:asks decisions=\"checkout:docs/decisions.md\" -->\n",
+            "- [ ] Which host? <!-- sy:ask id=a-host kind=decide who=sean since=2026-11-01\n     options=\"one | two\" -->\n",
+            "<!-- sy:view open-asks -->\n- Which host?\n<!-- /sy:view -->\n",
+        ),
+    );
     write(
         r,
         "06-context/broken.md",
@@ -566,6 +578,11 @@ fn facts_slots_views_and_impact() {
         views[0].summary.starts_with("Line 10"),
         "{}",
         views[0].summary
+    );
+    assert!(
+        find(&report, "facts.markers", "06-context/work.md").is_empty()
+            && find(&report, "facts.view-current", "06-context/work.md").is_empty(),
+        "a work list, its asks and the view the engine renders are not issues"
     );
     let broken = find(&report, "facts.markers", "06-context/broken.md");
     assert!(

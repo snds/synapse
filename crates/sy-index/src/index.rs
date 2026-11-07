@@ -165,7 +165,18 @@ impl Index {
                 r.get(0)
             })
             .optional()?;
-        if version.as_deref() != Some(SCHEMA_VERSION) {
+        // The layout decides each file's class, and an unchanged file keeps the class it was given;
+        // so a different layout (an update that adds a rule) rebuilds the cache, as a schema does.
+        let layout_now = blake3::hash(format!("{layout:?}").as_bytes())
+            .to_hex()
+            .to_string();
+        let layout_was: Option<String> = conn
+            .query_row("SELECT value FROM meta WHERE key='layout'", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if version.as_deref() != Some(SCHEMA_VERSION) || layout_was.as_deref() != Some(&layout_now)
+        {
             conn.execute_batch(
                 "DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS boundaries;
                  CREATE TABLE files(
@@ -182,6 +193,10 @@ impl Index {
             conn.execute(
                 "INSERT OR REPLACE INTO meta VALUES ('schema', ?1)",
                 [SCHEMA_VERSION],
+            )?;
+            conn.execute(
+                "INSERT OR REPLACE INTO meta VALUES ('layout', ?1)",
+                [&layout_now],
             )?;
         }
         Ok(Self {

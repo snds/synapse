@@ -29,10 +29,14 @@ use crate::api::{Shared, saved_json};
 /// Checks an agent isn't asked to fix, and why. The agent sees one file and nothing else, so a fix
 /// that depends on the rest of the workspace (where a link should point, what a tool does) would
 /// be a guess, and a baton's history moves word for word rather than being rewritten.
-pub const NOT_FOR_AGENTS: [(&str, &str); 3] = [
+pub const NOT_FOR_AGENTS: [(&str, &str); 4] = [
     (
         "batons.size",
         "a baton's older history moves word for word, which the workspace app does; a rewrite could lose some",
+    ),
+    (
+        "coverage.accounted",
+        "the fix is a rule in the layout, not an edit to the file",
     ),
     (
         "links.resolve",
@@ -145,7 +149,7 @@ impl std::fmt::Debug for AgentFixes {
 }
 
 /// The issues an agent could be asked about, by file: edits (not moves or automatic fixes), not
-/// migration-pending, of the checks and files asked for, in no file a proposal already waits on.
+/// notes (info: expected, such as a template's placeholders), not migration-pending, of the checks and files asked for, in no file a proposal already waits on.
 fn asks(
     report: &CheckReport,
     waiting: &BTreeSet<String>,
@@ -156,6 +160,7 @@ fn asks(
     let mut left = Vec::new();
     for i in report.issues.iter().filter(|i| {
         i.fix_kind == "edit"
+            && i.severity != sy_check::Severity::Info
             && !i.is_pending()
             && checks.is_none_or(|c| c.iter().any(|k| k == &i.check))
     }) {
@@ -604,6 +609,18 @@ mod tests {
         .unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
         p
+    }
+
+    /// The checks pass over the notes and views the engine itself writes into a project's work list,
+    /// asks and baton; an agent asked to "fix" them would only break them.
+    #[test]
+    fn the_checks_know_what_the_engine_writes() {
+        use sy_model::markers::{ENGINE_VIEWS, NOTES};
+        assert!(ENGINE_VIEWS.contains(&sy_session::work::NEXT_VIEW));
+        assert!(ENGINE_VIEWS.contains(&sy_session::asks::ASKS_VIEW));
+        for note in ["goal", "item", "ask", "asks"] {
+            assert!(NOTES.contains(&note), "{note}");
+        }
     }
 
     /// Over a real workspace: how many issues an agent could take, what's left out, and how long

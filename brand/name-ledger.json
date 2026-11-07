@@ -210,14 +210,14 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 11
+    "mention": 14
    }
   },
   {
    "root": "repo",
    "path": "docs/model/model-v1.md",
    "kinds": {
-    "mention": 13,
+    "mention": 14,
     "path": 1
    }
   },

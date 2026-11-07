@@ -368,8 +368,15 @@ export function AgentFixStatus({ className }: { className?: string }) {
         </Button>
       </div>
     );
-  const look = last.results.filter((r) => r.state === "refused" || r.state === "failed").length;
-  const why = last.error;
+  const looks = last.results.filter((r) => r.state === "refused" || r.state === "failed");
+  const look = looks.length;
+  // The run's own words, or, when it finished, each file it couldn't fix and why: without these a
+  // run that fixed nothing looks like a run that did nothing.
+  const why =
+    last.error ??
+    (look
+      ? looks.map((r) => `${r.path}\n  ${r.state === "refused" ? "Not fixed" : "Failed"}: ${r.reason ?? "no reason given"}`).join("\n\n")
+      : null);
   const line =
     last.state === "failed"
       ? "Didn't finish"
@@ -408,7 +415,9 @@ export function AgentFixStatus({ className }: { className?: string }) {
               <DialogDescription>
                 {last.commit_failed
                   ? "The fixes are in the files and nothing is left staged. Fix the cause, then Commit again."
-                  : "The run's own words."}
+                  : last.error
+                    ? "The run's own words."
+                    : "Each file the agent couldn't fix, and why. Their issues stay in Health."}
               </DialogDescription>
             </DialogHeader>
             <pre className="selectable max-h-72 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{why}</pre>

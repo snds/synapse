@@ -396,6 +396,8 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
                                 "Regenerate the view, or keep the edit as an override (the writer asks which).", "mechanical"));
                         }
                     }
+                    // The engine renders these itself, from the project's work list and asks.
+                    None if sy_model::markers::ENGINE_VIEWS.contains(&id.as_str()) => {}
                     None => issues.push(Issue::one("facts.view-current", Severity::High, "dangling-link", &f.path,
                         format!("Line {}: views.json defines no view {id}.", r.line),
                         "Add the definition, or remove the view's markers.", "edit")),
