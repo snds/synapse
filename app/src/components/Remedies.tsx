@@ -137,10 +137,12 @@ export function AgentFix({ scope, label, variant = "default" }: {
   const jobs = useQuery(agentFixJobsQuery);
   const running = runningJob(jobs.data);
   const bulk = isBulk(scope);
+  // While a run goes, its progress bar and Stop stand in for this button (D192).
+  if (running) return null;
   return (
     <>
-      <Button variant={variant} disabled={!!running} onClick={() => setOpen(true)}>
-        {running ? <Spinner /> : <Icon name={bulk ? "build_circle" : "edit_note"} />} {running ? (running.apply ? "Fixing…" : "Drafting…") : `${label ?? (bulk ? "Fix" : "Draft")}…`}
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        <Icon name={bulk ? "build_circle" : "edit_note"} /> {`${label ?? (bulk ? "Fix" : "Draft")}…`}
       </Button>
       {open && <ConfirmAgentFix scope={scope} bulk={bulk} onClose={() => setOpen(false)} />}
     </>
@@ -214,13 +216,9 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
   const start = useMutation({
     mutationFn: () =>
       api<AgentFixJob>("agent_fix", { ...scope, confirm_tokens: e?.tokens, budget_usd: limits.per_file, total_usd: limits.per_run, apply: bulk }),
-    onSuccess: (job) => {
+    // The run's own progress shows where it is; no toast to read (D192).
+    onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ["agent_fix_jobs"] });
-      toast(
-        bulk
-          ? `Fixing ${counted(job.files, "file")}. The fixes that pass the checks are committed when the run ends.`
-          : `Drafting fixes for ${counted(job.files, "file")}. They'll be in Health's waiting fixes to review.`,
-      );
       onClose();
     },
     onError: (err) => toast.error(`${bulk ? "Fixing" : "Drafting"} didn't start: ${String(err)}`),
