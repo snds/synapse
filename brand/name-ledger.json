@@ -32,7 +32,35 @@
   },
   {
    "root": "repo",
+   "path": "app/src/components/HealthView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/components/HomeView.tsx",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/components/Inspector.tsx",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/components/ProjectsView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/components/Rail.tsx",
    "kinds": {
     "mention": 1
    }
@@ -60,6 +88,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/Overview.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/prefs.ts",
    "kinds": {
     "mention": 1
@@ -67,9 +102,23 @@
   },
   {
    "root": "repo",
-   "path": "app/src/mock/data.ts",
+   "path": "app/src/lib/remedy.test.ts",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/remedy.ts",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/mock/data.ts",
+   "kinds": {
+    "mention": 6
    }
   },
   {
@@ -163,10 +212,31 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/handoff.rs",
+   "kinds": {
+    "mention": 16
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/api.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/sessions.rs",
    "kinds": {
     "mention": 2,
     "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/upkeep.rs",
+   "kinds": {
+    "mention": 6
    }
   },
   {
@@ -210,7 +280,7 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 14
+    "mention": 15
    }
   },
   {
@@ -435,7 +505,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 43
+    "pinned": 50
    }
   },
   {

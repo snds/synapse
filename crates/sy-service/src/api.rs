@@ -126,6 +126,9 @@ pub struct Overview {
     pub automatic: Vec<&'static str>,
     /// The checks whose edits no agent is asked to draft, and why.
     pub not_for_agents: BTreeMap<&'static str, &'static str>,
+    /// Workspace upkeep (D193): the checks Synapse resolves for the workspace, and how. They
+    /// don't count toward Home or the sidebar.
+    pub upkeep: BTreeMap<&'static str, &'static str>,
 }
 
 /// What the service shares with every connection.
@@ -405,6 +408,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 migrated: checks.migrated,
                 automatic: sy_check::fixes::FIXABLE.to_vec(),
                 not_for_agents: crate::agentfix::NOT_FOR_AGENTS.into_iter().collect(),
+                upkeep: crate::upkeep::UPKEEP.into_iter().collect(),
             };
             serde_json::to_value(overview).map_err(failed)
         }
@@ -491,6 +495,20 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "agent_fix_jobs" => serde_json::to_value(shared.fixes.jobs()).map_err(failed),
         // D192: stop a run; the files being drafted finish and what's drafted is kept.
         "agent_fix_stop" => Ok(json!({"stopping": shared.fixes.stop(param(&req.params, "id")?)})),
+        // "Copy as prompt" (D194): the issue, its file and the rules, for an agent to fix and hand
+        // back through the sy-health tool.
+        "issue_prompt" => {
+            let id = param(&req.params, "id")?;
+            let ix = shared.index.lock().map_err(failed)?;
+            let cached = shared.checks.lock().map_err(failed)?.clone();
+            let checks = match cached {
+                Some(c) => c,
+                None => sy_check::run(&ix).map_err(failed)?,
+            };
+            let i = sy_plan::handoff::find(&checks, id)
+                .ok_or_else(|| failed(format!("no open issue {id}")))?;
+            Ok(json!({"prompt": sy_plan::handoff::prompt(ix.root(), id, i)}))
+        }
         "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
         "import_scores" => serde_json::to_value(shared.imports.scores()).map_err(failed),
         "import_prepare" => {

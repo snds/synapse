@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { forYou } from "@/lib/remedy";
 import { Button, buttonVariants, Icon, type IconName, cn } from "@unicron/ui";
 import { Link } from "@tanstack/react-router";
 import { changedOn } from "@/components/Inspector";
@@ -162,6 +163,7 @@ const LINE: Record<Remedy, (n: number) => string> = {
   agent: (n) => `${counted(n, "issue")} Claude can fix`,
   decision: (n) => `${counted(n, "issue")} ${n === 1 ? "needs" : "need"} your decision`,
   migration: (n) => `${counted(n, "issue")} ${n === 1 ? "waits" : "wait"} on the migration`,
+  upkeep: (n) => `${counted(n, "issue")} Synapse is looking after`,
 };
 
 /**
@@ -172,9 +174,11 @@ function HealthCard({ data }: { data: OverviewData }) {
   const review = useReview();
   const { waiting, ctx } = useRemedyContext();
   const openInPlace = useOpenInPlace();
-  const c = severityCounts(data.issues);
+  // Upkeep is Synapse's to look after (D193): it isn't counted here, or shown as yours.
+  const yours = forYou(data.issues, data);
+  const c = severityCounts(yours);
   const serious = c.critical + c.high;
-  const sections = byRemedy(data.issues, data, ctx);
+  const sections = byRemedy(yours, data, ctx);
   const action = (r: Remedy, checks: string[]) =>
     r === "waiting" ? (
       <Button onClick={() => review(waiting[0]?.id)}>Review</Button>
@@ -196,7 +200,7 @@ function HealthCard({ data }: { data: OverviewData }) {
           <p className="type-group-title">{serious ? "Not healthy yet" : data.issues.length ? "Healthy, with small things" : "Healthy"}</p>
           <p className="type-support">
             {serious
-              ? [c.critical && `${c.critical} critical`, c.high && `${c.high} high`].filter(Boolean).join(" and ") + ` ${serious === 1 ? "issue" : "issues"}, of ${data.issues.length} in all.`
+              ? [c.critical && `${c.critical} critical`, c.high && `${c.high} high`].filter(Boolean).join(" and ") + ` ${serious === 1 ? "issue" : "issues"}, of ${yours.length} in all.`
               : data.issues.length
                 ? `No critical or high issues; ${counted(data.issues.length, "smaller one")}.`
                 : "The checks found nothing."}

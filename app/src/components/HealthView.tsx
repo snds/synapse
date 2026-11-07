@@ -15,7 +15,7 @@ import { RunBadge, SEVERITIES, SeverityIcon, type RunState } from "@/components/
 import { HealthRow } from "@/components/HealthRow";
 import { AgentFix, AgentFixStatus, DraftAutomatic, FixMark, TONE_BAND, TONE_INK, useFixProgress, useRemedyContext } from "@/components/Remedies";
 import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
-import { byRemedy, counted, groupTitle, REMEDY, type CheckGroup, type Remedy } from "@/lib/remedy";
+import { byRemedy, counted, forYou, groupTitle, REMEDY, type CheckGroup, type Remedy } from "@/lib/remedy";
 import { plain } from "@/lib/rich";
 import { withTrend } from "@/lib/imports";
 import { ago } from "@/lib/resume";
@@ -379,11 +379,14 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
   const sections = byRemedy(rows, hints, ctx);
   // While Claude is fixing, its group's header shows only the run's progress (D192).
   const fixing = !!useFixProgress().job;
+  // Upkeep is Synapse's (D193): a quiet log, folded until asked for.
+  const [upkeepOpen, setUpkeepOpen] = useState(false);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" aria-label="Issues by what fixes them">
       {sections.map(({ remedy, groups, count }) => {
         const r = REMEDY[remedy];
         const checks = groups.map((g) => g.check);
+        const folded = remedy === "upkeep" && !upkeepOpen;
         return (
           <section key={remedy} aria-labelledby={`remedy-${remedy}`} className="border-b last:border-b-0">
             {/* Each group's header is a tinted band in its own tone, so one group reads apart
@@ -400,8 +403,13 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
                 {remedy === "agent" && <AgentFixStatus className={TONE_INK[r.tone]} />}
               </div>
               <RemedyAction remedy={remedy} checks={checks} count={count} onReview={onReview} />
+              {remedy === "upkeep" && (
+                <Button variant="ghost" aria-expanded={upkeepOpen} onClick={() => setUpkeepOpen(!upkeepOpen)}>
+                  {upkeepOpen ? "Hide" : "Show what it's doing"}
+                </Button>
+              )}
             </header>
-            <ul className="divide-y border-t" aria-label={r.title}>
+            {!folded && <ul className="divide-y border-t" aria-label={r.title}>
               {groups.map((g) =>
                 g.issues.length === 1 ? (
                   <li key={g.check}>
@@ -413,7 +421,16 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
                   </li>
                 ),
               )}
-            </ul>
+              {remedy === "upkeep" && (
+                <li className="type-support px-6 py-3 text-muted-foreground">
+                  {groups.map((g) => (
+                    <p key={g.check}>
+                      <span className="font-medium text-foreground">{groupTitle(g)}:</span> {hints.upkeep?.[g.check]}.
+                    </p>
+                  ))}
+                </li>
+              )}
+            </ul>}
           </section>
         );
       })}
@@ -450,7 +467,9 @@ export function HealthView() {
   const rows = all.filter((i) => !severity || i.severity === severity);
   // Nothing is selected until you pick a row: the sheet opens with the selection (F1).
   const selected = all.find((i) => i.id === issue);
-  const counts = severityCounts(all);
+  // Upkeep isn't yours to count (D193); it's still listed, folded, at the end.
+  const yours = forYou(all, overview.data ?? {});
+  const counts = severityCounts(yours);
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed");
   const fixes = tab === "fixes";
   const tools = tab === "tools";
@@ -487,7 +506,7 @@ export function HealthView() {
         >
           <TabsList variant="line" size="fill">
             <TabsTrigger value="issues">
-              Issues <span className="tabular-nums">{all.length}</span>
+              Issues <span className="tabular-nums">{yours.length}</span>
             </TabsTrigger>
             <TabsTrigger value="fixes">
               Waiting fixes <span className="tabular-nums">{waiting.length}</span>
@@ -525,7 +544,7 @@ export function HealthView() {
             // under the 3:1 a state needs (WCAG 1.4.11). Proposed upstream as a toggle fix.
             <ToggleGroupItem key={s} value={s}>
               {s[0].toUpperCase() + s.slice(1)}
-              <span className="tabular-nums">{s === "all" ? all.length : counts[s]}</span>
+              <span className="tabular-nums">{s === "all" ? yours.length : counts[s]}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

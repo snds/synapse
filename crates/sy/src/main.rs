@@ -28,6 +28,13 @@ Commands:
                         Both read the workspace's accepted exceptions
                         (02-shared-references/routing-exceptions.jsonl, or --exceptions): a
                         finding or section one covers is listed as accepted, not raised again
+  health mcp <workspace> [--dialect <name>] [--db <file>]
+                        Health's MCP server for a connected agent (D194), on stdio:
+                        health_issues, health_issue and health_submit_fix. A fix handed back is
+                        checked (the issue gone, nothing serious added, no trigger added) and saved
+                        for review; nothing is written to the workspace
+  health prompt <workspace> <id>
+                        one issue as a prompt for an agent, with its file and the rules a fix follows
   check <workspace> --layout <file> | --dialect <name> [--db <file>] [--json] [--all] [--tools] [--fix]
                         run the built-in checks; exits 1 on critical or high issues.
                         --tools also runs each checking tool's read-only, offline run.
@@ -343,6 +350,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("route") => route(&args[1..]),
         Some("routing") => routing(&args[1..]),
         Some("check") => check(&args[1..]),
+        Some("health") => health(&args[1..]),
         Some("tool") => tool(&args[1..]),
         Some("names") => names(&args[1..]),
         Some("facts") => facts(&args[1..]),
@@ -552,6 +560,78 @@ fn open_store(
 /// Now, with this device's offset, for a saved proposal's `created`.
 fn now() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+/// `sy health mcp|prompt` (D194): Health's issues for a connected agent, and the fix it hands back
+/// checked by Synapse and saved for review.
+fn health(args: &[String]) -> (u8, String) {
+    let sub = args.first().map(String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    let pos = positionals(rest, &["--dialect", "--db", "--layout"]);
+    let Some(root) = pos.first() else {
+        return (
+            2,
+            "sy health: name the workspace folder. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let rootp = std::path::Path::new(root);
+    // The workspace's own dialect unless one is named, as the app picks it.
+    let mut with_dialect = rest.to_vec();
+    if flag(rest, "--dialect").is_none() && flag(rest, "--layout").is_none() {
+        with_dialect.extend([
+            "--dialect".to_owned(),
+            sy_plan::dialect::detect(rootp).dialect,
+        ]);
+    }
+    let (ix, db) = match open_index("health", &with_dialect) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let layout = ix.layout().clone();
+    drop(ix);
+    let store = sy_write::store::Store::at(&db.with_extension("proposals"));
+    match sub {
+        Some("mcp") => {
+            let server = sy_plan::handoff::HealthMcp {
+                root: rootp,
+                layout: &layout,
+                db: &db,
+                store: &store,
+                now,
+            };
+            match server.serve(std::io::stdin().lock(), std::io::stdout().lock()) {
+                Ok(()) => (0, String::new()),
+                Err(e) => (1, format!("sy health mcp: {e}")),
+            }
+        }
+        Some("prompt") => {
+            let Some(id) = pos.get(1) else {
+                return (
+                    2,
+                    "sy health prompt: name the issue's id (sy check --json lists them)".to_owned(),
+                );
+            };
+            let mut ix = match sy_index::Index::open(&db, rootp, layout.clone()) {
+                Ok(ix) => ix,
+                Err(e) => return (1, format!("sy health prompt: {e}")),
+            };
+            if let Err(e) = ix.refresh() {
+                return (1, format!("sy health prompt: {e}"));
+            }
+            let report = match sy_check::run(&ix) {
+                Ok(r) => r,
+                Err(e) => return (1, format!("sy health prompt: {e}")),
+            };
+            match sy_plan::handoff::find(&report, id) {
+                Some(i) => (0, sy_plan::handoff::prompt(rootp, id, i)),
+                None => (1, format!("sy health prompt: no open issue {id}")),
+            }
+        }
+        _ => (
+            2,
+            "sy health: mcp <workspace> or prompt <workspace> <id>. Run 'sy --help'.".to_owned(),
+        ),
+    }
 }
 
 /// The checks' report, with the tools' runs when `--tools` is given.

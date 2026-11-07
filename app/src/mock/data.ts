@@ -303,6 +303,10 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "agent_fix_jobs":
       return sampleFixJobs.map((j) => ({ ...(j as object) }));
+    case "issue_prompt": {
+      const id = String((params as { id?: string } | null)?.id ?? "");
+      return { prompt: `Fix one issue Synapse found in the workspace at ~/workspace.\n\nIssue ${id}.\n\nChange only what the issue needs, in that one file. If the sy-health tool is connected, call health_submit_fix with issue "${id}" and your edits; Synapse checks it and saves it for review.` };
+    }
     case "agent_fix_stop": {
       const job = sampleFixJobs.find((j) => (j as { id: string }).id === p.id) as { state: string } | undefined;
       if (job?.state === "running") job.state = "stopping";
@@ -691,6 +695,13 @@ export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal
     "batons.size": "a baton's older history moves word for word, which the workspace app does; a rewrite could lose some",
     "links.resolve": "the right target is elsewhere in the workspace, which the agent doesn't see, so it could only delete the link",
     "tools.manifest-honesty": "the fix depends on what the tool does, which the agent doesn't see",
+  },
+  upkeep: {
+    "batons.size": "Synapse moves older history to the baton's history folder by itself when nothing is lost; standing reference text goes to reference.md beside it",
+    "batons.index": "Synapse writes the links to a baton's older history by itself",
+    "coverage.accounted": "a layout rule or an exclude for the file, which ships in Synapse's next update; nothing in the workspace changes",
+    "tools.manifest": "a manifest beside the script; it waits here until an agent that can read the script is handed it (Hand to an agent)",
+    "tools.manifest-honesty": "the manifest's safety, corrected by an agent that can read the tool's source; it waits here until one is handed it (Hand to an agent)",
   },
   issues: [
     {

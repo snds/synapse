@@ -20,6 +20,7 @@ pub mod create;
 pub mod dialect;
 pub mod fixback;
 pub mod fixer;
+pub mod handoff;
 pub mod inventory;
 pub mod merge;
 pub mod prepass;
