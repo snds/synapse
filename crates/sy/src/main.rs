@@ -249,6 +249,11 @@ Commands:
                         changes it would make, writing nothing; --apply makes them, each backed
                         up and recorded; --uninstall puts every byte back. Refused in an agent's
                         shell: only a person installs or removes them
+  access surfaces [--workspace <folder>] [--apply | --uninstall]
+                        the gateway's entries in each agent app's MCP config (Stage 4 item 13),
+                        and with --workspace, Synapse's own sy-health server for that workspace
+                        (D194). With no flag, the changes it would make; --apply makes them,
+                        backed up and recorded; --uninstall takes them out
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -6671,6 +6676,12 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
         .collect();
     services.sort();
     services.dedup();
+    // Synapse's own Health server for a workspace (D194): `sy-health`, so any agent app can hand
+    // a fix back for Synapse to check.
+    if let Some(ws) = flag(args, "--workspace") {
+        let ws = std::fs::canonicalize(ws).unwrap_or_else(|_| PathBuf::from(ws));
+        services.push(format!("{}{}", surfaces::HEALTH, ws.display()));
+    }
     let sy = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .unwrap_or_default();
@@ -6706,12 +6717,12 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
     let mut out = vec![];
     if services.is_empty() {
         out.push(
-            "The policy routes no services with a known MCP server, so there's nothing to place."
+            "The policy routes no services with a known MCP server, and no --workspace was given, so there's nothing to place."
                 .to_owned(),
         );
     } else {
         out.push(format!(
-            "Entries for {} ({}), each running `{} mcp <service>`.",
+            "Entries for {} ({}), each running `{} mcp <service>` (sy-health runs `health mcp <workspace>`).",
             services
                 .iter()
                 .map(|s| surfaces::name(s))

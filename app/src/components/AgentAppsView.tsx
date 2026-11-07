@@ -65,12 +65,99 @@ function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
               ))}
             </ul>
           </SheetSection>
+          <SheetSection title="Entries placed here" defaultOpen>
+            <AppEntries app={app} />
+          </SheetSection>
           <SheetSection title="Connect this workspace" defaultOpen>
             <Connect app={app} />
           </SheetSection>
         </>
       )}
     </DetailSheet>
+  );
+}
+
+/** Synapse's entries in each app's MCP config (item 13): the gateway's and sy-health (D194). */
+export type AgentEntries = {
+  files: { path: string; apps: string[]; entries: { name: string; state: "in place" | "missing" | "edited" | "old-sy" }[]; written_at: string }[];
+  health_placed: boolean;
+  command: string;
+};
+export const agentEntriesQuery = { queryKey: ["agent_entries"], queryFn: () => api<AgentEntries>("agent_entries"), staleTime: 30_000 };
+
+const ENTRY_STATE: Record<AgentEntries["files"][number]["entries"][number]["state"], string> = {
+  "in place": "in place",
+  missing: "gone from the file",
+  edited: "edited since it was placed",
+  "old-sy": "runs a sy that isn't there any more",
+};
+
+/** What each entry does, in a few words. */
+const entryDoes = (name: string) => (name === "sy-health" ? "hands Health's issues to the agent, and its fixes back to be checked" : `${name.replace(/-sy$/, "")}, through the gateway`);
+
+/**
+ * Synapse's entries across the agent apps (item 13): each app's MCP config, the entries Synapse
+ * placed there and whether they're still as placed. Placing them changes an app's config, so it's
+ * a command a person runs in their own terminal, shown whole and ready to copy.
+ */
+function EntriesPanel({ labels }: { labels: Map<string, string> }) {
+  const q = useQuery(agentEntriesQuery);
+  const d = q.data;
+  if (!d) return null;
+  const drifted = d.files.flatMap((f) => f.entries.filter((e) => e.state !== "in place"));
+  return (
+    <section aria-label="Entries placed in agent apps" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+      <h2 className="type-group-title">Entries placed in agent apps</h2>
+      {d.files.length === 0 ? (
+        <p className="type-support text-muted-foreground">None placed yet. Agent apps reach your accounts through the gateway, and Health through sy-health, once these are in their configs.</p>
+      ) : (
+        <ul className="flex flex-col gap-2" aria-label="Configs with placed entries">
+          {d.files.map((f) => (
+            <li key={f.path} className="flex flex-col gap-0.5">
+              <span className="type-body-strong">{[...new Set(f.apps.map((a) => labels.get(a) ?? a))].join(", ")}</span>
+              <span className="font-mono type-meta break-all text-muted-foreground">{f.path}</span>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                {f.entries.map((e) => (
+                  <li key={e.name} className={cn("type-support", e.state === "in place" ? "" : "text-warning-text")}>
+                    <span className="font-mono">{e.name}</span> · {ENTRY_STATE[e.state]}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(!d.health_placed || drifted.length > 0) && (
+        <>
+          <p className="type-support">
+            {drifted.length > 0
+              ? `${drifted.length === 1 ? "One entry has changed since it was placed" : `${drifted.length} entries have changed since they were placed`}. Run this in your own terminal to put ${drifted.length === 1 ? "it" : "them"} back:`
+              : "To let agent apps take Health's issues and hand their fixes back to be checked, run this in your own terminal:"}
+          </p>
+          <CopyBlock text={d.command} className="px-3 py-2 pr-10 type-meta text-foreground" />
+          <p className="type-meta text-muted-foreground">It changes only these entries, backs up each file first, and lists what it changed. The same command with --uninstall in place of --apply takes them out again.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** One app's share of the placed entries, in its sheet. */
+function AppEntries({ app }: { app: AgentApp }) {
+  const q = useQuery(agentEntriesQuery);
+  const files = (q.data?.files ?? []).filter((f) => f.apps.includes(app.id));
+  if (files.length === 0) return <p className="type-support text-muted-foreground">None in {app.label}'s config yet. Agent apps, at the top of this section, has the command.</p>;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {files.flatMap((f) =>
+        f.entries.map((e) => (
+          <li key={f.path + e.name} className="flex flex-col">
+            <span className="type-support"><span className="font-mono">{e.name}</span>: {entryDoes(e.name)}</span>
+            <span className={cn("type-meta", e.state === "in place" ? "text-muted-foreground" : "text-warning-text")}>{ENTRY_STATE[e.state]} · <span className="font-mono break-all">{f.path}</span></span>
+          </li>
+        )),
+      )}
+    </ul>
   );
 }
 
@@ -224,6 +311,7 @@ export function AgentAppsSection({ app, onApp }: { app?: string; onApp: (id?: st
         </Button>
       </div>
       <div className="flex flex-col gap-5">
+        <EntriesPanel labels={new Map(list.map((a) => [a.id, a.label]))} />
         <section aria-label="Found here">
           <h2 className="pb-1.5 type-group-title">Found here</h2>
           <ul className="divide-y rounded-lg border bg-card" aria-label="Apps found here">{found.map(row)}</ul>

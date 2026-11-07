@@ -32,6 +32,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/components/AgentAppsView.tsx",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/components/HealthView.tsx",
    "kinds": {
     "mention": 1
@@ -118,7 +125,8 @@
    "root": "repo",
    "path": "app/src/mock/data.ts",
    "kinds": {
-    "mention": 6
+    "mention": 6,
+    "path": 1
    }
   },
   {
@@ -172,7 +180,7 @@
    "root": "repo",
    "path": "crates/sy-access/src/surfaces.rs",
    "kinds": {
-    "mention": 6
+    "mention": 7
    }
   },
   {
@@ -221,7 +229,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/api.rs",
    "kinds": {
-    "mention": 1
+    "mention": 2
    }
   },
   {
@@ -280,7 +288,7 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 15
+    "mention": 18
    }
   },
   {
@@ -601,7 +609,7 @@
    "root": "repo",
    "path": "docs/stage-4/STAGE-4.md",
    "kinds": {
-    "mention": 8
+    "mention": 10
    }
   },
   {

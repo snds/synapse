@@ -52,6 +52,18 @@ pub struct Target {
     pub shape: Shape,
 }
 
+/// A service written `health:<workspace>` is Synapse's own Health server for that workspace (D194),
+/// not a gateway service: its entry is `sy-health`, running `sy health mcp <workspace>`.
+pub const HEALTH: &str = "health:";
+
+/// What an entry runs `sy` with: `mcp <service>`, or `health mcp <workspace>`.
+pub fn args(service: &str) -> Vec<String> {
+    match service.strip_prefix(HEALTH) {
+        Some(ws) => vec!["health".into(), "mcp".into(), ws.into()],
+        None => vec!["mcp".into(), service.into()],
+    }
+}
+
 /// The entry for one service.
 pub fn entry(sy: &Path, service: &str, shape: Shape) -> Value {
     let mut m = Map::new();
@@ -59,12 +71,15 @@ pub fn entry(sy: &Path, service: &str, shape: Shape) -> Value {
         m.insert("type".into(), Value::from("stdio"));
     }
     m.insert("command".into(), Value::from(sy.display().to_string()));
-    m.insert("args".into(), Value::from(vec!["mcp", service]));
+    m.insert("args".into(), Value::from(args(service)));
     Value::Object(m)
 }
 
 /// An entry's name.
 pub fn name(service: &str) -> String {
+    if service.starts_with(HEALTH) {
+        return "sy-health".to_owned();
+    }
     format!("{service}-sy")
 }
 
@@ -289,11 +304,12 @@ fn json_servers(text: &str, key: &str) -> Map<String, Value> {
 fn toml_block(sy: &Path, services: &[String]) -> String {
     let mut s = format!("{TOML_BEGIN}\n");
     for svc in services {
+        let a: Vec<toml::Value> = args(svc).into_iter().map(toml::Value::from).collect();
         s.push_str(&format!(
-            "[mcp_servers.{}]\ncommand = {}\nargs = [\"mcp\", {}]\n",
+            "[mcp_servers.{}]\ncommand = {}\nargs = {}\n",
             name(svc),
             toml::Value::from(sy.display().to_string()),
-            toml::Value::from(svc.as_str())
+            toml::Value::Array(a)
         ));
     }
     s.push_str(&format!("{TOML_END}\n"));
@@ -594,7 +610,7 @@ pub fn apply(access: &Path, plan: &Plan, sy: &Path, now: &str) -> Result<Vec<Rec
             .entries
             .iter()
             .filter_map(|n| {
-                let svc = n.strip_suffix("-sy")?;
+                let svc = plan.services.iter().find(|s| name(s) == *n)?;
                 Some((n.clone(), entry(sy, svc, c.target.shape)))
             })
             .collect();

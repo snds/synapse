@@ -222,6 +222,17 @@ impl Shared {
     }
 }
 
+/// A path quoted for a POSIX shell when it needs it.
+fn shell_quote(s: &str) -> String {
+    if s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-~".contains(c))
+    {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
 /// A status as the API sends it, in answers and events.
 /// The access process's folder, where the policy and the audit log live.
 fn access_dir() -> Result<std::path::PathBuf, RpcError> {
@@ -787,6 +798,57 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let endpoints = req.params.get("endpoints").and_then(Value::as_bool) == Some(true);
             let apps = sy_surface::probe(&catalog, &sy_surface::Env::here(endpoints));
             serde_json::to_value(apps).map_err(failed)
+        }
+        // Synapse's entries in each agent app's MCP config (Stage 4 item 13): which are in place,
+        // and which went missing, were edited, or run a `sy` that isn't there. Read-only; placing
+        // them is `sy access surfaces --apply`, run by a person.
+        "agent_entries" => {
+            use sy_access::surfaces;
+            let access = access_dir()?;
+            let drift = surfaces::drift(&access);
+            let ix = shared.index.lock().map_err(failed)?;
+            let workspace = ix.root().display().to_string();
+            drop(ix);
+            let files: Vec<Value> = surfaces::load_records(&access)
+                .into_iter()
+                .map(|r| {
+                    let entries: Vec<Value> = r
+                        .entries
+                        .keys()
+                        .map(|n| {
+                            let how = drift
+                                .iter()
+                                .find(|d| d.path == r.path && &d.entry == n)
+                                .map_or("in place", |d| d.how.as_str());
+                            json!({"name": n, "state": how})
+                        })
+                        .collect();
+                    json!({"path": r.path, "apps": r.apps, "entries": entries, "written_at": r.written_at})
+                })
+                .collect();
+            let health = files.iter().any(|f| {
+                f["entries"]
+                    .as_array()
+                    .is_some_and(|e| e.iter().any(|x| x["name"] == "sy-health"))
+            });
+            // Whole and copy-paste ready: the folder first, `sy` by its full path when it sits
+            // beside this service (a build), else from PATH.
+            let sy = std::env::current_exe()
+                .ok()
+                .map(|e| e.with_file_name(if cfg!(windows) { "sy.exe" } else { "sy" }))
+                .filter(|p| p.exists())
+                .map_or_else(
+                    || "sy".to_owned(),
+                    |p| shell_quote(&p.display().to_string()),
+                );
+            let ws = shell_quote(&workspace);
+            let command = format!("cd {ws} && {sy} access surfaces --workspace {ws} --apply");
+            Ok(json!({
+                "files": files,
+                "health_placed": health,
+                // The command a person runs to place or refresh them, with this workspace's Health.
+                "command": command,
+            }))
         }
         "create_plan" | "create_write" => {
             crate::creates::call(&req.method, &req.params).map_err(failed)
