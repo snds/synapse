@@ -833,22 +833,52 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             });
             // Whole and copy-paste ready: the folder first, `sy` by its full path when it sits
             // beside this service (a build), else from PATH.
-            let sy = std::env::current_exe()
-                .ok()
-                .map(|e| e.with_file_name(if cfg!(windows) { "sy.exe" } else { "sy" }))
-                .filter(|p| p.exists())
-                .map_or_else(
-                    || "sy".to_owned(),
-                    |p| shell_quote(&p.display().to_string()),
-                );
+            let sy = crate::keeper::sy_beside().map_or_else(
+                || "sy".to_owned(),
+                |p| shell_quote(&p.display().to_string()),
+            );
             let ws = shell_quote(&workspace);
             let command = format!("cd {ws} && {sy} access surfaces --workspace {ws} --apply");
             Ok(json!({
                 "files": files,
                 "health_placed": health,
+                // D197: Synapse keeps its entries in every agent app by itself.
+                "keep": crate::keeper::on(),
                 // The command a person runs to place or refresh them, with this workspace's Health.
                 "command": command,
             }))
+        }
+        // D197's switch: on, the entries are placed now and kept from then on; off, they stay
+        // where they are until "Disconnect all".
+        "agent_tools_keep" => {
+            let on = req
+                .params
+                .get("on")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| failed("say on: true or false"))?;
+            crate::settings::set(crate::keeper::KEY, Some(if on { "on" } else { "off" }))
+                .map_err(failed)?;
+            let mut placed = vec![];
+            if on {
+                let access = access_dir()?;
+                std::fs::create_dir_all(&access).map_err(failed)?;
+                let sy = crate::keeper::sy_beside()
+                    .ok_or_else(|| failed("no sy beside the app to run the entries"))?;
+                let ws = shared.index.lock().map_err(failed)?.root().to_path_buf();
+                placed = crate::keeper::keep(&access, &ws, &crate::keeper::targets(), &sy)
+                    .map_err(failed)?;
+            }
+            Ok(json!({"keep": on, "placed": placed}))
+        }
+        // "Disconnect all": every file put back, and the switch off.
+        "agent_tools_remove" => {
+            let access = access_dir()?;
+            crate::settings::set(crate::keeper::KEY, Some("off")).map_err(failed)?;
+            let r = sy_access::surfaces::uninstall(&access);
+            Ok(
+                json!({"restored": r.restored, "entries_removed": r.entries_removed, "deleted": r.deleted,
+                      "kept": r.kept.iter().map(|(p, w)| json!({"path": p, "why": w})).collect::<Vec<_>>()}),
+            )
         }
         "create_plan" | "create_write" => {
             crate::creates::call(&req.method, &req.params).map_err(failed)

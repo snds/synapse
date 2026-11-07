@@ -84,6 +84,35 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 link: format!("sy-app://health#watch:{}", encode(key)),
             })
         }
+        // D197: Synapse put its tools in an agent app (a new one, or an entry that had gone).
+        "agent_tools" => {
+            let n = data["placed"].as_array()?.len();
+            if n == 0 {
+                return None;
+            }
+            let body = if details {
+                data["placed"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|x| x.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            } else {
+                format!(
+                    "Its tools are now in {n} agent {}.",
+                    if n == 1 {
+                        "app's settings"
+                    } else {
+                        "apps' settings"
+                    }
+                )
+            };
+            Some(Notice {
+                title: "Agent apps updated".to_owned(),
+                body,
+                link: "sy-app://settings?section=apps".to_owned(),
+            })
+        }
         _ => None,
     }
 }

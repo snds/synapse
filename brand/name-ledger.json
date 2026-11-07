@@ -229,7 +229,28 @@
    "root": "repo",
    "path": "crates/sy-service/src/api.rs",
    "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/keeper.rs",
+   "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/main.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/notices.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -513,7 +534,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 50
+    "pinned": 52
    }
   },
   {

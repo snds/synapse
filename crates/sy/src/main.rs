@@ -6600,17 +6600,7 @@ fn access_doors(args: &[String]) -> (u8, String) {
 /// How each app writes a stdio MCP server, for the gateway's entries (Stage 4 item 13). An app
 /// missing here is listed as not supported yet rather than written in a shape it may not read.
 fn mcp_shape(app: &str, format: &str) -> Option<sy_access::surfaces::Shape> {
-    use sy_access::surfaces::Shape;
-    match (app, format) {
-        ("codex", "toml") => Some(Shape::CodexToml),
-        ("claude-code" | "copilot-vscode", "json") => Some(Shape::Typed),
-        (
-            "claude-desktop" | "cursor" | "cursor-cli" | "gemini-cli" | "windsurf" | "copilot-cli"
-            | "amazon-q",
-            "json",
-        ) => Some(Shape::Plain),
-        _ => None,
-    }
+    sy_access::surfaces::Shape::for_app(app, format)
 }
 
 /// `sy access surfaces [--apply | --uninstall]` (Stage 4 item 13): the gateway's entries

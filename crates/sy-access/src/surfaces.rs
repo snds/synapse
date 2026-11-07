@@ -41,6 +41,23 @@ pub enum Shape {
     CodexToml,
 }
 
+impl Shape {
+    /// The shape an app's MCP config takes, from the catalog's app id and file format; `None` for
+    /// one not supported yet.
+    pub fn for_app(app: &str, format: &str) -> Option<Shape> {
+        match (app, format) {
+            ("codex", "toml") => Some(Shape::CodexToml),
+            ("claude-code" | "copilot-vscode", "json") => Some(Shape::Typed),
+            (
+                "claude-desktop" | "cursor" | "cursor-cli" | "gemini-cli" | "windsurf"
+                | "copilot-cli" | "amazon-q",
+                "json",
+            ) => Some(Shape::Plain),
+            _ => None,
+        }
+    }
+}
+
 /// One app's user-level MCP config, as the catalog names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Target {

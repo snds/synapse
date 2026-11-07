@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CopyBlock } from "@/components/CopyBlock";
 import { toast } from "sonner";
-import { Badge, Button, Icon, cn } from "@unicron/ui";
+import { Badge, Button, Icon, Switch, cn } from "@unicron/ui";
 import { useState } from "react";
 import { DetailSheet, MoreList, SheetSection } from "@/components/DetailSheet";
 import { SampleTag } from "@/components/Page";
 import type { AgentApp } from "@/generated/AgentApp";
 import { api, SOURCE } from "@/lib/engine";
+import { counted } from "@/lib/remedy";
 
 function size(l: AgentApp["locations"][number]): string {
   if (!l.exists) return "Not here";
@@ -81,6 +82,8 @@ function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
 export type AgentEntries = {
   files: { path: string; apps: string[]; entries: { name: string; state: "in place" | "missing" | "edited" | "old-sy" }[]; written_at: string }[];
   health_placed: boolean;
+  /** D197: the switch that keeps these entries in every agent app. */
+  keep: boolean;
   command: string;
 };
 export const agentEntriesQuery = { queryKey: ["agent_entries"], queryFn: () => api<AgentEntries>("agent_entries"), staleTime: 30_000 };
@@ -102,12 +105,43 @@ const entryDoes = (name: string) => (name === "sy-health" ? "hands Health's issu
  */
 function EntriesPanel({ labels }: { labels: Map<string, string> }) {
   const q = useQuery(agentEntriesQuery);
+  const queries = useQueryClient();
   const d = q.data;
+  const keep = useMutation({
+    mutationFn: (on: boolean) => api<{ keep: boolean; placed: string[] }>("agent_tools_keep", { on }),
+    onSuccess: (r) => {
+      void queries.invalidateQueries({ queryKey: ["agent_entries"] });
+      if (r.keep) toast.success(r.placed.length ? `Placed in ${counted(r.placed.length, "app config")}; kept from now on.` : "Kept from now on. Everything was already in place.");
+    },
+    onError: (e) => toast.error(`Not changed: ${String(e)}`),
+  });
+  const [confirm, setConfirm] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api<{ restored: string[]; entries_removed: string[]; deleted: string[]; kept: { path: string; why: string }[] }>("agent_tools_remove"),
+    onSuccess: (r) => {
+      setConfirm(false);
+      void queries.invalidateQueries({ queryKey: ["agent_entries"] });
+      const back = r.restored.length + r.entries_removed.length + r.deleted.length;
+      toast(`Disconnected: ${counted(back, "file")} put back${r.kept.length ? `; ${r.kept.length} left as they are` : ""}.`);
+    },
+    onError: (e) => toast.error(`Not disconnected: ${String(e)}`),
+  });
   if (!d) return null;
   const drifted = d.files.flatMap((f) => f.entries.filter((e) => e.state !== "in place"));
   return (
     <section aria-label="Entries placed in agent apps" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
       <h2 className="type-group-title">Entries placed in agent apps</h2>
+      {/* D197: one switch, once; then new apps and removed entries are taken care of. */}
+      <label className="flex items-start gap-3 rounded-md bg-muted/40 p-3">
+        <Switch checked={d.keep} disabled={keep.isPending} onCheckedChange={(on: boolean) => keep.mutate(on)} />
+        <span className="flex flex-col">
+          <span className="type-body-strong">Keep these tools in every agent app</span>
+          <span className="type-support text-muted-foreground">
+            The gateway's entries and sy-health go into each agent app found here, and back in when an app is new or an entry goes missing. Only these entries change, each
+            file is backed up first, and Disconnect all puts every file back.
+          </span>
+        </span>
+      </label>
       {d.files.length === 0 ? (
         <p className="type-support text-muted-foreground">None placed yet. Agent apps reach your accounts through the gateway, and Health through sy-health, once these are in their configs.</p>
       ) : (
@@ -127,7 +161,7 @@ function EntriesPanel({ labels }: { labels: Map<string, string> }) {
           ))}
         </ul>
       )}
-      {(!d.health_placed || drifted.length > 0) && (
+      {!d.keep && (!d.health_placed || drifted.length > 0) && (
         <>
           <p className="type-support">
             {drifted.length > 0
@@ -137,6 +171,19 @@ function EntriesPanel({ labels }: { labels: Map<string, string> }) {
           <CopyBlock text={d.command} className="px-3 py-2 pr-10 type-meta text-foreground" />
           <p className="type-meta text-muted-foreground">It changes only these entries, backs up each file first, and lists what it changed. The same command with --uninstall in place of --apply takes them out again.</p>
         </>
+      )}
+      {d.files.length > 0 && (
+        <div>
+          {confirm ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="type-support">Take every entry out, and turn keeping off?</span>
+              <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>Disconnect all</Button>
+              <Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+            </span>
+          ) : (
+            <Button variant="outline" onClick={() => setConfirm(true)}><Icon name="link_off" /> Disconnect all</Button>
+          )}
+        </div>
       )}
     </section>
   );
