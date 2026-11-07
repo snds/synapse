@@ -354,3 +354,29 @@ fn check_runs_are_kept_newest_first() {
         ("2026-10-16T11:00:00-07:00", 51)
     );
 }
+
+#[test]
+fn a_new_layout_reclassifies_files_that_didnt_change() {
+    let ws = workspace();
+    let db = tempfile::tempdir().unwrap();
+    let path = db.path().join("idx.sqlite");
+    let class = |ix: &Index| {
+        ix.files()
+            .unwrap()
+            .into_iter()
+            .find(|f| f.path == "notes/loose.txt")
+            .map(|f| f.class)
+    };
+    let mut ix = Index::open(&path, ws.path(), Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    assert_eq!(class(&ix).as_deref(), Some("unknown"));
+    drop(ix);
+    // An update adds an exclude rule; the file itself is untouched.
+    let wider = LAYOUT.replace(
+        r#""exclude": ["#,
+        r#""exclude": [{"match": "notes/*.txt", "reason": "scratch"}, "#,
+    );
+    let mut ix = Index::open(&path, ws.path(), Layout::from_json(&wider).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    assert_eq!(class(&ix).as_deref(), Some("excluded"));
+}

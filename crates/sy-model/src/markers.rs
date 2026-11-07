@@ -14,6 +14,9 @@
 //! ```
 //!
 //! Markers inside fenced code or inline code are text, not markers. Markers never nest.
+//!
+//! A project's work list and asks carry single notes of their own (`sy:goal`, `sy:item`, `sy:ask`,
+//! `sy:asks`; see `sy-session`). They tie no text to a fact, so the scan passes over them.
 
 use std::sync::LazyLock;
 
@@ -52,6 +55,14 @@ pub struct Problem {
     pub line: usize,
     pub message: String,
 }
+
+/// The single notes a project's work list and asks carry (`sy-session`'s `work` and `asks`): not
+/// regions, and not grammar problems.
+pub const NOTES: [&str; 4] = ["goal", "item", "ask", "asks"];
+
+/// The views the engine renders into a baton itself (`sy-session`'s next items and open asks), which
+/// `views.json` doesn't define.
+pub const ENGINE_VIEWS: [&str; 2] = ["next-items", "open-asks"];
 
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<!--\s*(/?)sy:([a-z]+)([^>]*?)\s*-->").expect("valid pattern"));
@@ -151,6 +162,9 @@ pub fn scan(text: &str) -> (Vec<Region>, Vec<Problem>) {
         let name = m[2].to_owned();
         let rest = m[3].trim();
         let problem = |message: String| Problem { line, message };
+        if !closing && NOTES.contains(&name.as_str()) {
+            continue;
+        }
         if !matches!(name.as_str(), "view" | "fact" | "sealed" | "pinned") {
             problems.push(problem(format!("Unknown marker sy:{name}.")));
             continue;
@@ -296,6 +310,13 @@ mod tests {
     }
 
     #[test]
+    fn a_work_list_and_its_asks_are_not_problems() {
+        let t = "## Goal: ship <!-- sy:goal id=g-ship -->\n- [ ] a <a name=\"i-a\"></a> <!-- sy:item id=i-a -->\n<!-- sy:asks decisions=\"checkout:d.md\" -->\n- [ ] q\n  <!-- sy:ask id=a-q kind=decide who=sean since=2026-11-01\n       options=\"one | two\" -->\n";
+        let (r, p) = scan(t);
+        assert!(r.is_empty() && p.is_empty(), "{r:?} {p:?}");
+    }
+
+    #[test]
     fn grammar_problems() {
         let cases = [
             (
@@ -315,6 +336,7 @@ mod tests {
             ),
             ("<!-- sy:view a -->x<!-- /sy:fact -->", "closes sy:view"),
             ("<!-- sy:widget -->", "Unknown marker"),
+            ("<!-- /sy:item -->", "Unknown marker"),
         ];
         for (text, want) in cases {
             let (_, p) = scan(text);

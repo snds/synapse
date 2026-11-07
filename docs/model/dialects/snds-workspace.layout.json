@@ -546,6 +546,14 @@
     {
       "match": "**/.gitkeep",
       "reason": "empty-folder placeholder"
+    },
+    {
+      "match": "**/*.sealed",
+      "reason": "a sealed note: encrypted, held out of reach of agents until it's opened"
+    },
+    {
+      "match": "02-shared-references/override-signers",
+      "reason": "the keys allowed to sign a gate override, read by git"
     }
   ]
 }

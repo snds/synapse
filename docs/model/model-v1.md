@@ -317,6 +317,7 @@ key         = "fmt" / "locale"
 - Markers must not nest.
 - Markers must not appear in skill frontmatter.
 - Markers should not appear in skill bodies, which are exported to other apps.
+- A project's work list and asks carry single notes of their own (`sy:goal`, `sy:item`, `sy:ask`, `sy:asks`; plan 13). They mark no region and tie no text to a fact, so the marker grammar passes over them. The views Synapse renders into a baton itself (`next-items`, `open-asks`) need no `views.json` definition.
 
 ### 7.2 Tracked mentions
 
