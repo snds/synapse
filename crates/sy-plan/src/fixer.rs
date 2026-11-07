@@ -190,7 +190,7 @@ pub fn checkable(
 }
 
 /// What happened to one file.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Fixed {
     pub path: String,
     /// `drafted`, `refused` (an answer that didn't fix it, or broke something), `failed` or
@@ -327,6 +327,41 @@ pub fn run(
     parallel: usize,
     total_usd: Option<f64>,
 ) -> Vec<Fixed> {
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    run_with(
+        root,
+        layout,
+        asks,
+        writer,
+        parallel,
+        total_usd,
+        &|_| {},
+        &stop,
+    )
+}
+
+/// What a run says as it goes, so a person can see where it is (D192).
+#[derive(Debug, Clone)]
+pub enum Progress {
+    /// A file is being drafted now.
+    Started(String),
+    /// A file is done, drafted or not.
+    Finished(Fixed),
+}
+
+/// [`run`], telling `progress` as each file starts and finishes. Once `stop` is set, no new file
+/// starts; the files already being drafted finish, and the rest come back `not-run`.
+#[allow(clippy::too_many_arguments)]
+pub fn run_with(
+    root: &Path,
+    layout: &Layout,
+    asks: &[Ask],
+    writer: &(dyn Fn(&str, &Path) -> AgentRun + Sync),
+    parallel: usize,
+    total_usd: Option<f64>,
+    progress: &(dyn Fn(Progress) + Sync),
+    stop: &std::sync::atomic::AtomicBool,
+) -> Vec<Fixed> {
     let next = AtomicUsize::new(0);
     let spent = Mutex::new(0.0_f64);
     let out: Mutex<Vec<Option<Fixed>>> = Mutex::new(vec![None; asks.len()]);
@@ -336,17 +371,21 @@ pub fn run(
                 loop {
                     let i = next.fetch_add(1, Ordering::SeqCst);
                     let Some(ask) = asks.get(i) else { break };
-                    let f = if total_usd.is_some_and(|t| *spent.lock().expect("spent") >= t) {
+                    let f = if stop.load(Ordering::SeqCst) {
+                        Fixed::new(ask, "not-run", Some("the run was stopped".to_owned()))
+                    } else if total_usd.is_some_and(|t| *spent.lock().expect("spent") >= t) {
                         Fixed::new(
                             ask,
                             "not-run",
                             Some("the run reached its budget".to_owned()),
                         )
                     } else {
+                        progress(Progress::Started(ask.path.clone()));
                         let f = one(root, layout, ask, writer);
                         *spent.lock().expect("spent") += f.cost_usd.unwrap_or(0.0);
                         f
                     };
+                    progress(Progress::Finished(f.clone()));
                     out.lock().expect("out")[i] = Some(f);
                 }
             });
@@ -556,6 +595,45 @@ mod tests {
             (capped[0].state.as_str(), capped[1].state.as_str()),
             ("drafted", "not-run")
         );
+    }
+
+    #[test]
+    fn a_run_says_where_it_is_and_stops_when_asked() {
+        // D192: each file is reported as it starts and as it finishes; once stopped, the files
+        // not begun come back `not-run`, with the reason, and nothing more is asked.
+        let (d, layout, _, ask) = long_skill();
+        let old = format!("\"{}\"", "word ".repeat(260));
+        let fix = [(old.as_str(), "\"Keeps things tidy.\"")];
+        let three = [ask.clone(), ask.clone(), ask];
+        let seen = Mutex::new(Vec::new());
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let asked = AtomicUsize::new(0);
+        let fixed = run_with(
+            d.path(),
+            &layout,
+            &three,
+            &|_, _| {
+                // The first file's answer stops the run: the second and third never start.
+                asked.fetch_add(1, Ordering::SeqCst);
+                stop.store(true, Ordering::SeqCst);
+                reply(&fix, 0.01)
+            },
+            1,
+            None,
+            &|p| {
+                seen.lock().unwrap().push(match p {
+                    Progress::Started(_) => "started".to_owned(),
+                    Progress::Finished(f) => f.state,
+                })
+            },
+            &stop,
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            ["started", "drafted", "not-run", "not-run"]
+        );
+        assert_eq!(fixed[2].reason.as_deref(), Some("the run was stopped"));
     }
 
     #[test]

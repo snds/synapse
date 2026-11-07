@@ -117,14 +117,28 @@ export type AgentFixEstimate = {
 };
 /** One run of agent fixes. */
 export type AgentFixJob = {
-  id: string; started: string; state: "running" | "done" | "failed"; files: number; tokens: number;
+  id: string; started: string;
+  /** D192: `stopping` (asked to stop; the files being drafted finish), `stopped`, and
+   * `interrupted` (the app stopped mid-run; what was drafted is kept as a proposal). */
+  state: "running" | "stopping" | "done" | "stopped" | "interrupted" | "failed";
+  files: number; tokens: number;
   results: AgentFixed[]; drafted: number; cost_usd: number; proposal: SavedProposal | null; error: string | null;
   /** A bulk fix: made and committed when it ends, and the commit it made. */
   apply?: boolean; commit?: string | null;
+  /** The files being drafted right now (D192). */
+  in_progress?: string[];
+  /** A bulk fix whose files were written but whose commit was refused: Commit again (D192). */
+  commit_failed?: boolean;
 };
 export const agentFixEstimateQuery = (scope: FixScope) =>
   queryOptions({ queryKey: ["agent_fix_estimate", scope], queryFn: () => api<AgentFixEstimate>("agent_fix_estimate", scope), staleTime: 30_000 });
-export const agentFixJobsQuery = queryOptions({ queryKey: ["agent_fix_jobs"], queryFn: () => api<AgentFixJob[]>("agent_fix_jobs") });
+export const agentFixJobsQuery = queryOptions({
+  queryKey: ["agent_fix_jobs"],
+  queryFn: () => api<AgentFixJob[]>("agent_fix_jobs"),
+  // While a run is going, ask each second too: each file's event normally refreshes this, and a
+  // missed one shouldn't leave the progress standing still (D192).
+  refetchInterval: (q) => (q.state.data?.some((j) => j.state === "running" || j.state === "stopping") ? 1000 : false),
+});
 
 /** Imports (Stage 3 item 6). Each change to one arrives as an `import` event. */
 export const importsQuery = queryOptions({ queryKey: ["imports"], queryFn: () => api<ImportInfo[]>("imports"), staleTime: 10_000 });

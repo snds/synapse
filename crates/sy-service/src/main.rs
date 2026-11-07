@@ -232,6 +232,8 @@ fn tray_loop(
     let mut first = None;
     // What the system's lock signals lock, and where they announce it (item 14).
     let mut lock_target: Option<(Arc<Shared>, Option<Arc<server::Server>>)> = None;
+    // The fix runs, so Quit can stop them gracefully (D192).
+    let mut fix_runs: Option<Arc<sy_service::agentfix::AgentFixes>> = None;
     match open_index(&settings) {
         Ok(ix) => {
             let ix = Arc::new(Mutex::new(ix));
@@ -396,6 +398,7 @@ fn tray_loop(
                 });
             }
             lock_target = Some((shared.clone(), api.clone()));
+            fix_runs = Some(shared.fixes.clone());
             let notify_shared = shared.clone();
             let announce = move |kind: &str, data: serde_json::Value| {
                 eprintln!("sy-service: {kind} {data}");
@@ -526,6 +529,11 @@ fn tray_loop(
             }
             Event::UserEvent(Note::Menu(id)) => {
                 if id == quit.id() {
+                    // A fix run stops gracefully: the files being drafted get a moment to finish,
+                    // and whatever doesn't is kept as drafted; the next start shows it (D192).
+                    if let Some(f) = &fix_runs {
+                        f.stop_all(Duration::from_secs(20));
+                    }
                     tray = None;
                     *control_flow = ControlFlow::Exit;
                 } else if id == run_checks.id() {

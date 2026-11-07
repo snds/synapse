@@ -16,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -65,12 +66,17 @@ pub struct LeftOut {
 }
 
 /// One run.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct FixJob {
     pub id: String,
     pub started: String,
-    /// `running`, `done` or `failed`.
+    /// `running`; `stopping` (asked to stop: the files being drafted finish, no new ones start);
+    /// `done`, `stopped` or `failed`; or `interrupted` (the service stopped mid-run: what was
+    /// drafted is kept as a proposal, and nothing was written to the workspace).
     pub state: String,
+    /// The files being drafted right now (D192: each shows a loader).
+    #[serde(default)]
+    pub in_progress: Vec<String>,
     pub files: usize,
     pub tokens: u64,
     pub results: Vec<Fixed>,
@@ -83,6 +89,36 @@ pub struct FixJob {
     pub apply: bool,
     /// The commit the fixes were made in, once a bulk fix has applied them.
     pub commit: Option<String>,
+    /// A bulk fix whose files were written but whose commit was refused (D192): Commit again.
+    #[serde(default)]
+    pub commit_failed: bool,
+}
+
+/// A run's state while it goes: the job, the drafted changes, and the proposal saved so far.
+struct Live {
+    job: FixJob,
+    changes: Vec<sy_write::Change>,
+    saved: Option<sy_write::store::Saved>,
+}
+
+/// Now, as a run's records write it.
+fn created_at() -> String {
+    chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+/// The proposal a run's drafted changes make.
+fn proposal_of(changes: &[sy_write::Change]) -> sy_write::Proposal {
+    let n = changes.len();
+    sy_write::Proposal {
+        title: format!(
+            "Agent fixes for {n} {}",
+            if n == 1 { "file" } else { "files" }
+        ),
+        why: "drafted by an agent on your OK; the checks ran before and after, and each \
+              file's issues are gone with nothing serious added"
+            .to_owned(),
+        changes: changes.to_vec(),
+    }
 }
 
 type Notify = Box<dyn Fn(&str, Value) + Send + Sync>;
@@ -93,6 +129,10 @@ type Apply = Box<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
 #[derive(Default)]
 pub struct AgentFixes {
     jobs: Mutex<Vec<FixJob>>,
+    /// Where the runs are kept between starts of the service (D192), when it keeps them.
+    dir: Mutex<Option<PathBuf>>,
+    /// Each running run's stop flag.
+    stops: Mutex<BTreeMap<String, Arc<AtomicBool>>>,
     agent: Mutex<Option<PathBuf>>,
     notify: Mutex<Option<Notify>>,
     applier: Mutex<Option<Apply>>,
@@ -224,7 +264,143 @@ impl AgentFixes {
             }
             let extra = jobs.len().saturating_sub(10);
             jobs.drain(..extra);
+            self.persist(&jobs);
         }
+    }
+
+    fn jobs_file(&self) -> Option<PathBuf> {
+        self.dir
+            .lock()
+            .ok()?
+            .as_ref()
+            .map(|d| d.join("agent-fix-runs.json"))
+    }
+
+    /// The runs, written after every change so a restart finds them (D192). Paths and reasons
+    /// only: the drafted text lives in the run's proposal, sealed like any other.
+    fn persist(&self, jobs: &[FixJob]) {
+        let Some(f) = self.jobs_file() else { return };
+        if let Some(d) = f.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(jobs) {
+            let tmp = f.with_extension("json.tmp");
+            if std::fs::write(&tmp, text).is_ok() {
+                let _ = std::fs::rename(&tmp, &f);
+            }
+        }
+    }
+
+    /// Keeps the runs in `dir`, and reads the ones kept there. A run that was going when the
+    /// service last stopped is `interrupted`: its drafts are in its proposal, nothing was written
+    /// to the workspace, and the files not drafted can be asked for again.
+    pub fn keep_in(self, dir: PathBuf) -> AgentFixes {
+        *self.dir.lock().expect("dir") = Some(dir);
+        let kept: Vec<FixJob> = self
+            .jobs_file()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let kept: Vec<FixJob> = kept
+            .into_iter()
+            .map(|mut j| {
+                if matches!(j.state.as_str(), "running" | "stopping") {
+                    j.state = "interrupted".to_owned();
+                    j.in_progress.clear();
+                    j.error = Some(format!(
+                        "the app stopped mid-run; {} of {} files were drafted and kept for review",
+                        j.drafted, j.files
+                    ));
+                }
+                j
+            })
+            .collect();
+        if let Ok(mut jobs) = self.jobs.lock() {
+            *jobs = kept;
+            self.persist(&jobs);
+        }
+        self
+    }
+
+    /// Asks a run to stop: the files being drafted finish, no new one starts, and what's drafted
+    /// is kept as a proposal. False when no run by that ID is going.
+    pub fn stop(&self, id: &str) -> bool {
+        let flag = self.stops.lock().ok().and_then(|s| s.get(id).cloned());
+        let Some(flag) = flag else { return false };
+        flag.store(true, Ordering::SeqCst);
+        if let Some(mut j) = self.jobs().into_iter().find(|j| j.id == id) {
+            j.state = "stopping".to_owned();
+            self.put(j.clone());
+            self.announce("agent_fix", json!(j));
+        }
+        true
+    }
+
+    /// Stops every run and waits up to `wait` for the files being drafted to finish, so the
+    /// service can quit without losing a draft (D192).
+    pub fn stop_all(&self, wait: std::time::Duration) {
+        let ids: Vec<String> = self
+            .stops
+            .lock()
+            .map(|s| s.keys().cloned().collect())
+            .unwrap_or_default();
+        for id in &ids {
+            self.stop(id);
+        }
+        let until = std::time::Instant::now() + wait;
+        while std::time::Instant::now() < until && self.stops.lock().is_ok_and(|s| !s.is_empty()) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    /// One step of a run: a file started, or finished (drafted, refused, failed or not run).
+    fn progress(
+        &self,
+        live: &Mutex<Live>,
+        store: &sy_write::store::Store,
+        now: &str,
+        p: fixer::Progress,
+    ) {
+        let Ok(mut l) = live.lock() else { return };
+        match p {
+            fixer::Progress::Started(path) => l.job.in_progress.push(path),
+            fixer::Progress::Finished(f) => {
+                if let Some(i) = l.job.in_progress.iter().position(|x| x == &f.path) {
+                    l.job.in_progress.remove(i);
+                }
+                if let (Some(before), Some(after)) = (&f.before, &f.after) {
+                    let change = sy_write::Change::new(
+                        &f.path,
+                        before.clone().into_bytes(),
+                        after.clone().into_bytes(),
+                    );
+                    l.changes.push(change);
+                    // Saved after each drafted file: a run cut short keeps what it drafted.
+                    let p = proposal_of(&l.changes);
+                    let saved = match &l.saved {
+                        Some(s) => store.resave(s, &p),
+                        None => store.save(&p, now),
+                    };
+                    if let Ok(saved) = saved {
+                        l.job.proposal = Some(saved_json(&saved, false));
+                        l.saved = Some(saved);
+                    }
+                    l.job.drafted = l.changes.len();
+                }
+                l.job.cost_usd += f.cost_usd.unwrap_or(0.0);
+                l.job.results.push(f);
+            }
+        }
+        // A stop asked for while running shows until the last file finishes.
+        if let Some(cur) = self.jobs().into_iter().find(|j| j.id == l.job.id)
+            && cur.state == "stopping"
+        {
+            l.job.state = "stopping".to_owned();
+        }
+        let job = l.job.clone();
+        drop(l);
+        self.put(job.clone());
+        self.announce("agent_fix", json!(job));
     }
 
     fn announce(&self, kind: &str, data: Value) {
@@ -292,88 +468,87 @@ impl AgentFixes {
             error: None,
             apply,
             commit: None,
+            in_progress: Vec::new(),
+            commit_failed: false,
         };
         self.put(job.clone());
-        let (me, mut done) = (Arc::clone(self), job.clone());
+        let (me, done) = (Arc::clone(self), job.clone());
+        let stop = Arc::new(AtomicBool::new(false));
+        if let Ok(mut s) = self.stops.lock() {
+            s.insert(job.id.clone(), Arc::clone(&stop));
+        }
         std::thread::spawn(move || {
             let mut writer = sy_plan::author::Writer::new();
             writer.program = program;
             writer.budget_usd = Some(budget_usd);
-            let results = fixer::run(
+            // The run's state as it goes: which files are being drafted, what's done, and the
+            // proposal so far, saved after each drafted file so a run cut short keeps its drafts.
+            let live = Mutex::new(Live {
+                job: done,
+                changes: Vec::new(),
+                saved: None,
+            });
+            let results = fixer::run_with(
                 &root,
                 &layout,
                 &est.asks,
                 &fixer::claude(&writer),
                 PARALLEL,
                 total_usd,
+                &|p| me.progress(&live, &store, &created_at(), p),
+                &stop,
             );
+            let Live {
+                job: mut done,
+                saved,
+                ..
+            } = live
+                .into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             done.cost_usd = results.iter().filter_map(|r| r.cost_usd).sum();
-            let changes: Vec<sy_write::Change> = results
-                .iter()
-                .filter_map(|r| {
-                    Some(sy_write::Change::new(
-                        &r.path,
-                        r.before.clone()?.into_bytes(),
-                        r.after.clone()?.into_bytes(),
-                    ))
-                })
-                .collect();
-            done.drafted = changes.len();
-            done.state = "done".to_owned();
-            if !changes.is_empty() {
-                let n = changes.len();
-                let proposal = sy_write::Proposal {
-                    title: format!(
-                        "Agent fixes for {n} {}",
-                        if n == 1 { "file" } else { "files" }
-                    ),
-                    why:
-                        "drafted by an agent on your OK; the checks ran before and after, and each \
-                          file's issues are gone with nothing serious added"
-                            .to_owned(),
-                    changes,
-                };
-                let created =
-                    chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-                match store.save(&proposal, &created) {
-                    Ok(saved) => {
-                        let mut v = saved_json(&saved, false);
-                        if apply {
-                            // A bulk fix: made and committed now. If it can't be, it waits for
-                            // review like any other, and the run says why.
-                            let applied = me
-                                .applier
-                                .lock()
-                                .ok()
-                                .and_then(|a| a.as_ref().map(|f| f(&saved.id)))
-                                .unwrap_or_else(|| {
-                                    Err("this service can't apply fixes by itself".to_owned())
-                                });
-                            match applied {
-                                Ok(a) => {
-                                    done.commit = a["commit"].as_str().map(str::to_owned);
-                                    if let Some(why) = a["commit_error"].as_str() {
-                                        done.error = Some(why.to_owned());
-                                    }
-                                    v = a;
-                                }
-                                Err(e) => {
-                                    done.error = Some(format!(
-                                        "drafted, but not made: {e}; the fixes wait for your review"
-                                    ));
-                                }
+            done.results = results;
+            done.in_progress.clear();
+            done.state = if stop.load(Ordering::SeqCst) {
+                "stopped"
+            } else {
+                "done"
+            }
+            .to_owned();
+            if let Some(saved) = saved {
+                let mut v = saved_json(&saved, false);
+                if apply {
+                    // A bulk fix: made and committed now. If it can't be, it waits for review
+                    // like any other, and the run says why.
+                    let applied = me
+                        .applier
+                        .lock()
+                        .ok()
+                        .and_then(|a| a.as_ref().map(|f| f(&saved.id)))
+                        .unwrap_or_else(|| {
+                            Err("this service can't apply fixes by itself".to_owned())
+                        });
+                    match applied {
+                        Ok(a) => {
+                            done.commit = a["commit"].as_str().map(str::to_owned);
+                            if let Some(why) = a["commit_error"].as_str() {
+                                done.error = Some(why.to_owned());
+                                done.commit_failed = true;
                             }
+                            v = a;
                         }
-                        me.announce("proposal", v.clone());
-                        done.proposal = Some(v);
-                    }
-                    Err(e) => {
-                        done.state = "failed".to_owned();
-                        done.error = Some(format!("the drafted fixes weren't saved: {e}"));
+                        Err(e) => {
+                            done.error = Some(format!(
+                                "drafted, but not made: {e}; the fixes wait for your review"
+                            ));
+                        }
                     }
                 }
+                me.announce("proposal", v.clone());
+                done.proposal = Some(v);
             }
-            done.results = results;
+            if let Ok(mut s) = me.stops.lock() {
+                s.remove(&done.id);
+            }
             me.put(done.clone());
             me.announce("agent_fix", json!(done));
         });
@@ -390,6 +565,28 @@ mod tests {
 
     fn long() -> String {
         "word ".repeat(260)
+    }
+
+    type Events = std::sync::mpsc::Receiver<(String, Value)>;
+
+    /// A run's events until it ends: its progress (D192: `agent_fix` while running), then the
+    /// rest in order, the ending `agent_fix` last.
+    fn settle(rx: &Events) -> (Vec<Value>, Vec<(String, Value)>) {
+        let (mut progress, mut rest) = (Vec::new(), Vec::new());
+        loop {
+            let (kind, v) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+            let going =
+                kind == "agent_fix" && matches!(v["state"].as_str(), Some("running" | "stopping"));
+            if going {
+                progress.push(v);
+                continue;
+            }
+            let end = kind == "agent_fix";
+            rest.push((kind, v));
+            if end {
+                return (progress, rest);
+            }
+        }
     }
 
     #[cfg(unix)]
@@ -499,10 +696,25 @@ mod tests {
             )
             .unwrap();
         assert_eq!(job.state, "running");
-        let (kind, proposal) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+        let (progress, rest) = settle(&rx);
+        // D192: the file showed as being drafted, then as drafted, with the proposal so far.
+        assert_eq!(progress[0]["in_progress"][0], path, "{progress:?}");
+        let last = progress.last().unwrap();
+        assert_eq!(
+            (
+                last["drafted"].as_u64(),
+                last["in_progress"].as_array().map(Vec::len)
+            ),
+            (Some(1), Some(0))
+        );
+        assert_eq!(
+            last["proposal"]["files"][0], path,
+            "saved as each file is drafted"
+        );
+        let (kind, proposal) = rest[0].clone();
         assert_eq!(kind, "proposal");
         assert_eq!(proposal["files"][0], path);
-        let (kind, ended) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+        let (kind, ended) = rest[1].clone();
         assert_eq!(
             (
                 kind.as_str(),
@@ -580,8 +792,9 @@ mod tests {
             )
             .unwrap();
         assert!(job.apply);
-        let (kind, proposal) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
-        let (_, ended) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+        let (_, rest) = settle(&rx);
+        let (kind, proposal) = rest[0].clone();
+        let (_, ended) = rest[1].clone();
         assert_eq!(
             (kind.as_str(), proposal["state"].as_str()),
             ("proposal", Some("applied")),
@@ -601,5 +814,49 @@ mod tests {
             text,
             "the fix is made"
         );
+        assert!(ended["commit_failed"].as_bool().unwrap(), "{ended}");
+    }
+
+    #[test]
+    fn a_run_cut_short_by_a_stop_comes_back_interrupted_with_its_drafts() {
+        // D192: the service stopped mid-run. On its next start the run reads `interrupted`, with
+        // what it drafted kept (in its proposal) and nothing written to the workspace.
+        let dir = tempfile::tempdir().unwrap();
+        let f = AgentFixes::default().keep_in(dir.path().to_path_buf());
+        let job = FixJob {
+            id: "fix-1".into(),
+            started: "2026-11-07T10:00:00Z".into(),
+            state: "running".into(),
+            in_progress: vec!["03-skills/a/SKILL.md".into()],
+            files: 3,
+            tokens: 1,
+            results: vec![],
+            drafted: 2,
+            cost_usd: 0.1,
+            proposal: Some(json!({"id": "001-agent-fixes-for-2-files"})),
+            error: None,
+            apply: true,
+            commit: None,
+            commit_failed: false,
+        };
+        f.put(job);
+        drop(f);
+        let again = AgentFixes::default().keep_in(dir.path().to_path_buf());
+        let j = &again.jobs()[0];
+        assert_eq!(j.state, "interrupted");
+        assert!(j.in_progress.is_empty());
+        assert!(
+            j.error
+                .as_deref()
+                .unwrap()
+                .contains("2 of 3 files were drafted and kept"),
+            "{j:?}"
+        );
+        assert_eq!(
+            j.proposal.as_ref().unwrap()["id"],
+            "001-agent-fixes-for-2-files"
+        );
+        // Nothing to stop: it isn't running here.
+        assert!(!again.stop("fix-1"));
     }
 }

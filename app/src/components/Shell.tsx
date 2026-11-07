@@ -11,6 +11,7 @@ import { TopBar } from "@/components/TopBar";
 import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
 import { usePref } from "@/components/settings/store";
 import { PrefsSourcePrompt } from "@/components/settings/PrefsBackup";
+import { QuitGuard } from "@/components/QuitGuard";
 import { ANY_SCOPE } from "@/lib/prefs";
 
 export type Theme = "light" | "dark" | "system";
@@ -136,6 +137,7 @@ export function Shell() {
       </InPlaceProvider>
       <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
       <Toaster position="bottom-center" theme={theme} />
+      <QuitGuard />
       {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}
       <PrefsSourcePrompt />
     </ShellContext.Provider>

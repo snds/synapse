@@ -72,13 +72,14 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 90] = [
+const ALLOWED: [&str; 92] = [
     "overview",
     "overrides",
     "draft_fixes",
     "agent_fix_estimate",
     "agent_fix",
     "agent_fix_jobs",
+    "agent_fix_stop",
     "web_base",
     "open_url",
     "profile",
@@ -105,6 +106,7 @@ const ALLOWED: [&str; 90] = [
     "proposals",
     "proposal",
     "apply",
+    "commit",
     "undo",
     "dismiss",
     "release",
