@@ -80,7 +80,7 @@ const CHANGES: &[(&str, &str)] = &[
     ),
     (
         "skills.description-length",
-        "Each description is cut to 1,024 characters or fewer.",
+        "Each description is cut to 1,024 characters or fewer, its detail moved into the skill's body.",
     ),
     (
         "skills.foundation-link",
