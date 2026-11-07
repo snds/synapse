@@ -3233,19 +3233,43 @@ fn harness_trust_tool(args: &[String]) -> (u8, String) {
         Err(e) => return e,
     };
     let approvals = sy_harness::gate::Approvals::load(&runs.dir);
-    let Some((_, implements, hash, _)) = sy_harness::gate::workspace_checks(&ws, &approvals)
+    // A tool is trusted to decide checks, or to prepare Synapse's commits (D191), or both.
+    let checks = sy_harness::gate::workspace_checks(&ws, &approvals)
         .into_iter()
-        .find(|x| x.0 == *name)
-    else {
-        return (
-            1,
-            format!("sy harness trust-tool: no tool {name} implements a check here"),
-        );
+        .find(|x| x.0 == *name);
+    let prepares = sy_harness::gate::before_commit_steps(&ws, &runs)
+        .into_iter()
+        .find(|x| x.tool == *name);
+    let (hash, what) = match (&checks, &prepares) {
+        (Some((_, implements, hash, _)), p) => (
+            hash.clone(),
+            format!(
+                "would decide {} for every harness gated here{}",
+                implements.join(", "),
+                if p.is_some() {
+                    ", and run before Synapse commits a fix"
+                } else {
+                    ""
+                }
+            ),
+        ),
+        (None, Some(p)) => (
+            p.hash.clone(),
+            "would run in this workspace before Synapse commits a fix (its `before-commit` run)"
+                .to_owned(),
+        ),
+        (None, None) => {
+            return (
+                1,
+                format!(
+                    "sy harness trust-tool: no tool {name} implements a check or prepares commits here"
+                ),
+            );
+        }
     };
     eprint!(
-        "{name} (hash {}) would decide {} for every harness gated here. Read its manifest and script first. Type the tool's name to trust it: ",
+        "{name} (hash {}) {what}. Read its manifest and script first. Type the tool's name to trust it: ",
         &hash[..12],
-        implements.join(", ")
     );
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line).is_err() || line.trim() != *name {
