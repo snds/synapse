@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { counted } from "@/lib/remedy";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Checkbox, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner, Textarea, cn } from "@unicron/ui";
 import { toast } from "sonner";
@@ -301,7 +302,7 @@ function Review({ form }: { form: Form }) {
   const [git, setGit] = useState(true);
   const write = useMutation({
     mutationFn: () => api<{ dest: string; files: number; errors: unknown[]; git: { commit?: string; error?: string } | null }>("create_write", { spec, dest: dest.trim(), git }),
-    onSuccess: (r) => toast(r.errors.length === 0 ? `Written: ${r.files} files in ${r.dest}. The Create gate passes.` : `Written, but the Create gate finds ${r.errors.length} issues.`),
+    onSuccess: (r) => toast(r.errors.length === 0 ? `Written: ${counted(r.files, "file")} in ${r.dest}. The Create gate passes.` : `Written, but the Create gate finds ${counted(r.errors.length, "issue")}.`),
     onError: (e) => toast.error(`Nothing written: ${String(e)}`),
   });
   const p = plan.data;
@@ -319,8 +320,8 @@ function Review({ form }: { form: Form }) {
       ) : p ? (
         <>
           <p className="text-sm">
-            {p.files.length} files, {spec.skills.length + 4} skills and {spec.projects.length} {spec.projects.length === 1 ? "project" : "projects"}.{" "}
-            {p.errors.length === 0 ? "The Create gate passes: every check finds nothing critical or high." : `The Create gate finds ${p.errors.length} issues.`}
+            {counted(p.files.length, "file")}, {counted(spec.skills.length + 4, "skill")} and {spec.projects.length} {spec.projects.length === 1 ? "project" : "projects"}.{" "}
+            {p.errors.length === 0 ? "The Create gate passes: every check finds nothing critical or high." : `The Create gate finds ${counted(p.errors.length, "issue")}.`}
           </p>
           <MoreList
             items={p.files}

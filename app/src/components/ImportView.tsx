@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { counted } from "@/lib/remedy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
@@ -9,7 +10,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { RunBadge, SeverityBadge, type RunState } from "@/components/Status";
+import { RunBadge, SeverityBadge, SeverityIcon, type RunState } from "@/components/Status";
 import { api, importFindingsQuery, importsQuery, SOURCE } from "@/lib/engine";
 import {
   decisionOf, dollars, filterFindings, folderName, progress, STATE_WORDS, steps, tokens,
@@ -311,7 +312,7 @@ function Scan({ info }: { info: ImportInfo }) {
                   <span className="min-w-0">
                     <span className="block truncate text-sm">{p.label}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {p.pass} · {p.files} files{p.reason && ` · ${p.reason}`}
+                      {p.pass} · {counted(p.files, "file")}{p.reason && ` · ${p.reason}`}
                     </span>
                   </span>
                   <span className="text-xs tabular-nums text-muted-foreground">{dollars(p.cost_usd)}</span>
@@ -410,7 +411,7 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
           </Fact>
         </dl>
       )}
-      <ToggleGroup
+      <ToggleGroup spacing={0}
         variant="outline"
         aria-label="Show findings"
         value={[filter]}
@@ -433,11 +434,11 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
                 aria-current={selected === f.id ? "true" : undefined}
                 onClick={() => onOpen(f.id)}
                 className={cn(
-                  "grid w-full grid-cols-[6.5rem_minmax(0,1fr)_5.5rem] items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-accent",
+                  "grid w-full grid-cols-[20px_minmax(0,1fr)_5.5rem] items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-accent",
                   selected === f.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
                 )}
               >
-                <SeverityBadge severity={f.severity} />
+                <SeverityIcon severity={f.severity} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm">{f.summary}</span>
                   <span className="block truncate font-mono type-meta text-muted-foreground">

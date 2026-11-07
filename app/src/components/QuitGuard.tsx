@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { counted } from "@/lib/remedy";
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@unicron/ui";
@@ -42,7 +43,7 @@ export function QuitGuard() {
         <DialogHeader>
           <DialogTitle>Claude is still fixing</DialogTitle>
           <DialogDescription>
-            {done} of {asking.files} files done. Closing doesn't lose anything: the fixes keep going in the background, and every finished file is kept.
+            {done} of {counted(asking.files, "file")} done. Closing doesn't lose anything: the fixes keep going in the background, and every finished file is kept.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

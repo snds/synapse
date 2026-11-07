@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import {
   Avatar, AvatarFallback, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, Icon, type IconName, cn,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, Icon, IconButton, type IconName,
+  Tooltip, TooltipContent, TooltipTrigger, cn,
 } from "@unicron/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -78,43 +79,89 @@ function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentP
   return <Link to="/$place" params={{ place }} {...props} />;
 }
 
-const itemClass = (current: boolean) =>
+const itemClass = (current: boolean, collapsed: boolean) =>
   cn(
-    "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left type-support outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+    "flex h-8 items-center gap-2.5 rounded-md text-left type-support outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+    collapsed ? "w-8 justify-center" : "w-full px-2",
     current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/60",
   );
 
-export function Rail({ place }: { place: Place }) {
+/** The rail's two widths; the shell's grid and the narrow-window sheet both read them. */
+export const RAIL_WIDTH = { open: "232px", collapsed: "48px" } as const;
+
+/**
+ * A count that asks for attention: a circle, never a rounded rectangle (Sean's notes, 2026-11-07,
+ * f-sidebar-collapse). Beside the label when the rail is open; on the icon's corner when it's
+ * collapsed to icons. A count past 9 reads 9+, so the circle stays a circle; the full count is
+ * in the words read aloud and in Health.
+ */
+function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex size-[1.125rem] items-center justify-center rounded-full bg-warning-surface type-meta leading-none font-semibold tabular-nums text-warning-text",
+        onIcon && "absolute -top-2 -right-2.5 ring-2 ring-sidebar",
+      )}
+    >
+      {n > 9 ? "9+" : n}
+      <span className="sr-only"> ({n}) {label}</span>
+    </span>
+  );
+}
+
+export function Rail({ place, collapsed = false, onCollapse }: { place: Place; collapsed?: boolean; onCollapse?: (next: boolean) => void }) {
   const overview = useQuery(overviewQuery);
   const counts = overview.data ? severityCounts(overview.data.issues) : undefined;
   const urgent = counts ? counts.critical + counts.high : 0;
   return (
     <nav aria-label="Places" className="flex min-h-0 flex-col border-r bg-sidebar text-sidebar-foreground">
       {/* The workspace switcher lives in the top bar now (f-top-bar), clear of the window buttons. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pt-3 pb-2">
+      <div className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-3 pb-2", collapsed ? "items-center px-1" : "px-2")}>
         {PLACES.map((g) => (
           <div key={g.group}>
-            <p className="px-2 pb-1 type-overline text-muted-foreground">{g.group}</p>
+            {collapsed ? <p className="sr-only">{g.group}</p> : <p className="px-2 pb-1 type-overline text-muted-foreground">{g.group}</p>}
             <ul className="flex flex-col gap-px">
-              {g.items.map((it) => (
-                <li key={it.id}>
-                  <PlaceLink place={it.id} aria-current={place === it.id ? "page" : undefined} className={itemClass(place === it.id)}>
-                    <Icon name={it.icon} fill={place === it.id} />
-                    <span className="flex-1 truncate">{it.label}</span>
-                    {it.id === "health" && urgent > 0 && (
-                      <span className="rounded-full bg-warning-surface px-1.5 type-meta font-medium tabular-nums text-warning-text">
-                        {urgent}
-                        <span className="sr-only"> critical or high-severity issues</span>
-                      </span>
-                    )}
+              {g.items.map((it) => {
+                const current = place === it.id;
+                const badge = it.id === "health" && urgent > 0;
+                const link = (
+                  <PlaceLink place={it.id} aria-current={current ? "page" : undefined} aria-label={collapsed ? it.label : undefined} className={itemClass(current, collapsed)}>
+                    <span className="relative flex">
+                      <Icon name={it.icon} fill={current} />
+                      {collapsed && badge && <CountBadge n={urgent} onIcon label="critical or high-severity issues" />}
+                    </span>
+                    {!collapsed && <span className="flex-1 truncate">{it.label}</span>}
+                    {!collapsed && badge && <CountBadge n={urgent} onIcon={false} label="critical or high-severity issues" />}
                   </PlaceLink>
-                </li>
-              ))}
+                );
+                return (
+                  <li key={it.id}>
+                    {/* Collapsed, the label is the link's name and its tooltip. */}
+                    {collapsed ? (
+                      <Tooltip>
+                        <TooltipTrigger render={link} />
+                        <TooltipContent side="right">{it.label}</TooltipContent>
+                      </Tooltip>
+                    ) : link}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}
       </div>
-      <ProfileRow settingsOpen={place === "settings"} />
+      {onCollapse && (
+        <div className={cn("flex px-2 pb-1", collapsed ? "justify-center" : "justify-end")}>
+          <IconButton
+            label={collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons"}
+            icon={collapsed ? "left_panel_open" : "left_panel_close"}
+            size="icon-sm"
+            shortcut="⌘\\"
+            onClick={() => onCollapse(!collapsed)}
+          />
+        </div>
+      )}
+      <ProfileRow settingsOpen={place === "settings"} collapsed={collapsed} />
     </nav>
   );
 }
@@ -136,7 +183,7 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<button type="button" className={cn(itemClass(current), "w-auto max-w-96 min-w-0 shrink")} />}
+        render={<button type="button" className={cn(itemClass(current, false), "w-auto max-w-96 min-w-0 shrink")} />}
         aria-label={`Workspace: ${name}. Switch or add a workspace`}
       >
         <Icon name="folder_special" fill />
@@ -145,7 +192,7 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="start" width="fit">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Workspaces on this device</DropdownMenuLabel>
+          <DropdownMenuLabel className="type-overline">On this device</DropdownMenuLabel>
           {(list.data ?? []).map((w) => (
             <DropdownMenuItem key={w.path} onClick={() => !w.open && switchTo.mutate({ path: w.path })}>
               <Icon name="folder_special" fill={w.open} />
@@ -177,7 +224,7 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
  * You, at the rail's foot (D150): your name, the persona this device is focused on, and the one way
  * into Settings (⌘,). Personal use has no account; your devices are who you are.
  */
-function ProfileRow({ settingsOpen }: { settingsOpen: boolean }) {
+function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean; collapsed?: boolean }) {
   const profile = useQuery(profileQuery);
   const navigate = useNavigate();
   const personas = usePersonas();
@@ -187,14 +234,16 @@ function ProfileRow({ settingsOpen }: { settingsOpen: boolean }) {
   const name = nameOverride.value || me?.name || "";
   const persona = personas.data?.find((p) => p.id === focus.value);
   return (
-    <div className="border-t p-2">
+    <div className={cn("border-t", collapsed ? "flex justify-center p-1.5" : "p-2")}>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
             <button
               type="button"
+              aria-label={collapsed ? `${name || "You"}. ${persona ? persona.label : "No persona in focus"}` : undefined}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                "flex items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                collapsed ? "w-auto" : "w-full",
                 settingsOpen && "bg-sidebar-accent",
               )}
             />
@@ -204,14 +253,14 @@ function ProfileRow({ settingsOpen }: { settingsOpen: boolean }) {
           <Avatar size="sm" aria-hidden>
             <AvatarFallback>{name ? initials(name) : ""}</AvatarFallback>
           </Avatar>
-          <span className="min-w-0 flex-1">
+          {!collapsed && <span className="min-w-0 flex-1">
             <span className="block truncate type-support font-medium text-sidebar-foreground">{name || "\u00a0"}</span>
             <span className="flex items-center gap-1.5 truncate type-meta text-muted-foreground">
               {persona && <PersonaDot color={persona.color} className="size-2" />}
               {persona ? persona.label : "No persona in focus"}
             </span>
-          </span>
-          <Icon name="unfold_more" />
+          </span>}
+          {!collapsed && <Icon name="unfold_more" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end">
           {me && (

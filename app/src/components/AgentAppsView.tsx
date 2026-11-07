@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CopyBlock } from "@/components/CopyBlock";
 import { toast } from "sonner";
 import { Badge, Button, Icon, cn } from "@unicron/ui";
 import { useState } from "react";
@@ -155,7 +156,7 @@ function Connect({ app }: { app: AgentApp }) {
               <span className="text-xs text-muted-foreground">
                 {w.mode === "marked-block" ? (w.exists ? "This block goes at the end of your file:" : "A new file with this block:") : "A new file:"}
               </span>
-              <pre className="selectable overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono type-meta whitespace-pre-wrap text-foreground">{w.shown}</pre>
+              <CopyBlock text={w.shown} className="px-3 py-2 pr-10 type-meta text-foreground" />
             </li>
           ))}
         </ul>

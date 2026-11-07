@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetHeaderActions, SheetTitle } from "@unicron/ui";
@@ -10,38 +10,18 @@ import { useInPlaceSource } from "@/components/InPlace";
 /** What copying a link says when it fails, here and in the shell (i-vqa-clipboard). */
 export const COPY_FAILED = "Couldn't copy the link. Your system blocked the clipboard.";
 
-/** The sheets open now and their widths, so the page makes room for the widest (app-extension.css). */
-const roomFor = new Map<symbol, string>();
-
-export function useMakeRoom(open: boolean, width: string) {
-  useEffect(() => {
-    if (!open) return;
-    const key = Symbol();
-    roomFor.set(key, width);
-    const apply = () => {
-      const root = document.documentElement;
-      const widths = [...roomFor.values()];
-      root.toggleAttribute("data-detail-sheet", widths.length > 0);
-      if (widths.length) root.style.setProperty("--detail-sheet-width", widths.includes("42rem") ? "42rem" : "32rem");
-      else root.style.removeProperty("--detail-sheet-width");
-    };
-    apply();
-    return () => {
-      roomFor.delete(key);
-      apply();
-    };
-  }, [open, width]);
-}
-
 /**
  * What you select opens here (Sean's review, F1): a sheet on the right that comes and goes with
  * the selection, instead of a standing inspector column. It's non-modal with no backdrop, so the
- * list stays usable: picking another row changes what the sheet shows. Escape or × closes it, and
+ * list stays usable: picking another row changes what the sheet shows. It slides over the page and
+ * never pushes it aside (Sean's notes, 2026-11-07, f-panel-overlay). Escape or × closes it, and
  * closing clears the selection from the address (onClose).
  */
-export function DetailSheet({ open, onClose, kind, title, description, badge, wide, actions, webPath, children }: {
+export function DetailSheet({ open, onClose, onBack, kind, title, description, badge, wide, actions, webPath, link = true, children }: {
   open: boolean;
   onClose: () => void;
+  /** Back to where this sheet was opened from, such as the list of issues it was picked from. */
+  onBack?: () => void;
   /** What kind of thing this is ("Issue", "Skill"), above the title. */
   kind: string;
   title: React.ReactNode;
@@ -53,13 +33,15 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
   actions?: React.ReactNode;
   /** The file this item is about, for Copy link's web form (D107). None for an item that stays on the Mac. */
   webPath?: string;
+  /** False for a sheet that lists things rather than being one: a list has no link of its own
+   * (Sean's notes, 2026-11-07, f-no-panel-link). */
+  link?: boolean;
   children: React.ReactNode;
 }) {
   // Opening lands on what you came for, the sheet's content, not its first button (Sean's review of
   // the Harnesses screen, 2026-10-28: focus went to Copy link).
   const body = useRef<HTMLDivElement>(null);
   const source = useInPlaceSource();
-  useMakeRoom(open, wide ? "42rem" : "32rem");
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} closeOnOutsideClick={false}>
       <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body} data-detail-sheet="">
@@ -70,16 +52,23 @@ export function DetailSheet({ open, onClose, kind, title, description, badge, wi
             {/* The sheet's own actions sit in one row with its ×, the same size (icon-sm) at the same
                 top, so the two line up (round 2, F16; Unicron's SheetHeaderActions, snds/unicron#51);
                 the kind's row is centred on them. */}
-            {open && (
+            {open && link && (
               <SheetHeaderActions>
                 <CopyLink primary size="icon-sm" path={webPath} label={`Copy a link to this ${kind.split(" ·")[0].toLowerCase()}`} />
               </SheetHeaderActions>
             )}
-            <div className="-mt-1 flex min-h-7 items-center gap-1 pr-20">
-              {/* A narrow window gets the sheet full width, so it needs a way back to the list. */}
-              <span className="-ml-2 flex min-[1100px]:hidden">
-                <IconButton label="Back to the list" icon="arrow_back" size="icon-sm" onClick={onClose} />
-              </span>
+            <div className={`-mt-1 flex min-h-7 items-center gap-1 ${link ? "pr-20" : "pr-10"}`}>
+              {/* Back where it came from, at any width (f-issue-back); otherwise a narrow window,
+                  where the sheet takes the full width, still needs a way back to the list. */}
+              {onBack ? (
+                <span className="-ml-2 flex">
+                  <IconButton label="Back" icon="arrow_back" size="icon-sm" onClick={onBack} />
+                </span>
+              ) : (
+                <span className="-ml-2 flex min-[1100px]:hidden">
+                  <IconButton label="Back to the list" icon="arrow_back" size="icon-sm" onClick={onClose} />
+                </span>
+              )}
               <p className="type-overline flex-1 text-muted-foreground">{kind}</p>
             </div>
             {badge && <div className="py-1">{badge}</div>}

@@ -224,13 +224,14 @@ function RemedyNote({ issue }: { issue: HealthIssue }) {
 }
 
 /** An issue: what's wrong, every file it covers, how to fix it, and the check that found it. */
-export function IssueDetails({ issue, onClose }: { issue?: HealthIssue; onClose: () => void }) {
+export function IssueDetails({ issue, onClose, onBack }: { issue?: HealthIssue; onClose: () => void; onBack?: () => void }) {
   const i = issue;
   const more = i ? i.count - i.nodes.length : 0;
   return (
     <DetailSheet
       open={!!i}
       onClose={onClose}
+      onBack={onBack}
       wide={!!i?.proposal}
       kind="Issue"
       webPath={i?.nodes[0]}
