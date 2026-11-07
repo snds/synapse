@@ -26,7 +26,7 @@ const home = createRoute({ getParentRoute: () => root, path: "/", component: Hom
 
 const SEVERITIES = new Set(["critical", "high", "medium", "low", "info"]);
 // `remedy` opens one remedy's issues as a sheet: the sheet Home opens in place (f-open-in-place).
-export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes" | "tools" | "scores"; fix?: string; run?: string; remedy?: "decision" };
+export type HealthSearch = { issue?: string; severity?: Severity; tab?: "issues" | "fixes" | "tools" | "scores"; fix?: string; run?: string; remedy?: "decision"; from?: "decision" };
 const health = createRoute({
   getParentRoute: () => root,
   path: "/health",
@@ -37,6 +37,8 @@ const health = createRoute({
     fix: typeof s.fix === "string" ? s.fix : undefined,
     run: typeof s.run === "string" ? s.run : undefined,
     remedy: s.remedy === "decision" ? "decision" : undefined,
+    // An issue picked from the decisions sheet goes back to it (f-issue-back).
+    from: s.from === "decision" ? "decision" : undefined,
   }),
   component: HealthView,
 });

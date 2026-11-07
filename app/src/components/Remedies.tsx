@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner } from "@unicron/ui";
@@ -420,7 +421,7 @@ export function AgentFixStatus({ className }: { className?: string }) {
                     : "Each file the agent couldn't fix, and why. Their issues stay in Health."}
               </DialogDescription>
             </DialogHeader>
-            <pre className="selectable max-h-72 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{why}</pre>
+            <CopyBlock text={why} className="max-h-72" />
             <DialogFooter>
               <Button variant="outline" onClick={() => setDetails(false)}>Close</Button>
             </DialogFooter>

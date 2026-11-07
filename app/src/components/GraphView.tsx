@@ -7,7 +7,7 @@ import {
   DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect,
   NativeSelectOption, Separator, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
-import { DetailSheet, Fact, MoreList, SheetSection, useMakeRoom } from "@/components/DetailSheet";
+import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
 import { changedOn } from "@/components/Inspector";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
@@ -63,7 +63,10 @@ export function GraphView() {
   const [filters, setFilters] = useState<Filters>({ types: [] });
   // The legend (Sean's review, 2026-10-28): open by default, folded into the toolbar's toggle; each
   // type and edge kind in it can be hidden. It shapes the graph only, not the list.
-  const [legendOpen, setLegendOpen] = useState(true);
+  // Collapsed until asked for; its button floats at the stage's corner (Sean's notes, 2026-11-07).
+  const [legendOpen, setLegendOpen] = useState(false);
+  // The group spheres in 3D: drawn unless the legend hides them; the grouping stays either way.
+  const [spheres, setSpheres] = useState(true);
   const [hidden, setHidden] = useState<string[]>([]);
   const [hiddenEdges, setHiddenEdges] = useState<string[]>([]);
   // Find's results sheet, and the result under the pointer or focus, which the graph lights.
@@ -97,7 +100,7 @@ export function GraphView() {
       <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
       <PaneBar className="h-auto min-h-12 flex-wrap px-4 py-1.5">
         {/* Graph or list: one toggle, icons only; each says its name in a tooltip (Sean's review, 2026-10-28). */}
-        <ToggleGroup
+        <ToggleGroup spacing={0}
           variant="outline"
           aria-label="View"
           value={[view]}
@@ -116,11 +119,6 @@ export function GraphView() {
               icon="layers"
               shortcut="F"
               render={<Toggle variant="outline" pressed={flat} onPressedChange={(on: boolean) => setFlat(on)} />}
-            />
-            <IconButton
-              label="Legend"
-              icon="legend_toggle"
-              render={<Toggle variant="outline" pressed={legendOpen} onPressedChange={(on: boolean) => setLegendOpen(on)} />}
             />
             <NativeSelect
               aria-label="Height"
@@ -253,8 +251,17 @@ export function GraphView() {
             onSelect={select}
             flat={flat}
             height={height}
+            spheres={spheres}
             onFlat={setFlat}
           />
+          {/* The legend's floating button, at the corner beside the keyboard hints. */}
+          <span className="absolute right-3 bottom-3 z-10 rounded-full bg-card shadow-md">
+            <IconButton
+              label={legendOpen ? "Hide the legend" : "Legend"}
+              icon="legend_toggle"
+              render={<Toggle variant="outline" className="size-10 rounded-full" pressed={legendOpen} onPressedChange={(on: boolean) => setLegendOpen(on)} />}
+            />
+          </span>
           {legendOpen && (
             <Legend
               nodes={nodes}
@@ -264,6 +271,9 @@ export function GraphView() {
               hiddenEdges={hiddenEdges}
               onHidden={setHidden}
               onHiddenEdges={setHiddenEdges}
+              spheres={spheres}
+              onSpheres={setSpheres}
+              flat={flat}
               onClose={() => setLegendOpen(false)}
             />
           )}
@@ -301,7 +311,7 @@ const CHANGED: [string, string][] = [
  * goes back to the start, Escape lets go of the selection. Without WebGL, it says so and offers
  * the list.
  */
-function GraphStage({ data, types, filters, selected, found, preview, onSelect, flat, height, onFlat }: {
+function GraphStage({ data, types, filters, selected, found, preview, onSelect, flat, height, spheres, onFlat }: {
   data: GraphData;
   types: string[];
   /** What's drawn: the filters and the legend, without the find box (it lights, not hides). */
@@ -312,6 +322,7 @@ function GraphStage({ data, types, filters, selected, found, preview, onSelect, 
   onSelect: (node?: string) => void;
   flat: boolean;
   height: "structure" | "recency";
+  spheres: boolean;
   onFlat: (on: boolean) => void;
 }) {
   const { theme } = useShell();
@@ -382,11 +393,12 @@ function GraphStage({ data, types, filters, selected, found, preview, onSelect, 
         onSelect={onSelect}
         flat={flat}
         height={height}
+        spheres={spheres}
         colors={colors}
         onUnavailable={onUnavailable}
         handle={handle}
       />
-      <p className="pointer-events-none absolute right-3 bottom-3 rounded-md border bg-card/90 px-2 py-1 type-meta text-muted-foreground shadow-sm">
+      <p className="pointer-events-none absolute right-16 bottom-4 rounded-md border bg-card/90 px-2 py-1 type-meta text-muted-foreground shadow-sm">
         {flat ? "Drag to pan · scroll to zoom · F lifts it" : "Drag to turn · right-drag to pan · scroll to zoom · F flattens"}
       </p>
     </div>
@@ -401,7 +413,7 @@ const SIZES: [number, string][] = [[0, "No links"], [10, "10"], [100, "100 or mo
  * many links it has, and each kind of edge has a color and a stroke: solid for a typed relation,
  * dashed for a text link. Each type and kind is a button that hides or shows it on the graph.
  */
-function Legend({ nodes, types, kinds, hidden, hiddenEdges, onHidden, onHiddenEdges, onClose }: {
+function Legend({ nodes, types, kinds, hidden, hiddenEdges, onHidden, onHiddenEdges, spheres, onSpheres, flat, onClose }: {
   nodes: GraphNode[];
   types: string[];
   kinds: string[];
@@ -409,6 +421,9 @@ function Legend({ nodes, types, kinds, hidden, hiddenEdges, onHidden, onHiddenEd
   hiddenEdges: string[];
   onHidden: (v: string[]) => void;
   onHiddenEdges: (v: string[]) => void;
+  spheres: boolean;
+  onSpheres: (on: boolean) => void;
+  flat: boolean;
   onClose: () => void;
 }) {
   const dark = document.documentElement.classList.contains("dark");
@@ -425,7 +440,7 @@ function Legend({ nodes, types, kinds, hidden, hiddenEdges, onHidden, onHiddenEd
   return (
     <section
       aria-label="Legend"
-      className="absolute top-3 left-3 flex max-h-[calc(100%-1.5rem)] w-64 flex-col rounded-md border bg-card text-xs shadow-sm"
+      className="absolute right-3 bottom-16 z-10 flex max-h-[calc(100%-5rem)] w-64 flex-col rounded-md border bg-card text-xs shadow-md"
     >
       <div className="flex items-center gap-1 py-1 pr-1 pl-3">
         <h2 className="flex-1 font-medium">Legend</h2>
@@ -464,6 +479,14 @@ function Legend({ nodes, types, kinds, hidden, hiddenEdges, onHidden, onHiddenEd
               </LegendItem>
             );
           })}
+        </LegendGroup>
+        {/* Spheres show the groups in 3D; flat, each group is its cluster on the map. */}
+        <LegendGroup title="Groups: one area of a domain">
+          <LegendItem label={flat ? "Group spheres (in 3D)" : "Group spheres"} hidden={!spheres} onToggle={() => onSpheres(!spheres)}>
+            <svg width="22" height="14" aria-hidden>
+              <circle cx="11" cy="7" r="6" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeOpacity="0.5" />
+            </svg>
+          </LegendItem>
         </LegendGroup>
       </div>
     </section>
@@ -518,7 +541,6 @@ function FindResults({ open, query, matches, types, onPreview, onPick, onClose, 
   onBack: () => void;
 }) {
   const [limit, setLimit] = useState(FIND_PAGE);
-  useMakeRoom(open, "32rem");
   const dark = document.documentElement.classList.contains("dark");
   const colors = palette(dark);
   const move = (e: React.KeyboardEvent<HTMLButtonElement>) => {

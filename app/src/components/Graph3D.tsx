@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { Graph as GraphData } from "@/generated/Graph";
-import { type Filters, type Height, edgeShown, edgeStyle, heightOf, layout, nodeRadius, visible } from "@/lib/graph";
+import { type Filters, type Height, ball, edgeShown, edgeStyle, groupsOf, heightOf, layout, nodeRadius, visible } from "@/lib/graph";
 
 /** The colors the view draws with, as numbers for WebGL (from the page's palette). */
 export type Palette3D = {
@@ -37,7 +37,7 @@ export type Graph3DHandle = { turn: (dx: number, dy: number) => void; zoom: (f: 
  * What's lit, the rest dimmed: the file under a find result's pointer (`preview`) and its links;
  * else the selection and its links; else every file the find box matched (`found`).
  */
-export function Graph3D({ data, types, filters, selected, found, preview, onSelect, flat, height, colors, onUnavailable, handle }: {
+export function Graph3D({ data, types, filters, selected, found, preview, onSelect, flat, height, spheres = true, colors, onUnavailable, handle }: {
   data: GraphData;
   types: string[];
   filters: Filters;
@@ -49,6 +49,8 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
   onSelect: (node?: string) => void;
   flat: boolean;
   height: Height;
+  /** Draw each group's sphere when lifted (the legend can hide them; the grouping stays). */
+  spheres?: boolean;
   colors: Palette3D;
   onUnavailable: () => void;
   handle?: React.RefObject<Graph3DHandle | null>;
@@ -61,8 +63,8 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
     lift: (to: "flat" | "lifted", animate: boolean) => void;
     focus: (path: string) => void;
   } | null>(null);
-  const props = useRef({ filters, selected, found, preview, onSelect, flat, height });
-  props.current = { filters, selected, found, preview, onSelect, flat, height };
+  const props = useRef({ filters, selected, found, preview, onSelect, flat, height, spheres });
+  props.current = { filters, selected, found, preview, onSelect, flat, height, spheres };
 
   useEffect(() => {
     const el = host.current!;
@@ -99,9 +101,40 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       return { x: p.x - cx, z: p.y - cz };
     });
     const now = Date.now() / 1000;
-    const lifted = (by: Height) => nodes.map((n) => heightOf(n, by, now));
-    let target = props.current.flat ? nodes.map(() => 0) : lifted(props.current.height);
-    let y = [...target];
+
+    // Groups (f-graph-spheres): flat, each is its cluster on the map, as before; lifted, its files
+    // gather into a ball over the cluster's middle, hubs at the core, inside a faint sphere.
+    const groups = groupsOf(nodes).map((g) => {
+      const members = [...new Set([...g.hubs, ...g.members])].map((p) => index.get(p)!);
+      const mx = members.reduce((a, i) => a + floor[i].x, 0) / members.length;
+      const mz = members.reduce((a, i) => a + floor[i].z, 0) / members.length;
+      const disc = Math.max(...members.map((i) => Math.hypot(floor[i].x - mx, floor[i].z - mz)), 0.6);
+      const r = Math.max(0.8, Math.min(disc, 1.05 * Math.cbrt(members.length)));
+      return { ...g, index: members, x: mx, z: mz, r, offsets: ball(members.length, r) };
+    });
+    const groupOf = new Array<number>(nodes.length);
+    groups.forEach((g, gi) => g.index.forEach((i) => (groupOf[i] = gi)));
+
+    type Spot = { x: number; y: number; z: number };
+    const flatSpots = (): Spot[] => nodes.map((_, i) => ({ x: floor[i].x, y: 0, z: floor[i].z }));
+    // Lifted: each ball rests on the floor, raised by its members' average height (tier or recency).
+    const liftedSpots = (by: Height): Spot[] => {
+      const out = new Array<Spot>(nodes.length);
+      for (const g of groups) {
+        const rise = g.index.reduce((a, i) => a + heightOf(nodes[i], by, now), 0) / g.index.length;
+        const cy = g.r + rise;
+        g.index.forEach((i, k) => {
+          const o = g.offsets[k];
+          out[i] = { x: g.x + o.x, y: cy + o.y, z: g.z + o.z };
+        });
+      }
+      return out;
+    };
+    const lifted = (by: Height) => liftedSpots(by).map((p) => p.y);
+    let target = props.current.flat ? flatSpots() : liftedSpots(props.current.height);
+    let X = target.map((p) => p.x), y = target.map((p) => p.y), Z = target.map((p) => p.z);
+    // 0 flat, 1 lifted: how far the spheres have faded in.
+    let liftAmount = props.current.flat ? 0 : 1;
 
     const degree = new Map<string, number>();
     for (const e of data.edges) {
@@ -134,6 +167,22 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
     scene.add(mesh);
     const typeColor = nodes.map((n) => new THREE.Color(colors.node(types.indexOf(n.node_type ?? "unknown"))));
     const faded = new THREE.Color(colors.faded);
+
+    // A sphere per group of two or more, tinted by its hub's type (else its first member's), drawn
+    // behind the files and never hiding them.
+    const shell = new THREE.SphereGeometry(1, 40, 24);
+    const SHELL_OPACITY = 0.07, SHELL_HOVER = 0.16;
+    const shells = groups.map((g) => {
+      const mat = new THREE.MeshLambertMaterial({
+        color: typeColor[g.index[0]], transparent: true, opacity: SHELL_OPACITY, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const m = new THREE.Mesh(shell, mat);
+      m.renderOrder = -1;
+      m.visible = false;
+      scene.add(m);
+      return { m, mat };
+    });
+    let hoverGroup: number | null = null;
 
     // Edges: typed relations as solid colored lines, text links as thin dashes, so a kind never
     // rests on color alone (the legend says which is which).
@@ -225,7 +274,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       shownNode = nodes.map((n) => visible(n, f, now));
       nodes.forEach((_, i) => {
         const r = shownNode[i] ? radius[i] * (i === s ? 1.7 : 1) : 0;
-        pos.set(floor[i].x, y[i], floor[i].z);
+        pos.set(X[i], y[i], Z[i]);
         scale.setScalar(r);
         matrix.compose(pos, quat, scale);
         mesh.setMatrixAt(i, matrix);
@@ -242,8 +291,8 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
           const on = shownNode[a] && shownNode[b] && edgeShown(e.kind, f) && lit;
           // A hidden edge collapses to a point.
           const bb = on ? b : a;
-          p.setXYZ(k * 2, floor[a].x, y[a], floor[a].z);
-          p.setXYZ(k * 2 + 1, floor[bb].x, y[bb], floor[bb].z);
+          p.setXYZ(k * 2, X[a], y[a], Z[a]);
+          p.setXYZ(k * 2 + 1, X[bb], y[bb], Z[bb]);
           const col = edgeColor[i];
           c.setXYZ(k * 2, col.r, col.g, col.b);
           c.setXYZ(k * 2 + 1, col.r, col.g, col.b);
@@ -253,22 +302,38 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
         set.geo.computeBoundingSphere();
         if (set.lines.material instanceof THREE.LineDashedMaterial) set.lines.computeLineDistances();
       }
+      // The spheres follow their balls as they form, and fade in with the lift.
+      const selGroup = s !== undefined ? groupOf[s] : null;
+      groups.forEach((g, gi) => {
+        const { m, mat } = shells[gi];
+        const any = g.index.some((i) => shownNode[i]);
+        m.visible = props.current.spheres && g.index.length > 1 && any && liftAmount > 0.01;
+        if (!m.visible) return;
+        const cy = g.index.reduce((a, i) => a + y[i], 0) / g.index.length;
+        m.position.set(g.x, cy, g.z);
+        m.scale.setScalar(g.r + 0.6);
+        const lit = gi === hoverGroup || gi === selGroup;
+        mat.opacity = (lit ? SHELL_HOVER : SHELL_OPACITY) * liftAmount;
+      });
       dirty = true;
     };
     apply();
 
     // Flatten and Lift: every height eases to its target.
-    let tween: { from: number[]; start: number } | null = null;
+    let tween: { from: Spot[]; lift: number; to: number; start: number } | null = null;
     const lift = (to: "flat" | "lifted", animate: boolean) => {
-      target = to === "flat" ? nodes.map(() => 0) : lifted(props.current.height);
+      target = to === "flat" ? flatSpots() : liftedSpots(props.current.height);
       lockFlat(to === "flat");
       if (!animate || reduceMotion()) {
-        y = [...target];
+        X = target.map((p) => p.x);
+        y = target.map((p) => p.y);
+        Z = target.map((p) => p.z);
+        liftAmount = to === "flat" ? 0 : 1;
         home();
         apply();
         return;
       }
-      tween = { from: [...y], start: performance.now() };
+      tween = { from: nodes.map((_, i) => ({ x: X[i], y: y[i], z: Z[i] })), lift: liftAmount, to: to === "flat" ? 0 : 1, start: performance.now() };
       camFrom = { pos: camera.position.clone(), target: controls.target.clone(), up: camera.up.clone() };
       const keep = controls.target.clone();
       const d = Math.max(camera.position.distanceTo(controls.target), framing() * 0.4);
@@ -285,7 +350,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
     const focus = (path: string) => {
       const i = index.get(path);
       if (i === undefined) return;
-      const to = new THREE.Vector3(floor[i].x, y[i], floor[i].z);
+      const to = new THREE.Vector3(X[i], y[i], Z[i]);
       if (reduceMotion()) {
         camera.position.add(to.clone().sub(controls.target));
         controls.target.copy(to);
@@ -317,7 +382,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
         const sized: { i: number; px: number }[] = [];
         for (let i = 0; i < nodes.length; i++) {
           if (!shownNode[i] || i === hover) continue;
-          v.set(floor[i].x, y[i], floor[i].z);
+          v.set(X[i], y[i], Z[i]);
           const dist = v.distanceTo(camera.position);
           const px = (radius[i] * focal) / Math.max(dist, 0.001);
           if (px >= 7) sized.push({ i, px });
@@ -328,12 +393,26 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       let html = "";
       for (const { i, strong } of want) {
         if (!shownNode[i]) continue;
-        v.set(floor[i].x, y[i] + radius[i] * 1.6, floor[i].z).project(camera);
+        v.set(X[i], y[i] + radius[i] * 1.6, Z[i]).project(camera);
         if (v.z > 1) continue;
         const sx = ((v.x + 1) / 2) * w, sy = ((1 - v.y) / 2) * h;
         if (sx < -50 || sx > w + 50 || sy < -20 || sy > h + 20) continue;
         const text = nodes[i].label.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
         html += `<span class="${strong ? LABEL_STRONG : LABEL}" style="transform:translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)">${text}</span>`;
+      }
+      // The sphere under the pointer says which group it is, its region and its hub.
+      if (hoverGroup !== null && hover === null && shells[hoverGroup].m.visible) {
+        const g = groups[hoverGroup];
+        const m = shells[hoverGroup].m;
+        v.set(m.position.x, m.position.y + m.scale.x, m.position.z).project(camera);
+        if (v.z <= 1) {
+          const sx = ((v.x + 1) / 2) * w, sy = ((1 - v.y) / 2) * h;
+          const hub = g.hubs[0] !== undefined ? nodes[index.get(g.hubs[0])!].label : null;
+          const words = [g.name, g.name !== g.region ? `in ${g.region}` : null, `${g.members.length.toLocaleString()} files`, hub ? `hub: ${hub}` : null]
+            .filter(Boolean).join(" · ");
+          const text = words.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+          html += `<span class="${LABEL_STRONG}" style="transform:translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)">${text}</span>`;
+        }
       }
       box.innerHTML = html;
     };
@@ -347,6 +426,13 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       raycaster.setFromCamera(pointer, camera);
       const hit = raycaster.intersectObject(mesh, false).find((x) => x.instanceId !== undefined && shownNode[x.instanceId]);
       return hit?.instanceId ?? null;
+    };
+    /** The front-most sphere under the pointer, after `pick` set the ray. */
+    const pickGroup = (): number | null => {
+      const live = shells.map((x) => x.m).filter((m) => m.visible);
+      if (live.length === 0) return null;
+      const hit = raycaster.intersectObjects(live, false)[0];
+      return hit ? shells.findIndex((x) => x.m === hit.object) : null;
     };
     let down: { x: number; y: number } | null = null;
     const onDown = (ev: PointerEvent) => { down = { x: ev.clientX, y: ev.clientY }; };
@@ -369,10 +455,12 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       requestAnimationFrame(() => {
         moveQueued = false;
         const i = pick(ev);
-        if (i !== hover) {
+        const gi = i === null ? pickGroup() : null;
+        if (i !== hover || gi !== hoverGroup) {
           hover = i;
+          hoverGroup = gi;
           renderer.domElement.style.cursor = i === null ? "" : "pointer";
-          dirty = true;
+          apply();
         }
       });
     };
@@ -429,7 +517,10 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       if (tween) {
         const k = Math.min(1, (t - tween.start) / TWEEN_MS);
         const e = ease(k);
-        y = tween.from.map((f, i) => f + (target[i] - f) * e);
+        X = tween.from.map((f, i) => f.x + (target[i].x - f.x) * e);
+        y = tween.from.map((f, i) => f.y + (target[i].y - f.y) * e);
+        Z = tween.from.map((f, i) => f.z + (target[i].z - f.z) * e);
+        liftAmount = tween.lift + (tween.to - tween.lift) * e;
         if (camFrom && camTo) {
           camera.position.lerpVectors(camFrom.pos, camTo.pos, e);
           controls.target.lerpVectors(camFrom.target, camTo.target, e);
@@ -464,6 +555,8 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
       controls.dispose();
       sphere.dispose();
       nodeMat.dispose();
+      shell.dispose();
+      for (const x of shells) x.mat.dispose();
       for (const set of [solid, dashed]) {
         set.geo.dispose();
         set.mat.dispose();
@@ -480,7 +573,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
 
   useEffect(() => {
     live.current?.apply();
-  }, [filters, selected, found, preview]);
+  }, [filters, selected, found, preview, spheres]);
 
   useEffect(() => {
     if (selected) live.current?.focus(selected);

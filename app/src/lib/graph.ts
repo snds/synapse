@@ -270,3 +270,48 @@ export function oklchToHex(l: number, c: number, hDeg: number): string {
   const gamma = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
   return `#${lin.map((x) => Math.round(Math.min(1, Math.max(0, gamma(x))) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
+
+/** A group of files the layout keeps together: one area of a region (a cluster on the map). */
+export type NodeGroup = {
+  id: string;
+  /** What hovering its sphere says: the area, else the region. */
+  name: string;
+  region: string;
+  members: string[];
+  /** The members other members are spokes of, most spokes first. */
+  hubs: string[];
+};
+
+/** The groups the layout draws as clusters, in a stable order. */
+export function groupsOf(nodes: GraphNode[]): NodeGroup[] {
+  const byId = new Map<string, NodeGroup>();
+  const spokes = new Map<string, number>();
+  for (const n of nodes) if (n.hub && n.hub !== n.path) spokes.set(n.hub, (spokes.get(n.hub) ?? 0) + 1);
+  for (const n of [...nodes].sort((a, b) => a.path.localeCompare(b.path))) {
+    const region = regionOf(n);
+    const id = `${region}\u0000${n.area ?? ""}`;
+    if (!byId.has(id)) byId.set(id, { id, name: n.area || region, region, members: [], hubs: [] });
+    byId.get(id)!.members.push(n.path);
+  }
+  for (const g of byId.values()) {
+    g.hubs = g.members.filter((p) => spokes.has(p)).sort((a, b) => spokes.get(b)! - spokes.get(a)! || a.localeCompare(b));
+  }
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * A group as a ball (Sean's notes, 2026-11-07, f-graph-spheres): its members packed evenly through
+ * a sphere of `radius` around its middle, hubs at the core and the rest outward in the order given.
+ * Offsets from the group's center, x across, y up, z deep. The same input gives the same ball.
+ */
+export function ball(count: number, radius: number): { x: number; y: number; z: number }[] {
+  return Array.from({ length: count }, (_, k) => {
+    // Equal volume per member: the k-th sits at the radius enclosing k + ½ of them.
+    const r = count === 1 ? 0 : radius * Math.cbrt((k + 0.5) / count);
+    // Directions on a Fibonacci sphere, so neighbors in the order don't bunch on one side.
+    const yy = count === 1 ? 0 : 1 - (2 * (k + 0.5)) / count;
+    const ring = Math.sqrt(Math.max(0, 1 - yy * yy));
+    const t = k * GOLDEN;
+    return { x: r * ring * Math.cos(t), y: r * yy, z: r * ring * Math.sin(t) };
+  });
+}

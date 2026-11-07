@@ -547,7 +547,7 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
         <ol className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto">
           {conflicts.map((c, n) => c.kind === "conflict" && (
             <li key={n} className="flex flex-col gap-2">
-              <ToggleGroup
+              <ToggleGroup spacing={0}
                 variant="outline"
                 aria-label={`Place ${n + 1}: what to keep`}
                 value={[choices[n]]}

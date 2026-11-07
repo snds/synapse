@@ -493,7 +493,7 @@ function CalibrationSection({ rows }: { rows: CalibrationRow[] }) {
           Every so often you write your own notes on a few pieces of work first, then fresh sessions review the same work without memory or your notes, and the
           app counts how many of your notes they raised. A round that's due shows up as an ask in its project.
         </p>
-        <ToggleGroup variant="outline" aria-label="How often a round is due" value={[cadence.value]} onValueChange={(v: string[]) => v[0] && cadence.set(v[0])}>
+        <ToggleGroup spacing={0} variant="outline" aria-label="How often a round is due" value={[cadence.value]} onValueChange={(v: string[]) => v[0] && cadence.set(v[0])}>
           {Object.entries(CADENCE_LABEL).map(([k, label]) => (
             <ToggleGroupItem key={k} value={k}>
               {label}

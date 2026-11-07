@@ -189,7 +189,7 @@ function Tester({ devices }: { devices: string[] }) {
   return (
     <Group title="Try a request" description="What the rules decide, and why. Nothing is handed out and nothing is logged.">
       <form className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); if (ready) run.mutate(); }}>
-        <ToggleGroup variant="outline" aria-label="What's asked for" value={[kind]} onValueChange={(v: string[]) => v[0] && setKind(v[0] as TestKind)}>
+        <ToggleGroup spacing={0} variant="outline" aria-label="What's asked for" value={[kind]} onValueChange={(v: string[]) => v[0] && setKind(v[0] as TestKind)}>
           <ToggleGroupItem value="repo"><Icon name="folder_code" /> A repo</ToggleGroupItem>
           <ToggleGroupItem value="service"><Icon name="cable" /> A service</ToggleGroupItem>
           <ToggleGroupItem value="default"><Icon name="terminal" /> Outside a repo</ToggleGroupItem>
@@ -264,7 +264,7 @@ function ActivityTab() {
         <span>{v.chain_ok ? v.chain : <>The log has been tampered with: {v.chain}</>}</span>
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <ToggleGroup variant="outline" aria-label="Show" value={[show]} onValueChange={(x: string[]) => x[0] && setShow(x[0] as Show)}>
+        <ToggleGroup spacing={0} variant="outline" aria-label="Show" value={[show]} onValueChange={(x: string[]) => x[0] && setShow(x[0] as Show)}>
           <ToggleGroupItem value="all">All</ToggleGroupItem>
           <ToggleGroupItem value="refused">Refused</ToggleGroupItem>
           <ToggleGroupItem value="granted">Granted</ToggleGroupItem>

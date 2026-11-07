@@ -59,18 +59,13 @@ html[data-own-title-bar] {
   --c-dialog-titlebar-inset: 3.25rem; /* h-13, the 52px top row */
 }
 
-/* ---- An open DetailSheet (i-vqa-sheet-cover). Wide windows: the page makes room for the sheet,
-   so the list's right-hand columns stay in view. Below 1100px that would leave the list too
-   narrow, so the sheet takes the full width and offers a way back instead. ---- */
-@media (min-width: 1100px) {
-  html[data-detail-sheet] main {
-    padding-right: var(--detail-sheet-width);
-  }
-}
+/* ---- An open DetailSheet slides over the page; it never pushes it aside (Sean's notes,
+   2026-11-07, f-panel-overlay; this replaces the room-making of i-vqa-sheet-cover). Below 1100px
+   the sheet takes the page's full width and offers a way back. ---- */
 @media (max-width: 1099.98px) {
-  /* The page's full width: the rail (232px, Shell) stays in view. */
+  /* The page's full width: the rail (open or collapsed, Shell's --rail-width) stays in view. */
   [data-slot="sheet-content"][data-detail-sheet] {
-    width: calc(100% - 232px);
+    width: calc(100% - var(--rail-width, 232px));
     max-width: none;
   }
 }

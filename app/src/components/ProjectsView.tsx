@@ -360,7 +360,7 @@ function Timeline({ moments, index }: { moments: Moment[]; index?: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup variant="outline" multiple aria-label="Memory tiers to show" value={tiers} onValueChange={(v: string[]) => setTiers(v)}>
+        <ToggleGroup spacing={0} variant="outline" multiple aria-label="Memory tiers to show" value={tiers} onValueChange={(v: string[]) => setTiers(v)}>
           {(["recent", "long-term", "record"] as const).map((k) => (
             <ToggleGroupItem key={k} value={k} title={TIER[k].where}>
               <Icon name={TIER[k].icon} /> {TIER[k].label} <span className="tabular-nums">{counts(k)}</span>
@@ -1533,7 +1533,7 @@ function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, f
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label>Where it goes</Label>
-              <ToggleGroup variant="outline" aria-label="Where it goes" value={[mode]} onValueChange={(v: string[]) => v[0] && setMode(v[0] as "cloud" | "local")}>
+              <ToggleGroup spacing={0} variant="outline" aria-label="Where it goes" value={[mode]} onValueChange={(v: string[]) => v[0] && setMode(v[0] as "cloud" | "local")}>
                 <ToggleGroupItem value="cloud"><Icon name="cloud" /> Cloud session</ToggleGroupItem>
                 <ToggleGroupItem value="local"><Icon name="terminal" /> Here</ToggleGroupItem>
               </ToggleGroup>

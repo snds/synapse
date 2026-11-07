@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
@@ -10,7 +11,7 @@ import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { DecisionsSheet } from "@/components/InPlace";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
+import { RunBadge, SEVERITIES, SeverityIcon, type RunState } from "@/components/Status";
 import { HealthRow } from "@/components/HealthRow";
 import { AgentFix, AgentFixStatus, DraftAutomatic, FixMark, TONE_BAND, TONE_INK, useFixProgress, useRemedyContext } from "@/components/Remedies";
 import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
@@ -31,7 +32,7 @@ function Trend({ runs }: { runs: Run[] }) {
   const max = Math.max(...points, 1);
   const w = 120, h = 24;
   const xy = points.map((v, i) => `${((i / (points.length - 1)) * w).toFixed(1)},${(h - (v / max) * (h - 2) - 1).toFixed(1)}`);
-  const label = `Critical and high issues over the last ${points.length} runs: from ${points[0]} to ${points[points.length - 1]}`;
+  const label = `Critical and high issues over the last ${counted(points.length, "run")}: from ${points[0]} to ${points[points.length - 1]}`;
   return (
     <span className="flex items-center gap-2 text-xs text-muted-foreground" title={label}>
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label} className="text-warning-text">
@@ -273,11 +274,11 @@ function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
             </SheetSection>
           )}
           <SheetSection title="Output" defaultOpen={!failed || !job.stderr}>
-            <pre className="selectable max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{job.stdout || "(nothing printed)"}</pre>
+            <CopyBlock text={job.stdout || "(nothing printed)"} className="max-h-96 border" />
           </SheetSection>
           {job.stderr && (
             <SheetSection title="Errors" defaultOpen={failed}>
-              <pre className="selectable max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{job.stderr}</pre>
+              <CopyBlock text={job.stderr} className="max-h-96 border" />
             </SheetSection>
           )}
         </>
@@ -290,8 +291,8 @@ function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
 function IssueRow({ i, selected, onSelect, nested }: { i: HealthIssue; selected?: string; onSelect: (id: string) => void; nested?: boolean }) {
   return (
     <HealthRow current={selected === i.id} onClick={() => onSelect(i.id)} nested={nested}>
-      <span className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3">
-        <SeverityBadge severity={i.severity} />
+      <span className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3">
+        <SeverityIcon severity={i.severity} />
         <span className="min-w-0">
           <span className="type-body-strong block truncate">{plain(i.summary)}</span>
           <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
@@ -326,8 +327,8 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
         action={<RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small />}
         hideAction={!withAction}
       >
-        <span className="grid grid-cols-[96px_minmax(0,1fr)_auto_auto] items-center gap-3">
-          <SeverityBadge severity={g.worst} />
+        <span className="grid grid-cols-[20px_minmax(0,1fr)_auto_auto] items-center gap-3">
+          <SeverityIcon severity={g.worst} />
           <span className="min-w-0">
             <span className="type-body-strong block truncate">{groupTitle(g)}</span>
             <span className="type-meta block truncate text-muted-foreground">
@@ -440,7 +441,7 @@ function Notice({ icon, title, children }: { icon: IconName; title: string; chil
  * model v1 has are one grouped item each (D88).
  */
 export function HealthView() {
-  const { issue, severity, tab, fix, run, remedy } = useSearch({ from: "/health" });
+  const { issue, severity, tab, fix, run, remedy, from } = useSearch({ from: "/health" });
   const navigate = useNavigate({ from: "/health" });
   const overview = useQuery(overviewQuery);
   const history = useQuery(historyQuery);
@@ -468,10 +469,14 @@ export function HealthView() {
         <DecisionsSheet
           open
           onClose={() => navigate({ search: (prev) => ({ ...prev, remedy: undefined }), replace: true })}
-          onPick={(id) => navigate({ search: (prev) => ({ ...prev, issue: id, remedy: undefined }) })}
+          onPick={(id) => navigate({ search: (prev) => ({ ...prev, issue: id, remedy: undefined, from: "decision" }) })}
         />
       ) : (
-        <IssueDetails issue={selected} onClose={() => navigate({ search: (prev) => ({ ...prev, issue: undefined }), replace: true })} />
+        <IssueDetails
+          issue={selected}
+          onClose={() => navigate({ search: (prev) => ({ ...prev, issue: undefined, from: undefined }), replace: true })}
+          onBack={from === "decision" ? () => navigate({ search: (prev) => ({ ...prev, issue: undefined, from: undefined, remedy: "decision" }) }) : undefined}
+        />
       )}
       <PaneBar className="items-stretch gap-3 px-6">
         <Tabs
@@ -506,7 +511,7 @@ export function HealthView() {
       <>
       <PaneBar className="h-auto min-h-12 flex-wrap gap-1.5 px-6 py-1.5">
         {/* One filter at a time; pressing the active one again clears it back to all. */}
-        <ToggleGroup
+        <ToggleGroup spacing={0}
           variant="outline"
           aria-label="Filter by severity"
           value={[severity ?? "all"]}

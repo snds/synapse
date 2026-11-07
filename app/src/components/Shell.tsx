@@ -6,12 +6,13 @@ import { appLink, linkText } from "@/lib/links";
 import { CommandPalette } from "@/components/CommandPalette";
 import { COPY_FAILED } from "@/components/DetailSheet";
 import { InPlaceProvider } from "@/components/InPlace";
-import { Rail, usePlace } from "@/components/Rail";
+import { RAIL_WIDTH, Rail, usePlace } from "@/components/Rail";
 import { TopBar } from "@/components/TopBar";
 import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
 import { usePref } from "@/components/settings/store";
 import { PrefsSourcePrompt } from "@/components/settings/PrefsBackup";
 import { QuitGuard } from "@/components/QuitGuard";
+import { CutTextHovercard } from "@/components/Hovercard";
 import { ANY_SCOPE } from "@/lib/prefs";
 
 export type Theme = "light" | "dark" | "system";
@@ -71,6 +72,14 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   const [theme, setTheme] = useAppTheme();
   const place = usePlace();
+  // The sidebar collapsed to icons (f-sidebar-collapse), remembered like any other preference.
+  const rail = usePref<boolean>("layout.rail_collapsed", false, ANY_SCOPE);
+  const railWidth = rail.value ? RAIL_WIDTH.collapsed : RAIL_WIDTH.open;
+  const railRef = useRef(rail);
+  railRef.current = rail;
+  useEffect(() => {
+    document.documentElement.style.setProperty("--rail-width", railWidth);
+  }, [railWidth]);
   const ownTitleBar = useTitleBar();
   const location = useRouterState({ select: (s) => s.location });
   const navigate = useNavigate();
@@ -107,6 +116,11 @@ export function Shell() {
         e.preventDefault();
         setPalette((o) => !o);
       }
+      // ⌘\ collapses the sidebar to icons, or opens it again.
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        railRef.current.set(!railRef.current.value);
+      }
       // ⌘, opens Settings, as in every Mac app.
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
@@ -129,8 +143,8 @@ export function Shell() {
         {/* The top bar across the window (f-top-bar), then the rail and the page. */}
         <div className="flex h-full flex-col">
           <TopBar place={place} onSearch={() => setPalette(true)} />
-          <div className="grid min-h-0 flex-1 grid-cols-[232px_minmax(0,1fr)]">
-            <Rail place={place} />
+          <div className="grid min-h-0 flex-1 grid-cols-[var(--rail-width)_minmax(0,1fr)]" style={{ "--rail-width": railWidth } as React.CSSProperties}>
+            <Rail place={place} collapsed={rail.value} onCollapse={rail.set} />
             <Outlet />
           </div>
         </div>
@@ -138,6 +152,8 @@ export function Shell() {
       <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
       <Toaster position="bottom-center" theme={theme} />
       <QuitGuard />
+      {/* Cut-off text anywhere shows in full on hover (f-hovercard). */}
+      <CutTextHovercard />
       {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}
       <PrefsSourcePrompt />
     </ShellContext.Provider>

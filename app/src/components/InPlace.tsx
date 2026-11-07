@@ -4,7 +4,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Icon } from "@unicron/ui";
 import { DetailSheet } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
-import { SeverityBadge } from "@/components/Status";
+import { SeverityIcon } from "@/components/Status";
 import { useRemedyContext } from "@/components/Remedies";
 import { issuePlace, overviewQuery, proposalsQuery } from "@/lib/engine";
 import { byRemedy, counted, REMEDY } from "@/lib/remedy";
@@ -15,7 +15,7 @@ import { plain } from "@/lib/rich";
  * to another page only to open a sheet there opens that sheet where you are. The sheet links to its
  * source, which goes to the page with the same sheet open.
  */
-export type InPlaceTarget = { kind: "fix"; id: string } | { kind: "issue"; id: string } | { kind: "decisions" };
+export type InPlaceTarget = { kind: "fix"; id: string } | { kind: "issue"; id: string; fromDecisions?: boolean } | { kind: "decisions" };
 
 type Source = { label: string; go: () => void };
 
@@ -65,8 +65,10 @@ export function InPlaceProvider({ children }: { children: React.ReactNode }) {
       {children}
       <SourceContext.Provider value={source}>
         {target?.kind === "fix" && <FixInPlace id={target.id} onClose={close} />}
-        {target?.kind === "issue" && <IssueInPlace id={target.id} onClose={close} />}
-        {target?.kind === "decisions" && <DecisionsSheet open onClose={close} onPick={(id) => setTarget({ kind: "issue", id })} />}
+        {target?.kind === "issue" && (
+          <IssueInPlace id={target.id} onClose={close} onBack={target.fromDecisions ? () => setTarget({ kind: "decisions" }) : undefined} />
+        )}
+        {target?.kind === "decisions" && <DecisionsSheet open onClose={close} onPick={(id) => setTarget({ kind: "issue", id, fromDecisions: true })} />}
       </SourceContext.Provider>
     </OpenContext.Provider>
   );
@@ -77,9 +79,9 @@ function FixInPlace({ id, onClose }: { id: string; onClose: () => void }) {
   return <ProposalDetails proposal={proposals.data?.find((p) => p.id === id)} onClose={onClose} />;
 }
 
-function IssueInPlace({ id, onClose }: { id: string; onClose: () => void }) {
+function IssueInPlace({ id, onClose, onBack }: { id: string; onClose: () => void; onBack?: () => void }) {
   const overview = useQuery(overviewQuery);
-  return <IssueDetails issue={overview.data?.issues.find((i) => i.id === id)} onClose={onClose} />;
+  return <IssueDetails issue={overview.data?.issues.find((i) => i.id === id)} onClose={onClose} onBack={onBack} />;
 }
 
 /**
@@ -92,7 +94,7 @@ export function DecisionsSheet({ open, onClose, onPick }: { open: boolean; onClo
   const issues = section?.groups.flatMap((g) => g.issues) ?? [];
   const r = REMEDY.decision;
   return (
-    <DetailSheet open={open} onClose={onClose} kind="Issues" title={r.title} description={`${counted(issues.length, "issue")}. ${r.does}`}>
+    <DetailSheet open={open} onClose={onClose} kind="Issues" link={false} title={r.title} description={`${counted(issues.length, "issue")}. ${r.does}`}>
       {issues.length === 0 ? (
         <p className="type-support px-4 py-3">Nothing needs your decision.</p>
       ) : (
@@ -102,9 +104,9 @@ export function DecisionsSheet({ open, onClose, onPick }: { open: boolean; onClo
               <button
                 type="button"
                 onClick={() => onPick(i.id)}
-                className="grid w-full grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+                className="grid w-full grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
               >
-                <SeverityBadge severity={i.severity} />
+                <SeverityIcon severity={i.severity} />
                 <span className="min-w-0">
                   <span className="type-body-strong block truncate">{plain(i.summary)}</span>
                   <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>

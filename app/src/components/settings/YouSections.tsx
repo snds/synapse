@@ -134,7 +134,7 @@ function PersonaDialog({ persona, open, onOpenChange }: { persona: Persona | nul
           </div>
           <Field>
             <FieldLabel>How agents publish</FieldLabel>
-            <ToggleGroup variant="outline" aria-label="How agents publish" value={[p.conduct]} onValueChange={(v: string[]) => v[0] && set("conduct", v[0] as Persona["conduct"])}>
+            <ToggleGroup spacing={0} variant="outline" aria-label="How agents publish" value={[p.conduct]} onValueChange={(v: string[]) => v[0] && set("conduct", v[0] as Persona["conduct"])}>
               <ToggleGroupItem value="reviewed"><Icon name="rate_review" /> Branch and review</ToggleGroupItem>
               <ToggleGroupItem value="direct"><Icon name="bolt" /> Commit directly</ToggleGroupItem>
             </ToggleGroup>
@@ -231,7 +231,7 @@ export function AppearanceSection() {
       <Group>
         <Row label="Theme"
           control={
-            <ToggleGroup variant="outline" aria-label="Theme" value={[theme.value]} onValueChange={(v: string[]) => v[0] && theme.set(v[0] as Theme)}>
+            <ToggleGroup spacing={0} variant="outline" aria-label="Theme" value={[theme.value]} onValueChange={(v: string[]) => v[0] && theme.set(v[0] as Theme)}>
               <ToggleGroupItem value="system"><Icon name="contrast" /> Match the system</ToggleGroupItem>
               <ToggleGroupItem value="light"><Icon name="light_mode" /> Light</ToggleGroupItem>
               <ToggleGroupItem value="dark"><Icon name="dark_mode" /> Dark</ToggleGroupItem>

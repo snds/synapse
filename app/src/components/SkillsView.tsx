@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { CopyBlock } from "@/components/CopyBlock";
 import { Badge, buttonVariants, Icon, type IconName, Spinner, cn } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
@@ -137,7 +138,7 @@ export function SkillSections({ skill, byName, onPick, data, withDocument }: {
       {withDocument && (
         <SheetSection title="Document">
           {text ? (
-            <pre className="max-h-[60vh] overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words">{data.document}</pre>
+            <CopyBlock text={data.document} className="max-h-[60vh] border bg-muted/40 leading-5 break-words" />
           ) : (
             <p className="text-sm text-muted-foreground">{file.data?.readonly ?? "Reading…"}</p>
           )}
