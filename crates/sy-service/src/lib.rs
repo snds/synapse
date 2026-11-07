@@ -23,6 +23,7 @@ pub mod creates;
 pub mod icon;
 pub mod imports;
 pub mod installs;
+pub mod keeper;
 pub mod live;
 pub mod lock;
 pub mod merges;

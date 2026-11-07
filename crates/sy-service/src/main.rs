@@ -397,6 +397,41 @@ fn tray_loop(
                     }
                 });
             }
+            // D197: with the switch on, Synapse's entries are kept in every agent app: a pass soon
+            // after start, then every 5 minutes, placing what a new app or a removed entry lacks.
+            // Each change notifies once; nothing happens with the switch off.
+            {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(30));
+                    loop {
+                        if sy_service::keeper::on()
+                            && let (Some(access), Some(sy)) = (
+                                sy_access::daemon::data_dir(),
+                                sy_service::keeper::sy_beside(),
+                            )
+                            && let Ok(ws) = ix.lock().map(|i| i.root().to_path_buf())
+                        {
+                            let targets = sy_service::keeper::targets();
+                            match sy_service::keeper::keep(&access, &ws, &targets, &sy) {
+                                Ok(done) if !done.is_empty() => {
+                                    let data = serde_json::json!({"placed": done});
+                                    notify(&shared, "agent_tools", &data);
+                                    if let Some(api) = &api {
+                                        api.broadcast(
+                                            "agent_tools",
+                                            shared.event_data("agent_tools", data),
+                                        );
+                                    }
+                                }
+                                Ok(_) => {}
+                                Err(e) => eprintln!("sy-service: agent tools: {e}"),
+                            }
+                        }
+                        std::thread::sleep(Duration::from_secs(5 * 60));
+                    }
+                });
+            }
             lock_target = Some((shared.clone(), api.clone()));
             fix_runs = Some(shared.fixes.clone());
             let notify_shared = shared.clone();

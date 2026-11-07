@@ -274,3 +274,36 @@ fn drift_finds_entries_gone_edited_or_running_an_old_sy() {
     std::fs::remove_file(&w.sy).unwrap();
     assert!(drift(&w.access).iter().all(|x| x.how == "old-sy"));
 }
+
+#[test]
+fn the_health_server_is_placed_beside_the_gateway_s() {
+    let w = world();
+    let t = claude_code(&w);
+    std::fs::write(&t.path, CLAUDE_JSON).unwrap();
+    let health = format!("{HEALTH}/Users/me/workspace");
+    let services = vec!["linear".to_owned(), health.clone()];
+    let p = plan(&w.access, std::slice::from_ref(&t), &w.sy, &services);
+    assert_eq!(p.changes[0].entries, ["linear-sy", "sy-health"]);
+    apply(&w.access, &p, &w.sy, "2026-11-07T10:00:00Z").unwrap();
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&t.path).unwrap()).unwrap();
+    assert_eq!(
+        v["mcpServers"]["sy-health"]["args"],
+        json!(["health", "mcp", "/Users/me/workspace"])
+    );
+    assert!(drift(&w.access).is_empty(), "{:?}", drift(&w.access));
+    // Codex gets the same, in its own format.
+    let codex = Target {
+        apps: vec!["codex".into()],
+        path: w.home.join(".codex/config.toml"),
+        key: "mcp_servers".into(),
+        shape: Shape::CodexToml,
+    };
+    let p = plan(&w.access, std::slice::from_ref(&codex), &w.sy, &[health]);
+    apply(&w.access, &p, &w.sy, "2026-11-07T10:00:00Z").unwrap();
+    let toml: toml::Table = toml::from_str(&std::fs::read_to_string(&codex.path).unwrap()).unwrap();
+    assert_eq!(
+        toml["mcp_servers"]["sy-health"]["args"][2].as_str(),
+        Some("/Users/me/workspace")
+    );
+    assert!(drift(&w.access).is_empty());
+}

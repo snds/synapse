@@ -303,6 +303,20 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "agent_fix_jobs":
       return sampleFixJobs.map((j) => ({ ...(j as object) }));
+    case "agent_entries":
+      return {
+        files: [
+          { path: "~/.claude.json", apps: ["claude-code"], entries: [{ name: "linear-sy", state: "in place" }, { name: "github-sy", state: "edited" }], written_at: "2026-11-07T10:00:00Z" },
+          { path: "~/.cursor/mcp.json", apps: ["cursor", "cursor-cli"], entries: [{ name: "linear-sy", state: "in place" }], written_at: "2026-11-07T10:00:00Z" },
+        ],
+        health_placed: false,
+        keep: false,
+        command: "cd ~/workspace && ~/Projects/synapse/target/debug/sy access surfaces --workspace ~/workspace --apply",
+      };
+    case "agent_tools_keep":
+      return { keep: Boolean((params as { on?: boolean } | null)?.on), placed: ["Claude Code: sy-health placed"] };
+    case "agent_tools_remove":
+      return { restored: ["~/.claude.json"], entries_removed: [], deleted: ["~/.cursor/mcp.json"], kept: [] };
     case "issue_prompt": {
       const id = String((params as { id?: string } | null)?.id ?? "");
       return { prompt: `Fix one issue Synapse found in the workspace at ~/workspace.\n\nIssue ${id}.\n\nChange only what the issue needs, in that one file. If the sy-health tool is connected, call health_submit_fix with issue "${id}" and your edits; Synapse checks it and saves it for review.` };

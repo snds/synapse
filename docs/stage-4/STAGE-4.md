@@ -514,7 +514,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **Fixed on the way:** `sy access doors` and `sy access surfaces` printed the usage line when typed bare, as documented; both now run with no path.
 - **Checked:** 8 tests on temporary configs shaped like the real ones (only our entries added, the file otherwise byte-identical; someone else's entry kept; byte-for-byte undo; undo after the app rewrote the file; a file the install made deleted; not-plain JSON skipped; Codex's block; drift), a Watch test, and a CLI test for the bare commands.
 
-**Not yet:** the Agent apps screen showing these entries and their drift; the hosted surfaces checklist with reminder dates and, per cloud environment, its repos, persona and GitHub connection (D145); project-level configs (`.mcp.json`); the formats listed above.
+**Second slice, 2026-11-07:** Settings → Agent apps shows Synapse's entries in each app's config and whether each is still as placed, with the whole command to place or refresh them; each app's sheet lists its own. With D197's switch on, the service keeps them in every agent app by itself (a pass every 5 minutes; Disconnect all undoes it). `sy access surfaces --workspace <folder>` also places `sy-health`, Synapse's Health server for that workspace (D194), in every supported app, Codex included. **Not yet:** the hosted surfaces checklist with reminder dates and, per cloud environment, its repos, persona and GitHub connection (D145); project-level configs (`.mcp.json`); the formats listed above.
 
 ### 14. Persona-aware placement
 
