@@ -68,6 +68,9 @@ pub struct Read {
     pub writable: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// For a merged config, the member it's merged into (`mcpServers`, `servers`, `mcp_servers`).
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 fn any() -> String {
@@ -379,6 +382,47 @@ pub fn probe(catalog: &Catalog, env: &Env) -> Vec<AgentApp> {
                 detect,
                 locations,
             }
+        })
+        .collect()
+}
+
+/// One detected app's user-level MCP config: the app, the file, the member its servers live in,
+/// and the file's format. Only places the installer may merge into; never admin-managed ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpConfig {
+    pub app: String,
+    pub path: PathBuf,
+    pub key: String,
+    pub format: String,
+}
+
+/// Every user-level MCP config of the apps found on this computer (Stage 4, item 13).
+pub fn mcp_configs(catalog: &Catalog, env: &Env) -> Vec<McpConfig> {
+    let found: Vec<String> = probe(catalog, env)
+        .into_iter()
+        .filter(|a| a.detected)
+        .map(|a| a.id)
+        .collect();
+    catalog
+        .surfaces
+        .iter()
+        .filter(|s| found.contains(&s.id))
+        .flat_map(|s| {
+            s.reads.iter().filter_map(move |r| {
+                let ok = here(&r.os)
+                    && r.level == "user"
+                    && r.accepts.iter().any(|a| a == "mcp")
+                    && r.writable.as_deref() == Some("merge");
+                if !ok {
+                    return None;
+                }
+                Some(McpConfig {
+                    app: s.id.clone(),
+                    path: env.expand(&r.path),
+                    key: r.key.clone()?,
+                    format: r.format.clone(),
+                })
+            })
         })
         .collect()
 }

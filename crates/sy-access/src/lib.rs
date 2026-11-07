@@ -29,6 +29,7 @@ pub mod policy;
 pub mod screens;
 pub mod setup;
 pub mod signin;
+pub mod surfaces;
 pub mod watch;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
@@ -865,6 +866,8 @@ mod policy_tests;
 mod screens_tests;
 #[cfg(test)]
 mod signin_tests;
+#[cfg(test)]
+mod surfaces_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

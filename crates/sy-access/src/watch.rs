@@ -17,8 +17,10 @@
 //! - `watch.disk-encryption`: FileVault is off (Mac).
 //! - `watch.policy` and `watch.access`: the access policy has errors; the access process isn't running.
 //! - `watch.audit`: the audit log's hash chain is broken (item 9, K15).
+//! - `watch.surfaces`: a gateway entry Synapse placed in an app's MCP config is gone, was edited,
+//!   or runs a `sy` that's no longer there (item 13, A9).
 //!
-//! Not yet: MCP configs per surface (they come with the gateway, item 12), Vaultwarden (its own
+//! Not yet: Vaultwarden (its own
 //! track; Watch adds it once it's up), SSO state (it shows only on an org's own resources), and
 //! Windows' disk encryption (item 17).
 
@@ -345,6 +347,36 @@ pub fn run(p: &Probe) -> Report {
                 Level::Medium,
                 "The access process isn't running, so every door refuses",
                 "start it: `sy-access serve`, or `sy-access autostart on`",
+            ));
+        }
+    }
+
+    // The gateway's entries in each app (item 13): still there, as written, and runnable.
+    if let Some(dir) = &p.access
+        && !crate::surfaces::load_records(dir).is_empty()
+    {
+        ran.push("watch.surfaces".into());
+        for d in crate::surfaces::drift(dir) {
+            let (what, fix) = match d.how.as_str() {
+                "missing" => ("is gone", "put it back: `sy access surfaces --apply`"),
+                "edited" => (
+                    "was edited by hand or by the app",
+                    "put it back: `sy access surfaces --apply`, or undo Synapse's entries: `sy access surfaces --uninstall`",
+                ),
+                _ => (
+                    "runs a `sy` that isn't there any more",
+                    "point it at this build: `sy access surfaces --apply`",
+                ),
+            };
+            f.push(finding(
+                format!("watch.surfaces/{}:{}", d.path, d.entry),
+                "watch.surfaces",
+                Level::Medium,
+                format!(
+                    "{} in {} {what}, so agents there can't use the gateway",
+                    d.entry, d.path
+                ),
+                fix,
             ));
         }
     }

@@ -6261,18 +6261,22 @@ fn access(args: &[String]) -> (u8, String) {
             "--device",
             "--surface",
             "--as",
+            "--access",
         ],
     );
+    // doors and surfaces take no path: they work on this computer's apps and the access folder.
+    match pos.first().copied() {
+        Some("doors") => return access_doors(args),
+        Some("surfaces") => return access_surfaces(args),
+        _ => {}
+    }
     let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
         return (
             2,
-            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, or explain <policy.toml> …. Run 'sy --help'."
+            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, explain <policy.toml> …, doors, or surfaces. Run 'sy --help'."
                 .to_owned(),
         );
     };
-    if *cmd == "doors" {
-        return access_doors(args);
-    }
     if matches!(*cmd, "check" | "explain") {
         return access_policy(cmd, std::path::Path::new(root), args, json);
     }
@@ -6479,6 +6483,192 @@ fn access_doors(args: &[String]) -> (u8, String) {
             1,
             format!(
                 "sy access doors: stopped: {e}. What was written is recorded; `sy access doors --uninstall` undoes it."
+            ),
+        ),
+    }
+}
+
+/// How each app writes a stdio MCP server, for the gateway's entries (Stage 4 item 13). An app
+/// missing here is listed as not supported yet rather than written in a shape it may not read.
+fn mcp_shape(app: &str, format: &str) -> Option<sy_access::surfaces::Shape> {
+    use sy_access::surfaces::Shape;
+    match (app, format) {
+        ("codex", "toml") => Some(Shape::CodexToml),
+        ("claude-code" | "copilot-vscode", "json") => Some(Shape::Typed),
+        (
+            "claude-desktop" | "cursor" | "cursor-cli" | "gemini-cli" | "windsurf" | "copilot-cli"
+            | "amazon-q",
+            "json",
+        ) => Some(Shape::Plain),
+        _ => None,
+    }
+}
+
+/// `sy access surfaces [--apply | --uninstall]` (Stage 4 item 13): the gateway's entries
+/// (`linear-sy`…, one per service the policy routes) in the MCP config of every agent app found
+/// here. With no flag, the plan; `--apply` writes it with backups and records; `--uninstall` puts
+/// every file back. Only a person applies or undoes it.
+fn access_surfaces(args: &[String]) -> (u8, String) {
+    use sy_access::surfaces;
+    let Ok(access) = access_dir(args) else {
+        return (2, "sy access surfaces: no data folder".to_owned());
+    };
+    let apply = args.iter().any(|a| a == "--apply");
+    let undo = args.iter().any(|a| a == "--uninstall");
+    if (apply || undo)
+        && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok())
+    {
+        return (
+            1,
+            format!(
+                "sy access surfaces: {sign} is set, so this looks like an agent's shell. Only a person changes an app's MCP config; run it in your own terminal."
+            ),
+        );
+    }
+    if undo {
+        let r = surfaces::uninstall(&access);
+        let mut out = vec![];
+        for (label, list) in [
+            ("put back exactly as it was", &r.restored),
+            (
+                "only Synapse's entries taken out; the app's later changes kept",
+                &r.entries_removed,
+            ),
+            ("removed (the install made it)", &r.deleted),
+        ] {
+            for p in list {
+                out.push(format!("  {p}: {label}"));
+            }
+        }
+        for (p, why) in &r.kept {
+            out.push(format!("  {p}: left as it is ({why})"));
+        }
+        if out.is_empty() {
+            out.push("Nothing to undo: Synapse hasn't placed any entries.".to_owned());
+        } else {
+            out.push(
+                "Restart each app (or reconnect in its MCP list) to drop the entries.".to_owned(),
+            );
+        }
+        return (
+            u8::from(!r.kept.iter().all(|(_, w)| w == "already gone")),
+            out.join("\n"),
+        );
+    }
+    let policy = match sy_access::daemon::load_policy(&access) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy access surfaces: {e}")),
+    };
+    let mut services: Vec<String> = policy
+        .routes
+        .iter()
+        .filter_map(|r| r.service.clone())
+        .filter(|s| sy_access::gateway::endpoint(&access, s).is_some())
+        .collect();
+    services.sort();
+    services.dedup();
+    let sy = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_default();
+    let catalog = match sy_surface::catalog() {
+        Ok(c) => c,
+        Err(e) => return (1, e),
+    };
+    let env = sy_surface::Env::here(false);
+    let mut targets: Vec<surfaces::Target> = vec![];
+    let mut unsupported = vec![];
+    for c in sy_surface::mcp_configs(&catalog, &env) {
+        let Some(shape) = mcp_shape(&c.app, &c.format) else {
+            unsupported.push(format!(
+                "  {} ({}): its MCP format isn't supported yet",
+                c.app,
+                c.path.display()
+            ));
+            continue;
+        };
+        // Apps that share a file (Cursor's app and CLI) get one target.
+        if let Some(t) = targets.iter_mut().find(|t| t.path == c.path) {
+            t.apps.push(c.app);
+            continue;
+        }
+        targets.push(surfaces::Target {
+            apps: vec![c.app],
+            path: c.path,
+            key: c.key,
+            shape,
+        });
+    }
+    let plan = surfaces::plan(&access, &targets, &sy, &services);
+    let mut out = vec![];
+    if services.is_empty() {
+        out.push(
+            "The policy routes no services with a known MCP server, so there's nothing to place."
+                .to_owned(),
+        );
+    } else {
+        out.push(format!(
+            "Entries for {} ({}), each running `{} mcp <service>`.",
+            services
+                .iter()
+                .map(|s| surfaces::name(s))
+                .collect::<Vec<_>>()
+                .join(", "),
+            services.join(", "),
+            sy.display()
+        ));
+    }
+    for c in &plan.changes {
+        out.push(format!(
+            "  {} ({}): add {}",
+            c.path,
+            c.apps.join(", "),
+            c.entries.join(", ")
+        ));
+    }
+    if !plan.in_place.is_empty() {
+        out.push(format!("  Already in place: {}", plan.in_place.join(", ")));
+    }
+    for s in &plan.skipped {
+        out.push(format!(
+            "  {} ({}): left alone, {}",
+            s.path,
+            s.apps.join(", "),
+            s.why
+        ));
+    }
+    out.extend(unsupported);
+    // Hosted connectors sign in on the vendor's servers, out of Synapse's reach: an agent can use
+    // them instead of the gateway, and the policy never sees it.
+    if !services.is_empty() {
+        out.push(format!(
+            "Hosted connectors bypass the gateway: if Claude (claude.ai → Settings → Connectors, or /mcp in Claude Code) or ChatGPT has its own {} connector, turn it off so agents use the -sy entries.",
+            services.join(" or ")
+        ));
+    }
+    if plan.changes.is_empty() {
+        return (0, out.join("\n"));
+    }
+    if !apply {
+        out.push(
+            "Nothing was written. To make these changes: sy access surfaces --apply".to_owned(),
+        );
+        return (0, out.join("\n"));
+    }
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    match surfaces::apply(&access, &plan, &sy, &now) {
+        Ok(done) => {
+            out.insert(
+                0,
+                format!("Placed ({} file(s), each backed up):", done.len()),
+            );
+            out.push("Restart each app (or reconnect in its MCP list) to load them.".to_owned());
+            out.push("To undo it all: sy access surfaces --uninstall".to_owned());
+            (0, out.join("\n"))
+        }
+        Err(e) => (
+            1,
+            format!(
+                "sy access surfaces: stopped: {e}. What was written is recorded; `sy access surfaces --uninstall` undoes it."
             ),
         ),
     }
@@ -6860,6 +7050,16 @@ mod tests {
             out.starts_with("sy 0.1.0") && out.contains("model 1.0"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn access_doors_and_surfaces_run_with_no_path() {
+        // They take no workspace or policy path; typed bare, as documented, they must not print
+        // usage. Without --apply both only read.
+        for cmd in ["doors", "surfaces"] {
+            let (_, out) = run(&args(&["access", cmd]));
+            assert!(!out.starts_with("sy access: show"), "{cmd}: {out}");
+        }
     }
 
     #[test]

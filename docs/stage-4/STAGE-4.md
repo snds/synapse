@@ -498,6 +498,24 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **Hosted surfaces** (claude.ai connectors, cloud agents) as a checklist with reminder dates: they sign in on the vendor's servers, out of Synapse's reach. Per cloud environment, the checklist names the repos it attaches, the persona each falls under, and the GitHub connection each needs (D145): a Centric repo needs one that reaches Centric's org.
 - **Where:** Agent apps, beside what each app already reads.
 
+**Built 2026-11-07, first slice** (`crates/sy-access/src/surfaces.rs`, `sy access surfaces`):
+
+- **The entries:** one per service the policy routes to a known MCP server (`linear-sy`, `jira-sy`, `github-sy`), each running `sy mcp <service>` by its full path.
+- **Where:** the user-level MCP config of every agent app found here, from the catalog: Claude Code (`~/.claude.json`), Claude desktop, Cursor (app and CLI share one file), Gemini CLI, Windsurf, VS Code's Copilot, Copilot CLI, Amazon Q, and Codex (`~/.codex/config.toml`). Apps whose format differs (Zed, opencode, Goose, Amp, Continue, Cline) are listed as not supported yet; nothing is written for them.
+- **Plan, then a person applies:** `sy access surfaces` shows every change and writes nothing; `--apply` writes it; `--uninstall` undoes it. An agent's shell gets the preview only.
+- **Only our entries:**
+  - A JSON config is edited as text: our members are added to the servers object and nothing else in the file moves, so `~/.claude.json`'s own state and key order stay as Claude Code wrote them.
+  - Codex gets one marked block of tables at the end of its file.
+  - A server of the same name that isn't Synapse's is left alone, and the plan says so.
+  - A file that isn't plain JSON (comments, trailing commas) is skipped, never guessed at.
+- **Undo:** each file is backed up and recorded in the access folder (`surfaces.json`). Uninstall restores the backup byte for byte when nothing else changed the file; when the app rewrote it since, it takes out only Synapse's entries, and only while they're still as written.
+- **Drift (A9):** Watch's `watch.surfaces` finds an entry that's gone, edited, or runs a `sy` that isn't there any more, with the fix (`sy access surfaces --apply`).
+- **Hosted connectors:** the plan reminds you that a claude.ai or ChatGPT connector for the same service bypasses the gateway (the first Mac run created SEA-50 that way), and where to turn it off.
+- **Fixed on the way:** `sy access doors` and `sy access surfaces` printed the usage line when typed bare, as documented; both now run with no path.
+- **Checked:** 8 tests on temporary configs shaped like the real ones (only our entries added, the file otherwise byte-identical; someone else's entry kept; byte-for-byte undo; undo after the app rewrote the file; a file the install made deleted; not-plain JSON skipped; Codex's block; drift), a Watch test, and a CLI test for the bare commands.
+
+**Not yet:** the Agent apps screen showing these entries and their drift; the hosted surfaces checklist with reminder dates and, per cloud environment, its repos, persona and GitHub connection (D145); project-level configs (`.mcp.json`); the formats listed above.
+
 ### 14. Persona-aware placement
 
 Each instance gets only its persona's rules block, pointer skills and gateway entries. Two Claude desktop installs, one per persona, each routed correctly (A8). The installer's records gain the instance and persona each write is for.
