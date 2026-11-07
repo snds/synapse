@@ -36,7 +36,21 @@ pub fn commit(root: &Path, paths: &[String], message: &str) -> Result<String, St
     git(root, &add).map_err(|e| format!("the fixes are saved, but git couldn't add them: {e}"))?;
     let mut commit = vec!["commit", "-q", "--only", "-m", message, "--"];
     commit.extend(paths.iter().map(String::as_str));
-    git(root, &commit).map_err(|e| format!("the fixes are saved, but not committed: {e}"))?;
+    if let Err(e) = git(root, &commit) {
+        // A refused commit (a workspace's own hook, say) must not leave the files staged: staged
+        // and uncommitted, they block every later merge and pull. The fixes stay in the files.
+        let mut reset = vec!["reset", "-q", "--"];
+        reset.extend(paths.iter().map(String::as_str));
+        let unstaged = git(root, &reset).is_ok();
+        return Err(format!(
+            "the fixes are in the files but not committed{}: {e}",
+            if unstaged {
+                " (and not left staged)"
+            } else {
+                "; they're still staged"
+            }
+        ));
+    }
     git(root, &["rev-parse", "--short", "HEAD"])
 }
 
@@ -74,6 +88,44 @@ mod tests {
         assert_eq!(files, "a.md");
         let staged = git(d.path(), &["diff", "--cached", "--name-only"]).unwrap();
         assert_eq!(staged, "b.md");
+    }
+
+    #[test]
+    fn a_refused_commit_leaves_nothing_staged() {
+        // The workspace's own pre-commit hook refuses (as its H1 lane did on 2026-11-06, when the
+        // generated registry was stale): the fix stays in the file, unstaged, so later merges work.
+        let d = repo();
+        let hooks = d.path().join(".git/hooks");
+        std::fs::write(
+            hooks.join("pre-commit"),
+            "#!/bin/sh\necho 'blocked [H1] stale' >&2\nexit 1\n",
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                hooks.join("pre-commit"),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+        }
+        std::fs::write(d.path().join("a.md"), "fixed\n").unwrap();
+        let e = commit(d.path(), &["a.md".to_owned()], "Agent fixes").unwrap_err();
+        assert!(
+            e.contains("not committed (and not left staged)") && e.contains("blocked [H1]"),
+            "{e}"
+        );
+        assert_eq!(
+            git(d.path(), &["diff", "--cached", "--name-only"]).unwrap(),
+            "",
+            "nothing staged"
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.md")).unwrap(),
+            "fixed\n",
+            "the fix is kept"
+        );
     }
 
     #[test]
