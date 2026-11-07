@@ -277,6 +277,32 @@ fn issues_alone(path: &str, text: &str, layout: &Layout) -> Result<Vec<(String, 
         .collect())
 }
 
+/// The triggers a file's frontmatter lists (`triggers`, or `metadata.triggers`), lowercased. A
+/// list or a comma-separated string; none when the file has no readable frontmatter.
+fn triggers_of(text: &str) -> std::collections::BTreeSet<String> {
+    use sy_index::parse::{Frontmatter, frontmatter_of};
+    let Frontmatter::Ok(fm) = frontmatter_of(text) else {
+        return Default::default();
+    };
+    let v = fm
+        .get("triggers")
+        .or_else(|| fm.get("metadata").and_then(|m| m.get("triggers")));
+    let words: Vec<String> = match v {
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        Some(Value::String(s)) => s.split(',').map(str::to_owned).collect(),
+        _ => Vec::new(),
+    };
+    words
+        .into_iter()
+        .map(|w| w.trim().to_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
 /// Whether `after` fixes `asked` in `path` without breaking anything `before` didn't break.
 pub fn verify(
     path: &str,
@@ -295,6 +321,14 @@ pub fn verify(
     // file's lines is a truncated answer, not a fix.
     if after.lines().count() * 2 < before.lines().count() {
         return Err("the answer drops half the file's lines".to_owned());
+    }
+    // A fix for one limit must not break another (graceful growth, 2026-11-07): moving phrases
+    // into `triggers` to shorten a description is how 31 shared triggers came about.
+    let (had, has) = (triggers_of(before), triggers_of(after));
+    if let Some(added) = has.difference(&had).next() {
+        return Err(format!(
+            "the answer adds a trigger ({added}): a phrase two skills share costs tokens; move detail into the body instead"
+        ));
     }
     let was = issues_alone(path, before, layout)?;
     if let Some(blind) = asked
@@ -537,6 +571,23 @@ mod tests {
             .unwrap_err()
             .contains("still there")
         );
+    }
+
+    /// Graceful growth (2026-11-07): an answer that shortens a description by moving its phrases
+    /// into `triggers` is refused, however well it fixes the length.
+    #[test]
+    fn a_fix_that_adds_triggers_is_refused() {
+        let (_d, layout, long, ask) = long_skill();
+        let before = long.replacen("---\n", "---\ntriggers: [tidy]\n", 1);
+        let short = "\"Keeps things tidy. Use for tidying.\"";
+        let old = format!("\"{}\"", "word ".repeat(260));
+        let after = before
+            .replace(&old, short)
+            .replace("triggers: [tidy]", "triggers: [tidy, word cleanup]");
+        let why = verify(PATH, &before, &after, &ask.issues, &layout).unwrap_err();
+        assert!(why.contains("adds a trigger (word cleanup)"), "{why}");
+        let fine = before.replace(&old, short);
+        assert_eq!(verify(PATH, &before, &fine, &ask.issues, &layout), Ok(()));
     }
 
     #[test]

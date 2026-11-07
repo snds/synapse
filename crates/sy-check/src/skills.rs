@@ -259,7 +259,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             if len > MAX_DESCRIPTION {
                 issues.push(Issue::one("skills.description-length", Severity::High, "description-length", &f.path,
                     format!("The description is {len} characters; the Agent Skills spec allows {MAX_DESCRIPTION}."),
-                    "Shorten it, moving routing detail into `metadata.triggers` (D53).", "edit"));
+                    "Shorten it to what the skill is for and when to load it; move the detail to a \"When to use\" section in the body. Add no triggers: a phrase two skills share costs tokens.", "edit"));
             }
         }
     }

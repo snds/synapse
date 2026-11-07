@@ -939,7 +939,7 @@ pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             )
         } else if s.moved == 0 {
             (
-                "Trim the Live handoff by hand: keep each standing field to what the next agent needs, and move finished notes to history/.".to_owned(),
+                "Trim the Live handoff by hand: keep each standing field to what the next agent needs, move finished notes to history/, and move standing reference text (a roadmap, a long spec) to reference.md beside the baton, linked from the handoff.".to_owned(),
                 "edit",
             )
         } else if after > LIMIT {
