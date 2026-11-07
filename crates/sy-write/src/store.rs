@@ -53,6 +53,13 @@ pub struct Saved {
     /// The changes' text, sealed with `age`: a JSON list of `[before, after]`, in order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sealed: Option<String>,
+    /// Once applied with a commit asked for: the commit made (D192).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// Applied, but the commit was refused: why, in the workspace's own words (D192). The files
+    /// keep the fixes, unstaged, and the commit can be tried again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_error: Option<String>,
 }
 
 impl Saved {
@@ -216,8 +223,38 @@ impl Store {
 
     /// Saves a new proposal. IDs count up (`001-…`), so the newest sorts last.
     pub fn save(&self, p: &Proposal, created: &str) -> Result<Saved, String> {
-        let changes = p
-            .effective()
+        let changes = Self::changes_of(p)?;
+        let n = self.list()?.len() + 1;
+        let saved = Saved {
+            id: format!("{n:03}-{}", slug(&p.title)),
+            title: p.title.clone(),
+            why: p.why.clone(),
+            created: created.to_owned(),
+            state: State::Proposed,
+            written: vec![],
+            changes,
+            sealed: None,
+            commit: None,
+            commit_error: None,
+        };
+        self.write(&saved)?;
+        Ok(saved)
+    }
+
+    /// A proposal saved again with new content and the same ID: an agent run's proposal grows as
+    /// each file is drafted, so a run cut short keeps what it drafted (D192).
+    pub fn resave(&self, saved: &Saved, p: &Proposal) -> Result<Saved, String> {
+        let mut out = saved.clone();
+        out.title = p.title.clone();
+        out.why = p.why.clone();
+        out.changes = Self::changes_of(p)?;
+        out.sealed = None;
+        self.write(&out)?;
+        Ok(out)
+    }
+
+    fn changes_of(p: &Proposal) -> Result<Vec<SavedChange>, String> {
+        p.effective()
             .map(|c| {
                 Ok(SavedChange {
                     path: c.path.clone(),
@@ -229,20 +266,12 @@ impl Store {
                         .map_err(|_| format!("{}'s new text isn't UTF-8", c.path))?,
                 })
             })
-            .collect::<Result<Vec<_>, String>>()?;
-        let n = self.list()?.len() + 1;
-        let saved = Saved {
-            id: format!("{n:03}-{}", slug(&p.title)),
-            title: p.title.clone(),
-            why: p.why.clone(),
-            created: created.to_owned(),
-            state: State::Proposed,
-            written: vec![],
-            changes,
-            sealed: None,
-        };
-        self.write(&saved)?;
-        Ok(saved)
+            .collect::<Result<Vec<_>, String>>()
+    }
+
+    /// The folder the proposals are kept in.
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn load(&self, id: &str) -> Result<Saved, String> {

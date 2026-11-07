@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { usePref } from "@/components/settings/store";
 import { COST_LIMITS_KEY, DEFAULT_LIMITS, likelyCost, limitsOf, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
-import { dollars } from "@/lib/imports";
 import { ANY_SCOPE } from "@/lib/prefs";
 import { blindKey, counted, planOf, shortName, type Context, type Tone } from "@/lib/remedy";
 import { ago } from "@/lib/resume";
 import { useOpenInPlace } from "@/components/InPlace";
+import { Progress } from "@/components/Progress";
 
 /**
  * What remedies are read against, the same on every screen: the overview's hints, the files a
@@ -87,8 +87,34 @@ export const TONE_INK: Record<Tone, string> = {
   muted: "text-muted-foreground",
 };
 
-/** The run that's drafting now, if any. */
-export const runningJob = (jobs?: AgentFixJob[]) => jobs?.find((j) => j.state === "running");
+/** The run that's drafting now (or finishing the files it started, after Stop), if any. */
+export const runningJob = (jobs?: AgentFixJob[]) => jobs?.find((j) => j.state === "running" || j.state === "stopping");
+
+/**
+ * Where the current run stands, file by file (D192): the files being drafted now, and how each
+ * finished file came out. Empty when nothing is running.
+ */
+export function useFixProgress() {
+  const jobs = useQuery(agentFixJobsQuery);
+  const job = runningJob(jobs.data);
+  const drafting = new Set(job?.in_progress ?? []);
+  const finished = new Map((job?.results ?? []).map((r) => [r.path, r.state]));
+  return { job, drafting, finished };
+}
+
+/**
+ * A row's place in the current run (D192): a quiet loader while one of its files is drafted, then
+ * a small mark for how it came out. Nothing when no run touches it.
+ */
+export function FixMark({ paths }: { paths: string[] }) {
+  const { job, drafting, finished } = useFixProgress();
+  if (!job) return null;
+  if (paths.some((p) => drafting.has(p))) return <Spinner aria-label="Fixing" />;
+  const states = paths.map((p) => finished.get(p)).filter(Boolean);
+  if (states.length === 0) return null;
+  if (states.every((s) => s === "drafted")) return <span className="flex text-success-text" title="Fixed"><Icon name="check_circle" /><span className="sr-only">Fixed</span></span>;
+  return <span className="flex text-warning-text" title="Needs a look"><Icon name="error" /><span className="sr-only">Needs a look</span></span>;
+}
 
 /**
  * A bulk fix: across more than one kind of fix, such as every fix Claude can draft. It's made,
@@ -111,10 +137,12 @@ export function AgentFix({ scope, label, variant = "default" }: {
   const jobs = useQuery(agentFixJobsQuery);
   const running = runningJob(jobs.data);
   const bulk = isBulk(scope);
+  // While a run goes, its progress bar and Stop stand in for this button (D192).
+  if (running) return null;
   return (
     <>
-      <Button variant={variant} disabled={!!running} onClick={() => setOpen(true)}>
-        {running ? <Spinner /> : <Icon name={bulk ? "build_circle" : "edit_note"} />} {running ? (running.apply ? "Fixing…" : "Drafting…") : `${label ?? (bulk ? "Fix" : "Draft")}…`}
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        <Icon name={bulk ? "build_circle" : "edit_note"} /> {`${label ?? (bulk ? "Fix" : "Draft")}…`}
       </Button>
       {open && <ConfirmAgentFix scope={scope} bulk={bulk} onClose={() => setOpen(false)} />}
     </>
@@ -188,13 +216,9 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
   const start = useMutation({
     mutationFn: () =>
       api<AgentFixJob>("agent_fix", { ...scope, confirm_tokens: e?.tokens, budget_usd: limits.per_file, total_usd: limits.per_run, apply: bulk }),
-    onSuccess: (job) => {
+    // The run's own progress shows where it is; no toast to read (D192).
+    onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ["agent_fix_jobs"] });
-      toast(
-        bulk
-          ? `Fixing ${counted(job.files, "file")}. The fixes that pass the checks are committed when the run ends.`
-          : `Drafting fixes for ${counted(job.files, "file")}. They'll be in Health's waiting fixes to review.`,
-      );
       onClose();
     },
     onError: (err) => toast.error(`${bulk ? "Fixing" : "Drafting"} didn't start: ${String(err)}`),
@@ -305,35 +329,95 @@ export function CostCheck({ tokens: n, limits, pending, onBack, onStart, onClose
   );
 }
 
-/** The latest run of agent fixes in a line: drafting now, or what it drafted, with its review. */
+/**
+ * The latest run of agent fixes, in as few words as it takes (D192). While it runs: a progress bar,
+ * "12 of 55" and Stop. After: one line, and the action it needs, if any: Review, Commit again or
+ * Details. The engine's own words are kept for Details, never the line itself.
+ */
 export function AgentFixStatus({ className }: { className?: string }) {
   const jobs = useQuery(agentFixJobsQuery);
   const review = useReview();
+  const queries = useQueryClient();
+  const [details, setDetails] = useState(false);
   const last = jobs.data?.[0];
+  const stop = useMutation({
+    mutationFn: (id: string) => api("agent_fix_stop", { id }),
+    onSuccess: () => void queries.invalidateQueries({ queryKey: ["agent_fix_jobs"] }),
+  });
+  const commit = useMutation({
+    mutationFn: (id: string) => api<{ commit: string | null; commit_error?: string }>("commit", { id }),
+    onSuccess: (r) => {
+      void queries.invalidateQueries({ queryKey: ["agent_fix_jobs"] });
+      void queries.invalidateQueries({ queryKey: ["proposals"] });
+      if (r.commit) toast.success("Committed");
+      else toast.error("Still not committed", { action: { label: "Details", onClick: () => setDetails(true) } });
+    },
+    onError: (e) => toast.error(`Not committed: ${String(e)}`),
+  });
   if (!last) return null;
-  if (last.state === "running")
+  const done = last.results.length;
+  if (last.state === "running" || last.state === "stopping")
     return (
-      <p className={cn("type-support flex items-center gap-2", className)} role="status">
-        <Spinner /> {last.apply ? "Fixing" : "Drafting fixes for"} {counted(last.files, "file")}, started {ago(last.started)}.
-      </p>
+      <div className={cn("flex w-full max-w-xl items-center gap-3", className)}>
+        <Progress value={done} max={last.files} label={last.apply ? "Fixing files" : "Drafting fixes"} className="flex-1" />
+        <span className="type-support tabular-nums" role="status">
+          {done} of {last.files}
+        </span>
+        <Button variant="ghost" disabled={last.state === "stopping" || stop.isPending} onClick={() => stop.mutate(last.id)}>
+          {last.state === "stopping" ? "Stopping…" : "Stop"}
+        </Button>
+      </div>
     );
-  const refused = last.results.filter((r) => r.state !== "drafted").length;
-  return (
-    <p className={cn("type-support flex flex-wrap items-center gap-x-2", className)} role="status">
-      <span>
-        {last.state === "failed"
-          ? `The last run failed: ${last.error ?? "no reason given"}`
+  const look = last.results.filter((r) => r.state === "refused" || r.state === "failed").length;
+  const why = last.error;
+  const line =
+    last.state === "failed"
+      ? "Didn't finish"
+      : last.state === "interrupted"
+        ? `Stopped when Synapse closed · ${last.drafted} of ${last.files} kept`
+        : last.commit_failed
+          ? `Fixed ${last.drafted}, not committed`
           : last.commit
-            ? `Last run fixed ${last.drafted} of ${counted(last.files, "file")} and committed them (${last.commit})`
-            : `Last run drafted ${last.drafted} of ${counted(last.files, "file")}`}
-        {refused > 0 && last.state !== "failed" && `; ${refused} didn't pass the checks`}
-        {last.state !== "failed" && last.error && `; ${last.error}`} · {dollars(last.cost_usd)} · {ago(last.started)}
-      </span>
+            ? `Fixed ${last.drafted}${look ? ` · ${look} need a look` : ""}`
+            : `${last.state === "stopped" ? "Stopped · " : ""}Drafted ${last.drafted}${look ? ` · ${look} need a look` : ""}`;
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-2", className)}>
+      <p className="type-support" role="status">
+        {line} <span className="text-muted-foreground">· {ago(last.started)}</span>
+      </p>
+      {last.commit_failed && last.proposal && (
+        <Button variant="ghost" disabled={commit.isPending} onClick={() => commit.mutate(last.proposal!.id)}>
+          {commit.isPending ? <Spinner /> : <Icon name="refresh" />} Commit again
+        </Button>
+      )}
       {last.proposal?.state === "proposed" && (
         <Button variant="ghost" onClick={() => review(last.proposal!.id)}>
           Review <Icon name="chevron_right" />
         </Button>
       )}
-    </p>
+      {why && (
+        <Button variant="ghost" onClick={() => setDetails(true)}>
+          Details
+        </Button>
+      )}
+      {details && why && (
+        <Dialog open onOpenChange={(next) => !next && setDetails(false)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{last.commit_failed ? "Why it wasn't committed" : "What happened"}</DialogTitle>
+              <DialogDescription>
+                {last.commit_failed
+                  ? "The fixes are in the files and nothing is left staged. Fix the cause, then Commit again."
+                  : "The run's own words."}
+              </DialogDescription>
+            </DialogHeader>
+            <pre className="selectable max-h-72 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{why}</pre>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDetails(false)}>Close</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
   );
 }

@@ -309,8 +309,10 @@ pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, Str
         .iter()
         .find(|t| t.manifest.name == name)
         .ok_or_else(|| format!("no tool {name} in this workspace"))?;
-    if t.manifest.implements.is_empty() {
-        return Err(format!("{name} implements no check"));
+    if t.manifest.implements.is_empty() && !t.manifest.run.contains_key(BEFORE_COMMIT) {
+        return Err(format!(
+            "{name} implements no check and has no `{BEFORE_COMMIT}` run"
+        ));
     }
     let hash = tool_hash(&ws.root, t);
     let mut a = Approvals::load(&runs.dir);
@@ -320,6 +322,85 @@ pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, Str
     }
     a.save(&runs.dir)?;
     Ok(hash)
+}
+
+/// The run a workspace tool declares to bring the workspace's generated files up to date before a
+/// commit (D191): a fix that edits skills commits with the registry rebuilt to match, so the
+/// workspace's own commit hooks accept it.
+pub const BEFORE_COMMIT: &str = "before-commit";
+
+/// One tool's `before-commit` run, and whether a person trusted the tool at its current hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BeforeCommit {
+    pub tool: String,
+    pub hash: String,
+    pub trusted: bool,
+}
+
+/// The workspace's `before-commit` runs, by tool.
+pub fn before_commit_steps(ws: &Workspace, runs: &Runs) -> Vec<BeforeCommit> {
+    let approvals = Approvals::load(&runs.dir);
+    ws.tools
+        .iter()
+        .filter(|t| t.manifest.run.contains_key(BEFORE_COMMIT))
+        .map(|t| {
+            let hash = tool_hash(&ws.root, t);
+            BeforeCommit {
+                tool: t.manifest.name.clone(),
+                trusted: approvals.trusts(&t.manifest.name, &hash),
+                hash,
+            }
+        })
+        .collect()
+}
+
+/// Runs each trusted `before-commit` run, in a minimal environment and within its timeout. A tool
+/// no one trusted at its current hash is never run: Err names it and how to trust it, so the
+/// commit waits rather than running code a person hasn't approved (D191).
+pub fn run_before_commit(ws: &Workspace, runs: &Runs) -> Result<Vec<String>, String> {
+    let mut ran = Vec::new();
+    for step in before_commit_steps(ws, runs) {
+        if !step.trusted {
+            return Err(format!(
+                "{} prepares the workspace before a commit, but no one trusted it at its current version; trust it in a terminal: sy harness trust-tool <workspace> {}",
+                step.tool, step.tool
+            ));
+        }
+        let Some(t) = ws.tools.iter().find(|t| t.manifest.name == step.tool) else {
+            continue;
+        };
+        let plan = t.plan(Some(BEFORE_COMMIT), &BTreeMap::new())?;
+        let policy = sy_check::tools::Policy {
+            allow_write: true,
+            trusted: true,
+            minimal_env: true,
+        };
+        let r = sy_check::tools::execute(&ws.root, &plan, policy)?;
+        if r.timed_out {
+            return Err(format!("{} timed out preparing the commit", step.tool));
+        }
+        if r.exit_code != Some(0) {
+            let last = r
+                .stderr
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("")
+                .to_owned();
+            return Err(format!(
+                "{} couldn't prepare the commit (exit {:?}){}",
+                step.tool,
+                r.exit_code,
+                if last.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {last}")
+                }
+            ));
+        }
+        ran.push(step.tool);
+    }
+    Ok(ran)
 }
 
 /// Withdraws every trust a person gave a workspace tool, so its checks go to a person again.

@@ -12,7 +12,7 @@ import { DecisionsSheet } from "@/components/InPlace";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SEVERITIES, SeverityBadge, type RunState } from "@/components/Status";
 import { HealthRow } from "@/components/HealthRow";
-import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_BAND, TONE_INK, useRemedyContext } from "@/components/Remedies";
+import { AgentFix, AgentFixStatus, DraftAutomatic, FixMark, TONE_BAND, TONE_INK, useFixProgress, useRemedyContext } from "@/components/Remedies";
 import { api, historyQuery, importScoresQuery, issuePlace, overviewQuery, proposalsQuery, severityCounts, toolJobsQuery, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
 import { byRemedy, counted, groupTitle, REMEDY, type CheckGroup, type Remedy } from "@/lib/remedy";
 import { plain } from "@/lib/rich";
@@ -290,12 +290,13 @@ function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => void }) {
 function IssueRow({ i, selected, onSelect, nested }: { i: HealthIssue; selected?: string; onSelect: (id: string) => void; nested?: boolean }) {
   return (
     <HealthRow current={selected === i.id} onClick={() => onSelect(i.id)} nested={nested}>
-      <span className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3">
+      <span className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3">
         <SeverityBadge severity={i.severity} />
         <span className="min-w-0">
           <span className="type-body-strong block truncate">{plain(i.summary)}</span>
           <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
         </span>
+        <FixMark paths={i.nodes} />
       </span>
     </HealthRow>
   );
@@ -325,7 +326,7 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
         action={<RemedyAction remedy={remedy} checks={[g.check]} count={g.issues.length} onReview={onReview} small />}
         hideAction={!withAction}
       >
-        <span className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3">
+        <span className="grid grid-cols-[96px_minmax(0,1fr)_auto_auto] items-center gap-3">
           <SeverityBadge severity={g.worst} />
           <span className="min-w-0">
             <span className="type-body-strong block truncate">{groupTitle(g)}</span>
@@ -333,6 +334,8 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
               {counted(g.issues.length, "issue")}{g.files > g.issues.length && ` over ${counted(g.files, "file")}`} · <span className="font-mono">{g.check}</span>
             </span>
           </span>
+          {/* A folded group shows a loader while any of its files is being fixed (D192). */}
+          <FixMark paths={[...new Set(g.issues.flatMap((i) => i.nodes))]} />
           <span className={cn("flex pr-1 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron_right" /></span>
         </span>
       </HealthRow>
@@ -373,6 +376,8 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
 }) {
   const { hints, ctx } = useRemedyContext();
   const sections = byRemedy(rows, hints, ctx);
+  // While Claude is fixing, its group's header shows only the run's progress (D192).
+  const fixing = !!useFixProgress().job;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" aria-label="Issues by what fixes them">
       {sections.map(({ remedy, groups, count }) => {
@@ -390,7 +395,7 @@ function IssueGroups({ rows, selected, onSelect, onReview }: {
                 </h2>
                 {/* The band's own ink: muted grey on a tint falls under APCA Bronze in light mode, and
                     the hue sets the line apart from the title above it. */}
-                <p className={cn("type-support type-measure", TONE_INK[r.tone])}>{r.does}</p>
+                {!(remedy === "agent" && fixing) && <p className={cn("type-support type-measure", TONE_INK[r.tone])}>{r.does}</p>}
                 {remedy === "agent" && <AgentFixStatus className={TONE_INK[r.tone]} />}
               </div>
               <RemedyAction remedy={remedy} checks={checks} count={count} onReview={onReview} />

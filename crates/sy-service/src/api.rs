@@ -201,8 +201,11 @@ impl Shared {
 
     /// With saved proposals in `store`.
     pub fn with_store(index: Arc<Mutex<Index>>, store: Store) -> Shared {
+        // The fix runs are kept beside the proposals, so a restart finds them (D192).
+        let runs = store.dir().with_extension("fix-runs");
         Shared {
             store: Some(store),
+            fixes: Arc::new(crate::agentfix::AgentFixes::default().keep_in(runs)),
             ..Shared::new(index)
         }
     }
@@ -486,6 +489,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(job).map_err(failed)
         }
         "agent_fix_jobs" => serde_json::to_value(shared.fixes.jobs()).map_err(failed),
+        // D192: stop a run; the files being drafted finish and what's drafted is kept.
+        "agent_fix_stop" => Ok(json!({"stopping": shared.fixes.stop(param(&req.params, "id")?)})),
         "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
         "import_scores" => serde_json::to_value(shared.imports.scores()).map_err(failed),
         "import_prepare" => {
@@ -771,9 +776,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "surface_plan" | "surface_install" | "surface_uninstall" | "surface_records" => {
             crate::installs::call(shared, &req.method, &req.params).map_err(failed)
         }
-        "proposals" | "proposal" | "apply" | "undo" | "dismiss" | "release" | "draft_fixes" => {
-            proposals(shared, &req.method, &req.params)
-        }
+        "proposals" | "proposal" | "apply" | "commit" | "undo" | "dismiss" | "release"
+        | "draft_fixes" => proposals(shared, &req.method, &req.params),
         "graph" => {
             let ix = shared.index.lock().map_err(failed)?;
             let issues = shared
@@ -1545,15 +1549,43 @@ pub fn apply_saved(shared: &Shared, id: &str, commit: bool) -> Result<Value, Rpc
     }
     let mut v = saved_json(&saved, false);
     if commit {
-        v["commit"] = match crate::commit::commit(&root, &saved.written, &proposal.title) {
-            Ok(sha) => json!(sha),
-            Err(e) => {
-                v["commit_error"] = json!(e);
-                Value::Null
-            }
-        };
+        commit_saved(shared, &root, &mut saved)?;
+        v = saved_json(&saved, false);
+        v["commit"] = json!(saved.commit);
+        if let Some(e) = &saved.commit_error {
+            v["commit_error"] = json!(e);
+        }
     }
     Ok(v)
+}
+
+/// Commits an applied proposal's files, after the workspace's trusted `before-commit` runs
+/// (D191), and records on the proposal what happened: the commit, or why not (D192). A refused
+/// commit leaves the fixes in the files, unstaged, for Commit again.
+fn commit_saved(
+    shared: &Shared,
+    root: &std::path::Path,
+    saved: &mut Saved,
+) -> Result<(), RpcError> {
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let layout = shared.index.lock().map_err(failed)?.layout().clone();
+    let prepare = || -> Result<(), String> {
+        let ws = sy_harness::Workspace::open(root, layout.clone())?;
+        let runs = harness_runs(root).map_err(|e| e.message)?;
+        sy_harness::gate::run_before_commit(&ws, &runs).map(|_| ())
+    };
+    match crate::commit::commit_prepared(root, &saved.written, &saved.title, &prepare) {
+        Ok(sha) => {
+            saved.commit = Some(sha);
+            saved.commit_error = None;
+        }
+        Err(e) => saved.commit_error = Some(e),
+    }
+    store.update(saved).map_err(failed)?;
+    Ok(())
 }
 
 /// The proposal methods: list, show, apply, undo, dismiss, and release a set-aside file.
@@ -1624,6 +1656,25 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             apply_saved(shared, param(params, "id")?, commit)
+        }
+        // D192: an applied proposal whose commit was refused, committed again once the cause is
+        // fixed. Its files keep the fixes meanwhile, unstaged.
+        "commit" => {
+            let mut saved = store.load(param(params, "id")?).map_err(failed)?;
+            if saved.state != State::Applied {
+                return Err(failed(format!("{} isn't applied", saved.id)));
+            }
+            if saved.commit.is_some() {
+                return Err(failed(format!("{} is already committed", saved.id)));
+            }
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            commit_saved(shared, &root, &mut saved)?;
+            let mut v = saved_json(&saved, false);
+            v["commit"] = json!(saved.commit);
+            if let Some(e) = &saved.commit_error {
+                v["commit_error"] = json!(e);
+            }
+            Ok(v)
         }
         "undo" => {
             let saved = match params.get("id").and_then(Value::as_str) {

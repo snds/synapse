@@ -190,3 +190,52 @@ fn an_untrusted_tool_goes_to_a_person_a_trusted_one_decides_and_an_edit_needs_tr
         "a new helper module untrusts it: {helper}"
     );
 }
+
+/// D191: a workspace tool's `before-commit` run brings generated files up to date before Synapse
+/// commits a fix. It never runs untrusted, and an edit to the tool needs trust again.
+#[test]
+fn a_before_commit_run_needs_trust_and_then_runs_before_the_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("ws");
+    fs::create_dir_all(&root).unwrap();
+    copy(&repo().join("corpus/t2/design-system-designer"), &root);
+    let tools = root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let script =
+        "import pathlib\npathlib.Path('registry.json').write_text('{\"rebuilt\": true}\\n')\n";
+    fs::write(tools.join("rebuild.py"), script).unwrap();
+    fs::write(
+        tools.join("rebuild.tool.json"),
+        serde_json::to_string_pretty(&json!({
+            "id": "n-0rebdcm0", "name": "rebuild", "language": "python", "entry": "rebuild.py",
+            "safety": "writes-workspace", "network": false,
+            "run": {"before-commit": {"args": [], "timeout_s": 60}},
+            "output": "exit-code"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let runs = Runs::at(&dir.path().join("runs"));
+    let ws = open(&root);
+    let steps = gate::before_commit_steps(&ws, &runs);
+    assert_eq!(steps.len(), 1, "{:?}", ws.tool_problems());
+    assert!(!steps[0].trusted);
+    // Untrusted: never run, and the reason says how to trust it.
+    let e = gate::run_before_commit(&ws, &runs).unwrap_err();
+    assert!(
+        e.contains("sy harness trust-tool <workspace> rebuild"),
+        "{e}"
+    );
+    assert!(!root.join("registry.json").exists(), "nothing ran");
+    // A tool with a before-commit run can be trusted even though it implements no check.
+    gate::trust_tool(&ws, &runs, "rebuild").unwrap();
+    assert_eq!(gate::run_before_commit(&ws, &runs).unwrap(), ["rebuild"]);
+    assert!(
+        root.join("registry.json").exists(),
+        "it ran in the workspace"
+    );
+    // Edited: a different tool, so it needs trust again.
+    fs::write(tools.join("rebuild.py"), format!("{script}# edited\n")).unwrap();
+    let ws = open(&root);
+    assert!(gate::run_before_commit(&ws, &runs).is_err());
+}

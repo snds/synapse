@@ -39,6 +39,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/components/Remedies.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/components/TitleBar.tsx",
    "kinds": {
     "mention": 1
@@ -145,6 +152,13 @@
    "path": "crates/sy-harness/tests/gate.rs",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/tests/tools.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -421,7 +435,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 40
+    "pinned": 43
    }
   },
   {

@@ -278,14 +278,38 @@ function ordinarySample(method: string, params: unknown): unknown {
       const apply = p.apply === true;
       const proposal = { ...sampleProposals[0], id: `00${sampleProposals.length + 1}-agent`, title: `Agent fixes for ${files.length} files`, why: "drafted by an agent on your OK; the checks ran before and after, and each file's issues are gone with nothing serious added", files, state: apply ? ("applied" as const) : ("proposed" as const) };
       sampleProposals.unshift(proposal);
-      const job = { id: `fix-${sampleFixJobs.length + 1}`, started: new Date().toISOString(), state: "done", files: files.length, tokens: files.length * 4_100,
-        results: files.map((path) => ({ path, state: "drafted", note: "Fixed.", cost_usd: 0.04 })), drafted: files.length, cost_usd: files.length * 0.04, proposal, error: null,
-        apply, commit: apply ? "3f9c2a1" : null };
+      // D192: the sample run goes file by file, two at a time, so the progress shows.
+      const job: Record<string, unknown> & { results: unknown[]; in_progress: string[] } = {
+        id: `fix-${sampleFixJobs.length + 1}`, started: new Date().toISOString(), state: "running", files: files.length, tokens: files.length * 4_100,
+        results: [], drafted: 0, cost_usd: 0, proposal: null, error: null, apply, commit: null, in_progress: files.slice(0, 2), commit_failed: false,
+      };
+      let next = 2;
+      const step = () => {
+        const doneNow = job.in_progress.shift();
+        if (doneNow) {
+          job.results.push({ path: doneNow, state: "drafted", note: "Fixed.", cost_usd: 0.04 });
+          job.drafted = job.results.length;
+          job.cost_usd = job.results.length * 0.04;
+        }
+        if (job.state === "running" && next < files.length) job.in_progress.push(files[next++]);
+        if (job.in_progress.length > 0) return void setTimeout(step, 700);
+        job.state = job.state === "stopping" ? "stopped" : "done";
+        job.proposal = proposal;
+        job.commit = apply ? "3f9c2a1" : null;
+      };
+      setTimeout(step, 700);
       sampleFixJobs.unshift(job);
-      return job;
+      return { ...job };
     }
     case "agent_fix_jobs":
-      return sampleFixJobs;
+      return sampleFixJobs.map((j) => ({ ...(j as object) }));
+    case "agent_fix_stop": {
+      const job = sampleFixJobs.find((j) => (j as { id: string }).id === p.id) as { state: string } | undefined;
+      if (job?.state === "running") job.state = "stopping";
+      return { stopping: !!job };
+    }
+    case "commit":
+      return { ...(sampleProposals.find((x) => x.id === p.id) ?? sampleProposals[0]), commit: "4b1d2e0" };
     case "simulate": {
       const load = ["design-foundations", "found-color", "lead-ui-designer", "uid-color-for-ui"];
       const files = load.map((n, i) => ({ path: `03-skills/${n}/SKILL.md`, tokens: [3120, 2410, 2265, 1456][i] }));
