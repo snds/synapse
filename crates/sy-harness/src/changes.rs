@@ -50,6 +50,10 @@ const DEFAULT_WINDOW_SESSIONS: i64 = 5;
 const DEFAULT_MAX_INCREASE: i64 = 200;
 const WINDOW_CAP: i64 = 4;
 const CLOSING: [&str; 3] = ["holds", "regressed", "dead"];
+/// The most verdicts one proposal carries. A first import's rules all come due together (332 on
+/// Sean's workspace); with the service's "no second proposal while one waits", a cap turns that
+/// into reviews of this size, the ones that need the owner first.
+pub const MAX_PER_PROPOSAL: usize = 25;
 
 /// The engine's `session_floor`: a quarter of the bytes of the [`FLOOR`] files.
 pub fn floor(root: &Path) -> i64 {
@@ -513,7 +517,12 @@ pub fn propose(
     if due.is_empty() {
         return None;
     }
-    let outcomes: Vec<Outcome> = due.iter().map(|s| evaluate(s, root)).collect();
+    let mut outcomes: Vec<Outcome> = due.iter().map(|s| evaluate(s, root)).collect();
+    let total = outcomes.len();
+    // The owner's decisions first, then ledger order; the rest wait for the next proposal.
+    outcomes.sort_by_key(|o| !o.needs_owner);
+    outcomes.truncate(MAX_PER_PROPOSAL);
+    let later = total - outcomes.len();
     let before = std::fs::read(root.join(LEDGER)).unwrap_or_default();
     let vrows: Vec<Value> = outcomes
         .iter()
@@ -525,7 +534,7 @@ pub fn propose(
         .filter(|o| o.needs_owner)
         .map(|o| o.id.as_str())
         .collect();
-    let why = if owner.is_empty() {
+    let mut why = if owner.is_empty() {
         format!(
             "{} change(s) reached the end of their window (plan 16)",
             outcomes.len()
@@ -538,6 +547,11 @@ pub fn propose(
             owner.join(", ")
         )
     };
+    if later > 0 {
+        why.push_str(&format!(
+            "; {later} more are due and follow in later proposals, {MAX_PER_PROPOSAL} at a time"
+        ));
+    }
     Some((
         sy_write::Proposal {
             title: format!("Record {} change verdict(s) in {LEDGER}", outcomes.len()),
@@ -1144,5 +1158,39 @@ mod tests {
         assert_eq!(s.change_yield, Some(2.0 / 3.0));
         assert_eq!(s.dead_share, Some(2.0 / 5.0));
         assert_eq!(stats(&[]).change_yield, None);
+    }
+
+    #[test]
+    fn a_big_batch_is_capped_with_the_owners_decisions_first() {
+        let d = ws();
+        let mut lines = String::new();
+        for n in 0..30 {
+            // Every fifth change's pattern comes back, so it regresses and needs the owner.
+            let pattern = if n % 5 == 4 { "gap" } else { "other" };
+            lines.push_str(
+                &change(
+                    &format!("c-{n:02}"),
+                    json!({"type":"repeat","pattern":pattern}),
+                    json!({}),
+                )
+                .to_string(),
+            );
+            lines.push('\n');
+        }
+        std::fs::write(d.path().join(LEDGER), lines).unwrap();
+        std::fs::write(
+            d.path().join(RULE3),
+            "{\"ts\":\"2026-10-03T00:00:00Z\",\"pattern\":\"gap\",\"instance_ref\":\"a.md\"}\n",
+        )
+        .unwrap();
+        let (p, outs) = propose(d.path(), &[], at("2026-10-20T00:00:00Z"), "mbp").unwrap();
+        assert_eq!(outs.len(), MAX_PER_PROPOSAL);
+        assert!(
+            outs[..6].iter().all(|o| o.needs_owner),
+            "the six regressions come first"
+        );
+        assert!(p.why.contains("5 more are due"), "{}", p.why);
+        let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
+        assert_eq!(after.lines().count(), 30 + MAX_PER_PROPOSAL);
     }
 }
