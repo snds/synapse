@@ -30,6 +30,33 @@ It deletes everything it stored. The stand-in value isn't a secret.
 1. Ship the access process as a signed bundle with a provisioning profile, so its items live in Synapse's access group. This is the plan's answer, and it needs SP3b: the same steps from inside a bundle with a free-team profile.
 2. Meanwhile, under D110 (personal identities only), the login keychain plus a Secure Enclave key kept as its sealed form is the fallback. It's weaker: it relies on Sean's Deny and on presence.
 
-Not run yet: SP3b (a bundle with a profile), and the Windows half (a TPM key with Hello) on the Windows PC.
+## SP3b: from inside an app bundle with a free-team profile (Personal MBP, 2026-11-07)
+
+Built in Xcode 27.2 as `design.snds.SP3b`, signed by the free Personal Team (`2B9BGCJ7YZ`) with the
+profile Xcode made. [Steps](sp3b/README.md).
+
+| Step | SP3 (bare program) | SP3b (bundle with a profile) |
+|---|---|---|
+| Entitlements the profile granted | none | `application-identifier` `2B9BGCJ7YZ.design.snds.SP3b`, `team-identifier`; `keychain-access-groups` empty |
+| Data protection keychain: store, read back | refused, `-34018` | **works; the value matches** |
+| The item's access group | none | `2B9BGCJ7YZ.design.snds.SP3b`, the app's own identifier |
+| Another program (`security find-generic-password`) | asked by dialog | **"could not be found": it can't see the item** |
+| A shared access group (Keychain Sharing) | none | none granted |
+| Secure Enclave key kept in the keychain, found again by tag, wrap and unwrap | refused, `-34018` | **works** |
+| Secure Enclave key as its sealed form | works | works (284 bytes, the same key rebuilt) |
+
+- **K3 is answered on the Mac.** A token in the data protection keychain, in the group named after
+  the signed app's identifier, is readable only by code signed with that identifier: no dialog to
+  click through, and other programs can't even see it.
+- **The Secure Enclave key lives in the keychain** too, so the sealed-form-in-a-file fallback isn't
+  needed.
+- **No shared group is needed.** Keychain Sharing granted none here, and the default group already
+  belongs to the app alone. Item 6 keeps the access process's items in its own default group.
+- **What it costs:** the access process ships as a signed app bundle with a profile. On the free
+  team that runs on Sean's own Macs, with the development profile renewed by a rebuild in Xcode
+  (they last days, not a year). Other people's installs need Developer ID and notarization (D94):
+  the same bundle, signed for distribution.
+
+Not run yet: the Windows half (a TPM key with Hello) on the Windows PC.
 
 **Run it again:** `spikes/sp3-keychain/sp3.sh` from the repo, on a Mac with the certificate.
