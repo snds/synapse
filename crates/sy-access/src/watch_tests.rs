@@ -389,3 +389,70 @@ fn a_broken_audit_chain_is_critical() {
     assert_eq!(f.level, Level::Critical);
     assert!(f.summary.contains("cut short"), "{}", f.summary);
 }
+
+#[test]
+fn a_gateway_entry_gone_from_an_app_is_a_finding() {
+    use crate::surfaces::{Shape, Target, apply, plan};
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("access");
+    let sy = t.path().join("sy");
+    std::fs::write(&sy, "").unwrap();
+    let cfg = t.path().join("claude.json");
+    std::fs::write(&cfg, "{\"mcpServers\": {}}\n").unwrap();
+    let target = Target {
+        apps: vec!["claude-code".into()],
+        path: cfg.clone(),
+        key: "mcpServers".into(),
+        shape: Shape::Typed,
+    };
+    let services = vec!["linear".to_owned()];
+    let p = plan(&dir, std::slice::from_ref(&target), &sy, &services);
+    apply(&dir, &p, &sy, "2026-11-07T10:00:00Z").unwrap();
+    let mut dev = Device::healthy();
+    dev.files.insert(dir.join("policy.toml"), POLICY.to_owned());
+    let report = |dev: &Device| {
+        let run = |cmd: &str, args: &[&str], _: Option<&Path>| {
+            let line = std::iter::once(cmd)
+                .chain(args.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
+            dev.commands.get(&line).map(|(code, out)| Out {
+                code: *code,
+                stdout: out.clone(),
+                stderr: String::new(),
+            })
+        };
+        let read = |p: &Path| dev.files.get(p).cloned();
+        crate::watch::run(&Probe {
+            run: &run,
+            read: &read,
+            home: None,
+            os: "macos",
+            now: NOW,
+            access: Some(dir.clone()),
+            repos: vec![],
+            hostname: "personal-mbp".into(),
+        })
+    };
+    assert!(
+        !report(&dev)
+            .findings
+            .iter()
+            .any(|f| f.check == "watch.surfaces"),
+        "in place: quiet"
+    );
+    // The app rewrote its config without the entry.
+    std::fs::write(&cfg, "{\"mcpServers\": {}}\n").unwrap();
+    let r = report(&dev);
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.check == "watch.surfaces")
+        .unwrap();
+    assert!(
+        f.summary.contains("linear-sy") && f.summary.contains("is gone"),
+        "{}",
+        f.summary
+    );
+    assert!(f.fix.contains("sy access surfaces --apply"), "{}", f.fix);
+}
