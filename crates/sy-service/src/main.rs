@@ -248,6 +248,13 @@ fn tray_loop(
                 .map_err(|e| eprintln!("sy-service: no local API: {e}"))
                 .ok()
                 .map(Arc::new);
+            // Remote context (Warpcore w6-01): off unless settings.json turns it on, and only
+            // on a Tailscale address, for the peers it names, with the token (remote.rs).
+            match data_dir().map(|d| sy_service::remote::Config::load(&d)) {
+                Some(Ok(Some(config))) => sy_service::remote::start(shared.clone(), config),
+                Some(Err(e)) => eprintln!("sy-service: remote context stays off: {e}"),
+                _ => {}
+            }
             let (note, api2, shared2, api3) =
                 (proxy.clone(), api.clone(), shared.clone(), api.clone());
             // A tool run from Health is announced when it ends (item 7).
