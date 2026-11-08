@@ -1,0 +1,19 @@
+# The hosted surfaces checklist's list of cloud environments (Stage 4 item 13, D200). The real one
+# is hosted.toml in the access folder on each device, never in git: an environment's repos can name
+# an employer's org. The employer here is a made-up stand-in, acme-employer.
+# See the checklist with: sy access hosted
+
+every_days = 30                  # a check holds this long (the default)
+
+[[environment]]
+name = "Default"                 # as the vendor names it
+vendor = "claude-code"           # whose cloud: claude-code, cursor, codex…
+repos = ["github.com/snds/synapse", "github.com/snds/workspace"]
+github = ["snds"]                # the accounts and orgs its GitHub connection reaches
+
+[[environment]]
+name = "Work"
+vendor = "claude-code"
+# Mixed is allowed (D145): each repo keeps its own persona's identity and walls.
+repos = ["github.com/snds/workspace", "github.com/acme-employer/app"]
+github = ["snds", "acme-employer"]
