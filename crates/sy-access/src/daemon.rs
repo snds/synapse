@@ -25,11 +25,16 @@ use crate::policy::{OPEN_CLASS, Policy, Severity};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The protocol's version; `hello` must name it.
 pub const API: u32 = 1;
 /// The longest line read. Anything longer closes the connection.
 pub const MAX_LINE: usize = 64 * 1024;
+
+/// The longest a watching app's `approvals.list` waits for news: under the connection's idle
+/// limit, so the connection stays open between watches.
+pub const WATCH_MAX_S: u64 = 20;
 
 /// The access process's folder: the policy, the registry of helpers, and the socket.
 pub fn data_dir() -> Option<PathBuf> {
@@ -946,13 +951,31 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 ));
             }
             if msg.method == "approvals.list" {
-                json!({"waiting": ctx.approvals.list()})
+                // `{}` answers now. `{"after": v, "wait_s": s}` is the app watching: it answers
+                // when the list moves on from version `v`, or after `s` seconds with nothing new.
+                let after = params.get("after").map(Value::as_u64);
+                let (version, waiting) = match after {
+                    None => ctx.approvals.snapshot(),
+                    Some(None) => {
+                        return Some(error(&id, BAD_PARAMS, "after is the list's version"));
+                    }
+                    Some(Some(v)) => {
+                        let s = params["wait_s"].as_u64().unwrap_or(0).min(WATCH_MAX_S);
+                        ctx.approvals.watch(v, Duration::from_secs(s))
+                    }
+                };
+                json!({"waiting": waiting, "version": version})
             } else {
                 let (Some(n), Some(allow)) = (params["n"].as_u64(), params["allow"].as_bool())
                 else {
                     return Some(error(&id, BAD_PARAMS, "n and allow are needed"));
                 };
-                json!({"answered": ctx.approvals.answer(n, allow)})
+                let by = if s.role == Role::Ui {
+                    "in the app"
+                } else {
+                    "with sy-access"
+                };
+                json!({"answered": ctx.approvals.answer(n, allow, by)})
             }
         }
         "credential" => {

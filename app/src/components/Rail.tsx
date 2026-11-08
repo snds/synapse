@@ -13,6 +13,7 @@ import { usePersonas, usePref, useWorkspaces, useWrite } from "@/components/sett
 import { initials } from "@/components/settings/YouSections";
 import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
 import { updateBadge, updateStatusQuery } from "@/lib/updates";
+import { ApprovalsRailEntry } from "@/components/Approvals";
 
 /**
  * The rail's places: the workspace itself (Sean's review, F4 and F5). What connects the workspace
@@ -97,7 +98,7 @@ export const RAIL_WIDTH = { open: "232px", collapsed: "48px" } as const;
  * collapsed to icons. A count past 9 reads 9+, so the circle stays a circle; the full count is
  * in the words read aloud and in Health.
  */
-function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: string }) {
+export function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: string }) {
   return (
     <span
       className={cn(
@@ -177,6 +178,8 @@ export function Rail({ place, collapsed = false, onCollapse }: { place: Place; c
           </div>
         ))}
       </div>
+      {/* "Ask first" (D199): only while an agent's call waits for you. */}
+      <ApprovalsRailEntry collapsed={collapsed} />
       {onCollapse && (
         <div className={cn("flex px-2 pb-1", collapsed ? "justify-center" : "justify-end")}>
           <IconButton

@@ -16,3 +16,8 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# The access process hashes each caller's program (D110). Unoptimized, SHA-256 is slow enough that
+# a large debug program (the app shell's tests, about 400 MB) came near the 10-second answer limit.
+[profile.dev.package.sha2]
+opt-level = 3

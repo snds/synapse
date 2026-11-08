@@ -12,6 +12,7 @@ import { syncWindowTheme, useTitleBar } from "@/components/TitleBar";
 import { usePref } from "@/components/settings/store";
 import { PrefsSourcePrompt } from "@/components/settings/PrefsBackup";
 import { QuitGuard } from "@/components/QuitGuard";
+import { Approvals } from "@/components/Approvals";
 import { CutTextHovercard } from "@/components/Hovercard";
 import { ANY_SCOPE } from "@/lib/prefs";
 
@@ -152,6 +153,8 @@ export function Shell() {
       <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
       <Toaster position="bottom-center" theme={theme} />
       <QuitGuard />
+      {/* "Ask first" (D199): the calls waiting for your answer, opened from the toast, the rail or a notification. */}
+      <Approvals />
       {/* Cut-off text anywhere shows in full on hover (f-hovercard). */}
       <CutTextHovercard />
       {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}

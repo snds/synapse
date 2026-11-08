@@ -38,6 +38,15 @@ impl Client {
         (self.read, self.write)
     }
 
+    /// How long to wait for each answer from here on ([`WAIT`] at first): a watch
+    /// (`approvals.list` with `wait_s`) needs longer than its own wait.
+    pub fn set_wait(&self, wait: Duration) -> Result<(), String> {
+        self.read
+            .get_ref()
+            .set_read_timeout(Some(wait))
+            .map_err(|e| e.to_string())
+    }
+
     /// Connects and says hello. An error is a sentence for the person.
     pub fn connect(data: &Path, client: &str) -> Result<Self, String> {
         let path = socket_path(data);

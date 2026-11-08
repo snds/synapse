@@ -167,9 +167,15 @@ fn ask_person(s: &Session, tool: &str, args: &Value) -> Result<String, String> {
     let req = Request::new(&s.service, &s.identity, tool, args);
     let n = a.approvals.add(req.clone(), a.wait);
     (a.prompt)(a.approvals.clone(), n, &req);
-    match a.approvals.wait(n) {
-        Outcome::Allowed => Ok(format!("you allowed it when asked (request {n})")),
-        Outcome::Denied => Err(format!("you denied {tool} when asked (request {n})")),
+    let (outcome, by) = a.approvals.wait_for(n);
+    let by = if by.is_empty() {
+        String::new()
+    } else {
+        format!(" {by}")
+    };
+    match outcome {
+        Outcome::Allowed => Ok(format!("you allowed it when asked{by} (request {n})")),
+        Outcome::Denied => Err(format!("you denied {tool} when asked{by} (request {n})")),
         Outcome::TimedOut => Err(format!(
             "{tool} asks first, and no one answered within {} s (request {n})",
             a.wait.as_secs()

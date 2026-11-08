@@ -12,6 +12,8 @@ import {
   type ActivityView, type AuditEntry, type Decision, type IdentitiesView, type IdentityRow, type PolicyState, type RulesView, type TestKind,
 } from "@/lib/access-screens";
 import { api } from "@/lib/engine";
+import { approvalsQuery, openApprovals, reachMessage, waitingCount } from "@/lib/approvals";
+import { counted } from "@/lib/remedy";
 
 type Tab = "identities" | "rules" | "activity";
 const TABS: { id: Tab; label: string }[] = [
@@ -96,6 +98,7 @@ function IdentitiesTab() {
         {v.device ? <>This device is <span className="font-mono">{v.device}</span> in the policy.</> : "This device's hostname isn't in the policy, so nothing is released here."}{" "}
         Sign-in status comes from Watch; last use from the activity log.
       </p>
+      <AskFirstStatus />
       <ItemGroup>
         {v.identities.map((i) => (
           <Item role="listitem" key={i.id} variant="outline">
@@ -124,6 +127,42 @@ function IdentitiesTab() {
         “Waits for signed builds”: until the app is signed for distribution, only personal identities are handed out (D110).
       </p>
     </>
+  );
+}
+
+/**
+ * "Ask first" (D199): whether this app can answer the gateway's waiting calls, and how to let it.
+ * The app answers as the access process's `ui` role; an agent's tools can't.
+ */
+function AskFirstStatus() {
+  const q = useQuery(approvalsQuery);
+  const problem = reachMessage(q.data);
+  const n = waitingCount(q.data);
+  if (!q.data) return null;
+  return (
+    <Group title="Ask first" description="A tool that may change something, for an identity whose rules say ask first, waits for your answer here.">
+      <div className="flex items-start gap-3 p-4">
+        {problem ? (
+          <>
+            <span className="flex text-warning-text"><Icon name="error" /></span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="font-medium">{problem.title}</span>
+              <span className="text-xs break-words text-muted-foreground">{problem.body}</span>
+            </div>
+            {/* Tried by hand: the app tries on its own only hourly, as each refusal is logged. */}
+            <Button variant="outline" size="sm" disabled={q.isFetching} onClick={() => void q.refetch()}>Check again</Button>
+          </>
+        ) : (
+          <>
+            <span className="flex text-success-text"><Icon name="check_circle" /></span>
+            <span className="min-w-0 flex-1">
+              {n === 0 ? "This app answers them. Nothing is waiting." : `${counted(n, "call")} waiting for your answer.`}
+            </span>
+            {n > 0 && <Button variant="outline" size="sm" onClick={openApprovals}>Review</Button>}
+          </>
+        )}
+      </div>
+    </Group>
   );
 }
 
