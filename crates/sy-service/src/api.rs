@@ -924,8 +924,13 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 let sy = crate::keeper::sy_beside()
                     .ok_or_else(|| failed("no sy beside the app to run the entries"))?;
                 let ws = shared.index.lock().map_err(failed)?.root().to_path_buf();
-                placed = crate::keeper::keep(&access, &ws, &crate::keeper::targets(), &sy)
-                    .map_err(failed)?;
+                placed = crate::keeper::keep(
+                    &access,
+                    &ws,
+                    &crate::keeper::targets_for(Some(&access), Some(&ws)),
+                    &sy,
+                )
+                .map_err(failed)?;
             }
             Ok(json!({"keep": on, "placed": placed}))
         }

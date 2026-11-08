@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub mod install;
+pub mod instances;
+#[cfg(test)]
+mod instances_tests;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -399,6 +402,47 @@ pub struct McpConfig {
 /// Every user-level MCP config of the apps found on this computer (Stage 4, item 13).
 pub fn mcp_configs(catalog: &Catalog, env: &Env) -> Vec<McpConfig> {
     mcp_configs_at(catalog, env, "user", None)
+}
+
+/// Every user-level MCP config, per install (item 14, D204): an app with instances listed gets
+/// one config per instance, each in that instance's own folder, with the instance beside it; an
+/// app without any is one install for every persona (`None`). A place an instance shares with the
+/// usual install (outside the folder it replaces) is left out for it.
+pub fn instance_mcp_configs(
+    catalog: &Catalog,
+    env: &Env,
+    instances: &[instances::Instance],
+) -> Vec<(McpConfig, Option<instances::Instance>)> {
+    let mut out = vec![];
+    for c in mcp_configs(catalog, env) {
+        let mine: Vec<&instances::Instance> =
+            instances.iter().filter(|i| i.surface() == c.app).collect();
+        // The usual install, when it's listed as an instance, is that instance's alone.
+        if instances::usual(instances, &c.app).is_none() {
+            out.push((c.clone(), None));
+        }
+        for i in mine {
+            if let Some(path) = i.place(env, &c.path)
+                && (i.folder.is_none() || path != c.path)
+            {
+                out.push((McpConfig { path, ..c.clone() }, Some(i.clone())));
+            }
+        }
+    }
+    // A file another app shares with an instance (Cursor's CLI reads Cursor's file) is that
+    // instance's too: one file can't serve two personas.
+    let owned: Vec<(PathBuf, instances::Instance)> = out
+        .iter()
+        .filter_map(|(c, i)| Some((c.path.clone(), i.clone()?)))
+        .collect();
+    for (c, i) in &mut out {
+        if i.is_none()
+            && let Some((_, o)) = owned.iter().find(|(p, _)| *p == c.path)
+        {
+            *i = Some(o.clone());
+        }
+    }
+    out
 }
 
 /// Every project-level MCP config (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`…) the

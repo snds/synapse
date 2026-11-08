@@ -1,0 +1,18 @@
+# Each install of an agent app, tied to one persona (Stage 4 item 14, D204). The real one is
+# instances.toml in the access folder on each device, never in git: an employer persona's install
+# names the employer. An app not listed here is one install for every persona, as before.
+# Place the entries with: sy access surfaces (then --apply)
+
+# The usual Claude desktop install is the home persona's.
+[[instance]]
+id = "claude-desktop@home"       # <app>@<name>: the catalog's app id and a name of your own
+persona = "home"                 # personas/home.md; its class is read from there when left out
+class = "personal"
+
+# A second install, reading its config from its own folder.
+[[instance]]
+id = "claude-desktop@work"
+persona = "work"
+class = "employer"
+folder = "~/Library/Application Support/Claude-Work"
+replaces = "~/Library/Application Support/Claude"   # the app's usual folder, which folder stands in for

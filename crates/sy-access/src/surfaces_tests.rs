@@ -2,7 +2,7 @@
 //! undone byte for byte, and drift found.
 use crate::surfaces::*;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const SERVICES: [&str; 2] = ["linear", "github"];
 
@@ -39,6 +39,7 @@ fn claude_code(w: &World) -> Target {
         path: w.home.join(".claude.json"),
         key: "mcpServers".into(),
         shape: Shape::Typed,
+        placement: None,
     }
 }
 
@@ -169,6 +170,7 @@ fn a_file_the_install_made_is_deleted_and_an_empty_one_is_never_made() {
         path: w.home.join(".cursor/mcp.json"),
         key: "mcpServers".into(),
         shape: Shape::Plain,
+        placement: None,
     };
     let p = plan(&w.access, std::slice::from_ref(&t), &w.sy, &services());
     apply(&w.access, &p, &w.sy, "2026-11-07T10:00:00Z").unwrap();
@@ -210,6 +212,7 @@ fn codex_gets_one_marked_block_and_its_own_tables_stay() {
         path: w.home.join(".codex/config.toml"),
         key: "mcp_servers".into(),
         shape: Shape::CodexToml,
+        placement: None,
     };
     std::fs::create_dir_all(t.path.parent().unwrap()).unwrap();
     let mine = "model = \"gpt-5\"\n\n[mcp_servers.github-sy]\ncommand = \"/mine\"\nargs = []\n";
@@ -297,6 +300,7 @@ fn the_health_server_is_placed_beside_the_gateway_s() {
         path: w.home.join(".codex/config.toml"),
         key: "mcp_servers".into(),
         shape: Shape::CodexToml,
+        placement: None,
     };
     let p = plan(&w.access, std::slice::from_ref(&codex), &w.sy, &[health]);
     apply(&w.access, &p, &w.sy, "2026-11-07T10:00:00Z").unwrap();
@@ -338,12 +342,14 @@ fn project_targets(root: &std::path::Path) -> Vec<Target> {
             path: root.join(".mcp.json"),
             key: "mcpServers".into(),
             shape: Shape::Typed,
+            placement: None,
         },
         Target {
             apps: vec!["cursor".into()],
             path: root.join(".cursor/mcp.json"),
             key: "mcpServers".into(),
             shape: Shape::Plain,
+            placement: None,
         },
     ]
 }
@@ -469,4 +475,68 @@ fn a_server_that_reaches_a_routed_service_directly_is_named() {
         "{}",
         d[0].why
     );
+}
+
+// ---- persona-aware placement (item 14, D204) ----
+
+#[test]
+fn two_installs_of_one_app_each_get_only_their_personas_services() {
+    let w = world();
+    let policy =
+        crate::policy::Policy::parse(include_str!("../../../docs/stage-4/policy.example.toml"))
+            .unwrap();
+    let classes = service_classes(&policy);
+    let place = |dir: &str, inst: &str, persona: &str, class: &str| Target {
+        apps: vec!["claude-desktop".into()],
+        path: w.home.join(dir).join("claude_desktop_config.json"),
+        key: "mcpServers".into(),
+        shape: Shape::Plain,
+        placement: Some(Placement {
+            instance: inst.into(),
+            persona: persona.into(),
+            class: class.into(),
+        }),
+    };
+    let home = place("Claude", "claude-desktop@home", "home", "personal");
+    let work = place("Claude-Work", "claude-desktop@work", "work", "employer");
+    let shared = claude_code(&w);
+    let services: Vec<String> = vec!["jira".into(), "linear".into(), format!("{HEALTH}/ws")];
+    let p = plan_placed(
+        &w.access,
+        &[home.clone(), work.clone(), shared.clone()],
+        &w.sy,
+        &services,
+        &classes,
+    );
+    let entries = |t: &Target| {
+        p.changes
+            .iter()
+            .find(|c| Path::new(&c.path) == t.path)
+            .map(|c| c.entries.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(entries(&home), ["linear-sy", "sy-health"]);
+    assert_eq!(entries(&work), ["jira-sy", "sy-health"]);
+    assert_eq!(
+        entries(&shared),
+        ["jira-sy", "linear-sy", "sy-health"],
+        "an app with no instances is every persona's"
+    );
+    let done = apply(&w.access, &p, &w.sy, "2026-11-08T10:00:00Z").unwrap();
+    let work_rec = done
+        .iter()
+        .find(|r| Path::new(&r.path) == work.path)
+        .unwrap();
+    assert_eq!(
+        work_rec.placement.as_ref().map(|p| p.instance.as_str()),
+        Some("claude-desktop@work")
+    );
+    assert!(!work_rec.entries.contains_key("linear-sy"));
+    // Placed again, nothing changes; undone, each file goes.
+    assert!(
+        plan_placed(&w.access, &[home, work, shared], &w.sy, &services, &classes)
+            .changes
+            .is_empty()
+    );
+    assert_eq!(uninstall(&w.access).deleted.len(), 3);
 }

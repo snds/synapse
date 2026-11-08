@@ -404,6 +404,7 @@ fn a_gateway_entry_gone_from_an_app_is_a_finding() {
         path: cfg.clone(),
         key: "mcpServers".into(),
         shape: Shape::Typed,
+        placement: None,
     };
     let services = vec!["linear".to_owned()];
     let p = plan(&dir, std::slice::from_ref(&target), &sy, &services);

@@ -67,6 +67,20 @@ pub struct Target {
     /// The member holding the servers (`mcpServers`, `servers`, `mcp_servers`).
     pub key: String,
     pub shape: Shape,
+    /// The install this file belongs to, when instances are listed (item 14, D204). None: one
+    /// install for every persona.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
+}
+
+/// Which install a write is for, and its persona (item 14, D204).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Placement {
+    /// `claude-desktop@work`.
+    pub instance: String,
+    pub persona: String,
+    /// The persona's class: only services routed to identities of this class are placed.
+    pub class: String,
 }
 
 /// A service written `health:<workspace>` is Synapse's own Health server for that workspace (D194),
@@ -563,6 +577,9 @@ pub struct Record {
     /// The repo's `info/exclude` file, when Synapse listed this config there so git leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excluded: Option<String>,
+    /// The install and persona this write is for (item 14); None: every persona's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
 }
 
 pub fn records_path(access: &Path) -> PathBuf {
@@ -648,6 +665,7 @@ pub fn apply(access: &Path, plan: &Plan, sy: &Path, now: &str) -> Result<Vec<Rec
             written_at: now.to_owned(),
             project: earlier.as_ref().and_then(|e| e.project.clone()),
             excluded: earlier.as_ref().and_then(|e| e.excluded.clone()),
+            placement: c.target.placement.clone(),
         };
         records.retain(|x| x.path != r.path);
         records.push(r.clone());
@@ -1025,4 +1043,98 @@ pub fn direct(targets: &[Target], endpoints: &[(String, String)]) -> Vec<Skipped
         }
     }
     out
+}
+
+// ---- persona-aware placement (item 14, D204) ----
+
+/// Each routed service's classes: the classes of the identities its routes use.
+pub fn service_classes(
+    policy: &crate::policy::Policy,
+) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+    let mut out: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        Default::default();
+    for r in &policy.routes {
+        if let (Some(svc), Some(i)) = (&r.service, policy.identity(&r.identity)) {
+            out.entry(svc.clone()).or_default().insert(i.class.clone());
+        }
+    }
+    out
+}
+
+/// The services one install gets: all of them for an install every persona shares; for one tied
+/// to a persona, Health and only the services routed to an identity of its class.
+pub fn services_for(
+    placement: Option<&Placement>,
+    services: &[String],
+    classes: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+) -> Vec<String> {
+    let Some(p) = placement else {
+        return services.to_vec();
+    };
+    services
+        .iter()
+        .filter(|s| s.starts_with(HEALTH) || classes.get(*s).is_some_and(|c| c.contains(&p.class)))
+        .cloned()
+        .collect()
+}
+
+/// [`plan`], install by install: each target gets [`services_for`] its placement.
+pub fn plan_placed(
+    access: &Path,
+    targets: &[Target],
+    sy: &Path,
+    services: &[String],
+    classes: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+) -> Plan {
+    let mut out = Plan {
+        services: services.to_vec(),
+        changes: vec![],
+        skipped: vec![],
+        in_place: vec![],
+    };
+    let mut groups: Vec<(Option<Placement>, Vec<Target>)> = vec![];
+    for t in targets {
+        match groups.iter_mut().find(|(p, _)| *p == t.placement) {
+            Some((_, g)) => g.push(t.clone()),
+            None => groups.push((t.placement.clone(), vec![t.clone()])),
+        }
+    }
+    for (placement, group) in groups {
+        let mine = services_for(placement.as_ref(), services, classes);
+        let p = plan(access, &group, sy, &mine);
+        out.changes.extend(p.changes);
+        out.skipped.extend(p.skipped);
+        out.in_place.extend(p.in_place);
+    }
+    out
+}
+
+/// Adds one app's config to `targets`: apps that share a file and an install (Cursor's app and
+/// CLI) are one target. False when the app's MCP format isn't supported yet.
+pub fn add_target(
+    targets: &mut Vec<Target>,
+    app: String,
+    path: PathBuf,
+    key: String,
+    format: &str,
+    placement: Option<Placement>,
+) -> bool {
+    let Some(shape) = Shape::for_app(&app, format) else {
+        return false;
+    };
+    if let Some(t) = targets
+        .iter_mut()
+        .find(|t| t.path == path && t.placement == placement)
+    {
+        t.apps.push(app);
+        return true;
+    }
+    targets.push(Target {
+        apps: vec![app],
+        path,
+        key,
+        shape,
+        placement,
+    });
+    true
 }

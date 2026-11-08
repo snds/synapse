@@ -19,6 +19,7 @@ fn skill(name: &str) -> SkillRef {
         name: name.to_owned(),
         description: format!("Does {name} \"well\".\n  Twice."),
         path: format!("03-skills/{name}/SKILL.md"),
+        persona: None,
     }
 }
 
@@ -252,4 +253,81 @@ fn a_skill_an_external_provides_gets_no_pointer() {
         p.writes.iter().any(|w| w.path.contains("skills/research")),
         "others still go"
     );
+}
+
+#[test]
+fn an_instance_gets_its_own_folder_its_persona_in_the_block_and_only_its_skills() {
+    let (home, ws, data) = setup();
+    let cat = crate::catalog().unwrap();
+    let e = env(home.path());
+    let work = crate::instances::parse(
+        "[[instance]]\nid = \"claude-code@work\"\npersona = \"work\"\nclass = \"employer\"\nfolder = \"~/.claude-work\"\nreplaces = \"~/.claude\"\n",
+        &cat,
+        None,
+    )
+    .unwrap()
+    .remove(0);
+    let mut home_skill = skill("diary");
+    home_skill.persona = Some("home".into());
+    let mut work_skill = skill("tickets");
+    work_skill.persona = Some("work".into());
+    let p = plan_for(
+        &cat,
+        "claude-code",
+        Some(&work),
+        &e,
+        ws.path(),
+        &[home_skill, work_skill, skill("research")],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(p.surface, "claude-code@work");
+    let rules = home.path().join(".claude-work/CLAUDE.md");
+    let w = p
+        .writes
+        .iter()
+        .find(|w| w.path == rules.display().to_string())
+        .unwrap_or_else(|| panic!("{p:#?}"));
+    assert!(
+        w.shown.contains("for the work persona (employer)"),
+        "{}",
+        w.shown
+    );
+    let skills: Vec<&str> = p
+        .writes
+        .iter()
+        .filter(|w| w.mode == "generated-file")
+        .map(|w| w.path.as_str())
+        .collect();
+    assert!(
+        skills.iter().all(|s| s.contains(".claude-work/skills/")),
+        "{skills:?}"
+    );
+    assert!(
+        skills.iter().any(|s| s.contains("tickets"))
+            && skills.iter().any(|s| s.contains("research"))
+    );
+    assert!(
+        !skills.iter().any(|s| s.contains("diary")),
+        "home's skill isn't work's"
+    );
+    assert!(
+        p.skipped
+            .iter()
+            .any(|s| s.why.contains("belongs to the home persona"))
+    );
+    // The usual install's own files are untouched, and the records say whose the writes are.
+    let made = apply(&p, &data.path().join("backups"), "2026-11-08T10:00:00Z").unwrap();
+    assert!(
+        made.iter()
+            .all(|r| r.surface_instance == "claude-code@work"
+                && r.persona.as_deref() == Some("work"))
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.path().join(".claude/CLAUDE.md")).unwrap(),
+        MINE
+    );
+    let r = uninstall(&made);
+    assert!(r.kept.is_empty(), "{r:?}");
+    assert!(!rules.exists());
 }
