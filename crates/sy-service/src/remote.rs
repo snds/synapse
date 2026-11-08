@@ -355,12 +355,15 @@ pub fn serve_on(shared: Arc<Shared>, config: Config, listener: TcpListener) -> R
     let config = Arc::new(config);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let allowed = stream
-                .peer_addr()
-                .is_ok_and(|p| config.allow.contains(&p.ip()));
-            if !allowed || busy.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
-                drop(stream); // closed before anything is read
+            let peer = stream.peer_addr().map(|p| p.ip()).ok();
+            if !peer.is_some_and(|ip| config.allow.contains(&ip)) {
+                // Closed before anything is read, and named, so a wrong allow list shows.
+                let who = peer.map_or_else(|| "unknown".into(), |ip| ip.to_string());
+                eprintln!("sy-service: remote context dropped {who}: not on remote_context_allow");
                 continue;
+            }
+            if busy.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                continue; // dropped: busy
             }
             let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
             let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
