@@ -213,6 +213,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-access/src/uninstall.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-access/src/watch.rs",
    "kinds": {
     "mention": 2
@@ -264,7 +271,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/main.rs",
    "kinds": {
-    "mention": 1
+    "mention": 3
    }
   },
   {
@@ -330,7 +337,7 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 20
+    "mention": 28
    }
   },
   {
@@ -555,7 +562,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 57
+    "pinned": 59
    }
   },
   {
@@ -642,6 +649,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-2/mac-bundle.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-3/STAGE-3.md",
    "kinds": {
     "path": 1
@@ -651,7 +665,7 @@
    "root": "repo",
    "path": "docs/stage-4/STAGE-4.md",
    "kinds": {
-    "mention": 11
+    "mention": 12
    }
   },
   {
