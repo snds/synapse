@@ -455,9 +455,23 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - says to open a new terminal, because shells already open keep their PATH (SP5's lesson).
 - **Tested** with the real git in a throwaway home folder: install, nothing to do the second time, a byte-for-byte uninstall, later edits kept, and a changed file stopping the install. It was also run end to end in the cloud: the preview, the refusal in an agent's shell, then apply and uninstall leaving `.zshrc` exactly as it was.
 
-**Not yet:**
-- each app's settings (with the gateway, item 12);
-- one `sy uninstall` that also covers the Surface installer's writes.
+**Not yet** at the time: each app's settings, and one `sy uninstall` that also covers the Surface installer's writes. The app settings came with item 13 (the gateway's MCP entries, `sy access surfaces`); the one uninstall is below.
+
+**Built 2026-11-08, one uninstall** ([D208](../plan/decisions.md#d208); `crates/sy-access/src/uninstall.rs`, `sy uninstall`):
+
+- **What it covers:** every write the three installers recorded:
+  - the doors (`sy access doors`): the gh stand-in, the PATH blocks, git's helper and the commit identity and `sy ssh` includes;
+  - Synapse's MCP entries (`sy access surfaces` and the app's switch), user level and in each project's own configs, with their `info/exclude` lines;
+  - the workspace's rules blocks and skills the Surface installer placed for each app (Settings → Agent apps).
+- **List, then a person applies.** `sy uninstall` lists each write, newest first, with what made it and when, and writes nothing. `--apply` undoes them; an agent's shell is refused, as for the installers.
+- **Newest first, across all three.** Each installer restores a file byte for byte only while it's exactly as that installer left it, and two of them can write one file. So the writes are undone one at a time, newest first, whoever made them: the later write goes back first, and the earlier one then finds the file as it left it.
+- **The app's switch goes off first.** With "Keep these tools in every agent app" on (D197), the service would put the entries back within 5 minutes, so it's turned off before anything is undone. If it can't be turned off, nothing is undone.
+- **What can't be undone stays recorded:** a file changed since it was written is yours, and says so. The doors' and the entries' records keep it, so it can be undone later. The Surface installer's, as in the app's Disconnect, is let go.
+- **The records stay where each installer keeps them,** so `sy access doors --uninstall`, `sy access surfaces --uninstall` and Disconnect still work on their own.
+- **The app's own uninstall waits for it.** `sy-service --uninstall` refuses while any write is still recorded, with the command to run. Their backups are in the data folder that `--purge` deletes, and an entry left behind would run a `sy` that's about to be deleted.
+- **Checked:** 4 tests in a made-up home folder with the real git: all three installers undone byte for byte with the switch turned off first and the app's other settings kept; two installers' writes in one file going back newest first, each restored exactly; a hand-edited file kept and still recorded while your later lines stay; and a switch that can't be turned off stopping before anything is undone. A CLI test covers the list and the agent's-shell refusal.
+
+**Not yet:** the access process's own login item (`sy-access`), which `sy uninstall` doesn't turn off.
 
 ### 12. The gateway
 

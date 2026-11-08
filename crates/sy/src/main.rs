@@ -277,6 +277,13 @@ Commands:
                         GitHub connection each needs, and a reminder date per item. --done
                         records that you checked an item today (a connector: it's off); --on
                         records a connector that's still on. Refused in an agent's shell
+  uninstall [--apply] [--json]
+                        everything Synapse wrote outside its folders (Stage 4 item 11, D208): the
+                        doors, its MCP entries in agent apps (user and project configs) and the
+                        workspace's rules and skills the app placed. With no flag, the list,
+                        newest first; --apply turns off \"Keep these tools in every agent app\",
+                        then undoes each write, newest first, byte for byte where nothing else
+                        changed the file. Refused in an agent's shell
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -399,6 +406,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("ssh") => ssh_door(&args[1..]),
         Some("run") => run_door(&args[1..]),
         Some("explain") => explain(&args[1..]),
+        Some("uninstall") => uninstall_all(&args[1..]),
         Some("mcp") => mcp_relay(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
@@ -6652,6 +6660,121 @@ fn access_doors(args: &[String]) -> (u8, String) {
     }
 }
 
+/// `sy uninstall [--apply]` (Stage 4 item 11, D208): every write the doors, the gateway's entries
+/// and the Surface installer recorded, newest first. With no flag, the list, writing nothing;
+/// `--apply` turns the app's D197 switch off and undoes each one. Only a person applies it.
+fn uninstall_all(args: &[String]) -> (u8, String) {
+    use sy_access::uninstall::{self, Outcome, Store};
+    let Some(mut w) = uninstall::Where::here() else {
+        return (2, "sy uninstall: no home folder or data folder".to_owned());
+    };
+    if let Some(a) = flag(args, "--app-data") {
+        w.app_data = PathBuf::from(a);
+        w.access = w.app_data.join("access");
+    }
+    if let Some(a) = flag(args, "--access") {
+        w.access = PathBuf::from(a);
+    }
+    let apply = args.iter().any(|a| a == "--apply");
+    let json = args.iter().any(|a| a == "--json");
+    if apply && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok()) {
+        return (
+            1,
+            format!(
+                "sy uninstall: {sign} is set, so this looks like an agent's shell. Only a person removes what Synapse installed; run it in your own terminal."
+            ),
+        );
+    }
+    if !apply {
+        let items = uninstall::list(&w);
+        let keep = uninstall::keeper_on(&w);
+        if json {
+            let v = serde_json::json!({"writes": items, "keep_switch_on": keep});
+            return (0, v.to_string());
+        }
+        if items.is_empty() {
+            return (
+                0,
+                "Nothing to undo: Synapse has no writes recorded outside its folders.".to_owned(),
+            );
+        }
+        let mut out = vec!["Uninstalling would undo, newest first:".to_owned()];
+        out.extend(items.iter().map(|i| {
+            format!(
+                "  {} ({}, {})",
+                uninstall::shown(i),
+                i.store.label(),
+                i.written_at
+            )
+        }));
+        if keep {
+            out.push(
+                "It turns off \"Keep these tools in every agent app\" first, so the app doesn't put the entries back."
+                    .to_owned(),
+            );
+        }
+        out.push(
+            "Each file goes back byte for byte when nothing else changed it; otherwise only Synapse's part comes out and your later edits stay."
+                .to_owned(),
+        );
+        out.push("Nothing was written. To undo them all: sy uninstall --apply".to_owned());
+        return (0, out.join("\n"));
+    }
+    let r = match uninstall::run(&w) {
+        Ok(r) => r,
+        Err(e) => return (1, format!("sy uninstall: {e}")),
+    };
+    let code = u8::from(!r.clean());
+    if json {
+        return (
+            code,
+            serde_json::to_value(&r).map_or_else(|e| e.to_string(), |v| v.to_string()),
+        );
+    }
+    let mut out = vec![];
+    if r.keeper_turned_off {
+        out.push("Turned off \"Keep these tools in every agent app\".".to_owned());
+    }
+    for (i, o) in &r.done {
+        let what = match o {
+            Outcome::Restored => "put back exactly as it was".to_owned(),
+            Outcome::TakenOut => "only Synapse's part taken out, later edits kept".to_owned(),
+            Outcome::Deleted => "removed (the install made it)".to_owned(),
+            Outcome::AlreadyGone => "already gone".to_owned(),
+            Outcome::Kept(why) => format!("left as it is ({why})"),
+        };
+        out.push(format!(
+            "  {} ({}): {what}",
+            uninstall::shown(i),
+            i.store.label()
+        ));
+    }
+    if r.done.is_empty() {
+        out.push("Nothing to undo: Synapse has no writes recorded outside its folders.".to_owned());
+    }
+    if r.touched(&Store::Doors) {
+        out.push(sy_access::install::REOPEN.to_owned());
+        out.push("git asks gh again only if you run `gh auth setup-git`.".to_owned());
+    }
+    if r.touched(&Store::Entries)
+        || r.done
+            .iter()
+            .any(|(i, _)| matches!(i.store, Store::Workspace(_)))
+    {
+        out.push(
+            "Restart each agent app (or reconnect in its MCP list) so it drops what was taken out."
+                .to_owned(),
+        );
+    }
+    if !r.clean() {
+        out.push(
+            "What was left stays recorded: put it back as Synapse wrote it, or remove it yourself."
+                .to_owned(),
+        );
+    }
+    (code, out.join("\n"))
+}
+
 /// How each app writes a stdio MCP server, for the gateway's entries (Stage 4 item 13). An app
 /// missing here is listed as not supported yet rather than written in a shape it may not read.
 fn mcp_shape(app: &str, format: &str) -> Option<sy_access::surfaces::Shape> {
@@ -7652,6 +7775,40 @@ mod tests {
         for cmd in ["doors", "surfaces", "hosted"] {
             let (_, out) = run(&args(&["access", cmd]));
             assert!(!out.starts_with("sy access: show"), "{cmd}: {out}");
+        }
+    }
+
+    #[test]
+    fn uninstall_lists_first_and_an_agent_cant_apply() {
+        let d = tempfile::tempdir().unwrap();
+        let data = d.path().to_str().unwrap();
+        let (code, out) = run(&args(&["uninstall", "--app-data", data]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.starts_with("Nothing to undo"), "{out}");
+        // A recorded write is listed, and the list writes nothing.
+        let mcp = d.path().join("mcp.json");
+        std::fs::write(&mcp, "{}\n").unwrap();
+        std::fs::create_dir_all(d.path().join("access")).unwrap();
+        std::fs::write(
+            sy_access::surfaces::records_path(&d.path().join("access")),
+            serde_json::json!([{
+                "path": mcp.display().to_string(), "apps": ["cursor"], "key": "mcpServers",
+                "shape": "plain", "entries": {}, "fingerprint": "sha256:x", "backup": null,
+                "written_at": "2026-11-08T09:00:00Z"
+            }])
+            .to_string(),
+        )
+        .unwrap();
+        let (code, out) = run(&args(&["uninstall", "--app-data", data]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("mcp.json (Synapse's MCP entries"), "{out}");
+        assert!(out.contains("sy uninstall --apply"), "{out}");
+        // The test runs inside an agent's shell when an agent runs it; otherwise say it is one.
+        if sy_access::install::agent_sign(&|k| std::env::var(k).ok()).is_some() {
+            let (code, out) = run(&args(&["uninstall", "--app-data", data, "--apply"]));
+            assert_eq!(code, 1, "{out}");
+            assert!(out.contains("agent's shell"), "{out}");
+            assert_eq!(std::fs::read_to_string(&mcp).unwrap(), "{}\n");
         }
     }
 

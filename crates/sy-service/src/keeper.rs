@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use sy_access::surfaces::{self, Shape, Target};
 
 /// The switch, in the app's own `settings.json`.
-pub const KEY: &str = "agent_tools.keep";
+pub const KEY: &str = sy_access::uninstall::KEEP_KEY;
 
 /// Whether the switch is on.
 pub fn on() -> bool {

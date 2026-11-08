@@ -495,10 +495,20 @@ pub struct Removed {
 
 /// Undoes every recorded write, newest first.
 pub fn uninstall(p: &Places) -> Removed {
+    uninstall_only(p, &|_| true)
+}
+
+/// Undoes the recorded writes `only` picks, newest first; the others stay recorded as they are.
+/// `sy uninstall` undoes one at a time, so writes from different installers go newest first.
+pub fn uninstall_only(p: &Places, only: &dyn Fn(&Record) -> bool) -> Removed {
     let records = load_records(&p.access);
     let mut out = Removed::default();
     let mut left = vec![];
     for r in records.iter().rev() {
+        if !only(r) {
+            left.push(r.clone());
+            continue;
+        }
         let path = Path::new(&r.path);
         let now = std::fs::read(path).ok();
         let original = r.backup.as_ref().and_then(|b| std::fs::read(b).ok());
