@@ -162,7 +162,7 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(index: Arc<Mutex<Index>>) -> Shared {
-        Shared {
+        let shared = Shared {
             index,
             status: Mutex::new(None),
             last_report: Mutex::new(Report::default()),
@@ -177,7 +177,12 @@ impl Shared {
             merges: Arc::new(crate::merges::Merges::default()),
             fixes: Arc::new(crate::agentfix::AgentFixes::default()),
             watch: Mutex::new(None),
+        };
+        // Sealed facts (item 15): the service starts locked, so a store here closes the guard.
+        if let Ok(ix) = shared.index.lock() {
+            crate::sealed::refresh(ix.root(), None);
         }
+        shared
     }
 
     /// With a lock that has a key provider (item 14).
@@ -391,11 +396,16 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "lock" => {
             let mut lock = shared.lock.lock().map_err(failed)?;
             lock.lock();
+            // Sealed facts (item 15): locked, writes can't be checked, so they wait.
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::sealed::refresh(&root, None);
             Ok(lock.state())
         }
         "unlock" => {
             let mut lock = shared.lock.lock().map_err(failed)?;
             lock.unlock(std::time::Instant::now()).map_err(failed)?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::sealed::refresh(&root, lock.key());
             Ok(lock.state())
         }
         "activity" => {

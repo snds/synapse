@@ -44,6 +44,7 @@ pub mod region;
 pub mod resume;
 pub mod runs;
 pub mod schedule;
+pub mod sealed;
 pub mod server;
 pub mod sessions;
 pub mod settings;
