@@ -19,6 +19,7 @@ pub mod agent;
 pub mod approvals;
 pub mod audit;
 pub mod client;
+pub mod connect;
 pub mod daemon;
 pub mod doors;
 pub mod engine;
@@ -859,6 +860,8 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
 mod approvals_tests;
 #[cfg(test)]
 mod audit_tests;
+#[cfg(all(test, unix))]
+mod connect_tests;
 #[cfg(all(test, unix))]
 mod daemon_tests;
 #[cfg(all(test, unix))]

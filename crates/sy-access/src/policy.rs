@@ -99,6 +99,10 @@ pub struct Identity {
     pub site: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sign_in: Vec<String>,
+    /// The GitHub App's client id for the device flow (D112), so the app can start a sign-in
+    /// (D210). Not a secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_app: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<Commit>,
 }

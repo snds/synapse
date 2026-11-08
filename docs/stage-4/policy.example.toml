@@ -37,6 +37,7 @@ provider = "github"
 account = "snds"                 # a sign-in must match this login
 class = "personal"
 sign_in = ["github-app", "ssh-key"]
+# github_app = "Iv23li…"       # your GitHub App's client id (D112): lets the app connect it (D210)
 commit = { name = "Sean Sands", email = "personal@example.com" }
 
 [[identities]]
