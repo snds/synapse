@@ -849,6 +849,8 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
 }
 
 #[cfg(test)]
+mod approvals_tests;
+#[cfg(test)]
 mod audit_tests;
 #[cfg(all(test, unix))]
 mod daemon_tests;

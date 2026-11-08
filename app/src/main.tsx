@@ -8,6 +8,8 @@ import { router } from "./router";
 import { followEngine, followLinks } from "./lib/engine";
 import { arrive } from "./lib/arrive";
 import { followUpdates } from "./lib/updates";
+import { approvals, followApprovals, openApprovals } from "./lib/approvals";
+import { announceWaiting } from "./components/Approvals";
 
 // The window title comes from the brand file, never from code (D37).
 document.title = brand.name;
@@ -18,6 +20,10 @@ const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } 
 followEngine(queries);
 // The shell says when an update moves on (checking, ready, failed).
 followUpdates(queries);
+// "Ask first" (D199): what's waiting for your answer, live; a new call gets a toast, and a click on
+// its notification opens the list.
+followApprovals(queries, announceWaiting);
+void approvals.onOpen(openApprovals);
 // A link to an item opens it (D107). A screen with an `item` marks it itself; otherwise the
 // selected row is what the link pointed at.
 followLinks(async (t) => {

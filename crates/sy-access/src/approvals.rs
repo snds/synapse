@@ -3,7 +3,9 @@
 //!
 //! - **How you're asked:** on the Mac, a dialog ("Allow once" or "Deny", Deny the default). Any
 //!   platform: `sy-access approvals` lists what's waiting, `sy-access approve <n>` or
-//!   `sy-access deny <n>` answers it. The Synapse app gets the same two methods later.
+//!   `sy-access deny <n>` answers it. The app's window lists and answers them too, as the access
+//!   process's `ui` role (never a helper): it watches the list ([`Approvals::watch`]), and while it
+//!   does, the Mac's dialog steps aside for it.
 //! - **No answer is a no:** after [`WAIT`], the call is refused. Nothing is ever allowed for
 //!   longer than the one call; there is no "always".
 //! - **The arguments shown come from the agent** and are labelled so: a model can write anything
@@ -77,13 +79,35 @@ pub struct Waiting {
 struct Slot {
     request: Request,
     until: Instant,
-    answer: Option<bool>,
+    /// The answer, and where it was given ("in the app", "in the Mac's dialog", …).
+    answer: Option<(bool, String)>,
+    /// The list's version when the call was added: the app has it once a watch returned this.
+    added: u64,
 }
+
+#[derive(Default)]
+struct State {
+    next: u64,
+    /// Moves on every change to the list: a call added, answered, or taken off.
+    version: u64,
+    slots: BTreeMap<u64, Slot>,
+    /// The newest version a watching app was handed.
+    delivered: u64,
+    /// Until when an app counts as watching (it's waiting on [`Approvals::watch`], or did a moment
+    /// ago and is about to again).
+    watched_until: Option<Instant>,
+}
+
+/// How long after a watch ends the app still counts as watching: it asks again straight away.
+pub const GRACE: Duration = Duration::from_secs(5);
+
+/// How long a new call waits for a watching app to pick it up before the Mac's dialog shows.
+pub const HANDOFF: Duration = Duration::from_secs(3);
 
 /// What every connection shares: the calls waiting for an answer.
 #[derive(Default)]
 pub struct Approvals {
-    slots: Mutex<(u64, BTreeMap<u64, Slot>)>,
+    state: Mutex<State>,
     changed: Condvar,
 }
 
@@ -101,76 +125,11 @@ pub enum Outcome {
     TimedOut,
 }
 
-impl Approvals {
-    /// Adds a call to the list. Returns its number.
-    pub fn add(&self, request: Request, wait: Duration) -> u64 {
-        let Ok(mut g) = self.slots.lock() else {
-            return 0;
-        };
-        g.0 += 1;
-        let n = g.0;
-        g.1.insert(
-            n,
-            Slot {
-                request,
-                until: Instant::now() + wait,
-                answer: None,
-            },
-        );
-        drop(g);
-        self.changed.notify_all();
-        n
-    }
-
-    /// Waits for call `n`'s answer, and takes it off the list.
-    pub fn wait(&self, n: u64) -> Outcome {
-        let Ok(mut g) = self.slots.lock() else {
-            return Outcome::Denied;
-        };
-        loop {
-            let Some(slot) = g.1.get(&n) else {
-                return Outcome::Denied;
-            };
-            if let Some(a) = slot.answer {
-                g.1.remove(&n);
-                return if a { Outcome::Allowed } else { Outcome::Denied };
-            }
-            let left = slot.until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                g.1.remove(&n);
-                return Outcome::TimedOut;
-            }
-            g = match self.changed.wait_timeout(g, left) {
-                Ok((g, _)) => g,
-                Err(_) => return Outcome::Denied,
-            };
-        }
-    }
-
-    /// Answers call `n`. False when nothing by that number is waiting (answered, or timed out).
-    pub fn answer(&self, n: u64, allow: bool) -> bool {
-        let Ok(mut g) = self.slots.lock() else {
-            return false;
-        };
-        let Some(slot) = g.1.get_mut(&n) else {
-            return false;
-        };
-        if slot.answer.is_some() {
-            return false;
-        }
-        slot.answer = Some(allow);
-        drop(g);
-        self.changed.notify_all();
-        true
-    }
-
-    /// What's waiting now, oldest first.
-    pub fn list(&self) -> Vec<Waiting> {
-        let Ok(g) = self.slots.lock() else {
-            return vec![];
-        };
+impl State {
+    fn waiting(&self) -> Vec<Waiting> {
         let now = Instant::now();
-        g.1.iter()
+        self.slots
+            .iter()
             .filter(|(_, s)| s.answer.is_none())
             .map(|(n, s)| Waiting {
                 n: *n,
@@ -181,12 +140,172 @@ impl Approvals {
     }
 }
 
+impl Approvals {
+    /// Adds a call to the list. Returns its number.
+    pub fn add(&self, request: Request, wait: Duration) -> u64 {
+        let Ok(mut g) = self.state.lock() else {
+            return 0;
+        };
+        g.next += 1;
+        g.version += 1;
+        let (n, added) = (g.next, g.version);
+        g.slots.insert(
+            n,
+            Slot {
+                request,
+                until: Instant::now() + wait,
+                answer: None,
+                added,
+            },
+        );
+        drop(g);
+        self.changed.notify_all();
+        n
+    }
+
+    /// Waits for call `n`'s answer, and takes it off the list.
+    pub fn wait(&self, n: u64) -> Outcome {
+        self.wait_for(n).0
+    }
+
+    /// Waits for call `n`'s answer, and takes it off the list: how it ended, and where it was
+    /// answered ("" when no one answered).
+    pub fn wait_for(&self, n: u64) -> (Outcome, String) {
+        let Ok(mut g) = self.state.lock() else {
+            return (Outcome::Denied, String::new());
+        };
+        let out = loop {
+            let Some(slot) = g.slots.get(&n) else {
+                return (Outcome::Denied, String::new());
+            };
+            if let Some((allow, by)) = &slot.answer {
+                break (
+                    if *allow {
+                        Outcome::Allowed
+                    } else {
+                        Outcome::Denied
+                    },
+                    by.clone(),
+                );
+            }
+            let left = slot.until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break (Outcome::TimedOut, String::new());
+            }
+            g = match self.changed.wait_timeout(g, left) {
+                Ok((g, _)) => g,
+                Err(_) => return (Outcome::Denied, String::new()),
+            };
+        };
+        g.slots.remove(&n);
+        g.version += 1;
+        drop(g);
+        // A watching app learns the call is finished.
+        self.changed.notify_all();
+        out
+    }
+
+    /// Answers call `n`, saying where (for the audit log). False when nothing by that number is
+    /// waiting (answered, or timed out).
+    pub fn answer(&self, n: u64, allow: bool, by: &str) -> bool {
+        let Ok(mut g) = self.state.lock() else {
+            return false;
+        };
+        let Some(slot) = g.slots.get_mut(&n) else {
+            return false;
+        };
+        if slot.answer.is_some() || slot.until <= Instant::now() {
+            return false;
+        }
+        slot.answer = Some((allow, by.to_owned()));
+        g.version += 1;
+        drop(g);
+        self.changed.notify_all();
+        true
+    }
+
+    /// What's waiting now, oldest first.
+    pub fn list(&self) -> Vec<Waiting> {
+        self.snapshot().1
+    }
+
+    /// The list's version and what's waiting now.
+    pub fn snapshot(&self) -> (u64, Vec<Waiting>) {
+        let Ok(g) = self.state.lock() else {
+            return (0, vec![]);
+        };
+        (g.version, g.waiting())
+    }
+
+    /// For a watching app: returns as soon as the list's version isn't `after` (at once if it
+    /// already isn't), or after `up_to` with nothing new. The app counts as watching meanwhile,
+    /// and a moment after ([`GRACE`]), so the Mac's dialog steps aside for it.
+    pub fn watch(&self, after: u64, up_to: Duration) -> (u64, Vec<Waiting>) {
+        let Ok(mut g) = self.state.lock() else {
+            return (0, vec![]);
+        };
+        let until = Instant::now() + up_to;
+        g.watched_until = Some(until + GRACE);
+        while g.version == after {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            g = match self.changed.wait_timeout(g, left) {
+                Ok((g, _)) => g,
+                Err(_) => return (0, vec![]),
+            };
+        }
+        g.delivered = g.delivered.max(g.version);
+        g.watched_until = Some(Instant::now() + GRACE);
+        (g.version, g.waiting())
+    }
+
+    /// Whether an app is watching the list now.
+    pub fn app_watching(&self) -> bool {
+        self.state
+            .lock()
+            .is_ok_and(|g| g.watched_until.is_some_and(|t| Instant::now() < t))
+    }
+
+    /// Whether a watching app has been handed call `n` (or it's no longer waiting).
+    pub fn in_the_app(&self, n: u64) -> bool {
+        self.state.lock().is_ok_and(|g| {
+            g.slots
+                .get(&n)
+                .is_none_or(|s| s.answer.is_some() || s.added <= g.delivered)
+        })
+    }
+
+    /// Whether the Mac's dialog should stay away for call `n`: an app is watching and picks it up
+    /// within `handoff`. With no app watching, or one that doesn't pick it up, the dialog shows.
+    pub fn handed_to_app(&self, n: u64, handoff: Duration) -> bool {
+        if !self.app_watching() {
+            return false;
+        }
+        let until = Instant::now() + handoff;
+        loop {
+            if self.in_the_app(n) {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 /// Shows the Mac's dialog for call `n`, and answers it with the button clicked. Runs on its own
 /// thread; a dialog that can't be shown leaves the CLI answer, then the timeout.
 #[cfg(target_os = "macos")]
 pub fn prompt(approvals: std::sync::Arc<Approvals>, n: u64, request: &Request) {
     let text = request.question();
     std::thread::spawn(move || {
+        // The app shows it instead, without taking the keyboard from what you're typing.
+        if approvals.handed_to_app(n, HANDOFF) {
+            return;
+        }
         // The text goes in as an argument, never into the script, so nothing in it can run. It
         // always starts with "Let", so osascript can't mistake it for an option.
         let script = format!(
@@ -211,11 +330,11 @@ pub fn prompt(approvals: std::sync::Arc<Approvals>, n: u64, request: &Request) {
                 && said.contains("button returned:Allow once")
                 && !said.contains("gave up:true")
             {
-                approvals.answer(n, true);
+                approvals.answer(n, true, "in the Mac's dialog");
             } else if String::from_utf8_lossy(&o.stderr).contains("(-128)") {
                 // Deny is the cancel button: osascript reports "User canceled. (-128)". Any other
                 // failure (no screen to show it on) leaves the call to the CLI and the timeout.
-                approvals.answer(n, false);
+                approvals.answer(n, false, "in the Mac's dialog");
             }
         }
     });

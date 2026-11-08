@@ -2,6 +2,8 @@
 //! API (D91, D96). The service holds the index and runs the checks; the app holds no index of its
 //! own, and no secrets.
 
+mod approvals;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -224,6 +226,92 @@ fn relay_events(app: tauri::AppHandle) {
     });
 }
 
+/// The access process's folder, where "ask first" is asked (D199).
+fn access_data() -> Result<PathBuf, String> {
+    sy_access::daemon::data_dir().ok_or_else(|| "no data folder for the access process".to_owned())
+}
+
+/// This app's own program, as the access process's caller check sees it.
+fn this_program() -> PathBuf {
+    std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_default()
+}
+
+/// Wakes the follower early: the window got through after the follower gave up for a while
+/// (the app was registered since, or the access process started).
+static POKE: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<()>>> =
+    std::sync::OnceLock::new();
+
+/// The gateway's calls waiting for your answer, now (`app/src/lib/approvals.ts`).
+#[tauri::command]
+async fn approvals_list() -> Result<Value, String> {
+    let view = tauri::async_runtime::spawn_blocking(|| {
+        Ok::<_, String>(approvals::list(&access_data()?, &this_program()))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if view["reach"] == "ready"
+        && let Some(Ok(poke)) = POKE.get().map(|p| p.lock())
+    {
+        let _ = poke.send(());
+    }
+    Ok(view)
+}
+
+/// Allow once, or deny, call `n`. False when it's no longer waiting.
+#[tauri::command]
+async fn approvals_answer(n: u64, allow: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || approvals::answer(&access_data()?, n, allow))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Sends the window every change in what's waiting (`sy:approvals`), and a notification for a new
+/// call while the window isn't in front.
+fn follow_approvals(app: tauri::AppHandle) {
+    let Ok(data) = access_data() else { return };
+    let (poke, poked) = std::sync::mpsc::channel::<()>();
+    let _ = POKE.set(std::sync::Mutex::new(poke));
+    std::thread::spawn(move || {
+        let exe = this_program();
+        let mut seen = std::collections::BTreeSet::new();
+        approvals::follow(
+            &data,
+            &exe,
+            |view| {
+                let _ = app.emit(approvals::EVENT, view);
+                let fresh = approvals::new_since(&mut seen, view);
+                let in_front = app
+                    .get_webview_window("main")
+                    .and_then(|w| w.is_focused().ok())
+                    .unwrap_or(false);
+                if !in_front && sy_service::settings::flag("notifications", true) {
+                    for w in fresh {
+                        notify_waiting(&w);
+                    }
+                }
+            },
+            |wait| {
+                let _ = poked.recv_timeout(wait);
+            },
+            || false,
+        );
+    });
+}
+
+/// A notification for one waiting call; a click opens the window's list.
+fn notify_waiting(w: &Value) {
+    let (title, body) = approvals::notice(w);
+    let link = format!("{}?n={}", approvals::LINK, w["n"].as_u64().unwrap_or(0));
+    #[cfg(target_os = "macos")]
+    if let Err(e) = sy_os::mac::notify(&title, &body, &link) {
+        eprintln!("approvals: no notification: {e}");
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (title, body, link);
+}
+
 /// The scheme a link to an item opens the app with (D107): `sy-app://health?issue=…`. `sy://` is
 /// the secret-reference scheme (D37), never this one.
 const SCHEME: &str = "sy-app:";
@@ -240,6 +328,16 @@ fn opened(app: &tauri::AppHandle, urls: impl IntoIterator<Item = String>) {
     let Some(url) = urls.into_iter().filter(|u| u.starts_with(SCHEME)).last() else {
         return;
     };
+    // A waiting call's notification: not a place, so the list opens over the page you're on.
+    if url.starts_with(approvals::LINK) {
+        let _ = app.emit(approvals::OPEN_EVENT, ());
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        return;
+    }
     if let Ok(mut kept) = app.state::<OpenedLink>().0.lock() {
         *kept = Some(url);
     }
@@ -388,6 +486,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             api,
             take_link,
+            approvals_list,
+            approvals_answer,
             update_commands::update_status,
             update_commands::update_check,
             update_commands::update_restart,
@@ -400,6 +500,12 @@ pub fn run() {
                 window.set_title(&name)?;
             }
             relay_events(app.handle().clone());
+            // "Ask first" (D199): what's waiting for you, live, and a notification for each new call.
+            #[cfg(target_os = "macos")]
+            if let Err(e) = sy_os::mac::notifications_start() {
+                eprintln!("approvals: {e}");
+            }
+            follow_approvals(app.handle().clone());
             // Updates (U4): the local channel the Mac's rebuild stages builds for, checked at
             // launch and every five minutes. A service left over from an older build steps aside.
             std::thread::spawn(match_service_build);

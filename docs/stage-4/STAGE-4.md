@@ -489,7 +489,19 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - the server's own event stream (GET);
 - local server processes;
 - keeping tokens across restarts (item 6);
-- answering "ask first" in the Synapse app (the methods exist: `approvals.list`, `approvals.answer`).
+- ~~answering "ask first" in the Synapse app~~ **built 2026-11-08** (below).
+
+**Built 2026-11-08, ask first in the app** ([D199](../plan/decisions.md#d199); `app/src-tauri/src/approvals.rs`, `app/src/components/Approvals.tsx`):
+
+- **Who asks:** the app's shell, as the access process's `ui` role, registered like any program: `sy-access register ui "<the app's program>"` from your own terminal, and again after each new build. An agent's `sy` is a helper, so it still can't list or answer; the background service never relays these calls.
+- **Live:** the shell watches the list (`approvals.list` with `after` and `wait_s`). The access process answers when a call is added, answered or taken off, or after 20 seconds with nothing new.
+- **Told, not interrupted:** a new call is a toast with Review, and a count in the rail ("Waiting for you"); a notification too while the window is behind others (the tool and service only, never the agent's words). Nothing takes the keyboard until you open the list.
+- **The list:** each call's tool, service and identity, the agent's arguments labelled "The agent's words, not checked" and cut to 400 characters, and the time left of its 2 minutes. **Deny** comes first and has the focus; **Allow once** covers that one call.
+- **The Mac's dialog** stays away while the app watches and picks the call up within 3 seconds; with no app watching it shows as before. `sy-access approve`/`deny` still work anywhere.
+- **Audit:** each tool decision names where it was answered: in the app, in the Mac's dialog, or with `sy-access`.
+- **Settings → Identities & access** says whether the app can answer, and if not, the command that lets it, with **Check again**. A refused app tries on its own only hourly, since the access process logs each refused caller.
+- **Checked:** 4 `sy-access` tests (the watch returns on each change and not before; a late answer is refused; the dialog steps aside only for an app that picks the call up; the `ui` role watches and answers, a helper can do neither) and 5 `sy-app` tests, three against a real access process (a stopped process and each refusal read as what to fix; a helper caller can't list or answer; an unregistered app is told how to register; the `ui` app follows the list live and its answer is recorded as given in the app). The page's tests cover the countdown, the words and the client.
+- **Only the Mac can show:** the notification and a click on it, the dialog stepping aside, and the registration of the bundled app.
 
 ### 13. Surfaces
 

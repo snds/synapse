@@ -5207,6 +5207,8 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "snds-app-updates",
+ "sy-access",
+ "sy-os",
  "sy-service",
  "tauri",
  "tauri-build",
