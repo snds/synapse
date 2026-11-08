@@ -22,6 +22,7 @@ pub mod json;
 pub mod linter;
 pub mod merge;
 pub mod proposal;
+pub mod sealed;
 pub mod store;
 
 use std::path::Path;

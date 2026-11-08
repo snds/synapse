@@ -567,6 +567,20 @@ Each instance gets only its persona's rules block, pointer skills and gateway en
 - **The Library** shows a slot's stand-in, and its value when unlocked.
 - **Not here:** moving the workspace's existing sensitive specifics into slots is D65's cleanup, after Stage 3; this item builds what it needs.
 
+**Built 2026-11-08** (`crates/sy-write/src/sealed.rs`, `crates/sy-service/src/sealed.rs`, `sy sealed`; [D207](../plan/decisions.md#d207)):
+
+- **The persona store:** `sy sealed init <persona> --key <age1…>` makes it in the app's data folder (`sealed/`, private to you). It has its own persona key, sealed to each key you give: the device key, and a recovery key. `sy sealed set <persona> <node.field>` reads the value from stdin and never prints it. The index beside the store names slots only. Nothing on disk holds a value in plain text.
+- **Sealed slots:** the model's `<!-- sy:sealed node.field -->stand-in<!-- /sy:sealed -->` markers are read (`sy sealed slots <file>`). With an open store, each resolves to its value.
+- **The write guard (A10)**, inside the writer's apply, so it covers proposals, agents' fixes, the Library's editor, merges and imports:
+  - a write that adds a sealed value to a file is refused, naming the slot and the file and never the value;
+  - a file that already had it can still be edited;
+  - case is ignored;
+  - while a store exists and is locked, the service refuses writes into the workspace (it can't check them); unlocked, it opens each store with the device key and arms the guard.
+- **The sweep (A10):** `sy sealed sweep <workspace>` lists every file git tracks, with each line where a sealed value sits in plain text, and exits 1 if any does.
+- **Checked:** 4 store and guard tests (sealed with either key and nothing on disk in plain text; slot names and short values refused; slots and their stand-ins, with markers in code skipped; the guard through apply, on another root, locked, and the sweep), and a service test (no store, locked, unlocked, a key that can't open it).
+
+**Not yet:** the Library showing a slot's value when unlocked, and the service unlocking at all. Both need the device key's provider (item 6, Lane A; Touch ID on Sean's Mac). Until then a store, once made, keeps the app's writes waiting. Also not yet: an agent session seeing values (the agent bridge, Stage 5); sharing a store between devices (Stage 6, D111).
+
 ### 16. The Integrations screen
 
 Per persona: each MCP server, CLI and API connection, its account and status, and the gateway's tool policy. **Externals** (D108): add from an npm name or a git URL, update in place, roll back, remove with a reason, each as a reviewed plan from the workspace's `externals.py`, applied with the exact pin you saw and refused if the plan changed. Jira tickets, today links only, become readable through the gateway.

@@ -5166,6 +5166,7 @@ dependencies = [
 name = "sy"
 version = "0.1.0"
 dependencies = [
+ "age",
  "chrono",
  "serde",
  "serde_json",
@@ -5395,6 +5396,7 @@ dependencies = [
  "sy-model",
  "tempfile",
  "ts-rs",
+ "zeroize",
 ]
 
 [[package]]
