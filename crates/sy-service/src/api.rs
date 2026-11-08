@@ -864,6 +864,49 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 "command": command,
             }))
         }
+        // The hosted surfaces checklist (item 13, D200): vendor connectors and cloud environments,
+        // which sign in out of the gateway's reach, each with its reminder date.
+        "hosted_surfaces" => {
+            use sy_access::hosted;
+            let access = access_dir()?;
+            let h = hosted::load(&access).map_err(failed)?;
+            let policy = sy_access::daemon::load_policy(&access).ok();
+            let services = policy
+                .as_ref()
+                .map(|p| hosted::routed_services(&access, p))
+                .unwrap_or_default();
+            let today = chrono::Utc::now().date_naive().to_string();
+            let items = hosted::checklist(
+                policy.as_ref(),
+                &h,
+                &hosted::load_checks(&access),
+                &services,
+                hosted::day(&today).unwrap_or_default(),
+            );
+            Ok(json!({
+                "items": items,
+                "file": hosted::file(&access).display().to_string(),
+                "environments": h.environments.len(),
+                "today": today,
+            }))
+        }
+        // A person's check of one item, from the app: today, and for a connector, off or still on.
+        "hosted_check" => {
+            let access = access_dir()?;
+            let key = req
+                .params
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or_else(|| failed("say which item: key"))?;
+            let state = req.params.get("state").and_then(Value::as_str);
+            let state = match (key.starts_with("connector:"), state) {
+                (true, None) => Some("off"),
+                (_, s) => s,
+            };
+            let today = chrono::Utc::now().date_naive().to_string();
+            sy_access::hosted::record(&access, key, &today, state).map_err(failed)?;
+            Ok(json!({"key": key, "date": today, "state": state}))
+        }
         // D197's switch: on, the entries are placed now and kept from then on; off, they stay
         // where they are until "Disconnect all".
         "agent_tools_keep" => {

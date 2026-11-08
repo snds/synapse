@@ -8,6 +8,7 @@ import { SampleTag } from "@/components/Page";
 import type { AgentApp } from "@/generated/AgentApp";
 import { api, SOURCE } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
+import { mixed, ordered, stateWords, summary, type Hosted, type HostedItem } from "@/lib/hosted";
 
 function size(l: AgentApp["locations"][number]): string {
   if (!l.exists) return "Not here";
@@ -189,6 +190,86 @@ function EntriesPanel({ labels }: { labels: Map<string, string> }) {
   );
 }
 
+/** One hosted item, with what to look at and the buttons that record it. */
+function HostedRow({ item, onCheck, busy }: { item: HostedItem; onCheck: (key: string, state?: "on" | "off") => void; busy: boolean }) {
+  const connector = item.key.startsWith("connector:");
+  return (
+    <li className="flex flex-col gap-1 py-2">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="type-body-strong">{item.title}</span>
+        <Badge variant="outline">{stateWords(item)}</Badge>
+      </span>
+      <span className="type-support text-muted-foreground">Where: {item.look}</span>
+      {item.repos.length > 0 && (
+        <ul className="flex flex-col gap-0.5" aria-label="Repos it attaches">
+          {item.repos.map((r) => (
+            <li key={r.repo} className={cn("type-support", r.reached === false && "text-warning-text")}>
+              <span className="font-mono">{r.repo}</span> · {r.persona}
+              {r.identity ? ` as ${r.identity}${r.account ? ` (${r.account})` : ""}` : ""} · needs {r.needs}
+              {r.reached === true ? ", reached" : r.reached === false ? ", not reached" : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      {mixed(item) && <span className="type-meta text-muted-foreground">Mixed personas are allowed: each repo keeps its own identity and walls.</span>}
+      {item.problems.map((p) => (
+        <span key={p} className="flex items-start gap-1.5 type-support text-warning-text">
+          <Icon name="warning" /> {p}
+        </span>
+      ))}
+      <span className="flex flex-wrap gap-2 pt-1">
+        <Button variant="outline" disabled={busy} onClick={() => onCheck(item.key)}>
+          <Icon name="check" /> {connector ? "Checked: it's off" : "Checked today"}
+        </Button>
+        {connector && (
+          <Button variant="ghost" disabled={busy} onClick={() => onCheck(item.key, "on")}>
+            Still on
+          </Button>
+        )}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Hosted surfaces (item 13, D200): connectors and cloud environments sign in on the vendor's
+ * servers, out of the gateway's reach, so they're a checklist with reminder dates. Recording a
+ * check only notes that you looked; nothing here changes a vendor's settings.
+ */
+function HostedPanel() {
+  const queries = useQueryClient();
+  const q = useQuery({ queryKey: ["hosted_surfaces"], queryFn: () => api<Hosted>("hosted_surfaces"), staleTime: 60_000 });
+  const check = useMutation({
+    mutationFn: ({ key, state }: { key: string; state?: "on" | "off" }) => api<{ key: string; date: string }>("hosted_check", { key, state }),
+    onSuccess: () => void queries.invalidateQueries({ queryKey: ["hosted_surfaces"] }),
+    onError: (e) => toast.error(`Not recorded: ${String(e)}`),
+  });
+  const d = q.data;
+  if (!d) return null;
+  const items = ordered(d.items);
+  return (
+    <section aria-label="Hosted surfaces" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+      <h2 className="type-group-title">Hosted surfaces</h2>
+      <p className="type-support text-muted-foreground">
+        claude.ai's and ChatGPT's own connectors, and cloud agents' environments, sign in on the vendor's servers, where Synapse can't see them. Check each by hand; it comes
+        due again 30 days later. {summary(items)}
+      </p>
+      {items.length > 0 && (
+        <ul className="flex flex-col divide-y" aria-label="Hosted surfaces to check">
+          {items.map((i) => (
+            <HostedRow key={i.key} item={i} busy={check.isPending} onCheck={(key, state) => check.mutate({ key, state })} />
+          ))}
+        </ul>
+      )}
+      {d.environments === 0 && (
+        <p className="type-meta text-muted-foreground">
+          To check a cloud environment too, list it, with its repos and the accounts its GitHub connection reaches, in <span className="font-mono break-all">{d.file}</span>.
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** One app's share of the placed entries, in its sheet. */
 function AppEntries({ app }: { app: AgentApp }) {
   const q = useQuery(agentEntriesQuery);
@@ -359,6 +440,7 @@ export function AgentAppsSection({ app, onApp }: { app?: string; onApp: (id?: st
       </div>
       <div className="flex flex-col gap-5">
         <EntriesPanel labels={new Map(list.map((a) => [a.id, a.label]))} />
+        <HostedPanel />
         <section aria-label="Found here">
           <h2 className="pb-1.5 type-group-title">Found here</h2>
           <ul className="divide-y rounded-lg border bg-card" aria-label="Apps found here">{found.map(row)}</ul>
