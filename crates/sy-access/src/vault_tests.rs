@@ -316,9 +316,33 @@ fn github_stand_in() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
     let seen = hits.clone();
     std::thread::spawn(move || {
         for mut s in listener.incoming().flatten() {
+            // Read the whole request: the client may send the headers and the body in separate
+            // writes, so one read can stop before the form body (a flaky "bad_refresh_token").
+            let mut raw = Vec::new();
             let mut buf = [0u8; 4096];
-            let n = s.read(&mut buf).unwrap_or(0);
-            let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+            loop {
+                let n = s.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&raw);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    if raw.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+            }
+            let req = String::from_utf8_lossy(&raw).into_owned();
             let ok = req.starts_with("POST /login/oauth/access_token")
                 && req.contains("grant_type=refresh_token")
                 && req.contains("refresh_token=ghr_old");

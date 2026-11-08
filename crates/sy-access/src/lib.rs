@@ -36,6 +36,7 @@ pub mod setup;
 pub mod signin;
 pub mod ssh;
 pub mod surfaces;
+pub mod uninstall;
 pub mod vault;
 pub mod watch;
 

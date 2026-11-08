@@ -687,9 +687,18 @@ pub struct Removed {
 
 /// Undoes every recorded write.
 pub fn uninstall(access: &Path) -> Removed {
+    uninstall_only(access, &|_| true)
+}
+
+/// Undoes the recorded writes `only` picks; the others stay recorded as they are.
+pub fn uninstall_only(access: &Path, only: &dyn Fn(&Record) -> bool) -> Removed {
     let mut out = Removed::default();
     let mut left = vec![];
     for r in load_records(access) {
+        if !only(&r) {
+            left.push(r);
+            continue;
+        }
         let path = Path::new(&r.path);
         let Some(now) = std::fs::read(path).ok() else {
             out.kept.push((r.path.clone(), "already gone".into()));

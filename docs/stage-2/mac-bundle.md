@@ -23,7 +23,7 @@ Checked on the Work MBP, 2026-10-18: the bundle has the shape above, `plutil -li
 1. Build: `cd app && npm run tauri build -- --debug --bundles app`. The bundle is in `target/debug/bundle/macos/`.
 2. Install: copy it to `~/Applications`. Unsigned, it opens from Finder with Control-click → Open the first time.
 3. Autostart: Settings → Start at login, then `cat ~/Library/LaunchAgents/design.snds.sy.service.plist`. Its program is the helper inside the installed app.
-4. Uninstall: quit the service from its menu, then run the helper's `sy-service --uninstall` (inside the app: `Contents/Library/LoginItems/<Name> Service.app/Contents/MacOS/`), and delete the app. `--uninstall --purge` removes the data folder too.
+4. Uninstall: run `sy uninstall --apply` first, which undoes what Synapse wrote outside its folders (git's helper, agent apps' MCP entries, the workspace's rules; [D208](../plan/decisions.md#d208)). `sy-service --uninstall` refuses until that's done. Then quit the service from its menu, and run the helper's `sy-service --uninstall` (inside the app: `Contents/Library/LoginItems/<Name> Service.app/Contents/MacOS/`), and delete the app. `--uninstall --purge` removes the data folder too.
 5. Check: `python3 scripts/leftovers.py`. It passes when nothing is left outside the data folder.
 
 ## What the check found already
