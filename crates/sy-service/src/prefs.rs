@@ -552,9 +552,7 @@ mod tests {
 
     #[test]
     fn the_service_picks_the_most_specific_entry_as_the_app_does() {
-        let scoped = |kind: &str, id: &str, value: Value| {
-            json!({"key": "notify.approvals", "scope": {"kind": kind, "id": id}, "value": value})
-        };
+        let scoped = |kind: &str, id: &str, value: Value| json!({"key": "notify.approvals", "scope": {"kind": kind, "id": id}, "value": value});
         let list = vec![
             entry("notify.approvals", "everywhere", json!(true)),
             scoped("persona", "work", json!(false)),

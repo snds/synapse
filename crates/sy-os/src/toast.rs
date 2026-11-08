@@ -70,10 +70,12 @@ pub fn forget() -> Result<(), String> {
 /// identifies it, so a second toast about the same item replaces the first.
 pub fn show(xml: &str, tag: &str) -> Result<(), String> {
     let doc = XmlDocument::new().map_err(|e| e.to_string())?;
-    doc.LoadXml(&HSTRING::from(xml)).map_err(|e| e.to_string())?;
-    let toast = ToastNotification::CreateToastNotification(&doc)
+    doc.LoadXml(&HSTRING::from(xml))
         .map_err(|e| e.to_string())?;
-    toast.SetTag(&HSTRING::from(tag)).map_err(|e| e.to_string())?;
+    let toast = ToastNotification::CreateToastNotification(&doc).map_err(|e| e.to_string())?;
+    toast
+        .SetTag(&HSTRING::from(tag))
+        .map_err(|e| e.to_string())?;
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))
         .map_err(|e| e.to_string())?
         .Show(&toast)
