@@ -351,8 +351,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         return Err(RpcError::new(RpcError::INVALID, "say hello first"));
     }
     // While locked, only the lock, the status words and who you are (the profile, as a lock
-    // screen shows) are open.
-    const OPEN: [&str; 8] = [
+    // screen shows) are open, and the build stamp and quit, so an update can restart the service.
+    const OPEN: [&str; 10] = [
         "status",
         "region",
         "profile",
@@ -374,7 +374,9 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "lock_state" => Ok(shared.lock.lock().map_err(failed)?.state()),
         // Which build this service is (U4): the app compares it with its own after an update and
         // asks an older service to step aside.
-        "build" => Ok(json!({"commit": crate::build::COMMIT, "commit_time": crate::build::COMMIT_TIME})),
+        "build" => {
+            Ok(json!({"commit": crate::build::COMMIT, "commit_time": crate::build::COMMIT_TIME}))
+        }
         // The app is about to restart or install an update: the service exits once it has
         // answered, and starts again from the app (or at login). Not on the window's list.
         "quit" => {
