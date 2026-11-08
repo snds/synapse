@@ -271,6 +271,19 @@ Commands:
                         listed in instances.toml get only their persona's services (D204). With no flag,
                         the changes it would make; --apply makes them, backed up and recorded;
                         --uninstall takes them out
+  sealed init <persona> --key <age1…>...
+  sealed set <persona> <node.field> --identity <key file>   (the value on stdin)
+  sealed remove <persona> <node.field> --identity <key file>
+  sealed list [<persona>]
+  sealed slots <file>
+  sealed sweep <workspace> --identity <key file>
+                        sealed facts (Stage 4 item 15, D207): each persona's sensitive values,
+                        encrypted in the app's data folder, never in git. init makes a persona's
+                        store, opened by each --key given (the device key, a recovery key); set
+                        reads a value from stdin and never prints it; list and slots name slots
+                        and stand-ins only; sweep lists every file and line in a workspace where
+                        a sealed value sits in plain text (A10). All but list and slots are
+                        refused in an agent's shell. Take --sealed <dir> for another folder
   access hosted [--done <item> | --on <item>] [--json]
                         the hosted surfaces checklist (Stage 4 item 13, D200): claude.ai's and
                         ChatGPT's own connectors for the services the gateway routes, and each
@@ -390,6 +403,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("tool") => tool(&args[1..]),
         Some("names") => names(&args[1..]),
         Some("facts") => facts(&args[1..]),
+        Some("sealed") => sealed(&args[1..]),
         Some("propose") => propose(&args[1..]),
         Some("apply") => apply_saved(&args[1..]),
         Some("undo") => undo_saved(&args[1..]),
@@ -7031,6 +7045,172 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
                 "sy access surfaces: stopped: {e}. What was written is recorded; `sy access surfaces --uninstall` undoes it."
             ),
         ),
+    }
+}
+
+/// The persona stores' folder: `--sealed <dir>`, or the app's data folder's `sealed/`.
+fn sealed_dir(args: &[String]) -> Result<PathBuf, String> {
+    flag(args, "--sealed")
+        .map(PathBuf::from)
+        .or_else(|| {
+            sy_access::daemon::data_dir().and_then(|a| a.parent().map(|d| d.join("sealed")))
+        })
+        .ok_or_else(|| "no data folder for sealed facts".to_owned())
+}
+
+/// An `age` identity file: `AGE-SECRET-KEY-1…`, comments allowed.
+fn read_identity(path: &str) -> Result<age::x25519::Identity, String> {
+    let mut text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let key = text
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("AGE-SECRET-KEY-"))
+        .map(str::parse::<age::x25519::Identity>);
+    zeroize::Zeroize::zeroize(&mut text);
+    match key {
+        Some(Ok(k)) => Ok(k),
+        _ => Err(format!("{path}: no age identity (AGE-SECRET-KEY-1…) in it")),
+    }
+}
+
+/// `sy sealed …` (Stage 4 item 15, D207): the persona stores, the slots in a file, and A10's sweep.
+fn sealed(args: &[String]) -> (u8, String) {
+    use sy_write::sealed::{Store, Value, slots, sweep};
+    let pos = positionals(args, &["--key", "--identity", "--sealed"]);
+    let dir = match sealed_dir(args) {
+        Ok(d) => d,
+        Err(e) => return (2, format!("sy sealed: {e}")),
+    };
+    let store = Store::at(&dir);
+    let cmd = pos.first().copied().unwrap_or_default();
+    // Making a store, setting a value or opening one is a person's: never an agent's shell.
+    if matches!(cmd, "init" | "set" | "remove" | "sweep")
+        && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok())
+    {
+        return (
+            1,
+            format!(
+                "sy sealed: {sign} is set, so this looks like an agent's shell. Only a person opens or changes sealed facts; run it in your own terminal."
+            ),
+        );
+    }
+    let identity = || {
+        flag(args, "--identity")
+            .ok_or_else(|| "give the key that opens the store: --identity <file>".to_owned())
+            .and_then(read_identity)
+    };
+    let r: Result<String, String> = match (cmd, &pos[1..]) {
+        ("init", [persona]) => {
+            let keys: Result<Vec<age::x25519::Recipient>, String> = args
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| *a == "--key")
+                .filter_map(|(i, _)| args.get(i + 1))
+                .map(|k| k.parse().map_err(|_| format!("{k}: not an age public key (age1…)")))
+                .collect();
+            keys.and_then(|k| store.init(persona, &k)).map(|i| {
+                format!(
+                    "Made {persona}'s sealed store in {}, opened by {} key(s). Set a value with: sy sealed set {persona} <node.field> --identity <key file>",
+                    dir.display(),
+                    args.iter().filter(|a| *a == "--key").count()
+                ) + &format!("\nIts persona key: {}", i.recipient)
+            })
+        }
+        ("set", [persona, slot]) => identity().and_then(|key| {
+            let mut value = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut value)
+                .map_err(|e| e.to_string())?;
+            let mut o = store.open(persona, &key)?;
+            let v = Value::new(value.trim().to_owned());
+            zeroize::Zeroize::zeroize(&mut value);
+            o.set(slot, v)?;
+            o.save(&store)?;
+            Ok(format!("Set {slot} in {persona}'s store. The value isn't shown."))
+        }),
+        ("remove", [persona, slot]) => identity().and_then(|key| {
+            let mut o = store.open(persona, &key)?;
+            if !o.remove(slot) {
+                return Err(format!("{slot} isn't in {persona}'s store"));
+            }
+            o.save(&store)?;
+            Ok(format!("Removed {slot} from {persona}'s store."))
+        }),
+        ("list", rest) if rest.len() <= 1 => {
+            let personas = match rest.first() {
+                Some(p) => vec![(*p).to_owned()],
+                None => store.personas(),
+            };
+            if personas.is_empty() {
+                Ok(format!("No sealed stores in {}.", dir.display()))
+            } else {
+                personas
+                    .iter()
+                    .map(|p| {
+                        store.index(p).map(|i| {
+                            format!(
+                                "{p}: {} slot(s){}",
+                                i.slots.len(),
+                                i.slots.iter().map(|s| format!("\n  {s}")).collect::<String>()
+                            )
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|v| v.join("\n"))
+            }
+        }
+        ("slots", [file]) => std::fs::read_to_string(file)
+            .map_err(|e| format!("{file}: {e}"))
+            .map(|t| {
+                let found = slots(&t);
+                if found.is_empty() {
+                    format!("No sealed slots in {file}.")
+                } else {
+                    found
+                        .iter()
+                        .map(|s| format!("{file}:{}: {} shows {}", s.line, s.slot, s.stand_in))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+            }),
+        ("sweep", [ws]) => identity().and_then(|key| {
+            let mut values = vec![];
+            for p in store.personas() {
+                values.extend(store.open(&p, &key)?.values());
+            }
+            let out = std::process::Command::new("git")
+                .args(["-C", ws, "ls-files", "-z"])
+                .output()
+                .map_err(|e| format!("git: {e}"))?;
+            let files: Vec<(String, String)> = String::from_utf8_lossy(&out.stdout)
+                .split('\0')
+                .filter(|f| !f.is_empty())
+                .filter_map(|f| {
+                    let t = std::fs::read_to_string(std::path::Path::new(ws).join(f)).ok()?;
+                    Some((f.to_owned(), t))
+                })
+                .collect();
+            let hits = sweep(&files, &values);
+            if hits.is_empty() {
+                Ok(format!(
+                    "No sealed value in any of the {} files git tracks in {ws}.",
+                    files.len()
+                ))
+            } else {
+                Err(hits
+                    .iter()
+                    .map(|(f, l, s)| format!("{f}:{l}: {s}'s sealed value is in plain text"))
+                    .collect::<Vec<_>>()
+                    .join("\n"))
+            }
+        }),
+        _ => return (
+            2,
+            "sy sealed: init <persona> --key <age1…>, set|remove <persona> <node.field> --identity <file>, list [<persona>], slots <file>, or sweep <workspace> --identity <file>. Run 'sy --help'.".to_owned(),
+        ),
+    };
+    match r {
+        Ok(t) => (0, t),
+        Err(e) => (1, format!("sy sealed: {e}")),
     }
 }
 
