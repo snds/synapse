@@ -95,7 +95,11 @@ export function updateLine(s: UpdateStatus, appName: string): string {
   if (!s.enabled) return s.off ?? "Updates are off in this build.";
   switch (s.state) {
     case "idle":
-      return s.auto_check ? `${appName} checks for updates when it opens and every six hours.` : "Automatic checks are off. Check whenever you like.";
+      if (!s.auto_check) return "Automatic checks are off. Check whenever you like.";
+      // The local channel looks for this Mac's newest build every five minutes, as often as the rebuild runs.
+      return s.channel === "local"
+        ? `${appName} looks for a new build from this Mac every five minutes.`
+        : `${appName} checks for updates when it opens and every six hours.`;
     case "checking":
       return "Checking for updates…";
     case "up_to_date":

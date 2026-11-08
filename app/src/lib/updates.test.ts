@@ -31,7 +31,8 @@ function fake(): UpdateClient & { calls: string[] } {
 }
 
 test("the status line for every state", () => {
-  assert.equal(updateLine(at("idle"), APP), "Appname checks for updates when it opens and every six hours.");
+  assert.equal(updateLine(at("idle", { channel: "main" }), APP), "Appname checks for updates when it opens and every six hours.");
+  assert.equal(updateLine(at("idle", { channel: "local" }), APP), "Appname looks for a new build from this Mac every five minutes.");
   assert.equal(updateLine(at("idle", { auto_check: false }), APP), "Automatic checks are off. Check whenever you like.");
   assert.equal(updateLine(at("checking"), APP), "Checking for updates…");
   assert.equal(updateLine(at("up_to_date"), APP), "Appname is up to date.");
