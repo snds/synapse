@@ -88,6 +88,36 @@ impl Status {
     }
 }
 
+/// What waits on you, for the tray: fixes to review and agents' asks to run something.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NeedsYou {
+    pub fixes: usize,
+    pub asks: usize,
+}
+
+impl NeedsYou {
+    pub fn total(self) -> usize {
+        self.fixes + self.asks
+    }
+
+    /// The menu's line: "Needs you: 3", or "Nothing needs you".
+    pub fn words(self) -> String {
+        match self.total() {
+            0 => "Nothing needs you".to_owned(),
+            n => format!("Needs you: {n}"),
+        }
+    }
+
+    /// Where the menu's line opens: the waiting fixes, or Upkeep when only agents' asks wait.
+    pub fn link(self) -> &'static str {
+        if self.fixes == 0 && self.asks > 0 {
+            "sy-app://settings?section=upkeep"
+        } else {
+            "sy-app://health?tab=fixes"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +158,16 @@ mod tests {
             (s.level, s.words.as_str()),
             (Level::Critical, "1 high, 1 low")
         );
+    }
+
+    #[test]
+    fn what_needs_you_is_counted_and_opens_where_it_waits() {
+        let none = NeedsYou::default();
+        assert_eq!(none.words(), "Nothing needs you");
+        let fixes = NeedsYou { fixes: 2, asks: 1 };
+        assert_eq!(fixes.words(), "Needs you: 3");
+        assert_eq!(fixes.link(), "sy-app://health?tab=fixes");
+        let asks = NeedsYou { fixes: 0, asks: 1 };
+        assert_eq!(asks.link(), "sy-app://settings?section=upkeep");
     }
 }

@@ -5,6 +5,7 @@ leftovers.py — exit test S12's check: what the app left on this computer outsi
 Run it after uninstalling (Stage 2 item 16). It only reads. It lists:
 
   autostart   the launch agent (Mac) or the logon task (Windows)
+  identity    the notifications' AppUserModelID in the registry (Windows)
   app files   anything named for the app's identifiers in the system's per-user folders:
               preferences, caches, saved window state, the web view's storage (WebKit on the Mac,
               WebView2 on Windows), HTTP storage, logs
@@ -68,6 +69,19 @@ def windows_task() -> bool:
     return r.returncode == 0
 
 
+# Where the service registers its identity for notifications (crates/sy-os/src/toast.rs).
+APP_ID_KEY = rf"HKCU\Software\Classes\AppUserModelId\{BUNDLE_ID}"
+
+
+def windows_app_id() -> bool:
+    """Whether the notifications' AppUserModelID is still registered."""
+    try:
+        r = subprocess.run(["reg", "query", APP_ID_KEY], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
 def find(home: Path, system: str) -> dict:
     if system == "windows":
         candidates, data = windows_places(home)
@@ -76,6 +90,8 @@ def find(home: Path, system: str) -> dict:
     left = [str(p) for p in candidates if p.exists()]
     if system == "windows" and windows_task():
         left.insert(0, f"logon task {LABEL}")
+    if system == "windows" and windows_app_id():
+        left.insert(0, f"registry key {APP_ID_KEY}")
     return {"left": left, "data_folder": str(data), "data_kept": data.exists()}
 
 

@@ -19,7 +19,7 @@ use sy_index::Index;
 use sy_model::layout::Layout;
 use sy_service::api::{Shared, status_json};
 use sy_service::settings::{Settings, data_dir};
-use sy_service::status::{Level, Status};
+use sy_service::status::{Level, NeedsYou, Status};
 use sy_service::{Service, autostart, conform, icon, server, watch};
 use sy_write::store::Store;
 use tao::event::{Event, StartCause};
@@ -32,6 +32,7 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 enum Note {
     Status(Status),
     NextAction(Option<String>),
+    NeedsYou(NeedsYou),
     Menu(MenuId),
 }
 
@@ -149,10 +150,22 @@ fn checker(
     });
 }
 
-/// A native notification for one of the service's events, when Settings allows (items 5, 14).
-/// Without details by default, and always while locked (T3).
+/// A native notification for one of the service's events, when Settings allows (items 5, 14):
+/// its switch in Settings → Notifications is on and it isn't quiet hours, for this device, the
+/// tray and the persona in focus. Without details by default, and always while locked (T3).
 fn notify(shared: &Shared, kind: &str, data: &serde_json::Value) {
     if !sy_service::settings::flag("notifications", true) {
+        return;
+    }
+    let prefs = sy_service::prefs::current();
+    let who = sy_service::prefs::Reader::service(&prefs, sy_service::profile::current().device);
+    let now = {
+        use chrono::Timelike;
+        let t = chrono::Local::now();
+        t.hour() * 60 + t.minute()
+    };
+    if !sy_service::notices::allowed(kind, &prefs, &who, now) {
+        eprintln!("sy-service: {kind} not notified: Settings → Notifications");
         return;
     }
     let locked = shared.lock.lock().map_or(true, |l| l.locked());
@@ -161,11 +174,63 @@ fn notify(shared: &Shared, kind: &str, data: &serde_json::Value) {
         return;
     };
     #[cfg(target_os = "macos")]
-    if let Err(e) = sy_os::mac::notify(&notice.title, &notice.body, &notice.link) {
+    let shown = sy_os::mac::notify(&notice.title, &notice.body, &notice.link);
+    #[cfg(windows)]
+    let shown = sy_os::toast::show(
+        &sy_service::notices::toast_xml(&notice),
+        &sy_service::notices::tag(&notice.link),
+    );
+    #[cfg(target_os = "linux")]
+    let shown = sy_os::freedesktop::notify(&notice.title, &notice.body, &notice.link);
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    let shown: Result<(), String> = {
+        let _ = notice;
+        Err("no notifications on this system".into())
+    };
+    if let Err(e) = shown {
         eprintln!("sy-service: no notification: {e}");
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = notice;
+}
+
+/// The tray's tooltip: the workspace, the checks' words, then what waits on you.
+fn tooltip(name: &str, words: &str, waiting: NeedsYou) -> String {
+    match waiting.total() {
+        0 => format!("{name}: {words}"),
+        _ => format!("{name}: {words} · {}", waiting.words()),
+    }
+}
+
+/// Opens one of the app's own links (D107) with the system's handler for the scheme.
+fn open_link(link: &str) {
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(windows)]
+    let opener = "explorer";
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let opener = "xdg-open";
+    if link.starts_with("sy-app:") {
+        let _ = std::process::Command::new(opener).arg(link).spawn();
+    }
+}
+
+/// What waits on you: saved fixes still to review, and agents' asks to run an installer.
+fn needs_you(shared: &Shared) -> NeedsYou {
+    let fixes = shared
+        .store
+        .as_ref()
+        .and_then(|s| s.list().ok())
+        .map_or(0, |list| {
+            list.iter()
+                .filter(|s| s.state == sy_write::store::State::Proposed)
+                .count()
+        });
+    let asks = sy_access::setup::data_dir().map_or(0, |dir| {
+        sy_access::setup::requests(&dir)
+            .iter()
+            .filter(|r| r.state == "waiting")
+            .count()
+    });
+    NeedsYou { fixes, asks }
 }
 
 /// Brings the app's window up: the installed app on the Mac, by its bundle ID.
@@ -250,11 +315,33 @@ fn tray_loop(
                 .map(Arc::new);
             let (note, api2, shared2, api3) =
                 (proxy.clone(), api.clone(), shared.clone(), api.clone());
-            // A tool run from Health is announced when it ends (item 7).
-            if let Some(api) = api.clone() {
-                shared
-                    .runs
-                    .on_done(move |kind, data| api.broadcast(kind, data));
+            // A tool run from Health is announced when it ends (item 7); a failed harness run
+            // notifies too, when Settings allows.
+            {
+                let (api, me) = (api.clone(), Arc::downgrade(&shared));
+                shared.runs.on_done(move |kind, data| {
+                    if let Some(s) = me.upgrade() {
+                        notify(&s, kind, &data);
+                    }
+                    if let Some(api) = &api {
+                        api.broadcast(kind, data);
+                    }
+                });
+            }
+            // What waits on you, for the tray: looked at every 10 seconds, sent when it changes.
+            {
+                let (shared, note) = (shared.clone(), proxy.clone());
+                std::thread::spawn(move || {
+                    let mut last = None;
+                    loop {
+                        let now = needs_you(&shared);
+                        if last != Some(now) {
+                            last = Some(now);
+                            let _ = note.send_event(Note::NeedsYou(now));
+                        }
+                        std::thread::sleep(Duration::from_secs(10));
+                    }
+                });
             }
             // And each agent fix run (round 2, F22): its files stay out of the event while locked.
             if let Some(api) = api.clone() {
@@ -487,6 +574,7 @@ fn tray_loop(
 
     let workspace = MenuItem::new(format!("Workspace: {name}"), false, None);
     let issues = MenuItem::new("Checking…", false, None);
+    let needs = MenuItem::new(NeedsYou::default().words(), false, None);
     let next = MenuItem::new("Next: …", false, None);
     let run_checks = MenuItem::new("Run checks now", true, None);
     let open = MenuItem::new("Open", true, None);
@@ -496,6 +584,7 @@ fn tray_loop(
     let _ = menu.append_items(&[
         &workspace,
         &issues,
+        &needs,
         &next,
         &PredefinedMenuItem::separator(),
         &run_checks,
@@ -505,6 +594,9 @@ fn tray_loop(
         &quit,
     ]);
     let mut tray: Option<TrayIcon> = None;
+    // What the tooltip says: the checks' words, then what waits on you.
+    let mut words = String::from("Checking…");
+    let mut waiting = NeedsYou::default();
 
     // From the app's bundle: notifications (asked for once), and locking when the screen locks
     // or the Mac sleeps. Both are registered on the main thread, before the loop runs.
@@ -530,6 +622,15 @@ fn tray_loop(
     }
     #[cfg(not(target_os = "macos"))]
     let _ = &lock_target;
+    // Windows and Linux: the identity toasts need, and the desktop's notification service.
+    #[cfg(windows)]
+    if let Err(e) = sy_os::toast::register(&sy_service::notices::app_name()) {
+        eprintln!("sy-service: no notifications: {e}");
+    }
+    #[cfg(target_os = "linux")]
+    if let Err(e) = sy_os::freedesktop::start(&sy_service::notices::app_name()) {
+        eprintln!("sy-service: no notifications: {e}");
+    }
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -543,9 +644,10 @@ fn tray_loop(
                     words: "Checking…".into(),
                 });
                 issues.set_text(&status.words);
+                words.clone_from(&status.words);
                 tray = TrayIconBuilder::new()
                     .with_menu(Box::new(menu.clone()))
-                    .with_tooltip(format!("{name}: {}", status.words))
+                    .with_tooltip(tooltip(&name, &words, waiting))
                     .with_icon(icon_for(status.level).expect("a valid icon"))
                     .build()
                     .map_err(|e| eprintln!("sy-service: no tray icon: {e}"))
@@ -553,11 +655,23 @@ fn tray_loop(
             }
             Event::UserEvent(Note::Status(status)) => {
                 issues.set_text(&status.words);
+                words.clone_from(&status.words);
                 if let Some(t) = &tray {
                     let _ = t.set_icon(icon_for(status.level));
-                    let _ = t.set_tooltip(Some(format!("{name}: {}", status.words)));
+                    let _ = t.set_tooltip(Some(tooltip(&name, &words, waiting)));
                 }
                 eprintln!("sy-service: {:?}, {}", status.level, status.words);
+            }
+            // The count beside the icon (the Mac's menu bar, and Linux's indicators; Windows shows
+            // it in the tooltip), and a menu line that opens what waits.
+            Event::UserEvent(Note::NeedsYou(now)) => {
+                waiting = now;
+                needs.set_text(now.words());
+                needs.set_enabled(now.total() > 0);
+                if let Some(t) = &tray {
+                    t.set_title((now.total() > 0).then(|| now.total().to_string()));
+                    let _ = t.set_tooltip(Some(tooltip(&name, &words, waiting)));
+                }
             }
             Event::UserEvent(Note::NextAction(text)) => {
                 next.set_text(text.unwrap_or_else(|| "Next: none recorded".into()));
@@ -575,6 +689,8 @@ fn tray_loop(
                     let _ = ask.send(Vec::new());
                 } else if id == open.id() {
                     open_app();
+                } else if id == needs.id() {
+                    open_link(waiting.link());
                 }
             }
             _ => {}
@@ -613,6 +729,9 @@ fn uninstall(purge: bool) -> Result<String, String> {
         ));
     }
     autostart::disable()?;
+    // The identity Windows shows notifications under (S12).
+    #[cfg(windows)]
+    sy_os::toast::forget()?;
     let home = directories::UserDirs::new()
         .ok_or("no home folder")?
         .home_dir()

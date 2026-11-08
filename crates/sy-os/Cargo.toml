@@ -26,6 +26,12 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Pipes",
   "Win32_System_Threading",
 ] }
+# Toasts. The version Tauri already builds with, so nothing new is downloaded.
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+
+# Linux notifications over D-Bus. The version the app's single-instance plugin already uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 # The Mac (Stage 2 item 14): notifications, the login item, the lock's signals. The same versions
 # the app already builds with through Tauri, so nothing new is downloaded.

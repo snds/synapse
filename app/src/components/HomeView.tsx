@@ -13,6 +13,7 @@ import { byRemedy, counted, type Remedy, REMEDY } from "@/lib/remedy";
 import { ago, says } from "@/lib/resume";
 import { lead, ownerKind, plain, steps } from "@/lib/rich";
 import { HEALTH_TOOLS } from "@/lib/tools";
+import type { HealthSearch } from "@/router";
 
 /** A Home section: its heading (an overline over a title when it has one), a sample tag, an action. */
 function Section({ id, overline, title, sample, action, children }: {
@@ -227,31 +228,50 @@ function HealthCard({ data }: { data: OverviewData }) {
   );
 }
 
-/** Recent runs: agent fixes and the workspace's tools, newest first. */
+/**
+ * Recent runs: agent fixes and the workspace's tools, newest first. Each row opens its details
+ * (mercury-flows rec 9): a tool run's output and issues, an agent fix's proposal. A fix run that
+ * left no proposal has nothing more to open.
+ */
 function RecentRuns() {
   const fixes = useQuery(agentFixJobsQuery);
   const tools = useQuery(toolJobsQuery);
-  const rows = [
+  const rows: { key: string; icon: IconName; name: string; at: string; detail: string; open?: HealthSearch }[] = [
     ...(fixes.data ?? []).map((j) => ({
       key: j.id, icon: "smart_toy" as IconName, name: "Agent fixes", at: j.started,
       detail: j.state === "running" ? `drafting ${counted(j.files, "file")}` : `${j.drafted} of ${counted(j.files, "file")} drafted · ${dollars(j.cost_usd)}`,
+      open: j.proposal ? ({ tab: "fixes", fix: j.proposal.id } as HealthSearch) : undefined,
     })),
     ...(tools.data ?? []).map((j) => ({
       key: j.id, icon: "build" as IconName, name: HEALTH_TOOLS.find((h) => h.tool === j.tool && h.run === j.run)?.label ?? `${j.tool} ${j.run}`, at: j.started,
       detail: j.state === "running" ? "running" : j.passed ? "passed" : "failed",
+      open: { tab: "tools", run: j.id } as HealthSearch,
     })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
   if (rows.length === 0) return <p className="type-support">No runs yet. Agent fixes and the workspace tools you run show here.</p>;
+  const cells = (r: (typeof rows)[number]) => (
+    <>
+      <span className="flex text-muted-foreground"><Icon name={r.icon} /></span>
+      <span className="min-w-0">
+        <span className="type-body-strong block truncate">{r.name}</span>
+        <span className="type-meta block truncate text-muted-foreground">{r.detail}</span>
+      </span>
+      <span className="type-meta text-muted-foreground">{ago(r.at)}</span>
+      {r.open && <span className="flex text-muted-foreground"><Icon name="chevron_right" /></span>}
+    </>
+  );
+  const grid = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2.5";
   return (
-    <ul className="divide-y rounded-lg border bg-card">
+    <ul className="divide-y overflow-hidden rounded-lg border bg-card">
       {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5">
-          <span className="flex text-muted-foreground"><Icon name={r.icon} /></span>
-          <span className="min-w-0">
-            <span className="type-body-strong block truncate">{r.name}</span>
-            <span className="type-meta block truncate text-muted-foreground">{r.detail}</span>
-          </span>
-          <span className="type-meta text-muted-foreground">{ago(r.at)}</span>
+        <li key={r.key}>
+          {r.open ? (
+            <Link to="/health" search={r.open} className={cn(grid, "w-full text-left outline-none hover:bg-muted/60 focus-visible:bg-accent")}>
+              {cells(r)}
+            </Link>
+          ) : (
+            <div className={grid}>{cells(r)}</div>
+          )}
         </li>
       ))}
     </ul>

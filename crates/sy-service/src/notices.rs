@@ -4,8 +4,96 @@
 //! A notification names the kind of thing that happened, never the workspace's text, unless
 //! Settings asks for details and the service isn't locked (T3: the screen may be locked, and a
 //! notification can show there). The system's own preview setting applies on top.
+//!
+//! Settings → Notifications decides which kinds notify ([`allowed`]): each kind has its switch, and
+//! quiet hours hold every kind. The same notice shows on the Mac, on Windows (a toast, from
+//! [`toast_xml`]) and on Linux.
 
 use serde_json::Value;
+
+use crate::prefs::{Reader, resolve};
+
+/// The switch in Settings → Notifications that covers each kind of notice, and its default there
+/// (`NOTICES` in `app/src/components/settings/YouSections.tsx`). `None`: no switch covers it.
+pub fn switch_for(kind: &str) -> Option<(&'static str, bool)> {
+    match kind {
+        // Anything that waits on you: a fix to review, a file set aside for you to choose.
+        "proposal" | "contested" => Some(("notify.approvals", true)),
+        // What upkeep found or did on its own: a problem with an account or setup, tools placed.
+        "watch" | "agent_tools" => Some(("notify.upkeep", true)),
+        // A harness run that didn't pass.
+        "tool" => Some(("notify.harness", true)),
+        _ => None,
+    }
+}
+
+/// The key of the quiet hours in Settings → Notifications: `{"from": "19:00", "to": "08:00"}`.
+pub const QUIET: &str = "notify.quiet";
+
+/// Minutes after midnight for "HH:MM".
+fn minutes(hhmm: &str) -> Option<u32> {
+    let (h, m) = hhmm.split_once(':')?;
+    let (h, m) = (h.trim().parse::<u32>().ok()?, m.trim().parse::<u32>().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// Whether `now` (minutes after midnight) is inside quiet hours. They may run past midnight.
+pub fn quiet(hours: &Value, now: u32) -> bool {
+    let at = |k: &str| hours.get(k).and_then(Value::as_str).and_then(minutes);
+    match (at("from"), at("to")) {
+        (Some(from), Some(to)) if from <= to => (from..to).contains(&now),
+        (Some(from), Some(to)) => now >= from || now < to,
+        _ => false,
+    }
+}
+
+/// Whether Settings → Notifications lets this kind notify now, for `who` (this device, the tray,
+/// the persona in focus). `now` is the local time in minutes after midnight.
+pub fn allowed(kind: &str, prefs: &[Value], who: &Reader, now: u32) -> bool {
+    if resolve(prefs, QUIET, who).is_some_and(|h| quiet(h, now)) {
+        return false;
+    }
+    match switch_for(kind) {
+        Some((key, on)) => resolve(prefs, key, who)
+            .and_then(Value::as_bool)
+            .unwrap_or(on),
+        None => true,
+    }
+}
+
+/// The app's name, read from the brand file (D37: it's never written in code).
+pub fn app_name() -> String {
+    serde_json::from_str::<Value>(include_str!("../../../brand/brand.json"))
+        .ok()
+        .and_then(|b| b["name"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| "sy".to_owned())
+}
+
+/// Escapes text for XML.
+fn xml(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// A notice as a Windows toast: its title and body, and a click opens its link through the app's
+/// protocol (D107).
+pub fn toast_xml(n: &Notice) -> String {
+    format!(
+        r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
+        xml(&n.link),
+        xml(&n.title),
+        xml(&n.body)
+    )
+}
+
+/// A short, stable name for a notice's link, which Windows uses to replace an earlier toast about
+/// the same item (a toast's tag holds at most 64 characters, and a link can be longer).
+pub fn tag(link: &str) -> String {
+    blake3::hash(link.as_bytes()).to_hex()[..16].to_owned()
+}
 
 /// What one notification says and opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +201,18 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 link: "sy-app://settings?section=apps".to_owned(),
             })
         }
+        // A harness run that didn't pass its gate (a run of the workspace's harness from Health).
+        "tool" => {
+            if data["tool"].as_str()? != "workspace-harness" || data["passed"].as_bool()? {
+                return None;
+            }
+            let id = data["id"].as_str()?;
+            Some(Notice {
+                title: "A harness run failed".to_owned(),
+                body: "A checked run didn't pass its gate. Open it to see why.".to_owned(),
+                link: format!("sy-app://health?tab=tools&run={}", encode(id)),
+            })
+        }
         _ => None,
     }
 }
@@ -172,5 +272,89 @@ mod tests {
             for_event("proposal", &json!({}), false).is_none(),
             "no id, no notice"
         );
+    }
+
+    #[test]
+    fn a_failed_harness_run_notifies_and_a_passed_one_or_another_tool_doesnt() {
+        let failed = json!({"id": "run-3", "tool": "workspace-harness", "passed": false});
+        let n = for_event("tool", &failed, false).unwrap();
+        assert_eq!(n.link, "sy-app://health?tab=tools&run=run-3");
+        let passed = json!({"id": "run-4", "tool": "workspace-harness", "passed": true});
+        assert!(for_event("tool", &passed, false).is_none());
+        let doctor = json!({"id": "run-5", "tool": "workspace-doctor", "passed": false});
+        assert!(for_event("tool", &doctor, false).is_none());
+    }
+
+    fn reader() -> Reader {
+        Reader {
+            device: "desk".to_owned(),
+            surface: "tray",
+            persona: None,
+        }
+    }
+
+    fn set(key: &str, value: Value) -> Value {
+        json!({"key": key, "scope": {"kind": "everywhere"}, "value": value})
+    }
+
+    #[test]
+    fn each_kind_follows_its_switch_and_its_default() {
+        let none: Vec<Value> = Vec::new();
+        assert!(allowed("proposal", &none, &reader(), 600), "on by default");
+        let off = vec![set("notify.approvals", json!(false))];
+        assert!(!allowed("proposal", &off, &reader(), 600));
+        assert!(!allowed("contested", &off, &reader(), 600));
+        assert!(allowed("watch", &off, &reader(), 600), "another switch");
+        let upkeep = vec![set("notify.upkeep", json!(false))];
+        assert!(!allowed("watch", &upkeep, &reader(), 600));
+        assert!(!allowed("agent_tools", &upkeep, &reader(), 600));
+        let harness = vec![set("notify.harness", json!(false))];
+        assert!(!allowed("tool", &harness, &reader(), 600));
+        assert!(
+            allowed("lock", &harness, &reader(), 600),
+            "no switch covers it"
+        );
+    }
+
+    #[test]
+    fn quiet_hours_hold_every_kind_even_past_midnight() {
+        let night = vec![set(QUIET, json!({"from": "19:00", "to": "08:00"}))];
+        assert!(!allowed("proposal", &night, &reader(), 23 * 60));
+        assert!(!allowed("proposal", &night, &reader(), 7 * 60 + 59));
+        assert!(allowed("proposal", &night, &reader(), 8 * 60));
+        assert!(allowed("proposal", &night, &reader(), 18 * 60 + 59));
+        let lunch = json!({"from": "12:00", "to": "13:00"});
+        assert!(quiet(&lunch, 12 * 60 + 30));
+        assert!(!quiet(&lunch, 13 * 60));
+        assert!(
+            !quiet(&json!({"from": "25:00", "to": "08:00"}), 0),
+            "a bad time is ignored"
+        );
+        assert!(!quiet(&Value::Null, 0));
+    }
+
+    #[test]
+    fn a_toast_carries_its_link_and_escapes_its_text() {
+        let n = Notice {
+            title: "Fix <a> & b".to_owned(),
+            body: "Say \"hi\"".to_owned(),
+            link: "sy-app://health?tab=fixes&fix=p-1".to_owned(),
+        };
+        let x = toast_xml(&n);
+        assert!(
+            x.contains(r#"launch="sy-app://health?tab=fixes&amp;fix=p-1""#),
+            "{x}"
+        );
+        assert!(x.contains("<text>Fix &lt;a&gt; &amp; b</text>"), "{x}");
+        assert!(x.contains("<text>Say &quot;hi&quot;</text>"), "{x}");
+        assert_eq!(tag(&n.link).len(), 16);
+        assert_eq!(tag(&n.link), tag("sy-app://health?tab=fixes&fix=p-1"));
+        assert_ne!(tag(&n.link), tag("sy-app://health"));
+    }
+
+    #[test]
+    fn the_name_comes_from_the_brand_file() {
+        assert!(!app_name().is_empty());
+        assert_ne!(app_name(), "sy");
     }
 }

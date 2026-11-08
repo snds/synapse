@@ -11,6 +11,7 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { docState, frontmatterBlock, minimalChange, readBack, toPosition } from "@/lib/doc";
+import { mod } from "@/lib/keys";
 
 /** What the Library asks of the editor. */
 export type EditorHandle = {
@@ -132,7 +133,7 @@ const SLOT = /<!-- sy:fact (\S+?)(?: [^>]*)? -->.*?<!-- \/sy:fact -->/g;
 
 /** `[[wikilinks]]` look like links; ⌘-click (Ctrl-click) opens one. */
 function wikilinks(open: (target: string) => void) {
-  const matcher = new MatchDecorator({ regexp: WIKILINK, decoration: Decoration.mark({ class: "cm-wikilink", attributes: { title: "⌘-click to open" } }) });
+  const matcher = new MatchDecorator({ regexp: WIKILINK, decoration: Decoration.mark({ class: "cm-wikilink", attributes: { title: `${mod()}-click to open` } }) });
   const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;

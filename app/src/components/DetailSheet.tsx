@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { webBaseQuery } from "@/lib/engine";
 import { appLink, linkText, webLink } from "@/lib/links";
 import { useInPlaceSource } from "@/components/InPlace";
+import { keys } from "@/lib/keys";
 
 /** What copying a link says when it fails, here and in the shell (i-vqa-clipboard). */
 export const COPY_FAILED = "Couldn't copy the link. Your system blocked the clipboard.";
@@ -198,5 +199,5 @@ export function CopyLink({ path, anchor, line, extra, primary, size, label = "Co
       toast.error(COPY_FAILED);
     }
   };
-  return <IconButton icon="link" size={size} label={label} shortcut={primary ? "⌘⇧C" : undefined} data-copy-link={primary ? "primary" : undefined} onClick={() => void copy()} />;
+  return <IconButton icon="link" size={size} label={label} shortcut={primary ? keys("⌘⇧C") : undefined} data-copy-link={primary ? "primary" : undefined} onClick={() => void copy()} />;
 }

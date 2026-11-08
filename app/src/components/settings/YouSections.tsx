@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Group, More, PersonaDot, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { SyncAndBackup } from "@/components/settings/PrefsBackup";
-import { useAccounts, usePersonas, usePref, useWrite } from "@/components/settings/store";
+import { Later } from "@/components/settings/Later";
+import { laterWhy, useAccounts, usePersonas, usePref, useWrite } from "@/components/settings/store";
 import type { Theme } from "@/components/Shell";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { PERSONA_KINDS, PROVIDERS, type Persona } from "@/lib/connections";
@@ -158,14 +159,18 @@ function PersonaDialog({ persona, open, onOpenChange }: { persona: Persona | nul
           </Field>
           <DialogFooter>
             {persona && (
-              <Button type="button" variant="destructive" onClick={() =>
-                remove.mutate({ id: persona.id }, { onSuccess: (r) => { if (r) { toast.success(`${persona.label} removed; its accounts are unassigned`); onOpenChange(false); } } })}>
-                Remove persona
-              </Button>
+              <Later why={remove.why}>
+                <Button type="button" variant="destructive" disabled={!!remove.why} onClick={() =>
+                  remove.mutate({ id: persona.id }, { onSuccess: (r) => { if (r) { toast.success(`${persona.label} removed; its accounts are unassigned`); onOpenChange(false); } } })}>
+                  Remove persona
+                </Button>
+              </Later>
             )}
             <span className="flex-1" />
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!valid || save.isPending}>{persona ? "Save" : "Add persona"}</Button>
+            <Later why={save.why}>
+              <Button type="submit" disabled={!valid || save.isPending || !!save.why}>{persona ? "Save" : "Add persona"}</Button>
+            </Later>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -183,11 +188,12 @@ export function PersonasSection() {
     setEditing(p);
     setOpen(true);
   };
+  const addWhy = laterWhy("Adding a persona");
   return (
     <SettingsPage
       title="Personas"
       description="The sides of your work: personal, an employer, a client. Each commits under its own name and uses its own accounts, and work never crosses from one to another."
-      actions={<Button onClick={() => edit(null)}><Icon name="add" /> Add persona</Button>}
+      actions={<Later why={addWhy}><Button disabled={!!addWhy} onClick={() => edit(null)}><Icon name="add" /> Add persona</Button></Later>}
     >
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {personas.data?.map((p) => {

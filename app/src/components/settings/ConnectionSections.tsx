@@ -8,7 +8,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AccessDetails } from "@/components/AccessDetails";
 import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/settings/Controls";
-import { useAccounts, usePersonas, useWrite } from "@/components/settings/store";
+import { Later } from "@/components/settings/Later";
+import { laterWhy, useAccounts, usePersonas, useWrite } from "@/components/settings/store";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { PROVIDERS, type GitAccount, type Provider } from "@/lib/connections";
 import { api } from "@/lib/engine";
@@ -112,24 +113,28 @@ function AccountRow({ a }: { a: GitAccount }) {
         {a.owners.length > 0 && <span className="truncate text-xs text-muted-foreground">Reaches {a.owners.join(", ")}</span>}
       </div>
       {persona && <PersonaDot color={persona.color} />}
-      <NativeSelect aria-label={`Persona for ${a.login}`} value={a.persona ?? ""}
-        onChange={(e) => update.mutate({ id: a.id, patch: { persona: e.target.value || null } }, { onSuccess: (r) => r && toast.success(`${a.login} now works for ${personas.data?.find((p) => p.id === e.target.value)?.label ?? "no persona"}`) })}>
-        <NativeSelectOption value="">No persona</NativeSelectOption>
-        {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
-      </NativeSelect>
+      <Later why={update.why}>
+        <NativeSelect aria-label={`Persona for ${a.login}`} value={a.persona ?? ""} disabled={!!update.why}
+          onChange={(e) => update.mutate({ id: a.id, patch: { persona: e.target.value || null } }, { onSuccess: (r) => r && toast.success(`${a.login} now works for ${personas.data?.find((p) => p.id === e.target.value)?.label ?? "no persona"}`) })}>
+          <NativeSelectOption value="">No persona</NativeSelectOption>
+          {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
+        </NativeSelect>
+      </Later>
       {a.state !== "connected" && (
-        <Button variant="outline" onClick={() => update.mutate({ id: a.id, patch: { state: "connected", kept: "The system keychain" } }, { onSuccess: (r) => r && toast.success(`${a.login} signed in`) })}>
-          Sign in
-        </Button>
+        <Later why={update.why}>
+          <Button variant="outline" disabled={!!update.why} onClick={() => update.mutate({ id: a.id, patch: { state: "connected", kept: "The system keychain" } }, { onSuccess: (r) => r && toast.success(`${a.login} signed in`) })}>
+            Sign in
+          </Button>
+        </Later>
       )}
       <DropdownMenu>
         <DropdownMenuTrigger render={<IconButton label={`More for ${a.login}`} icon="more_horiz" />} />
         <DropdownMenuContent align="end" width="auto">
           <DropdownMenuItem disabled><Icon name="key" /> Kept in: {a.kept}</DropdownMenuItem>
-          {a.state === "connected" && (
+          {a.state === "connected" && !update.why && (
             <DropdownMenuItem onClick={() => update.mutate({ id: a.id, patch: { state: "signed-out", kept: "Not signed in here" } })}><Icon name="logout" /> Sign out on this device</DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => remove.mutate({ id: a.id }, { onSuccess: (r) => r && toast.success(`${a.login} removed`) })}><Icon name="delete" /> Remove account</DropdownMenuItem>
+          {!remove.why && <DropdownMenuItem onClick={() => remove.mutate({ id: a.id }, { onSuccess: (r) => r && toast.success(`${a.login} removed`) })}><Icon name="delete" /> Remove account</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -142,19 +147,22 @@ export function AccountsSection() {
   const [adding, setAdding] = useState<Provider | null>(null);
   const byProvider = (Object.keys(PROVIDERS) as Provider[]).map((p) => ({ p, list: accounts.data?.filter((a) => a.provider === p) ?? [] }));
   const unassigned = accounts.data?.filter((a) => !a.persona) ?? [];
+  const addWhy = laterWhy("Adding an account");
   return (
     <SettingsPage
       title="Accounts & repos"
       description="The accounts agents use to reach your repos. Add as many as you have, on any provider; each works for one persona, and the repo's owner decides which one an agent gets."
       actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button />}><Icon name="add" /> Add account</DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
-              <DropdownMenuItem key={p} onClick={() => setAdding(p)}><Icon name={PROVIDERS[p].icon} /> {PROVIDERS[p].label}</DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Later why={addWhy}>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button />} disabled={!!addWhy}><Icon name="add" /> Add account</DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
+                <DropdownMenuItem key={p} onClick={() => setAdding(p)}><Icon name={PROVIDERS[p].icon} /> {PROVIDERS[p].label}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Later>
       }
     >
       {unassigned.length > 0 && (
@@ -164,21 +172,23 @@ export function AccountsSection() {
       )}
       {byProvider.filter((g) => g.list.length > 0).map(({ p, list }) => (
         <Group key={p} title={PROVIDERS[p].label} description={PROVIDERS[p].scopes}
-          actions={<Button variant="ghost" size="sm" onClick={() => setAdding(p)}><Icon name="add" /> Another {PROVIDERS[p].label} account</Button>}>
+          actions={<Later why={addWhy}><Button variant="ghost" size="sm" disabled={!!addWhy} onClick={() => setAdding(p)}><Icon name="add" /> Another {PROVIDERS[p].label} account</Button></Later>}>
           {list.map((a) => <AccountRow key={a.id} a={a} />)}
         </Group>
       ))}
       <Group title="Connect another provider">
         <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-3">
           {byProvider.filter((g) => g.list.length === 0).map(({ p }) => (
-            <button key={p} type="button" onClick={() => setAdding(p)}
-              className="flex items-center gap-3 bg-card p-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-              <Icon name={PROVIDERS[p].icon} />
-              <span className="flex flex-col">
-                <span className="font-medium">{PROVIDERS[p].label}</span>
-                <span className="text-xs text-muted-foreground">{PROVIDERS[p].scopes}</span>
-              </span>
-            </button>
+            <Later key={p} why={addWhy} className="flex bg-card">
+              <button type="button" disabled={!!addWhy} onClick={() => setAdding(p)}
+                className="flex w-full items-center gap-3 bg-card p-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50">
+                <Icon name={PROVIDERS[p].icon} />
+                <span className="flex flex-col">
+                  <span className="font-medium">{PROVIDERS[p].label}</span>
+                  <span className="text-xs text-muted-foreground">{PROVIDERS[p].scopes}</span>
+                </span>
+              </button>
+            </Later>
           ))}
         </div>
       </Group>

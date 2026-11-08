@@ -5527,7 +5527,9 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-user-notifications",
+ "windows",
  "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]

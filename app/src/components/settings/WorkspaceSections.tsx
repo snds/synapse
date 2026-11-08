@@ -8,7 +8,8 @@ import {
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/settings/Controls";
-import { usePersonas, useUpkeep, useWorkspaces, useWrite, WRITES_HERE, notYet } from "@/components/settings/store";
+import { Later } from "@/components/settings/Later";
+import { laterWhy, usePersonas, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
 import { SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ruleFiles, SCHEDULES, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
@@ -58,19 +59,25 @@ export function WorkspacesSection() {
                   {w.files !== null && <> · {w.files.toLocaleString()} files</>}
                 </span>
               </div>
-              <NativeSelect aria-label={`Persona for ${w.name}`} value={w.persona ?? ""}
-                onChange={(e) => update.mutate({ path: w.path, patch: { persona: e.target.value || null } })}>
-                <NativeSelectOption value="">Any persona</NativeSelectOption>
-                {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
-              </NativeSelect>
+              <Later why={update.why}>
+                <NativeSelect aria-label={`Persona for ${w.name}`} value={w.persona ?? ""} disabled={!!update.why}
+                  onChange={(e) => update.mutate({ path: w.path, patch: { persona: e.target.value || null } })}>
+                  <NativeSelectOption value="">Any persona</NativeSelectOption>
+                  {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
+                </NativeSelect>
+              </Later>
               {persona && <PersonaDot color={persona.color} />}
-              {!w.open && <Button variant="outline" onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} is open`) })}>Open</Button>}
+              {!w.open && (
+                <Later why={open.why}>
+                  <Button variant="outline" disabled={!!open.why} onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} is open`) })}>Open</Button>
+                </Later>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger render={<IconButton label={`More for ${w.name}`} icon="more_horiz" />} />
                 <DropdownMenuContent align="end" width="auto">
                   {w.open && <DropdownMenuItem render={<Link to="/merge" />}><Icon name="input" /> Import into this workspace…</DropdownMenuItem>}
                   <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast.success("Path copied"))}><Icon name="content_copy" /> Copy its path</DropdownMenuItem>
-                  {!w.open && (
+                  {!w.open && !forget.why && (
                     <DropdownMenuItem onClick={() => forget.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} forgotten. Its files are untouched.`) })}>
                       <Icon name="do_not_disturb_on" /> Forget (keeps its files)
                     </DropdownMenuItem>
@@ -153,12 +160,10 @@ export function UpkeepSection() {
   const upkeep = useUpkeep();
   const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup") });
   const set = useWrite<Upkeep>("upkeep", "upkeep_set", "Changing upkeep");
+  const scanWhy = laterWhy("A full sweep");
   const scan = useMutation({
     mutationFn: async () => {
-      if (!WRITES_HERE) {
-        notYet("A full sweep");
-        return null;
-      }
+      if (scanWhy) return null;
       await new Promise((r) => setTimeout(r, 900)); // the sample sweep takes a moment, as a real one would
       return sampleOnly<Upkeep>("upkeep_scan");
     },
@@ -186,9 +191,11 @@ export function UpkeepSection() {
               : "Checks the workspace's setup against what's installed here."}
           </span>
         </div>
-        <Button size="lg" disabled={scan.isPending} onClick={() => scan.mutate()}>
-          {scan.isPending ? <Spinner /> : <Icon name="radar" />} Check now
-        </Button>
+        <Later why={scanWhy}>
+          <Button size="lg" disabled={scan.isPending || !!scanWhy} onClick={() => scan.mutate()}>
+            {scan.isPending ? <Spinner /> : <Icon name="radar" />} Check now
+          </Button>
+        </Later>
       </div>
 
       {waiting.length > 0 && (
@@ -202,17 +209,19 @@ export function UpkeepSection() {
 
       <Group title="Automatically">
         <Row label="Keep this device set up" description="Checks in the background, with no window open."
-          control={<Switch aria-label="Keep this device set up" checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { automatic: on } })} />} />
+          control={<Later why={set.why}><Switch aria-label="Keep this device set up" disabled={!!set.why} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { automatic: on } })} /></Later>} />
         <Row label="How often" htmlFor="upkeep-schedule"
           control={
-            <NativeSelect id="upkeep-schedule" disabled={!u?.automatic} value={u?.schedule ?? "daily"}
-              onChange={(e) => set.mutate({ patch: { schedule: e.target.value as Upkeep["schedule"] } })}>
-              {Object.entries(SCHEDULES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}
-            </NativeSelect>
+            <Later why={set.why}>
+              <NativeSelect id="upkeep-schedule" disabled={!u?.automatic || !!set.why} value={u?.schedule ?? "daily"}
+                onChange={(e) => set.mutate({ patch: { schedule: e.target.value as Upkeep["schedule"] } })}>
+                {Object.entries(SCHEDULES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}
+              </NativeSelect>
+            </Later>
           } />
         <Row label="Fix what's safe without asking"
           description="Only fixes the workspace marks as backed up, which can be undone. Anything touching identities, credentials, hooks or agent permissions always waits for you."
-          control={<Switch aria-label="Fix what's safe without asking" checked={u?.fix_safe ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { fix_safe: on } })} />} />
+          control={<Later why={set.why}><Switch aria-label="Fix what's safe without asking" disabled={!!set.why} checked={u?.fix_safe ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { fix_safe: on } })} /></Later>} />
       </Group>
 
       <div id="upkeep-details">
