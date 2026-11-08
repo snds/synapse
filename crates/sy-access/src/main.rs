@@ -2,6 +2,9 @@
 //!
 //!   sy-access serve [--device <id>] [--data <dir>]
 //!   sy-access register helper|ui|admin <program> [--data <dir>]
+//!   sy-access register helper|ui|admin <installed program> --next <new build's program>
+//!                 (D202: the Mac's rebuild adds a new build's hash to a program you registered;
+//!                 it never registers one)
 //!   sy-access helpers [--data <dir>]
 //!   sy-access status [--data <dir>]
 //!   sy-access ask (--url <repo URL> | --service <name> | --default) [--remote <url>]...
@@ -20,9 +23,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::json;
-use sy_access::daemon::{self, Registry, Role};
+use sy_access::daemon::{self, CarriedForward, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> [--next <new build>] | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -61,8 +64,39 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
         "register" => {
             let (Some(role), Some(exe)) = (args.get(1).and_then(|r| Role::parse(r)), args.get(2))
             else {
-                return Ok((2, "sy-access register helper|ui|admin <program>".into()));
+                return Ok((
+                    2,
+                    "sy-access register helper|ui|admin <program> [--next <new build's program>]"
+                        .into(),
+                ));
             };
+            if let Some(next) = flag(args, "--next") {
+                return match Registry::carry_forward(
+                    &data(args)?,
+                    Path::new(exe),
+                    Path::new(next),
+                    role,
+                )? {
+                    CarriedForward::Recorded(r) => Ok((
+                        0,
+                        format!(
+                            "{} ({}): the new build from {next} is accepted there too, SHA-256 {}",
+                            r.path,
+                            r.role.name(),
+                            r.next_sha256.as_deref().unwrap_or(&r.sha256)
+                        ),
+                    )),
+                    CarriedForward::NotRegistered(path) => Ok((
+                        0,
+                        format!(
+                            "{path} isn't registered as {}, so nothing was carried forward. \
+                             Register it once from your own terminal: sy-access register {} \"{path}\"",
+                            role.name(),
+                            role.name()
+                        ),
+                    )),
+                };
+            }
             let r = Registry::register(&data(args)?, Path::new(exe), role)?;
             Ok((
                 0,
@@ -84,7 +118,14 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
                 0,
                 reg.helpers
                     .iter()
-                    .map(|h| format!("{:?}\t{}\t{}", h.role, h.path, &h.sha256[..16]))
+                    .map(|h| {
+                        let next = h
+                            .next_sha256
+                            .as_deref()
+                            .map(|n| format!("\tnext {}", &n[..16.min(n.len())]))
+                            .unwrap_or_default();
+                        format!("{:?}\t{}\t{}{next}", h.role, h.path, &h.sha256[..16])
+                    })
                     .collect::<Vec<_>>()
                     .join("\n"),
             ))
