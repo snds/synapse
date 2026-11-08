@@ -549,6 +549,16 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 
 Each instance gets only its persona's rules block, pointer skills and gateway entries. Two Claude desktop installs, one per persona, each routed correctly (A8). The installer's records gain the instance and persona each write is for.
 
+**Built 2026-11-08** (`crates/sy-surface/src/instances.rs`; [D202](../plan/decisions.md#d202)):
+
+- **Instances** are listed per device in `instances.toml` in the access folder ([example](instances.example.toml)): `claude-desktop@work`, its persona, and for a second install, its own folder and the app's usual folder it stands in for. The persona's class comes from the file or from `personas/<persona>.md`. Two instances of one app reading one folder are refused, since they can't be told apart.
+- **Gateway entries:** `sy access surfaces` and the D197 keeper place one set per install. An instance gets Health and only the services routed to an identity of its class: in the example, the home install gets `linear-sy`, the work install `jira-sy`. An app with no instance listed stays one install for every persona, as before. An app that shares a file with an instance (Cursor's CLI) shares its persona. The plan says which install each file is for, and which instance has no MCP config in its folder.
+- **Rules and skills:** the Surface installer plans an instance by its id (`surface: "claude-desktop@work"`). It writes to the instance's own folder, its block names the persona, and a skill whose frontmatter names another persona is left out. A place the instance shares with the usual install is left alone.
+- **Records** carry the instance and persona: the gateway's (`placement`) and the installer's (`surface_instance`, `persona`; `install-record.schema.json` gains `persona`).
+- **Checked:** 6 instance tests (two installs each in its own folder, the usual install with and without an instance, refused lists, a shared file, the example), an installer test (own folder, the persona in the block, another persona's skill left out, records, a clean undo), and a placement test (two Claude desktop installs and a shared app, each with only its persona's services; records; undo).
+
+**Not yet:** instances in the app's screens (they're listed by hand); A8's run with two real Claude desktop installs (Sean's Mac); the off-device wall in the plan (the access process still refuses an employer identity on a personal device at request time).
+
 ### 15. Sealed facts
 
 - **The persona store:** sensitive values, `age`-encrypted (D73, D77) under the persona's key, outside git, in the app's data folder; per device until Stage 6 (D111).

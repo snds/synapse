@@ -8,7 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
-use sy_access::surfaces::{self, Shape, Target};
+#[cfg(test)]
+use sy_access::surfaces::Shape;
+use sy_access::surfaces::{self, Target};
 
 /// The switch, in the app's own `settings.json`.
 pub const KEY: &str = "agent_tools.keep";
@@ -36,30 +38,46 @@ pub fn services(access: &Path, workspace: &Path) -> Vec<String> {
     out
 }
 
-/// Every agent app's user-level MCP config on this device, in a format Synapse can edit. Apps that
+/// Every agent app's user-level MCP config on this device, in a format Synapse can edit: one per
+/// install when `instances.toml` lists them (item 14, D202), each tied to its persona. Apps that
 /// share a file (Cursor's app and CLI) are one target.
 pub fn targets() -> Vec<Target> {
+    targets_for(sy_access::daemon::data_dir().as_deref(), None)
+}
+
+/// [`targets`], with the instances in `access` and persona files in `workspace`. An
+/// `instances.toml` that doesn't read places nothing for any listed app's instances; the usual
+/// installs still get their entries.
+pub fn targets_for(access: Option<&Path>, workspace: Option<&Path>) -> Vec<Target> {
     let Ok(catalog) = sy_surface::catalog() else {
         return vec![];
     };
     let env = sy_surface::Env::here(false);
+    let instances = access
+        .and_then(|a| sy_surface::instances::load(a, &catalog, workspace).ok())
+        .unwrap_or_default();
     let mut out: Vec<Target> = vec![];
-    for c in sy_surface::mcp_configs(&catalog, &env) {
-        let Some(shape) = Shape::for_app(&c.app, &c.format) else {
-            continue;
-        };
-        if let Some(t) = out.iter_mut().find(|t| t.path == c.path) {
-            t.apps.push(c.app);
-            continue;
-        }
-        out.push(Target {
-            apps: vec![c.app],
-            path: c.path,
-            key: c.key,
-            shape,
-        });
+    for (c, i) in sy_surface::instance_mcp_configs(&catalog, &env, &instances) {
+        surfaces::add_target(
+            &mut out,
+            c.app,
+            c.path,
+            c.key,
+            &c.format,
+            placement(i.as_ref()),
+        );
     }
     out
+}
+
+/// An instance's placement.
+pub fn placement(i: Option<&sy_surface::instances::Instance>) -> Option<surfaces::Placement> {
+    let i = i?;
+    Some(surfaces::Placement {
+        instance: i.id.clone(),
+        persona: i.persona.clone(),
+        class: i.class.clone()?,
+    })
 }
 
 /// `sy` beside this service, which every entry runs; none when it isn't there (a bare service).
@@ -79,7 +97,10 @@ pub fn keep(
     targets: &[Target],
     sy: &Path,
 ) -> Result<Vec<String>, String> {
-    let plan = surfaces::plan(access, targets, sy, &services(access, workspace));
+    let classes = sy_access::daemon::load_policy(access)
+        .map(|p| surfaces::service_classes(&p))
+        .unwrap_or_default();
+    let plan = surfaces::plan_placed(access, targets, sy, &services(access, workspace), &classes);
     if plan.changes.is_empty() {
         return Ok(vec![]);
     }
@@ -107,6 +128,7 @@ mod tests {
             path: d.path().join(".claude.json"),
             key: "mcpServers".into(),
             shape: Shape::Typed,
+            placement: None,
         };
         let ws = d.path().join("workspace");
         let done = keep(&access, &ws, std::slice::from_ref(&t), &sy).unwrap();

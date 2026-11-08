@@ -254,7 +254,8 @@ Commands:
                         and with --workspace, Synapse's own sy-health server for that workspace
                         (D194). With --project, that project's own configs (.mcp.json…) instead,
                         only the services its repo's routes cover; a config git tracks is left
-                        alone, and one Synapse writes is kept out of git (D201). With no flag,
+                        alone, and one Synapse writes is kept out of git (D201). Installs
+                        listed in instances.toml get only their persona's services (D202). With no flag,
                         the changes it would make; --apply makes them, backed up and recorded;
                         --uninstall takes them out
   access hosted [--done <item> | --on <item>] [--json]
@@ -6608,12 +6609,6 @@ fn access_doors(args: &[String]) -> (u8, String) {
     }
 }
 
-/// How each app writes a stdio MCP server, for the gateway's entries (Stage 4 item 13). An app
-/// missing here is listed as not supported yet rather than written in a shape it may not read.
-fn mcp_shape(app: &str, format: &str) -> Option<sy_access::surfaces::Shape> {
-    sy_access::surfaces::Shape::for_app(app, format)
-}
-
 /// `sy access surfaces [--apply | --uninstall]` (Stage 4 item 13): the gateway's entries
 /// (`linear-sy`…, one per service the policy routes) in the MCP config of every agent app found
 /// here. With no flag, the plan; `--apply` writes it with backups and records; `--uninstall` puts
@@ -6702,34 +6697,62 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
     let env = sy_surface::Env::here(false);
     let mut targets: Vec<surfaces::Target> = vec![];
     let mut unsupported = vec![];
-    let configs = match &project {
-        Some(root) => sy_surface::project_mcp_configs(&catalog, &env, root),
-        None => sy_surface::mcp_configs(&catalog, &env),
+    // Each install of an app, tied to its persona (item 14, D202), from instances.toml.
+    let ws_flag = flag(args, "--workspace").map(PathBuf::from);
+    let instances = match sy_surface::instances::load(&access, &catalog, ws_flag.as_deref()) {
+        Ok(i) => i,
+        Err(e) => return (1, format!("sy access surfaces: {e}")),
     };
-    for c in configs {
-        let Some(shape) = mcp_shape(&c.app, &c.format) else {
-            unsupported.push(format!(
-                "  {} ({}): its MCP format isn't supported yet",
-                c.app,
-                c.path.display()
-            ));
-            continue;
-        };
-        // Apps that share a file (Cursor's app and CLI) get one target.
-        if let Some(t) = targets.iter_mut().find(|t| t.path == c.path) {
-            t.apps.push(c.app);
-            continue;
-        }
-        targets.push(surfaces::Target {
-            apps: vec![c.app],
-            path: c.path,
-            key: c.key,
-            shape,
+    let configs: Vec<(
+        sy_surface::McpConfig,
+        Option<sy_surface::instances::Instance>,
+    )> = match &project {
+        Some(root) => sy_surface::project_mcp_configs(&catalog, &env, root)
+            .into_iter()
+            .map(|c| (c, None))
+            .collect(),
+        None => sy_surface::instance_mcp_configs(&catalog, &env, &instances),
+    };
+    for (c, i) in configs {
+        let placement = i.as_ref().and_then(|i| {
+            Some(surfaces::Placement {
+                instance: i.id.clone(),
+                persona: i.persona.clone(),
+                class: i.class.clone()?,
+            })
         });
+        let (app, path) = (c.app.clone(), c.path.clone());
+        if !surfaces::add_target(&mut targets, c.app, c.path, c.key, &c.format, placement) {
+            unsupported.push(format!(
+                "  {app} ({}): its MCP format isn't supported yet",
+                path.display()
+            ));
+        }
     }
+    // An instance none of whose app's MCP configs sits in its own folder gets no entries: say so.
+    if project.is_none() {
+        let found: Vec<String> = sy_surface::mcp_configs(&catalog, &env)
+            .into_iter()
+            .map(|c| c.app)
+            .collect();
+        for i in &instances {
+            let placed = targets
+                .iter()
+                .any(|t| t.placement.as_ref().is_some_and(|p| p.instance == i.id));
+            if !placed && found.iter().any(|a| a == i.surface()) {
+                unsupported.push(format!(
+                    "  {}: none of {}'s MCP configs is inside {}, so this install gets no entries",
+                    i.id,
+                    i.surface(),
+                    i.folder.as_deref().unwrap_or("its folder")
+                ));
+            }
+        }
+    }
+    let classes = surfaces::service_classes(&policy);
     let plan = match &project {
         Some(root) => surfaces::plan_project(&access, root, &targets, &sy, &services),
-        None => surfaces::plan(&access, &targets, &sy, &services),
+        None => surfaces::plan_placed(&access, &targets, &sy, &services, &classes),
     };
     let endpoints: Vec<(String, String)> = policy
         .routes
@@ -6763,8 +6786,14 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
         ));
     }
     for c in &plan.changes {
+        let who = targets
+            .iter()
+            .find(|t| t.path.display().to_string() == c.path)
+            .and_then(|t| t.placement.as_ref())
+            .map(|p| format!(", {} for {} ({})", p.instance, p.persona, p.class))
+            .unwrap_or_default();
         out.push(format!(
-            "  {} ({}): add {}",
+            "  {} ({}{who}): add {}",
             c.path,
             c.apps.join(", "),
             c.entries.join(", ")

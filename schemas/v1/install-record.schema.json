@@ -13,7 +13,12 @@
   "additionalProperties": false,
   "properties": {
     "surface_instance": {
-      "type": "string"
+      "type": "string",
+      "description": "The app's id, or one install of it: claude-desktop@work (Stage 4 item 14)"
+    },
+    "persona": {
+      "type": "string",
+      "description": "The persona the install is for, when it's tied to one (Stage 4 item 14)"
     },
     "path": {
       "type": "string"
