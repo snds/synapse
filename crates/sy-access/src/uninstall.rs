@@ -171,7 +171,7 @@ pub fn list(w: &Where) -> Vec<Item> {
             });
         }
     }
-    out.sort_by(|a, b| b.order.cmp(&a.order));
+    out.sort_by_key(|i| std::cmp::Reverse(i.order));
     out
 }
 

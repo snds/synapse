@@ -5188,6 +5188,7 @@ name = "sy-access"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "chrono",
  "directories",
  "getrandom 0.4.3",
  "nix 0.30.1",
@@ -5195,6 +5196,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sy-model",
+ "sy-surface",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
  "ureq",
