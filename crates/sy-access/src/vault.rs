@@ -30,7 +30,7 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::daemon::{Held, Renewal};
+use crate::daemon::{Held, RenewKind, Renewal};
 use crate::policy::OPEN_CLASS;
 use crate::signin::Secret;
 
@@ -229,6 +229,9 @@ struct Entry {
     client_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resource: Option<String>,
+    /// How the token renews (D209); none means an MCP server's OAuth refresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    renew_kind: Option<String>,
 }
 
 impl Drop for Entry {
@@ -250,6 +253,9 @@ impl Entry {
             token_endpoint: r.map(|r| r.token_endpoint.clone()),
             client_id: r.map(|r| r.client_id.clone()),
             resource: r.map(|r| r.resource.clone()),
+            renew_kind: r
+                .filter(|r| r.kind != RenewKind::McpOAuth)
+                .map(|r| r.kind.name().to_owned()),
         }
     }
     fn held(&self) -> Held {
@@ -265,6 +271,11 @@ impl Entry {
                 token_endpoint: e.clone(),
                 client_id: c.clone(),
                 resource: r.clone(),
+                kind: self
+                    .renew_kind
+                    .as_deref()
+                    .and_then(RenewKind::parse)
+                    .unwrap_or_default(),
             }),
             _ => None,
         };

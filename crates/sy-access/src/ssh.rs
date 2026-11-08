@@ -2,10 +2,13 @@
 //! access process which identity owns the repo, then runs the real `ssh` offering only that
 //! identity's key, so the SSH agent can't sign you in as whichever account's key comes first.
 //!
-//! - **The key stays in your SSH agent** (the Bitwarden desktop agent for personal keys, a
-//!   device-local one for employer keys, as the access plan says). The access process's folder
-//!   holds only each identity's public key, `ssh/<identity>.pub`, which tells `ssh` which of the
-//!   agent's keys to offer (`IdentitiesOnly`). No private key passes through here.
+//! - **The key is in your SSH agent** (the Bitwarden desktop agent for personal keys, a
+//!   device-local one for employer keys, as the access plan says), or kept in the access
+//!   process's vault (D209). A kept key never leaves the access process: for a released repo it
+//!   opens a session of its own SSH agent ([`crate::agent`]) that lists and signs with only that
+//!   key, and `ssh` is pointed at it (`IdentityAgent`). The access process's folder holds each
+//!   identity's public key, `ssh/<identity>.pub`, which tells `ssh` which key to offer
+//!   (`IdentitiesOnly`). No private key passes through `sy`.
 //! - **Your SSH config can't add other keys.** `ssh` runs with `-F none`; what the config says
 //!   about reaching the host (its agent socket, a proxy, another host name or port, such as
 //!   `ssh.github.com:443`) is read first with `ssh -G` and carried over. Its keys aren't.
@@ -158,8 +161,9 @@ pub fn carried(g_output: &str, port_given: bool) -> Vec<String> {
     out
 }
 
-/// The real `ssh`'s arguments: only `key` offered, the config's keys left out.
-pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
+/// The real `ssh`'s arguments: only `key` offered, the config's keys left out. With `agent` (the
+/// access process's session for a kept key), that agent replaces the config's.
+pub fn command(g: &GitSsh, key: &Path, carried: &[String], agent: Option<&Path>) -> Vec<String> {
     let mut a: Vec<String> = vec![
         "-F".into(),
         "none".into(),
@@ -168,7 +172,19 @@ pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
         "-o".into(),
         format!("IdentityFile=\"{}\"", key.display()),
     ];
-    a.extend(carried.iter().cloned());
+    match agent {
+        Some(sock) => {
+            a.extend(["-o".into(), format!("IdentityAgent=\"{}\"", sock.display())]);
+            let mut it = carried.iter();
+            while let Some(flag) = it.next() {
+                let Some(opt) = it.next() else { break };
+                if !opt.starts_with("IdentityAgent=") {
+                    a.extend([flag.clone(), opt.clone()]);
+                }
+            }
+        }
+        None => a.extend(carried.iter().cloned()),
+    }
     a.extend(g.options.iter().cloned());
     a.push(g.destination.clone());
     if let Some(c) = &g.command {
@@ -177,35 +193,73 @@ pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
     a
 }
 
-/// The identity the access process gives this repo, and its public key. Err is the refusal.
-pub fn key_for(g: &GitSsh, cwd: &Path, data: &Path) -> Result<(String, PathBuf), String> {
+/// What `sy ssh` uses for a repo: the identity, its public key, and the access process's agent
+/// session when the key is kept in the vault (D209).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Use {
+    pub identity: String,
+    pub key: PathBuf,
+    pub agent: Option<PathBuf>,
+}
+
+/// The identity the access process gives this repo, its public key and, for a kept key, the
+/// agent session to sign with. Err is the refusal.
+pub fn key_for(g: &GitSsh, cwd: &Path, data: &Path) -> Result<Use, String> {
     let target = g.target()?;
     let remotes = crate::policy::remotes_in(cwd).unwrap_or_default();
-    let d = crate::client::decide(
-        data,
-        "ssh",
-        serde_json::json!({
+    let params = serde_json::json!({
+        "ask": {
             "target": {"kind": "repo", "value": target},
             "remotes": remotes,
             "surface": "terminal",
-        }),
-    );
-    match d.outcome {
-        crate::engine::Outcome::Release { identity, .. } => {
+        },
+    });
+    used(data, &session(data, params)?)
+}
+
+/// Reads `ssh.session`'s answer.
+pub fn used(data: &Path, answer: &serde_json::Value) -> Result<Use, String> {
+    match answer["outcome"]["outcome"].as_str() {
+        Some("release") => {
+            let identity = answer["outcome"]["identity"]
+                .as_str()
+                .ok_or("the access process answered with something unreadable")?
+                .to_owned();
             let key = key_path(data, &identity);
-            if key.is_file() {
-                Ok((identity, key))
-            } else {
-                Err(format!(
-                    "{identity} has no SSH key here. Put its public key at {} (the private key stays in your SSH agent)",
+            if !key.is_file() {
+                return Err(format!(
+                    "{identity} has no SSH key here ({}). Make one with sy-access ssh-key generate {identity}, or import the public key of one in your SSH agent with sy-access ssh-key import {identity} --public <file>",
                     key.display()
-                ))
+                ));
             }
+            Ok(Use {
+                identity,
+                key,
+                agent: answer["agent"].as_str().map(PathBuf::from),
+            })
         }
-        crate::engine::Outcome::Refuse { reason, fix, .. } => {
-            Err(format!("{reason}. {}", crate::doors::capitalised(&fix)))
+        _ => {
+            let reason = answer["outcome"]["reason"].as_str().unwrap_or("refused");
+            let fix = answer["outcome"]["fix"].as_str().unwrap_or_default();
+            Err(if fix.is_empty() {
+                reason.to_owned()
+            } else {
+                format!("{reason}. {}", crate::doors::capitalised(fix))
+            })
         }
     }
+}
+
+/// Asks the access process for an SSH session (`ssh.session`).
+#[cfg(unix)]
+pub fn session(data: &Path, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    let mut c = crate::client::Client::connect(data, "ssh")?;
+    c.call("ssh.session", params)
+}
+
+#[cfg(not(unix))]
+pub fn session(_: &Path, _: serde_json::Value) -> Result<serde_json::Value, String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
 }
 
 /// The real `ssh` on PATH.
@@ -214,4 +268,118 @@ pub fn real_ssh(path_var: &std::ffi::OsStr) -> Option<PathBuf> {
         let exe = dir.join(if cfg!(windows) { "ssh.exe" } else { "ssh" });
         exe.is_file().then_some(exe)
     })
+}
+
+// ------------------------------------------------------------------ keys on the new storage (D209)
+//
+// An identity's SSH key can live in your own agent (D205: the access process keeps only its
+// public key), or be generated or imported into the access process's vault (item 7, D209). A kept
+// private key is sealed in the identity's class, never written to disk in plain, and never leaves
+// the access process: its own agent signs with it ([`crate::agent`]).
+
+/// The vault entry that holds an identity's private key.
+pub fn vault_name(identity: &str) -> String {
+    format!("ssh:{identity}")
+}
+
+/// A public key line that `ssh` will take as an identity file: a known type and its base64 key.
+pub fn public_ok(line: &str) -> bool {
+    let mut parts = line.split_whitespace();
+    let (Some(kind), Some(key)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let known = matches!(kind, "ssh-ed25519" | "ssh-rsa")
+        || kind.starts_with("ecdsa-sha2-")
+        || kind.starts_with("sk-ssh-ed25519@")
+        || kind.starts_with("sk-ecdsa-sha2-");
+    known
+        && key.len() > 40
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+        && !line.contains('\n')
+}
+
+/// The private key a file holds and its public line, through `ssh-keygen -y` with no passphrase.
+/// A key with a passphrase is refused: it can't be added to the agent unattended, so it stays in
+/// your own agent and only its public key is imported.
+pub fn read_private(path: &Path) -> Result<(crate::signin::Secret, String), String> {
+    let out = std::process::Command::new("ssh-keygen")
+        .args(["-y", "-P", "", "-f"])
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("ssh-keygen didn't run: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{} isn't a private key without a passphrase. Keep a key with a passphrase in your SSH agent, and import its public key with --public",
+            path.display()
+        ));
+    }
+    let public = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if !public_ok(&public) {
+        return Err("ssh-keygen gave something that isn't a public key".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((crate::signin::Secret::new(bytes), public))
+}
+
+/// A new ed25519 key for `identity`, made by `ssh-keygen` in `scratch` (a folder only you can
+/// open), read, then overwritten and removed.
+pub fn generate(scratch: &Path, identity: &str) -> Result<(crate::signin::Secret, String), String> {
+    crate::daemon::private_dir(scratch)?;
+    let key = scratch.join("key");
+    let _ = std::fs::remove_file(&key);
+    let _ = std::fs::remove_file(scratch.join("key.pub"));
+    let status = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C"])
+        .arg(format!("{identity} (sy-access)"))
+        .arg("-f")
+        .arg(&key)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("ssh-keygen didn't run: {e}"))?;
+    let read = if status.success() {
+        read_private(&key)
+    } else {
+        Err("ssh-keygen couldn't make the key".into())
+    };
+    // Overwrite before removing, so the plain key doesn't linger in the file's old blocks.
+    if let Ok(m) = std::fs::metadata(&key) {
+        let _ = std::fs::write(&key, vec![0u8; usize::try_from(m.len()).unwrap_or(0)]);
+    }
+    let _ = std::fs::remove_file(&key);
+    let _ = std::fs::remove_file(scratch.join("key.pub"));
+    let _ = std::fs::remove_dir(scratch);
+    read
+}
+
+/// Writes an identity's public key where `sy ssh` looks for it.
+pub fn write_public(access: &Path, identity: &str, public: &str) -> Result<PathBuf, String> {
+    if !public_ok(public) {
+        return Err("that isn't an SSH public key".into());
+    }
+    let p = key_path(access, identity);
+    crate::daemon::private_dir(p.parent().unwrap_or(access))?;
+    std::fs::write(&p, format!("{}\n", public.trim()))
+        .map_err(|e| format!("{}: {e}", p.display()))?;
+    Ok(p)
+}
+
+/// The GitHub login in `ssh -T git@github.com`'s greeting ("Hi <login>! You've successfully
+/// authenticated"), for checking a key signs in as the identity's own account (S11).
+pub fn github_login(greeting: &str) -> Option<String> {
+    let rest = greeting
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Hi "))?;
+    let (login, after) = rest.split_once('!')?;
+    (after.contains("successfully authenticated")
+        && !login.is_empty()
+        && login
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+    .then(|| login.to_owned())
 }
