@@ -552,3 +552,112 @@ fn a_refusal_asks_gh_for_nothing_and_a_missing_token_says_how_to_sign_in() {
     );
     assert!(r["result"].get("password").is_none());
 }
+
+// ---- the next build's hash (D202) ----
+
+fn program(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
+    let p = dir.join(name);
+    std::fs::write(&p, body).unwrap();
+    std::fs::canonicalize(p).unwrap()
+}
+
+#[test]
+fn the_rebuild_never_registers_a_program_itself() {
+    let d = tempfile::tempdir().unwrap();
+    let installed = program(d.path(), "app", "build 1");
+    let staged = program(d.path(), "staged", "build 2, longer");
+    let r = Registry::carry_forward(d.path(), &installed, &staged, Role::Ui).unwrap();
+    assert!(matches!(r, CarriedForward::NotRegistered(_)), "{r:?}");
+    assert!(!helpers_path(d.path()).exists(), "nothing written");
+    // Registered as a helper isn't registered as the UI: the role is carried, never chosen.
+    Registry::register(d.path(), &installed, Role::Helper).unwrap();
+    let r = Registry::carry_forward(d.path(), &installed, &staged, Role::Ui).unwrap();
+    assert!(matches!(r, CarriedForward::NotRegistered(_)), "{r:?}");
+    let reg = Registry::load(d.path()).unwrap();
+    assert_eq!(reg.helpers[0].next_sha256, None);
+    assert!(reg.role_of(&installed).is_ok());
+}
+
+#[test]
+fn a_registered_app_keeps_working_across_an_update() {
+    let d = tempfile::tempdir().unwrap();
+    let installed = program(d.path(), "app", "build 1");
+    let staged = program(d.path(), "staged", "build 2, longer");
+    Registry::register(d.path(), &installed, Role::Ui).unwrap();
+    let r = Registry::carry_forward(d.path(), &installed, &staged, Role::Ui).unwrap();
+    let CarriedForward::Recorded(e) = r else {
+        panic!("{r:?}")
+    };
+    assert_eq!(e.next_sha256, Some(sha256_file(&staged).unwrap()));
+    // The running build still answers before the restart...
+    let reg = Registry::load(d.path()).unwrap();
+    assert_eq!(reg.role_of(&installed), Ok(Role::Ui));
+    // ...and so does the update, once it's installed at the same path.
+    std::fs::write(&installed, "build 2, longer").unwrap();
+    let reg = Registry::load(d.path()).unwrap();
+    assert_eq!(reg.role_of(&installed), Ok(Role::Ui));
+    // The staged copy itself isn't accepted at its own path: only the registered path counts.
+    assert!(reg.role_of(&staged).is_err());
+    // Anything else at that path is refused, as before.
+    std::fs::write(&installed, "something else entirely").unwrap();
+    let e = Registry::load(d.path())
+        .unwrap()
+        .role_of(&installed)
+        .unwrap_err();
+    assert!(e.contains("has changed since it was registered"), "{e}");
+}
+
+#[test]
+fn the_next_update_moves_the_accepted_pair_forward() {
+    let d = tempfile::tempdir().unwrap();
+    let installed = program(d.path(), "app", "build 1");
+    let two = program(d.path(), "two", "build 2, longer");
+    let three = program(d.path(), "three", "build 3, longer still");
+    Registry::register(d.path(), &installed, Role::Ui).unwrap();
+    let v1 = sha256_file(&installed).unwrap();
+    Registry::carry_forward(d.path(), &installed, &two, Role::Ui).unwrap();
+    // Build 2 is installed; the rebuild stages build 3.
+    std::fs::write(&installed, "build 2, longer").unwrap();
+    Registry::carry_forward(d.path(), &installed, &three, Role::Ui).unwrap();
+    let reg = Registry::load(d.path()).unwrap();
+    let h = &reg.helpers[0];
+    assert_eq!(h.sha256, sha256_file(&two).unwrap());
+    assert_eq!(h.next_sha256, Some(sha256_file(&three).unwrap()));
+    assert!(h.sha256 != v1 && h.next_sha256.as_deref() != Some(v1.as_str()));
+    // A second merge before you restart replaces the pending build; the installed one stays.
+    let four = program(d.path(), "four", "build 4, the longest of them");
+    Registry::carry_forward(d.path(), &installed, &four, Role::Ui).unwrap();
+    let h = Registry::load(d.path()).unwrap().helpers[0].clone();
+    assert_eq!(h.sha256, sha256_file(&two).unwrap());
+    assert_eq!(h.next_sha256, Some(sha256_file(&four).unwrap()));
+}
+
+#[test]
+fn a_changed_installed_program_is_never_blessed_by_the_rebuild() {
+    let d = tempfile::tempdir().unwrap();
+    let installed = program(d.path(), "app", "build 1");
+    let staged = program(d.path(), "staged", "build 2, longer");
+    Registry::register(d.path(), &installed, Role::Ui).unwrap();
+    let v1 = sha256_file(&installed).unwrap();
+    // Something replaced the installed program; the rebuild then runs.
+    std::fs::write(&installed, "not one of your builds").unwrap();
+    Registry::carry_forward(d.path(), &installed, &staged, Role::Ui).unwrap();
+    let reg = Registry::load(d.path()).unwrap();
+    assert_eq!(reg.helpers[0].sha256, v1, "the recorded hash stays");
+    assert!(reg.role_of(&installed).is_err());
+}
+
+#[test]
+fn a_registry_from_before_the_next_hash_still_loads() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(
+        helpers_path(d.path()),
+        r#"{"helpers": [{"path": "/x/sy", "sha256": "ab", "role": "helper"}]}"#,
+    )
+    .unwrap();
+    let reg = Registry::load(d.path()).unwrap();
+    assert_eq!(reg.helpers[0].next_sha256, None);
+    // And with no next hash, nothing new is written.
+    let text = serde_json::to_string(&reg).unwrap();
+    assert!(!text.contains("next_sha256"), "{text}");
+}

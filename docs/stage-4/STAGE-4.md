@@ -165,6 +165,13 @@ The access plan's six questions, each answered with throwaway code before anythi
 - **The caller check** on every connection (D110 until builds are signed).
 - **Fails closed:** stopped means every door hands out nothing and says how to fix it (S12).
 
+**Built 2026-11-08, updates keep the app's answer** ([D202](../plan/decisions.md#d202); `crates/sy-access/src/daemon.rs`):
+
+- **The problem:** since D198, every merge gives the Mac a new signed app, and the access process knows the app by its SHA-256. Without this, each update would lock the app out of "ask first" until you registered it again.
+- **The fix:** after it signs the new build, the Mac's rebuild runs `sy-access register ui "<installed app's program>" --next "<new build's program>"`. That adds the new build's hash to the entry you registered, for the same installed path, before the build is offered. The program at that path may match either hash, so the build running now and the update both work.
+- **What it can't do:** it never registers a program. With no entry for that path and role, it changes nothing and says how to register from your own terminal. It never takes a hash from the installed file unless that file already matched one the entry accepted, so a replaced program stays refused. At most two hashes are accepted per program, and the staged copy isn't accepted at its own path.
+- **Trust:** the rebuild runs from your own launchd timer, the same trust as its "register sy" step. An agent's `sy` stays a helper, so it still can't list or answer. The registry is no more writable than before: K2's named residual (a program running as you could edit `helpers.json`) is unchanged, and SP2's signature check is what closes it.
+
 **Built 2026-11-04 (Mac and Linux; Windows with item 17):**
 
 - **`sy-access`** is its own small program (1.8 MB), built from `crates/sy-access/src/main.rs`.
@@ -493,7 +500,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 
 **Built 2026-11-08, ask first in the app** ([D199](../plan/decisions.md#d199); `app/src-tauri/src/approvals.rs`, `app/src/components/Approvals.tsx`):
 
-- **Who asks:** the app's shell, as the access process's `ui` role, registered like any program: `sy-access register ui "<the app's program>"` from your own terminal, and again after each new build. An agent's `sy` is a helper, so it still can't list or answer; the background service never relays these calls.
+- **Who asks:** the app's shell, as the access process's `ui` role, registered like any program: `sy-access register ui "<the app's program>"` from your own terminal, once. Each update from the Mac's rebuild carries over by itself ([D202](../plan/decisions.md#d202), below). An agent's `sy` is a helper, so it still can't list or answer; the background service never relays these calls.
 - **Live:** the shell watches the list (`approvals.list` with `after` and `wait_s`). The access process answers when a call is added, answered or taken off, or after 20 seconds with nothing new.
 - **Told, not interrupted:** a new call is a toast with Review, and a count in the rail ("Waiting for you"); a notification too while the window is behind others (the tool and service only, never the agent's words). Nothing takes the keyboard until you open the list.
 - **The list:** each call's tool, service and identity, the agent's arguments labelled "The agent's words, not checked" and cut to 400 characters, and the time left of its 2 minutes. **Deny** comes first and has the focus; **Allow once** covers that one call.
