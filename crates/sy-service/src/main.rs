@@ -412,7 +412,7 @@ fn tray_loop(
                             )
                             && let Ok(ws) = ix.lock().map(|i| i.root().to_path_buf())
                         {
-                            let targets = sy_service::keeper::targets();
+                            let targets = sy_service::keeper::targets_for(Some(&access), Some(&ws));
                             match sy_service::keeper::keep(&access, &ws, &targets, &sy) {
                                 Ok(done) if !done.is_empty() => {
                                     let data = serde_json::json!({"placed": done});
