@@ -66,6 +66,7 @@ const SCREENS = [
   { name: "Settings: Identities & access, rules and the tester", route: "/settings?section=access&tab=rules" },
   { name: "Settings: Identities & access, activity", route: "/settings?section=access&tab=activity" },
   { name: "Settings: Workspace setup", route: "/settings?section=setup" },
+  { name: "Settings: About", route: "/settings?section=about" },
   { name: "Import: ready to scan", route: "/import?id=imp-sample-2" },
   { name: "Import: the review", route: "/import?id=imp-sample-1" },
   { name: "Import: a finding's sheet", route: "/import?id=imp-sample-1&finding=f-imp-sample-1-0003" },

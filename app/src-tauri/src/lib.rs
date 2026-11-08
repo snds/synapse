@@ -3,7 +3,10 @@
 //! own, and no secrets.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use app_updates::shell::{self as updates_kit, Config, Host, LocalSource};
 
 use serde_json::{Value, json};
 use sy_service::server::{self, Client};
@@ -254,10 +257,125 @@ fn take_link(kept: tauri::State<'_, OpenedLink>) -> Option<String> {
     kept.0.lock().ok().and_then(|mut l| l.take())
 }
 
+/// The event every change in where updates stand is sent on (like `sy:event`; `sy://` is the
+/// secret-reference scheme, D37).
+const UPDATE_EVENT: &str = "sy:update";
+
+/// The setting that holds "Check automatically" (`settings.json`, on by default).
+const AUTO_CHECK: &str = "updates_auto_check";
+
+/// What the update kit asks of this app (U4): where the switch is kept, and that the service steps
+/// aside before the app closes, so it starts again from the new build.
+struct AppHost;
+
+impl Host for AppHost {
+    fn auto_check(&self) -> bool {
+        sy_service::settings::flag(AUTO_CHECK, true)
+    }
+
+    fn set_auto_check(&self, on: bool) -> Result<(), String> {
+        sy_service::settings::set(AUTO_CHECK, Some(if on { "on" } else { "off" }))
+    }
+
+    fn before_restart(&self, _handle: &tauri::AppHandle) {
+        quit_service();
+    }
+}
+
+/// Asks the running service to exit; it starts again from the app (or at login). Quietly does
+/// nothing when no service is running.
+fn quit_service() {
+    let Some(data) = data_dir() else { return };
+    if let Ok(mut c) = Client::connect(&server::socket_path(&data), "app-update") {
+        let _ = c.call("quit", json!({}));
+    }
+}
+
+/// After an update the service may still be the old build (it was running, or its login item
+/// started it again before the new bundle was in place): an older one steps aside, and the next
+/// call starts the one beside this app.
+fn match_service_build() {
+    let Some(data) = data_dir() else { return };
+    let Ok(mut c) = Client::connect(&server::socket_path(&data), "app-build") else {
+        return;
+    };
+    let theirs = c
+        .call("build", json!({}))
+        .ok()
+        .and_then(|v| v.get("commit").and_then(Value::as_str).map(str::to_owned));
+    let ours = sy_service::build::COMMIT;
+    if ours != "unknown" && theirs.as_deref() != Some(ours) {
+        let _ = c.call("quit", json!({}));
+    }
+}
+
+/// The installed copy the Mac's rebuild puts in place (`~/Applications/<name>.app`), and the
+/// updates folder it stages builds in. The local channel runs only in a Mac bundle with a known
+/// build; elsewhere the app says updates are off in this build.
+fn local_source(name: &str, identifier: &str) -> Option<LocalSource> {
+    if !cfg!(target_os = "macos") || sy_service::build::COMMIT == "unknown" {
+        return None;
+    }
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(LocalSource {
+        updates_dir: app_updates::local::updates_dir(&home, identifier),
+        build: app_updates::local::LocalBuild {
+            commit: sy_service::build::COMMIT.to_owned(),
+            commit_time: sy_service::build::COMMIT_TIME.to_owned(),
+        },
+        installed_bundle: home.join("Applications").join(format!("{name}.app")),
+    })
+}
+
+/// The updates commands the page calls (`app/src/lib/updates.ts`).
+mod update_commands {
+    use app_updates::UpdateStatus;
+    use app_updates::shell as kit;
+    use tauri::AppHandle;
+
+    /// Where updates stand.
+    #[tauri::command]
+    pub async fn update_status(handle: AppHandle) -> Result<UpdateStatus, String> {
+        kit::status(&handle)
+    }
+
+    /// "Check for updates": reads what the rebuild staged; the outcome arrives on `sy:update`.
+    #[tauri::command]
+    pub async fn update_check(handle: AppHandle) -> Result<UpdateStatus, String> {
+        kit::check_now(&handle)
+    }
+
+    /// "Restart to update": the service steps aside, the staged build is installed, the app opens
+    /// again.
+    #[tauri::command]
+    pub async fn update_restart(handle: AppHandle) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || kit::restart(&handle))
+            .await
+            .map_err(|e| format!("the call didn't finish: {e}"))?
+    }
+
+    /// The "Check automatically" switch.
+    #[tauri::command]
+    pub async fn update_auto_set(handle: AppHandle, on: bool) -> Result<UpdateStatus, String> {
+        kit::set_auto_check(handle, on).await
+    }
+
+    /// "Reload app": the app and its service close and open again (with a build ready, this is
+    /// "Restart to update").
+    #[tauri::command]
+    pub async fn app_reload(handle: AppHandle) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || kit::reload(&handle))
+            .await
+            .map_err(|e| format!("the call didn't finish: {e}"))?
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let brand: serde_json::Value = serde_json::from_str(BRAND).expect("brand.json is valid");
     let name = brand["name"].as_str().unwrap_or("Workspace").to_owned();
+    // The kit takes the name for its words ("<name> is up to date."); it lives as long as the app.
+    let app_name: &'static str = Box::leak(name.clone().into_boxed_str());
     tauri::Builder::default()
         // First: a second start (how Windows opens a link) hands its link to this one and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -267,13 +385,46 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .manage(OpenedLink::default())
-        .invoke_handler(tauri::generate_handler![api, take_link])
+        .invoke_handler(tauri::generate_handler![
+            api,
+            take_link,
+            update_commands::update_status,
+            update_commands::update_check,
+            update_commands::update_restart,
+            update_commands::update_auto_set,
+            update_commands::app_reload,
+        ])
         .setup(move |app| {
             use tauri_plugin_deep_link::DeepLinkExt;
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
             }
             relay_events(app.handle().clone());
+            // Updates (U4): the local channel the Mac's rebuild stages builds for, checked at
+            // launch and every five minutes. A service left over from an older build steps aside.
+            std::thread::spawn(match_service_build);
+            let identifier = app.config().identifier.clone();
+            updates_kit::start(
+                app.handle(),
+                Config {
+                    feed: app_updates::Feed {
+                        app: app_name,
+                        // The web feed comes with the paid Apple membership (U4); until then the
+                        // local channel stands in for it.
+                        main_endpoint: "https://github.com/snds/releases/releases/download/sy-main/latest.json",
+                        main_page: "https://github.com/snds/releases/releases/tag/sy-main",
+                        stable_endpoint: None,
+                        stable_page: None,
+                        hosts: &app_updates::GITHUB_HOSTS,
+                    },
+                    key: None,
+                    test: None,
+                    event: UPDATE_EVENT,
+                    menu_id: "sy-check-for-updates",
+                    local: local_source(app_name, &identifier),
+                },
+                Arc::new(AppHost),
+            );
             // Releases register the scheme when installed (the Mac bundle's Info.plist, the
             // Windows installer). A development build registers itself on Windows and Linux; on
             // the Mac only a bundle can.
@@ -290,8 +441,14 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
+        .build(tauri::generate_context!())
+        .expect("error while running the app")
+        .run(|handle, event| {
+            // A staged build not taken installs as the app quits (U4).
+            if let tauri::RunEvent::Exit = event {
+                updates_kit::on_exit(handle);
+            }
+        });
 }
 
 #[cfg(test)]

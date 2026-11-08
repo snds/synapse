@@ -16,6 +16,13 @@
 
 pub mod agentfix;
 pub mod api;
+
+/// The build this program came from (build.rs): its commit and committer time in UTC, or
+/// "unknown" outside a git checkout. The app and the service carry the same stamp from one build.
+pub mod build {
+    pub const COMMIT: &str = env!("SY_BUILD_COMMIT");
+    pub const COMMIT_TIME: &str = env!("SY_BUILD_COMMIT_TIME");
+}
 pub mod autostart;
 pub mod commit;
 pub mod conform;

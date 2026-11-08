@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { AgentAppsSection } from "@/components/AgentAppsView";
 import { Page, SampleTag } from "@/components/Page";
+import { AboutSection } from "@/components/settings/AboutSection";
 import { AccessSection } from "@/components/settings/AccessSection";
 import { AccountsSection, DeviceSection } from "@/components/settings/ConnectionSections";
 import { CostsSection } from "@/components/settings/CostsSection";
@@ -98,6 +99,7 @@ export function SettingsView() {
             )}
             {section === "costs" && <CostsSection />}
             {section === "device" && <DeviceSection />}
+            {section === "about" && <AboutSection />}
             {LATER[section] && <Later section={section} />}
           </div>
         </div>

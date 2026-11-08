@@ -7,6 +7,7 @@ import "./index.css";
 import { router } from "./router";
 import { followEngine, followLinks } from "./lib/engine";
 import { arrive } from "./lib/arrive";
+import { followUpdates } from "./lib/updates";
 
 // The window title comes from the brand file, never from code (D37).
 document.title = brand.name;
@@ -15,6 +16,8 @@ document.title = brand.name;
 const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 // The service pushes changes; the screens refresh on them.
 followEngine(queries);
+// The shell says when an update moves on (checking, ready, failed).
+followUpdates(queries);
 // A link to an item opens it (D107). A screen with an `item` marks it itself; otherwise the
 // selected row is what the link pointed at.
 followLinks(async (t) => {
