@@ -4,7 +4,7 @@ export type SettingsSection =
   | "profile" | "personas" | "region" | "appearance" | "notifications"
   | "workspaces" | "rules" | "upkeep"
   | "accounts" | "access" | "integrations" | "apps" | "costs" | "plugins"
-  | "device";
+  | "device" | "about";
 
 /**
  * Settings' sections (D150), by what a person is looking for rather than where a value is stored:
@@ -34,6 +34,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
   ] },
   { group: "This device", items: [
     { id: "device", label: "Device & security", icon: "computer", keywords: "start login lock touch id" },
+    { id: "about", label: "About", icon: "info", keywords: "version update updates check restart reload build channel" },
   ] },
 ];
 
