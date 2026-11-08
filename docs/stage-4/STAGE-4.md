@@ -533,7 +533,24 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **Fixed on the way:** `sy access doors` and `sy access surfaces` printed the usage line when typed bare, as documented; both now run with no path.
 - **Checked:** 8 tests on temporary configs shaped like the real ones (only our entries added, the file otherwise byte-identical; someone else's entry kept; byte-for-byte undo; undo after the app rewrote the file; a file the install made deleted; not-plain JSON skipped; Codex's block; drift), a Watch test, and a CLI test for the bare commands.
 
-**Second slice, 2026-11-07:** Settings → Agent apps shows Synapse's entries in each app's config and whether each is still as placed, with the whole command to place or refresh them; each app's sheet lists its own. With D197's switch on, the service keeps them in every agent app by itself (a pass every 5 minutes; Disconnect all undoes it). `sy access surfaces --workspace <folder>` also places `sy-health`, Synapse's Health server for that workspace (D194), in every supported app, Codex included. **Not yet:** the hosted surfaces checklist with reminder dates and, per cloud environment, its repos, persona and GitHub connection (D145); project-level configs (`.mcp.json`); the formats listed above.
+**Second slice, 2026-11-07:** Settings → Agent apps shows Synapse's entries in each app's config and whether each is still as placed, with the whole command to place or refresh them; each app's sheet lists its own. With D197's switch on, the service keeps them in every agent app by itself (a pass every 5 minutes; Disconnect all undoes it). `sy access surfaces --workspace <folder>` also places `sy-health`, Synapse's Health server for that workspace (D194), in every supported app, Codex included. **Not yet** at the time: the hosted surfaces checklist, and project-level configs (`.mcp.json`). Both are built below.
+
+**Built 2026-11-08, third slice** (`crates/sy-access/src/hosted.rs`, `sy access hosted`, `sy access surfaces --project`; [D200](../plan/decisions.md#d200), [D201](../plan/decisions.md#d201)):
+
+- **The hosted surfaces checklist (D200).** `sy access hosted` lists, and Settings → Agent apps shows:
+  - one item per vendor connector, claude.ai's and ChatGPT's, for each service the gateway routes: "turn it off";
+  - one item per cloud environment you list in `hosted.toml` in the access folder ([example](hosted.example.toml)). For each repo it attaches: its persona (the policy's class), the identity its route picks with that identity's account, and the GitHub connection it needs. A repo whose owner the environment's GitHub connection doesn't reach is a problem: a Centric repo needs a connection that reaches Centric's org. A mixed environment is allowed (D145).
+  - **Reminder dates:** each check holds 30 days. `sy access hosted --done <item>` (or the app's button) records that you looked today; `--on` records a connector that's still on, which is a problem until it's off. Checks go in `hosted-checks.json`, so your `hosted.toml` is never rewritten. Only a person records one.
+  - **Watch** (`watch.hosted`): once the checklist is started, an item past its date is a low finding, and a problem a medium one.
+- **Project configs (D201).** `sy access surfaces --project <folder>` does for a project's own configs (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`…, for the apps found here) what the user-level run does:
+  - only the services whose route covers that repo, so a personal repo's config never names an employer service;
+  - a config git tracks is left alone: the entry's full path to `sy` would go to everyone who clones it;
+  - a config Synapse writes goes in the repo's `info/exclude`, unless git already ignores it; uninstall takes the line out;
+  - drift names the project, so Watch's fix places it there again.
+- **Going around the gateway:** both runs now name a server in a config that reaches a routed service's endpoint directly (a hand-added Linear server, say), with the fix.
+- **Checked:** 8 checklist tests (dates, reminders, a connector left on, each repo's persona, identity and connection, an environment that doesn't say what it reaches, the example file, checks recorded without rewriting the list), 5 project tests on real temporary git repos (a tracked config left alone; a written one kept out of git and taken out cleanly; one git already ignores; each repo's services; a direct server), a Watch test, a catalog test for project configs, and 4 app tests for the checklist's order and words.
+
+**Not yet:** project configs in the app (the command only); the formats listed above.
 
 ### 14. Persona-aware placement
 

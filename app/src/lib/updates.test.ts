@@ -1,10 +1,10 @@
-// Updates (U4): the status words, what About and the palette offer in each state, the rail's
-// badge, and the client's commands and event. Run with `npm test`.
+// Updates (U4): unicron's status words hold this app's, what About and the palette offer in each
+// state, the rail's badge, and the client's commands and event. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { canCheckForUpdates, updateLine, updateWords } from "@unicron/ui/update-status";
 import {
-  aboutControls, autoCheckWhen, channelName, runUpdate, shellUpdates, updateBadge, updateLine, updateOffers,
-  UPDATE_EVENT, type UpdateClient, type UpdateState, type UpdateStatus,
+  runUpdate, shellUpdates, updateBadge, updateOffers, UPDATE_EVENT, type UpdateClient, type UpdateState, type UpdateStatus,
 } from "./updates.ts";
 import { sampleUpdates } from "../mock/updates.ts";
 
@@ -30,6 +30,7 @@ function fake(): UpdateClient & { calls: string[] } {
   };
 }
 
+// About passes no `words`: unicron's defaults are this app's, and these keep them so.
 test("the status line for every state", () => {
   assert.equal(updateLine(at("idle", { channel: "main" }), APP), "Appname checks for updates when it opens and every six hours.");
   assert.equal(updateLine(at("idle", { channel: "local" }), APP), "Appname looks for a new build from this Mac every five minutes.");
@@ -46,46 +47,31 @@ test("the status line for every state", () => {
   for (const s of STATES) assert.ok(updateLine(at(s, { error: "x" }), APP).length > 0, s);
 });
 
-test("the channel's name", () => {
-  assert.equal(channelName({ channel: "local" }), "builds made on this Mac");
-  assert.equal(autoCheckWhen({ channel: "local" }), "When the app opens, and every five minutes.");
-  assert.equal(autoCheckWhen({ channel: "main" }), "When the app opens, and every six hours.");
-  assert.equal(channelName({ channel: "main" }), "main channel (every merged change)");
-  assert.equal(channelName({ channel: "stable" }), "stable channel");
+test("the channel's name, the version line and the switch", () => {
+  assert.equal(updateWords.channel("local"), "builds made on this Mac");
+  assert.equal(updateWords.version(APP, "0.1.0", updateWords.channel("local")), "Appname 0.1.0 · builds made on this Mac");
+  assert.equal(updateWords.autoCheckWhen("local"), "When the app opens, and every five minutes.");
+  assert.equal(updateWords.autoCheckWhen("main"), "When the app opens, and every six hours.");
+  assert.equal(updateWords.channel("main"), "main channel (every merged change)");
+  assert.equal(updateWords.channel("stable"), "stable channel");
+  assert.deepEqual(
+    [updateWords.check, updateWords.restart, updateWords.reload, updateWords.autoCheck],
+    ["Check for updates", "Restart to update", "Reload app", "Check automatically"],
+  );
 });
 
-test("About's buttons in each state", () => {
-  for (const s of STATES) {
-    const c = aboutControls(at(s));
-    assert.equal(c.check.disabled, s === "checking" || s === "downloading", `check in ${s}`);
-    assert.equal(c.restart, s === "ready", `restart in ${s}`);
-    assert.equal(c.reload, s !== "ready", `reload in ${s}`);
-    assert.equal(c.auto, true, `switch in ${s}`);
-  }
-  const off = aboutControls(at("idle", { enabled: false, off: "Off." }));
-  assert.equal(off.check.disabled, true, "updates off: no check");
-  assert.equal(off.auto, false, "updates off: no switch");
+test("Check for updates waits while checking or downloading, and stays off when updates are", () => {
+  for (const s of STATES) assert.equal(canCheckForUpdates(at(s)), s !== "checking" && s !== "downloading", s);
+  assert.equal(canCheckForUpdates(at("idle", { enabled: false, off: "Off." })), false);
 });
 
-test("About's buttons call the client", async () => {
+test("About's actions call the client", async () => {
   const c = fake();
-  for (const s of STATES) {
-    const shown = aboutControls(at(s));
-    if (!shown.check.disabled) await runUpdate(c, "check");
-    if (shown.restart) await runUpdate(c, "restart");
-    if (shown.reload) await runUpdate(c, "reload");
-  }
+  await runUpdate(c, "check");
+  await runUpdate(c, "restart");
+  await runUpdate(c, "reload");
   await c.setAuto(false);
-  assert.deepEqual(c.calls, [
-    "check", "reload", // idle
-    "reload", // checking
-    "check", "reload", // up to date
-    "reload", // downloading
-    "check", "restart", // ready
-    "check", "reload", // available
-    "check", "reload", // failed
-    "auto:false",
-  ]);
+  assert.deepEqual(c.calls, ["check", "restart", "reload", "auto:false"]);
 });
 
 test("the palette's update commands", () => {

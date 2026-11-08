@@ -313,6 +313,31 @@ function ordinarySample(method: string, params: unknown): unknown {
         keep: false,
         command: "cd ~/workspace && ~/Projects/synapse/target/debug/sy access surfaces --workspace ~/workspace --apply",
       };
+    case "hosted_surfaces":
+      return {
+        items: [
+          { key: "connector:claude.ai:linear", title: "claude.ai: the linear connector is off", look: "claude.ai → Settings → Connectors (also /mcp in Claude Code)", state: "ok", checked: "2026-11-01", due: "2026-12-01", problems: [], repos: [] },
+          { key: "connector:chatgpt:linear", title: "chatgpt: the linear connector is off", look: "ChatGPT → Settings → Connectors", state: "due", checked: null, due: "2026-11-08", problems: [], repos: [] },
+          {
+            key: "environment:Default",
+            title: "claude-code cloud environment Default: repos, personas and GitHub connection",
+            look: "the vendor's environment settings: its repos and its GitHub connection",
+            state: "problem",
+            checked: null,
+            due: "2026-11-08",
+            problems: ["github.com/acme-employer/app needs a GitHub connection that reaches acme-employer, and this environment's reaches only snds"],
+            repos: [
+              { repo: "github.com/snds/synapse", persona: "personal", identity: "gh-personal", account: "snds", needs: "a GitHub connection that reaches snds", reached: true },
+              { repo: "github.com/acme-employer/app", persona: "employer", identity: "gh-employer", account: "sean-acme", needs: "a GitHub connection that reaches acme-employer", reached: false },
+            ],
+          },
+        ],
+        file: "~/Library/Application Support/design.snds.sy/access/hosted.toml",
+        environments: 1,
+        today: "2026-11-08",
+      };
+    case "hosted_check":
+      return { key: String((params as { key?: string } | null)?.key ?? ""), date: "2026-11-08" };
     case "agent_tools_keep":
       return { keep: Boolean((params as { on?: boolean } | null)?.on), placed: ["Claude Code: sy-health placed"] };
     case "agent_tools_remove":
