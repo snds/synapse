@@ -338,11 +338,39 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
   - the installed `# >>> sy-doors` block isn't a leftover.
 - **The test run found one bug.** git adds its operation after the helper's own arguments, so `--access <dir> get` had been read as operation `--access`. Fixed.
 
+**Built 2026-11-08: commit identity, `sy ssh`, `sy run` and `sy explain`** ([D205](../plan/decisions.md#d205); `crates/sy-access/src/gitconfig.rs`, `ssh.rs`, `run.rs`).
+
+- **Commit identity** is a small include file per identity in the access process's folder (`git/<identity>.gitconfig`). `sy access doors --apply` names each in the global config with `includeIf "hasconfig:remote.*.url:…"` (git 2.36 or later), for the https and SSH forms of each repo route, ignoring case.
+  - The personal includes come first and every other class's after, so a repo with any employer remote commits as the employer identity, as the engine classifies it.
+  - A class this device doesn't hold gets an include with an empty name, so git refuses to commit there instead of committing as the wrong person.
+  - With git older than 2.36, or no device in the policy for this machine, they're left out and the preview says why.
+  - Residual: `hasconfig` reads `remote.*.url` only. A repo whose employer remote is a push URL alone keeps the personal commit identity, though the credential doors still refuse the push.
+- **`sy ssh`** is git's SSH command (`core.sshCommand`), set only in repos with a remote on a host the rules route.
+  - It asks the access process (`decide`, as a helper) which identity owns the repo, then runs `ssh -F none -o IdentitiesOnly=yes` offering that identity's public key, `<access>/ssh/<identity>.pub`. The private key stays in the SSH agent; nothing secret passes through `sy`.
+  - From your SSH config it carries only how to reach the host (agent socket, proxy, host name, port, read with `ssh -G`), never its keys.
+  - It takes only what git passes (`-p`, `-4`, `-6`, `-o SendEnv=…`, the host, and git's own `git-upload-pack`, `git-receive-pack` or `git-upload-archive` with the repo's path). Anything else is refused.
+  - No process, a refusal or a missing public key runs nothing.
+- **`sy run -- <command>`** places tokens from references in the environment, such as `GH_TOKEN=sy://gh-personal/token`.
+  - The reference names the identity you expect. `sy run` finds the context where the rules give that identity (this folder's repo, then the services it's routed for, then the device default) and asks the access process for its token there (`credential`). A reference can't pick an identity the rules wouldn't.
+  - One reference refused, unreadable or without a token here, and the command doesn't run. Only the command's own process gets the values.
+  - Until secure storage (item 6), only GitHub identities have a token.
+- **`sy explain [<repo URL | folder>] [--service <name> | --default]`** shows the decision step by step, from the access process's own policy and this device, with its D110 hold on top. It defaults to the current folder, and hands out nothing and logs nothing. (`sy access explain <policy.toml>` stays the rule tester for a policy file being edited.)
+- **Tested** with the real git (2.43) in a throwaway home folder:
+  - a personal repo (owner in any case), an employer repo, and a repo with both, on the work Mac;
+  - git refusing to commit in an employer repo on the personal Mac;
+  - `sy ssh` set only for routed hosts;
+  - a policy change re-installed and then uninstalled byte for byte.
+
+  `sy ssh` and `sy run` were tested through a real socket with a stand-in `gh`. The test run found one bug: git's quoting of a path with a `'` in it was refused. Fixed.
+
 **Not yet:**
-- `sy ssh`, which needs per-identity keys (item 6);
-- commit identity through `includeIf`;
-- `sy run`;
-- `sy as` as a door.
+- **`sy as`, as a door: stopped for a decision.** A one-off override needs a role change and a presence check (item 6), which don't exist yet. Today `credential` serves helpers only and never with an override, and only the admin CLI may use `as`. The options are:
+  - (a) a new `credential.as` method, admin role only, gated on item 6's presence unlock;
+  - (b) letting helpers ask with `as`, gated on presence;
+  - (c) waiting for signed builds.
+
+  Each widens a role, so it's for Sean.
+- A per-project file of `sy run` references (the access plan's `[run.<tool>]`).
 
 ### 9. The audit log
 
@@ -435,7 +463,6 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **Tested** with the real git in a throwaway home folder: install, nothing to do the second time, a byte-for-byte uninstall, later edits kept, and a changed file stopping the install. It was also run end to end in the cloud: the preview, the refusal in an agent's shell, then apply and uninstall leaving `.zshrc` exactly as it was.
 
 **Not yet:**
-- `sshCommand` (with `sy ssh`, item 6);
 - each app's settings (with the gateway, item 12);
 - one `sy uninstall` that also covers the Surface installer's writes.
 

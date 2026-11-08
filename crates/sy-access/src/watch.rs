@@ -278,7 +278,7 @@ fn load_policy(p: &Probe) -> Option<Result<Policy, String>> {
     Some(Policy::parse(&text))
 }
 
-pub(crate) fn device_id(policy: &Policy, hostname: &str) -> Option<String> {
+pub fn device_id(policy: &Policy, hostname: &str) -> Option<String> {
     let h = hostname.to_ascii_lowercase();
     let bare = h.strip_suffix(".local").unwrap_or(&h).to_owned();
     [h.clone(), bare.clone(), format!("{bare}.local")]

@@ -23,13 +23,16 @@ pub mod doors;
 pub mod engine;
 pub mod gateway;
 pub mod gh;
+pub mod gitconfig;
 pub mod hosted;
 pub mod install;
 pub mod mcp_oauth;
 pub mod policy;
+pub mod run;
 pub mod screens;
 pub mod setup;
 pub mod signin;
+pub mod ssh;
 pub mod surfaces;
 pub mod watch;
 
