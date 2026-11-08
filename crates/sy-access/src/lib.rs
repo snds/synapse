@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub mod agent;
 pub mod approvals;
 pub mod audit;
 pub mod client;

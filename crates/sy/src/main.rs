@@ -7855,10 +7855,6 @@ fn ssh_door(args: &[String]) -> (u8, String) {
     let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(&[])) else {
         return (1, "sy ssh: no working folder or data folder".to_owned());
     };
-    let (_identity, key) = match ssh::key_for(&g, &cwd, &data) {
-        Ok(k) => k,
-        Err(refusal) => return (1, format!("sy ssh: refused: {refusal}")),
-    };
     let settings = probe
         .stderr(std::process::Stdio::null())
         .output()
@@ -7866,8 +7862,18 @@ fn ssh_door(args: &[String]) -> (u8, String) {
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
+    // A key kept in the vault (D209) signs through the access process's own agent session.
+    let used = match ssh::key_for(&g, &cwd, &data) {
+        Ok(u) => u,
+        Err(refusal) => return (1, format!("sy ssh: refused: {refusal}")),
+    };
     let carried = ssh::carried(&settings, g.port.is_some());
-    status(std::process::Command::new(&real).args(ssh::command(&g, &key, &carried)))
+    status(std::process::Command::new(&real).args(ssh::command(
+        &g,
+        &used.key,
+        &carried,
+        used.agent.as_deref(),
+    )))
 }
 
 /// `sy run -- <command>` (Stage 4, item 8): the command runs with each `sy://<identity>/token`

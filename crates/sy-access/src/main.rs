@@ -13,6 +13,8 @@
 //!   sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)
 //!   sy-access signin <identity> --mcp [--service <name>]   (a browser sign-in to an MCP server;
 //!                 the tokens go to the running process, which keeps them in its vault, item 6)
+//!   sy-access ssh-key generate|import|remove|check <identity> [--private <file> | --public <file>]
+//!                 (D209: a key per identity, kept in the vault or in your own agent)
 //!   sy-access audit [--last <n>] [--verify]
 //!   sy-access token set|clear <identity>   (the token on stdin; kept by the running process)
 //!   sy-access approvals | approve <n> | deny <n>   ("ask first" calls waiting for an answer)
@@ -25,7 +27,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use sy_access::daemon::{self, CarriedForward, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> [--next <new build>] | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> [--next <new build>] | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | ssh-key generate|import|remove|check <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -164,6 +166,7 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
             let code = u8::from(d.released().is_none());
             Ok((code, serde_json::to_string_pretty(&d).unwrap_or_default()))
         }
+        "ssh-key" => ssh_key(args),
         "autostart" => autostart(args.get(1).map(String::as_str).unwrap_or("status")),
         "signin" => signin(args),
         "token" => token(args),
@@ -446,7 +449,8 @@ fn desktop_entry(exe: &Path) -> String {
 
 /// `sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)` (item 7):
 /// signs in one way, then checks the token belongs to the identity's account and is within its
-/// limits. Nothing is kept yet (secure storage is item 6): the result is reported and the token let go.
+/// limits. Only a token that passes is handed to the running access process, which keeps it in its
+/// vault (D209); a GitHub App's comes with its refresh token, so it renews itself.
 fn signin(args: &[String]) -> Result<(u8, String), String> {
     use sy_access::signin::{self, Endpoints, Https, Secret, Tokens};
     let Some(id) = args.get(1).filter(|a| !a.starts_with("--")) else {
@@ -473,7 +477,8 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
         return signin_mcp(args, &dir, &identity, now());
     }
     let ep = Endpoints::default();
-    let tokens = if let Some(client) = flag(args, "--github-app") {
+    let client_id = flag(args, "--github-app");
+    let tokens = if let Some(client) = client_id {
         let dc = signin::start_device(&Https, &ep, client, now())?;
         eprintln!(
             "Open {} and enter the code {} (signed in to GitHub as {account}).",
@@ -508,7 +513,7 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
         Ok(v) => Ok((
             0,
             format!(
-                "{id}: signed in as {}{}{}. Not kept: secure storage comes with item 6.",
+                "{id}: signed in as {}{}{}; {}.",
                 v.login,
                 if v.scopes.is_empty() {
                     String::new()
@@ -517,7 +522,8 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
                 },
                 v.expires_at
                     .map(|t| format!(", expires in {} h", (t - now()) / 3600))
-                    .unwrap_or_default()
+                    .unwrap_or_default(),
+                keep_signed_in(&dir, id, &tokens, &ep, client_id)
             ),
         )),
         Err(why) => Ok((1, format!("{id}: refused: {why}"))),
@@ -586,6 +592,186 @@ fn signin_mcp(
             }
         ),
     ))
+}
+
+/// `sy-access ssh-key …` (item 7, D209): an SSH key per identity.
+/// - `generate <identity>`: a new ed25519 key, its private half kept in the vault (never on disk
+///   in plain), its public half printed to add to the identity's account.
+/// - `import <identity> --private <file>`: the same for a key you have (no passphrase).
+/// - `import <identity> --public <file>`: only the public key, for a key that stays in your own
+///   agent (D205's way).
+/// - `remove <identity>`; `check <identity>`: signs in to GitHub with only that key and checks
+///   the account is the identity's own (S11).
+#[cfg(unix)]
+fn ssh_key(args: &[String]) -> Result<(u8, String), String> {
+    const USE: &str = "sy-access ssh-key generate|import|remove|check <identity> [--private <file> | --public <file>]";
+    let (Some(op), Some(id)) = (
+        args.get(1).map(String::as_str),
+        args.get(2).filter(|a| !a.starts_with("--")),
+    ) else {
+        return Ok((2, USE.into()));
+    };
+    let dir = data(args)?;
+    let mut c = sy_access::client::Client::connect(&dir, "sy-access")?;
+    match op {
+        "generate" | "import" => {
+            let (private, public) = if op == "generate" {
+                let (k, p) = sy_access::ssh::generate(
+                    &dir.join(format!("keygen-{}", std::process::id())),
+                    id,
+                )?;
+                (Some(k), p)
+            } else if let Some(f) = flag(args, "--private") {
+                let (k, p) = sy_access::ssh::read_private(Path::new(f))?;
+                (Some(k), p)
+            } else if let Some(f) = flag(args, "--public") {
+                let p = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
+                (None, p.trim().to_owned())
+            } else {
+                return Ok((2, USE.into()));
+            };
+            let mut params = json!({"identity": id, "public_key": public});
+            if let Some(k) = &private {
+                params["private_key"] = json!(k.expose());
+            }
+            let v = c.call("ssh.keep", params)?;
+            let account = daemon::load_policy(&dir)
+                .ok()
+                .and_then(|p| p.identity(id).and_then(|i| i.account.clone()))
+                .unwrap_or_else(|| "its account".into());
+            Ok((
+                0,
+                format!(
+                    "{id}: {}; public key at {}.\nAdd this key to {account} (on GitHub: Settings → SSH and GPG keys), then run sy-access ssh-key check {id}:\n{public}",
+                    if v["private_kept"] == true {
+                        "private key kept in the vault"
+                    } else {
+                        "the private key stays in your SSH agent"
+                    },
+                    v["public_key"].as_str().unwrap_or("?"),
+                ),
+            ))
+        }
+        "remove" => {
+            let v = c.call("ssh.forget", json!({"identity": id}))?;
+            Ok((
+                0,
+                format!(
+                    "{id}: {}",
+                    if v["private_removed"] == true || v["public_removed"] == true {
+                        "SSH key removed"
+                    } else {
+                        "had no SSH key here"
+                    }
+                ),
+            ))
+        }
+        "check" => {
+            let v = c.call("ssh.session", json!({"identity": id}))?;
+            let used = match sy_access::ssh::used(&dir, &v) {
+                Ok(u) => u,
+                Err(why) => return Ok((1, format!("{id}: refused: {why}"))),
+            };
+            let mut cmd = std::process::Command::new("ssh");
+            cmd.args([
+                "-F",
+                "none",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "BatchMode=yes",
+                "-i",
+            ])
+            .arg(&used.key);
+            if let Some(sock) = &used.agent {
+                cmd.arg("-o")
+                    .arg(format!("IdentityAgent=\"{}\"", sock.display()));
+            }
+            let out = cmd
+                .args(["-T", "git@github.com"])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .map_err(|e| format!("ssh didn't run: {e}"))?;
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let want = daemon::load_policy(&dir)?
+                .identity(id)
+                .and_then(|i| i.account.clone())
+                .unwrap_or_default();
+            match sy_access::ssh::github_login(&said) {
+                Some(login) if login.eq_ignore_ascii_case(&want) => Ok((
+                    0,
+                    format!("{id}: the key signs in to GitHub as {login}, its own account"),
+                )),
+                Some(login) => Ok((
+                    1,
+                    format!(
+                        "{id}: refused (S11): the key signs in as {login}, not {want}; remove it from {login}'s keys"
+                    ),
+                )),
+                None => Ok((
+                    1,
+                    format!("{id}: GitHub didn't accept the key yet: {}", said.trim()),
+                )),
+            }
+        }
+        _ => Ok((2, USE.into())),
+    }
+}
+
+#[cfg(not(unix))]
+fn ssh_key(_: &[String]) -> Result<(u8, String), String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
+}
+
+/// Hands a verified sign-in to the running access process. Returns what happened, in words.
+#[cfg(unix)]
+fn keep_signed_in(
+    dir: &Path,
+    id: &str,
+    tokens: &sy_access::signin::Tokens,
+    ep: &sy_access::signin::Endpoints,
+    client_id: Option<&str>,
+) -> String {
+    let mut params = json!({
+        "identity": id,
+        "token": tokens.access.expose(),
+        "expires_at": tokens.expires_at,
+    });
+    if let (Some(r), Some(client)) = (&tokens.refresh, client_id) {
+        params["refresh"] = json!(r.expose());
+        params["token_endpoint"] = json!(format!("{}{}", ep.web, daemon::GITHUB_TOKEN_PATH));
+        params["client_id"] = json!(client);
+        params["renew_kind"] = json!("github-app");
+    }
+    let answer = sy_access::client::Client::connect(dir, "sy-access")
+        .and_then(|mut c| c.call("token.set", params));
+    match answer {
+        Ok(v) => format!(
+            "{}{}",
+            kept_words(&v),
+            if v["renews"] == true {
+                "; it renews itself"
+            } else {
+                ""
+            }
+        ),
+        Err(e) => format!("not kept: the access process didn't take it ({e})"),
+    }
+}
+
+#[cfg(not(unix))]
+fn keep_signed_in(
+    _: &Path,
+    _: &str,
+    _: &sy_access::signin::Tokens,
+    _: &sy_access::signin::Endpoints,
+    _: Option<&str>,
+) -> String {
+    "not kept: the access process isn't built for Windows yet (item 17)".into()
 }
 
 /// How `token.set`'s answer says where the token went.
