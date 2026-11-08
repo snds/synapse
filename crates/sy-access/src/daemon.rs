@@ -9,6 +9,8 @@
 //! - **Who's calling:** every connection must come from your own user, and from a program
 //!   registered in `helpers.json` with its install path and SHA-256 (D110, until builds are
 //!   signed and SP2's signature check replaces it). The registry, not the caller, sets the role.
+//!   The Mac's rebuild may add the next build's hash to a program you registered (D202), never
+//!   a new program.
 //! - **Three roles:** a *helper* (git's helper, the `gh` shim, the relay) may ask for a decision;
 //!   the *UI* (the app) may check the policy and test rules, and reads no secret; the *admin* CLI
 //!   may do both, and only it may override with `as`.
@@ -74,7 +76,7 @@ impl Role {
             _ => None,
         }
     }
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Helper => "helper",
             Self::Ui => "ui",
@@ -90,6 +92,21 @@ pub struct Registered {
     pub path: String,
     pub sha256: String,
     pub role: Role,
+    /// The SHA-256 of the next build for this same path (D202): the Mac's rebuild records it,
+    /// for a program you registered yourself, before the build is offered as an update. The
+    /// program at `path` may match either hash, so the running build and the update both work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_sha256: Option<String>,
+}
+
+/// What [`Registry::carry_forward`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CarriedForward {
+    /// The next build's hash is recorded for the registered program.
+    Recorded(Registered),
+    /// Nothing is registered at that path with that role, so nothing was carried: the first
+    /// registration stays yours, from your own terminal.
+    NotRegistered(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,14 +132,59 @@ impl Registry {
             path: path.display().to_string(),
             sha256: sha256_file(&path)?,
             role,
+            next_sha256: None,
         };
         let mut reg = Self::load(data)?;
         reg.helpers.retain(|h| h.path != entry.path);
         reg.helpers.push(entry.clone());
-        private_dir(data)?;
-        let text = serde_json::to_string_pretty(&reg).map_err(|e| e.to_string())?;
-        std::fs::write(helpers_path(data), text + "\n").map_err(|e| e.to_string())?;
+        reg.save(data)?;
         Ok(entry)
+    }
+
+    /// Records the SHA-256 of `next` (a new build, not yet installed) as the next accepted hash
+    /// for the program already registered at `installed` with `role` (D202). It never registers
+    /// a program: with no such entry it changes nothing. The hash the entry keeps as current is
+    /// the installed program's, only when that program already matches one the entry accepts;
+    /// otherwise the recorded one stays. So at most two hashes are accepted, and neither is ever
+    /// taken from a file that wasn't already trusted or isn't the new build.
+    pub fn carry_forward(
+        data: &Path,
+        installed: &Path,
+        next: &Path,
+        role: Role,
+    ) -> Result<CarriedForward, String> {
+        let shown = match std::fs::canonicalize(installed) {
+            Ok(p) => p,
+            Err(_) if installed.is_absolute() => installed.to_path_buf(),
+            Err(e) => return Err(format!("{}: {e}", installed.display())),
+        }
+        .display()
+        .to_string();
+        let next = std::fs::canonicalize(next).map_err(|e| format!("{}: {e}", next.display()))?;
+        let next_sha = sha256_file(&next)?;
+        let mut reg = Self::load(data)?;
+        let Some(h) = reg
+            .helpers
+            .iter_mut()
+            .find(|h| h.path == shown && h.role == role)
+        else {
+            return Ok(CarriedForward::NotRegistered(shown));
+        };
+        if let Ok(now) = sha256_file(Path::new(&shown))
+            && h.next_sha256.as_deref() == Some(now.as_str())
+        {
+            h.sha256 = now;
+        }
+        h.next_sha256 = (next_sha != h.sha256).then_some(next_sha);
+        let entry = h.clone();
+        reg.save(data)?;
+        Ok(CarriedForward::Recorded(entry))
+    }
+
+    fn save(&self, data: &Path) -> Result<(), String> {
+        private_dir(data)?;
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(helpers_path(data), text + "\n").map_err(|e| e.to_string())
     }
 
     /// The role of the program at `exe`, if it is registered and unchanged since.
@@ -132,7 +194,7 @@ impl Registry {
             return Err(format!("{shown} isn't a registered helper"));
         };
         let now = cached_sha256(exe)?;
-        if now != h.sha256 {
+        if now != h.sha256 && h.next_sha256.as_deref() != Some(now.as_str()) {
             return Err(format!("{shown} has changed since it was registered"));
         }
         Ok(h.role)
@@ -418,6 +480,17 @@ fn refusal(reason: impl Into<String>, fix: impl Into<String>) -> Decision {
     }
 }
 
+/// D110: until callers are checked by code signature, only the open class is released. Some(why)
+/// when `identity` is held back for that.
+pub fn d110(policy: &Policy, identity: &str) -> Option<String> {
+    policy
+        .identity(identity)
+        .is_some_and(|i| i.class != OPEN_CLASS)
+        .then(|| format!(
+            "{identity} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
+        ))
+}
+
 /// One decision, with the process's own rules on top of the engine's (the device, D110).
 pub fn ask(
     ctx: &Ctx,
@@ -447,13 +520,7 @@ pub fn ask(
         as_identity,
     };
     let mut d = decide(&policy, &req);
-    // D110: until callers are checked by code signature, only the open class is released.
-    if let Some(id) = d.released().map(str::to_owned)
-        && policy.identity(&id).is_some_and(|i| i.class != OPEN_CLASS)
-    {
-        let reason = format!(
-            "{id} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
-        );
+    if let Some(reason) = d.released().and_then(|id| d110(&policy, id)) {
         d.steps.push(crate::engine::Step {
             step: "refuse",
             detail: reason.clone(),

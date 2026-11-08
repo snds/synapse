@@ -240,12 +240,25 @@ Commands:
   gh [--shim-dir <dir>] -- <gh args>
                         the gh stand-in: runs the real gh with GH_TOKEN for that command only,
                         or refuses and runs nothing. gh auth, --version and --help pass through
+  ssh <what git passes>
+                        git's SSH command (Stage 4), set for the hosts the rules route: asks the
+                        access process which identity owns the repo, then runs ssh offering only
+                        that identity's key (its public key at <access>/ssh/<identity>.pub; the
+                        private key stays in your SSH agent). Takes only git's own commands
+  run -- <command>      runs a command with references in its environment, such as
+                        JIRA_API_TOKEN=sy://jira-employer/token, replaced by that identity's
+                        token, if the rules give that identity here. One refusal runs nothing
+  explain [<repo URL | folder>] [--service <name> | --default] [--device <id>] [--json]
+                        which identity the access process would give, and why, step by step,
+                        from its own policy (the current folder when nothing is named). Hands
+                        out nothing and logs nothing
   mcp <service> [--surface <id>]
                         the gateway's relay (Stage 4): an agent app runs it as a local MCP
                         server; the access process picks the identity for this folder's repo,
                         holds the token, applies the tool policy and talks to the real server
   access doors [--apply | --uninstall]
-                        installing git's helper and the gh stand-in (Stage 4): with no flag, the
+                        installing git's helper, the gh stand-in, and from the access policy
+                        each repo's commit identity and sy ssh (Stage 4): with no flag, the
                         changes it would make, writing nothing; --apply makes them, each backed
                         up and recorded; --uninstall puts every byte back. Refused in an agent's
                         shell: only a person installs or removes them
@@ -384,6 +397,9 @@ fn run(args: &[String]) -> (u8, String) {
         Some(cmd @ ("status" | "doctor")) => watch(cmd, &args[1..]),
         Some("git-credential") => git_credential(&args[1..]),
         Some("gh") => gh_door(&args[1..]),
+        Some("ssh") => ssh_door(&args[1..]),
+        Some("run") => run_door(&args[1..]),
+        Some("explain") => explain(&args[1..]),
         Some("mcp") => mcp_relay(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
@@ -6519,11 +6535,34 @@ fn access_doors(args: &[String]) -> (u8, String) {
     let sy = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .unwrap_or_default();
+    // Commit identity and `sy ssh` come from the policy, for this device.
+    let (includes, policy_note) = match sy_access::daemon::load_policy(&access) {
+        Ok(policy) => {
+            let host = sy_access::run::hostname();
+            match sy_access::watch::device_id(&policy, &host) {
+                Some(dev) => (
+                    sy_access::gitconfig::includes(&policy, &dev, &access, &sy),
+                    None,
+                ),
+                None => (
+                    vec![],
+                    Some(format!(
+                        "No device in the access policy has this machine's hostname ({host}), so commit identity and sy ssh are left out."
+                    )),
+                ),
+            }
+        }
+        Err(e) => (
+            vec![],
+            Some(format!("Commit identity and sy ssh are left out: {e}.")),
+        ),
+    };
     let places = install::Places {
         home,
         access,
         sy: sy.clone(),
         git: "git".to_owned(),
+        includes,
     };
     let apply = args.iter().any(|a| a == "--apply");
     let undo = args.iter().any(|a| a == "--uninstall");
@@ -6567,21 +6606,26 @@ fn access_doors(args: &[String]) -> (u8, String) {
         );
     }
     let plan = install::plan(&places);
+    let notes: Vec<String> = policy_note
+        .into_iter()
+        .chain(plan.notes.iter().map(|n| format!("Left out: {n}.")))
+        .collect();
     let register = format!(
         "The access process must know this `sy` as a helper (again after each rebuild):\n  sy-access register helper \"{}\"",
         sy.display()
     );
     if plan.installed {
-        return (
-            0,
-            format!("The doors are installed as planned.\n{register}"),
-        );
+        let mut out = vec!["The doors are installed as planned.".to_owned()];
+        out.extend(notes);
+        out.push(register);
+        return (0, out.join("\n"));
     }
     let mut out: Vec<String> = plan
         .changes
         .iter()
         .map(|c| format!("  {} ({}): {}", c.path, c.mode, c.what))
         .collect();
+    out.extend(notes);
     if !apply {
         out.insert(0, "Installing the doors would change:".to_owned());
         out.push("Nothing was written. To make these changes: sy access doors --apply".to_owned());
@@ -7225,7 +7269,7 @@ fn watch(cmd: &str, args: &[String]) -> (u8, String) {
 /// `sy access check|explain <policy.toml>` (Stage 4 item 3): the policy checker and the rule
 /// tester, from the command line. Neither reads or hands out a credential.
 fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool) -> (u8, String) {
-    use sy_access::engine::{Outcome, Request, Target, decide};
+    use sy_access::engine::{Request, Target, decide};
     use sy_access::policy::{Policy, Severity, remotes_in};
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -7341,10 +7385,15 @@ fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool)
         surface: flag(args, "--surface").map(str::to_owned),
         as_identity: flag(args, "--as").map(str::to_owned),
     };
-    let d = decide(&policy, &req);
+    render_decision(&decide(&policy, &req), json)
+}
+
+/// A decision, step by step, for `sy access explain` and `sy explain`: exit 0 when released.
+fn render_decision(d: &sy_access::engine::Decision, json: bool) -> (u8, String) {
+    use sy_access::engine::Outcome;
     let code = u8::from(d.released().is_none());
     if json {
-        return (code, serde_json::to_string_pretty(&d).unwrap_or_default());
+        return (code, serde_json::to_string_pretty(d).unwrap_or_default());
     }
     let mut out: Vec<String> = d
         .steps
@@ -7377,6 +7426,184 @@ fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool)
     (code, out.join("\n"))
 }
 
+/// `sy explain` (Stage 4, item 8): which identity the access process would give here, and why,
+/// from its own policy and this device, with its own rules on top (D110). It reads the policy
+/// file only: nothing is handed out, nothing is logged, and the process needn't be running.
+fn explain(args: &[String]) -> (u8, String) {
+    use sy_access::engine::{Request, Step, Target, decide};
+    let Ok(data) = access_dir(args) else {
+        return (2, "sy explain: no data folder".to_owned());
+    };
+    let policy = match sy_access::daemon::load_policy(&data) {
+        Ok(p) => p,
+        Err(e) => return (2, format!("sy explain: {e}")),
+    };
+    let device = match flag(args, "--device") {
+        Some(d) => d.to_owned(),
+        None => {
+            let host = sy_access::run::hostname();
+            match sy_access::watch::device_id(&policy, &host) {
+                Some(d) => d,
+                None => {
+                    return (
+                        2,
+                        format!(
+                            "sy explain: no device in the access policy has this machine's hostname ({host}); name one with --device."
+                        ),
+                    );
+                }
+            }
+        }
+    };
+    let pos = positionals(args, &["--access", "--service", "--device"]);
+    let named = pos.first().copied();
+    let is_url = |s: &str| s.contains("://") || (s.contains('@') && s.contains(':'));
+    let (target, remotes) = match (
+        named,
+        flag(args, "--service"),
+        args.iter().any(|a| a == "--default"),
+    ) {
+        (None, Some(s), false) => (Target::Service(s.to_owned()), vec![]),
+        (None, None, true) => (Target::Default, vec![]),
+        (Some(u), None, false) if is_url(u) => (Target::Repo(u.to_owned()), vec![u.to_owned()]),
+        (folder, None, false) => {
+            let dir = folder.map_or_else(
+                || std::env::current_dir().unwrap_or_default(),
+                std::path::PathBuf::from,
+            );
+            let remotes = match sy_access::policy::remotes_in(&dir) {
+                Ok(r) => r,
+                Err(e) => return (2, format!("sy explain: {e}")),
+            };
+            match remotes.first() {
+                Some(r) => (Target::Repo(r.clone()), remotes),
+                None => (Target::Default, remotes),
+            }
+        }
+        _ => {
+            return (
+                2,
+                "sy explain: name a repo URL or folder, --service <name>, or --default; one of them."
+                    .to_owned(),
+            );
+        }
+    };
+    let mut d = decide(
+        &policy,
+        &Request {
+            target,
+            remotes,
+            device,
+            surface: Some("terminal".into()),
+            as_identity: None,
+        },
+    );
+    if let Some(reason) = d
+        .released()
+        .and_then(|id| sy_access::daemon::d110(&policy, id))
+    {
+        d.steps.push(Step {
+            step: "refuse",
+            detail: reason.clone(),
+        });
+        d.outcome = sy_access::engine::Outcome::Refuse {
+            reason,
+            fix: "use a personal identity here for now; employer identities wait for signed builds"
+                .into(),
+            wall: None,
+        };
+    }
+    render_decision(&d, json_flag(args))
+}
+
+fn json_flag(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--json")
+}
+
+/// `sy ssh` (Stage 4, item 8): git's SSH command for the hosts the rules route. It offers only
+/// the key of the identity the access process gives this repo; a refusal runs nothing.
+fn ssh_door(args: &[String]) -> (u8, String) {
+    use sy_access::ssh;
+    let g = match ssh::parse(args) {
+        Ok(g) => g,
+        Err(e) => return (2, format!("sy ssh: {e}")),
+    };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let Some(real) = ssh::real_ssh(&path) else {
+        return (1, "sy ssh: the real ssh isn't on PATH".to_owned());
+    };
+    let status = |cmd: &mut std::process::Command| match cmd.status() {
+        Ok(s) => (
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        ),
+        Err(e) => (1, format!("sy ssh: {e}")),
+    };
+    let mut probe = std::process::Command::new(&real);
+    probe.arg("-G");
+    if let Some(p) = &g.port {
+        probe.args(["-p", p]);
+    }
+    probe.arg(&g.destination);
+    if g.command.is_none() {
+        // git's check that this is OpenSSH: ssh prints its settings and connects to nothing.
+        return status(&mut probe);
+    }
+    let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(&[])) else {
+        return (1, "sy ssh: no working folder or data folder".to_owned());
+    };
+    let (_identity, key) = match ssh::key_for(&g, &cwd, &data) {
+        Ok(k) => k,
+        Err(refusal) => return (1, format!("sy ssh: refused: {refusal}")),
+    };
+    let settings = probe
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let carried = ssh::carried(&settings, g.port.is_some());
+    status(std::process::Command::new(&real).args(ssh::command(&g, &key, &carried)))
+}
+
+/// `sy run -- <command>` (Stage 4, item 8): the command runs with each `sy://<identity>/token`
+/// in its environment replaced by that identity's token, when the rules give that identity here.
+/// One refusal and the command doesn't run.
+fn run_door(args: &[String]) -> (u8, String) {
+    let Some(split) = args.iter().position(|a| a == "--") else {
+        return (2, "sy run -- <command> [args]".to_owned());
+    };
+    let (own, cmd) = (&args[..split], &args[split + 1..]);
+    let Some((program, rest)) = cmd.split_first() else {
+        return (2, "sy run -- <command> [args]".to_owned());
+    };
+    let vars: Vec<(String, String)> = std::env::vars().collect();
+    let refs = match sy_access::run::references(&vars) {
+        Ok(r) => r,
+        Err(e) => return (2, format!("sy run: {e}")),
+    };
+    let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(own)) else {
+        return (1, "sy run: no working folder or data folder".to_owned());
+    };
+    let values = match sy_access::run::resolve(&data, &sy_access::run::hostname(), &cwd, &refs) {
+        Ok(v) => v,
+        Err(e) => return (1, format!("sy run: refused: {e}. Nothing ran.")),
+    };
+    let mut c = std::process::Command::new(program);
+    c.args(rest);
+    for (var, token) in &values {
+        c.env(var, token.expose());
+    }
+    match c.status() {
+        Ok(s) => (
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        ),
+        Err(e) => (1, format!("sy run: {program}: {e}")),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (code, text) = run(&args);
@@ -7396,6 +7623,45 @@ mod tests {
 
     fn args(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn explain_uses_the_access_policy_with_its_own_rules() {
+        let d = tempfile::tempdir().unwrap();
+        let access = d.path().to_str().unwrap();
+        std::fs::write(
+            sy_access::daemon::policy_path(d.path()),
+            include_str!("../../../docs/stage-4/policy.example.toml"),
+        )
+        .unwrap();
+        let ex = |more: &[&str]| {
+            let mut a = vec!["explain", "--access", access];
+            a.extend_from_slice(more);
+            run(&args(&a))
+        };
+        let (code, out) = ex(&["--device", "personal-mbp", "git@github.com:snds/app.git"]);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("Released: gh-personal"), "{out}");
+        // The engine would give the employer identity on the work Mac; D110 holds it back.
+        let (code, out) = ex(&[
+            "--device",
+            "work-mbp",
+            "https://github.com/acme-employer/app",
+        ]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("(D110)"), "{out}");
+        let (code, out) = ex(&["--device", "work-mbp", "--service", "linear", "--default"]);
+        assert_eq!(code, 2, "{out}");
+        // The doors' argument checks.
+        assert_eq!(run(&args(&["run", "echo"])).0, 2);
+        let (code, out) = run(&args(&[
+            "ssh",
+            "-i",
+            "k",
+            "github.com",
+            "git-upload-pack 'a/b'",
+        ]));
+        assert_eq!(code, 2, "{out}");
     }
 
     #[test]

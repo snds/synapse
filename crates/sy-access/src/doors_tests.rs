@@ -244,3 +244,241 @@ fn a_caller_refused_at_the_door_is_logged() {
     );
     assert!(e.why.contains("isn't a registered helper"), "{}", e.why);
 }
+
+// `sy ssh`: reading what git passes, and the key the access process picks.
+
+fn strings(a: &[&str]) -> Vec<String> {
+    a.iter().map(|s| (*s).to_owned()).collect()
+}
+
+#[test]
+fn sy_ssh_takes_only_what_git_passes() {
+    use crate::ssh::parse;
+    let g = parse(&strings(&[
+        "-o",
+        "SendEnv=GIT_PROTOCOL",
+        "-p",
+        "443",
+        "git@ssh.github.com",
+        "git-upload-pack 'snds/app.git'",
+    ]))
+    .unwrap();
+    assert_eq!(g.port.as_deref(), Some("443"));
+    assert_eq!(
+        g.target().unwrap(),
+        "ssh://git@ssh.github.com:443/snds/app.git"
+    );
+    // git's probe: no command.
+    let probe = parse(&strings(&["-G", "github.com"])).unwrap();
+    assert_eq!(probe.command, None);
+    assert!(probe.target().is_err());
+    // Anything else is refused: other options, no command, a shell command.
+    for bad in [
+        &["-i", "key", "github.com", "git-upload-pack 'a/b'"][..],
+        &[
+            "-o",
+            "ProxyCommand=sh",
+            "github.com",
+            "git-upload-pack 'a/b'",
+        ],
+        &["github.com"],
+        &["-G", "github.com", "ls"],
+        &["-p", "x", "github.com", "git-upload-pack 'a/b'"],
+    ] {
+        assert!(parse(&strings(bad)).is_err(), "{bad:?}");
+    }
+    let shell = parse(&strings(&["github.com", "rm -rf /"])).unwrap();
+    assert!(shell.target().is_err());
+    // git's quoting is undone; a quote that isn't git's is refused.
+    let q = parse(&strings(&[
+        "github.com",
+        r"git-receive-pack '/snds/it'\''s.git'",
+    ]))
+    .unwrap();
+    assert_eq!(q.target().unwrap(), "ssh://github.com/snds/it's.git");
+    let odd = parse(&strings(&["github.com", "git-receive-pack 'a'b'"])).unwrap();
+    assert!(odd.target().is_err());
+}
+
+#[test]
+fn sy_ssh_carries_how_to_reach_the_host_never_a_key() {
+    use crate::ssh::{carried, command, parse};
+    let g_out = "hostname ssh.github.com\nport 443\nidentityfile ~/.ssh/id_work\nidentityagent /Users/s/Library/Group Containers/agent.sock\nproxycommand none\nuser git\n";
+    let c = carried(g_out, false);
+    assert_eq!(
+        c,
+        strings(&[
+            "-o",
+            "Hostname=ssh.github.com",
+            "-o",
+            "Port=443",
+            "-o",
+            "IdentityAgent=\"/Users/s/Library/Group Containers/agent.sock\"",
+        ])
+    );
+    // A port git gave wins over the config's.
+    assert!(!carried(g_out, true).iter().any(|o| o.starts_with("Port=")));
+    let g = parse(&strings(&[
+        "git@github.com",
+        "git-upload-pack 'snds/app.git'",
+    ]))
+    .unwrap();
+    let a = command(&g, std::path::Path::new("/a/ssh/gh-personal.pub"), &c);
+    assert_eq!(
+        a[..6],
+        strings(&[
+            "-F",
+            "none",
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "IdentityFile=\"/a/ssh/gh-personal.pub\""
+        ])[..]
+    );
+    assert!(!a.iter().any(|x| x.contains("id_work")));
+    assert_eq!(
+        a[a.len() - 2..],
+        strings(&["git@github.com", "git-upload-pack 'snds/app.git'"])[..]
+    );
+}
+
+#[test]
+fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
+    use crate::ssh::{key_for, key_path, parse};
+    let d = tempfile::tempdir().unwrap();
+    serve(d.path(), "ghu_standin");
+    let r = repo(d.path(), &["git@github.com:snds/app.git"]);
+    let g = parse(&strings(&[
+        "git@github.com",
+        "git-upload-pack 'snds/app.git'",
+    ]))
+    .unwrap();
+    // No public key yet: refused, saying where it goes.
+    let e = key_for(&g, &r, d.path()).unwrap_err();
+    assert!(
+        e.contains("has no SSH key") && e.contains("gh-personal.pub"),
+        "{e}"
+    );
+    let key = key_path(d.path(), "gh-personal");
+    std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+    std::fs::write(&key, "ssh-ed25519 AAAA personal\n").unwrap();
+    assert_eq!(
+        key_for(&g, &r, d.path()).unwrap(),
+        ("gh-personal".to_owned(), key)
+    );
+    // An employer repo on this device: refused, whatever keys are there.
+    let g = parse(&strings(&[
+        "git@github.com",
+        "git-receive-pack 'acme-employer/app.git'",
+    ]))
+    .unwrap();
+    assert!(key_for(&g, &r, d.path()).is_err());
+    // No process: refused.
+    let none = tempfile::tempdir().unwrap();
+    let g = parse(&strings(&[
+        "git@github.com",
+        "git-upload-pack 'snds/app.git'",
+    ]))
+    .unwrap();
+    let e = key_for(&g, &r, none.path()).unwrap_err();
+    assert!(e.contains("isn't running"), "{e}");
+}
+
+// `sy run`: references, and the rules deciding.
+
+#[test]
+fn sy_run_reads_references_and_nothing_else() {
+    use crate::run::references;
+    let vars = |v: &[(&str, &str)]| {
+        v.iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let r = references(&vars(&[
+        ("PATH", "/usr/bin"),
+        ("GH_TOKEN", "sy://gh-personal/token"),
+    ]))
+    .unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!(
+        (r[0].var.as_str(), r[0].identity.as_str()),
+        ("GH_TOKEN", "gh-personal")
+    );
+    for bad in [
+        "sy://gh-personal",
+        "sy://gh-personal/username",
+        "sy://../token",
+    ] {
+        assert!(references(&vars(&[("X", bad)])).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn sy_run_places_a_token_only_where_the_rules_give_that_identity() {
+    use crate::engine::Target;
+    use crate::policy::Policy;
+    use crate::run::{Reference, resolve, target_for};
+    let policy = Policy::parse(POLICY).unwrap();
+    let personal = ["https://github.com/snds/app.git".to_owned()];
+    assert_eq!(
+        target_for(&policy, "personal-mbp", "gh-personal", &personal).unwrap(),
+        Target::Repo(personal[0].clone())
+    );
+    // Linear inside a personal repo is the service route's.
+    assert_eq!(
+        target_for(&policy, "personal-mbp", "linear-personal", &personal).unwrap(),
+        Target::Service("linear".into())
+    );
+    // A reference can't pick an identity the rules wouldn't.
+    let e = target_for(&policy, "personal-mbp", "gh-employer", &personal).unwrap_err();
+    assert!(
+        e.contains("gives gh-personal") || e.contains("don't give"),
+        "{e}"
+    );
+
+    let d = tempfile::tempdir().unwrap();
+    serve(d.path(), "ghu_standin");
+    let r = repo(
+        d.path(),
+        &personal.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    let refer = |var: &str, id: &str| Reference {
+        var: var.into(),
+        identity: id.into(),
+    };
+    let got = resolve(
+        d.path(),
+        "personal-mbp.local",
+        &r,
+        &[refer("GH_TOKEN", "gh-personal")],
+    )
+    .unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        (got[0].0.as_str(), got[0].1.expose()),
+        ("GH_TOKEN", "ghu_standin")
+    );
+    // One refused: nothing at all.
+    let e = resolve(
+        d.path(),
+        "personal-mbp.local",
+        &r,
+        &[
+            refer("GH_TOKEN", "gh-personal"),
+            refer("JIRA", "jira-employer"),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert!(e.starts_with("JIRA:"), "{e}");
+    // A machine the policy doesn't name: refused.
+    assert!(
+        resolve(
+            d.path(),
+            "elsewhere",
+            &r,
+            &[refer("GH_TOKEN", "gh-personal")]
+        )
+        .is_err()
+    );
+}
