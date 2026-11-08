@@ -16,6 +16,13 @@
   },
   {
    "root": "repo",
+   "path": "AGENTS.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "README.md",
    "kinds": {
     "path": 3,
