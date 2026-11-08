@@ -94,6 +94,7 @@ fn a_refresh_token_and_its_endpoint_are_kept_too() {
             token_endpoint: "https://mcp.example/token".into(),
             client_id: "client".into(),
             resource: "https://mcp.example/".into(),
+            kind: Default::default(),
         }),
     };
     v.put("linear-personal", "personal", &h, Instant::now())
@@ -304,4 +305,112 @@ fn token_set_keeps_a_token_the_policy_names_and_status_says_where() {
     assert_eq!(v["result"]["cleared"], "gh-personal", "{v}");
     let v = call(&ctx(&keys), "status", json!({}));
     assert_eq!(v["result"]["kept_classes"], json!([]), "{v}");
+}
+
+/// A stand-in for GitHub's token endpoint: answers every POST with fresh tokens; counts them.
+fn github_stand_in() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = hits.clone();
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            // Read the whole request: the client may send the headers and the body in separate
+            // writes, so one read can stop before the form body (a flaky "bad_refresh_token").
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = s.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&raw);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    if raw.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+            }
+            let req = String::from_utf8_lossy(&raw).into_owned();
+            let ok = req.starts_with("POST /login/oauth/access_token")
+                && req.contains("grant_type=refresh_token")
+                && req.contains("refresh_token=ghr_old");
+            let n = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let body = if ok {
+                format!(
+                    r#"{{"access_token":"ghu_new{n}","expires_in":28800,"refresh_token":"ghr_old","refresh_token_expires_in":15897600}}"#
+                )
+            } else {
+                r#"{"error":"bad_refresh_token"}"#.to_owned()
+            };
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (url, hits)
+}
+
+#[test]
+fn a_github_app_token_renews_itself_in_its_last_15_minutes_and_stays_kept() {
+    use crate::daemon::{GITHUB_TOKEN_PATH, RenewKind, renew_held};
+    let (web, hits) = github_stand_in();
+    let d = tempfile::tempdir().unwrap();
+    let keys = Shared::default();
+    let tokens = Arc::new(TokenStore::with_vault(Vault::new(
+        d.path(),
+        Box::new(keys.clone()),
+        PRESENCE_DEFAULT,
+    )));
+    let endpoint = format!("{web}{GITHUB_TOKEN_PATH}");
+    let soon = crate::daemon::now_s() + 10 * 60;
+    let t = crate::signin::Tokens {
+        access: Secret::new(b"ghu_old".to_vec()),
+        expires_at: Some(soon),
+        refresh: Some(Secret::new(b"ghr_old".to_vec())),
+        refresh_expires_at: None,
+    };
+    let h = Held::from_github(t, &endpoint, "Iv1.client");
+    assert_eq!(h.renewal.as_ref().unwrap().kind, RenewKind::GitHubApp);
+    tokens.keep("gh-personal", Some("personal"), h).unwrap();
+    // The kind survives the vault: a restarted process renews it the GitHub way.
+    let after = Arc::new(TokenStore::with_vault(Vault::new(
+        d.path(),
+        Box::new(keys.clone()),
+        PRESENCE_DEFAULT,
+    )));
+    after.load("gh-personal", "personal").unwrap();
+    assert_eq!(
+        after.lock().unwrap()["gh-personal"]
+            .renewal
+            .as_ref()
+            .unwrap()
+            .kind,
+        RenewKind::GitHubApp
+    );
+    let fresh = renew_held(&after, "gh-personal").unwrap();
+    assert_eq!(fresh.expose(), "ghu_new1");
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // The renewed token is the one kept now, with its new expiry.
+    let again = Vault::new(d.path(), Box::new(keys), PRESENCE_DEFAULT)
+        .get("gh-personal", "personal", Instant::now())
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.token.expose(), "ghu_new1");
+    assert!(again.expires_at.unwrap() > crate::daemon::now_s() + 7 * 3600);
+    // 10 minutes left is inside GitHub's window (15), outside an MCP token's (1).
+    assert!(RenewKind::GitHubApp.ahead_s() > 10 * 60 && RenewKind::McpOAuth.ahead_s() < 10 * 60);
 }
