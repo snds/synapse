@@ -303,15 +303,22 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
   - `import --private <file>` does the same for a key you have. A key with a passphrase is refused, since it can't be loaded unattended. `import --public <file>` takes only the public key, for a key that stays in your own agent (D205's way).
   - `check` signs in to GitHub with only that key (`ssh -T`) and checks the greeting names the identity's own account. A key on another account is refused (S11), with which account to remove it from.
   - `remove` deletes both halves.
-- **`sy ssh` with a kept key:** it asks the access process with the new `ssh.load` (helpers name the request; only the admin CLI may name an identity). The rules decide, as for `credential`, and it's logged as `ssh`. For a released identity whose key is in the vault, the access process adds it to the agent `ssh` will use (`IdentityAgent`, else `SSH_AUTH_SOCK`; a socket you own) with `ssh-add -t 300`, from its stdin. The agent forgets it after 5 minutes. A key in your own agent needs nothing loaded. D110 holds: an employer identity's key is never loaded.
-- **Tested** with OpenSSH 9.6 and a throwaway `ssh-agent`:
-  - a generated key's private half is in no file in plain;
-  - a passphrase key is refused;
+- **`sy ssh` with a kept key:** the private key never leaves the access process. `sy ssh` asks with the new `ssh.session`. Helpers name the request; only the admin CLI may name an identity, for `check`. The rules decide, as for `credential`, and the decision is logged as `ssh`.
+  - For a released identity whose key is in the vault, the access process opens a session of its own SSH agent: a socket in its `run/agent/` folder (0700), open for 60 seconds. `ssh` is pointed at it with `IdentityAgent`, in place of any agent your config names, so a password manager's agent is no problem for routed hosts.
+  - The agent lists only that key and signs only with it. Each signature is decided again and logged (`ssh-sign`), so D110 and the walls hold for each one.
+  - It refuses adding, removing or locking keys, extensions, and every other message. No answer ever carries the private key: only the public key, a signature, or a failure.
+  - Kept keys are Ed25519 only. A key of another type stays in your own agent, and a key in your own agent needs no session (D205's way).
+  - D110 holds: an employer identity gets no session.
+- **Tested** with OpenSSH 9.6:
+  - a generated key's private half is in no file in plain, and a passphrase key is refused;
   - a helper can't keep keys or name an identity;
-  - the personal repo's key reaches the agent, an employer repo's doesn't, and with no agent named nothing is loaded.
+  - the agent's answers never contain the private key;
+  - signing works only with that key and only when the rules allow; every other message is refused;
+  - real OpenSSH lists the key through a session, signs with it (`ssh-keygen -Y sign`, checked with `check-novalidate`), and can't add a key or remove all keys;
+  - each signature is in the audit log, and an employer repo gets no session.
 
   The GitHub App renewal was tested against a stand-in token endpoint, including after a restart.
-- **Residual:** while a kept key is in the agent (up to 5 minutes), any program running as you that can reach the agent can sign with it, as with any agent key. An agent that holds only its own keys (a password manager's) can't take an added key, and `sy ssh` says to use the system agent for that host.
+- **Residual:** a program running as you that finds a session's socket in its 60 seconds can ask for signatures for the repo the rules already released, as it could use a token from the doors. Nothing it can send carries the key away.
 
 **Your GitHub App (D112), when you're ready:**
 1. Go to github.com → Settings → Developer settings → GitHub Apps → **New GitHub App**.

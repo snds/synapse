@@ -925,16 +925,15 @@ fn credential(
     })
 }
 
-/// `ssh.load`'s params: a helper names the request, as for `credential`; the admin CLI may name
-/// the identity instead (for `sy-access ssh-key check`). Either names the agent to load into.
+/// `ssh.session`'s params: a helper names the request, as for `credential`; the admin CLI may
+/// name the identity instead (for `sy-access ssh-key check`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SshLoad {
+struct SshSession {
     #[serde(default)]
     ask: Option<Ask>,
     #[serde(default)]
     identity: Option<String>,
-    agent: String,
 }
 
 /// `ssh.keep` keeps an identity's private key in the vault and its public key beside it;
@@ -982,6 +981,7 @@ fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String
         return Err("public_key isn't an SSH public key".into());
     }
     if let Some(private) = private {
+        crate::agent::Key::parse(private.expose(), &identity)?;
         let v = ctx.tokens.vault().ok_or(
             "this platform has no secure storage yet, so a private key can't be kept here; keep it in your SSH agent and import only its public key",
         )?;
@@ -1005,12 +1005,18 @@ fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String
     Ok(json!({"identity": identity, "public_key": p.display().to_string(), "private_kept": kept}))
 }
 
-/// `ssh.load`: decides like `credential` (logged as `ssh`), then, for a release whose identity's
-/// private key is kept in the vault, adds it to the named SSH agent for a few minutes. A key in
-/// your own agent (D205) needs nothing loaded, so `loaded` is false and `sy ssh` goes on.
-fn ssh_load(ctx: &Ctx, s: &Session, p: SshLoad) -> Value {
+/// A request as it was decided: the target, its remotes, and the calling surface.
+type Asked = (Target, Vec<String>, Option<String>);
+
+/// `ssh.session`: decides like `credential` (logged as `ssh`). For a release whose identity's
+/// private key is kept in the vault, it opens a session of the access process's own SSH agent
+/// ([`crate::agent`]) for that one key, and answers with its socket. The key never leaves this
+/// process: the agent only lists it and signs with it, deciding and logging each signature
+/// again. A key in your own agent (D205) needs no session, so `agent` is null.
+fn ssh_session(ctx: &Ctx, s: &Session, p: SshSession) -> Value {
     let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
-    let id = match (p.ask, p.identity, s.role) {
+    // What each signature asks again: the same request, decided and logged anew.
+    let (id, again): (String, Option<Asked>) = match (p.ask, p.identity, s.role) {
         (Some(a), None, _) => {
             if a.as_identity.is_some() {
                 return refused("only the admin CLI may override with `as`".into(), "");
@@ -1020,7 +1026,13 @@ fn ssh_load(ctx: &Ctx, s: &Session, p: SshLoad) -> Value {
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            let d = ask(ctx, target.clone(), a.remotes, a.surface.clone(), None);
+            let d = ask(
+                ctx,
+                target.clone(),
+                a.remotes.clone(),
+                a.surface.clone(),
+                None,
+            );
             let logged = record(ctx, s, "ssh", &target, a.surface.as_deref(), &d);
             let Some(id) = d.released().map(str::to_owned) else {
                 return serde_json::to_value(&d).unwrap_or(Value::Null);
@@ -1031,9 +1043,9 @@ fn ssh_load(ctx: &Ctx, s: &Session, p: SshLoad) -> Value {
                     "check the access process's folder",
                 );
             }
-            id
+            (id, Some((target, a.remotes, a.surface)))
         }
-        (None, Some(id), Role::Admin) => id,
+        (None, Some(id), Role::Admin) => (id, None),
         (None, Some(_), _) => {
             return refused("only the admin CLI may name the identity".into(), "");
         }
@@ -1073,27 +1085,48 @@ fn ssh_load(ctx: &Ctx, s: &Session, p: SshLoad) -> Value {
         },
         None => None,
     };
-    let loaded = match kept {
-        None => false,
-        Some(h) => {
-            let agent = match crate::ssh::agent_ok(&p.agent) {
-                Ok(a) => a,
-                Err(e) => {
-                    return refused(e, "start an SSH agent, or name its socket in IdentityAgent");
-                }
-            };
-            if let Err(e) = crate::ssh::add_to_agent(&agent, &h.token, crate::ssh::AGENT_LIFETIME_S)
-            {
-                return refused(e, "use the system's SSH agent for this host");
-            }
-            true
+    let Some(held) = kept else {
+        return json!({"outcome": {"outcome": "release", "identity": id}, "agent": null});
+    };
+    let key = match crate::agent::Key::parse(held.token.expose(), &format!("{id} (sy-access)")) {
+        Ok(k) => k,
+        Err(e) => {
+            return refused(
+                format!("{id}'s kept SSH key: {e}"),
+                "sy-access ssh-key generate",
+            );
         }
     };
-    json!({
-        "outcome": {"outcome": "release", "identity": id},
-        "loaded": loaded,
-        "lifetime_s": if loaded { Some(crate::ssh::AGENT_LIFETIME_S) } else { None },
-    })
+    let (sctx, caller, role, who) = (ctx.clone(), s.caller.clone(), s.role, id.clone());
+    let allow: Box<dyn Fn() -> bool + Send + Sync> = Box::new(move || {
+        let mut sess = Session::new(role);
+        sess.caller = caller.clone();
+        match &again {
+            Some((target, remotes, surface)) => {
+                let d = ask(
+                    &sctx,
+                    target.clone(),
+                    remotes.clone(),
+                    surface.clone(),
+                    None,
+                );
+                let logged = record(&sctx, &sess, "ssh-sign", target, surface.as_deref(), &d);
+                logged.is_ok() && d.released() == Some(who.as_str())
+            }
+            // The admin CLI's check: the identity must still be one this device serves.
+            None => load_policy(&sctx.data)
+                .ok()
+                .is_some_and(|p| p.identity(&who).is_some_and(|i| i.class == OPEN_CLASS)),
+        }
+    });
+    match crate::agent::open_session(&ctx.data, key, allow) {
+        Ok(sock) => json!({
+            "outcome": {"outcome": "release", "identity": id},
+            "agent": sock.display().to_string(),
+            "for_s": crate::agent::SESSION_S,
+        }),
+        Err(e) => refused(e, "check the access process's folder"),
+    }
 }
 
 /// Opens a gateway connection: the rules pick the identity for the service in this repo, the
@@ -1490,19 +1523,19 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 Err(e) => return Some(error(&id, INVALID, e)),
             }
         }
-        "ssh.load" => {
+        "ssh.session" => {
             if !allowed(&[Role::Helper, Role::Admin]) {
                 return Some(error(
                     &id,
                     NOT_ALLOWED,
-                    format!("ssh.load isn't for the {} role", s.role.name()),
+                    format!("ssh.session isn't for the {} role", s.role.name()),
                 ));
             }
-            let p: SshLoad = match serde_json::from_value(params) {
+            let p: SshSession = match serde_json::from_value(params) {
                 Ok(p) => p,
                 Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
             };
-            ssh_load(ctx, s, p)
+            ssh_session(ctx, s, p)
         }
         "policy.check" => {
             if !allowed(&[Role::Ui, Role::Admin]) {

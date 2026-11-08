@@ -4,10 +4,11 @@
 //!
 //! - **The key is in your SSH agent** (the Bitwarden desktop agent for personal keys, a
 //!   device-local one for employer keys, as the access plan says), or kept in the access
-//!   process's vault and added to the agent for a few minutes when `sy ssh` needs it (D209). The
-//!   access process's folder holds each identity's public key, `ssh/<identity>.pub`, which tells
-//!   `ssh` which of the agent's keys to offer (`IdentitiesOnly`). No private key passes through
-//!   `sy` itself.
+//!   process's vault (D209). A kept key never leaves the access process: for a released repo it
+//!   opens a session of its own SSH agent ([`crate::agent`]) that lists and signs with only that
+//!   key, and `ssh` is pointed at it (`IdentityAgent`). The access process's folder holds each
+//!   identity's public key, `ssh/<identity>.pub`, which tells `ssh` which key to offer
+//!   (`IdentitiesOnly`). No private key passes through `sy`.
 //! - **Your SSH config can't add other keys.** `ssh` runs with `-F none`; what the config says
 //!   about reaching the host (its agent socket, a proxy, another host name or port, such as
 //!   `ssh.github.com:443`) is read first with `ssh -G` and carried over. Its keys aren't.
@@ -160,8 +161,9 @@ pub fn carried(g_output: &str, port_given: bool) -> Vec<String> {
     out
 }
 
-/// The real `ssh`'s arguments: only `key` offered, the config's keys left out.
-pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
+/// The real `ssh`'s arguments: only `key` offered, the config's keys left out. With `agent` (the
+/// access process's session for a kept key), that agent replaces the config's.
+pub fn command(g: &GitSsh, key: &Path, carried: &[String], agent: Option<&Path>) -> Vec<String> {
     let mut a: Vec<String> = vec![
         "-F".into(),
         "none".into(),
@@ -170,7 +172,19 @@ pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
         "-o".into(),
         format!("IdentityFile=\"{}\"", key.display()),
     ];
-    a.extend(carried.iter().cloned());
+    match agent {
+        Some(sock) => {
+            a.extend(["-o".into(), format!("IdentityAgent=\"{}\"", sock.display())]);
+            let mut it = carried.iter();
+            while let Some(flag) = it.next() {
+                let Some(opt) = it.next() else { break };
+                if !opt.starts_with("IdentityAgent=") {
+                    a.extend([flag.clone(), opt.clone()]);
+                }
+            }
+        }
+        None => a.extend(carried.iter().cloned()),
+    }
     a.extend(g.options.iter().cloned());
     a.push(g.destination.clone());
     if let Some(c) = &g.command {
@@ -179,15 +193,18 @@ pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
     a
 }
 
-/// The identity the access process gives this repo, and its public key. Err is the refusal.
-/// When that identity's private key is kept in the vault (D209), the access process first adds
-/// it to the SSH agent at `agent` for a few minutes; a key in your own agent needs nothing.
-pub fn key_for(
-    g: &GitSsh,
-    cwd: &Path,
-    data: &Path,
-    agent: Option<&str>,
-) -> Result<(String, PathBuf), String> {
+/// What `sy ssh` uses for a repo: the identity, its public key, and the access process's agent
+/// session when the key is kept in the vault (D209).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Use {
+    pub identity: String,
+    pub key: PathBuf,
+    pub agent: Option<PathBuf>,
+}
+
+/// The identity the access process gives this repo, its public key and, for a kept key, the
+/// agent session to sign with. Err is the refusal.
+pub fn key_for(g: &GitSsh, cwd: &Path, data: &Path) -> Result<Use, String> {
     let target = g.target()?;
     let remotes = crate::policy::remotes_in(cwd).unwrap_or_default();
     let params = serde_json::json!({
@@ -196,9 +213,12 @@ pub fn key_for(
             "remotes": remotes,
             "surface": "terminal",
         },
-        "agent": agent.unwrap_or_default(),
     });
-    let answer = load(data, params)?;
+    used(data, &session(data, params)?)
+}
+
+/// Reads `ssh.session`'s answer.
+pub fn used(data: &Path, answer: &serde_json::Value) -> Result<Use, String> {
     match answer["outcome"]["outcome"].as_str() {
         Some("release") => {
             let identity = answer["outcome"]["identity"]
@@ -206,14 +226,17 @@ pub fn key_for(
                 .ok_or("the access process answered with something unreadable")?
                 .to_owned();
             let key = key_path(data, &identity);
-            if key.is_file() {
-                Ok((identity, key))
-            } else {
-                Err(format!(
-                    "{identity} has no SSH key here. Make one with sy-access ssh-key generate {identity}, or put the public key of one in your SSH agent at {}",
+            if !key.is_file() {
+                return Err(format!(
+                    "{identity} has no SSH key here ({}). Make one with sy-access ssh-key generate {identity}, or import the public key of one in your SSH agent with sy-access ssh-key import {identity} --public <file>",
                     key.display()
-                ))
+                ));
             }
+            Ok(Use {
+                identity,
+                key,
+                agent: answer["agent"].as_str().map(PathBuf::from),
+            })
         }
         _ => {
             let reason = answer["outcome"]["reason"].as_str().unwrap_or("refused");
@@ -227,24 +250,16 @@ pub fn key_for(
     }
 }
 
+/// Asks the access process for an SSH session (`ssh.session`).
 #[cfg(unix)]
-fn load(data: &Path, params: serde_json::Value) -> Result<serde_json::Value, String> {
+pub fn session(data: &Path, params: serde_json::Value) -> Result<serde_json::Value, String> {
     let mut c = crate::client::Client::connect(data, "ssh")?;
-    c.call("ssh.load", params)
+    c.call("ssh.session", params)
 }
 
 #[cfg(not(unix))]
-fn load(_: &Path, _: serde_json::Value) -> Result<serde_json::Value, String> {
+pub fn session(_: &Path, _: serde_json::Value) -> Result<serde_json::Value, String> {
     Err("the access process isn't built for Windows yet (item 17)".into())
-}
-
-/// The agent `ssh` will use: `IdentityAgent` from `ssh -G`'s answer, else `SSH_AUTH_SOCK`.
-pub fn agent_of(g_output: &str, env_sock: Option<&str>) -> Option<String> {
-    let from_config = g_output.lines().find_map(|l| {
-        let v = l.strip_prefix("identityagent ")?.trim();
-        (!v.is_empty() && v != "none" && v != "SSH_AUTH_SOCK").then(|| v.to_owned())
-    });
-    from_config.or_else(|| env_sock.filter(|s| !s.is_empty()).map(str::to_owned))
 }
 
 /// The real `ssh` on PATH.
@@ -259,12 +274,8 @@ pub fn real_ssh(path_var: &std::ffi::OsStr) -> Option<PathBuf> {
 //
 // An identity's SSH key can live in your own agent (D205: the access process keeps only its
 // public key), or be generated or imported into the access process's vault (item 7, D209). A kept
-// private key is sealed in the identity's class and never written to disk in plain. When `sy ssh`
-// is about to use it, the access process adds it to your SSH agent for [`AGENT_LIFETIME_S`]
-// seconds (`ssh-add -t`), read from its stdin, so the agent forgets it on its own.
-
-/// How long a kept key stays in the agent after `sy ssh` asks for it.
-pub const AGENT_LIFETIME_S: u32 = 300;
+// private key is sealed in the identity's class, never written to disk in plain, and never leaves
+// the access process: its own agent signs with it ([`crate::agent`]).
 
 /// The vault entry that holds an identity's private key.
 pub fn vault_name(identity: &str) -> String {
@@ -356,65 +367,6 @@ pub fn write_public(access: &Path, identity: &str, public: &str) -> Result<PathB
     std::fs::write(&p, format!("{}\n", public.trim()))
         .map_err(|e| format!("{}: {e}", p.display()))?;
     Ok(p)
-}
-
-/// The agent socket to add a key to: a socket owned by you, given by its full path.
-pub fn agent_ok(path: &str) -> Result<PathBuf, String> {
-    let p = PathBuf::from(path);
-    if !p.is_absolute() {
-        return Err("the SSH agent's socket must be a full path".into());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{FileTypeExt, MetadataExt};
-        let m = std::fs::metadata(&p).map_err(|e| format!("{path}: {e}"))?;
-        if !m.file_type().is_socket() {
-            return Err(format!("{path} isn't a socket"));
-        }
-        if m.uid() != nix::unistd::Uid::current().as_raw() {
-            return Err(format!("{path} isn't yours"));
-        }
-    }
-    Ok(p)
-}
-
-/// Adds `private` to the agent at `agent` for `lifetime_s` seconds, from `ssh-add`'s stdin.
-pub fn add_to_agent(
-    agent: &Path,
-    private: &crate::signin::Secret,
-    lifetime_s: u32,
-) -> Result<(), String> {
-    use std::io::Write;
-    let mut child = std::process::Command::new("ssh-add")
-        .args(["-q", "-t", &lifetime_s.to_string(), "-"])
-        .env("SSH_AUTH_SOCK", agent)
-        .env_remove("SSH_ASKPASS")
-        .env("SSH_ASKPASS_REQUIRE", "never")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("ssh-add didn't run: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let mut key = private.expose().as_bytes().to_vec();
-        if key.last() != Some(&b'\n') {
-            key.push(b'\n');
-        }
-        let wrote = stdin.write_all(&key);
-        zeroize::Zeroize::zeroize(&mut key);
-        wrote.map_err(|e| format!("ssh-add: {e}"))?;
-    }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("ssh-add: {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "the SSH agent didn't take the key ({}). An agent that holds only its own keys (such as a password manager's) can't; point IdentityAgent at the system agent for this host",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))
-    }
 }
 
 /// The GitHub login in `ssh -T git@github.com`'s greeting ("Hi <login>! You've successfully

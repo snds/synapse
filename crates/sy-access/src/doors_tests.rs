@@ -323,7 +323,7 @@ fn sy_ssh_carries_how_to_reach_the_host_never_a_key() {
         "git-upload-pack 'snds/app.git'",
     ]))
     .unwrap();
-    let a = command(&g, std::path::Path::new("/a/ssh/gh-personal.pub"), &c);
+    let a = command(&g, std::path::Path::new("/a/ssh/gh-personal.pub"), &c, None);
     assert_eq!(
         a[..6],
         strings(&[
@@ -354,7 +354,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
     ]))
     .unwrap();
     // No public key yet: refused, saying where it goes.
-    let e = key_for(&g, &r, d.path(), None).unwrap_err();
+    let e = key_for(&g, &r, d.path()).unwrap_err();
     assert!(
         e.contains("has no SSH key") && e.contains("gh-personal.pub"),
         "{e}"
@@ -363,8 +363,12 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
     std::fs::create_dir_all(key.parent().unwrap()).unwrap();
     std::fs::write(&key, "ssh-ed25519 AAAA personal\n").unwrap();
     assert_eq!(
-        key_for(&g, &r, d.path(), None).unwrap(),
-        ("gh-personal".to_owned(), key)
+        key_for(&g, &r, d.path()).unwrap(),
+        crate::ssh::Use {
+            identity: "gh-personal".to_owned(),
+            key,
+            agent: None
+        }
     );
     // An employer repo on this device: refused, whatever keys are there.
     let g = parse(&strings(&[
@@ -372,7 +376,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
         "git-receive-pack 'acme-employer/app.git'",
     ]))
     .unwrap();
-    assert!(key_for(&g, &r, d.path(), None).is_err());
+    assert!(key_for(&g, &r, d.path()).is_err());
     // No process: refused.
     let none = tempfile::tempdir().unwrap();
     let g = parse(&strings(&[
@@ -380,7 +384,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
         "git-upload-pack 'snds/app.git'",
     ]))
     .unwrap();
-    let e = key_for(&g, &r, none.path(), None).unwrap_err();
+    let e = key_for(&g, &r, none.path()).unwrap_err();
     assert!(e.contains("isn't running"), "{e}");
 }
 
@@ -486,7 +490,7 @@ fn sy_run_places_a_token_only_where_the_rules_give_that_identity() {
 // SSH keys on the new storage (item 7, D209).
 
 fn have_ssh() -> bool {
-    ["ssh-keygen", "ssh-agent", "ssh-add"].iter().all(|t| {
+    ["ssh-keygen", "ssh-add"].iter().all(|t| {
         std::process::Command::new(t)
             .arg("-?")
             .stdout(std::process::Stdio::null())
@@ -498,7 +502,7 @@ fn have_ssh() -> bool {
 
 #[test]
 fn ssh_key_text_is_checked() {
-    use crate::ssh::{agent_of, github_login, public_ok};
+    use crate::ssh::{github_login, public_ok};
     let key = format!("ssh-ed25519 {} gh-personal", "A".repeat(68));
     assert!(public_ok(&key));
     assert!(!public_ok("ssh-ed25519 short"));
@@ -525,15 +529,6 @@ fn ssh_key_text_is_checked() {
         github_login("Hi a b! You've successfully authenticated"),
         None
     );
-    assert_eq!(
-        agent_of("user git\nidentityagent /x/agent.sock\n", Some("/env.sock")),
-        Some("/x/agent.sock".into())
-    );
-    assert_eq!(
-        agent_of("identityagent SSH_AUTH_SOCK\n", Some("/env.sock")),
-        Some("/env.sock".into())
-    );
-    assert_eq!(agent_of("", None), None);
 }
 
 #[test]
@@ -560,46 +555,91 @@ fn a_generated_key_leaves_nothing_on_disk_and_a_passphrase_key_is_refused() {
     assert!(e.contains("--public"), "{e}");
 }
 
-/// A throwaway ssh-agent on a socket in `dir`; killed when dropped.
-struct Agent {
-    sock: std::path::PathBuf,
-    pid: String,
-}
-
-impl Agent {
-    fn start(dir: &Path) -> Self {
-        let sock = dir.join("agent.sock");
-        let out = std::process::Command::new("ssh-agent")
-            .args(["-s", "-a"])
-            .arg(&sock)
-            .output()
-            .unwrap();
-        let text = String::from_utf8_lossy(&out.stdout);
-        let pid = text
-            .split(';')
-            .find_map(|p| p.trim().strip_prefix("SSH_AGENT_PID="))
-            .unwrap()
-            .to_owned();
-        Self { sock, pid }
-    }
-    fn keys(&self) -> String {
-        let o = std::process::Command::new("ssh-add")
-            .arg("-l")
-            .env("SSH_AUTH_SOCK", &self.sock)
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&o.stdout).into_owned()
-    }
-}
-
-impl Drop for Agent {
-    fn drop(&mut self) {
-        let _ = std::process::Command::new("kill").arg(&self.pid).status();
-    }
+fn run_with_agent(sock: &Path, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(args[0])
+        .args(&args[1..])
+        .env("SSH_AUTH_SOCK", sock)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
 }
 
 #[test]
-fn a_kept_key_goes_to_the_agent_only_for_its_own_repo_and_never_to_disk() {
+fn the_agent_answers_only_with_the_public_key_and_signatures() {
+    use crate::agent::{Key, answer};
+    if !have_ssh() {
+        eprintln!("skipped: no OpenSSH tools here");
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let (private, _) = crate::ssh::generate(&d.path().join("kg"), "gh-personal").unwrap();
+    let key = Key::parse(private.expose(), "gh-personal (sy-access)").unwrap();
+    // The private key's base64 body, in pieces: none may appear in any answer.
+    let body: String = private
+        .expose()
+        .lines()
+        .filter(|l| !l.starts_with("-----"))
+        .collect();
+    let raw = {
+        let pk = ssh_key::PrivateKey::from_openssh(private.expose().as_bytes()).unwrap();
+        match pk.key_data() {
+            ssh_key::private::KeypairData::Ed25519(k) => k.private.to_bytes().to_vec(),
+            _ => unreachable!(),
+        }
+    };
+    let leaks = |reply: &[u8]| {
+        reply.windows(raw.len()).any(|w| w == raw.as_slice())
+            || String::from_utf8_lossy(reply).contains(&body[..40])
+    };
+    let string = |b: &[u8]| {
+        let mut v = (u32::try_from(b.len()).unwrap()).to_be_bytes().to_vec();
+        v.extend_from_slice(b);
+        v
+    };
+    let yes = || true;
+    let no = || false;
+    // List: exactly one key, ours.
+    let ids = answer(&key, &[11], &yes);
+    assert_eq!(ids[0], 12);
+    assert_eq!(&ids[1..5], &1u32.to_be_bytes());
+    assert!(!leaks(&ids));
+    // Sign: with our key, when the rules allow it.
+    let mut req = vec![13];
+    req.extend(string(key.blob()));
+    req.extend(string(b"session data"));
+    req.extend(0u32.to_be_bytes());
+    let signed = answer(&key, &req, &yes);
+    assert_eq!(signed[0], 14, "{signed:?}");
+    assert!(!leaks(&signed));
+    assert_eq!(answer(&key, &req, &no), vec![5], "the rules said no");
+    let mut other = vec![13];
+    other.extend(string(b"some other key"));
+    other.extend(string(b"data"));
+    other.extend(0u32.to_be_bytes());
+    assert_eq!(answer(&key, &other, &yes), vec![5], "another key");
+    // Adding, removing, locking, extensions, and nonsense: all refused.
+    for kind in [17u8, 25, 18, 19, 22, 23, 27, 0, 255] {
+        let mut m = vec![kind];
+        m.extend(string(private.expose().as_bytes()));
+        assert_eq!(answer(&key, &m, &yes), vec![5], "message {kind}");
+    }
+    assert_eq!(answer(&key, &[], &yes), vec![5]);
+    // Another type of key, or one with a passphrase, isn't kept in the vault.
+    let rsa = d.path().join("rsa");
+    assert!(
+        std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "rsa", "-b", "2048", "-N", "", "-f"])
+            .arg(&rsa)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let e = Key::parse(&std::fs::read_to_string(&rsa).unwrap(), "x").unwrap_err();
+    assert!(e.contains("Ed25519"), "{e}");
+}
+
+#[test]
+fn a_kept_key_signs_through_the_access_process_and_never_leaves_it() {
     use crate::ssh::{key_for, key_path, parse};
     use crate::vault::{MemoryKeys, PRESENCE_DEFAULT, Vault};
     use serde_json::{Value, json};
@@ -631,81 +671,127 @@ fn a_kept_key_goes_to_the_agent_only_for_its_own_repo_and_never_to_disk() {
         serde_json::from_str(&handle_line(ctx, &mut s, &line.to_string()).unwrap()).unwrap()
     };
     let (private, public) = crate::ssh::generate(&d.path().join("kg"), "gh-personal").unwrap();
-    let marker: String = private
-        .expose()
-        .lines()
-        .nth(1)
-        .unwrap()
-        .chars()
-        .take(40)
-        .collect();
+    // Line 1 of every OpenSSH key starts alike; line 3 is this key's own.
+    let marker: String = private.expose().lines().nth(3).unwrap().to_owned();
+    let keep =
+        json!({"identity": "gh-personal", "public_key": public, "private_key": private.expose()});
     // Only the admin CLI keeps keys.
-    let v = call(
-        &ctx,
-        Role::Helper,
-        "ssh.keep",
-        json!({"identity": "gh-personal", "public_key": public, "private_key": private.expose()}),
-    );
+    let v = call(&ctx, Role::Helper, "ssh.keep", keep.clone());
     assert!(v["error"].is_object(), "{v}");
-    let v = call(
-        &ctx,
-        Role::Admin,
-        "ssh.keep",
-        json!({"identity": "gh-personal", "public_key": public, "private_key": private.expose()}),
-    );
+    let v = call(&ctx, Role::Admin, "ssh.keep", keep);
     assert_eq!(v["result"]["private_kept"], true, "{v}");
-    assert!(key_path(d.path(), "gh-personal").is_file());
-    let mut stack = vec![d.path().to_path_buf()];
-    while let Some(p) = stack.pop() {
-        for e in std::fs::read_dir(&p).unwrap().flatten() {
-            let path = e.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if let Ok(bytes) = std::fs::read(&path) {
-                assert!(
-                    !String::from_utf8_lossy(&bytes).contains(&marker),
-                    "the private key is in {} in plain",
-                    path.display()
-                );
-            }
-        }
-    }
     // A helper can't name the identity; it names the request and the rules decide.
     let v = call(
         &ctx,
         Role::Helper,
-        "ssh.load",
-        json!({"identity": "gh-personal", "agent": "/nowhere"}),
+        "ssh.session",
+        json!({"identity": "gh-personal"}),
     );
     assert_eq!(v["result"]["outcome"]["outcome"], "refuse", "{v}");
-    // Through the real socket: the personal repo's key is added to the agent, for minutes.
     transport::start(ctx).unwrap();
-    let agent = Agent::start(d.path());
     let r = repo(d.path(), &["git@github.com:snds/app.git"]);
     let g = parse(&strings(&[
         "git@github.com",
         "git-upload-pack 'snds/app.git'",
     ]))
     .unwrap();
-    let e = key_for(&g, &r, d.path(), None).unwrap_err();
-    assert!(e.contains("socket"), "no agent named: {e}");
-    assert!(agent.keys().is_empty() || !agent.keys().contains("gh-personal"));
-    let sock = agent.sock.display().to_string();
-    let (id, key) = key_for(&g, &r, d.path(), Some(&sock)).unwrap();
-    assert_eq!(
-        (id.as_str(), key),
-        ("gh-personal", key_path(d.path(), "gh-personal"))
+    let used = key_for(&g, &r, d.path()).unwrap();
+    assert_eq!(used.identity, "gh-personal");
+    assert_eq!(used.key, key_path(d.path(), "gh-personal"));
+    let sock = used
+        .agent
+        .clone()
+        .expect("a kept key signs through a session");
+    // ssh points at that session only, in place of any agent the config names.
+    let a = crate::ssh::command(
+        &g,
+        &used.key,
+        &strings(&["-o", "IdentityAgent=\"/bitwarden.sock\"", "-o", "Port=22"]),
+        Some(&sock),
+    );
+    assert!(a.contains(&format!("IdentityAgent=\"{}\"", sock.display())));
+    assert!(!a.iter().any(|x| x.contains("bitwarden")) && a.contains(&"Port=22".to_owned()));
+    // Real OpenSSH: the session lists the key, and signs with it (ssh-keygen -Y sign asks the
+    // agent for the signature, and the signature checks out against the public key).
+    let listed = run_with_agent(&sock, &["ssh-add", "-L"]);
+    assert!(
+        String::from_utf8_lossy(&listed.stdout).contains(public.split_whitespace().nth(1).unwrap())
+    );
+    let msg = d.path().join("msg");
+    std::fs::write(&msg, "a commit, say").unwrap();
+    let signed = run_with_agent(
+        &sock,
+        &[
+            "ssh-keygen",
+            "-Y",
+            "sign",
+            "-n",
+            "git",
+            "-f",
+            used.key.to_str().unwrap(),
+            msg.to_str().unwrap(),
+        ],
     );
     assert!(
-        agent.keys().contains("gh-personal (sy-access)"),
+        signed.status.success(),
         "{}",
-        agent.keys()
+        String::from_utf8_lossy(&signed.stderr)
     );
-    // An employer repo gets nothing loaded, whatever the agent.
+    let sig = std::fs::read(d.path().join("msg.sig")).unwrap();
+    let checked = std::process::Command::new("ssh-keygen")
+        .args(["-Y", "check-novalidate", "-n", "git", "-s"])
+        .arg(d.path().join("msg.sig"))
+        .stdin(std::fs::File::open(&msg).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    assert!(!sig.is_empty());
+    // Adding a key to the session is refused.
+    let extra = d.path().join("extra");
+    assert!(
+        std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(&extra)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !run_with_agent(&sock, &["ssh-add", extra.to_str().unwrap()])
+            .status
+            .success()
+    );
+    assert!(!run_with_agent(&sock, &["ssh-add", "-D"]).status.success());
+    // Each signature was decided and logged.
+    let log = std::fs::read_to_string(crate::audit::log_path(d.path())).unwrap_or_default();
+    assert!(log.contains("ssh-sign"), "{log}");
+    // An employer repo gets no session, whatever is kept.
     let g = parse(&strings(&[
         "git@github.com",
         "git-receive-pack 'acme-employer/app.git'",
     ]))
     .unwrap();
-    assert!(key_for(&g, &r, d.path(), Some(&sock)).is_err());
+    assert!(key_for(&g, &r, d.path()).is_err());
+    // The private key is in no file in plain.
+    let mut stack = vec![d.path().to_path_buf()];
+    while let Some(p) = stack.pop() {
+        for e in std::fs::read_dir(&p).into_iter().flatten().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.file_name().is_some_and(|n| n != "msg")
+                && let Ok(bytes) = std::fs::read(&path)
+            {
+                assert!(
+                    !String::from_utf8_lossy(&bytes).contains(&marker),
+                    "in plain: {}",
+                    path.display()
+                );
+            }
+        }
+    }
 }

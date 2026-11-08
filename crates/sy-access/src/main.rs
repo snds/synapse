@@ -667,24 +667,27 @@ fn ssh_key(args: &[String]) -> Result<(u8, String), String> {
             ))
         }
         "check" => {
-            let agent = std::env::var("SSH_AUTH_SOCK")
-                .map_err(|_| "no SSH agent: SSH_AUTH_SOCK isn't set")?;
-            let v = c.call("ssh.load", json!({"identity": id, "agent": agent}))?;
-            if v["outcome"]["outcome"] != "release" {
-                return Ok((1, format!("{id}: refused: {}", v["outcome"]["reason"])));
+            let v = c.call("ssh.session", json!({"identity": id}))?;
+            let used = match sy_access::ssh::used(&dir, &v) {
+                Ok(u) => u,
+                Err(why) => return Ok((1, format!("{id}: refused: {why}"))),
+            };
+            let mut cmd = std::process::Command::new("ssh");
+            cmd.args([
+                "-F",
+                "none",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "BatchMode=yes",
+                "-i",
+            ])
+            .arg(&used.key);
+            if let Some(sock) = &used.agent {
+                cmd.arg("-o")
+                    .arg(format!("IdentityAgent=\"{}\"", sock.display()));
             }
-            let key = sy_access::ssh::key_path(&dir, id);
-            let out = std::process::Command::new("ssh")
-                .args([
-                    "-F",
-                    "none",
-                    "-o",
-                    "IdentitiesOnly=yes",
-                    "-o",
-                    "BatchMode=yes",
-                    "-i",
-                ])
-                .arg(&key)
+            let out = cmd
                 .args(["-T", "git@github.com"])
                 .stdin(std::process::Stdio::null())
                 .output()
