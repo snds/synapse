@@ -89,7 +89,7 @@ pub fn run(
         .map_err(|e| e.to_string())?
         .root()
         .to_path_buf();
-    // Each install of an app, tied to its persona (item 14, D203): `surface` may name one
+    // Each install of an app, tied to its persona (item 14, D204): `surface` may name one
     // (`claude-desktop@work`).
     let instances = match access {
         Some(a) => sy_surface::instances::load(a, &catalog, Some(&root))?,

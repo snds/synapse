@@ -67,13 +67,13 @@ pub struct Target {
     /// The member holding the servers (`mcpServers`, `servers`, `mcp_servers`).
     pub key: String,
     pub shape: Shape,
-    /// The install this file belongs to, when instances are listed (item 14, D203). None: one
+    /// The install this file belongs to, when instances are listed (item 14, D204). None: one
     /// install for every persona.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<Placement>,
 }
 
-/// Which install a write is for, and its persona (item 14, D203).
+/// Which install a write is for, and its persona (item 14, D204).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placement {
     /// `claude-desktop@work`.
@@ -1045,7 +1045,7 @@ pub fn direct(targets: &[Target], endpoints: &[(String, String)]) -> Vec<Skipped
     out
 }
 
-// ---- persona-aware placement (item 14, D203) ----
+// ---- persona-aware placement (item 14, D204) ----
 
 /// Each routed service's classes: the classes of the identities its routes use.
 pub fn service_classes(

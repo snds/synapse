@@ -1,4 +1,4 @@
-//! Item 14's instances (D203): two installs of one app, each tied to a persona, each read from
+//! Item 14's instances (D204): two installs of one app, each tied to a persona, each read from
 //! its own folder.
 use super::instances::*;
 use super::*;

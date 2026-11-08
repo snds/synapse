@@ -549,7 +549,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 
 Each instance gets only its persona's rules block, pointer skills and gateway entries. Two Claude desktop installs, one per persona, each routed correctly (A8). The installer's records gain the instance and persona each write is for.
 
-**Built 2026-11-08** (`crates/sy-surface/src/instances.rs`; [D203](../plan/decisions.md#d203)):
+**Built 2026-11-08** (`crates/sy-surface/src/instances.rs`; [D204](../plan/decisions.md#d204)):
 
 - **Instances** are listed per device in `instances.toml` in the access folder ([example](instances.example.toml)): `claude-desktop@work`, its persona, and for a second install, its own folder and the app's usual folder it stands in for. The persona's class comes from the file or from `personas/<persona>.md`. Two instances of one app reading one folder are refused, since they can't be told apart.
 - **Gateway entries:** `sy access surfaces` and the D197 keeper place one set per install. An instance gets Health and only the services routed to an identity of its class: in the example, the home install gets `linear-sy`, the work install `jira-sy`. An app with no instance listed stays one install for every persona, as before. An app that shares a file with an instance (Cursor's CLI) shares its persona. The plan says which install each file is for, and which instance has no MCP config in its folder.

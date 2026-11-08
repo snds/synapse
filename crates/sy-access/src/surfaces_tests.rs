@@ -477,7 +477,7 @@ fn a_server_that_reaches_a_routed_service_directly_is_named() {
     );
 }
 
-// ---- persona-aware placement (item 14, D203) ----
+// ---- persona-aware placement (item 14, D204) ----
 
 #[test]
 fn two_installs_of_one_app_each_get_only_their_personas_services() {
