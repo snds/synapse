@@ -255,7 +255,7 @@ Commands:
                         (D194). With --project, that project's own configs (.mcp.json…) instead,
                         only the services its repo's routes cover; a config git tracks is left
                         alone, and one Synapse writes is kept out of git (D201). Installs
-                        listed in instances.toml get only their persona's services (D202). With no flag,
+                        listed in instances.toml get only their persona's services (D203). With no flag,
                         the changes it would make; --apply makes them, backed up and recorded;
                         --uninstall takes them out
   access hosted [--done <item> | --on <item>] [--json]
@@ -6697,7 +6697,7 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
     let env = sy_surface::Env::here(false);
     let mut targets: Vec<surfaces::Target> = vec![];
     let mut unsupported = vec![];
-    // Each install of an app, tied to its persona (item 14, D202), from instances.toml.
+    // Each install of an app, tied to its persona (item 14, D203), from instances.toml.
     let ws_flag = flag(args, "--workspace").map(PathBuf::from);
     let instances = match sy_surface::instances::load(&access, &catalog, ws_flag.as_deref()) {
         Ok(i) => i,

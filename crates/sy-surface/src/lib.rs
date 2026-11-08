@@ -404,7 +404,7 @@ pub fn mcp_configs(catalog: &Catalog, env: &Env) -> Vec<McpConfig> {
     mcp_configs_at(catalog, env, "user", None)
 }
 
-/// Every user-level MCP config, per install (item 14, D201): an app with instances listed gets
+/// Every user-level MCP config, per install (item 14, D203): an app with instances listed gets
 /// one config per instance, each in that instance's own folder, with the instance beside it; an
 /// app without any is one install for every persona (`None`). A place an instance shares with the
 /// usual install (outside the folder it replaces) is left out for it.

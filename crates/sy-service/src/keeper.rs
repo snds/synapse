@@ -39,7 +39,7 @@ pub fn services(access: &Path, workspace: &Path) -> Vec<String> {
 }
 
 /// Every agent app's user-level MCP config on this device, in a format Synapse can edit: one per
-/// install when `instances.toml` lists them (item 14, D202), each tied to its persona. Apps that
+/// install when `instances.toml` lists them (item 14, D203), each tied to its persona. Apps that
 /// share a file (Cursor's app and CLI) are one target.
 pub fn targets() -> Vec<Target> {
     targets_for(sy_access::daemon::data_dir().as_deref(), None)

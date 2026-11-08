@@ -1,4 +1,4 @@
-//! App instances (Stage 4, item 14; D201): each install of an agent app, tied to one persona, so
+//! App instances (Stage 4, item 14; D203): each install of an agent app, tied to one persona, so
 //! two Claude desktop apps can belong to two personas and each gets only its own persona's rules,
 //! skills and gateway entries.
 //!

@@ -95,7 +95,7 @@ pub struct Record {
     pub backup: Option<String>,
     pub written_at: String,
     pub content: Vec<String>,
-    /// The persona the install is for, when it's an instance tied to one (item 14, D202).
+    /// The persona the install is for, when it's an instance tied to one (item 14, D203).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persona: Option<String>,
 }
@@ -106,7 +106,7 @@ pub fn block(workspace: &Path) -> String {
 }
 
 /// The block for one install: for an instance tied to a persona, it says which, so an agent there
-/// works with that persona's accounts and repos only (item 14, D202).
+/// works with that persona's accounts and repos only (item 14, D203).
 pub fn block_for(workspace: &Path, instance: Option<&Instance>) -> String {
     let root = workspace.display();
     let entry = ["AGENTS.md", "CLAUDE.md", "README.md"]
@@ -243,7 +243,7 @@ pub fn plan(
     plan_for(catalog, surface, None, env, workspace, skills, records)
 }
 
-/// The writes for one install (item 14, D202). For an instance: its own folder's files, a block
+/// The writes for one install (item 14, D203). For an instance: its own folder's files, a block
 /// that names its persona, and none of another persona's skills. A place it shares with the app's
 /// usual install is left alone, since it can't be this persona's only.
 pub fn plan_for(
