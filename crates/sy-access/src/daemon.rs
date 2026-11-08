@@ -592,6 +592,17 @@ fn refusal(reason: impl Into<String>, fix: impl Into<String>) -> Decision {
     }
 }
 
+/// D110: until callers are checked by code signature, only the open class is released. Some(why)
+/// when `identity` is held back for that.
+pub fn d110(policy: &Policy, identity: &str) -> Option<String> {
+    policy
+        .identity(identity)
+        .is_some_and(|i| i.class != OPEN_CLASS)
+        .then(|| format!(
+            "{identity} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
+        ))
+}
+
 /// One decision, with the process's own rules on top of the engine's (the device, D110).
 pub fn ask(
     ctx: &Ctx,
@@ -621,13 +632,7 @@ pub fn ask(
         as_identity,
     };
     let mut d = decide(&policy, &req);
-    // D110: until callers are checked by code signature, only the open class is released.
-    if let Some(id) = d.released().map(str::to_owned)
-        && policy.identity(&id).is_some_and(|i| i.class != OPEN_CLASS)
-    {
-        let reason = format!(
-            "{id} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
-        );
+    if let Some(reason) = d.released().and_then(|id| d110(&policy, id)) {
         d.steps.push(crate::engine::Step {
             step: "refuse",
             detail: reason.clone(),
