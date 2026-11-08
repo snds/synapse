@@ -7,6 +7,7 @@ import { AboutSection } from "@/components/settings/AboutSection";
 import { AccessSection } from "@/components/settings/AccessSection";
 import { AccountsSection, DeviceSection } from "@/components/settings/ConnectionSections";
 import { CostsSection } from "@/components/settings/CostsSection";
+import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
 import { RulesSection, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
 import { AppearanceSection, NotificationsSection, PersonasSection, ProfileSection } from "@/components/settings/YouSections";
@@ -16,7 +17,6 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings";
 
 /** The sections whose screens come with later stages, and what each will hold (app plan, Screens). */
 const LATER: Partial<Record<SettingsSection, { stage: string; what: string }>> = {
-  integrations: { stage: "Stage 4", what: "Each MCP server, CLI and API you connect, the persona and account it uses, and whether it's working. Add one from a catalog or a link." },
   plugins: { stage: "Stage 5", what: "Installed plugins, what each may do, on and off, and updates waiting for your review." },
 };
 
@@ -92,6 +92,7 @@ export function SettingsView() {
             {section === "upkeep" && <UpkeepSection />}
             {section === "accounts" && <AccountsSection />}
             {section === "access" && <AccessSection />}
+            {section === "integrations" && <IntegrationsSection />}
             {section === "apps" && (
               <SettingsPage title="Agent apps" description="The agent apps found on this device, what each reads from the workspace, and how to connect the ones that aren't yet.">
                 <AgentAppsSection app={app} onApp={(id) => navigate({ search: (prev) => ({ ...prev, app: id }), replace: true })} />

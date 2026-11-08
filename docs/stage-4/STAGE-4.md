@@ -605,6 +605,21 @@ Each instance gets only its persona's rules block, pointer skills and gateway en
 
 Per persona: each MCP server, CLI and API connection, its account and status, and the gateway's tool policy. **Externals** (D108): add from an npm name or a git URL, update in place, roll back, remove with a reason, each as a reviewed plan from the workspace's `externals.py`, applied with the exact pin you saw and refused if the plan changed. Jira tickets, today links only, become readable through the gateway.
 
+**Built 2026-11-08** (`crates/sy-access/src/screens.rs` `integrations`, `crates/sy-service/src/externals.rs`, Settings → Integrations; [D206](../plan/decisions.md#d206)):
+
+- **One list per persona (D113):**
+  - each MCP server the gateway routes (`linear-sy`…), with the identity and account it uses, its status from Watch, the gateway's tool policy in words ("Writes wait for your OK", "Never: delete_*"), and the agent apps whose config holds its entry;
+  - `gh` and `git` through the doors, for each GitHub identity.
+  - A class this device doesn't allow isn't listed, only named: employer connections show on the Work MBP only. A device the policy doesn't name sees the personal list.
+- **Externals (D108):** the workspace's own `09-tools/externals.py --json` lists them, plans each change, and applies it.
+  - Add from an npm name or an https git URL, update (to a version or the latest), roll back, install on this device, or remove with a reason.
+  - Each change is reviewed first: the manager's plan and the exact pin it resolved. Apply sends the same arguments with `--yes --expect-plan <its hash>`, so it's refused if anything changed.
+  - It runs only while you trust the manager at its current hash (D206; `sy harness trust-tool <workspace> externals`, which now accepts it). Until then the screen shows that command.
+  - The service checks every argument itself and gives the manager only the environment it needs.
+- **Checked:** an Integrations test (per persona, employer hidden off its device, tool policy in words, no policy), 3 externals tests (every argument checked, including option-looking and credential-carrying values; the apply carries the review's hash; a stand-in manager answers in JSON and sees only the kept environment), a harness test (the manager can be trusted, another plain tool can't), and 5 app tests.
+
+**Not yet:** Jira tickets through the gateway (they need a signed-in Jira identity, Sean's, on the Work MBP); the manager's other add flags (`--mcp`, `--skill`, `--bin`, `--run`) in the form, so those stay in the terminal; a CLI or API connection that isn't GitHub's.
+
 ### 17. Windows parity, 18. Rollout, 19. Scorecard
 
 - **Windows:** every exit test on the Windows PC, personal identities only.
