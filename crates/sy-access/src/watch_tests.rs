@@ -456,3 +456,50 @@ fn a_gateway_entry_gone_from_an_app_is_a_finding() {
     );
     assert!(f.fix.contains("sy access surfaces --apply"), "{}", f.fix);
 }
+
+#[test]
+fn hosted_surfaces_remind_once_the_checklist_is_started() {
+    // Not started: quiet, so a new device isn't nagged before anyone has looked.
+    let r = Device::healthy().report();
+    assert!(!r.ran.iter().any(|c| c == "watch.hosted"), "{:?}", r.ran);
+    let mut dev = Device::healthy();
+    dev.files.insert(
+        PathBuf::from("/access/hosted.toml"),
+        "[[environment]]\nname = \"Default\"\nrepos = [\"github.com/snds/app\", \"github.com/acme-employer/app\"]\ngithub = [\"snds\"]\n".into(),
+    );
+    // claude.ai's Linear connector checked off 3 days ago; ChatGPT's never.
+    dev.files.insert(
+        PathBuf::from("/access/hosted-checks.json"),
+        r#"{"connector:claude.ai:linear": {"date": "2026-11-01", "state": "off"}}"#.into(),
+    );
+    let r = dev.report();
+    let hosted: Vec<(&str, Level)> = r
+        .findings
+        .iter()
+        .filter(|f| f.check == "watch.hosted")
+        .map(|f| (f.key.as_str(), f.level))
+        .collect();
+    assert_eq!(
+        hosted,
+        [
+            ("watch.hosted/environment:Default", Level::Medium),
+            ("watch.hosted/connector:chatgpt:linear", Level::Low),
+        ],
+        "{:?}",
+        r.findings
+    );
+    let env = r
+        .findings
+        .iter()
+        .find(|f| f.key.ends_with("Default"))
+        .unwrap();
+    assert!(
+        env.summary.contains("reaches acme-employer"),
+        "{}",
+        env.summary
+    );
+    assert!(
+        env.fix
+            .contains("sy access hosted --done environment:Default")
+    );
+}

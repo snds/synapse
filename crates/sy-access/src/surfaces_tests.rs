@@ -307,3 +307,166 @@ fn the_health_server_is_placed_beside_the_gateway_s() {
     );
     assert!(drift(&w.access).is_empty());
 }
+
+// ---- project configs (D201) ----
+
+fn git(root: &std::path::Path, args: &[&str]) -> String {
+    let o = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+fn project(w: &World) -> PathBuf {
+    let root = w.home.join("app");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q"]);
+    git(
+        &root,
+        &["remote", "add", "origin", "https://github.com/snds/app.git"],
+    );
+    root
+}
+
+fn project_targets(root: &std::path::Path) -> Vec<Target> {
+    vec![
+        Target {
+            apps: vec!["claude-code".into()],
+            path: root.join(".mcp.json"),
+            key: "mcpServers".into(),
+            shape: Shape::Typed,
+        },
+        Target {
+            apps: vec!["cursor".into()],
+            path: root.join(".cursor/mcp.json"),
+            key: "mcpServers".into(),
+            shape: Shape::Plain,
+        },
+    ]
+}
+
+#[test]
+fn a_project_config_git_tracks_is_left_alone() {
+    let w = world();
+    let root = project(&w);
+    let t = project_targets(&root);
+    std::fs::create_dir_all(root.join(".cursor")).unwrap();
+    std::fs::write(&t[1].path, "{\"mcpServers\": {}}\n").unwrap();
+    git(&root, &["add", ".cursor/mcp.json"]);
+    let p = plan_project(&w.access, &root, &t, &w.sy, &["linear".into()]);
+    assert_eq!(p.changes.len(), 1, "{p:?}");
+    assert!(p.changes[0].path.ends_with(".mcp.json"));
+    assert_eq!(p.skipped.len(), 1);
+    assert!(
+        p.skipped[0].why.contains("git tracks it"),
+        "{:?}",
+        p.skipped
+    );
+}
+
+#[test]
+fn a_project_config_we_write_stays_out_of_git_and_comes_out_cleanly() {
+    let w = world();
+    let root = project(&w);
+    let ex = root.join(".git/info/exclude");
+    let before_ex = std::fs::read_to_string(&ex).unwrap_or_default();
+    let t = project_targets(&root);
+    let p = plan_project(&w.access, &root, &t[..1], &w.sy, &["linear".into()]);
+    let done = apply_project(&w.access, &root, &p, &w.sy, "2026-11-08T10:00:00Z").unwrap();
+    assert_eq!(done.len(), 1);
+    assert_eq!(
+        done[0].project.as_deref(),
+        Some(root.display().to_string().as_str())
+    );
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&t[0].path).unwrap()).unwrap();
+    assert_eq!(
+        v["mcpServers"]["linear-sy"]["args"],
+        json!(["mcp", "linear"])
+    );
+    let ex_text = std::fs::read_to_string(&ex).unwrap();
+    assert!(ex_text.contains("\n/.mcp.json\n"), "{ex_text}");
+    assert!(
+        !git(&root, &["status", "--porcelain"]).contains(".mcp.json"),
+        "git doesn't see it"
+    );
+    // Drift names the project, so Watch's fix places it there again.
+    std::fs::write(&t[0].path, "{\"mcpServers\": {}}\n").unwrap();
+    let d = drift(&w.access);
+    assert_eq!(
+        d[0].project.as_deref(),
+        Some(root.display().to_string().as_str())
+    );
+    // Undo: the file goes (the install made it) once our entries are put back, and so does the line.
+    let p = plan_project(&w.access, &root, &t[..1], &w.sy, &["linear".into()]);
+    apply_project(&w.access, &root, &p, &w.sy, "2026-11-08T11:00:00Z").unwrap();
+    let r = uninstall(&w.access);
+    assert_eq!(r.deleted.len(), 1, "{r:?}");
+    assert!(!t[0].path.exists());
+    assert_eq!(std::fs::read_to_string(&ex).unwrap_or_default(), before_ex);
+}
+
+#[test]
+fn a_config_git_already_ignores_gets_no_exclude_line() {
+    let w = world();
+    let root = project(&w);
+    std::fs::write(root.join(".gitignore"), ".mcp.json\n").unwrap();
+    let ex = root.join(".git/info/exclude");
+    let before_ex = std::fs::read_to_string(&ex).unwrap_or_default();
+    let t = project_targets(&root);
+    let p = plan_project(&w.access, &root, &t[..1], &w.sy, &["linear".into()]);
+    let done = apply_project(&w.access, &root, &p, &w.sy, "2026-11-08T10:00:00Z").unwrap();
+    assert_eq!(done[0].excluded, None);
+    assert_eq!(std::fs::read_to_string(&ex).unwrap_or_default(), before_ex);
+}
+
+#[test]
+fn a_projects_services_are_the_ones_its_repos_routes_cover() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(
+        d.path().join("services.toml"),
+        "jira = \"https://jira.example/mcp\"\n",
+    )
+    .unwrap();
+    let policy =
+        crate::policy::Policy::parse(include_str!("../../../docs/stage-4/policy.example.toml"))
+            .unwrap();
+    let repo = |o: &str| crate::policy::RepoRef {
+        host: "github.com".into(),
+        owner: o.into(),
+        name: "app".into(),
+    };
+    assert_eq!(
+        services_for_repos(d.path(), &policy, &[repo("snds")]),
+        ["linear"]
+    );
+    assert_eq!(
+        services_for_repos(d.path(), &policy, &[repo("acme-employer")]),
+        ["jira"]
+    );
+    assert!(services_for_repos(d.path(), &policy, &[repo("someone")]).is_empty());
+}
+
+#[test]
+fn a_server_that_reaches_a_routed_service_directly_is_named() {
+    let w = world();
+    let t = claude_code(&w);
+    std::fs::write(
+        &t.path,
+        r#"{"mcpServers": {"linear": {"type": "http", "url": "https://MCP.linear.app/mcp"}, "other": {"url": "https://example.com/mcp"}}}"#,
+    )
+    .unwrap();
+    let d = direct(
+        std::slice::from_ref(&t),
+        &[("linear".into(), "https://mcp.linear.app/mcp".into())],
+    );
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(
+        d[0].why
+            .starts_with("linear reaches mcp.linear.app directly"),
+        "{}",
+        d[0].why
+    );
+}

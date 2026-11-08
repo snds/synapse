@@ -23,6 +23,7 @@ pub mod doors;
 pub mod engine;
 pub mod gateway;
 pub mod gh;
+pub mod hosted;
 pub mod install;
 pub mod mcp_oauth;
 pub mod policy;
@@ -859,6 +860,8 @@ mod daemon_tests;
 mod doors_tests;
 #[cfg(all(test, unix))]
 mod gateway_tests;
+#[cfg(test)]
+mod hosted_tests;
 #[cfg(all(test, unix))]
 mod install_tests;
 #[cfg(test)]

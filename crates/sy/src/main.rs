@@ -249,11 +249,21 @@ Commands:
                         changes it would make, writing nothing; --apply makes them, each backed
                         up and recorded; --uninstall puts every byte back. Refused in an agent's
                         shell: only a person installs or removes them
-  access surfaces [--workspace <folder>] [--apply | --uninstall]
+  access surfaces [--workspace <folder>] [--project <folder>] [--apply | --uninstall]
                         the gateway's entries in each agent app's MCP config (Stage 4 item 13),
                         and with --workspace, Synapse's own sy-health server for that workspace
-                        (D194). With no flag, the changes it would make; --apply makes them,
-                        backed up and recorded; --uninstall takes them out
+                        (D194). With --project, that project's own configs (.mcp.json…) instead,
+                        only the services its repo's routes cover; a config git tracks is left
+                        alone, and one Synapse writes is kept out of git (D201). With no flag,
+                        the changes it would make; --apply makes them, backed up and recorded;
+                        --uninstall takes them out
+  access hosted [--done <item> | --on <item>] [--json]
+                        the hosted surfaces checklist (Stage 4 item 13, D200): claude.ai's and
+                        ChatGPT's own connectors for the services the gateway routes, and each
+                        cloud environment in hosted.toml, with its repos, their personas and the
+                        GitHub connection each needs, and a reminder date per item. --done
+                        records that you checked an item today (a connector: it's off); --on
+                        records a connector that's still on. Refused in an agent's shell
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -6377,12 +6387,13 @@ fn access(args: &[String]) -> (u8, String) {
     match pos.first().copied() {
         Some("doors") => return access_doors(args),
         Some("surfaces") => return access_surfaces(args),
+        Some("hosted") => return access_hosted(args),
         _ => {}
     }
     let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
         return (
             2,
-            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, explain <policy.toml> …, doors, or surfaces. Run 'sy --help'."
+            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, explain <policy.toml> …, doors, surfaces, or hosted. Run 'sy --help'."
                 .to_owned(),
         );
     };
@@ -6658,14 +6669,23 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
         Ok(p) => p,
         Err(e) => return (1, format!("sy access surfaces: {e}")),
     };
-    let mut services: Vec<String> = policy
-        .routes
-        .iter()
-        .filter_map(|r| r.service.clone())
-        .filter(|s| sy_access::gateway::endpoint(&access, s).is_some())
-        .collect();
-    services.sort();
-    services.dedup();
+    // A project's own configs (`.mcp.json`…) get only the services whose route covers its repo.
+    let project = flag(args, "--project")
+        .map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p)));
+    let mut services: Vec<String> = match &project {
+        None => sy_access::hosted::routed_services(&access, &policy),
+        Some(root) => {
+            let repos: Vec<sy_access::policy::RepoRef> = sy_access::policy::remotes_in(root)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|u| match sy_access::policy::parse_remote(u) {
+                    Ok(sy_access::policy::Remote::Repo(r)) => Some(r),
+                    _ => None,
+                })
+                .collect();
+            surfaces::services_for_repos(&access, &policy, &repos)
+        }
+    };
     // Synapse's own Health server for a workspace (D194): `sy-health`, so any agent app can hand
     // a fix back for Synapse to check.
     if let Some(ws) = flag(args, "--workspace") {
@@ -6682,7 +6702,11 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
     let env = sy_surface::Env::here(false);
     let mut targets: Vec<surfaces::Target> = vec![];
     let mut unsupported = vec![];
-    for c in sy_surface::mcp_configs(&catalog, &env) {
+    let configs = match &project {
+        Some(root) => sy_surface::project_mcp_configs(&catalog, &env, root),
+        None => sy_surface::mcp_configs(&catalog, &env),
+    };
+    for c in configs {
         let Some(shape) = mcp_shape(&c.app, &c.format) else {
             unsupported.push(format!(
                 "  {} ({}): its MCP format isn't supported yet",
@@ -6703,8 +6727,24 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
             shape,
         });
     }
-    let plan = surfaces::plan(&access, &targets, &sy, &services);
+    let plan = match &project {
+        Some(root) => surfaces::plan_project(&access, root, &targets, &sy, &services),
+        None => surfaces::plan(&access, &targets, &sy, &services),
+    };
+    let endpoints: Vec<(String, String)> = policy
+        .routes
+        .iter()
+        .filter_map(|r| r.service.clone())
+        .filter_map(|s| sy_access::gateway::endpoint(&access, &s).map(|e| (s, e)))
+        .collect();
+    let direct = surfaces::direct(&targets, &endpoints);
     let mut out = vec![];
+    if let Some(root) = &project {
+        out.push(format!(
+            "In the project at {} (its own MCP configs, for the services whose route covers its repo):",
+            root.display()
+        ));
+    }
     if services.is_empty() {
         out.push(
             "The policy routes no services with a known MCP server, and no --workspace was given, so there's nothing to place."
@@ -6741,26 +6781,45 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
             s.why
         ));
     }
+    for d in &direct {
+        out.push(format!(
+            "  {} ({}): goes around the gateway: {}",
+            d.path,
+            d.apps.join(", "),
+            d.why
+        ));
+    }
     out.extend(unsupported);
     // Hosted connectors sign in on the vendor's servers, out of Synapse's reach: an agent can use
     // them instead of the gateway, and the policy never sees it.
     if !services.is_empty() {
         out.push(format!(
-            "Hosted connectors bypass the gateway: if Claude (claude.ai → Settings → Connectors, or /mcp in Claude Code) or ChatGPT has its own {} connector, turn it off so agents use the -sy entries.",
+            "Hosted connectors bypass the gateway: if Claude (claude.ai → Settings → Connectors, or /mcp in Claude Code) or ChatGPT has its own {} connector, turn it off so agents use the -sy entries. `sy access hosted` keeps that checklist, with reminder dates.",
             services.join(" or ")
         ));
     }
+    let again = match &project {
+        Some(root) => format!(
+            "sy access surfaces --project {} --apply",
+            shell_word(&root.display().to_string())
+        ),
+        None => "sy access surfaces --apply".to_owned(),
+    };
     if plan.changes.is_empty() {
         return (0, out.join("\n"));
     }
     if !apply {
-        out.push(
-            "Nothing was written. To make these changes: sy access surfaces --apply".to_owned(),
-        );
+        out.push(format!(
+            "Nothing was written. To make these changes: {again}"
+        ));
         return (0, out.join("\n"));
     }
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    match surfaces::apply(&access, &plan, &sy, &now) {
+    let done = match &project {
+        Some(root) => surfaces::apply_project(&access, root, &plan, &sy, &now),
+        None => surfaces::apply(&access, &plan, &sy, &now),
+    };
+    match done {
         Ok(done) => {
             out.insert(
                 0,
@@ -6777,6 +6836,169 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
             ),
         ),
     }
+}
+
+/// A word quoted for a POSIX shell when it needs it.
+fn shell_word(s: &str) -> String {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-~:".contains(c))
+    {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+/// `sy access hosted [--done <item> | --on <item>] [--json]` (Stage 4 item 13, D200): the
+/// checklist for what signs in on a vendor's servers, out of the gateway's reach.
+fn access_hosted(args: &[String]) -> (u8, String) {
+    use sy_access::hosted;
+    let Ok(access) = access_dir(args) else {
+        return (2, "sy access hosted: no data folder".to_owned());
+    };
+    let today = chrono::Utc::now().date_naive().to_string();
+    let mark = flag(args, "--done")
+        .map(|k| {
+            (
+                k,
+                if k.starts_with("connector:") {
+                    Some("off")
+                } else {
+                    None
+                },
+            )
+        })
+        .or_else(|| flag(args, "--on").map(|k| (k, Some("on"))));
+    if let Some((key, state)) = mark {
+        // A record says a person looked at a vendor's settings; an agent can't have.
+        if let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok()) {
+            return (
+                1,
+                format!(
+                    "sy access hosted: {sign} is set, so this looks like an agent's shell. Only a person records a check; run it in your own terminal."
+                ),
+            );
+        }
+        if state == Some("on") && !key.starts_with("connector:") {
+            return (
+                2,
+                format!("sy access hosted: --on is for a connector, and {key} isn't one"),
+            );
+        }
+        if let Err(e) = hosted::record(&access, key, &today, state) {
+            return (1, format!("sy access hosted: {e}"));
+        }
+    }
+    let h = match hosted::load(&access) {
+        Ok(h) => h,
+        Err(e) => return (1, format!("sy access hosted: {e}")),
+    };
+    let policy = sy_access::daemon::load_policy(&access).ok();
+    let services = policy
+        .as_ref()
+        .map(|p| hosted::routed_services(&access, p))
+        .unwrap_or_default();
+    let day = hosted::day(&today).unwrap_or_default();
+    let items = hosted::checklist(
+        policy.as_ref(),
+        &h,
+        &hosted::load_checks(&access),
+        &services,
+        day,
+    );
+    if let Some((key, _)) = mark
+        && !items.iter().any(|i| i.key == key)
+    {
+        return (
+            1,
+            format!("sy access hosted: recorded {key}, but it isn't on the checklist (a typo?)"),
+        );
+    }
+    if args.iter().any(|a| a == "--json") {
+        return (0, serde_json::to_string_pretty(&items).unwrap_or_default());
+    }
+    let mut out = vec![];
+    if let Some((key, _)) = mark {
+        out.push(format!("Recorded {key} as checked today ({today})."));
+    }
+    if items.is_empty() {
+        out.push(format!(
+            "Nothing to check: the policy routes no services through the gateway, and {} lists no cloud environments.",
+            hosted::file(&access).display()
+        ));
+        return (0, out.join("\n"));
+    }
+    out.push(
+        "Hosted surfaces sign in on the vendor's servers, out of Synapse's reach, so they're checked by hand:"
+            .to_owned(),
+    );
+    for i in &items {
+        let state = match i.state {
+            hosted::State::Ok => format!(
+                "checked {}, next by {}",
+                i.checked.as_deref().unwrap_or("?"),
+                i.due
+            ),
+            hosted::State::Due => match &i.checked {
+                Some(c) => format!("due: last checked {c}"),
+                None => "due: never checked".to_owned(),
+            },
+            hosted::State::Problem => "needs a fix".to_owned(),
+        };
+        out.push(format!("  [{state}] {}", i.title));
+        out.push(format!("      where: {}", i.look));
+        for r in &i.repos {
+            out.push(format!(
+                "      {}: {}{}; needs {}{}",
+                r.repo,
+                r.persona,
+                match &r.identity {
+                    Some(id) => format!(
+                        ", as {id}{}",
+                        r.account
+                            .as_ref()
+                            .map(|a| format!(" ({a})"))
+                            .unwrap_or_default()
+                    ),
+                    None if policy.is_some() => " (no rule covers it)".to_owned(),
+                    None => String::new(),
+                },
+                r.needs,
+                match r.reached {
+                    Some(true) => ", reached",
+                    Some(false) => ", NOT reached",
+                    None => "",
+                }
+            ));
+        }
+        if i.repos
+            .iter()
+            .map(|r| &r.persona)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            > 1
+        {
+            out.push(
+                "      A mixed environment is allowed (D145): each repo keeps its own persona's identity and walls."
+                    .to_owned(),
+            );
+        }
+        for p in &i.problems {
+            out.push(format!("      problem: {p}"));
+        }
+        out.push(format!(
+            "      record it: sy access hosted --done {}",
+            shell_word(&i.key)
+        ));
+    }
+    if h.environments.is_empty() {
+        out.push(format!(
+            "List each cloud environment (its repos and the accounts its GitHub connection reaches) in {} to check it too.",
+            hosted::file(&access).display()
+        ));
+    }
+    (0, out.join("\n"))
 }
 
 /// `sy git-credential get|store|erase` (Stage 4 item 8): git's door. git writes the request on
@@ -7161,7 +7383,7 @@ mod tests {
     fn access_doors_and_surfaces_run_with_no_path() {
         // They take no workspace or policy path; typed bare, as documented, they must not print
         // usage. Without --apply both only read.
-        for cmd in ["doors", "surfaces"] {
+        for cmd in ["doors", "surfaces", "hosted"] {
             let (_, out) = run(&args(&["access", cmd]));
             assert!(!out.starts_with("sy access: show"), "{cmd}: {out}");
         }
