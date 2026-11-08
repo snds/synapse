@@ -12,9 +12,9 @@
 //!   sy-access autostart on|off|status
 //!   sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)
 //!   sy-access signin <identity> --mcp [--service <name>]   (a browser sign-in to an MCP server;
-//!                 the tokens go to the running process, in memory)
+//!                 the tokens go to the running process, which keeps them in its vault, item 6)
 //!   sy-access audit [--last <n>] [--verify]
-//!   sy-access token set|clear <identity>   (the token on stdin; held in memory by the running process)
+//!   sy-access token set|clear <identity>   (the token on stdin; kept by the running process)
 //!   sy-access approvals | approve <n> | deny <n>   ("ask first" calls waiting for an answer)
 //!
 //! Nothing here prints or stores a secret. Tokens pass through to the running process only.
@@ -284,12 +284,25 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
     let hostname = nix::unistd::gethostname()
         .map(|h| h.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let data = data(args)?;
+    // Item 6: tokens are kept in the vault, its class keys in the platform's own store.
+    let tokens = match sy_access::vault::platform(&data) {
+        Ok(keys) => daemon::TokenStore::with_vault(sy_access::vault::Vault::new(
+            &data,
+            keys,
+            sy_access::vault::PRESENCE_DEFAULT,
+        )),
+        Err(e) => {
+            eprintln!("sy-access: tokens are held in memory only: {e}");
+            daemon::TokenStore::default()
+        }
+    };
     let ctx = daemon::Ctx {
-        data: data(args)?,
+        data,
         device: flag(args, "--device").map(str::to_owned),
         hostname,
         gh: flag(args, "--gh").unwrap_or("gh").to_owned(),
-        tokens: Default::default(),
+        tokens: std::sync::Arc::new(tokens),
         approvals: Default::default(),
         prompt: sy_access::approvals::prompt,
     };
@@ -561,10 +574,11 @@ fn signin_mcp(
     Ok((
         0,
         format!(
-            "{id}: signed in{}, held in memory until the access process stops{}.",
+            "{id}: signed in{}, {}{}.",
             owner
                 .map(|o| format!(" ({o})"))
                 .unwrap_or_else(|| " (no workspace to check it against)".into()),
+            kept_words(&v),
             if v["renews"] == true {
                 "; it renews itself"
             } else {
@@ -572,6 +586,18 @@ fn signin_mcp(
             }
         ),
     ))
+}
+
+/// How `token.set`'s answer says where the token went.
+#[cfg(unix)]
+fn kept_words(v: &serde_json::Value) -> String {
+    match (v["until"].as_str(), v["not_kept"].as_str()) {
+        (Some("you clear it"), _) => "kept by the access process until you clear it".into(),
+        (_, Some(why)) => {
+            format!("held in memory until the access process stops (not kept: {why})")
+        }
+        _ => "held in memory until the access process stops".into(),
+    }
 }
 
 #[cfg(not(unix))]
@@ -585,8 +611,8 @@ fn signin_mcp(
 }
 
 /// `sy-access token set|clear <identity>` (item 12): hands a token to the running access process
-/// for an identity `gh` can't serve (a Linear workspace, say), read from stdin and held in memory
-/// only, until the process stops. Never on disk, never printed. Secure storage (item 6) replaces it.
+/// for an identity `gh` can't serve (a Linear workspace, say), read from stdin. The process keeps
+/// it in its vault (item 6) when the policy names the identity; never printed.
 #[cfg(unix)]
 fn token(args: &[String]) -> Result<(u8, String), String> {
     let (Some(op), Some(id)) = (
@@ -609,14 +635,11 @@ fn token(args: &[String]) -> Result<(u8, String), String> {
             if secret.is_empty() {
                 return Ok((2, "no token on stdin".into()));
             }
-            c.call(
+            let v = c.call(
                 "token.set",
                 json!({"identity": id, "token": secret.expose()}),
             )?;
-            Ok((
-                0,
-                format!("{id}: token held in memory until the access process stops"),
-            ))
+            Ok((0, format!("{id}: token {}", kept_words(&v))))
         }
         _ => Ok((2, "sy-access token set|clear <identity>".into())),
     }
