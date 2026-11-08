@@ -27,6 +27,7 @@ pub mod autostart;
 pub mod commit;
 pub mod conform;
 pub mod creates;
+pub mod externals;
 pub mod icon;
 pub mod imports;
 pub mod installs;

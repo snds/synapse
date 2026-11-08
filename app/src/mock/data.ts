@@ -313,6 +313,40 @@ function ordinarySample(method: string, params: unknown): unknown {
         keep: false,
         command: "cd ~/workspace && ~/Projects/synapse/target/debug/sy access surfaces --workspace ~/workspace --apply",
       };
+    case "integrations":
+      return {
+        access: {
+          policy: { state: "ok" },
+          device: "personal-mbp",
+          personas: [
+            {
+              class: "personal",
+              rows: [
+                { kind: "mcp", name: "linear-sy", service: "linear", identity: "linear-personal", account: "snds", status: "unchecked", status_detail: null, tool_policy: ["Reads and writes allowed"], placed_in: ["claude-code (in place)", "cursor, cursor-cli (in place)"], endpoint: "https://mcp.linear.app/mcp" },
+                { kind: "cli", name: "gh", service: "github", identity: "gh-personal", account: "snds", status: "ok", status_detail: null, tool_policy: [], placed_in: [], endpoint: null },
+                { kind: "cli", name: "git", service: "github", identity: "gh-personal", account: "snds", status: "ok", status_detail: null, tool_policy: [], placed_in: [], endpoint: null },
+              ],
+            },
+          ],
+          not_on_this_device: ["employer"],
+        },
+        externals: {
+          present: true,
+          trusted: true,
+          hash: "b3:0f1e",
+          trust: "sy harness trust-tool ~/workspace externals",
+          list: { ok: true, externals: [{ id: "rea", kind: "npm", pinned: "1.4.2", installed: "1.4.2", state: "ok" }] },
+        },
+      };
+    case "externals_plan":
+    case "externals_apply": {
+      const c = (params ?? {}) as { action?: string; id?: string };
+      return {
+        ok: true, action: c.action ?? "update", id: c.id ?? "rea", applied: method === "externals_apply",
+        plan: [{ op: "fetch", detail: "rea 1.5.0 from npm, integrity sha512-…" }, { op: "write", path: "02-shared-references/externals.json", detail: "pin 1.4.2 → 1.5.0" }],
+        plan_sha256: "c".repeat(64), pin: { version: "1.5.0" }, warnings: [], error: null,
+      };
+    }
     case "hosted_surfaces":
       return {
         items: [

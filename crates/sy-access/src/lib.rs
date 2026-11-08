@@ -35,6 +35,7 @@ pub mod signin;
 pub mod ssh;
 pub mod surfaces;
 pub mod uninstall;
+pub mod vault;
 pub mod watch;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
@@ -879,5 +880,7 @@ mod signin_tests;
 mod surfaces_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vault_tests;
 #[cfg(test)]
 mod watch_tests;

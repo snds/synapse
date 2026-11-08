@@ -309,9 +309,12 @@ pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, Str
         .iter()
         .find(|t| t.manifest.name == name)
         .ok_or_else(|| format!("no tool {name} in this workspace"))?;
-    if t.manifest.implements.is_empty() && !t.manifest.run.contains_key(BEFORE_COMMIT) {
+    if t.manifest.implements.is_empty()
+        && !t.manifest.run.contains_key(BEFORE_COMMIT)
+        && name != EXTERNALS
+    {
         return Err(format!(
-            "{name} implements no check and has no `{BEFORE_COMMIT}` run"
+            "{name} implements no check, has no `{BEFORE_COMMIT}` run, and isn't the workspace's {EXTERNALS} manager"
         ));
     }
     let hash = tool_hash(&ws.root, t);
@@ -323,6 +326,10 @@ pub fn trust_tool(ws: &Workspace, runs: &Runs, name: &str) -> Result<String, Str
     a.save(&runs.dir)?;
     Ok(hash)
 }
+
+/// The workspace's externals manager (D108): the app runs it, for the Integrations screen, only
+/// while a person trusts it at its current hash (D206).
+pub const EXTERNALS: &str = "externals";
 
 /// The run a workspace tool declares to bring the workspace's generated files up to date before a
 /// commit (D191): a fix that edits skills commits with the registry rebuilt to match, so the

@@ -277,8 +277,7 @@ pub struct Ctx {
     /// at that moment for that account's token. Nothing is kept. Tests point it at a stand-in.
     pub gh: String,
     /// Tokens handed to the running process for identities `gh` can't serve (the MCP sign-in, or
-    /// `sy-access token set`), in memory only and wiped when the process stops, until secure
-    /// storage (item 6).
+    /// `sy-access token set`), kept in the vault (item 6) when the process has one.
     pub tokens: Tokens,
     /// Gateway calls waiting for a person's answer ("ask first").
     pub approvals: std::sync::Arc<crate::approvals::Approvals>,
@@ -286,8 +285,122 @@ pub struct Ctx {
     pub prompt: crate::gateway::Prompt,
 }
 
-/// The tokens the running process holds, by identity.
-pub type Tokens = std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, Held>>>;
+/// The tokens the running process holds, by identity, and the vault that keeps them across
+/// restarts (item 6).
+pub type Tokens = std::sync::Arc<TokenStore>;
+
+/// Tokens in memory, backed by the vault when there is one. With no vault (tests, or a platform
+/// without secure storage yet) tokens live in memory only, as before item 6.
+#[derive(Default)]
+pub struct TokenStore {
+    held: std::sync::Mutex<std::collections::BTreeMap<String, Held>>,
+    /// Each held identity's class, so a renewed token is kept in the same one and a class that
+    /// closes (its presence interval over) takes its tokens out of memory.
+    class_of: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
+    vault: Option<crate::vault::Vault>,
+}
+
+impl std::fmt::Debug for TokenStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "TokenStore({:?})", self.vault)
+    }
+}
+
+type HeldMap = std::collections::BTreeMap<String, Held>;
+
+impl TokenStore {
+    pub fn with_vault(vault: crate::vault::Vault) -> Self {
+        Self {
+            vault: Some(vault),
+            ..Self::default()
+        }
+    }
+
+    pub fn vault(&self) -> Option<&crate::vault::Vault> {
+        self.vault.as_ref()
+    }
+
+    /// The tokens in memory.
+    pub fn lock(&self) -> std::sync::LockResult<std::sync::MutexGuard<'_, HeldMap>> {
+        self.held.lock()
+    }
+
+    /// Takes the tokens of every class whose presence interval is over out of memory.
+    fn close_expired(&self, now: std::time::Instant) {
+        let Some(v) = &self.vault else { return };
+        let closed = v.close_expired(now);
+        if closed.is_empty() {
+            return;
+        }
+        let (Ok(mut held), Ok(mut class_of)) = (self.held.lock(), self.class_of.lock()) else {
+            return;
+        };
+        class_of.retain(|id, c| {
+            let keep = !closed.contains(c);
+            if !keep {
+                held.remove(id);
+            }
+            keep
+        });
+    }
+
+    /// Puts `identity`'s kept token in memory if it isn't there: from the vault, in `class`.
+    pub fn load(&self, identity: &str, class: &str) -> Result<(), String> {
+        let now = std::time::Instant::now();
+        self.close_expired(now);
+        if self.held.lock().is_ok_and(|h| h.contains_key(identity)) {
+            return Ok(());
+        }
+        let Some(v) = &self.vault else { return Ok(()) };
+        if let Some(h) = v.get(identity, class, now)? {
+            self.remember(identity, Some(class), h);
+        }
+        Ok(())
+    }
+
+    fn remember(&self, identity: &str, class: Option<&str>, held: Held) {
+        if let Ok(mut m) = self.held.lock() {
+            m.insert(identity.to_owned(), held);
+        }
+        if let (Some(c), Ok(mut m)) = (class, self.class_of.lock()) {
+            m.insert(identity.to_owned(), c.to_owned());
+        }
+    }
+
+    /// Holds `held` for `identity`, and keeps it in the vault when its class is known and there
+    /// is a vault. Returns whether it was kept; an Err says why it wasn't (it is still held).
+    pub fn keep(&self, identity: &str, class: Option<&str>, held: Held) -> Result<bool, String> {
+        let kept = match (&self.vault, class) {
+            (Some(v), Some(c)) => v
+                .put(identity, c, &held, std::time::Instant::now())
+                .map(|()| true),
+            _ => Ok(false),
+        };
+        self.remember(identity, class, held);
+        kept
+    }
+
+    /// Drops `identity`'s token from memory and from the vault.
+    pub fn forget(&self, identity: &str) -> Result<bool, String> {
+        let mut any = self
+            .held
+            .lock()
+            .map(|mut h| h.remove(identity).is_some())
+            .unwrap_or(false);
+        if let Ok(mut m) = self.class_of.lock() {
+            m.remove(identity);
+        }
+        if let Some(v) = &self.vault {
+            any |= v.remove(identity, std::time::Instant::now())?;
+        }
+        Ok(any)
+    }
+
+    /// The class `identity`'s token was held under, if known.
+    fn class(&self, identity: &str) -> Option<String> {
+        self.class_of.lock().ok()?.get(identity).cloned()
+    }
+}
 
 /// One identity's token, and how to renew it when the MCP sign-in left a refresh token.
 #[derive(Debug)]
@@ -335,10 +448,9 @@ pub fn renew_held(tokens: &Tokens, identity: &str) -> Option<crate::signin::Secr
     };
     let g = crate::mcp_oauth::refresh(&endpoint, &client, &resource, &refresh, now_s()).ok()?;
     let fresh = crate::signin::Secret::new(g.access.expose().as_bytes().to_vec());
-    tokens
-        .lock()
-        .ok()?
-        .insert(identity.to_owned(), Held::from_grant(g));
+    // The renewed token is kept where the old one was; if the vault refuses, it's still held.
+    let class = tokens.class(identity);
+    let _ = tokens.keep(identity, class.as_deref(), Held::from_grant(g));
     Some(fresh)
 }
 
@@ -630,6 +742,8 @@ pub fn token_for(
     ctx: &Ctx,
     identity: &crate::policy::Identity,
 ) -> Result<crate::signin::Secret, (String, String)> {
+    // Item 6: a token kept in the vault comes back into memory first.
+    let vault_error = ctx.tokens.load(&identity.id, &identity.class).err();
     let held = ctx.tokens.lock().ok().and_then(|t| {
         t.get(&identity.id).map(|h| {
             (
@@ -654,9 +768,15 @@ pub fn token_for(
     }
     let (Some(account), "github") = (identity.account.as_deref(), identity.provider.as_str())
     else {
+        if let Some(e) = vault_error {
+            return Err((
+                format!("{}'s kept token can't be opened: {e}", identity.id),
+                "check `sy-access status`, then sign in again if the vault was reset".into(),
+            ));
+        }
         return Err((
             format!(
-                "{} has no token here yet: until secure storage (item 6), hand one to the running process",
+                "{} has no token here yet: sign in, and the access process keeps it",
                 identity.id
             ),
             format!(
@@ -862,7 +982,8 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 "policy": match &policy { Ok(_) => "loaded".to_owned(), Err(e) => e.clone() },
                 "device": policy.ok().and_then(|p| device_of(ctx, &p)),
                 "brokering": OPEN_CLASS,
-                "credentials": "none held yet (secure storage is item 6)",
+                "storage": ctx.tokens.vault().map_or("memory only: this platform has no secure storage yet", |v| v.describe()),
+                "kept_classes": ctx.tokens.vault().and_then(|v| v.classes().ok()).unwrap_or_default(),
             })
         }
         "decide" | "explain" => {
@@ -950,12 +1071,13 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             let Some(identity) = params["identity"].as_str().map(str::to_owned) else {
                 return Some(error(&id, BAD_PARAMS, "identity is needed"));
             };
-            let Ok(mut store) = ctx.tokens.lock() else {
-                return Some(error(&id, INVALID, "the token store's lock is broken"));
-            };
             if msg.method == "token.clear" {
-                store.remove(&identity);
-                json!({"cleared": identity})
+                match ctx.tokens.forget(&identity) {
+                    Ok(_) => json!({"cleared": identity}),
+                    Err(e) => {
+                        return Some(error(&id, INVALID, format!("cleared from memory, but {e}")));
+                    }
+                }
             } else {
                 let mut params = params;
                 let mut secret = |k: &str| match params.get_mut(k).map(Value::take) {
@@ -998,15 +1120,33 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                     }
                 };
                 let renews = renewal.is_some();
-                store.insert(
-                    identity.clone(),
+                // The policy names the identity's class, and so which vault file keeps it. An
+                // identity the policy doesn't name is held in memory only.
+                let class = load_policy(&ctx.data)
+                    .ok()
+                    .and_then(|p| p.identity(&identity).map(|i| i.class.clone()));
+                let kept = ctx.tokens.keep(
+                    &identity,
+                    class.as_deref(),
                     Held {
                         token,
                         expires_at: params["expires_at"].as_i64(),
                         renewal,
                     },
                 );
-                json!({"held": identity, "until": "this process stops", "renews": renews})
+                let (until, why) = match kept {
+                    Ok(true) => ("you clear it", None),
+                    Ok(false) if class.is_none() => (
+                        "this process stops",
+                        Some("the policy doesn't name this identity".to_owned()),
+                    ),
+                    Ok(false) => (
+                        "this process stops",
+                        Some("this platform has no secure storage yet".to_owned()),
+                    ),
+                    Err(e) => ("this process stops", Some(e)),
+                };
+                json!({"held": identity, "until": until, "renews": renews, "not_kept": why})
             }
         }
         "approvals.list" | "approvals.answer" => {

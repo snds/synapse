@@ -254,6 +254,16 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 - **Builds on D93:** the device data key Stage 2 made stays; class keys are added beside it.
 - **Memory hygiene:** locked pages, wiped on drop, types that can't be printed; no crash dumps. **Leak tests (A6).**
 
+**Built 2026-11-08, code and tests; the keychain run is first run on Sean's Mac** ([D203](../plan/decisions.md#d203); `crates/sy-access/src/vault.rs`, `scripts/bundle-access.py`, [the Mac's steps](secure-storage-mac.md)):
+
+- **The vault:** one sealed file per identity class (`access/vault/<class>.sealed`), XChaCha20-Poly1305 under that class's key. The class is in the associated data. Identities' names are sealed too. Each write goes to a temporary file first, then a rename.
+- **What it keeps:** each identity's token and, after an MCP sign-in, what renews it. `sy-access token set` and the MCP sign-in keep a token when the policy names the identity, in that identity's class. A renewed token goes back where the old one was. `token clear` removes it from memory and the vault. A token is read back only from the class the policy names now.
+- **Mac:** each class key is 32 random bytes, wrapped by a Secure Enclave key (ECIES, P-256). The wrapped key is a data protection keychain item in the access process's own default group, this device only. The personal class's Secure Enclave key opens with your session. Every other class's key needs presence (Touch ID or your password), and stays open for the presence interval (8 hours), then its key and its tokens are wiped from memory. This needs the signed bundle with its profile (`scripts/bundle-access.py`, bundle id `design.snds.sy.access`). A bare program gets `-34018`, and `status` names the fix.
+- **Linux:** a key file per class in the access folder, readable only by you. Any program running as you can read it too, so it keeps the personal class only and refuses any class that needs presence.
+- **Windows:** with item 17 (the TPM key and Hello, above). Until then tokens stay in memory there, as before.
+- **Fails closed:** a file that doesn't open with this device's key is an error with a fix, never an empty vault. Without secure storage the process says that tokens are held in memory only.
+- **Still to do:** locked pages and no crash dumps (they need `mlock` and `setrlimit`, which the workspace's no-`unsafe` rule keeps out for now), A6's leak tests on a running process, and the Windows half.
+
 ### 7. Sign-in and tokens
 
 - **GitHub:** device flow through a GitHub App you register (D112), `gh` import, or a pasted token.
@@ -536,7 +546,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 **Not yet:**
 - the server's own event stream (GET);
 - local server processes;
-- keeping tokens across restarts (item 6);
+- ~~keeping tokens across restarts (item 6)~~ **built 2026-11-08** (§6);
 - ~~answering "ask first" in the Synapse app~~ **built 2026-11-08** (below).
 
 **Built 2026-11-08, ask first in the app** ([D199](../plan/decisions.md#d199); `app/src-tauri/src/approvals.rs`, `app/src/components/Approvals.tsx`):
@@ -618,6 +628,21 @@ Each instance gets only its persona's rules block, pointer skills and gateway en
 ### 16. The Integrations screen
 
 Per persona: each MCP server, CLI and API connection, its account and status, and the gateway's tool policy. **Externals** (D108): add from an npm name or a git URL, update in place, roll back, remove with a reason, each as a reviewed plan from the workspace's `externals.py`, applied with the exact pin you saw and refused if the plan changed. Jira tickets, today links only, become readable through the gateway.
+
+**Built 2026-11-08** (`crates/sy-access/src/screens.rs` `integrations`, `crates/sy-service/src/externals.rs`, Settings → Integrations; [D206](../plan/decisions.md#d206)):
+
+- **One list per persona (D113):**
+  - each MCP server the gateway routes (`linear-sy`…), with the identity and account it uses, its status from Watch, the gateway's tool policy in words ("Writes wait for your OK", "Never: delete_*"), and the agent apps whose config holds its entry;
+  - `gh` and `git` through the doors, for each GitHub identity.
+  - A class this device doesn't allow isn't listed, only named: employer connections show on the Work MBP only. A device the policy doesn't name sees the personal list.
+- **Externals (D108):** the workspace's own `09-tools/externals.py --json` lists them, plans each change, and applies it.
+  - Add from an npm name or an https git URL, update (to a version or the latest), roll back, install on this device, or remove with a reason.
+  - Each change is reviewed first: the manager's plan and the exact pin it resolved. Apply sends the same arguments with `--yes --expect-plan <its hash>`, so it's refused if anything changed.
+  - It runs only while you trust the manager at its current hash (D206; `sy harness trust-tool <workspace> externals`, which now accepts it). Until then the screen shows that command.
+  - The service checks every argument itself and gives the manager only the environment it needs.
+- **Checked:** an Integrations test (per persona, employer hidden off its device, tool policy in words, no policy), 3 externals tests (every argument checked, including option-looking and credential-carrying values; the apply carries the review's hash; a stand-in manager answers in JSON and sees only the kept environment), a harness test (the manager can be trusted, another plain tool can't), and 5 app tests.
+
+**Not yet:** Jira tickets through the gateway (they need a signed-in Jira identity, Sean's, on the Work MBP); the manager's other add flags (`--mcp`, `--skill`, `--bin`, `--run`) in the form, so those stay in the terminal; a CLI or API connection that isn't GitHub's.
 
 ### 17. Windows parity, 18. Rollout, 19. Scorecard
 

@@ -104,6 +104,8 @@ jobs:
         run: |
           python scripts/t2-check.py target/debug/sy
           python scripts/t3-on-t2.py target/debug/sy
+      - name: The access process's bundle layout (item 6; the signing runs on a Mac)
+        run: python scripts/bundle-access.py --self-test
       - name: Create's templates hold nobody's content (U9)
         run: |
           python scripts/template-check.py --self-test

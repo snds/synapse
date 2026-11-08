@@ -1,0 +1,83 @@
+# Secure storage on the Mac: the first run
+
+_Stage 4, item 6 ([STAGE-4.md §6](STAGE-4.md#6-secure-storage), [D203](../plan/decisions.md#d203)).
+These steps run on your Mac, once, outside any agent's sandbox. About 15 minutes._
+
+**What you get:** the access process keeps tokens across restarts. They are sealed in a file per
+identity class. Each class's key is wrapped by a Secure Enclave key and kept in the data protection
+keychain, in the access process's own group. No other program can see those items, not even
+`security` (SP3b). Until you do this, the access process still works, and it says that tokens are
+held in memory only.
+
+**Why a bundle:** the keychain group and a Secure Enclave key kept in the keychain both need
+entitlements. Only a provisioning profile grants them, and only an app bundle carries a profile. A
+bare `sy-access` gets `-34018`, and `sy-access status` says so.
+
+## 1. Make the profile in Xcode (once, then again when it runs out)
+
+1. Xcode → File → New → Project → **macOS → App** → Next.
+   - Product Name: anything, for example `Access`. Team: your **Personal Team**.
+   - Interface SwiftUI, Language Swift, Testing None, Storage None. Save it outside the repo.
+2. Select the target → **Signing & Capabilities**. Leave "Automatically manage signing" on. Set
+   **Bundle Identifier** to `design.snds.sy.access`.
+3. Build once with ⌘B. Xcode makes a profile named "Mac Team Provisioning Profile:
+   design.snds.sy.access" and saves it in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`.
+4. Keep the project. Free-team profiles last about a week. When one runs out, macOS won't start the
+   bundle, and every door hands out nothing and says why (S12). Open this project, build it again,
+   then repeat step 2 below.
+
+## 2. Build and sign the bundle
+
+From the repo, in your own terminal:
+
+```bash
+cargo build --release -p sy-access
+python3 scripts/bundle-access.py
+```
+
+Expected: `made …/target/release/bundle/access/<name> Access.app, signed with Apple Development;
+its profile (…) lasts until <date>`.
+
+## 3. Install it and start it from there
+
+```bash
+APP="$HOME/Applications/$(python3 -c 'import json;print(json.load(open("brand/brand.json"))["name"])') Access.app"
+ditto "target/release/bundle/access/$(basename "$APP")" "$APP"
+"$APP/Contents/MacOS/sy-access" autostart on
+"$APP/Contents/MacOS/sy-access" register admin "$APP/Contents/MacOS/sy-access"
+"$APP/Contents/MacOS/sy-access" status
+```
+
+Expected in `status`: `"storage": "the data protection keychain, with class keys wrapped by a
+Secure Enclave key"`.
+
+## 4. Check it
+
+1. **Keep a stand-in token** for a personal identity your policy names (this example uses
+   `linear-personal`; any personal one works):
+   ```bash
+   printf 'not-a-secret-canary' | "$APP/Contents/MacOS/sy-access" token set linear-personal
+   ```
+   Expected: `linear-personal: token kept by the access process until you clear it`.
+2. **No plain copy anywhere:**
+   ```bash
+   grep -rl not-a-secret-canary "$HOME/Library/Application Support/design.snds.sy" ; echo "found: $?"
+   security find-generic-password -s design.snds.sy.access.vault ; echo "exit: $?"
+   ```
+   Expected: `found: 1` (nothing found), and `security` says the item "could not be found".
+3. **It survives a restart:** `"$APP/Contents/MacOS/sy-access" autostart off`, then `… autostart on`.
+   Then use that identity through the gateway, or run `sy-access status` and check that
+   `kept_classes` lists `personal`.
+4. **Clear it:** `"$APP/Contents/MacOS/sy-access" token clear linear-personal`. Expected:
+   `kept_classes` is empty again.
+5. **Paste** the outputs of steps 2–4, and anything unexpected, into the PR or the baton.
+
+**Not tried yet:** the employer class. Its Secure Enclave key asks for Touch ID or your password
+before it opens, then stays open for 8 hours. D110 refuses employer identities before any token is
+read, so this path waits for the signature check (SP2) and your word.
+
+## Undo
+
+`"$APP/Contents/MacOS/sy-access" autostart off`. Then turn it back on from the old program, and
+delete the bundle. The keychain items go with `token clear` for each identity. They are tied to the
+bundle's identifier and to this Mac.
