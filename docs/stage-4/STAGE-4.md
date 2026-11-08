@@ -470,8 +470,30 @@ The access plan's screens, in the app's place for them (D84): **Identities** (pr
   - screenshots of each tab from the browser preview.
 - **Not yet:**
   - editing the policy in the app;
-  - Add, Reconnect and Remove for identities (with item 6's storage);
+  - ~~Add, Reconnect and Remove for identities (with item 6's storage)~~ **built 2026-11-08** (below);
   - Devices (Stage 6).
+
+**Built 2026-11-08, connect, reconnect and remove** ([D210](../plan/decisions.md#d210); `crates/sy-access/src/connect.rs`, `app/src-tauri/src/identities.rs`, `app/src/lib/identities.ts`):
+
+- **Who asks:** the app's shell, as the access process's `ui` role, as for "ask first" (D199). An agent's `sy` is a helper and can't see or change any of it. The background service never relays it. The access process runs every sign-in itself, so no token reaches the app. Its answers say only whether a token and an SSH key are on this device.
+- **Each identity's row** adds what's on this device:
+  - the token: kept and renewing, kept with its expiry, held until the process stops, locked until you confirm it's you (a presence class isn't opened just to show this), or not connected;
+  - the SSH key: kept here, in your own agent, or none.
+- **Connect** (or **Reconnect**, when something is already here):
+  - **GitHub:** for an identity with `github_app = "<client id>"` in the policy, it starts the device flow. The row shows the code to type and the page to type it at. When you've typed it, the access process checks the token belongs to the identity's account and is within its limits (S11), then keeps it with its refresh token (D209). A sign-in to another account is refused, and nothing is kept.
+  - **MCP servers** (a service `services.toml` names): the access process opens your browser itself and waits on the loopback address, then checks the workspace.
+  - Reconnect keeps the old token until a new one passes.
+  - An identity the app can't connect says what to do instead: name its GitHub App in the policy, or sign in from the terminal.
+- **Remove** (confirmed in a dialog) forgets this device's token and SSH key. It never changes a rule.
+- Every connect and remove is in the audit log, with who asked.
+- **Tested:**
+  - with a stand-in GitHub: the code shows, then the token is kept for the right account, and the view never carries it; another account is refused and nothing is kept; no `github_app` starts nothing and says how;
+  - through `handle_line`: a helper is refused all three methods; Remove takes the token and the SSH key and is logged;
+  - the app's shell over a real socket: refused as a helper, every identity listed as `ui`;
+  - the page's words and commands (`npm test`), the build, and the design-system ratchet.
+
+  The browser preview's sample connects `gh-personal` after a few seconds.
+
 
 ### 11. Install and uninstall
 

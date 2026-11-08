@@ -63,6 +63,7 @@ fn identity(account: &str) -> Identity {
         workspace: None,
         site: None,
         sign_in: vec!["github-app".into()],
+        github_app: None,
         commit: None,
     }
 }

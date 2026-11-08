@@ -131,6 +131,7 @@ fn the_checker_warns_about_identities_nothing_can_reach() {
         workspace: None,
         site: None,
         sign_in: vec![],
+        github_app: None,
         commit: None,
     });
     p.identities.push(Identity {
@@ -141,6 +142,7 @@ fn the_checker_warns_about_identities_nothing_can_reach() {
         workspace: None,
         site: None,
         sign_in: vec![],
+        github_app: None,
         commit: None,
     });
     let all = problems(&p).join("\n");
@@ -457,6 +459,7 @@ fn a_repo_two_walled_classes_claim_is_refused() {
         workspace: None,
         site: None,
         sign_in: vec![],
+        github_app: None,
         commit: None,
     });
     p.routes.push(Route {
@@ -550,6 +553,7 @@ fn random_policy(g: &mut Rng) -> Policy {
             workspace: None,
             site: None,
             sign_in: vec![],
+            github_app: None,
             commit: None,
         })
         .collect();

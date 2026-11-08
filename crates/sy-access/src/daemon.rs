@@ -1509,6 +1509,68 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             };
             credential(ctx, s, target, a.remotes, a.surface)
         }
+        "identities.state" | "identity.connect" | "identity.forget" => {
+            // The app's Identities screen (D210): the `ui` role, never a helper. No token or key
+            // is ever in an answer.
+            if !allowed(&[Role::Ui, Role::Admin]) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} isn't for the {} role", msg.method, s.role.name()),
+                ));
+            }
+            let policy = match load_policy(&ctx.data) {
+                Ok(p) => p,
+                Err(e) => return Some(error(&id, INVALID, e)),
+            };
+            if msg.method == "identities.state" {
+                json!({"identities": policy.identities.iter().map(|i| crate::connect::view(&ctx.data, &ctx.tokens, i)).collect::<Vec<_>>()})
+            } else {
+                let Some(name) = params["identity"].as_str() else {
+                    return Some(error(&id, BAD_PARAMS, "identity is needed"));
+                };
+                let Some(identity) = policy.identity(name).cloned() else {
+                    return Some(error(
+                        &id,
+                        BAD_PARAMS,
+                        format!("no identity {name} in the policy"),
+                    ));
+                };
+                let what = if msg.method == "identity.connect" {
+                    let limits = policy.thresholds_for(name);
+                    let a = crate::connect::start(
+                        &ctx.data,
+                        &ctx.tokens,
+                        &identity,
+                        limits,
+                        crate::signin::Https,
+                        crate::signin::Endpoints::default(),
+                        now_s(),
+                    );
+                    Ok(a.json())
+                } else {
+                    crate::connect::forget(&ctx.data, &ctx.tokens, name)
+                };
+                let _ = crate::audit::append(
+                    &ctx.data,
+                    crate::audit::Decision {
+                        at: now_s(),
+                        kind: msg.method.clone(),
+                        caller: s.caller.clone(),
+                        role: s.role.name().into(),
+                        target: name.into(),
+                        granted: what.is_ok(),
+                        identity: Some(name.into()),
+                        why: what.as_ref().err().cloned().unwrap_or_default(),
+                        ..Default::default()
+                    },
+                );
+                match what {
+                    Ok(v) => v,
+                    Err(e) => return Some(error(&id, INVALID, e)),
+                }
+            }
+        }
         "ssh.keep" | "ssh.forget" => {
             if s.role != Role::Admin {
                 return Some(error(

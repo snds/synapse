@@ -1,11 +1,12 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  Badge, Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldLabel, Icon, Input,
-  Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList,
-  TabsTrigger, ToggleGroup, ToggleGroupItem, cn,
+  Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
+  EmptyMedia, EmptyTitle, Field, FieldDescription, FieldLabel, Icon, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup,
+  ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Group, SettingsPage } from "@/components/settings/Controls";
 import {
   ago, policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
@@ -13,6 +14,9 @@ import {
 } from "@/lib/access-screens";
 import { api } from "@/lib/engine";
 import { approvalsQuery, openApprovals, reachMessage, waitingCount } from "@/lib/approvals";
+import {
+  connectLabel, identities, identitiesStateQuery, removable, removeText, sshWords, tokenWords, type Attempt, type IdentityState,
+} from "@/lib/identities";
 import { counted } from "@/lib/remedy";
 
 type Tab = "identities" | "rules" | "activity";
@@ -23,9 +27,11 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 /**
- * Identities & access (Stage 4, item 10), read-only: who may act for which repo, the rules that
- * decide it with a tester, and every decision the access process made. Nothing here shows a
- * secret or changes anything; the policy is edited as text and checked with `sy access check`.
+ * Identities & access (Stage 4, item 10): who may act for which repo, the rules that decide it
+ * with a tester, and every decision the access process made. Identities can be connected,
+ * reconnected and removed on this device (D210); the access process runs each sign-in, so no
+ * secret ever reaches this page. The policy is still edited as text and checked with
+ * `sy access check`.
  */
 export function AccessSection() {
   const { tab: chosen } = useSearch({ from: "/settings" });
@@ -34,8 +40,7 @@ export function AccessSection() {
   return (
     <SettingsPage
       title="Identities & access"
-      description="Which account may act for each repo is decided by your rules, never by the agent asking. No token is ever shown here, and nothing here changes anything."
-      actions={<Badge variant="outline"><Icon name="visibility" data-icon="inline-start" /> Read-only</Badge>}
+      description="Which account may act for each repo is decided by your rules, never by the agent asking. Connect an identity here and the access process keeps its token; no token is ever shown. Rules are edited as text."
     >
       <Tabs value={tab} onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "identities" ? undefined : String(v) }), replace: true })}>
         <TabsList variant="line">
@@ -88,6 +93,10 @@ function StatusLine({ i }: { i: IdentityRow }) {
 
 function IdentitiesTab() {
   const q = useQuery({ queryKey: ["access_identities"], queryFn: () => api<IdentitiesView>("access_identities"), staleTime: 30_000 });
+  const here = useQuery(identitiesStateQuery);
+  const [removing, setRemoving] = useState<IdentityState | null>(null);
+  const byId = new Map((here.data?.identities ?? []).map((s) => [s.id, s]));
+  const hereProblem = reachMessage(here.data);
   if (q.isPending) return <Loading what="Reading the policy and the activity log…" />;
   if (q.isError) return <Failed error={q.error} />;
   const v = q.data;
@@ -99,6 +108,11 @@ function IdentitiesTab() {
         Sign-in status comes from Watch; last use from the activity log.
       </p>
       <AskFirstStatus />
+      {hereProblem && (
+        <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+          <Icon name="link_off" /> <span><span className="font-medium text-foreground">Connecting needs the access process.</span> {hereProblem.body}</span>
+        </p>
+      )}
       <ItemGroup>
         {v.identities.map((i) => (
           <Item role="listitem" key={i.id} variant="outline">
@@ -118,15 +132,127 @@ function IdentitiesTab() {
                 <span className="text-muted-foreground">
                   {i.last_used ? <>Last used {ago(i.last_used)} for <span className="break-all font-mono">{i.last_target}</span></> : "Not used yet"}
                 </span>
+                {byId.get(i.id) && <HereLine s={byId.get(i.id)!} />}
               </div>
+              {byId.get(i.id)?.attempt && <AttemptPanel id={i.id} a={byId.get(i.id)!.attempt!} />}
             </ItemContent>
+            {byId.get(i.id) && <IdentityActions s={byId.get(i.id)!} onRemove={setRemoving} />}
           </Item>
         ))}
       </ItemGroup>
+      <RemoveDialog s={removing} onClose={() => setRemoving(null)} />
       <p className="text-xs text-muted-foreground">
         “Waits for signed builds”: until the app is signed for distribution, only personal identities are handed out (D110).
       </p>
     </>
+  );
+}
+
+/** Whether a token and an SSH key are on this device for the identity. */
+function HereLine({ s }: { s: IdentityState }) {
+  const ssh = sshWords(s.ssh);
+  return (
+    <span className="flex items-center gap-1.5 text-muted-foreground">
+      <Icon name={s.token === "none" ? "link_off" : s.token === "locked" ? "lock" : "link"} />
+      {tokenWords(s)}{ssh ? ` · ${ssh}` : ""}
+    </span>
+  );
+}
+
+/** Connect or Reconnect, and Remove. An identity the app can't connect says why instead. */
+function IdentityActions({ s, onRemove }: { s: IdentityState; onRemove: (s: IdentityState) => void }) {
+  const qc = useQueryClient();
+  const connect = useMutation({
+    mutationFn: () => identities.connect(s.id),
+    onSettled: () => qc.invalidateQueries({ queryKey: identitiesStateQuery.queryKey }),
+  });
+  const waiting = s.attempt?.state === "code" || s.attempt?.state === "browser";
+  return (
+    <ItemActions>
+      <div className="flex flex-col items-end gap-1">
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant={s.token === "none" ? "default" : "outline"}
+            disabled={!s.connect_by || waiting || connect.isPending}
+            aria-label={`${connectLabel(s)} ${s.id}`}
+            onClick={() => connect.mutate()}
+          >
+            {connect.isPending ? <Spinner /> : <Icon name="login" />} {connectLabel(s)}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={!removable(s)} aria-label={`Remove ${s.id} from this device`} onClick={() => onRemove(s)}>
+            <Icon name="link_off" /> Remove
+          </Button>
+        </div>
+        {s.cannot_connect && <p className="max-w-64 text-right text-xs text-muted-foreground">To connect it here: {s.cannot_connect}.</p>}
+      </div>
+    </ItemActions>
+  );
+}
+
+/** Where a sign-in stands: the code to type, the browser to finish in, or how it ended. */
+function AttemptPanel({ id, a }: { id: string; a: Attempt }) {
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${a.state}:${"account" in a ? a.account : "reason" in a ? a.reason : ""}`;
+    if (said.current === key) return;
+    said.current = key;
+    if (a.state === "done") toast.success(`${id} is connected`, { description: `Signed in as ${a.account}. The access process keeps it.` });
+  }, [a, id]);
+  if (a.state === "code") {
+    return (
+      <div role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border p-2 text-sm">
+        <span>Go to</span>
+        <a className="font-mono underline" href={a.page} target="_blank" rel="noreferrer">{a.page}</a>
+        <span>and type</span>
+        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-base tracking-wider">{a.code}</span>
+        <span className="flex items-center gap-1.5 text-muted-foreground"><Spinner /> Waiting for GitHub</span>
+      </div>
+    );
+  }
+  if (a.state === "browser") {
+    return (
+      <p role="status" className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Spinner /> Finish signing in in your browser. If it didn't open, <a className="underline" href={a.url} target="_blank" rel="noreferrer">open the sign-in page</a>.
+      </p>
+    );
+  }
+  if (a.state === "failed") {
+    return <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-warning-text"><Icon name="error" /> Not connected: {a.reason}</p>;
+  }
+  return <p className="mt-2 flex items-center gap-1.5 text-sm text-success-text"><Icon name="check_circle" /> Connected as {a.account}</p>;
+}
+
+/** Remove, confirmed: what goes, and that the rules stay. */
+function RemoveDialog({ s, onClose }: { s: IdentityState | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const forget = useMutation({
+    mutationFn: (id: string) => identities.forget(id),
+    onSuccess: (r) => toast.success(`${r.identity} is removed from this device`),
+    onError: (e) => toast.error("Couldn't remove it", { description: String(e) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: identitiesStateQuery.queryKey }),
+  });
+  return (
+    <Dialog open={!!s} onOpenChange={(open) => !open && onClose()} closeOnOutsideClick={false}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Remove {s?.id} from this device?</DialogTitle>
+          <DialogDescription>{s ? removeText(s) : ""}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (s) forget.mutate(s.id);
+              onClose();
+            }}
+          >
+            <Icon name="link_off" /> Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

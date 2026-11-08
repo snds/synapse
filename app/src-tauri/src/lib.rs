@@ -3,6 +3,7 @@
 //! own, and no secrets.
 
 mod approvals;
+mod identities;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -272,6 +273,33 @@ async fn approvals_answer(n: u64, allow: bool) -> Result<bool, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Each identity's token and SSH key on this device, never their values (D210,
+/// `app/src/lib/identities.ts`).
+#[tauri::command]
+async fn identities_state() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok::<_, String>(identities::state(&access_data()?, &this_program()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Starts `identity`'s sign-in in the access process: a code to type, or a browser page.
+#[tauri::command]
+async fn identity_connect(identity: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || identities::connect(&access_data()?, &identity))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Forgets this device's token and SSH key for `identity`.
+#[tauri::command]
+async fn identity_forget(identity: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || identities::forget(&access_data()?, &identity))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Sends the window every change in what's waiting (`sy:approvals`), and a notification for a new
 /// call while the window isn't in front.
 fn follow_approvals(app: tauri::AppHandle) {
@@ -493,6 +521,9 @@ pub fn run() {
             take_link,
             approvals_list,
             approvals_answer,
+            identities_state,
+            identity_connect,
+            identity_forget,
             update_commands::update_status,
             update_commands::update_check,
             update_commands::update_restart,
