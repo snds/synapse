@@ -361,6 +361,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "lock",
         "unlock",
         "activity",
+        "build",
+        "quit",
     ];
     if !OPEN.contains(&req.method.as_str()) && shared.lock.lock().map_err(failed)?.locked() {
         return Err(RpcError::new(
@@ -370,6 +372,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
     }
     match req.method.as_str() {
         "lock_state" => Ok(shared.lock.lock().map_err(failed)?.state()),
+        // Which build this service is (U4): the app compares it with its own after an update and
+        // asks an older service to step aside.
+        "build" => Ok(json!({"commit": crate::build::COMMIT, "commit_time": crate::build::COMMIT_TIME})),
+        // The app is about to restart or install an update: the service exits once it has
+        // answered, and starts again from the app (or at login). Not on the window's list.
+        "quit" => {
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                std::process::exit(0);
+            });
+            Ok(json!(true))
+        }
         // You, as this device knows you (F6): no account for personal use.
         "profile" => Ok(json!(crate::profile::current())),
         "lock" => {
