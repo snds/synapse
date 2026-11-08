@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::instances::Instance;
 use crate::{Catalog, Env, Read, Surface};
 
 const BEGIN: &str = "<!-- sy:begin workspace (written by the workspace app; Disconnect in its Settings removes it) -->";
@@ -64,6 +65,9 @@ pub struct Skipped {
 pub struct InstallPlan {
     pub surface: String,
     pub label: String,
+    /// The persona an instance's writes are for (item 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona: Option<String>,
     pub writes: Vec<Planned>,
     pub skipped: Vec<Skipped>,
 }
@@ -74,6 +78,9 @@ pub struct SkillRef {
     pub name: String,
     pub description: String,
     pub path: String,
+    /// The persona the skill belongs to (its frontmatter's `persona`), if any: an install tied to
+    /// another persona doesn't get it (item 14).
+    pub persona: Option<String>,
 }
 
 /// An install record, as `install-record.schema.json` has it.
@@ -88,10 +95,19 @@ pub struct Record {
     pub backup: Option<String>,
     pub written_at: String,
     pub content: Vec<String>,
+    /// The persona the install is for, when it's an instance tied to one (item 14, D204).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona: Option<String>,
 }
 
 /// The block that points an app at the workspace.
 pub fn block(workspace: &Path) -> String {
+    block_for(workspace, None)
+}
+
+/// The block for one install: for an instance tied to a persona, it says which, so an agent there
+/// works with that persona's accounts and repos only (item 14, D204).
+pub fn block_for(workspace: &Path, instance: Option<&Instance>) -> String {
     let root = workspace.display();
     let entry = ["AGENTS.md", "CLAUDE.md", "README.md"]
         .into_iter()
@@ -109,7 +125,17 @@ pub fn block(workspace: &Path) -> String {
          run `sy harness gate {root} <harness> --evidence <folder> --task \"…\"` before you say it's done. \
          A fail or blocked verdict means it isn't done."
     );
-    format!("{BEGIN}\n{line}\n{gate}\n{END}\n")
+    let persona = instance
+        .map(|i| {
+            format!(
+                "This install ({}) is for the {} persona ({}). Work only with its accounts and repos; the access process refuses the others.\n",
+                i.id,
+                i.persona,
+                i.class.as_deref().unwrap_or("its class")
+            )
+        })
+        .unwrap_or_default();
+    format!("{BEGIN}\n{line}\n{persona}{gate}\n{END}\n")
 }
 
 /// Where a block starts and ends in a text (the end includes its line ending).
@@ -214,14 +240,49 @@ pub fn plan(
     skills: &[SkillRef],
     records: &[Record],
 ) -> Result<InstallPlan, String> {
+    plan_for(catalog, surface, None, env, workspace, skills, records)
+}
+
+/// The writes for one install (item 14, D204). For an instance: its own folder's files, a block
+/// that names its persona, and none of another persona's skills. A place it shares with the app's
+/// usual install is left alone, since it can't be this persona's only.
+pub fn plan_for(
+    catalog: &Catalog,
+    surface: &str,
+    instance: Option<&Instance>,
+    env: &Env,
+    workspace: &Path,
+    skills: &[SkillRef],
+    records: &[Record],
+) -> Result<InstallPlan, String> {
+    let surface = instance.map_or(surface, Instance::surface);
+    let place = |r: &Read| -> Option<PathBuf> {
+        let p = env.expand(&r.path);
+        match instance {
+            Some(i) => i.place(env, &p),
+            None => Some(p),
+        }
+    };
+    let shared = |r: &Read| Skipped {
+        path: env.expand(&r.path).display().to_string(),
+        why: format!(
+            "the app's usual install reads it too, outside the folder {} replaces, so it can't be {}'s alone",
+            instance.map_or("", |i| i.id.as_str()),
+            instance.map_or("", |i| i.persona.as_str())
+        ),
+    };
     let s: &Surface = catalog
         .surfaces
         .iter()
         .find(|s| s.id == surface)
         .ok_or_else(|| format!("no app {surface} in the catalog"))?;
     let mut out = InstallPlan {
-        surface: s.id.clone(),
-        label: s.label.clone(),
+        surface: instance.map_or_else(|| s.id.clone(), |i| i.id.clone()),
+        label: match instance {
+            Some(i) => format!("{} ({})", s.label, i.persona),
+            None => s.label.clone(),
+        },
+        persona: instance.map(|i| i.persona.clone()),
         writes: Vec::new(),
         skipped: Vec::new(),
     };
@@ -246,13 +307,16 @@ pub fn plan(
                 ),
             }),
             ("file", "markdown") if wants_rules && !r.path.ends_with('/') => {
-                let path = env.expand(&r.path);
+                let Some(path) = place(r) else {
+                    out.skipped.push(shared(r));
+                    continue;
+                };
                 let before = std::fs::read(&path).ok();
                 let text = before
                     .as_deref()
                     .map(|b| String::from_utf8_lossy(b).into_owned())
                     .unwrap_or_default();
-                let blk = block(workspace);
+                let blk = block_for(workspace, instance);
                 let after = with_block(&text, &blk).into_bytes();
                 if before.as_deref() == Some(after.as_slice()) {
                     out.skipped.push(Skipped {
@@ -272,9 +336,24 @@ pub fn plan(
                 });
             }
             ("file", "skill-folder") if wants_skills => {
-                let dir = env.expand(&r.path);
+                let Some(dir) = place(r) else {
+                    out.skipped.push(shared(r));
+                    continue;
+                };
                 for sk in skills {
                     let path = dir.join(&sk.name).join("SKILL.md");
+                    if let (Some(i), Some(p)) = (instance, &sk.persona)
+                        && *p != i.persona
+                    {
+                        out.skipped.push(Skipped {
+                            path: path.display().to_string(),
+                            why: format!(
+                                "the skill belongs to the {p} persona, and this install is {}'s",
+                                i.persona
+                            ),
+                        });
+                        continue;
+                    }
                     if externals.contains(&sk.name) {
                         out.skipped.push(Skipped {
                             path: path.display().to_string(),
@@ -370,6 +449,7 @@ pub fn apply(plan: &InstallPlan, backups: &Path, now: &str) -> Result<Vec<Record
             backup,
             written_at: now.to_owned(),
             content: w.content.clone(),
+            persona: plan.persona.clone(),
         });
     }
     Ok(records)

@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-07",
+ "updated": "2026-11-08",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -10,6 +10,13 @@
   {
    "root": "repo",
    "path": ".github/workflows/ci.yml",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "AGENTS.md",
    "kinds": {
     "mention": 1
    }
@@ -34,7 +41,7 @@
    "root": "repo",
    "path": "app/src/components/AgentAppsView.tsx",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {
@@ -126,7 +133,7 @@
    "path": "app/src/mock/data.ts",
    "kinds": {
     "mention": 6,
-    "path": 1
+    "path": 2
    }
   },
   {
@@ -159,7 +166,21 @@
    "root": "repo",
    "path": "crates/sy-access/src/approvals.rs",
    "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-access/src/hosted.rs",
+   "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-access/src/hosted_tests.rs",
+   "kinds": {
+    "path": 2
    }
   },
   {
@@ -180,7 +201,7 @@
    "root": "repo",
    "path": "crates/sy-access/src/surfaces.rs",
    "kinds": {
-    "mention": 7
+    "mention": 11
    }
   },
   {
@@ -188,6 +209,13 @@
    "path": "crates/sy-access/src/surfaces_tests.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-access/src/uninstall.rs",
+   "kinds": {
+    "mention": 3
    }
   },
   {
@@ -243,7 +271,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/main.rs",
    "kinds": {
-    "mention": 1
+    "mention": 3
    }
   },
   {
@@ -309,7 +337,7 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 18
+    "mention": 28
    }
   },
   {
@@ -534,7 +562,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 52
+    "pinned": 59
    }
   },
   {
@@ -621,6 +649,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-2/mac-bundle.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-3/STAGE-3.md",
    "kinds": {
     "path": 1
@@ -630,7 +665,14 @@
    "root": "repo",
    "path": "docs/stage-4/STAGE-4.md",
    "kinds": {
-    "mention": 10
+    "mention": 12
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-4/hosted.example.toml",
+   "kinds": {
+    "path": 1
    }
   },
   {

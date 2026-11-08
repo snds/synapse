@@ -239,3 +239,39 @@ fn a_before_commit_run_needs_trust_and_then_runs_before_the_commit() {
     let ws = open(&root);
     assert!(gate::run_before_commit(&ws, &runs).is_err());
 }
+
+/// D206: the workspace's externals manager implements no check and has no before-commit run, but
+/// a person may trust it, so the Integrations screen can run it; any other such tool still can't be.
+#[test]
+fn the_externals_manager_can_be_trusted_and_other_plain_tools_cannot() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("ws");
+    fs::create_dir_all(&root).unwrap();
+    copy(&repo().join("corpus/t2/design-system-designer"), &root);
+    let tools = root.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    for (name, id) in [("externals", "n-0extrn00"), ("other", "n-0extrn01")] {
+        fs::write(tools.join(format!("{name}.py")), "print('{}')\n").unwrap();
+        fs::write(
+            tools.join(format!("{name}.tool.json")),
+            serde_json::to_string_pretty(&json!({
+                "id": id, "name": name, "language": "python", "entry": format!("{name}.py"),
+                "safety": "writes-outside", "network": false,
+                "run": {"status": {"args": ["status", "--json"], "safety": "read-only", "output": "json"}},
+                "output": "json"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    }
+    let runs = Runs::at(&dir.path().join("runs"));
+    let ws = open(&root);
+    assert!(
+        ws.tools().iter().any(|t| t.manifest.name == "externals"),
+        "{:?}",
+        ws.tool_problems()
+    );
+    gate::trust_tool(&ws, &runs, "externals").unwrap();
+    let e = gate::trust_tool(&ws, &runs, "other").unwrap_err();
+    assert!(e.contains("implements no check"), "{e}");
+}

@@ -240,20 +240,64 @@ Commands:
   gh [--shim-dir <dir>] -- <gh args>
                         the gh stand-in: runs the real gh with GH_TOKEN for that command only,
                         or refuses and runs nothing. gh auth, --version and --help pass through
+  ssh <what git passes>
+                        git's SSH command (Stage 4), set for the hosts the rules route: asks the
+                        access process which identity owns the repo, then runs ssh offering only
+                        that identity's key (its public key at <access>/ssh/<identity>.pub; the
+                        private key stays in your SSH agent). Takes only git's own commands
+  run -- <command>      runs a command with references in its environment, such as
+                        JIRA_API_TOKEN=sy://jira-employer/token, replaced by that identity's
+                        token, if the rules give that identity here. One refusal runs nothing
+  explain [<repo URL | folder>] [--service <name> | --default] [--device <id>] [--json]
+                        which identity the access process would give, and why, step by step,
+                        from its own policy (the current folder when nothing is named). Hands
+                        out nothing and logs nothing
   mcp <service> [--surface <id>]
                         the gateway's relay (Stage 4): an agent app runs it as a local MCP
                         server; the access process picks the identity for this folder's repo,
                         holds the token, applies the tool policy and talks to the real server
   access doors [--apply | --uninstall]
-                        installing git's helper and the gh stand-in (Stage 4): with no flag, the
+                        installing git's helper, the gh stand-in, and from the access policy
+                        each repo's commit identity and sy ssh (Stage 4): with no flag, the
                         changes it would make, writing nothing; --apply makes them, each backed
                         up and recorded; --uninstall puts every byte back. Refused in an agent's
                         shell: only a person installs or removes them
-  access surfaces [--workspace <folder>] [--apply | --uninstall]
+  access surfaces [--workspace <folder>] [--project <folder>] [--apply | --uninstall]
                         the gateway's entries in each agent app's MCP config (Stage 4 item 13),
                         and with --workspace, Synapse's own sy-health server for that workspace
-                        (D194). With no flag, the changes it would make; --apply makes them,
-                        backed up and recorded; --uninstall takes them out
+                        (D194). With --project, that project's own configs (.mcp.json…) instead,
+                        only the services its repo's routes cover; a config git tracks is left
+                        alone, and one Synapse writes is kept out of git (D201). Installs
+                        listed in instances.toml get only their persona's services (D204). With no flag,
+                        the changes it would make; --apply makes them, backed up and recorded;
+                        --uninstall takes them out
+  sealed init <persona> --key <age1…>...
+  sealed set <persona> <node.field> --identity <key file>   (the value on stdin)
+  sealed remove <persona> <node.field> --identity <key file>
+  sealed list [<persona>]
+  sealed slots <file>
+  sealed sweep <workspace> --identity <key file>
+                        sealed facts (Stage 4 item 15, D207): each persona's sensitive values,
+                        encrypted in the app's data folder, never in git. init makes a persona's
+                        store, opened by each --key given (the device key, a recovery key); set
+                        reads a value from stdin and never prints it; list and slots name slots
+                        and stand-ins only; sweep lists every file and line in a workspace where
+                        a sealed value sits in plain text (A10). All but list and slots are
+                        refused in an agent's shell. Take --sealed <dir> for another folder
+  access hosted [--done <item> | --on <item>] [--json]
+                        the hosted surfaces checklist (Stage 4 item 13, D200): claude.ai's and
+                        ChatGPT's own connectors for the services the gateway routes, and each
+                        cloud environment in hosted.toml, with its repos, their personas and the
+                        GitHub connection each needs, and a reminder date per item. --done
+                        records that you checked an item today (a connector: it's off); --on
+                        records a connector that's still on. Refused in an agent's shell
+  uninstall [--apply] [--json]
+                        everything Synapse wrote outside its folders (Stage 4 item 11, D208): the
+                        doors, its MCP entries in agent apps (user and project configs) and the
+                        workspace's rules and skills the app placed. With no flag, the list,
+                        newest first; --apply turns off \"Keep these tools in every agent app\",
+                        then undoes each write, newest first, byte for byte where nothing else
+                        changed the file. Refused in an agent's shell
   access check <policy.toml> [--json]
                         the access policy's checks (Stage 4): the schema, references, two
                         equally specific rules, routes a wall always refuses, unreachable
@@ -359,6 +403,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("tool") => tool(&args[1..]),
         Some("names") => names(&args[1..]),
         Some("facts") => facts(&args[1..]),
+        Some("sealed") => sealed(&args[1..]),
         Some("propose") => propose(&args[1..]),
         Some("apply") => apply_saved(&args[1..]),
         Some("undo") => undo_saved(&args[1..]),
@@ -373,6 +418,10 @@ fn run(args: &[String]) -> (u8, String) {
         Some(cmd @ ("status" | "doctor")) => watch(cmd, &args[1..]),
         Some("git-credential") => git_credential(&args[1..]),
         Some("gh") => gh_door(&args[1..]),
+        Some("ssh") => ssh_door(&args[1..]),
+        Some("run") => run_door(&args[1..]),
+        Some("explain") => explain(&args[1..]),
+        Some("uninstall") => uninstall_all(&args[1..]),
         Some("mcp") => mcp_relay(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
@@ -6377,12 +6426,13 @@ fn access(args: &[String]) -> (u8, String) {
     match pos.first().copied() {
         Some("doors") => return access_doors(args),
         Some("surfaces") => return access_surfaces(args),
+        Some("hosted") => return access_hosted(args),
         _ => {}
     }
     let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
         return (
             2,
-            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, explain <policy.toml> …, doors, or surfaces. Run 'sy --help'."
+            "sy access: show <workspace>, resolve <workspace> --repo <path>, check <policy.toml>, explain <policy.toml> …, doors, surfaces, or hosted. Run 'sy --help'."
                 .to_owned(),
         );
     };
@@ -6507,11 +6557,34 @@ fn access_doors(args: &[String]) -> (u8, String) {
     let sy = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .unwrap_or_default();
+    // Commit identity and `sy ssh` come from the policy, for this device.
+    let (includes, policy_note) = match sy_access::daemon::load_policy(&access) {
+        Ok(policy) => {
+            let host = sy_access::run::hostname();
+            match sy_access::watch::device_id(&policy, &host) {
+                Some(dev) => (
+                    sy_access::gitconfig::includes(&policy, &dev, &access, &sy),
+                    None,
+                ),
+                None => (
+                    vec![],
+                    Some(format!(
+                        "No device in the access policy has this machine's hostname ({host}), so commit identity and sy ssh are left out."
+                    )),
+                ),
+            }
+        }
+        Err(e) => (
+            vec![],
+            Some(format!("Commit identity and sy ssh are left out: {e}.")),
+        ),
+    };
     let places = install::Places {
         home,
         access,
         sy: sy.clone(),
         git: "git".to_owned(),
+        includes,
     };
     let apply = args.iter().any(|a| a == "--apply");
     let undo = args.iter().any(|a| a == "--uninstall");
@@ -6555,21 +6628,26 @@ fn access_doors(args: &[String]) -> (u8, String) {
         );
     }
     let plan = install::plan(&places);
+    let notes: Vec<String> = policy_note
+        .into_iter()
+        .chain(plan.notes.iter().map(|n| format!("Left out: {n}.")))
+        .collect();
     let register = format!(
         "The access process must know this `sy` as a helper (again after each rebuild):\n  sy-access register helper \"{}\"",
         sy.display()
     );
     if plan.installed {
-        return (
-            0,
-            format!("The doors are installed as planned.\n{register}"),
-        );
+        let mut out = vec!["The doors are installed as planned.".to_owned()];
+        out.extend(notes);
+        out.push(register);
+        return (0, out.join("\n"));
     }
     let mut out: Vec<String> = plan
         .changes
         .iter()
         .map(|c| format!("  {} ({}): {}", c.path, c.mode, c.what))
         .collect();
+    out.extend(notes);
     if !apply {
         out.insert(0, "Installing the doors would change:".to_owned());
         out.push("Nothing was written. To make these changes: sy access doors --apply".to_owned());
@@ -6597,10 +6675,119 @@ fn access_doors(args: &[String]) -> (u8, String) {
     }
 }
 
-/// How each app writes a stdio MCP server, for the gateway's entries (Stage 4 item 13). An app
-/// missing here is listed as not supported yet rather than written in a shape it may not read.
-fn mcp_shape(app: &str, format: &str) -> Option<sy_access::surfaces::Shape> {
-    sy_access::surfaces::Shape::for_app(app, format)
+/// `sy uninstall [--apply]` (Stage 4 item 11, D208): every write the doors, the gateway's entries
+/// and the Surface installer recorded, newest first. With no flag, the list, writing nothing;
+/// `--apply` turns the app's D197 switch off and undoes each one. Only a person applies it.
+fn uninstall_all(args: &[String]) -> (u8, String) {
+    use sy_access::uninstall::{self, Outcome, Store};
+    let Some(mut w) = uninstall::Where::here() else {
+        return (2, "sy uninstall: no home folder or data folder".to_owned());
+    };
+    if let Some(a) = flag(args, "--app-data") {
+        w.app_data = PathBuf::from(a);
+        w.access = w.app_data.join("access");
+    }
+    if let Some(a) = flag(args, "--access") {
+        w.access = PathBuf::from(a);
+    }
+    let apply = args.iter().any(|a| a == "--apply");
+    let json = args.iter().any(|a| a == "--json");
+    if apply && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok()) {
+        return (
+            1,
+            format!(
+                "sy uninstall: {sign} is set, so this looks like an agent's shell. Only a person removes what Synapse installed; run it in your own terminal."
+            ),
+        );
+    }
+    if !apply {
+        let items = uninstall::list(&w);
+        let keep = uninstall::keeper_on(&w);
+        if json {
+            let v = serde_json::json!({"writes": items, "keep_switch_on": keep});
+            return (0, v.to_string());
+        }
+        if items.is_empty() {
+            return (
+                0,
+                "Nothing to undo: Synapse has no writes recorded outside its folders.".to_owned(),
+            );
+        }
+        let mut out = vec!["Uninstalling would undo, newest first:".to_owned()];
+        out.extend(items.iter().map(|i| {
+            format!(
+                "  {} ({}, {})",
+                uninstall::shown(i),
+                i.store.label(),
+                i.written_at
+            )
+        }));
+        if keep {
+            out.push(
+                "It turns off \"Keep these tools in every agent app\" first, so the app doesn't put the entries back."
+                    .to_owned(),
+            );
+        }
+        out.push(
+            "Each file goes back byte for byte when nothing else changed it; otherwise only Synapse's part comes out and your later edits stay."
+                .to_owned(),
+        );
+        out.push("Nothing was written. To undo them all: sy uninstall --apply".to_owned());
+        return (0, out.join("\n"));
+    }
+    let r = match uninstall::run(&w) {
+        Ok(r) => r,
+        Err(e) => return (1, format!("sy uninstall: {e}")),
+    };
+    let code = u8::from(!r.clean());
+    if json {
+        return (
+            code,
+            serde_json::to_value(&r).map_or_else(|e| e.to_string(), |v| v.to_string()),
+        );
+    }
+    let mut out = vec![];
+    if r.keeper_turned_off {
+        out.push("Turned off \"Keep these tools in every agent app\".".to_owned());
+    }
+    for (i, o) in &r.done {
+        let what = match o {
+            Outcome::Restored => "put back exactly as it was".to_owned(),
+            Outcome::TakenOut => "only Synapse's part taken out, later edits kept".to_owned(),
+            Outcome::Deleted => "removed (the install made it)".to_owned(),
+            Outcome::AlreadyGone => "already gone".to_owned(),
+            Outcome::Kept(why) => format!("left as it is ({why})"),
+        };
+        out.push(format!(
+            "  {} ({}): {what}",
+            uninstall::shown(i),
+            i.store.label()
+        ));
+    }
+    if r.done.is_empty() {
+        out.push("Nothing to undo: Synapse has no writes recorded outside its folders.".to_owned());
+    }
+    if r.touched(&Store::Doors) {
+        out.push(sy_access::install::REOPEN.to_owned());
+        out.push("git asks gh again only if you run `gh auth setup-git`.".to_owned());
+    }
+    if r.touched(&Store::Entries)
+        || r.done
+            .iter()
+            .any(|(i, _)| matches!(i.store, Store::Workspace(_)))
+    {
+        out.push(
+            "Restart each agent app (or reconnect in its MCP list) so it drops what was taken out."
+                .to_owned(),
+        );
+    }
+    if !r.clean() {
+        out.push(
+            "What was left stays recorded: put it back as Synapse wrote it, or remove it yourself."
+                .to_owned(),
+        );
+    }
+    (code, out.join("\n"))
 }
 
 /// `sy access surfaces [--apply | --uninstall]` (Stage 4 item 13): the gateway's entries
@@ -6658,14 +6845,23 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
         Ok(p) => p,
         Err(e) => return (1, format!("sy access surfaces: {e}")),
     };
-    let mut services: Vec<String> = policy
-        .routes
-        .iter()
-        .filter_map(|r| r.service.clone())
-        .filter(|s| sy_access::gateway::endpoint(&access, s).is_some())
-        .collect();
-    services.sort();
-    services.dedup();
+    // A project's own configs (`.mcp.json`…) get only the services whose route covers its repo.
+    let project = flag(args, "--project")
+        .map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p)));
+    let mut services: Vec<String> = match &project {
+        None => sy_access::hosted::routed_services(&access, &policy),
+        Some(root) => {
+            let repos: Vec<sy_access::policy::RepoRef> = sy_access::policy::remotes_in(root)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|u| match sy_access::policy::parse_remote(u) {
+                    Ok(sy_access::policy::Remote::Repo(r)) => Some(r),
+                    _ => None,
+                })
+                .collect();
+            surfaces::services_for_repos(&access, &policy, &repos)
+        }
+    };
     // Synapse's own Health server for a workspace (D194): `sy-health`, so any agent app can hand
     // a fix back for Synapse to check.
     if let Some(ws) = flag(args, "--workspace") {
@@ -6682,29 +6878,77 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
     let env = sy_surface::Env::here(false);
     let mut targets: Vec<surfaces::Target> = vec![];
     let mut unsupported = vec![];
-    for c in sy_surface::mcp_configs(&catalog, &env) {
-        let Some(shape) = mcp_shape(&c.app, &c.format) else {
-            unsupported.push(format!(
-                "  {} ({}): its MCP format isn't supported yet",
-                c.app,
-                c.path.display()
-            ));
-            continue;
-        };
-        // Apps that share a file (Cursor's app and CLI) get one target.
-        if let Some(t) = targets.iter_mut().find(|t| t.path == c.path) {
-            t.apps.push(c.app);
-            continue;
-        }
-        targets.push(surfaces::Target {
-            apps: vec![c.app],
-            path: c.path,
-            key: c.key,
-            shape,
+    // Each install of an app, tied to its persona (item 14, D204), from instances.toml.
+    let ws_flag = flag(args, "--workspace").map(PathBuf::from);
+    let instances = match sy_surface::instances::load(&access, &catalog, ws_flag.as_deref()) {
+        Ok(i) => i,
+        Err(e) => return (1, format!("sy access surfaces: {e}")),
+    };
+    let configs: Vec<(
+        sy_surface::McpConfig,
+        Option<sy_surface::instances::Instance>,
+    )> = match &project {
+        Some(root) => sy_surface::project_mcp_configs(&catalog, &env, root)
+            .into_iter()
+            .map(|c| (c, None))
+            .collect(),
+        None => sy_surface::instance_mcp_configs(&catalog, &env, &instances),
+    };
+    for (c, i) in configs {
+        let placement = i.as_ref().and_then(|i| {
+            Some(surfaces::Placement {
+                instance: i.id.clone(),
+                persona: i.persona.clone(),
+                class: i.class.clone()?,
+            })
         });
+        let (app, path) = (c.app.clone(), c.path.clone());
+        if !surfaces::add_target(&mut targets, c.app, c.path, c.key, &c.format, placement) {
+            unsupported.push(format!(
+                "  {app} ({}): its MCP format isn't supported yet",
+                path.display()
+            ));
+        }
     }
-    let plan = surfaces::plan(&access, &targets, &sy, &services);
+    // An instance none of whose app's MCP configs sits in its own folder gets no entries: say so.
+    if project.is_none() {
+        let found: Vec<String> = sy_surface::mcp_configs(&catalog, &env)
+            .into_iter()
+            .map(|c| c.app)
+            .collect();
+        for i in &instances {
+            let placed = targets
+                .iter()
+                .any(|t| t.placement.as_ref().is_some_and(|p| p.instance == i.id));
+            if !placed && found.iter().any(|a| a == i.surface()) {
+                unsupported.push(format!(
+                    "  {}: none of {}'s MCP configs is inside {}, so this install gets no entries",
+                    i.id,
+                    i.surface(),
+                    i.folder.as_deref().unwrap_or("its folder")
+                ));
+            }
+        }
+    }
+    let classes = surfaces::service_classes(&policy);
+    let plan = match &project {
+        Some(root) => surfaces::plan_project(&access, root, &targets, &sy, &services),
+        None => surfaces::plan_placed(&access, &targets, &sy, &services, &classes),
+    };
+    let endpoints: Vec<(String, String)> = policy
+        .routes
+        .iter()
+        .filter_map(|r| r.service.clone())
+        .filter_map(|s| sy_access::gateway::endpoint(&access, &s).map(|e| (s, e)))
+        .collect();
+    let direct = surfaces::direct(&targets, &endpoints);
     let mut out = vec![];
+    if let Some(root) = &project {
+        out.push(format!(
+            "In the project at {} (its own MCP configs, for the services whose route covers its repo):",
+            root.display()
+        ));
+    }
     if services.is_empty() {
         out.push(
             "The policy routes no services with a known MCP server, and no --workspace was given, so there's nothing to place."
@@ -6723,8 +6967,14 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
         ));
     }
     for c in &plan.changes {
+        let who = targets
+            .iter()
+            .find(|t| t.path.display().to_string() == c.path)
+            .and_then(|t| t.placement.as_ref())
+            .map(|p| format!(", {} for {} ({})", p.instance, p.persona, p.class))
+            .unwrap_or_default();
         out.push(format!(
-            "  {} ({}): add {}",
+            "  {} ({}{who}): add {}",
             c.path,
             c.apps.join(", "),
             c.entries.join(", ")
@@ -6741,26 +6991,45 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
             s.why
         ));
     }
+    for d in &direct {
+        out.push(format!(
+            "  {} ({}): goes around the gateway: {}",
+            d.path,
+            d.apps.join(", "),
+            d.why
+        ));
+    }
     out.extend(unsupported);
     // Hosted connectors sign in on the vendor's servers, out of Synapse's reach: an agent can use
     // them instead of the gateway, and the policy never sees it.
     if !services.is_empty() {
         out.push(format!(
-            "Hosted connectors bypass the gateway: if Claude (claude.ai → Settings → Connectors, or /mcp in Claude Code) or ChatGPT has its own {} connector, turn it off so agents use the -sy entries.",
+            "Hosted connectors bypass the gateway: if Claude (claude.ai → Settings → Connectors, or /mcp in Claude Code) or ChatGPT has its own {} connector, turn it off so agents use the -sy entries. `sy access hosted` keeps that checklist, with reminder dates.",
             services.join(" or ")
         ));
     }
+    let again = match &project {
+        Some(root) => format!(
+            "sy access surfaces --project {} --apply",
+            shell_word(&root.display().to_string())
+        ),
+        None => "sy access surfaces --apply".to_owned(),
+    };
     if plan.changes.is_empty() {
         return (0, out.join("\n"));
     }
     if !apply {
-        out.push(
-            "Nothing was written. To make these changes: sy access surfaces --apply".to_owned(),
-        );
+        out.push(format!(
+            "Nothing was written. To make these changes: {again}"
+        ));
         return (0, out.join("\n"));
     }
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    match surfaces::apply(&access, &plan, &sy, &now) {
+    let done = match &project {
+        Some(root) => surfaces::apply_project(&access, root, &plan, &sy, &now),
+        None => surfaces::apply(&access, &plan, &sy, &now),
+    };
+    match done {
         Ok(done) => {
             out.insert(
                 0,
@@ -6777,6 +7046,335 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
             ),
         ),
     }
+}
+
+/// The persona stores' folder: `--sealed <dir>`, or the app's data folder's `sealed/`.
+fn sealed_dir(args: &[String]) -> Result<PathBuf, String> {
+    flag(args, "--sealed")
+        .map(PathBuf::from)
+        .or_else(|| {
+            sy_access::daemon::data_dir().and_then(|a| a.parent().map(|d| d.join("sealed")))
+        })
+        .ok_or_else(|| "no data folder for sealed facts".to_owned())
+}
+
+/// An `age` identity file: `AGE-SECRET-KEY-1…`, comments allowed.
+fn read_identity(path: &str) -> Result<age::x25519::Identity, String> {
+    let mut text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let key = text
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("AGE-SECRET-KEY-"))
+        .map(str::parse::<age::x25519::Identity>);
+    zeroize::Zeroize::zeroize(&mut text);
+    match key {
+        Some(Ok(k)) => Ok(k),
+        _ => Err(format!("{path}: no age identity (AGE-SECRET-KEY-1…) in it")),
+    }
+}
+
+/// `sy sealed …` (Stage 4 item 15, D207): the persona stores, the slots in a file, and A10's sweep.
+fn sealed(args: &[String]) -> (u8, String) {
+    use sy_write::sealed::{Store, Value, slots, sweep};
+    let pos = positionals(args, &["--key", "--identity", "--sealed"]);
+    let dir = match sealed_dir(args) {
+        Ok(d) => d,
+        Err(e) => return (2, format!("sy sealed: {e}")),
+    };
+    let store = Store::at(&dir);
+    let cmd = pos.first().copied().unwrap_or_default();
+    // Making a store, setting a value or opening one is a person's: never an agent's shell.
+    if matches!(cmd, "init" | "set" | "remove" | "sweep")
+        && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok())
+    {
+        return (
+            1,
+            format!(
+                "sy sealed: {sign} is set, so this looks like an agent's shell. Only a person opens or changes sealed facts; run it in your own terminal."
+            ),
+        );
+    }
+    let identity = || {
+        flag(args, "--identity")
+            .ok_or_else(|| "give the key that opens the store: --identity <file>".to_owned())
+            .and_then(read_identity)
+    };
+    let r: Result<String, String> = match (cmd, &pos[1..]) {
+        ("init", [persona]) => {
+            let keys: Result<Vec<age::x25519::Recipient>, String> = args
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| *a == "--key")
+                .filter_map(|(i, _)| args.get(i + 1))
+                .map(|k| k.parse().map_err(|_| format!("{k}: not an age public key (age1…)")))
+                .collect();
+            keys.and_then(|k| store.init(persona, &k)).map(|i| {
+                format!(
+                    "Made {persona}'s sealed store in {}, opened by {} key(s). Set a value with: sy sealed set {persona} <node.field> --identity <key file>",
+                    dir.display(),
+                    args.iter().filter(|a| *a == "--key").count()
+                ) + &format!("\nIts persona key: {}", i.recipient)
+            })
+        }
+        ("set", [persona, slot]) => identity().and_then(|key| {
+            let mut value = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut value)
+                .map_err(|e| e.to_string())?;
+            let mut o = store.open(persona, &key)?;
+            let v = Value::new(value.trim().to_owned());
+            zeroize::Zeroize::zeroize(&mut value);
+            o.set(slot, v)?;
+            o.save(&store)?;
+            Ok(format!("Set {slot} in {persona}'s store. The value isn't shown."))
+        }),
+        ("remove", [persona, slot]) => identity().and_then(|key| {
+            let mut o = store.open(persona, &key)?;
+            if !o.remove(slot) {
+                return Err(format!("{slot} isn't in {persona}'s store"));
+            }
+            o.save(&store)?;
+            Ok(format!("Removed {slot} from {persona}'s store."))
+        }),
+        ("list", rest) if rest.len() <= 1 => {
+            let personas = match rest.first() {
+                Some(p) => vec![(*p).to_owned()],
+                None => store.personas(),
+            };
+            if personas.is_empty() {
+                Ok(format!("No sealed stores in {}.", dir.display()))
+            } else {
+                personas
+                    .iter()
+                    .map(|p| {
+                        store.index(p).map(|i| {
+                            format!(
+                                "{p}: {} slot(s){}",
+                                i.slots.len(),
+                                i.slots.iter().map(|s| format!("\n  {s}")).collect::<String>()
+                            )
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|v| v.join("\n"))
+            }
+        }
+        ("slots", [file]) => std::fs::read_to_string(file)
+            .map_err(|e| format!("{file}: {e}"))
+            .map(|t| {
+                let found = slots(&t);
+                if found.is_empty() {
+                    format!("No sealed slots in {file}.")
+                } else {
+                    found
+                        .iter()
+                        .map(|s| format!("{file}:{}: {} shows {}", s.line, s.slot, s.stand_in))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+            }),
+        ("sweep", [ws]) => identity().and_then(|key| {
+            let mut values = vec![];
+            for p in store.personas() {
+                values.extend(store.open(&p, &key)?.values());
+            }
+            let out = std::process::Command::new("git")
+                .args(["-C", ws, "ls-files", "-z"])
+                .output()
+                .map_err(|e| format!("git: {e}"))?;
+            let files: Vec<(String, String)> = String::from_utf8_lossy(&out.stdout)
+                .split('\0')
+                .filter(|f| !f.is_empty())
+                .filter_map(|f| {
+                    let t = std::fs::read_to_string(std::path::Path::new(ws).join(f)).ok()?;
+                    Some((f.to_owned(), t))
+                })
+                .collect();
+            let hits = sweep(&files, &values);
+            if hits.is_empty() {
+                Ok(format!(
+                    "No sealed value in any of the {} files git tracks in {ws}.",
+                    files.len()
+                ))
+            } else {
+                Err(hits
+                    .iter()
+                    .map(|(f, l, s)| format!("{f}:{l}: {s}'s sealed value is in plain text"))
+                    .collect::<Vec<_>>()
+                    .join("\n"))
+            }
+        }),
+        _ => return (
+            2,
+            "sy sealed: init <persona> --key <age1…>, set|remove <persona> <node.field> --identity <file>, list [<persona>], slots <file>, or sweep <workspace> --identity <file>. Run 'sy --help'.".to_owned(),
+        ),
+    };
+    match r {
+        Ok(t) => (0, t),
+        Err(e) => (1, format!("sy sealed: {e}")),
+    }
+}
+
+/// A word quoted for a POSIX shell when it needs it.
+fn shell_word(s: &str) -> String {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-~:".contains(c))
+    {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+/// `sy access hosted [--done <item> | --on <item>] [--json]` (Stage 4 item 13, D200): the
+/// checklist for what signs in on a vendor's servers, out of the gateway's reach.
+fn access_hosted(args: &[String]) -> (u8, String) {
+    use sy_access::hosted;
+    let Ok(access) = access_dir(args) else {
+        return (2, "sy access hosted: no data folder".to_owned());
+    };
+    let today = chrono::Utc::now().date_naive().to_string();
+    let mark = flag(args, "--done")
+        .map(|k| {
+            (
+                k,
+                if k.starts_with("connector:") {
+                    Some("off")
+                } else {
+                    None
+                },
+            )
+        })
+        .or_else(|| flag(args, "--on").map(|k| (k, Some("on"))));
+    if let Some((key, state)) = mark {
+        // A record says a person looked at a vendor's settings; an agent can't have.
+        if let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok()) {
+            return (
+                1,
+                format!(
+                    "sy access hosted: {sign} is set, so this looks like an agent's shell. Only a person records a check; run it in your own terminal."
+                ),
+            );
+        }
+        if state == Some("on") && !key.starts_with("connector:") {
+            return (
+                2,
+                format!("sy access hosted: --on is for a connector, and {key} isn't one"),
+            );
+        }
+        if let Err(e) = hosted::record(&access, key, &today, state) {
+            return (1, format!("sy access hosted: {e}"));
+        }
+    }
+    let h = match hosted::load(&access) {
+        Ok(h) => h,
+        Err(e) => return (1, format!("sy access hosted: {e}")),
+    };
+    let policy = sy_access::daemon::load_policy(&access).ok();
+    let services = policy
+        .as_ref()
+        .map(|p| hosted::routed_services(&access, p))
+        .unwrap_or_default();
+    let day = hosted::day(&today).unwrap_or_default();
+    let items = hosted::checklist(
+        policy.as_ref(),
+        &h,
+        &hosted::load_checks(&access),
+        &services,
+        day,
+    );
+    if let Some((key, _)) = mark
+        && !items.iter().any(|i| i.key == key)
+    {
+        return (
+            1,
+            format!("sy access hosted: recorded {key}, but it isn't on the checklist (a typo?)"),
+        );
+    }
+    if args.iter().any(|a| a == "--json") {
+        return (0, serde_json::to_string_pretty(&items).unwrap_or_default());
+    }
+    let mut out = vec![];
+    if let Some((key, _)) = mark {
+        out.push(format!("Recorded {key} as checked today ({today})."));
+    }
+    if items.is_empty() {
+        out.push(format!(
+            "Nothing to check: the policy routes no services through the gateway, and {} lists no cloud environments.",
+            hosted::file(&access).display()
+        ));
+        return (0, out.join("\n"));
+    }
+    out.push(
+        "Hosted surfaces sign in on the vendor's servers, out of Synapse's reach, so they're checked by hand:"
+            .to_owned(),
+    );
+    for i in &items {
+        let state = match i.state {
+            hosted::State::Ok => format!(
+                "checked {}, next by {}",
+                i.checked.as_deref().unwrap_or("?"),
+                i.due
+            ),
+            hosted::State::Due => match &i.checked {
+                Some(c) => format!("due: last checked {c}"),
+                None => "due: never checked".to_owned(),
+            },
+            hosted::State::Problem => "needs a fix".to_owned(),
+        };
+        out.push(format!("  [{state}] {}", i.title));
+        out.push(format!("      where: {}", i.look));
+        for r in &i.repos {
+            out.push(format!(
+                "      {}: {}{}; needs {}{}",
+                r.repo,
+                r.persona,
+                match &r.identity {
+                    Some(id) => format!(
+                        ", as {id}{}",
+                        r.account
+                            .as_ref()
+                            .map(|a| format!(" ({a})"))
+                            .unwrap_or_default()
+                    ),
+                    None if policy.is_some() => " (no rule covers it)".to_owned(),
+                    None => String::new(),
+                },
+                r.needs,
+                match r.reached {
+                    Some(true) => ", reached",
+                    Some(false) => ", NOT reached",
+                    None => "",
+                }
+            ));
+        }
+        if i.repos
+            .iter()
+            .map(|r| &r.persona)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            > 1
+        {
+            out.push(
+                "      A mixed environment is allowed (D145): each repo keeps its own persona's identity and walls."
+                    .to_owned(),
+            );
+        }
+        for p in &i.problems {
+            out.push(format!("      problem: {p}"));
+        }
+        out.push(format!(
+            "      record it: sy access hosted --done {}",
+            shell_word(&i.key)
+        ));
+    }
+    if h.environments.is_empty() {
+        out.push(format!(
+            "List each cloud environment (its repos and the accounts its GitHub connection reaches) in {} to check it too.",
+            hosted::file(&access).display()
+        ));
+    }
+    (0, out.join("\n"))
 }
 
 /// `sy git-credential get|store|erase` (Stage 4 item 8): git's door. git writes the request on
@@ -6974,7 +7572,7 @@ fn watch(cmd: &str, args: &[String]) -> (u8, String) {
 /// `sy access check|explain <policy.toml>` (Stage 4 item 3): the policy checker and the rule
 /// tester, from the command line. Neither reads or hands out a credential.
 fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool) -> (u8, String) {
-    use sy_access::engine::{Outcome, Request, Target, decide};
+    use sy_access::engine::{Request, Target, decide};
     use sy_access::policy::{Policy, Severity, remotes_in};
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -7090,10 +7688,15 @@ fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool)
         surface: flag(args, "--surface").map(str::to_owned),
         as_identity: flag(args, "--as").map(str::to_owned),
     };
-    let d = decide(&policy, &req);
+    render_decision(&decide(&policy, &req), json)
+}
+
+/// A decision, step by step, for `sy access explain` and `sy explain`: exit 0 when released.
+fn render_decision(d: &sy_access::engine::Decision, json: bool) -> (u8, String) {
+    use sy_access::engine::Outcome;
     let code = u8::from(d.released().is_none());
     if json {
-        return (code, serde_json::to_string_pretty(&d).unwrap_or_default());
+        return (code, serde_json::to_string_pretty(d).unwrap_or_default());
     }
     let mut out: Vec<String> = d
         .steps
@@ -7126,6 +7729,190 @@ fn access_policy(cmd: &str, path: &std::path::Path, args: &[String], json: bool)
     (code, out.join("\n"))
 }
 
+/// `sy explain` (Stage 4, item 8): which identity the access process would give here, and why,
+/// from its own policy and this device, with its own rules on top (D110). It reads the policy
+/// file only: nothing is handed out, nothing is logged, and the process needn't be running.
+fn explain(args: &[String]) -> (u8, String) {
+    use sy_access::engine::{Request, Step, Target, decide};
+    let Ok(data) = access_dir(args) else {
+        return (2, "sy explain: no data folder".to_owned());
+    };
+    let policy = match sy_access::daemon::load_policy(&data) {
+        Ok(p) => p,
+        Err(e) => return (2, format!("sy explain: {e}")),
+    };
+    let device = match flag(args, "--device") {
+        Some(d) => d.to_owned(),
+        None => {
+            let host = sy_access::run::hostname();
+            match sy_access::watch::device_id(&policy, &host) {
+                Some(d) => d,
+                None => {
+                    return (
+                        2,
+                        format!(
+                            "sy explain: no device in the access policy has this machine's hostname ({host}); name one with --device."
+                        ),
+                    );
+                }
+            }
+        }
+    };
+    let pos = positionals(args, &["--access", "--service", "--device"]);
+    let named = pos.first().copied();
+    let is_url = |s: &str| s.contains("://") || (s.contains('@') && s.contains(':'));
+    let (target, remotes) = match (
+        named,
+        flag(args, "--service"),
+        args.iter().any(|a| a == "--default"),
+    ) {
+        (None, Some(s), false) => (Target::Service(s.to_owned()), vec![]),
+        (None, None, true) => (Target::Default, vec![]),
+        (Some(u), None, false) if is_url(u) => (Target::Repo(u.to_owned()), vec![u.to_owned()]),
+        (folder, None, false) => {
+            let dir = folder.map_or_else(
+                || std::env::current_dir().unwrap_or_default(),
+                std::path::PathBuf::from,
+            );
+            let remotes = match sy_access::policy::remotes_in(&dir) {
+                Ok(r) => r,
+                Err(e) => return (2, format!("sy explain: {e}")),
+            };
+            match remotes.first() {
+                Some(r) => (Target::Repo(r.clone()), remotes),
+                None => (Target::Default, remotes),
+            }
+        }
+        _ => {
+            return (
+                2,
+                "sy explain: name a repo URL or folder, --service <name>, or --default; one of them."
+                    .to_owned(),
+            );
+        }
+    };
+    let mut d = decide(
+        &policy,
+        &Request {
+            target,
+            remotes,
+            device,
+            surface: Some("terminal".into()),
+            as_identity: None,
+        },
+    );
+    if let Some(reason) = d
+        .released()
+        .and_then(|id| sy_access::daemon::d110(&policy, id))
+    {
+        d.steps.push(Step {
+            step: "refuse",
+            detail: reason.clone(),
+        });
+        d.outcome = sy_access::engine::Outcome::Refuse {
+            reason,
+            fix: "use a personal identity here for now; employer identities wait for signed builds"
+                .into(),
+            wall: None,
+        };
+    }
+    render_decision(&d, json_flag(args))
+}
+
+fn json_flag(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--json")
+}
+
+/// `sy ssh` (Stage 4, item 8): git's SSH command for the hosts the rules route. It offers only
+/// the key of the identity the access process gives this repo; a refusal runs nothing.
+fn ssh_door(args: &[String]) -> (u8, String) {
+    use sy_access::ssh;
+    let g = match ssh::parse(args) {
+        Ok(g) => g,
+        Err(e) => return (2, format!("sy ssh: {e}")),
+    };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let Some(real) = ssh::real_ssh(&path) else {
+        return (1, "sy ssh: the real ssh isn't on PATH".to_owned());
+    };
+    let status = |cmd: &mut std::process::Command| match cmd.status() {
+        Ok(s) => (
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        ),
+        Err(e) => (1, format!("sy ssh: {e}")),
+    };
+    let mut probe = std::process::Command::new(&real);
+    probe.arg("-G");
+    if let Some(p) = &g.port {
+        probe.args(["-p", p]);
+    }
+    probe.arg(&g.destination);
+    if g.command.is_none() {
+        // git's check that this is OpenSSH: ssh prints its settings and connects to nothing.
+        return status(&mut probe);
+    }
+    let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(&[])) else {
+        return (1, "sy ssh: no working folder or data folder".to_owned());
+    };
+    let settings = probe
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    // A key kept in the vault (D209) signs through the access process's own agent session.
+    let used = match ssh::key_for(&g, &cwd, &data) {
+        Ok(u) => u,
+        Err(refusal) => return (1, format!("sy ssh: refused: {refusal}")),
+    };
+    let carried = ssh::carried(&settings, g.port.is_some());
+    status(std::process::Command::new(&real).args(ssh::command(
+        &g,
+        &used.key,
+        &carried,
+        used.agent.as_deref(),
+    )))
+}
+
+/// `sy run -- <command>` (Stage 4, item 8): the command runs with each `sy://<identity>/token`
+/// in its environment replaced by that identity's token, when the rules give that identity here.
+/// One refusal and the command doesn't run.
+fn run_door(args: &[String]) -> (u8, String) {
+    let Some(split) = args.iter().position(|a| a == "--") else {
+        return (2, "sy run -- <command> [args]".to_owned());
+    };
+    let (own, cmd) = (&args[..split], &args[split + 1..]);
+    let Some((program, rest)) = cmd.split_first() else {
+        return (2, "sy run -- <command> [args]".to_owned());
+    };
+    let vars: Vec<(String, String)> = std::env::vars().collect();
+    let refs = match sy_access::run::references(&vars) {
+        Ok(r) => r,
+        Err(e) => return (2, format!("sy run: {e}")),
+    };
+    let (Ok(cwd), Ok(data)) = (std::env::current_dir(), access_dir(own)) else {
+        return (1, "sy run: no working folder or data folder".to_owned());
+    };
+    let values = match sy_access::run::resolve(&data, &sy_access::run::hostname(), &cwd, &refs) {
+        Ok(v) => v,
+        Err(e) => return (1, format!("sy run: refused: {e}. Nothing ran.")),
+    };
+    let mut c = std::process::Command::new(program);
+    c.args(rest);
+    for (var, token) in &values {
+        c.env(var, token.expose());
+    }
+    match c.status() {
+        Ok(s) => (
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        ),
+        Err(e) => (1, format!("sy run: {program}: {e}")),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (code, text) = run(&args);
@@ -7148,6 +7935,45 @@ mod tests {
     }
 
     #[test]
+    fn explain_uses_the_access_policy_with_its_own_rules() {
+        let d = tempfile::tempdir().unwrap();
+        let access = d.path().to_str().unwrap();
+        std::fs::write(
+            sy_access::daemon::policy_path(d.path()),
+            include_str!("../../../docs/stage-4/policy.example.toml"),
+        )
+        .unwrap();
+        let ex = |more: &[&str]| {
+            let mut a = vec!["explain", "--access", access];
+            a.extend_from_slice(more);
+            run(&args(&a))
+        };
+        let (code, out) = ex(&["--device", "personal-mbp", "git@github.com:snds/app.git"]);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("Released: gh-personal"), "{out}");
+        // The engine would give the employer identity on the work Mac; D110 holds it back.
+        let (code, out) = ex(&[
+            "--device",
+            "work-mbp",
+            "https://github.com/acme-employer/app",
+        ]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("(D110)"), "{out}");
+        let (code, out) = ex(&["--device", "work-mbp", "--service", "linear", "--default"]);
+        assert_eq!(code, 2, "{out}");
+        // The doors' argument checks.
+        assert_eq!(run(&args(&["run", "echo"])).0, 2);
+        let (code, out) = run(&args(&[
+            "ssh",
+            "-i",
+            "k",
+            "github.com",
+            "git-upload-pack 'a/b'",
+        ]));
+        assert_eq!(code, 2, "{out}");
+    }
+
+    #[test]
     fn version_names_the_model() {
         let (code, out) = run(&args(&["--version"]));
         assert_eq!(code, 0);
@@ -7161,9 +7987,43 @@ mod tests {
     fn access_doors_and_surfaces_run_with_no_path() {
         // They take no workspace or policy path; typed bare, as documented, they must not print
         // usage. Without --apply both only read.
-        for cmd in ["doors", "surfaces"] {
+        for cmd in ["doors", "surfaces", "hosted"] {
             let (_, out) = run(&args(&["access", cmd]));
             assert!(!out.starts_with("sy access: show"), "{cmd}: {out}");
+        }
+    }
+
+    #[test]
+    fn uninstall_lists_first_and_an_agent_cant_apply() {
+        let d = tempfile::tempdir().unwrap();
+        let data = d.path().to_str().unwrap();
+        let (code, out) = run(&args(&["uninstall", "--app-data", data]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.starts_with("Nothing to undo"), "{out}");
+        // A recorded write is listed, and the list writes nothing.
+        let mcp = d.path().join("mcp.json");
+        std::fs::write(&mcp, "{}\n").unwrap();
+        std::fs::create_dir_all(d.path().join("access")).unwrap();
+        std::fs::write(
+            sy_access::surfaces::records_path(&d.path().join("access")),
+            serde_json::json!([{
+                "path": mcp.display().to_string(), "apps": ["cursor"], "key": "mcpServers",
+                "shape": "plain", "entries": {}, "fingerprint": "sha256:x", "backup": null,
+                "written_at": "2026-11-08T09:00:00Z"
+            }])
+            .to_string(),
+        )
+        .unwrap();
+        let (code, out) = run(&args(&["uninstall", "--app-data", data]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("mcp.json (Synapse's MCP entries"), "{out}");
+        assert!(out.contains("sy uninstall --apply"), "{out}");
+        // The test runs inside an agent's shell when an agent runs it; otherwise say it is one.
+        if sy_access::install::agent_sign(&|k| std::env::var(k).ok()).is_some() {
+            let (code, out) = run(&args(&["uninstall", "--app-data", data, "--apply"]));
+            assert_eq!(code, 1, "{out}");
+            assert!(out.contains("agent's shell"), "{out}");
+            assert_eq!(std::fs::read_to_string(&mcp).unwrap(), "{}\n");
         }
     }
 

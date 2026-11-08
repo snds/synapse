@@ -4,7 +4,9 @@
 #   bash scripts/rebuild-mac.sh [--trust <tool>]
 #
 # Steps: quit the running app and service, pull main here and in the workspace, build the CLI,
-# build the app bundle, sign it (scripts/sign-mac.py), open it and wait until it runs. --trust then
+# build the app bundle, sign it (scripts/sign-mac.py), install it to ~/Applications/<name>.app
+# (ditto to a temp sibling, then renamed over the old copy), open the installed copy and wait
+# until it runs. The app never runs from the build output, so a later build can't rewrite it. --trust then
 # runs `sy harness trust-tool <workspace> <tool>`, which asks you to confirm in this terminal.
 # The workspace is SY_WORKSPACE, or the `workspace` folder beside this repo. macOS only; run it
 # outside any sandbox (signing needs the keychain).
@@ -13,6 +15,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 workspace=${SY_WORKSPACE:-$(dirname "$repo")/workspace}
 name=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"])' "$repo/brand/brand.json")
 app="$repo/target/release/bundle/macos/$name.app"
+installed="$HOME/Applications/$name.app"
 trust=""
 if [ "${1:-}" = "--trust" ]; then trust=${2:?"--trust needs a tool id, e.g. vqa"}; fi
 
@@ -40,14 +43,22 @@ step "build the app"
 step "sign the app"
 python3 "$repo/scripts/sign-mac.py" "$app" || stop
 
+step "install $name to $installed"
+mkdir -p "$HOME/Applications" || stop
+rm -rf "$installed.new-$$" "$installed.old-$$"
+ditto "$app" "$installed.new-$$" || { rm -rf "$installed.new-$$"; stop; }
+if [ -e "$installed" ]; then mv "$installed" "$installed.old-$$" || stop; fi
+mv "$installed.new-$$" "$installed" || { [ -e "$installed.old-$$" ] && mv "$installed.old-$$" "$installed"; stop; }
+rm -rf "$installed.old-$$"
+
 step "open $name"
-open "$app" || stop
+open "$installed" || stop
 for _ in $(seq 1 20); do pgrep -x sy-app >/dev/null && break; sleep 0.5; done
 if pgrep -x sy-app >/dev/null; then
   echo "$name is running"
 else
   echo "$name didn't start; showing it in Finder. Its crash reports are in ~/Library/Logs/DiagnosticReports." >&2
-  open -R "$app"
+  open -R "$installed"
   stop
 fi
 

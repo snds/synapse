@@ -373,8 +373,8 @@ fn answer_when_asked(a: &Arc<Approvals>, allow: bool) -> std::thread::JoinHandle
     std::thread::spawn(move || {
         loop {
             if let Some(w) = a.list().first().cloned() {
-                assert!(a.answer(w.n, allow));
-                assert!(!a.answer(w.n, allow), "an answer counts once");
+                assert!(a.answer(w.n, allow, "in a test"));
+                assert!(!a.answer(w.n, allow, "in a test"), "an answer counts once");
                 return w.request;
             }
             std::thread::sleep(Duration::from_millis(10));

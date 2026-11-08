@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub mod install;
+pub mod instances;
+#[cfg(test)]
+mod instances_tests;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -398,6 +401,62 @@ pub struct McpConfig {
 
 /// Every user-level MCP config of the apps found on this computer (Stage 4, item 13).
 pub fn mcp_configs(catalog: &Catalog, env: &Env) -> Vec<McpConfig> {
+    mcp_configs_at(catalog, env, "user", None)
+}
+
+/// Every user-level MCP config, per install (item 14, D204): an app with instances listed gets
+/// one config per instance, each in that instance's own folder, with the instance beside it; an
+/// app without any is one install for every persona (`None`). A place an instance shares with the
+/// usual install (outside the folder it replaces) is left out for it.
+pub fn instance_mcp_configs(
+    catalog: &Catalog,
+    env: &Env,
+    instances: &[instances::Instance],
+) -> Vec<(McpConfig, Option<instances::Instance>)> {
+    let mut out = vec![];
+    for c in mcp_configs(catalog, env) {
+        let mine: Vec<&instances::Instance> =
+            instances.iter().filter(|i| i.surface() == c.app).collect();
+        // The usual install, when it's listed as an instance, is that instance's alone.
+        if instances::usual(instances, &c.app).is_none() {
+            out.push((c.clone(), None));
+        }
+        for i in mine {
+            if let Some(path) = i.place(env, &c.path)
+                && (i.folder.is_none() || path != c.path)
+            {
+                out.push((McpConfig { path, ..c.clone() }, Some(i.clone())));
+            }
+        }
+    }
+    // A file another app shares with an instance (Cursor's CLI reads Cursor's file) is that
+    // instance's too: one file can't serve two personas.
+    let owned: Vec<(PathBuf, instances::Instance)> = out
+        .iter()
+        .filter_map(|(c, i)| Some((c.path.clone(), i.clone()?)))
+        .collect();
+    for (c, i) in &mut out {
+        if i.is_none()
+            && let Some((_, o)) = owned.iter().find(|(p, _)| *p == c.path)
+        {
+            *i = Some(o.clone());
+        }
+    }
+    out
+}
+
+/// Every project-level MCP config (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`…) the
+/// apps found on this computer read in the project at `root` (Stage 4, item 13).
+pub fn project_mcp_configs(catalog: &Catalog, env: &Env, root: &Path) -> Vec<McpConfig> {
+    mcp_configs_at(catalog, env, "project", Some(root))
+}
+
+fn mcp_configs_at(
+    catalog: &Catalog,
+    env: &Env,
+    level: &str,
+    root: Option<&Path>,
+) -> Vec<McpConfig> {
     let found: Vec<String> = probe(catalog, env)
         .into_iter()
         .filter(|a| a.detected)
@@ -410,7 +469,7 @@ pub fn mcp_configs(catalog: &Catalog, env: &Env) -> Vec<McpConfig> {
         .flat_map(|s| {
             s.reads.iter().filter_map(move |r| {
                 let ok = here(&r.os)
-                    && r.level == "user"
+                    && r.level == level
                     && r.accepts.iter().any(|a| a == "mcp")
                     && r.writable.as_deref() == Some("merge");
                 if !ok {
@@ -418,7 +477,10 @@ pub fn mcp_configs(catalog: &Catalog, env: &Env) -> Vec<McpConfig> {
                 }
                 Some(McpConfig {
                     app: s.id.clone(),
-                    path: env.expand(&r.path),
+                    path: match root {
+                        Some(root) => root.join(&r.path),
+                        None => env.expand(&r.path),
+                    },
                     key: r.key.clone()?,
                     format: r.format.clone(),
                 })
@@ -461,6 +523,30 @@ mod tests {
             "unknown stays"
         );
         assert_eq!(e.expand("~user/x"), PathBuf::from("~user/x"));
+    }
+
+    #[test]
+    fn project_mcp_configs_sit_in_the_project_and_only_for_apps_found_here() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        std::fs::create_dir_all(h.join(".claude")).unwrap();
+        let cat: Catalog = serde_json::from_str(r#"{"surfaces": [{"id": "claude-code", "label": "Claude Code",
+          "detect": [{"os": "any", "path": "~/.claude"}],
+          "reads": [{"level": "user", "os": "any", "path": "~/.claude.json", "accepts": ["mcp"], "format": "json", "writable": "merge", "key": "mcpServers"},
+                    {"level": "project", "os": "any", "path": ".mcp.json", "accepts": ["mcp"], "format": "json", "writable": "merge", "key": "mcpServers"},
+                    {"level": "project", "os": "any", "path": "CLAUDE.md", "accepts": ["rules"], "format": "markdown", "writable": "file"}]},
+          {"id": "absent", "detect": [{"os": "any", "path": "~/.nope"}],
+           "reads": [{"level": "project", "os": "any", "path": ".nope/mcp.json", "accepts": ["mcp"], "format": "json", "writable": "merge", "key": "servers"}]}]}"#).unwrap();
+        let root = Path::new("/work/app");
+        let p = project_mcp_configs(&cat, &env(h), root);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(
+            (p[0].app.as_str(), p[0].path.clone(), p[0].key.as_str()),
+            ("claude-code", root.join(".mcp.json"), "mcpServers")
+        );
+        let u = mcp_configs(&cat, &env(h));
+        assert_eq!(u.len(), 1);
+        assert_eq!(u[0].path, h.join(".claude.json"));
     }
 
     #[test]

@@ -47,6 +47,7 @@
           "workspace": { "type": "string" },
           "site": { "type": "string" },
           "sign_in": { "type": "array", "items": { "type": "string" } },
+          "github_app": { "type": "string", "pattern": "^[A-Za-z0-9._-]{4,64}$", "description": "The GitHub App's client id for the device flow (D112, D210). Not a secret." },
           "commit": {
             "type": "object",
             "required": ["name", "email"],

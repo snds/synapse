@@ -1,5 +1,6 @@
 //! Installing the doors (Stage 4, item 11): the `gh` stand-in, the PATH lines that put it first,
-//! and git's credential helper for github.com, each written with a backup and a record, and
+//! git's credential helper for github.com, and the include files that give each repo its commit
+//! identity and `sy ssh` ([`crate::gitconfig`]), each written with a backup and a record, and
 //! `uninstall` putting every one back byte for byte (A11).
 //!
 //! - **Plan first.** [`plan`] reads what's there and lists every change; it writes nothing.
@@ -56,6 +57,9 @@ pub struct Places {
     pub sy: PathBuf,
     /// The git program, with `HOME` set to `home` when it runs.
     pub git: String,
+    /// The commit identity and `sy ssh` includes, from the policy for this device, in config
+    /// order. Empty: no policy, so none are written (and any written before are taken out).
+    pub includes: Vec<crate::gitconfig::Include>,
 }
 
 impl Places {
@@ -72,9 +76,33 @@ impl Places {
             .stdin(std::process::Stdio::null());
         c
     }
+    /// The `includeIf` entries in the global config that point into the doors' own folder, in
+    /// file order, as (key, path).
+    fn our_includes(&self) -> Vec<(String, String)> {
+        let ours = crate::gitconfig::dir(&self.access).display().to_string();
+        self.git_get(&["--get-regexp", r"^includeif\..*\.path$"])
+            .into_iter()
+            .filter_map(|l| {
+                let (k, v) = l.split_once(' ')?;
+                v.starts_with(&ours).then(|| (k.to_owned(), v.to_owned()))
+            })
+            .collect()
+    }
+    /// git's version as (major, minor), if it says.
+    fn git_version(&self) -> Option<(u32, u32)> {
+        let o = self.git_cmd().arg("--version").output().ok()?;
+        let text = String::from_utf8_lossy(&o.stdout).into_owned();
+        let v = text.split_whitespace().nth(2)?;
+        let mut it = v.split('.');
+        Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
+    }
     fn git_get_all(&self, key: &str) -> Vec<String> {
+        self.git_get(&["--get-all", key])
+    }
+    fn git_get(&self, what: &[&str]) -> Vec<String> {
         self.git_cmd()
-            .args(["config", "--global", "--get-all", key])
+            .args(["config", "--global"])
+            .args(what)
             .output()
             .ok()
             .filter(|o| o.status.success())
@@ -100,9 +128,14 @@ pub struct Change {
     before: Option<Vec<u8>>,
     #[serde(skip)]
     after: Vec<u8>,
-    /// For git config: the values the two keys had, to put back if the file changed since.
+    /// For git config: the values the keys had, to put back if the file changed since.
     #[serde(skip)]
     git_before: Vec<(String, Vec<String>)>,
+    /// For git config: the doors' `includeIf` entries now there, and the ones to write.
+    #[serde(skip)]
+    includes_now: Vec<(String, String)>,
+    #[serde(skip)]
+    includes_want: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -110,6 +143,8 @@ pub struct Plan {
     pub changes: Vec<Change>,
     /// Nothing to do: already installed as planned.
     pub installed: bool,
+    /// What the plan leaves out, and why (an old git, no policy).
+    pub notes: Vec<String>,
 }
 
 /// One write, after it's made.
@@ -194,7 +229,40 @@ pub fn plan(p: &Places) -> Plan {
             before: now,
             after: want.into_bytes(),
             git_before: vec![],
+            includes_now: vec![],
+            includes_want: vec![],
         });
+    }
+    // The include files: commit identity and `sy ssh`, from the policy (`hasconfig`: git 2.36).
+    let mut notes = vec![];
+    let old_git = p.git_version().is_some_and(|v| v < (2, 36));
+    let includes: &[crate::gitconfig::Include] = if old_git && !p.includes.is_empty() {
+        notes.push(
+            "commit identity and `sy ssh` need git 2.36 or later (`includeIf hasconfig`); update git, then run this again".into(),
+        );
+        &[]
+    } else {
+        &p.includes
+    };
+    let mut seen = vec![];
+    for inc in includes {
+        if seen.contains(&&inc.file) {
+            continue;
+        }
+        seen.push(&inc.file);
+        let now = std::fs::read(&inc.file).ok();
+        if now.as_deref() != Some(inc.contents.as_bytes()) {
+            changes.push(Change {
+                path: inc.file.display().to_string(),
+                mode: "generated-file".into(),
+                what: format!("an include file: {}", inc.what),
+                before: now,
+                after: inc.contents.clone().into_bytes(),
+                git_before: vec![],
+                includes_now: vec![],
+                includes_want: vec![],
+            });
+        }
     }
     // The PATH block in each startup file.
     let b = block(&p.shim_dir());
@@ -214,6 +282,8 @@ pub fn plan(p: &Places) -> Plan {
                 before: now,
                 after: after.into_bytes(),
                 git_before: vec![],
+                includes_now: vec![],
+                includes_want: vec![],
             });
         }
     }
@@ -221,22 +291,58 @@ pub fn plan(p: &Places) -> Plan {
     let helpers = p.git_get_all(GIT_HELPER_KEY);
     let use_path = p.git_get_all(GIT_PATH_KEY);
     let want_helpers = vec![String::new(), helper_line(p)];
-    if helpers != want_helpers || use_path != ["true"] {
+    let includes_now = p.our_includes();
+    let includes_want = crate::gitconfig::entries(includes);
+    let helpers_ok = helpers == want_helpers && use_path == ["true"];
+    if !helpers_ok || includes_now != includes_want {
         let cfg = global_config_path(p);
+        let mut what = vec![];
+        if !helpers_ok {
+            what.push(format!(
+                "git asks only `sy` for github.com's credentials, with the repo's path (replacing {})",
+                if helpers.iter().all(String::is_empty) { "nothing".to_owned() } else { helpers.iter().filter(|h| !h.is_empty()).cloned().collect::<Vec<_>>().join(", ") }
+            ));
+        }
+        if includes_now != includes_want {
+            let mut files: Vec<String> = includes.iter().map(|i| i.what.clone()).collect();
+            files.dedup();
+            what.push(if includes_want.is_empty() {
+                "the doors' `includeIf` entries taken out".to_owned()
+            } else {
+                format!(
+                    "{} `includeIf` entries, so each repo gets {}",
+                    includes_want.len(),
+                    files.join("; ")
+                )
+            });
+        }
+        // Every key either side touches, with its values now, to put back on uninstall.
+        let mut git_before = vec![
+            (GIT_HELPER_KEY.to_owned(), helpers),
+            (GIT_PATH_KEY.to_owned(), use_path),
+        ];
+        for (k, _) in includes_now.iter().chain(&includes_want) {
+            if !git_before.iter().any(|(x, _)| x == k) {
+                git_before.push((k.clone(), p.git_get_all(k)));
+            }
+        }
         changes.push(Change {
             path: cfg.display().to_string(),
             mode: "git-config".into(),
-            what: format!(
-                "git asks only `sy` for github.com's credentials, with the repo's path (replacing {})",
-                if helpers.iter().all(String::is_empty) { "nothing".to_owned() } else { helpers.iter().filter(|h| !h.is_empty()).cloned().collect::<Vec<_>>().join(", ") }
-            ),
+            what: what.join("; and "),
             before: std::fs::read(&cfg).ok(),
             after: vec![],
-            git_before: vec![(GIT_HELPER_KEY.into(), helpers), (GIT_PATH_KEY.into(), use_path)],
+            git_before,
+            includes_now,
+            includes_want,
         });
     }
     let installed = changes.is_empty();
-    Plan { changes, installed }
+    Plan {
+        changes,
+        installed,
+        notes,
+    }
 }
 
 fn backup(p: &Places, path: &str, bytes: &[u8], now: &str) -> Result<String, String> {
@@ -312,21 +418,41 @@ pub fn apply(p: &Places, plan: &Plan, now: &str) -> Result<Vec<Record>, String> 
                 c.path
             ));
         }
-        let backup = match &c.before {
-            Some(b) => Some(backup(p, &c.path, b, now)?),
-            None => None,
+        // A file written before (the policy changed, say) keeps its first backup and the values
+        // its keys had before the first install, so uninstall still goes back to the start.
+        let prior = records.iter().find(|x| x.path == c.path).cloned();
+        let backup = match (&prior, &c.before) {
+            (Some(r), _) => r.backup.clone(),
+            (None, Some(b)) => Some(backup(p, &c.path, b, now)?),
+            (None, None) => None,
         };
+        let mut git_before = prior.map(|r| r.git_before).unwrap_or_default();
+        for (k, v) in &c.git_before {
+            if !git_before.iter().any(|(x, _)| x == k) {
+                git_before.push((k.clone(), v.clone()));
+            }
+        }
         let fingerprint = match c.mode.as_str() {
             "git-config" => {
                 git_set(p, &["--replace-all", GIT_HELPER_KEY, ""])?;
                 git_set(p, &["--add", GIT_HELPER_KEY, &helper_line(p)])?;
                 git_set(p, &["--replace-all", GIT_PATH_KEY, "true"])?;
+                if c.includes_now != c.includes_want {
+                    // Only the doors' own entries go, by their exact value; then the wanted ones
+                    // in order, each a section at the end of the file.
+                    for (k, v) in &c.includes_now {
+                        git_set(p, &["--fixed-value", "--unset-all", k, v])?;
+                    }
+                    for (k, v) in &c.includes_want {
+                        git_set(p, &["--add", k, v])?;
+                    }
+                }
                 sha(&std::fs::read(path).unwrap_or_default())
             }
             "generated-file" => {
                 write_atomic(path, &c.after)?;
                 #[cfg(unix)]
-                {
+                if path.starts_with(p.shim_dir()) {
                     use std::os::unix::fs::PermissionsExt;
                     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
                         .map_err(|e| e.to_string())?;
@@ -343,7 +469,7 @@ pub fn apply(p: &Places, plan: &Plan, now: &str) -> Result<Vec<Record>, String> 
             mode: c.mode.clone(),
             fingerprint,
             backup,
-            git_before: c.git_before.clone(),
+            git_before,
             written_at: now.to_owned(),
         };
         records.retain(|x| x.path != r.path);
@@ -369,10 +495,20 @@ pub struct Removed {
 
 /// Undoes every recorded write, newest first.
 pub fn uninstall(p: &Places) -> Removed {
+    uninstall_only(p, &|_| true)
+}
+
+/// Undoes the recorded writes `only` picks, newest first; the others stay recorded as they are.
+/// `sy uninstall` undoes one at a time, so writes from different installers go newest first.
+pub fn uninstall_only(p: &Places, only: &dyn Fn(&Record) -> bool) -> Removed {
     let records = load_records(&p.access);
     let mut out = Removed::default();
     let mut left = vec![];
     for r in records.iter().rev() {
+        if !only(r) {
+            left.push(r.clone());
+            continue;
+        }
         let path = Path::new(&r.path);
         let now = std::fs::read(path).ok();
         let original = r.backup.as_ref().and_then(|b| std::fs::read(b).ok());
@@ -450,6 +586,7 @@ pub fn uninstall(p: &Places) -> Removed {
         }
     }
     let _ = std::fs::remove_dir(p.shim_dir());
+    let _ = std::fs::remove_dir(crate::gitconfig::dir(&p.access));
     left.reverse();
     let _ = save_records(&p.access, &left);
     out

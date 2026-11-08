@@ -67,6 +67,20 @@ pub struct Target {
     /// The member holding the servers (`mcpServers`, `servers`, `mcp_servers`).
     pub key: String,
     pub shape: Shape,
+    /// The install this file belongs to, when instances are listed (item 14, D204). None: one
+    /// install for every persona.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
+}
+
+/// Which install a write is for, and its persona (item 14, D204).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Placement {
+    /// `claude-desktop@work`.
+    pub instance: String,
+    pub persona: String,
+    /// The persona's class: only services routed to identities of this class are placed.
+    pub class: String,
 }
 
 /// A service written `health:<workspace>` is Synapse's own Health server for that workspace (D194),
@@ -557,6 +571,15 @@ pub struct Record {
     /// A copy of the file as it was, or None when the install created it.
     pub backup: Option<String>,
     pub written_at: String,
+    /// The project folder, for a project's own config (`.mcp.json`…); None for a user-level one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// The repo's `info/exclude` file, when Synapse listed this config there so git leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excluded: Option<String>,
+    /// The install and persona this write is for (item 14); None: every persona's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
 }
 
 pub fn records_path(access: &Path) -> PathBuf {
@@ -640,6 +663,9 @@ pub fn apply(access: &Path, plan: &Plan, sy: &Path, now: &str) -> Result<Vec<Rec
             fingerprint: sha(&c.after),
             backup,
             written_at: now.to_owned(),
+            project: earlier.as_ref().and_then(|e| e.project.clone()),
+            excluded: earlier.as_ref().and_then(|e| e.excluded.clone()),
+            placement: c.target.placement.clone(),
         };
         records.retain(|x| x.path != r.path);
         records.push(r.clone());
@@ -661,9 +687,18 @@ pub struct Removed {
 
 /// Undoes every recorded write.
 pub fn uninstall(access: &Path) -> Removed {
+    uninstall_only(access, &|_| true)
+}
+
+/// Undoes the recorded writes `only` picks; the others stay recorded as they are.
+pub fn uninstall_only(access: &Path, only: &dyn Fn(&Record) -> bool) -> Removed {
     let mut out = Removed::default();
     let mut left = vec![];
     for r in load_records(access) {
+        if !only(&r) {
+            left.push(r);
+            continue;
+        }
         let path = Path::new(&r.path);
         let Some(now) = std::fs::read(path).ok() else {
             out.kept.push((r.path.clone(), "already gone".into()));
@@ -710,6 +745,11 @@ pub fn uninstall(access: &Path) -> Removed {
                 }
             }
         };
+        if res.is_ok()
+            && let Some(ex) = &r.excluded
+        {
+            unexclude(Path::new(ex), &r);
+        }
         match res {
             Ok("restored") => out.restored.push(r.path.clone()),
             Ok("deleted") => out.deleted.push(r.path.clone()),
@@ -731,6 +771,9 @@ pub struct Drifted {
     pub entry: String,
     /// `missing`, `edited`, or `old-sy` (it runs a `sy` that isn't there any more).
     pub how: String,
+    /// The project folder, when the config is a project's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 /// Every recorded entry that's gone, was edited, or runs a `sy` that no longer exists.
@@ -760,8 +803,347 @@ pub fn drift(access: &Path) -> Vec<Drifted> {
                 path: r.path.clone(),
                 entry: n.clone(),
                 how: how.into(),
+                project: r.project.clone(),
             });
         }
     }
     out
+}
+
+// ---- project configs (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`…) ----
+
+/// What `git` says about one path in a project.
+fn git(root: &Path, args: &[&str]) -> Option<std::process::Output> {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()
+}
+
+fn rel<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
+    path.strip_prefix(root).ok()
+}
+
+/// Whether git tracks `path` (a file someone committed).
+pub fn tracked(root: &Path, path: &Path) -> bool {
+    let Some(r) = rel(root, path) else {
+        return false;
+    };
+    git(
+        root,
+        &[
+            "ls-files",
+            "--error-unmatch",
+            "--",
+            &r.display().to_string(),
+        ],
+    )
+    .is_some_and(|o| o.status.success())
+}
+
+/// Whether git already ignores `path`.
+fn ignored(root: &Path, path: &Path) -> bool {
+    let Some(r) = rel(root, path) else {
+        return false;
+    };
+    git(
+        root,
+        &["check-ignore", "-q", "--", &r.display().to_string()],
+    )
+    .is_some_and(|o| o.status.success())
+}
+
+/// The repo's `info/exclude` (a worktree's is its main repo's).
+fn exclude_file(root: &Path) -> Option<PathBuf> {
+    let o = git(root, &["rev-parse", "--git-path", "info/exclude"])?;
+    if !o.status.success() {
+        return None;
+    }
+    let p = PathBuf::from(String::from_utf8_lossy(&o.stdout).trim());
+    Some(if p.is_absolute() { p } else { root.join(p) })
+}
+
+/// The services whose route covers one of `repos`: a service route with no `where`, or one whose
+/// `where` matches. Only these go in a project's config, so a personal repo's `.mcp.json` never
+/// names an employer service, and the other way round.
+pub fn services_for_repos(
+    access: &Path,
+    policy: &crate::policy::Policy,
+    repos: &[crate::policy::RepoRef],
+) -> Vec<String> {
+    let mut out: Vec<String> = policy
+        .routes
+        .iter()
+        .filter(|r| {
+            r.service.is_some()
+                && match &r.within {
+                    None => true,
+                    Some(w) => crate::policy::parse_within(w)
+                        .is_ok_and(|p| repos.iter().any(|x| p.matches(x))),
+                }
+        })
+        .filter_map(|r| r.service.clone())
+        .filter(|s| crate::gateway::endpoint(access, s).is_some())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A project's plan: [`plan`] for its configs, except that a config git tracks is left alone. It
+/// would carry this machine's path to `sy` into the repo, for everyone who clones it; the user-level
+/// entries serve the project already.
+pub fn plan_project(
+    access: &Path,
+    root: &Path,
+    targets: &[Target],
+    sy: &Path,
+    services: &[String],
+) -> Plan {
+    let (mine, theirs): (Vec<Target>, Vec<Target>) = targets
+        .iter()
+        .cloned()
+        .partition(|t| !tracked(root, &t.path));
+    let mut p = plan(access, &mine, sy, services);
+    for t in theirs {
+        p.skipped.push(Skipped {
+            path: t.path.display().to_string(),
+            apps: t.apps,
+            why: "git tracks it, so Synapse's entries (with this machine's path to sy) would go to everyone who clones the repo; the user-level entries already serve this project".into(),
+        });
+    }
+    p
+}
+
+/// Writes a project's plan like [`apply`], then lists each config Synapse made or changed in the
+/// repo's `info/exclude`, unless git already ignores it, so it's never committed by accident.
+/// Uninstall takes the line out again.
+pub fn apply_project(
+    access: &Path,
+    root: &Path,
+    plan: &Plan,
+    sy: &Path,
+    now: &str,
+) -> Result<Vec<Record>, String> {
+    let done = apply(access, plan, sy, now)?;
+    let ex = exclude_file(root);
+    let mut records = load_records(access);
+    let mut out = vec![];
+    for d in done {
+        let Some(r) = records.iter_mut().find(|r| r.path == d.path) else {
+            continue;
+        };
+        r.project = Some(root.display().to_string());
+        let path = PathBuf::from(&r.path);
+        if r.excluded.is_none()
+            && !ignored(root, &path)
+            && let (Some(ex), Some(line)) = (&ex, rel(root, &path))
+        {
+            exclude(ex, &format!("/{}", line.display()))?;
+            r.excluded = Some(ex.display().to_string());
+        }
+        out.push(r.clone());
+    }
+    save_records(access, &records)?;
+    Ok(out)
+}
+
+/// The lines Synapse keeps in `info/exclude`, between [`TOML_BEGIN`] and [`TOML_END`].
+fn exclude_lines(text: &str) -> Vec<String> {
+    toml_span(text)
+        .map(|(a, e)| {
+            text[a..e]
+                .lines()
+                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn write_exclude(ex: &Path, text: &str, lines: &[String]) -> Result<(), String> {
+    let rest = toml_without(text);
+    let next = if lines.is_empty() {
+        rest
+    } else {
+        let block = format!("{TOML_BEGIN}\n{}\n{TOML_END}\n", lines.join("\n"));
+        if rest.is_empty() || rest.ends_with('\n') {
+            format!("{rest}{block}")
+        } else {
+            format!("{rest}\n{block}")
+        }
+    };
+    if let Some(d) = ex.parent() {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    std::fs::write(ex, next).map_err(|e| format!("{}: {e}", ex.display()))
+}
+
+fn exclude(ex: &Path, line: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(ex).unwrap_or_default();
+    let mut lines = exclude_lines(&text);
+    if !lines.iter().any(|l| l == line) {
+        lines.push(line.to_owned());
+    }
+    write_exclude(ex, &text, &lines)
+}
+
+fn unexclude(ex: &Path, r: &Record) {
+    let (Some(root), Ok(text)) = (&r.project, std::fs::read_to_string(ex)) else {
+        return;
+    };
+    let Some(line) = rel(Path::new(root), Path::new(&r.path)) else {
+        return;
+    };
+    let line = format!("/{}", line.display());
+    let lines: Vec<String> = exclude_lines(&text)
+        .into_iter()
+        .filter(|l| *l != line)
+        .collect();
+    let _ = write_exclude(ex, &text, &lines);
+}
+
+/// Servers in these configs that reach a routed service's own endpoint directly, so agents there
+/// skip the gateway's rules and audit: `(path, apps, server name, service)`.
+pub fn direct(targets: &[Target], endpoints: &[(String, String)]) -> Vec<Skipped> {
+    let host = |u: &str| {
+        u.split("://")
+            .nth(1)
+            .and_then(|r| r.split(['/', ':', '?']).next())
+            .map(str::to_ascii_lowercase)
+    };
+    let mut out = vec![];
+    for t in targets {
+        let text = std::fs::read_to_string(&t.path).unwrap_or_default();
+        let servers = match t.shape {
+            Shape::CodexToml => toml::from_str::<toml::Table>(&text)
+                .ok()
+                .and_then(|v| v.get("mcp_servers").cloned())
+                .and_then(|v| serde_json::to_value(v).ok())
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default(),
+            _ => json_servers(&text, &t.key),
+        };
+        for (n, v) in &servers {
+            let Some(h) = v
+                .get("url")
+                .or_else(|| v.get("serverUrl"))
+                .and_then(Value::as_str)
+                .and_then(host)
+            else {
+                continue;
+            };
+            if let Some((svc, _)) = endpoints
+                .iter()
+                .find(|(_, e)| host(e).as_deref() == Some(h.as_str()))
+            {
+                out.push(Skipped {
+                    path: t.path.display().to_string(),
+                    apps: t.apps.clone(),
+                    why: format!(
+                        "{n} reaches {h} directly, so agents there use {svc} without the gateway's rules and audit; take it out and use {}",
+                        name(svc)
+                    ),
+                });
+            }
+        }
+    }
+    out
+}
+
+// ---- persona-aware placement (item 14, D204) ----
+
+/// Each routed service's classes: the classes of the identities its routes use.
+pub fn service_classes(
+    policy: &crate::policy::Policy,
+) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+    let mut out: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        Default::default();
+    for r in &policy.routes {
+        if let (Some(svc), Some(i)) = (&r.service, policy.identity(&r.identity)) {
+            out.entry(svc.clone()).or_default().insert(i.class.clone());
+        }
+    }
+    out
+}
+
+/// The services one install gets: all of them for an install every persona shares; for one tied
+/// to a persona, Health and only the services routed to an identity of its class.
+pub fn services_for(
+    placement: Option<&Placement>,
+    services: &[String],
+    classes: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+) -> Vec<String> {
+    let Some(p) = placement else {
+        return services.to_vec();
+    };
+    services
+        .iter()
+        .filter(|s| s.starts_with(HEALTH) || classes.get(*s).is_some_and(|c| c.contains(&p.class)))
+        .cloned()
+        .collect()
+}
+
+/// [`plan`], install by install: each target gets [`services_for`] its placement.
+pub fn plan_placed(
+    access: &Path,
+    targets: &[Target],
+    sy: &Path,
+    services: &[String],
+    classes: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+) -> Plan {
+    let mut out = Plan {
+        services: services.to_vec(),
+        changes: vec![],
+        skipped: vec![],
+        in_place: vec![],
+    };
+    let mut groups: Vec<(Option<Placement>, Vec<Target>)> = vec![];
+    for t in targets {
+        match groups.iter_mut().find(|(p, _)| *p == t.placement) {
+            Some((_, g)) => g.push(t.clone()),
+            None => groups.push((t.placement.clone(), vec![t.clone()])),
+        }
+    }
+    for (placement, group) in groups {
+        let mine = services_for(placement.as_ref(), services, classes);
+        let p = plan(access, &group, sy, &mine);
+        out.changes.extend(p.changes);
+        out.skipped.extend(p.skipped);
+        out.in_place.extend(p.in_place);
+    }
+    out
+}
+
+/// Adds one app's config to `targets`: apps that share a file and an install (Cursor's app and
+/// CLI) are one target. False when the app's MCP format isn't supported yet.
+pub fn add_target(
+    targets: &mut Vec<Target>,
+    app: String,
+    path: PathBuf,
+    key: String,
+    format: &str,
+    placement: Option<Placement>,
+) -> bool {
+    let Some(shape) = Shape::for_app(&app, format) else {
+        return false;
+    };
+    if let Some(t) = targets
+        .iter_mut()
+        .find(|t| t.path == path && t.placement == placement)
+    {
+        t.apps.push(app);
+        return true;
+    }
+    targets.push(Target {
+        apps: vec![app],
+        path,
+        key,
+        shape,
+        placement,
+    });
+    true
 }

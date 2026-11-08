@@ -165,6 +165,13 @@ The access plan's six questions, each answered with throwaway code before anythi
 - **The caller check** on every connection (D110 until builds are signed).
 - **Fails closed:** stopped means every door hands out nothing and says how to fix it (S12).
 
+**Built 2026-11-08, updates keep the app's answer** ([D202](../plan/decisions.md#d202); `crates/sy-access/src/daemon.rs`):
+
+- **The problem:** since D198, every merge gives the Mac a new signed app, and the access process knows the app by its SHA-256. Without this, each update would lock the app out of "ask first" until you registered it again.
+- **The fix:** after it signs the new build, the Mac's rebuild runs `sy-access register ui "<installed app's program>" --next "<new build's program>"`. That adds the new build's hash to the entry you registered, for the same installed path, before the build is offered. The program at that path may match either hash, so the build running now and the update both work.
+- **What it can't do:** it never registers a program. With no entry for that path and role, it changes nothing and says how to register from your own terminal. It never takes a hash from the installed file unless that file already matched one the entry accepted, so a replaced program stays refused. At most two hashes are accepted per program, and the staged copy isn't accepted at its own path.
+- **Trust:** the rebuild runs from your own launchd timer, the same trust as its "register sy" step. An agent's `sy` stays a helper, so it still can't list or answer. The registry is no more writable than before: K2's named residual (a program running as you could edit `helpers.json`) is unchanged, and SP2's signature check is what closes it.
+
 **Built 2026-11-04 (Mac and Linux; Windows with item 17):**
 
 - **`sy-access`** is its own small program (1.8 MB), built from `crates/sy-access/src/main.rs`.
@@ -247,6 +254,16 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 - **Builds on D93:** the device data key Stage 2 made stays; class keys are added beside it.
 - **Memory hygiene:** locked pages, wiped on drop, types that can't be printed; no crash dumps. **Leak tests (A6).**
 
+**Built 2026-11-08, code and tests; the keychain run is first run on Sean's Mac** ([D203](../plan/decisions.md#d203); `crates/sy-access/src/vault.rs`, `scripts/bundle-access.py`, [the Mac's steps](secure-storage-mac.md)):
+
+- **The vault:** one sealed file per identity class (`access/vault/<class>.sealed`), XChaCha20-Poly1305 under that class's key. The class is in the associated data. Identities' names are sealed too. Each write goes to a temporary file first, then a rename.
+- **What it keeps:** each identity's token and, after an MCP sign-in, what renews it. `sy-access token set` and the MCP sign-in keep a token when the policy names the identity, in that identity's class. A renewed token goes back where the old one was. `token clear` removes it from memory and the vault. A token is read back only from the class the policy names now.
+- **Mac:** each class key is 32 random bytes, wrapped by a Secure Enclave key (ECIES, P-256). The wrapped key is a data protection keychain item in the access process's own default group, this device only. The personal class's Secure Enclave key opens with your session. Every other class's key needs presence (Touch ID or your password), and stays open for the presence interval (8 hours), then its key and its tokens are wiped from memory. This needs the signed bundle with its profile (`scripts/bundle-access.py`, bundle id `design.snds.sy.access`). A bare program gets `-34018`, and `status` names the fix.
+- **Linux:** a key file per class in the access folder, readable only by you. Any program running as you can read it too, so it keeps the personal class only and refuses any class that needs presence.
+- **Windows:** with item 17 (the TPM key and Hello, above). Until then tokens stay in memory there, as before.
+- **Fails closed:** a file that doesn't open with this device's key is an error with a fix, never an empty vault. Without secure storage the process says that tokens are held in memory only.
+- **Still to do:** locked pages and no crash dumps (they need `mlock` and `setrlimit`, which the workspace's no-`unsafe` rule keeps out for now), A6's leak tests on a running process, and the Windows half.
+
 ### 7. Sign-in and tokens
 
 - **GitHub:** device flow through a GitHub App you register (D112), `gh` import, or a pasted token.
@@ -269,13 +286,39 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 - **Expiry warnings:** Watch flags expiry at least 7 days ahead, even if the policy asks for fewer.
 - **Tokens never print.** A token is a `Secret`: it can't be printed, logged or serialized, and it's wiped from memory when dropped. GitHub's answer text and the token's own string are wiped once copied. The JSON parser's working copies are a residual, measured by item 6's leak tests (A6).
 - **HTTPS** goes through `ureq`, using the operating system's trust store, so a company certificate authority works on the Work MBP.
-- **`sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)`** runs one sign-in and its checks, then lets the token go. Keeping it is item 6.
+- **`sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)`** runs one sign-in and its checks. Since D209, the access process keeps a token that passes (below).
 - **Tests:** 8 against a stand-in GitHub (the device flow, refresh, S11, the limits, nothing printed), plus one real HTTP round trip on a local socket.
 
 **Not yet:**
-- keeping tokens (item 6);
-- SSH keys per identity, which come with storage;
+- ~~keeping tokens (item 6)~~ **built 2026-11-08** (below);
+- ~~SSH keys per identity, which come with storage~~ **built 2026-11-08** (below);
 - other providers (Linear's OAuth comes with the gateway, item 12).
+
+**Built 2026-11-08, on the new storage** ([D209](../plan/decisions.md#d209); `crates/sy-access/src/ssh.rs`, `daemon.rs`, `main.rs`):
+
+- **A sign-in is kept.** `sy-access signin <identity> (--github-app … | --from-gh | --token-stdin)` hands a token to the running access process only after `verify` passes: the identity's own account (S11), and within its scope and lifetime limits. The access process keeps it in the vault (item 6), in the identity's class. A token that fails `verify` is never kept.
+- **A GitHub App token renews itself.** The device flow's refresh token is kept beside the token, marked as GitHub's kind of refresh. The access process renews it at GitHub's token endpoint in the token's last 15 minutes, when it's next asked for (an MCP server's token keeps its one-minute window). The renewed token replaces the old one in the vault. A refused refresh says to sign in again.
+- **SSH keys per identity:** `sy-access ssh-key generate|import|remove|check <identity>`.
+  - `generate` makes an ed25519 key with `ssh-keygen` in a scratch folder only you can open. The private half goes into the vault, sealed in the identity's class. The scratch file is overwritten and removed. The public half goes to `ssh/<identity>.pub`, and the command prints it to add to the identity's account.
+  - `import --private <file>` does the same for a key you have. A key with a passphrase is refused, since it can't be loaded unattended. `import --public <file>` takes only the public key, for a key that stays in your own agent (D205's way).
+  - `check` signs in to GitHub with only that key (`ssh -T`) and checks the greeting names the identity's own account. A key on another account is refused (S11), with which account to remove it from.
+  - `remove` deletes both halves.
+- **`sy ssh` with a kept key:** the private key never leaves the access process. `sy ssh` asks with the new `ssh.session`. Helpers name the request; only the admin CLI may name an identity, for `check`. The rules decide, as for `credential`, and the decision is logged as `ssh`.
+  - For a released identity whose key is in the vault, the access process opens a session of its own SSH agent: a socket in its `run/agent/` folder (0700), open for 60 seconds. `ssh` is pointed at it with `IdentityAgent`, in place of any agent your config names, so a password manager's agent is no problem for routed hosts.
+  - The agent lists only that key and signs only with it. Each signature is decided again and logged (`ssh-sign`), so D110 and the walls hold for each one.
+  - It refuses adding, removing or locking keys, extensions, and every other message. No answer ever carries the private key: only the public key, a signature, or a failure.
+  - Kept keys are Ed25519 only. A key of another type stays in your own agent, and a key in your own agent needs no session (D205's way).
+  - D110 holds: an employer identity gets no session.
+- **Tested** with OpenSSH 9.6:
+  - a generated key's private half is in no file in plain, and a passphrase key is refused;
+  - a helper can't keep keys or name an identity;
+  - the agent's answers never contain the private key;
+  - signing works only with that key and only when the rules allow; every other message is refused;
+  - real OpenSSH lists the key through a session, signs with it (`ssh-keygen -Y sign`, checked with `check-novalidate`), and can't add a key or remove all keys;
+  - each signature is in the audit log, and an employer repo gets no session.
+
+  The GitHub App renewal was tested against a stand-in token endpoint, including after a restart.
+- **Residual:** a program running as you that finds a session's socket in its 60 seconds can ask for signatures for the repo the rules already released, as it could use a token from the doors. Nothing it can send carries the key away.
 
 **Your GitHub App (D112), when you're ready:**
 1. Go to github.com → Settings → Developer settings → GitHub Apps → **New GitHub App**.
@@ -331,11 +374,39 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
   - the installed `# >>> sy-doors` block isn't a leftover.
 - **The test run found one bug.** git adds its operation after the helper's own arguments, so `--access <dir> get` had been read as operation `--access`. Fixed.
 
+**Built 2026-11-08: commit identity, `sy ssh`, `sy run` and `sy explain`** ([D205](../plan/decisions.md#d205); `crates/sy-access/src/gitconfig.rs`, `ssh.rs`, `run.rs`).
+
+- **Commit identity** is a small include file per identity in the access process's folder (`git/<identity>.gitconfig`). `sy access doors --apply` names each in the global config with `includeIf "hasconfig:remote.*.url:…"` (git 2.36 or later), for the https and SSH forms of each repo route, ignoring case.
+  - The personal includes come first and every other class's after, so a repo with any employer remote commits as the employer identity, as the engine classifies it.
+  - A class this device doesn't hold gets an include with an empty name, so git refuses to commit there instead of committing as the wrong person.
+  - With git older than 2.36, or no device in the policy for this machine, they're left out and the preview says why.
+  - Residual: `hasconfig` reads `remote.*.url` only. A repo whose employer remote is a push URL alone keeps the personal commit identity, though the credential doors still refuse the push.
+- **`sy ssh`** is git's SSH command (`core.sshCommand`), set only in repos with a remote on a host the rules route.
+  - It asks the access process (`decide`, as a helper) which identity owns the repo, then runs `ssh -F none -o IdentitiesOnly=yes` offering that identity's public key, `<access>/ssh/<identity>.pub`. The private key stays in the SSH agent; nothing secret passes through `sy`.
+  - From your SSH config it carries only how to reach the host (agent socket, proxy, host name, port, read with `ssh -G`), never its keys.
+  - It takes only what git passes (`-p`, `-4`, `-6`, `-o SendEnv=…`, the host, and git's own `git-upload-pack`, `git-receive-pack` or `git-upload-archive` with the repo's path). Anything else is refused.
+  - No process, a refusal or a missing public key runs nothing.
+- **`sy run -- <command>`** places tokens from references in the environment, such as `GH_TOKEN=sy://gh-personal/token`.
+  - The reference names the identity you expect. `sy run` finds the context where the rules give that identity (this folder's repo, then the services it's routed for, then the device default) and asks the access process for its token there (`credential`). A reference can't pick an identity the rules wouldn't.
+  - One reference refused, unreadable or without a token here, and the command doesn't run. Only the command's own process gets the values.
+  - Until secure storage (item 6), only GitHub identities have a token.
+- **`sy explain [<repo URL | folder>] [--service <name> | --default]`** shows the decision step by step, from the access process's own policy and this device, with its D110 hold on top. It defaults to the current folder, and hands out nothing and logs nothing. (`sy access explain <policy.toml>` stays the rule tester for a policy file being edited.)
+- **Tested** with the real git (2.43) in a throwaway home folder:
+  - a personal repo (owner in any case), an employer repo, and a repo with both, on the work Mac;
+  - git refusing to commit in an employer repo on the personal Mac;
+  - `sy ssh` set only for routed hosts;
+  - a policy change re-installed and then uninstalled byte for byte.
+
+  `sy ssh` and `sy run` were tested through a real socket with a stand-in `gh`. The test run found one bug: git's quoting of a path with a `'` in it was refused. Fixed.
+
 **Not yet:**
-- `sy ssh`, which needs per-identity keys (item 6);
-- commit identity through `includeIf`;
-- `sy run`;
-- `sy as` as a door.
+- **`sy as`, as a door: stopped for a decision.** A one-off override needs a role change and a presence check (item 6), which don't exist yet. Today `credential` serves helpers only and never with an override, and only the admin CLI may use `as`. The options are:
+  - (a) a new `credential.as` method, admin role only, gated on item 6's presence unlock;
+  - (b) letting helpers ask with `as`, gated on presence;
+  - (c) waiting for signed builds.
+
+  Each widens a role, so it's for Sean.
+- A per-project file of `sy run` references (the access plan's `[run.<tool>]`).
 
 ### 9. The audit log
 
@@ -399,8 +470,30 @@ The access plan's screens, in the app's place for them (D84): **Identities** (pr
   - screenshots of each tab from the browser preview.
 - **Not yet:**
   - editing the policy in the app;
-  - Add, Reconnect and Remove for identities (with item 6's storage);
+  - ~~Add, Reconnect and Remove for identities (with item 6's storage)~~ **built 2026-11-08** (below);
   - Devices (Stage 6).
+
+**Built 2026-11-08, connect, reconnect and remove** ([D210](../plan/decisions.md#d210); `crates/sy-access/src/connect.rs`, `app/src-tauri/src/identities.rs`, `app/src/lib/identities.ts`):
+
+- **Who asks:** the app's shell, as the access process's `ui` role, as for "ask first" (D199). An agent's `sy` is a helper and can't see or change any of it. The background service never relays it. The access process runs every sign-in itself, so no token reaches the app. Its answers say only whether a token and an SSH key are on this device.
+- **Each identity's row** adds what's on this device:
+  - the token: kept and renewing, kept with its expiry, held until the process stops, locked until you confirm it's you (a presence class isn't opened just to show this), or not connected;
+  - the SSH key: kept here, in your own agent, or none.
+- **Connect** (or **Reconnect**, when something is already here):
+  - **GitHub:** for an identity with `github_app = "<client id>"` in the policy, it starts the device flow. The row shows the code to type and the page to type it at. When you've typed it, the access process checks the token belongs to the identity's account and is within its limits (S11), then keeps it with its refresh token (D209). A sign-in to another account is refused, and nothing is kept.
+  - **MCP servers** (a service `services.toml` names): the access process opens your browser itself and waits on the loopback address, then checks the workspace.
+  - Reconnect keeps the old token until a new one passes.
+  - An identity the app can't connect says what to do instead: name its GitHub App in the policy, or sign in from the terminal.
+- **Remove** (confirmed in a dialog) forgets this device's token and SSH key. It never changes a rule.
+- Every connect and remove is in the audit log, with who asked.
+- **Tested:**
+  - with a stand-in GitHub: the code shows, then the token is kept for the right account, and the view never carries it; another account is refused and nothing is kept; no `github_app` starts nothing and says how;
+  - through `handle_line`: a helper is refused all three methods; Remove takes the token and the SSH key and is logged;
+  - the app's shell over a real socket: refused as a helper, every identity listed as `ui`;
+  - the page's words and commands (`npm test`), the build, and the design-system ratchet.
+
+  The browser preview's sample connects `gh-personal` after a few seconds.
+
 
 ### 11. Install and uninstall
 
@@ -427,10 +520,23 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - says to open a new terminal, because shells already open keep their PATH (SP5's lesson).
 - **Tested** with the real git in a throwaway home folder: install, nothing to do the second time, a byte-for-byte uninstall, later edits kept, and a changed file stopping the install. It was also run end to end in the cloud: the preview, the refusal in an agent's shell, then apply and uninstall leaving `.zshrc` exactly as it was.
 
-**Not yet:**
-- `sshCommand` (with `sy ssh`, item 6);
-- each app's settings (with the gateway, item 12);
-- one `sy uninstall` that also covers the Surface installer's writes.
+**Not yet** at the time: each app's settings, and one `sy uninstall` that also covers the Surface installer's writes. The app settings came with item 13 (the gateway's MCP entries, `sy access surfaces`); the one uninstall is below.
+
+**Built 2026-11-08, one uninstall** ([D208](../plan/decisions.md#d208); `crates/sy-access/src/uninstall.rs`, `sy uninstall`):
+
+- **What it covers:** every write the three installers recorded:
+  - the doors (`sy access doors`): the gh stand-in, the PATH blocks, git's helper and the commit identity and `sy ssh` includes;
+  - Synapse's MCP entries (`sy access surfaces` and the app's switch), user level and in each project's own configs, with their `info/exclude` lines;
+  - the workspace's rules blocks and skills the Surface installer placed for each app (Settings → Agent apps).
+- **List, then a person applies.** `sy uninstall` lists each write, newest first, with what made it and when, and writes nothing. `--apply` undoes them; an agent's shell is refused, as for the installers.
+- **Newest first, across all three.** Each installer restores a file byte for byte only while it's exactly as that installer left it, and two of them can write one file. So the writes are undone one at a time, newest first, whoever made them: the later write goes back first, and the earlier one then finds the file as it left it.
+- **The app's switch goes off first.** With "Keep these tools in every agent app" on (D197), the service would put the entries back within 5 minutes, so it's turned off before anything is undone. If it can't be turned off, nothing is undone.
+- **What can't be undone stays recorded:** a file changed since it was written is yours, and says so. The doors' and the entries' records keep it, so it can be undone later. The Surface installer's, as in the app's Disconnect, is let go.
+- **The records stay where each installer keeps them,** so `sy access doors --uninstall`, `sy access surfaces --uninstall` and Disconnect still work on their own.
+- **The app's own uninstall waits for it.** `sy-service --uninstall` refuses while any write is still recorded, with the command to run. Their backups are in the data folder that `--purge` deletes, and an entry left behind would run a `sy` that's about to be deleted.
+- **Checked:** 4 tests in a made-up home folder with the real git: all three installers undone byte for byte with the switch turned off first and the app's other settings kept; two installers' writes in one file going back newest first, each restored exactly; a hand-edited file kept and still recorded while your later lines stay; and a switch that can't be turned off stopping before anything is undone. A CLI test covers the list and the agent's-shell refusal.
+
+**Not yet:** the access process's own login item (`sy-access`), which `sy uninstall` doesn't turn off.
 
 ### 12. The gateway
 
@@ -488,8 +594,20 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 **Not yet:**
 - the server's own event stream (GET);
 - local server processes;
-- keeping tokens across restarts (item 6);
-- answering "ask first" in the Synapse app (the methods exist: `approvals.list`, `approvals.answer`).
+- ~~keeping tokens across restarts (item 6)~~ **built 2026-11-08** (§6);
+- ~~answering "ask first" in the Synapse app~~ **built 2026-11-08** (below).
+
+**Built 2026-11-08, ask first in the app** ([D199](../plan/decisions.md#d199); `app/src-tauri/src/approvals.rs`, `app/src/components/Approvals.tsx`):
+
+- **Who asks:** the app's shell, as the access process's `ui` role, registered like any program: `sy-access register ui "<the app's program>"` from your own terminal, once. Each update from the Mac's rebuild carries over by itself ([D202](../plan/decisions.md#d202), below). An agent's `sy` is a helper, so it still can't list or answer; the background service never relays these calls.
+- **Live:** the shell watches the list (`approvals.list` with `after` and `wait_s`). The access process answers when a call is added, answered or taken off, or after 20 seconds with nothing new.
+- **Told, not interrupted:** a new call is a toast with Review, and a count in the rail ("Waiting for you"); a notification too while the window is behind others (the tool and service only, never the agent's words). Nothing takes the keyboard until you open the list.
+- **The list:** each call's tool, service and identity, the agent's arguments labelled "The agent's words, not checked" and cut to 400 characters, and the time left of its 2 minutes. **Deny** comes first and has the focus; **Allow once** covers that one call.
+- **The Mac's dialog** stays away while the app watches and picks the call up within 3 seconds; with no app watching it shows as before. `sy-access approve`/`deny` still work anywhere.
+- **Audit:** each tool decision names where it was answered: in the app, in the Mac's dialog, or with `sy-access`.
+- **Settings → Identities & access** says whether the app can answer, and if not, the command that lets it, with **Check again**. A refused app tries on its own only hourly, since the access process logs each refused caller.
+- **Checked:** 4 `sy-access` tests (the watch returns on each change and not before; a late answer is refused; the dialog steps aside only for an app that picks the call up; the `ui` role watches and answers, a helper can do neither) and 5 `sy-app` tests, three against a real access process (a stopped process and each refusal read as what to fix; a helper caller can't list or answer; an unregistered app is told how to register; the `ui` app follows the list live and its answer is recorded as given in the app). The page's tests cover the countdown, the words and the client.
+- **Only the Mac can show:** the notification and a click on it, the dialog stepping aside, and the registration of the bundled app.
 
 ### 13. Surfaces
 
@@ -514,11 +632,38 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **Fixed on the way:** `sy access doors` and `sy access surfaces` printed the usage line when typed bare, as documented; both now run with no path.
 - **Checked:** 8 tests on temporary configs shaped like the real ones (only our entries added, the file otherwise byte-identical; someone else's entry kept; byte-for-byte undo; undo after the app rewrote the file; a file the install made deleted; not-plain JSON skipped; Codex's block; drift), a Watch test, and a CLI test for the bare commands.
 
-**Second slice, 2026-11-07:** Settings → Agent apps shows Synapse's entries in each app's config and whether each is still as placed, with the whole command to place or refresh them; each app's sheet lists its own. With D197's switch on, the service keeps them in every agent app by itself (a pass every 5 minutes; Disconnect all undoes it). `sy access surfaces --workspace <folder>` also places `sy-health`, Synapse's Health server for that workspace (D194), in every supported app, Codex included. **Not yet:** the hosted surfaces checklist with reminder dates and, per cloud environment, its repos, persona and GitHub connection (D145); project-level configs (`.mcp.json`); the formats listed above.
+**Second slice, 2026-11-07:** Settings → Agent apps shows Synapse's entries in each app's config and whether each is still as placed, with the whole command to place or refresh them; each app's sheet lists its own. With D197's switch on, the service keeps them in every agent app by itself (a pass every 5 minutes; Disconnect all undoes it). `sy access surfaces --workspace <folder>` also places `sy-health`, Synapse's Health server for that workspace (D194), in every supported app, Codex included. **Not yet** at the time: the hosted surfaces checklist, and project-level configs (`.mcp.json`). Both are built below.
+
+**Built 2026-11-08, third slice** (`crates/sy-access/src/hosted.rs`, `sy access hosted`, `sy access surfaces --project`; [D200](../plan/decisions.md#d200), [D201](../plan/decisions.md#d201)):
+
+- **The hosted surfaces checklist (D200).** `sy access hosted` lists, and Settings → Agent apps shows:
+  - one item per vendor connector, claude.ai's and ChatGPT's, for each service the gateway routes: "turn it off";
+  - one item per cloud environment you list in `hosted.toml` in the access folder ([example](hosted.example.toml)). For each repo it attaches: its persona (the policy's class), the identity its route picks with that identity's account, and the GitHub connection it needs. A repo whose owner the environment's GitHub connection doesn't reach is a problem: a Centric repo needs a connection that reaches Centric's org. A mixed environment is allowed (D145).
+  - **Reminder dates:** each check holds 30 days. `sy access hosted --done <item>` (or the app's button) records that you looked today; `--on` records a connector that's still on, which is a problem until it's off. Checks go in `hosted-checks.json`, so your `hosted.toml` is never rewritten. Only a person records one.
+  - **Watch** (`watch.hosted`): once the checklist is started, an item past its date is a low finding, and a problem a medium one.
+- **Project configs (D201).** `sy access surfaces --project <folder>` does for a project's own configs (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`…, for the apps found here) what the user-level run does:
+  - only the services whose route covers that repo, so a personal repo's config never names an employer service;
+  - a config git tracks is left alone: the entry's full path to `sy` would go to everyone who clones it;
+  - a config Synapse writes goes in the repo's `info/exclude`, unless git already ignores it; uninstall takes the line out;
+  - drift names the project, so Watch's fix places it there again.
+- **Going around the gateway:** both runs now name a server in a config that reaches a routed service's endpoint directly (a hand-added Linear server, say), with the fix.
+- **Checked:** 8 checklist tests (dates, reminders, a connector left on, each repo's persona, identity and connection, an environment that doesn't say what it reaches, the example file, checks recorded without rewriting the list), 5 project tests on real temporary git repos (a tracked config left alone; a written one kept out of git and taken out cleanly; one git already ignores; each repo's services; a direct server), a Watch test, a catalog test for project configs, and 4 app tests for the checklist's order and words.
+
+**Not yet:** project configs in the app (the command only); the formats listed above.
 
 ### 14. Persona-aware placement
 
 Each instance gets only its persona's rules block, pointer skills and gateway entries. Two Claude desktop installs, one per persona, each routed correctly (A8). The installer's records gain the instance and persona each write is for.
+
+**Built 2026-11-08** (`crates/sy-surface/src/instances.rs`; [D204](../plan/decisions.md#d204)):
+
+- **Instances** are listed per device in `instances.toml` in the access folder ([example](instances.example.toml)): `claude-desktop@work`, its persona, and for a second install, its own folder and the app's usual folder it stands in for. The persona's class comes from the file or from `personas/<persona>.md`. Two instances of one app reading one folder are refused, since they can't be told apart.
+- **Gateway entries:** `sy access surfaces` and the D197 keeper place one set per install. An instance gets Health and only the services routed to an identity of its class: in the example, the home install gets `linear-sy`, the work install `jira-sy`. An app with no instance listed stays one install for every persona, as before. An app that shares a file with an instance (Cursor's CLI) shares its persona. The plan says which install each file is for, and which instance has no MCP config in its folder.
+- **Rules and skills:** the Surface installer plans an instance by its id (`surface: "claude-desktop@work"`). It writes to the instance's own folder, its block names the persona, and a skill whose frontmatter names another persona is left out. A place the instance shares with the usual install is left alone.
+- **Records** carry the instance and persona: the gateway's (`placement`) and the installer's (`surface_instance`, `persona`; `install-record.schema.json` gains `persona`).
+- **Checked:** 6 instance tests (two installs each in its own folder, the usual install with and without an instance, refused lists, a shared file, the example), an installer test (own folder, the persona in the block, another persona's skill left out, records, a clean undo), and a placement test (two Claude desktop installs and a shared app, each with only its persona's services; records; undo).
+
+**Not yet:** instances in the app's screens (they're listed by hand); A8's run with two real Claude desktop installs (Sean's Mac); the off-device wall in the plan (the access process still refuses an employer identity on a personal device at request time).
 
 ### 15. Sealed facts
 
@@ -528,9 +673,38 @@ Each instance gets only its persona's rules block, pointer skills and gateway en
 - **The Library** shows a slot's stand-in, and its value when unlocked.
 - **Not here:** moving the workspace's existing sensitive specifics into slots is D65's cleanup, after Stage 3; this item builds what it needs.
 
+**Built 2026-11-08** (`crates/sy-write/src/sealed.rs`, `crates/sy-service/src/sealed.rs`, `sy sealed`; [D207](../plan/decisions.md#d207)):
+
+- **The persona store:** `sy sealed init <persona> --key <age1…>` makes it in the app's data folder (`sealed/`, private to you). It has its own persona key, sealed to each key you give: the device key, and a recovery key. `sy sealed set <persona> <node.field>` reads the value from stdin and never prints it. The index beside the store names slots only. Nothing on disk holds a value in plain text.
+- **Sealed slots:** the model's `<!-- sy:sealed node.field -->stand-in<!-- /sy:sealed -->` markers are read (`sy sealed slots <file>`). With an open store, each resolves to its value.
+- **The write guard (A10)**, inside the writer's apply, so it covers proposals, agents' fixes, the Library's editor, merges and imports:
+  - a write that adds a sealed value to a file is refused, naming the slot and the file and never the value;
+  - a file that already had it can still be edited;
+  - case is ignored;
+  - while a store exists and is locked, the service refuses writes into the workspace (it can't check them); unlocked, it opens each store with the device key and arms the guard.
+- **The sweep (A10):** `sy sealed sweep <workspace>` lists every file git tracks, with each line where a sealed value sits in plain text, and exits 1 if any does.
+- **Checked:** 4 store and guard tests (sealed with either key and nothing on disk in plain text; slot names and short values refused; slots and their stand-ins, with markers in code skipped; the guard through apply, on another root, locked, and the sweep), and a service test (no store, locked, unlocked, a key that can't open it).
+
+**Not yet:** the Library showing a slot's value when unlocked, and the service unlocking at all. Both need the device key's provider (item 6, Lane A; Touch ID on Sean's Mac). Until then a store, once made, keeps the app's writes waiting. Also not yet: an agent session seeing values (the agent bridge, Stage 5); sharing a store between devices (Stage 6, D111).
+
 ### 16. The Integrations screen
 
 Per persona: each MCP server, CLI and API connection, its account and status, and the gateway's tool policy. **Externals** (D108): add from an npm name or a git URL, update in place, roll back, remove with a reason, each as a reviewed plan from the workspace's `externals.py`, applied with the exact pin you saw and refused if the plan changed. Jira tickets, today links only, become readable through the gateway.
+
+**Built 2026-11-08** (`crates/sy-access/src/screens.rs` `integrations`, `crates/sy-service/src/externals.rs`, Settings → Integrations; [D206](../plan/decisions.md#d206)):
+
+- **One list per persona (D113):**
+  - each MCP server the gateway routes (`linear-sy`…), with the identity and account it uses, its status from Watch, the gateway's tool policy in words ("Writes wait for your OK", "Never: delete_*"), and the agent apps whose config holds its entry;
+  - `gh` and `git` through the doors, for each GitHub identity.
+  - A class this device doesn't allow isn't listed, only named: employer connections show on the Work MBP only. A device the policy doesn't name sees the personal list.
+- **Externals (D108):** the workspace's own `09-tools/externals.py --json` lists them, plans each change, and applies it.
+  - Add from an npm name or an https git URL, update (to a version or the latest), roll back, install on this device, or remove with a reason.
+  - Each change is reviewed first: the manager's plan and the exact pin it resolved. Apply sends the same arguments with `--yes --expect-plan <its hash>`, so it's refused if anything changed.
+  - It runs only while you trust the manager at its current hash (D206; `sy harness trust-tool <workspace> externals`, which now accepts it). Until then the screen shows that command.
+  - The service checks every argument itself and gives the manager only the environment it needs.
+- **Checked:** an Integrations test (per persona, employer hidden off its device, tool policy in words, no policy), 3 externals tests (every argument checked, including option-looking and credential-carrying values; the apply carries the review's hash; a stand-in manager answers in JSON and sees only the kept environment), a harness test (the manager can be trusted, another plain tool can't), and 5 app tests.
+
+**Not yet:** Jira tickets through the gateway (they need a signed-in Jira identity, Sean's, on the Work MBP); the manager's other add flags (`--mcp`, `--skill`, `--bin`, `--run`) in the form, so those stay in the terminal; a CLI or API connection that isn't GitHub's.
 
 ### 17. Windows parity, 18. Rollout, 19. Scorecard
 

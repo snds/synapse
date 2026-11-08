@@ -15,21 +15,29 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub mod agent;
 pub mod approvals;
 pub mod audit;
 pub mod client;
+pub mod connect;
 pub mod daemon;
 pub mod doors;
 pub mod engine;
 pub mod gateway;
 pub mod gh;
+pub mod gitconfig;
+pub mod hosted;
 pub mod install;
 pub mod mcp_oauth;
 pub mod policy;
+pub mod run;
 pub mod screens;
 pub mod setup;
 pub mod signin;
+pub mod ssh;
 pub mod surfaces;
+pub mod uninstall;
+pub mod vault;
 pub mod watch;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
@@ -849,13 +857,19 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> Result<(i32, String, St
 }
 
 #[cfg(test)]
+mod approvals_tests;
+#[cfg(test)]
 mod audit_tests;
+#[cfg(all(test, unix))]
+mod connect_tests;
 #[cfg(all(test, unix))]
 mod daemon_tests;
 #[cfg(all(test, unix))]
 mod doors_tests;
 #[cfg(all(test, unix))]
 mod gateway_tests;
+#[cfg(test)]
+mod hosted_tests;
 #[cfg(all(test, unix))]
 mod install_tests;
 #[cfg(test)]
@@ -870,5 +884,7 @@ mod signin_tests;
 mod surfaces_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vault_tests;
 #[cfg(test)]
 mod watch_tests;

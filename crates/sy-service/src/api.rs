@@ -162,7 +162,7 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(index: Arc<Mutex<Index>>) -> Shared {
-        Shared {
+        let shared = Shared {
             index,
             status: Mutex::new(None),
             last_report: Mutex::new(Report::default()),
@@ -177,7 +177,12 @@ impl Shared {
             merges: Arc::new(crate::merges::Merges::default()),
             fixes: Arc::new(crate::agentfix::AgentFixes::default()),
             watch: Mutex::new(None),
+        };
+        // Sealed facts (item 15): the service starts locked, so a store here closes the guard.
+        if let Ok(ix) = shared.index.lock() {
+            crate::sealed::refresh(ix.root(), None);
         }
+        shared
     }
 
     /// With a lock that has a key provider (item 14).
@@ -351,8 +356,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         return Err(RpcError::new(RpcError::INVALID, "say hello first"));
     }
     // While locked, only the lock, the status words and who you are (the profile, as a lock
-    // screen shows) are open.
-    const OPEN: [&str; 8] = [
+    // screen shows) are open, and the build stamp and quit, so an update can restart the service.
+    const OPEN: [&str; 10] = [
         "status",
         "region",
         "profile",
@@ -361,6 +366,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "lock",
         "unlock",
         "activity",
+        "build",
+        "quit",
     ];
     if !OPEN.contains(&req.method.as_str()) && shared.lock.lock().map_err(failed)?.locked() {
         return Err(RpcError::new(
@@ -370,16 +377,35 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
     }
     match req.method.as_str() {
         "lock_state" => Ok(shared.lock.lock().map_err(failed)?.state()),
+        // Which build this service is (U4): the app compares it with its own after an update and
+        // asks an older service to step aside.
+        "build" => {
+            Ok(json!({"commit": crate::build::COMMIT, "commit_time": crate::build::COMMIT_TIME}))
+        }
+        // The app is about to restart or install an update: the service exits once it has
+        // answered, and starts again from the app (or at login). Not on the window's list.
+        "quit" => {
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                std::process::exit(0);
+            });
+            Ok(json!(true))
+        }
         // You, as this device knows you (F6): no account for personal use.
         "profile" => Ok(json!(crate::profile::current())),
         "lock" => {
             let mut lock = shared.lock.lock().map_err(failed)?;
             lock.lock();
+            // Sealed facts (item 15): locked, writes can't be checked, so they wait.
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::sealed::refresh(&root, None);
             Ok(lock.state())
         }
         "unlock" => {
             let mut lock = shared.lock.lock().map_err(failed)?;
             lock.unlock(std::time::Instant::now()).map_err(failed)?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::sealed::refresh(&root, lock.key());
             Ok(lock.state())
         }
         "activity" => {
@@ -848,6 +874,49 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 "command": command,
             }))
         }
+        // The hosted surfaces checklist (item 13, D200): vendor connectors and cloud environments,
+        // which sign in out of the gateway's reach, each with its reminder date.
+        "hosted_surfaces" => {
+            use sy_access::hosted;
+            let access = access_dir()?;
+            let h = hosted::load(&access).map_err(failed)?;
+            let policy = sy_access::daemon::load_policy(&access).ok();
+            let services = policy
+                .as_ref()
+                .map(|p| hosted::routed_services(&access, p))
+                .unwrap_or_default();
+            let today = chrono::Utc::now().date_naive().to_string();
+            let items = hosted::checklist(
+                policy.as_ref(),
+                &h,
+                &hosted::load_checks(&access),
+                &services,
+                hosted::day(&today).unwrap_or_default(),
+            );
+            Ok(json!({
+                "items": items,
+                "file": hosted::file(&access).display().to_string(),
+                "environments": h.environments.len(),
+                "today": today,
+            }))
+        }
+        // A person's check of one item, from the app: today, and for a connector, off or still on.
+        "hosted_check" => {
+            let access = access_dir()?;
+            let key = req
+                .params
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or_else(|| failed("say which item: key"))?;
+            let state = req.params.get("state").and_then(Value::as_str);
+            let state = match (key.starts_with("connector:"), state) {
+                (true, None) => Some("off"),
+                (_, s) => s,
+            };
+            let today = chrono::Utc::now().date_naive().to_string();
+            sy_access::hosted::record(&access, key, &today, state).map_err(failed)?;
+            Ok(json!({"key": key, "date": today, "state": state}))
+        }
         // D197's switch: on, the entries are placed now and kept from then on; off, they stay
         // where they are until "Disconnect all".
         "agent_tools_keep" => {
@@ -865,8 +934,13 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 let sy = crate::keeper::sy_beside()
                     .ok_or_else(|| failed("no sy beside the app to run the entries"))?;
                 let ws = shared.index.lock().map_err(failed)?.root().to_path_buf();
-                placed = crate::keeper::keep(&access, &ws, &crate::keeper::targets(), &sy)
-                    .map_err(failed)?;
+                placed = crate::keeper::keep(
+                    &access,
+                    &ws,
+                    &crate::keeper::targets_for(Some(&access), Some(&ws)),
+                    &sy,
+                )
+                .map_err(failed)?;
             }
             Ok(json!({"keep": on, "placed": placed}))
         }
@@ -1011,6 +1085,60 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             serde_json::to_value(sy_access::overview(&root, &sy_access::Env::from_process()))
                 .map_err(failed)
+        }
+        // The Integrations screen (item 16, D113, D206): per persona, each MCP server and CLI with
+        // its account, status and tool policy, and the workspace's externals (D108) when a person
+        // trusts its manager.
+        "integrations" => {
+            let dir = access_dir()?;
+            let watch = shared.watch.lock().map_err(failed)?.clone();
+            let view = sy_access::screens::integrations(&dir, &hostname(), watch.as_ref());
+            let (root, layout) = {
+                let ix = shared.index.lock().map_err(failed)?;
+                (ix.root().to_path_buf(), ix.layout().clone())
+            };
+            let runs = harness_runs(&root)?;
+            let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+            let (trusted, hash) = crate::externals::trusted(&ws, &root, &runs);
+            let list = if trusted {
+                crate::externals::run(&root, &["list".into()])
+                    .unwrap_or_else(|e| json!({"ok": false, "error": e}))
+            } else {
+                Value::Null
+            };
+            Ok(json!({
+                "access": view,
+                "externals": {
+                    "present": hash.is_some(),
+                    "trusted": trusted,
+                    "hash": hash,
+                    "list": list,
+                    // How a person trusts it, whole and ready to copy.
+                    "trust": format!("sy harness trust-tool {} externals", shell_quote(&root.display().to_string())),
+                },
+            }))
+        }
+        // One change to an external, as a reviewed plan: the dry run, then the same arguments
+        // with the plan's hash, refused by the manager if the plan changed since.
+        "externals_plan" | "externals_apply" => {
+            let (root, layout) = {
+                let ix = shared.index.lock().map_err(failed)?;
+                (ix.root().to_path_buf(), ix.layout().clone())
+            };
+            let runs = harness_runs(&root)?;
+            let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+            if !crate::externals::trusted(&ws, &root, &runs).0 {
+                return Err(failed(
+                    "the workspace's externals tool isn't trusted at its current version; trust it first",
+                ));
+            }
+            let args = if req.method == "externals_plan" {
+                crate::externals::args(&req.params)
+            } else {
+                crate::externals::apply_args(&req.params)
+            }
+            .map_err(failed)?;
+            crate::externals::run(&root, &args).map_err(failed)
         }
         // Stage 4 item 10, read-only: Identities, Rules and the rule tester, Activity. They read
         // the access process's own files and Watch's last report; none reads a secret.

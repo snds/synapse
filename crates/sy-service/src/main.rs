@@ -499,7 +499,7 @@ fn tray_loop(
                             )
                             && let Ok(ws) = ix.lock().map(|i| i.root().to_path_buf())
                         {
-                            let targets = sy_service::keeper::targets();
+                            let targets = sy_service::keeper::targets_for(Some(&access), Some(&ws));
                             match sy_service::keeper::keep(&access, &ws, &targets, &sy) {
                                 Ok(done) if !done.is_empty() => {
                                     let data = serde_json::json!({"placed": done});
@@ -716,6 +716,17 @@ fn uninstall(purge: bool) -> Result<String, String> {
             .is_ok()
     {
         return Err("The service is running: quit it from its menu, then run this again.".into());
+    }
+    // Synapse's writes outside its folders (the doors, its MCP entries, the workspace in each
+    // app) come out first, with `sy uninstall`: their backups are in the data folder, and an
+    // entry left behind would run a `sy` that's about to be deleted (D208).
+    if let Some(w) = sy_access::uninstall::Where::here()
+        && sy_access::uninstall::anything_left(&w)
+    {
+        return Err(format!(
+            "Synapse still has {} write(s) recorded outside its folders: git's helper, agent apps' MCP entries or the workspace's rules. Run `sy uninstall --apply` in your own terminal first, then this again.",
+            sy_access::uninstall::list(&w).len()
+        ));
     }
     autostart::disable()?;
     // The identity Windows shows notifications under (S12).

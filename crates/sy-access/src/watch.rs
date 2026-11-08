@@ -19,6 +19,9 @@
 //! - `watch.audit`: the audit log's hash chain is broken (item 9, K15).
 //! - `watch.surfaces`: a gateway entry Synapse placed in an app's MCP config is gone, was edited,
 //!   or runs a `sy` that's no longer there (item 13, A9).
+//! - `watch.hosted`: a hosted surface's check is past its reminder date, or found a problem (a
+//!   vendor's own connector still on, a cloud environment's GitHub connection that can't reach a
+//!   repo it attaches). Only once the checklist is started (item 13, D200).
 //!
 //! Not yet: Vaultwarden (its own
 //! track; Watch adds it once it's up), SSO state (it shows only on an org's own resources), and
@@ -223,7 +226,7 @@ fn header<'h>(h: &'h [(String, String)], name: &str) -> Option<&'h str> {
 }
 
 /// Days from 1970-01-01 for a civil date (Howard Hinnant's algorithm), so no date crate is needed.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -275,7 +278,7 @@ fn load_policy(p: &Probe) -> Option<Result<Policy, String>> {
     Some(Policy::parse(&text))
 }
 
-pub(crate) fn device_id(policy: &Policy, hostname: &str) -> Option<String> {
+pub fn device_id(policy: &Policy, hostname: &str) -> Option<String> {
     let h = hostname.to_ascii_lowercase();
     let bare = h.strip_suffix(".local").unwrap_or(&h).to_owned();
     [h.clone(), bare.clone(), format!("{bare}.local")]
@@ -357,15 +360,22 @@ pub fn run(p: &Probe) -> Report {
     {
         ran.push("watch.surfaces".into());
         for d in crate::surfaces::drift(dir) {
+            // A project's own config is placed again with its folder named.
+            let again = match &d.project {
+                Some(p) => format!("`sy access surfaces --project {p} --apply`"),
+                None => "`sy access surfaces --apply`".to_owned(),
+            };
             let (what, fix) = match d.how.as_str() {
-                "missing" => ("is gone", "put it back: `sy access surfaces --apply`"),
+                "missing" => ("is gone", format!("put it back: {again}")),
                 "edited" => (
                     "was edited by hand or by the app",
-                    "put it back: `sy access surfaces --apply`, or undo Synapse's entries: `sy access surfaces --uninstall`",
+                    format!(
+                        "put it back: {again}, or undo Synapse's entries: `sy access surfaces --uninstall`"
+                    ),
                 ),
                 _ => (
                     "runs a `sy` that isn't there any more",
-                    "point it at this build: `sy access surfaces --apply`",
+                    format!("point it at this build: {again}"),
                 ),
             };
             f.push(finding(
@@ -378,6 +388,61 @@ pub fn run(p: &Probe) -> Report {
                 ),
                 fix,
             ));
+        }
+    }
+
+    // Hosted surfaces (item 13, D200): once the checklist is started (either of its files exists),
+    // each item past its reminder date, and each problem, is a finding.
+    if let Some(dir) = &p.access {
+        let text = (p.read)(&crate::hosted::file(dir));
+        let checks = (p.read)(&crate::hosted::checks_file(dir));
+        if text.is_some() || checks.is_some() {
+            ran.push("watch.hosted".into());
+            match crate::hosted::parse(text.as_deref().unwrap_or_default()) {
+                Err(e) => f.push(finding(
+                    "watch.hosted/unreadable",
+                    "watch.hosted",
+                    Level::Low,
+                    e,
+                    "fix hosted.toml in the access folder; `sy access hosted` names the problem",
+                )),
+                Ok(h) => {
+                    let services = policy_ok
+                        .map(|pol| crate::hosted::routed_services(dir, pol))
+                        .unwrap_or_default();
+                    let checks = crate::hosted::parse_checks(checks.as_deref().unwrap_or_default());
+                    let items = crate::hosted::checklist(
+                        policy_ok,
+                        &h,
+                        &checks,
+                        &services,
+                        p.now.div_euclid(86_400),
+                    );
+                    for i in items {
+                        let (level, summary) = match i.state {
+                            crate::hosted::State::Ok => continue,
+                            crate::hosted::State::Due => (
+                                Level::Low,
+                                format!("Hosted surfaces: check that {} (due {})", i.title, i.due),
+                            ),
+                            crate::hosted::State::Problem => (
+                                Level::Medium,
+                                format!("Hosted surfaces: {}", i.problems.join("; ")),
+                            ),
+                        };
+                        f.push(finding(
+                            format!("watch.hosted/{}", i.key),
+                            "watch.hosted",
+                            level,
+                            summary,
+                            format!(
+                                "look in {}, then record it: `sy access hosted --done {}`",
+                                i.look, i.key
+                            ),
+                        ));
+                    }
+                }
+            }
         }
     }
 

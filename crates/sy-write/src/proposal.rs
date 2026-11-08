@@ -96,6 +96,8 @@ pub enum Refused {
     Busy(String),
     /// Reading or writing failed (the earlier writes were put back).
     Io(String),
+    /// The write would put a sealed value into a plain file (item 15): nothing was written.
+    Sealed(String),
 }
 
 impl std::fmt::Display for Refused {
@@ -104,6 +106,7 @@ impl std::fmt::Display for Refused {
             Refused::Moved(p) => write!(f, "{p} changed since the proposal was made; re-plan it"),
             Refused::Busy(p) => write!(f, "{p} changed a moment ago; try again in a few seconds"),
             Refused::Io(e) => write!(f, "{e}"),
+            Refused::Sealed(e) => write!(f, "{e}"),
         }
     }
 }
@@ -180,6 +183,10 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
         if !c.before.is_empty() && recently_changed(path, quiet) {
             return Err(Refused::Busy(c.path.clone()));
         }
+    }
+    // The sealed-facts guard (item 15): no write puts a sealed value into a plain file.
+    for (c, _) in &todo {
+        crate::sealed::check(root, &c.path, &c.before, &c.after).map_err(Refused::Sealed)?;
     }
     let mut written: Vec<Change> = Vec::new();
     for (c, path) in &todo {

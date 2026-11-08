@@ -314,3 +314,169 @@ pub fn activity(access: &Path, limit: usize) -> ActivityView {
         chain,
     }
 }
+
+// ---- Integrations (item 16, D113): one list per persona ----
+
+/// One connection: an MCP server through the gateway, or a CLI through the doors.
+#[derive(Debug, Clone, Serialize)]
+pub struct IntegrationRow {
+    /// `mcp` or `cli`.
+    pub kind: String,
+    /// What it's called in an agent app (`linear-sy`) or a shell (`gh`).
+    pub name: String,
+    /// The service (`linear`), or the CLI's provider.
+    pub service: String,
+    pub identity: String,
+    pub account: Option<String>,
+    /// `ok`, `problem` or `unchecked`, as on Identities.
+    pub status: String,
+    pub status_detail: Option<String>,
+    /// For an MCP server: the gateway's tool policy for this identity, in words.
+    pub tool_policy: Vec<String>,
+    /// For an MCP server: the agent apps whose config holds its entry, and whether each is as placed.
+    pub placed_in: Vec<String>,
+    pub endpoint: Option<String>,
+}
+
+/// One persona's connections.
+#[derive(Debug, Clone, Serialize)]
+pub struct PersonaIntegrations {
+    /// The policy's class: `personal`, `employer`…
+    pub class: String,
+    pub rows: Vec<IntegrationRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct IntegrationsView {
+    pub policy: PolicyState,
+    pub device: Option<String>,
+    pub personas: Vec<PersonaIntegrations>,
+    /// Classes this device doesn't allow, whose entries aren't listed here (D113): employer
+    /// connections show on the Work MBP only.
+    pub not_on_this_device: Vec<String>,
+}
+
+fn tool_policy(t: &crate::policy::Thresholds) -> Vec<String> {
+    let mut out = vec![match t.mcp_writes {
+        Some(crate::policy::McpWrites::Deny) => "Writes refused; reads allowed".to_owned(),
+        Some(crate::policy::McpWrites::Ask) => "Writes wait for your OK; reads allowed".to_owned(),
+        _ => "Reads and writes allowed".to_owned(),
+    }];
+    if let Some(d) = &t.mcp_deny
+        && !d.is_empty()
+    {
+        out.push(format!("Never: {}", d.join(", ")));
+    }
+    out
+}
+
+/// Every MCP server the gateway routes and every CLI the doors serve, grouped by persona, with
+/// each one's account, status and tool policy. Read-only; nothing here holds or shows a secret.
+pub fn integrations(access: &Path, hostname: &str, watch: Option<&Report>) -> IntegrationsView {
+    let (state, policy) = load(access);
+    let Some(policy) = policy else {
+        return IntegrationsView {
+            policy: state,
+            device: None,
+            personas: vec![],
+            not_on_this_device: vec![],
+        };
+    };
+    let device = crate::watch::device_id(&policy, hostname);
+    // A device the policy doesn't name allows only the open class, like the off-device wall.
+    let allowed: Vec<String> = device
+        .as_deref()
+        .and_then(|d| policy.device(d))
+        .map(|d| d.classes.clone())
+        .unwrap_or_else(|| vec![OPEN_CLASS.to_owned()]);
+    let records = crate::surfaces::load_records(access);
+    let drift = crate::surfaces::drift(access);
+    let mut personas: Vec<PersonaIntegrations> = vec![];
+    let mut hidden: Vec<String> = vec![];
+    let mut push = |class: &str, row: IntegrationRow| {
+        if !allowed.iter().any(|c| c == class) {
+            if !hidden.iter().any(|h| h == class) {
+                hidden.push(class.to_owned());
+            }
+            return;
+        }
+        match personas.iter_mut().find(|p| p.class == class) {
+            Some(p) => p.rows.push(row),
+            None => personas.push(PersonaIntegrations {
+                class: class.to_owned(),
+                rows: vec![row],
+            }),
+        }
+    };
+    let account = |i: &crate::policy::Identity| {
+        i.account
+            .clone()
+            .or_else(|| i.workspace.clone())
+            .or_else(|| i.site.clone())
+    };
+    for r in &policy.routes {
+        let (Some(svc), Some(i)) = (&r.service, policy.identity(&r.identity)) else {
+            continue;
+        };
+        let name = crate::surfaces::name(svc);
+        let placed_in = records
+            .iter()
+            .filter(|rec| rec.entries.contains_key(&name))
+            .map(|rec| {
+                let how = drift
+                    .iter()
+                    .find(|d| d.path == rec.path && d.entry == name)
+                    .map_or("in place", |d| d.how.as_str());
+                let who = rec
+                    .placement
+                    .as_ref()
+                    .map_or_else(|| rec.apps.join(", "), |p| p.instance.clone());
+                format!("{who} ({how})")
+            })
+            .collect();
+        let (status, status_detail) = status_of(i, watch);
+        push(
+            &i.class,
+            IntegrationRow {
+                kind: "mcp".into(),
+                name,
+                service: svc.clone(),
+                identity: i.id.clone(),
+                account: account(i),
+                status,
+                status_detail,
+                tool_policy: tool_policy(&policy.thresholds_for(&i.id)),
+                placed_in,
+                endpoint: crate::gateway::endpoint(access, svc),
+            },
+        );
+    }
+    // git and gh reach GitHub through the doors, with the identity each repo's route picks.
+    for i in policy.identities.iter().filter(|i| i.provider == "github") {
+        let (status, status_detail) = status_of(i, watch);
+        for cli in ["gh", "git"] {
+            push(
+                &i.class,
+                IntegrationRow {
+                    kind: "cli".into(),
+                    name: cli.into(),
+                    service: "github".into(),
+                    identity: i.id.clone(),
+                    account: account(i),
+                    status: status.clone(),
+                    status_detail: status_detail.clone(),
+                    tool_policy: vec![],
+                    placed_in: vec![],
+                    endpoint: None,
+                },
+            );
+        }
+    }
+    personas.sort_by_key(|p| (p.class != OPEN_CLASS, p.class.clone()));
+    IntegrationsView {
+        policy: state,
+        device,
+        personas,
+        not_on_this_device: hidden,
+    }
+}

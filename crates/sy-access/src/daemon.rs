@@ -9,6 +9,8 @@
 //! - **Who's calling:** every connection must come from your own user, and from a program
 //!   registered in `helpers.json` with its install path and SHA-256 (D110, until builds are
 //!   signed and SP2's signature check replaces it). The registry, not the caller, sets the role.
+//!   The Mac's rebuild may add the next build's hash to a program you registered (D202), never
+//!   a new program.
 //! - **Three roles:** a *helper* (git's helper, the `gh` shim, the relay) may ask for a decision;
 //!   the *UI* (the app) may check the policy and test rules, and reads no secret; the *admin* CLI
 //!   may do both, and only it may override with `as`.
@@ -25,11 +27,16 @@ use crate::policy::{OPEN_CLASS, Policy, Severity};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The protocol's version; `hello` must name it.
 pub const API: u32 = 1;
 /// The longest line read. Anything longer closes the connection.
 pub const MAX_LINE: usize = 64 * 1024;
+
+/// The longest a watching app's `approvals.list` waits for news: under the connection's idle
+/// limit, so the connection stays open between watches.
+pub const WATCH_MAX_S: u64 = 20;
 
 /// The access process's folder: the policy, the registry of helpers, and the socket.
 pub fn data_dir() -> Option<PathBuf> {
@@ -69,7 +76,7 @@ impl Role {
             _ => None,
         }
     }
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Helper => "helper",
             Self::Ui => "ui",
@@ -85,6 +92,21 @@ pub struct Registered {
     pub path: String,
     pub sha256: String,
     pub role: Role,
+    /// The SHA-256 of the next build for this same path (D202): the Mac's rebuild records it,
+    /// for a program you registered yourself, before the build is offered as an update. The
+    /// program at `path` may match either hash, so the running build and the update both work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_sha256: Option<String>,
+}
+
+/// What [`Registry::carry_forward`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CarriedForward {
+    /// The next build's hash is recorded for the registered program.
+    Recorded(Registered),
+    /// Nothing is registered at that path with that role, so nothing was carried: the first
+    /// registration stays yours, from your own terminal.
+    NotRegistered(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,14 +132,59 @@ impl Registry {
             path: path.display().to_string(),
             sha256: sha256_file(&path)?,
             role,
+            next_sha256: None,
         };
         let mut reg = Self::load(data)?;
         reg.helpers.retain(|h| h.path != entry.path);
         reg.helpers.push(entry.clone());
-        private_dir(data)?;
-        let text = serde_json::to_string_pretty(&reg).map_err(|e| e.to_string())?;
-        std::fs::write(helpers_path(data), text + "\n").map_err(|e| e.to_string())?;
+        reg.save(data)?;
         Ok(entry)
+    }
+
+    /// Records the SHA-256 of `next` (a new build, not yet installed) as the next accepted hash
+    /// for the program already registered at `installed` with `role` (D202). It never registers
+    /// a program: with no such entry it changes nothing. The hash the entry keeps as current is
+    /// the installed program's, only when that program already matches one the entry accepts;
+    /// otherwise the recorded one stays. So at most two hashes are accepted, and neither is ever
+    /// taken from a file that wasn't already trusted or isn't the new build.
+    pub fn carry_forward(
+        data: &Path,
+        installed: &Path,
+        next: &Path,
+        role: Role,
+    ) -> Result<CarriedForward, String> {
+        let shown = match std::fs::canonicalize(installed) {
+            Ok(p) => p,
+            Err(_) if installed.is_absolute() => installed.to_path_buf(),
+            Err(e) => return Err(format!("{}: {e}", installed.display())),
+        }
+        .display()
+        .to_string();
+        let next = std::fs::canonicalize(next).map_err(|e| format!("{}: {e}", next.display()))?;
+        let next_sha = sha256_file(&next)?;
+        let mut reg = Self::load(data)?;
+        let Some(h) = reg
+            .helpers
+            .iter_mut()
+            .find(|h| h.path == shown && h.role == role)
+        else {
+            return Ok(CarriedForward::NotRegistered(shown));
+        };
+        if let Ok(now) = sha256_file(Path::new(&shown))
+            && h.next_sha256.as_deref() == Some(now.as_str())
+        {
+            h.sha256 = now;
+        }
+        h.next_sha256 = (next_sha != h.sha256).then_some(next_sha);
+        let entry = h.clone();
+        reg.save(data)?;
+        Ok(CarriedForward::Recorded(entry))
+    }
+
+    fn save(&self, data: &Path) -> Result<(), String> {
+        private_dir(data)?;
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(helpers_path(data), text + "\n").map_err(|e| e.to_string())
     }
 
     /// The role of the program at `exe`, if it is registered and unchanged since.
@@ -127,7 +194,7 @@ impl Registry {
             return Err(format!("{shown} isn't a registered helper"));
         };
         let now = cached_sha256(exe)?;
-        if now != h.sha256 {
+        if now != h.sha256 && h.next_sha256.as_deref() != Some(now.as_str()) {
             return Err(format!("{shown} has changed since it was registered"));
         }
         Ok(h.role)
@@ -210,8 +277,7 @@ pub struct Ctx {
     /// at that moment for that account's token. Nothing is kept. Tests point it at a stand-in.
     pub gh: String,
     /// Tokens handed to the running process for identities `gh` can't serve (the MCP sign-in, or
-    /// `sy-access token set`), in memory only and wiped when the process stops, until secure
-    /// storage (item 6).
+    /// `sy-access token set`), kept in the vault (item 6) when the process has one.
     pub tokens: Tokens,
     /// Gateway calls waiting for a person's answer ("ask first").
     pub approvals: std::sync::Arc<crate::approvals::Approvals>,
@@ -219,8 +285,122 @@ pub struct Ctx {
     pub prompt: crate::gateway::Prompt,
 }
 
-/// The tokens the running process holds, by identity.
-pub type Tokens = std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, Held>>>;
+/// The tokens the running process holds, by identity, and the vault that keeps them across
+/// restarts (item 6).
+pub type Tokens = std::sync::Arc<TokenStore>;
+
+/// Tokens in memory, backed by the vault when there is one. With no vault (tests, or a platform
+/// without secure storage yet) tokens live in memory only, as before item 6.
+#[derive(Default)]
+pub struct TokenStore {
+    held: std::sync::Mutex<std::collections::BTreeMap<String, Held>>,
+    /// Each held identity's class, so a renewed token is kept in the same one and a class that
+    /// closes (its presence interval over) takes its tokens out of memory.
+    class_of: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
+    vault: Option<crate::vault::Vault>,
+}
+
+impl std::fmt::Debug for TokenStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "TokenStore({:?})", self.vault)
+    }
+}
+
+type HeldMap = std::collections::BTreeMap<String, Held>;
+
+impl TokenStore {
+    pub fn with_vault(vault: crate::vault::Vault) -> Self {
+        Self {
+            vault: Some(vault),
+            ..Self::default()
+        }
+    }
+
+    pub fn vault(&self) -> Option<&crate::vault::Vault> {
+        self.vault.as_ref()
+    }
+
+    /// The tokens in memory.
+    pub fn lock(&self) -> std::sync::LockResult<std::sync::MutexGuard<'_, HeldMap>> {
+        self.held.lock()
+    }
+
+    /// Takes the tokens of every class whose presence interval is over out of memory.
+    fn close_expired(&self, now: std::time::Instant) {
+        let Some(v) = &self.vault else { return };
+        let closed = v.close_expired(now);
+        if closed.is_empty() {
+            return;
+        }
+        let (Ok(mut held), Ok(mut class_of)) = (self.held.lock(), self.class_of.lock()) else {
+            return;
+        };
+        class_of.retain(|id, c| {
+            let keep = !closed.contains(c);
+            if !keep {
+                held.remove(id);
+            }
+            keep
+        });
+    }
+
+    /// Puts `identity`'s kept token in memory if it isn't there: from the vault, in `class`.
+    pub fn load(&self, identity: &str, class: &str) -> Result<(), String> {
+        let now = std::time::Instant::now();
+        self.close_expired(now);
+        if self.held.lock().is_ok_and(|h| h.contains_key(identity)) {
+            return Ok(());
+        }
+        let Some(v) = &self.vault else { return Ok(()) };
+        if let Some(h) = v.get(identity, class, now)? {
+            self.remember(identity, Some(class), h);
+        }
+        Ok(())
+    }
+
+    fn remember(&self, identity: &str, class: Option<&str>, held: Held) {
+        if let Ok(mut m) = self.held.lock() {
+            m.insert(identity.to_owned(), held);
+        }
+        if let (Some(c), Ok(mut m)) = (class, self.class_of.lock()) {
+            m.insert(identity.to_owned(), c.to_owned());
+        }
+    }
+
+    /// Holds `held` for `identity`, and keeps it in the vault when its class is known and there
+    /// is a vault. Returns whether it was kept; an Err says why it wasn't (it is still held).
+    pub fn keep(&self, identity: &str, class: Option<&str>, held: Held) -> Result<bool, String> {
+        let kept = match (&self.vault, class) {
+            (Some(v), Some(c)) => v
+                .put(identity, c, &held, std::time::Instant::now())
+                .map(|()| true),
+            _ => Ok(false),
+        };
+        self.remember(identity, class, held);
+        kept
+    }
+
+    /// Drops `identity`'s token from memory and from the vault.
+    pub fn forget(&self, identity: &str) -> Result<bool, String> {
+        let mut any = self
+            .held
+            .lock()
+            .map(|mut h| h.remove(identity).is_some())
+            .unwrap_or(false);
+        if let Ok(mut m) = self.class_of.lock() {
+            m.remove(identity);
+        }
+        if let Some(v) = &self.vault {
+            any |= v.remove(identity, std::time::Instant::now())?;
+        }
+        Ok(any)
+    }
+
+    /// The class `identity`'s token was held under, if known.
+    fn class(&self, identity: &str) -> Option<String> {
+        self.class_of.lock().ok()?.get(identity).cloned()
+    }
+}
 
 /// One identity's token, and how to renew it when the MCP sign-in left a refresh token.
 #[derive(Debug)]
@@ -236,7 +416,43 @@ pub struct Renewal {
     pub refresh: crate::signin::Secret,
     pub token_endpoint: String,
     pub client_id: String,
+    /// The MCP server the token is for (RFC 8707); empty for a GitHub App.
     pub resource: String,
+    pub kind: RenewKind,
+}
+
+/// Which refresh a held token takes (D209).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RenewKind {
+    /// An MCP server's OAuth refresh, with `resource` (item 12).
+    #[default]
+    McpOAuth,
+    /// A GitHub App's user token (D112): GitHub's own refresh, due in the last 15 minutes of
+    /// the token's 8 hours.
+    GitHubApp,
+}
+
+impl RenewKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::McpOAuth => "mcp-oauth",
+            Self::GitHubApp => "github-app",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "mcp-oauth" => Some(Self::McpOAuth),
+            "github-app" => Some(Self::GitHubApp),
+            _ => None,
+        }
+    }
+    /// Seconds before expiry when a renewal is due.
+    pub fn ahead_s(self) -> i64 {
+        match self {
+            Self::McpOAuth => 60,
+            Self::GitHubApp => crate::signin::REFRESH_AHEAD_S,
+        }
+    }
 }
 
 impl Held {
@@ -249,14 +465,33 @@ impl Held {
                 token_endpoint: g.token_endpoint,
                 client_id: g.client_id,
                 resource: g.resource,
+                kind: RenewKind::McpOAuth,
+            }),
+        }
+    }
+
+    /// A GitHub App sign-in's tokens (D112), renewed at GitHub's token endpoint `endpoint`.
+    pub fn from_github(t: crate::signin::Tokens, endpoint: &str, client_id: &str) -> Self {
+        Self {
+            token: t.access,
+            expires_at: t.expires_at,
+            renewal: t.refresh.map(|refresh| Renewal {
+                refresh,
+                token_endpoint: endpoint.to_owned(),
+                client_id: client_id.to_owned(),
+                resource: String::new(),
+                kind: RenewKind::GitHubApp,
             }),
         }
     }
 }
 
+/// GitHub's token endpoint under its web address (`https://github.com`).
+pub const GITHUB_TOKEN_PATH: &str = "/login/oauth/access_token";
+
 /// Renews a held token with its refresh token. The network call runs with the store unlocked.
 pub fn renew_held(tokens: &Tokens, identity: &str) -> Option<crate::signin::Secret> {
-    let (endpoint, client, resource, refresh) = {
+    let (endpoint, client, resource, refresh, kind) = {
         let t = tokens.lock().ok()?;
         let r = t.get(identity)?.renewal.as_ref()?;
         (
@@ -264,14 +499,28 @@ pub fn renew_held(tokens: &Tokens, identity: &str) -> Option<crate::signin::Secr
             r.client_id.clone(),
             r.resource.clone(),
             crate::signin::Secret::new(r.refresh.expose().as_bytes().to_vec()),
+            r.kind,
         )
     };
-    let g = crate::mcp_oauth::refresh(&endpoint, &client, &resource, &refresh, now_s()).ok()?;
-    let fresh = crate::signin::Secret::new(g.access.expose().as_bytes().to_vec());
-    tokens
-        .lock()
-        .ok()?
-        .insert(identity.to_owned(), Held::from_grant(g));
+    let held = match kind {
+        RenewKind::McpOAuth => Held::from_grant(
+            crate::mcp_oauth::refresh(&endpoint, &client, &resource, &refresh, now_s()).ok()?,
+        ),
+        RenewKind::GitHubApp => {
+            let web = endpoint.strip_suffix(GITHUB_TOKEN_PATH)?;
+            let ep = crate::signin::Endpoints {
+                web: web.to_owned(),
+                ..Default::default()
+            };
+            let t = crate::signin::refresh(&crate::signin::Https, &ep, &client, &refresh, now_s())
+                .ok()?;
+            Held::from_github(t, &endpoint, &client)
+        }
+    };
+    let fresh = crate::signin::Secret::new(held.token.expose().as_bytes().to_vec());
+    // The renewed token is kept where the old one was; if the vault refuses, it's still held.
+    let class = tokens.class(identity);
+    let _ = tokens.keep(identity, class.as_deref(), held);
     Some(fresh)
 }
 
@@ -413,6 +662,17 @@ fn refusal(reason: impl Into<String>, fix: impl Into<String>) -> Decision {
     }
 }
 
+/// D110: until callers are checked by code signature, only the open class is released. Some(why)
+/// when `identity` is held back for that.
+pub fn d110(policy: &Policy, identity: &str) -> Option<String> {
+    policy
+        .identity(identity)
+        .is_some_and(|i| i.class != OPEN_CLASS)
+        .then(|| format!(
+            "{identity} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
+        ))
+}
+
 /// One decision, with the process's own rules on top of the engine's (the device, D110).
 pub fn ask(
     ctx: &Ctx,
@@ -442,13 +702,7 @@ pub fn ask(
         as_identity,
     };
     let mut d = decide(&policy, &req);
-    // D110: until callers are checked by code signature, only the open class is released.
-    if let Some(id) = d.released().map(str::to_owned)
-        && policy.identity(&id).is_some_and(|i| i.class != OPEN_CLASS)
-    {
-        let reason = format!(
-            "{id} is not {OPEN_CLASS}, and until builds are signed only {OPEN_CLASS} identities are released (D110)"
-        );
+    if let Some(reason) = d.released().and_then(|id| d110(&policy, id)) {
         d.steps.push(crate::engine::Step {
             step: "refuse",
             detail: reason.clone(),
@@ -462,7 +716,7 @@ pub fn ask(
     d
 }
 
-fn now_s() -> i64 {
+pub(crate) fn now_s() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
@@ -558,18 +812,21 @@ pub fn token_for(
     ctx: &Ctx,
     identity: &crate::policy::Identity,
 ) -> Result<crate::signin::Secret, (String, String)> {
+    // Item 6: a token kept in the vault comes back into memory first.
+    let vault_error = ctx.tokens.load(&identity.id, &identity.class).err();
     let held = ctx.tokens.lock().ok().and_then(|t| {
         t.get(&identity.id).map(|h| {
             (
                 crate::signin::Secret::new(h.token.expose().as_bytes().to_vec()),
                 h.expires_at,
                 h.renewal.is_some(),
+                h.renewal.as_ref().map_or(60, |r| r.kind.ahead_s()),
             )
         })
     });
-    if let Some((tok, expires, renewable)) = held {
+    if let Some((tok, expires, renewable, ahead)) = held {
         // About to expire: renew first, if the sign-in left a way to.
-        if expires.is_some_and(|e| e <= now_s() + 60) {
+        if expires.is_some_and(|e| e <= now_s() + ahead) {
             if renewable && let Some(fresh) = renew_held(&ctx.tokens, &identity.id) {
                 return Ok(fresh);
             }
@@ -582,9 +839,15 @@ pub fn token_for(
     }
     let (Some(account), "github") = (identity.account.as_deref(), identity.provider.as_str())
     else {
+        if let Some(e) = vault_error {
+            return Err((
+                format!("{}'s kept token can't be opened: {e}", identity.id),
+                "check `sy-access status`, then sign in again if the vault was reset".into(),
+            ));
+        }
         return Err((
             format!(
-                "{} has no token here yet: until secure storage (item 6), hand one to the running process",
+                "{} has no token here yet: sign in, and the access process keeps it",
                 identity.id
             ),
             format!(
@@ -660,6 +923,210 @@ fn credential(
         "username": account,
         "password": token.expose(),
     })
+}
+
+/// `ssh.session`'s params: a helper names the request, as for `credential`; the admin CLI may
+/// name the identity instead (for `sy-access ssh-key check`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SshSession {
+    #[serde(default)]
+    ask: Option<Ask>,
+    #[serde(default)]
+    identity: Option<String>,
+}
+
+/// `ssh.keep` keeps an identity's private key in the vault and its public key beside it;
+/// `ssh.forget` removes both (D209). The key arrives in `params["private_key"]` and is wiped
+/// from the params once copied.
+fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String> {
+    let identity = params["identity"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or("identity is needed")?;
+    let policy = load_policy(&ctx.data)?;
+    let class = policy
+        .identity(&identity)
+        .map(|i| i.class.clone())
+        .ok_or_else(|| format!("no identity {identity} in the policy"))?;
+    let name = crate::ssh::vault_name(&identity);
+    let now = std::time::Instant::now();
+    if method == "ssh.forget" {
+        let kept = match ctx.tokens.vault() {
+            Some(v) => v.remove(&name, now)?,
+            None => false,
+        };
+        let p = crate::ssh::key_path(&ctx.data, &identity);
+        let public = p.exists();
+        if public {
+            std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+        return Ok(
+            json!({"identity": identity, "private_removed": kept, "public_removed": public}),
+        );
+    }
+    let public = params["public_key"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or("public_key is needed")?;
+    let private = match params.get_mut("private_key").map(Value::take) {
+        Some(Value::String(mut t)) => {
+            let s = crate::signin::Secret::new(t.as_bytes().to_vec());
+            zeroize::Zeroize::zeroize(&mut t);
+            Some(s)
+        }
+        _ => None,
+    };
+    if !crate::ssh::public_ok(&public) {
+        return Err("public_key isn't an SSH public key".into());
+    }
+    if let Some(private) = private {
+        crate::agent::Key::parse(private.expose(), &identity)?;
+        let v = ctx.tokens.vault().ok_or(
+            "this platform has no secure storage yet, so a private key can't be kept here; keep it in your SSH agent and import only its public key",
+        )?;
+        v.put(
+            &name,
+            &class,
+            &Held {
+                token: private,
+                expires_at: None,
+                renewal: None,
+            },
+            now,
+        )?;
+    }
+    let kept = ctx
+        .tokens
+        .vault()
+        .and_then(|v| v.get(&name, &class, now).ok().flatten())
+        .is_some();
+    let p = crate::ssh::write_public(&ctx.data, &identity, &public)?;
+    Ok(json!({"identity": identity, "public_key": p.display().to_string(), "private_kept": kept}))
+}
+
+/// A request as it was decided: the target, its remotes, and the calling surface.
+type Asked = (Target, Vec<String>, Option<String>);
+
+/// `ssh.session`: decides like `credential` (logged as `ssh`). For a release whose identity's
+/// private key is kept in the vault, it opens a session of the access process's own SSH agent
+/// ([`crate::agent`]) for that one key, and answers with its socket. The key never leaves this
+/// process: the agent only lists it and signs with it, deciding and logging each signature
+/// again. A key in your own agent (D205) needs no session, so `agent` is null.
+fn ssh_session(ctx: &Ctx, s: &Session, p: SshSession) -> Value {
+    let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
+    // What each signature asks again: the same request, decided and logged anew.
+    let (id, again): (String, Option<Asked>) = match (p.ask, p.identity, s.role) {
+        (Some(a), None, _) => {
+            if a.as_identity.is_some() {
+                return refused("only the admin CLI may override with `as`".into(), "");
+            }
+            let target = match a.target {
+                AskTarget::Repo(u) => Target::Repo(u),
+                AskTarget::Service(x) => Target::Service(x),
+                AskTarget::Default => Target::Default,
+            };
+            let d = ask(
+                ctx,
+                target.clone(),
+                a.remotes.clone(),
+                a.surface.clone(),
+                None,
+            );
+            let logged = record(ctx, s, "ssh", &target, a.surface.as_deref(), &d);
+            let Some(id) = d.released().map(str::to_owned) else {
+                return serde_json::to_value(&d).unwrap_or(Value::Null);
+            };
+            if let Err(e) = logged {
+                return refused(
+                    format!("the audit log couldn't record this ({e})"),
+                    "check the access process's folder",
+                );
+            }
+            (id, Some((target, a.remotes, a.surface)))
+        }
+        (None, Some(id), Role::Admin) => (id, None),
+        (None, Some(_), _) => {
+            return refused("only the admin CLI may name the identity".into(), "");
+        }
+        _ => {
+            return refused(
+                "name the request (ask) or, for the admin CLI, the identity".into(),
+                "",
+            );
+        }
+    };
+    let Ok(policy) = load_policy(&ctx.data) else {
+        return refused("the policy changed while deciding".into(), "try again");
+    };
+    let Some(identity) = policy.identity(&id) else {
+        return refused(format!("{id} isn't defined"), "fix the policy");
+    };
+    // D110 holds here too: only the open class is served until callers are checked by signature.
+    if identity.class != OPEN_CLASS {
+        return refused(
+            format!(
+                "{id} is {}, and only {OPEN_CLASS} identities are served until builds are signed (D110)",
+                identity.class
+            ),
+            "wait for signed builds",
+        );
+    }
+    let name = crate::ssh::vault_name(&id);
+    let kept = match ctx.tokens.vault() {
+        Some(v) => match v.get(&name, &identity.class, std::time::Instant::now()) {
+            Ok(k) => k,
+            Err(e) => {
+                return refused(
+                    format!("{id}'s kept SSH key can't be opened: {e}"),
+                    "sy-access status",
+                );
+            }
+        },
+        None => None,
+    };
+    let Some(held) = kept else {
+        return json!({"outcome": {"outcome": "release", "identity": id}, "agent": null});
+    };
+    let key = match crate::agent::Key::parse(held.token.expose(), &format!("{id} (sy-access)")) {
+        Ok(k) => k,
+        Err(e) => {
+            return refused(
+                format!("{id}'s kept SSH key: {e}"),
+                "sy-access ssh-key generate",
+            );
+        }
+    };
+    let (sctx, caller, role, who) = (ctx.clone(), s.caller.clone(), s.role, id.clone());
+    let allow: Box<dyn Fn() -> bool + Send + Sync> = Box::new(move || {
+        let mut sess = Session::new(role);
+        sess.caller = caller.clone();
+        match &again {
+            Some((target, remotes, surface)) => {
+                let d = ask(
+                    &sctx,
+                    target.clone(),
+                    remotes.clone(),
+                    surface.clone(),
+                    None,
+                );
+                let logged = record(&sctx, &sess, "ssh-sign", target, surface.as_deref(), &d);
+                logged.is_ok() && d.released() == Some(who.as_str())
+            }
+            // The admin CLI's check: the identity must still be one this device serves.
+            None => load_policy(&sctx.data)
+                .ok()
+                .is_some_and(|p| p.identity(&who).is_some_and(|i| i.class == OPEN_CLASS)),
+        }
+    });
+    match crate::agent::open_session(&ctx.data, key, allow) {
+        Ok(sock) => json!({
+            "outcome": {"outcome": "release", "identity": id},
+            "agent": sock.display().to_string(),
+            "for_s": crate::agent::SESSION_S,
+        }),
+        Err(e) => refused(e, "check the access process's folder"),
+    }
 }
 
 /// Opens a gateway connection: the rules pick the identity for the service in this repo, the
@@ -790,7 +1257,8 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 "policy": match &policy { Ok(_) => "loaded".to_owned(), Err(e) => e.clone() },
                 "device": policy.ok().and_then(|p| device_of(ctx, &p)),
                 "brokering": OPEN_CLASS,
-                "credentials": "none held yet (secure storage is item 6)",
+                "storage": ctx.tokens.vault().map_or("memory only: this platform has no secure storage yet", |v| v.describe()),
+                "kept_classes": ctx.tokens.vault().and_then(|v| v.classes().ok()).unwrap_or_default(),
             })
         }
         "decide" | "explain" => {
@@ -878,12 +1346,13 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             let Some(identity) = params["identity"].as_str().map(str::to_owned) else {
                 return Some(error(&id, BAD_PARAMS, "identity is needed"));
             };
-            let Ok(mut store) = ctx.tokens.lock() else {
-                return Some(error(&id, INVALID, "the token store's lock is broken"));
-            };
             if msg.method == "token.clear" {
-                store.remove(&identity);
-                json!({"cleared": identity})
+                match ctx.tokens.forget(&identity) {
+                    Ok(_) => json!({"cleared": identity}),
+                    Err(e) => {
+                        return Some(error(&id, INVALID, format!("cleared from memory, but {e}")));
+                    }
+                }
             } else {
                 let mut params = params;
                 let mut secret = |k: &str| match params.get_mut(k).map(Value::take) {
@@ -899,24 +1368,41 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 };
                 let refresh = secret("refresh");
                 let text = |k: &str| params[k].as_str().map(str::to_owned);
-                let renewal = match (
-                    refresh,
-                    text("token_endpoint"),
-                    text("client_id"),
-                    text("resource"),
-                ) {
+                let kind = match params["renew_kind"].as_str() {
+                    None => RenewKind::McpOAuth,
+                    Some(k) => match RenewKind::parse(k) {
+                        Some(k) => k,
+                        None => {
+                            return Some(error(&id, BAD_PARAMS, "renew_kind isn't known"));
+                        }
+                    },
+                };
+                // A GitHub App's refresh names no resource.
+                let resource =
+                    text("resource").or_else(|| (kind == RenewKind::GitHubApp).then(String::new));
+                let renewal = match (refresh, text("token_endpoint"), text("client_id"), resource) {
                     (Some(refresh), Some(token_endpoint), Some(client_id), Some(resource)) => {
                         if !crate::mcp_oauth::safe_url(&token_endpoint) {
                             return Some(error(&id, BAD_PARAMS, "token_endpoint must be https"));
+                        }
+                        if kind == RenewKind::GitHubApp
+                            && !token_endpoint.ends_with(GITHUB_TOKEN_PATH)
+                        {
+                            return Some(error(
+                                &id,
+                                BAD_PARAMS,
+                                "a GitHub App's token_endpoint ends in /login/oauth/access_token",
+                            ));
                         }
                         Some(Renewal {
                             refresh,
                             token_endpoint,
                             client_id,
                             resource,
+                            kind,
                         })
                     }
-                    (None, None, None, None) => None,
+                    (None, None, None, _) => None,
                     _ => {
                         return Some(error(
                             &id,
@@ -926,15 +1412,33 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                     }
                 };
                 let renews = renewal.is_some();
-                store.insert(
-                    identity.clone(),
+                // The policy names the identity's class, and so which vault file keeps it. An
+                // identity the policy doesn't name is held in memory only.
+                let class = load_policy(&ctx.data)
+                    .ok()
+                    .and_then(|p| p.identity(&identity).map(|i| i.class.clone()));
+                let kept = ctx.tokens.keep(
+                    &identity,
+                    class.as_deref(),
                     Held {
                         token,
                         expires_at: params["expires_at"].as_i64(),
                         renewal,
                     },
                 );
-                json!({"held": identity, "until": "this process stops", "renews": renews})
+                let (until, why) = match kept {
+                    Ok(true) => ("you clear it", None),
+                    Ok(false) if class.is_none() => (
+                        "this process stops",
+                        Some("the policy doesn't name this identity".to_owned()),
+                    ),
+                    Ok(false) => (
+                        "this process stops",
+                        Some("this platform has no secure storage yet".to_owned()),
+                    ),
+                    Err(e) => ("this process stops", Some(e)),
+                };
+                json!({"held": identity, "until": until, "renews": renews, "not_kept": why})
             }
         }
         "approvals.list" | "approvals.answer" => {
@@ -946,13 +1450,31 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 ));
             }
             if msg.method == "approvals.list" {
-                json!({"waiting": ctx.approvals.list()})
+                // `{}` answers now. `{"after": v, "wait_s": s}` is the app watching: it answers
+                // when the list moves on from version `v`, or after `s` seconds with nothing new.
+                let after = params.get("after").map(Value::as_u64);
+                let (version, waiting) = match after {
+                    None => ctx.approvals.snapshot(),
+                    Some(None) => {
+                        return Some(error(&id, BAD_PARAMS, "after is the list's version"));
+                    }
+                    Some(Some(v)) => {
+                        let s = params["wait_s"].as_u64().unwrap_or(0).min(WATCH_MAX_S);
+                        ctx.approvals.watch(v, Duration::from_secs(s))
+                    }
+                };
+                json!({"waiting": waiting, "version": version})
             } else {
                 let (Some(n), Some(allow)) = (params["n"].as_u64(), params["allow"].as_bool())
                 else {
                     return Some(error(&id, BAD_PARAMS, "n and allow are needed"));
                 };
-                json!({"answered": ctx.approvals.answer(n, allow)})
+                let by = if s.role == Role::Ui {
+                    "in the app"
+                } else {
+                    "with sy-access"
+                };
+                json!({"answered": ctx.approvals.answer(n, allow, by)})
             }
         }
         "credential" => {
@@ -986,6 +1508,96 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 AskTarget::Default => Target::Default,
             };
             credential(ctx, s, target, a.remotes, a.surface)
+        }
+        "identities.state" | "identity.connect" | "identity.forget" => {
+            // The app's Identities screen (D210): the `ui` role, never a helper. No token or key
+            // is ever in an answer.
+            if !allowed(&[Role::Ui, Role::Admin]) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} isn't for the {} role", msg.method, s.role.name()),
+                ));
+            }
+            let policy = match load_policy(&ctx.data) {
+                Ok(p) => p,
+                Err(e) => return Some(error(&id, INVALID, e)),
+            };
+            if msg.method == "identities.state" {
+                json!({"identities": policy.identities.iter().map(|i| crate::connect::view(&ctx.data, &ctx.tokens, i)).collect::<Vec<_>>()})
+            } else {
+                let Some(name) = params["identity"].as_str() else {
+                    return Some(error(&id, BAD_PARAMS, "identity is needed"));
+                };
+                let Some(identity) = policy.identity(name).cloned() else {
+                    return Some(error(
+                        &id,
+                        BAD_PARAMS,
+                        format!("no identity {name} in the policy"),
+                    ));
+                };
+                let what = if msg.method == "identity.connect" {
+                    let limits = policy.thresholds_for(name);
+                    let a = crate::connect::start(
+                        &ctx.data,
+                        &ctx.tokens,
+                        &identity,
+                        limits,
+                        crate::signin::Https,
+                        crate::signin::Endpoints::default(),
+                        now_s(),
+                    );
+                    Ok(a.json())
+                } else {
+                    crate::connect::forget(&ctx.data, &ctx.tokens, name)
+                };
+                let _ = crate::audit::append(
+                    &ctx.data,
+                    crate::audit::Decision {
+                        at: now_s(),
+                        kind: msg.method.clone(),
+                        caller: s.caller.clone(),
+                        role: s.role.name().into(),
+                        target: name.into(),
+                        granted: what.is_ok(),
+                        identity: Some(name.into()),
+                        why: what.as_ref().err().cloned().unwrap_or_default(),
+                        ..Default::default()
+                    },
+                );
+                match what {
+                    Ok(v) => v,
+                    Err(e) => return Some(error(&id, INVALID, e)),
+                }
+            }
+        }
+        "ssh.keep" | "ssh.forget" => {
+            if s.role != Role::Admin {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} is only for the admin CLI", msg.method),
+                ));
+            }
+            let mut params = params;
+            match ssh_keep(ctx, &msg.method, &mut params) {
+                Ok(v) => v,
+                Err(e) => return Some(error(&id, INVALID, e)),
+            }
+        }
+        "ssh.session" => {
+            if !allowed(&[Role::Helper, Role::Admin]) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("ssh.session isn't for the {} role", s.role.name()),
+                ));
+            }
+            let p: SshSession = match serde_json::from_value(params) {
+                Ok(p) => p,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            ssh_session(ctx, s, p)
         }
         "policy.check" => {
             if !allowed(&[Role::Ui, Role::Admin]) {

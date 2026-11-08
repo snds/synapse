@@ -35,6 +35,11 @@ pub fn places(home: &Path) -> Vec<PathBuf> {
             lib.join("HTTPStorages")
                 .join(format!("{BUNDLE_ID}.binarycookies")),
             lib.join("Logs").join(BUNDLE_ID),
+            // The update folder the Mac's rebuild stages builds in (U4): a whole app's copy.
+            lib.join("Application Support")
+                .join("snds")
+                .join("updates")
+                .join(BUNDLE_ID),
         ]
     } else if cfg!(windows) {
         let local = std::env::var_os("LOCALAPPDATA")

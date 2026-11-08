@@ -13,6 +13,8 @@ import { usePersonas, usePref, useWorkspaces, useWrite } from "@/components/sett
 import { initials } from "@/components/settings/YouSections";
 import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
 import { keys } from "@/lib/keys";
+import { updateBadge, updateStatusQuery } from "@/lib/updates";
+import { ApprovalsRailEntry } from "@/components/Approvals";
 
 /**
  * The rail's places: the workspace itself (Sean's review, F4 and F5). What connects the workspace
@@ -97,7 +99,7 @@ export const RAIL_WIDTH = { open: "232px", collapsed: "48px" } as const;
  * collapsed to icons. A count past 9 reads 9+, so the circle stays a circle; the full count is
  * in the words read aloud and in Health.
  */
-function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: string }) {
+export function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: string }) {
   return (
     <span
       className={cn(
@@ -108,6 +110,30 @@ function CountBadge({ n, onIcon, label }: { n: number; onIcon: boolean; label: s
       {n > 9 ? "9+" : n}
       <span className="sr-only">{n > 9 ? ` (${n})` : ""} {label}</span>
     </span>
+  );
+}
+
+/**
+ * A new build is ready (U4): the same circle, on the Settings entry's corner. It's its own link,
+ * beside the profile menu rather than inside it, and lands on Settings → About.
+ */
+function UpdateBadge() {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            to="/settings"
+            search={{ section: "about" }}
+            aria-label="A new build is ready. Open About to restart and update"
+            className="absolute top-0.5 left-6 inline-flex size-[1.125rem] items-center justify-center rounded-full bg-info-surface type-meta text-info-text ring-2 ring-sidebar outline-none focus-visible:ring-sidebar-ring"
+          />
+        }
+      >
+        <Icon name="arrow_upward" />
+      </TooltipTrigger>
+      <TooltipContent side="right">A new build is ready</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -153,6 +179,8 @@ export function Rail({ place, collapsed = false, onCollapse }: { place: Place; c
           </div>
         ))}
       </div>
+      {/* "Ask first" (D199): only while an agent's call waits for you. */}
+      <ApprovalsRailEntry collapsed={collapsed} />
       {onCollapse && (
         <div className={cn("flex px-2 pb-1", collapsed ? "justify-center" : "justify-end")}>
           <IconButton
@@ -229,6 +257,7 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
  */
 function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean; collapsed?: boolean }) {
   const profile = useQuery(profileQuery);
+  const update = useQuery(updateStatusQuery);
   const navigate = useNavigate();
   const personas = usePersonas();
   const focus = usePref<string | null>("persona.focus", null, ["device", "surface"]);
@@ -237,7 +266,8 @@ function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean
   const name = nameOverride.value || me?.name || "";
   const persona = personas.data?.find((p) => p.id === focus.value);
   return (
-    <div className={cn("border-t", collapsed ? "flex justify-center p-1.5" : "p-2")}>
+    <div className={cn("relative border-t", collapsed ? "flex justify-center p-1.5" : "p-2")}>
+      {updateBadge(update.data) && <UpdateBadge />}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={

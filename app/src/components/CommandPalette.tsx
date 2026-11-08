@@ -14,6 +14,8 @@ import { setWorstCase, worstCase } from "@/mock/worst";
 import { recents, top } from "@/lib/palette";
 import { ago, says } from "@/lib/resume";
 import { keys } from "@/lib/keys";
+import { toast } from "sonner";
+import { errorText, runUpdate, updateOffers, updates, updateStatusQuery, type UpdateOffer } from "@/lib/updates";
 
 /** One offer in the palette: what it says, what it does, and an optional second action (⌘↵). */
 type Offer = {
@@ -58,11 +60,18 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   const proposals = useQuery({ ...proposalsQuery, enabled: open });
   const skills = useQuery({ ...skillsQuery, enabled: open && query.trim().length > 0 });
   const files = useQuery({ ...filesQuery, enabled: open && query.trim().length > 0 });
+  const update = useQuery(updateStatusQuery);
   const close = () => {
     onOpenChange(false);
     setQuery("");
   };
   const dark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+
+  // Check for updates, Restart to update (when a build is ready) and Reload app, through the shell.
+  const updateCommands = useMemo(() => updateOffers(update.data).map((u: UpdateOffer): Offer => ({
+    id: u.id, label: u.label, detail: u.detail, icon: u.icon,
+    run: () => void runUpdate(updates, u.action).catch((e) => toast.error(errorText(e))),
+  })), [update.data]);
 
   const commands = useMemo<Offer[]>(() => {
     const refresh = () => void queries.refetchQueries({ queryKey: overviewQuery.queryKey });
@@ -74,6 +83,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
       { id: "system", label: "Match the system's appearance", icon: "contrast", detail: "Appearance", run: () => onTheme("system") },
       { id: "copy-link", label: "Copy a link to this", icon: "link", detail: `${keys("⌘⇧C")} · for the app and your phone`, run: onCopyLink },
       { id: "merge", label: "Import into this workspace", icon: "input", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
+      ...updateCommands,
       // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
       ...(SOURCE === "sample"
         ? [{
@@ -88,7 +98,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
           }]
         : []),
     ];
-  }, [dark, goTo, onTheme, queries]);
+  }, [dark, goTo, onTheme, queries, updateCommands]);
 
   const openProject = (path: string, resume = false) => void navigate({ to: "/projects", search: { project: path, resume: resume || undefined } });
   const projectOffer = (p: NonNullable<typeof projects.data>[number]): Offer => ({
@@ -102,7 +112,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
 
   // Before typing.
   const continueWith = (projects.data ?? []).slice(0, 3).map(projectOffer);
-  const needs: Offer[] = [];
+  const needs: Offer[] = updateCommands.filter((o) => o.id === "update-restart");
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
   if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "rule", detail: "Health", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
   const counts = overview.data ? severityCounts(forYou(overview.data.issues, overview.data)) : undefined;
