@@ -9,6 +9,7 @@ fn places(d: &Path) -> Places {
         access: d.join("access"),
         sy: d.join("bin/sy"),
         git: "git".into(),
+        includes: vec![],
     }
 }
 
@@ -182,4 +183,167 @@ fn an_agents_environment_is_recognised() {
     assert_eq!(agent_sign(&claude), Some("CLAUDECODE"));
     let empty = |k: &str| (k == "CURSOR_AGENT").then(String::new);
     assert_eq!(agent_sign(&empty), None, "an empty value isn't a sign");
+}
+
+// Commit identity and `sy ssh`, from the policy (item 8).
+
+const POLICY: &str = include_str!("../../../docs/stage-4/policy.example.toml");
+
+fn with_policy(d: &Path, device: &str) -> Places {
+    let mut p = setup(d);
+    let policy = crate::policy::Policy::parse(POLICY).unwrap();
+    p.includes = crate::gitconfig::includes(&policy, device, &p.access, &p.sy);
+    p
+}
+
+/// A real repo with these remotes, and what git reads for `key` in it.
+fn repo_value(p: &Places, name: &str, remotes: &[&str], key: &str) -> String {
+    let r = p.home.join(name);
+    std::fs::create_dir_all(&r).unwrap();
+    git(p, &["init", "-q", r.to_str().unwrap()]);
+    for (i, u) in remotes.iter().enumerate() {
+        git(
+            p,
+            &[
+                "-C",
+                r.to_str().unwrap(),
+                "remote",
+                "add",
+                &format!("r{i}"),
+                u,
+            ],
+        );
+    }
+    git(p, &["-C", r.to_str().unwrap(), "config", "--get", key])
+        .trim()
+        .to_owned()
+}
+
+fn git_at_least_2_36() -> bool {
+    let v = std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .unwrap();
+    let v = String::from_utf8_lossy(&v.stdout).into_owned();
+    let mut it = v.split_whitespace().nth(2).unwrap_or("0.0").split('.');
+    let major: u32 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+    let minor: u32 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+    (major, minor) >= (2, 36)
+}
+
+#[test]
+fn each_repo_commits_as_the_identity_its_remotes_route_to() {
+    if !git_at_least_2_36() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let p = with_policy(d.path(), "work-mbp");
+    apply(&p, &plan(&p), "2026-11-08T12:00:00Z").unwrap();
+    // Owner case doesn't matter; https and SSH both match.
+    assert_eq!(
+        repo_value(&p, "a", &["https://github.com/SNDS/app.git"], "user.email"),
+        "personal@example.com"
+    );
+    assert_eq!(
+        repo_value(
+            &p,
+            "b",
+            &["git@github.com:acme-employer/x.git"],
+            "user.email"
+        ),
+        "sean@acme-employer.example"
+    );
+    // Any employer remote makes it the employer identity.
+    assert_eq!(
+        repo_value(
+            &p,
+            "c",
+            &[
+                "https://github.com/snds/app.git",
+                "git@github.com:acme-employer/x.git"
+            ],
+            "user.email"
+        ),
+        "sean@acme-employer.example"
+    );
+    // Elsewhere: the person's own config, and no `sy ssh`.
+    assert_eq!(
+        repo_value(&p, "e", &["https://gitlab.com/snds/app.git"], "user.name"),
+        "Pat"
+    );
+    assert_eq!(
+        repo_value(
+            &p,
+            "f",
+            &["https://gitlab.com/snds/app.git"],
+            "core.sshCommand"
+        ),
+        ""
+    );
+    assert!(
+        repo_value(&p, "g", &["git@github.com:snds/app.git"], "core.sshCommand").ends_with("' ssh")
+    );
+    assert!(plan(&p).installed, "{:?}", plan(&p).changes);
+}
+
+#[test]
+fn a_device_without_the_class_cant_commit_in_its_repos() {
+    if !git_at_least_2_36() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let p = with_policy(d.path(), "personal-mbp");
+    apply(&p, &plan(&p), "2026-11-08T12:00:00Z").unwrap();
+    assert_eq!(
+        repo_value(&p, "a", &["https://github.com/snds/app.git"], "user.email"),
+        "personal@example.com"
+    );
+    assert_eq!(
+        repo_value(
+            &p,
+            "b",
+            &["https://github.com/acme-employer/x.git"],
+            "user.name"
+        ),
+        ""
+    );
+    let o = std::process::Command::new("git")
+        .env("HOME", &p.home)
+        .env_remove("GIT_CONFIG_GLOBAL")
+        .env_remove("GIT_AUTHOR_NAME")
+        .env_remove("GIT_COMMITTER_NAME")
+        .args([
+            "-C",
+            p.home.join("b").to_str().unwrap(),
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ])
+        .output()
+        .unwrap();
+    assert!(!o.status.success(), "git must refuse to commit here");
+}
+
+#[test]
+fn a_changed_policy_and_uninstall_still_put_every_byte_back() {
+    if !git_at_least_2_36() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let p = with_policy(d.path(), "personal-mbp");
+    let before = std::fs::read(p.home.join(".gitconfig")).unwrap();
+    apply(&p, &plan(&p), "2026-11-08T12:00:00Z").unwrap();
+    // The policy moves on (another device's classes): the second install keeps the first backup.
+    let policy = crate::policy::Policy::parse(POLICY).unwrap();
+    let mut p2 = places(d.path());
+    p2.includes = crate::gitconfig::includes(&policy, "work-mbp", &p2.access, &p2.sy);
+    let pl = plan(&p2);
+    assert!(!pl.installed);
+    apply(&p2, &pl, "2026-11-08T13:00:00Z").unwrap();
+    assert!(plan(&p2).installed, "{:?}", plan(&p2).changes);
+    uninstall(&p2);
+    assert_eq!(std::fs::read(p.home.join(".gitconfig")).unwrap(), before);
+    assert!(!crate::gitconfig::dir(&p.access).exists());
 }
