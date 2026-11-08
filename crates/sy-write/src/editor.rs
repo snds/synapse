@@ -119,7 +119,7 @@ pub fn save(
         Ok(_) => Ok(Saved::Written { hash: new_hash }),
         Err(Refused::Moved(_)) => moved(std::fs::read(&path).ok()),
         Err(Refused::Busy(_)) => Ok(Saved::Busy),
-        Err(Refused::Io(e)) => Err(e),
+        Err(Refused::Io(e) | Refused::Sealed(e)) => Err(e),
     }
 }
 
