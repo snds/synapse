@@ -6,6 +6,7 @@ import { WorkspaceSwitcher, type Place } from "@/components/Rail";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import { overviewQuery, SOURCE } from "@/lib/engine";
 import { worstCase } from "@/mock/worst";
+import { keys } from "@/lib/keys";
 
 /** Re-reads the workspace now, and says what the refresh did. */
 function IndexRefresh() {
@@ -64,7 +65,7 @@ export function TopBar({ place, onSearch }: { place: Place; onSearch: () => void
           <span className="lg:hidden">Search</span>
           <span className="hidden lg:inline">Search or run a command</span>
         </span>
-        <Kbd>⌘K</Kbd>
+        <Kbd>{keys("⌘K")}</Kbd>
       </Button>
       <IndexRefresh />
     </header>

@@ -13,6 +13,7 @@ import { filesQuery, overviewQuery, projectsQuery, proposalsQuery, skillsQuery, 
 import { setWorstCase, worstCase } from "@/mock/worst";
 import { recents, top } from "@/lib/palette";
 import { ago, says } from "@/lib/resume";
+import { keys } from "@/lib/keys";
 
 /** One offer in the palette: what it says, what it does, and an optional second action (⌘↵). */
 type Offer = {
@@ -71,7 +72,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
       { id: "simulate", label: "What will a request load?", icon: "alt_route", detail: "The load simulator", run: () => goTo("skills") },
       { id: "theme", label: dark ? "Switch to light" : "Switch to dark", icon: dark ? "light_mode" : "dark_mode", detail: "Appearance", run: () => onTheme(dark ? "light" : "dark") },
       { id: "system", label: "Match the system's appearance", icon: "contrast", detail: "Appearance", run: () => onTheme("system") },
-      { id: "copy-link", label: "Copy a link to this", icon: "link", detail: "⌘⇧C · for the app and your phone", run: onCopyLink },
+      { id: "copy-link", label: "Copy a link to this", icon: "link", detail: `${keys("⌘⇧C")} · for the app and your phone`, run: onCopyLink },
       { id: "merge", label: "Import into this workspace", icon: "input", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
       // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
       ...(SOURCE === "sample"
@@ -191,7 +192,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
           <CommandEmpty>Nothing matches “{q}”.</CommandEmpty>
           {!q ? (
             <>
-              {continueWith.length > 0 && <CommandGroup heading="Continue (⌘↵ resumes)">{continueWith.map(item)}</CommandGroup>}
+              {continueWith.length > 0 && <CommandGroup heading={`Continue (${keys("⌘↵")} resumes)`}>{continueWith.map(item)}</CommandGroup>}
               {needs.length > 0 && <CommandGroup heading="Needs you">{needs.map(item)}</CommandGroup>}
               {recent.length > 0 && <CommandGroup heading="Opened lately">{recent.map(item)}</CommandGroup>}
               <CommandGroup heading="Do">{commands.slice(0, 4).map(item)}</CommandGroup>

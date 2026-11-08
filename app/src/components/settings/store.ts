@@ -81,11 +81,12 @@ export function widestScope(kinds: ScopeKinds, ctx: PrefContext): Scope {
 
 /**
  * A write the engine doesn't take yet (Stage 4's access process). A plain browser takes every
- * write, from sample data; the app says plainly that nothing changed.
+ * write, from sample data. In the app the control is disabled up front and says why (`Later`),
+ * rather than failing after the click (mercury-flows rec 17).
  */
 export const WRITES_HERE = SOURCE === "sample";
-export function notYet(what: string) {
-  toast.info(`${what} from the app comes with Stage 4. Nothing changed.`);
+export function laterWhy(what: string): string | undefined {
+  return WRITES_HERE ? undefined : `${what} from the app comes with Stage 4.`;
 }
 
 export function usePersonas() {
@@ -118,15 +119,17 @@ export function useUpkeep() {
   return useQuery({ queryKey: ["upkeep"], queryFn: () => (SOURCE === "sample" ? sampleOnly<Upkeep>("upkeep") : Promise.resolve(null)) });
 }
 
-/** A write to one of the lists above, refreshing it after. */
+/**
+ * A write to one of the lists above, refreshing it after. `why` is set while the engine can't take
+ * it: the control shows disabled with it (`Later`).
+ */
 export function useWrite<T>(list: string, method: string, what: string) {
   const queries = useQueryClient();
-  return useMutation({
+  const why = laterWhy(what);
+  const mutation = useMutation({
     mutationFn: async (params: Record<string, unknown>) => {
-      if (!WRITES_HERE) {
-        notYet(what);
-        return null;
-      }
+      // A disabled control never calls this; a stray call changes nothing.
+      if (why) return null;
       return api<T>(method, params);
     },
     onSuccess: (r) => {
@@ -135,4 +138,5 @@ export function useWrite<T>(list: string, method: string, what: string) {
     },
     onError: (e) => toast.error(`${what} didn't work: ${String(e)}`),
   });
+  return { ...mutation, why };
 }

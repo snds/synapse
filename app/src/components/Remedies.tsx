@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner } from "@unicron/ui";
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { toast } from "sonner";
 import { usePref } from "@/components/settings/store";
 import { COST_LIMITS_KEY, DEFAULT_LIMITS, likelyCost, limitsOf, mayStop, usd, type CostLimits } from "@/lib/cost";
@@ -126,8 +126,8 @@ export function FixMark({ paths }: { paths: string[] }) {
 export const isBulk = (scope: FixScope) => !scope.paths?.length && (scope.checks === undefined || scope.checks.length > 1);
 
 /**
- * Fixes `scope` with Claude (F22, D114). It opens a short confirmation first, then the cost check;
- * nothing runs before both. One file or one kind of fix is drafted for you to review; a bulk fix
+ * Fixes `scope` with Claude (F22, D114). It opens one review, with the files and the likely cost;
+ * nothing runs before its Start. One file or one kind of fix is drafted for you to review; a bulk fix
  * is made and committed when the run ends.
  */
 export function AgentFix({ scope, label, variant = "default" }: {
@@ -204,15 +204,15 @@ function LeftOut({ e }: { e: AgentFixEstimate }) {
 }
 
 /**
- * The confirmation, in two steps: what the run does, then what it will likely cost. A bulk fix
- * says only that the fixes will be made, committed and merged; one kind of fix names its files
- * and says what changes, in a plain sentence.
+ * The one review before a fix runs (mercury-flows rec 16): what it covers, what changes, and what
+ * it will likely cost, then Start. Two clicks from the button: open, then Start. A bulk fix says
+ * only that the fixes will be made, committed and merged; one kind of fix names its files and says
+ * what changes, in a plain sentence.
  */
 function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: boolean; onClose: () => void }) {
   const queries = useQueryClient();
   const est = useQuery(agentFixEstimateQuery(scope));
   const { limits } = useCostLimits();
-  const [step, setStep] = useState<"what" | "cost">("what");
   const e = est.data;
   const plan = e ? planOf(e) : [];
   const start = useMutation({
@@ -225,7 +225,6 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
     },
     onError: (err) => toast.error(`${bulk ? "Fixing" : "Drafting"} didn't start: ${String(err)}`),
   });
-  if (step === "cost" && e) return <CostCheck tokens={e.tokens} limits={limits} pending={start.isPending} onBack={() => setStep("what")} onStart={() => start.mutate()} onClose={onClose} />;
   const verb = bulk ? "Fix" : "Draft";
   const title = !e ? `${verb} fixes` : bulk ? `Fix ${counted(e.issues, "issue")} in ${counted(e.files, "file")}` : plan.length === 1 ? plan[0].what : `Fix ${counted(e.issues, "issue")} in ${counted(e.files, "file")}`;
   return (
@@ -262,12 +261,13 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
                 </section>
               ))}
             <LeftOut e={e} />
+            <LikelyCost tokens={e.tokens} limits={limits} onSettings={onClose} />
           </div>
         )}
         <DialogFooter sticky>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!e?.files} onClick={() => setStep("cost")}>
-            <Icon name={bulk ? "build_circle" : "edit_note"} /> {e?.files ? `${verb} ${bulk ? e.issues.toLocaleString() : counted(e.files, "fix", "fixes")}` : verb}
+          <Button disabled={!e?.files || start.isPending} onClick={() => start.mutate()}>
+            {start.isPending ? <Spinner /> : <Icon name="play_arrow" />} Start
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -276,58 +276,38 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
 }
 
 /**
- * The cost check before any agent run (Sean's app feedback, 2026-10-28): the tokens it will
- * likely use and what that will likely cost, the same for every agent, with the limits it runs
- * under and a way to change them in Settings.
+ * What a run will likely cost, as one figure (Sean's app feedback, 2026-10-28; mercury-flows
+ * rec 16). The limits it runs under are in the tooltip, and a line says so only when the run may
+ * reach its limit. The same for every agent.
  */
-export function CostCheck({ tokens: n, limits, pending, onBack, onStart, onClose }: {
-  tokens: number;
-  limits: CostLimits;
-  pending?: boolean;
-  onBack?: () => void;
-  onStart: () => void;
-  onClose: () => void;
-}) {
+function LikelyCost({ tokens: n, limits, onSettings }: { tokens: number; limits: CostLimits; onSettings: () => void }) {
   const navigate = useNavigate();
   const likely = likelyCost(n);
+  const stops = mayStop(n, limits);
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Check the likely cost</DialogTitle>
-          <DialogDescription>Nothing runs until you start it.</DialogDescription>
-        </DialogHeader>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 rounded-md bg-muted px-3 py-2.5">
-          <dt className="type-support">Likely use</dt>
-          <dd className="type-body-strong tabular-nums">{likely.tokens}</dd>
-          <dt className="type-support">Likely cost</dt>
-          <dd className="type-body-strong tabular-nums">{likely.dollars}</dd>
-          <dt className="type-support">Limits</dt>
-          <dd className="type-body tabular-nums">
-            {usd(limits.per_file)} a file, {usd(limits.per_run)} a run
-          </dd>
-        </dl>
-        <p className="type-support">
-          {mayStop(n, limits) ? `The run may reach its ${usd(limits.per_run)} limit; files past it aren't fixed. ` : "Each file stops at its limit, and the run at its own. "}
-          <button
-            type="button"
-            className="text-primary underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              onClose();
-              void navigate({ to: "/settings", search: { section: "costs" } });
-            }}
-          >
-            Change the cost limits
-          </button>
-        </p>
-        <DialogFooter>
-          {onBack ? <Button variant="outline" onClick={onBack}>Back</Button> : <Button variant="outline" onClick={onClose}>Cancel</Button>}
-          <Button disabled={pending} onClick={onStart}>
-            {pending ? <Spinner /> : <Icon name="play_arrow" />} Start
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span className="type-support">Likely cost</span>
+        <Tooltip>
+          <TooltipTrigger render={<span className="type-body-strong tabular-nums" tabIndex={0} />}>{likely.dollars}</TooltipTrigger>
+          <TooltipContent>
+            {likely.tokens}. Limits: {usd(limits.per_file)} a file, {usd(limits.per_run)} a run.
+          </TooltipContent>
+        </Tooltip>
+        <span className="flex-1" />
+        <button
+          type="button"
+          className="type-support text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+          onClick={() => {
+            onSettings();
+            void navigate({ to: "/settings", search: { section: "costs" } });
+          }}
+        >
+          Limits
+        </button>
+      </div>
+      {stops && <p className="type-support">May reach its {usd(limits.per_run)} limit; files past it aren't fixed.</p>}
+    </div>
   );
 }
 

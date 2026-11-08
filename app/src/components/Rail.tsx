@@ -12,6 +12,7 @@ import { PersonaDot } from "@/components/settings/Controls";
 import { usePersonas, usePref, useWorkspaces, useWrite } from "@/components/settings/store";
 import { initials } from "@/components/settings/YouSections";
 import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
+import { keys } from "@/lib/keys";
 
 /**
  * The rail's places: the workspace itself (Sean's review, F4 and F5). What connects the workspace
@@ -158,7 +159,7 @@ export function Rail({ place, collapsed = false, onCollapse }: { place: Place; c
             label={collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons"}
             icon={collapsed ? "left_panel_open" : "left_panel_close"}
             size="icon-sm"
-            shortcut="⌘\\"
+            shortcut={keys("⌘\\")}
             onClick={() => onCollapse(!collapsed)}
           />
         </div>
@@ -196,7 +197,7 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="type-overline">On this device</DropdownMenuLabel>
           {(list.data ?? []).map((w) => (
-            <DropdownMenuItem key={w.path} onClick={() => !w.open && switchTo.mutate({ path: w.path })}>
+            <DropdownMenuItem key={w.path} disabled={!w.open && !!switchTo.why} onClick={() => !w.open && switchTo.mutate({ path: w.path })}>
               <Icon name="folder_special" fill={w.open} />
               <span className="min-w-0 flex-1 truncate">{w.name}</span>
               {w.open && <Icon name="check" />}
@@ -288,7 +289,7 @@ function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => void navigate({ to: "/settings" })}>
             <Icon name="settings" /> Settings
-            <DropdownMenuShortcut>⌘,</DropdownMenuShortcut>
+            <DropdownMenuShortcut>{keys("⌘,")}</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem disabled>
             <Icon name="lock" /> Lock (waits for signing)

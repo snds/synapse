@@ -6,8 +6,13 @@
 //!   remote clients are refused, and each client process is checked.
 //! - [`mac`] (Mac): notifications with the app's identity, the login item, and the signals that
 //!   lock the service (Stage 2 item 14).
+//! - [`toast`] (Windows) and [`freedesktop`] (Linux): notifications, with no `unsafe`.
 
+#[cfg(target_os = "linux")]
+pub mod freedesktop;
 #[cfg(target_os = "macos")]
 pub mod mac;
 #[cfg(windows)]
 pub mod pipe;
+#[cfg(windows)]
+pub mod toast;

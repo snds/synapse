@@ -118,6 +118,62 @@ pub fn load() -> Result<Value, String> {
     }))
 }
 
+/// The saved entries, for the service's own reading (Settings → Notifications).
+pub fn current() -> Vec<Value> {
+    read().map(|s| entries(&s)).unwrap_or_default()
+}
+
+/// Who reads a preference: a device, a surface and the persona in focus, as in
+/// `app/src/lib/prefs.ts`.
+#[derive(Debug, Clone)]
+pub struct Reader {
+    pub device: String,
+    pub surface: &'static str,
+    pub persona: Option<String>,
+}
+
+impl Reader {
+    /// The tray service on this device, with the persona this device is focused on.
+    pub fn service(list: &[Value], device: String) -> Reader {
+        let mut r = Reader {
+            device,
+            surface: "tray",
+            persona: None,
+        };
+        r.persona = resolve(list, "persona.focus", &r)
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        r
+    }
+}
+
+/// The value `who` sees for `key`, the same pick the app makes (`resolve` in
+/// `app/src/lib/prefs.ts`): this device's own entry, then the surface's, the persona's, then
+/// everywhere's. `None`: nothing is set, so the default applies.
+pub fn resolve<'a>(list: &'a [Value], key: &str, who: &Reader) -> Option<&'a Value> {
+    let mine: Vec<&Value> = list
+        .iter()
+        .filter(|e| e.get("key").and_then(Value::as_str) == Some(key))
+        .collect();
+    for kind in ["device", "surface", "persona", "everywhere"] {
+        let id = match kind {
+            "device" => Some(who.device.as_str()),
+            "surface" => Some(who.surface),
+            "persona" => who.persona.as_deref(),
+            _ => None,
+        };
+        let hit = mine.iter().find(|e| {
+            let scope = &e["scope"];
+            scope["kind"].as_str() == Some(kind)
+                && (kind == "everywhere" || (id.is_some() && scope["id"].as_str() == id))
+        });
+        if let Some(e) = hit {
+            return e.get("value");
+        }
+    }
+    None
+}
+
 /// Writes a file through a temporary one, so a crash never leaves half a file.
 fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
@@ -492,5 +548,37 @@ mod tests {
     fn the_backup_is_on_only_when_its_key_is_true() {
         assert!(!backup_on(&[entry(BACKUP_KEY, "everywhere", json!(false))]));
         assert!(backup_on(&[entry(BACKUP_KEY, "everywhere", json!(true))]));
+    }
+
+    #[test]
+    fn the_service_picks_the_most_specific_entry_as_the_app_does() {
+        let scoped = |kind: &str, id: &str, value: Value| {
+            json!({"key": "notify.approvals", "scope": {"kind": kind, "id": id}, "value": value})
+        };
+        let list = vec![
+            entry("notify.approvals", "everywhere", json!(true)),
+            scoped("persona", "work", json!(false)),
+            json!({"key": "persona.focus", "scope": {"kind": "device", "id": "desk"}, "value": "work"}),
+        ];
+        let desk = Reader::service(&list, "desk".to_owned());
+        assert_eq!(desk.persona.as_deref(), Some("work"));
+        assert_eq!(
+            resolve(&list, "notify.approvals", &desk),
+            Some(&json!(false))
+        );
+        let laptop = Reader::service(&list, "laptop".to_owned());
+        assert_eq!(
+            resolve(&list, "notify.approvals", &laptop),
+            Some(&json!(true))
+        );
+        let mut mine = list.clone();
+        mine.push(scoped("device", "desk", json!(true)));
+        mine.push(scoped("surface", "tray", json!(false)));
+        assert_eq!(
+            resolve(&mine, "notify.approvals", &desk),
+            Some(&json!(true)),
+            "the device's own choice wins"
+        );
+        assert_eq!(resolve(&list, "notify.sync", &desk), None);
     }
 }
