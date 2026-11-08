@@ -91,6 +91,11 @@ export function followUpdates(queries: QueryClient, client: UpdateClient = updat
 }
 
 /** The one status line under "Check for updates". */
+/** When the automatic check runs, for the switch's description: the local channel looks every five minutes. */
+export function autoCheckWhen(s: Pick<UpdateStatus, "channel">): string {
+  return s.channel === "local" ? "When the app opens, and every five minutes." : "When the app opens, and every six hours.";
+}
+
 export function updateLine(s: UpdateStatus, appName: string): string {
   if (!s.enabled) return s.off ?? "Updates are off in this build.";
   switch (s.state) {
@@ -117,7 +122,7 @@ export function updateLine(s: UpdateStatus, appName: string): string {
 
 /** Where updates come from, as Settings names it. */
 export function channelName(s: Pick<UpdateStatus, "channel">): string {
-  return s.channel === "local" ? "local builds from this Mac" : s.channel === "main" ? "main channel (every merged change)" : "stable channel";
+  return s.channel === "local" ? "builds made on this Mac" : s.channel === "main" ? "main channel (every merged change)" : "stable channel";
 }
 
 /** Whether "Check for updates" can be pressed now. */

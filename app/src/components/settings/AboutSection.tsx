@@ -4,7 +4,7 @@ import { Button, Icon, Switch } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { Group, Row, SettingsPage } from "@/components/settings/Controls";
 import {
-  aboutControls, channelName, errorText, isStatus, runUpdate, updateLine, updates, updateStatusQuery,
+  aboutControls, autoCheckWhen, channelName, errorText, isStatus, runUpdate, updateLine, updates, updateStatusQuery,
   type UpdateAction, type UpdateClient, type UpdateStatus,
 } from "@/lib/updates";
 
@@ -88,7 +88,7 @@ function AboutGroups({ s, app, error, onAction, onAuto }: {
           <Row
             label="Check automatically"
             htmlFor="update-auto"
-            description="When the app opens, and every six hours."
+            description={autoCheckWhen(s)}
             control={<Switch id="update-auto" checked={s.auto_check} onCheckedChange={(on: boolean) => onAuto(on)} />}
           />
         )}

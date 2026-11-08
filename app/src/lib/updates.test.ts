@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  aboutControls, channelName, runUpdate, shellUpdates, updateBadge, updateLine, updateOffers,
+  aboutControls, autoCheckWhen, channelName, runUpdate, shellUpdates, updateBadge, updateLine, updateOffers,
   UPDATE_EVENT, type UpdateClient, type UpdateState, type UpdateStatus,
 } from "./updates.ts";
 import { sampleUpdates } from "../mock/updates.ts";
@@ -47,7 +47,9 @@ test("the status line for every state", () => {
 });
 
 test("the channel's name", () => {
-  assert.equal(channelName({ channel: "local" }), "local builds from this Mac");
+  assert.equal(channelName({ channel: "local" }), "builds made on this Mac");
+  assert.equal(autoCheckWhen({ channel: "local" }), "When the app opens, and every five minutes.");
+  assert.equal(autoCheckWhen({ channel: "main" }), "When the app opens, and every six hours.");
   assert.equal(channelName({ channel: "main" }), "main channel (every merged change)");
   assert.equal(channelName({ channel: "stable" }), "stable channel");
 });
