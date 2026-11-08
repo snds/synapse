@@ -159,3 +159,52 @@ fn activity_says_whether_the_chain_holds() {
     let a = activity(d.path(), 10);
     assert!(!a.chain_ok && a.chain.contains("cut short"), "{}", a.chain);
 }
+
+#[test]
+fn integrations_are_one_list_per_persona_and_employer_ones_stay_on_their_device() {
+    let d = folder(Some(POLICY));
+    // Personal MBP: personal connections only; the employer class is named as not here.
+    let v = integrations(d.path(), "personal-mbp.local", None);
+    assert_eq!(v.device.as_deref(), Some("personal-mbp"));
+    let classes: Vec<&str> = v.personas.iter().map(|p| p.class.as_str()).collect();
+    assert_eq!(classes, ["personal"]);
+    assert_eq!(v.not_on_this_device, ["employer"]);
+    let rows: Vec<(&str, &str, &str)> = v.personas[0]
+        .rows
+        .iter()
+        .map(|r| (r.kind.as_str(), r.name.as_str(), r.identity.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("mcp", "linear-sy", "linear-personal"),
+            ("cli", "gh", "gh-personal"),
+            ("cli", "git", "gh-personal"),
+        ]
+    );
+    assert_eq!(v.personas[0].rows[0].account.as_deref(), Some("snds"));
+    assert_eq!(
+        v.personas[0].rows[0].tool_policy,
+        ["Reads and writes allowed"]
+    );
+    // Work MBP: both, personal first; the employer's Jira waits for an OK and never deletes.
+    let w = integrations(d.path(), "work-mbp.local", None);
+    assert_eq!(w.personas.len(), 2);
+    assert_eq!(w.personas[1].class, "employer");
+    let jira = w.personas[1]
+        .rows
+        .iter()
+        .find(|r| r.name == "jira-sy")
+        .unwrap();
+    assert_eq!(
+        jira.tool_policy,
+        ["Writes wait for your OK; reads allowed", "Never: delete_*"]
+    );
+    assert!(w.not_on_this_device.is_empty());
+    // A device the policy doesn't name gets the open class only.
+    let u = integrations(d.path(), "someone-else", None);
+    assert_eq!(u.personas.len(), 1);
+    // No policy: nothing, and why.
+    let none = integrations(folder(None).path(), "x", None);
+    assert!(none.personas.is_empty());
+}
