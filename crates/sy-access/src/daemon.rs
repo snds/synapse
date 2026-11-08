@@ -416,7 +416,43 @@ pub struct Renewal {
     pub refresh: crate::signin::Secret,
     pub token_endpoint: String,
     pub client_id: String,
+    /// The MCP server the token is for (RFC 8707); empty for a GitHub App.
     pub resource: String,
+    pub kind: RenewKind,
+}
+
+/// Which refresh a held token takes (D209).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RenewKind {
+    /// An MCP server's OAuth refresh, with `resource` (item 12).
+    #[default]
+    McpOAuth,
+    /// A GitHub App's user token (D112): GitHub's own refresh, due in the last 15 minutes of
+    /// the token's 8 hours.
+    GitHubApp,
+}
+
+impl RenewKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::McpOAuth => "mcp-oauth",
+            Self::GitHubApp => "github-app",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "mcp-oauth" => Some(Self::McpOAuth),
+            "github-app" => Some(Self::GitHubApp),
+            _ => None,
+        }
+    }
+    /// Seconds before expiry when a renewal is due.
+    pub fn ahead_s(self) -> i64 {
+        match self {
+            Self::McpOAuth => 60,
+            Self::GitHubApp => crate::signin::REFRESH_AHEAD_S,
+        }
+    }
 }
 
 impl Held {
@@ -429,14 +465,33 @@ impl Held {
                 token_endpoint: g.token_endpoint,
                 client_id: g.client_id,
                 resource: g.resource,
+                kind: RenewKind::McpOAuth,
+            }),
+        }
+    }
+
+    /// A GitHub App sign-in's tokens (D112), renewed at GitHub's token endpoint `endpoint`.
+    pub fn from_github(t: crate::signin::Tokens, endpoint: &str, client_id: &str) -> Self {
+        Self {
+            token: t.access,
+            expires_at: t.expires_at,
+            renewal: t.refresh.map(|refresh| Renewal {
+                refresh,
+                token_endpoint: endpoint.to_owned(),
+                client_id: client_id.to_owned(),
+                resource: String::new(),
+                kind: RenewKind::GitHubApp,
             }),
         }
     }
 }
 
+/// GitHub's token endpoint under its web address (`https://github.com`).
+pub const GITHUB_TOKEN_PATH: &str = "/login/oauth/access_token";
+
 /// Renews a held token with its refresh token. The network call runs with the store unlocked.
 pub fn renew_held(tokens: &Tokens, identity: &str) -> Option<crate::signin::Secret> {
-    let (endpoint, client, resource, refresh) = {
+    let (endpoint, client, resource, refresh, kind) = {
         let t = tokens.lock().ok()?;
         let r = t.get(identity)?.renewal.as_ref()?;
         (
@@ -444,13 +499,28 @@ pub fn renew_held(tokens: &Tokens, identity: &str) -> Option<crate::signin::Secr
             r.client_id.clone(),
             r.resource.clone(),
             crate::signin::Secret::new(r.refresh.expose().as_bytes().to_vec()),
+            r.kind,
         )
     };
-    let g = crate::mcp_oauth::refresh(&endpoint, &client, &resource, &refresh, now_s()).ok()?;
-    let fresh = crate::signin::Secret::new(g.access.expose().as_bytes().to_vec());
+    let held = match kind {
+        RenewKind::McpOAuth => Held::from_grant(
+            crate::mcp_oauth::refresh(&endpoint, &client, &resource, &refresh, now_s()).ok()?,
+        ),
+        RenewKind::GitHubApp => {
+            let web = endpoint.strip_suffix(GITHUB_TOKEN_PATH)?;
+            let ep = crate::signin::Endpoints {
+                web: web.to_owned(),
+                ..Default::default()
+            };
+            let t = crate::signin::refresh(&crate::signin::Https, &ep, &client, &refresh, now_s())
+                .ok()?;
+            Held::from_github(t, &endpoint, &client)
+        }
+    };
+    let fresh = crate::signin::Secret::new(held.token.expose().as_bytes().to_vec());
     // The renewed token is kept where the old one was; if the vault refuses, it's still held.
     let class = tokens.class(identity);
-    let _ = tokens.keep(identity, class.as_deref(), Held::from_grant(g));
+    let _ = tokens.keep(identity, class.as_deref(), held);
     Some(fresh)
 }
 
@@ -646,7 +716,7 @@ pub fn ask(
     d
 }
 
-fn now_s() -> i64 {
+pub(crate) fn now_s() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
@@ -750,12 +820,13 @@ pub fn token_for(
                 crate::signin::Secret::new(h.token.expose().as_bytes().to_vec()),
                 h.expires_at,
                 h.renewal.is_some(),
+                h.renewal.as_ref().map_or(60, |r| r.kind.ahead_s()),
             )
         })
     });
-    if let Some((tok, expires, renewable)) = held {
+    if let Some((tok, expires, renewable, ahead)) = held {
         // About to expire: renew first, if the sign-in left a way to.
-        if expires.is_some_and(|e| e <= now_s() + 60) {
+        if expires.is_some_and(|e| e <= now_s() + ahead) {
             if renewable && let Some(fresh) = renew_held(&ctx.tokens, &identity.id) {
                 return Ok(fresh);
             }
@@ -851,6 +922,177 @@ fn credential(
         "outcome": {"outcome": "release", "identity": id},
         "username": account,
         "password": token.expose(),
+    })
+}
+
+/// `ssh.load`'s params: a helper names the request, as for `credential`; the admin CLI may name
+/// the identity instead (for `sy-access ssh-key check`). Either names the agent to load into.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SshLoad {
+    #[serde(default)]
+    ask: Option<Ask>,
+    #[serde(default)]
+    identity: Option<String>,
+    agent: String,
+}
+
+/// `ssh.keep` keeps an identity's private key in the vault and its public key beside it;
+/// `ssh.forget` removes both (D209). The key arrives in `params["private_key"]` and is wiped
+/// from the params once copied.
+fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String> {
+    let identity = params["identity"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or("identity is needed")?;
+    let policy = load_policy(&ctx.data)?;
+    let class = policy
+        .identity(&identity)
+        .map(|i| i.class.clone())
+        .ok_or_else(|| format!("no identity {identity} in the policy"))?;
+    let name = crate::ssh::vault_name(&identity);
+    let now = std::time::Instant::now();
+    if method == "ssh.forget" {
+        let kept = match ctx.tokens.vault() {
+            Some(v) => v.remove(&name, now)?,
+            None => false,
+        };
+        let p = crate::ssh::key_path(&ctx.data, &identity);
+        let public = p.exists();
+        if public {
+            std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+        return Ok(
+            json!({"identity": identity, "private_removed": kept, "public_removed": public}),
+        );
+    }
+    let public = params["public_key"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or("public_key is needed")?;
+    let private = match params.get_mut("private_key").map(Value::take) {
+        Some(Value::String(mut t)) => {
+            let s = crate::signin::Secret::new(t.as_bytes().to_vec());
+            zeroize::Zeroize::zeroize(&mut t);
+            Some(s)
+        }
+        _ => None,
+    };
+    if !crate::ssh::public_ok(&public) {
+        return Err("public_key isn't an SSH public key".into());
+    }
+    if let Some(private) = private {
+        let v = ctx.tokens.vault().ok_or(
+            "this platform has no secure storage yet, so a private key can't be kept here; keep it in your SSH agent and import only its public key",
+        )?;
+        v.put(
+            &name,
+            &class,
+            &Held {
+                token: private,
+                expires_at: None,
+                renewal: None,
+            },
+            now,
+        )?;
+    }
+    let kept = ctx
+        .tokens
+        .vault()
+        .and_then(|v| v.get(&name, &class, now).ok().flatten())
+        .is_some();
+    let p = crate::ssh::write_public(&ctx.data, &identity, &public)?;
+    Ok(json!({"identity": identity, "public_key": p.display().to_string(), "private_kept": kept}))
+}
+
+/// `ssh.load`: decides like `credential` (logged as `ssh`), then, for a release whose identity's
+/// private key is kept in the vault, adds it to the named SSH agent for a few minutes. A key in
+/// your own agent (D205) needs nothing loaded, so `loaded` is false and `sy ssh` goes on.
+fn ssh_load(ctx: &Ctx, s: &Session, p: SshLoad) -> Value {
+    let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
+    let id = match (p.ask, p.identity, s.role) {
+        (Some(a), None, _) => {
+            if a.as_identity.is_some() {
+                return refused("only the admin CLI may override with `as`".into(), "");
+            }
+            let target = match a.target {
+                AskTarget::Repo(u) => Target::Repo(u),
+                AskTarget::Service(x) => Target::Service(x),
+                AskTarget::Default => Target::Default,
+            };
+            let d = ask(ctx, target.clone(), a.remotes, a.surface.clone(), None);
+            let logged = record(ctx, s, "ssh", &target, a.surface.as_deref(), &d);
+            let Some(id) = d.released().map(str::to_owned) else {
+                return serde_json::to_value(&d).unwrap_or(Value::Null);
+            };
+            if let Err(e) = logged {
+                return refused(
+                    format!("the audit log couldn't record this ({e})"),
+                    "check the access process's folder",
+                );
+            }
+            id
+        }
+        (None, Some(id), Role::Admin) => id,
+        (None, Some(_), _) => {
+            return refused("only the admin CLI may name the identity".into(), "");
+        }
+        _ => {
+            return refused(
+                "name the request (ask) or, for the admin CLI, the identity".into(),
+                "",
+            );
+        }
+    };
+    let Ok(policy) = load_policy(&ctx.data) else {
+        return refused("the policy changed while deciding".into(), "try again");
+    };
+    let Some(identity) = policy.identity(&id) else {
+        return refused(format!("{id} isn't defined"), "fix the policy");
+    };
+    // D110 holds here too: only the open class is served until callers are checked by signature.
+    if identity.class != OPEN_CLASS {
+        return refused(
+            format!(
+                "{id} is {}, and only {OPEN_CLASS} identities are served until builds are signed (D110)",
+                identity.class
+            ),
+            "wait for signed builds",
+        );
+    }
+    let name = crate::ssh::vault_name(&id);
+    let kept = match ctx.tokens.vault() {
+        Some(v) => match v.get(&name, &identity.class, std::time::Instant::now()) {
+            Ok(k) => k,
+            Err(e) => {
+                return refused(
+                    format!("{id}'s kept SSH key can't be opened: {e}"),
+                    "sy-access status",
+                );
+            }
+        },
+        None => None,
+    };
+    let loaded = match kept {
+        None => false,
+        Some(h) => {
+            let agent = match crate::ssh::agent_ok(&p.agent) {
+                Ok(a) => a,
+                Err(e) => {
+                    return refused(e, "start an SSH agent, or name its socket in IdentityAgent");
+                }
+            };
+            if let Err(e) = crate::ssh::add_to_agent(&agent, &h.token, crate::ssh::AGENT_LIFETIME_S)
+            {
+                return refused(e, "use the system's SSH agent for this host");
+            }
+            true
+        }
+    };
+    json!({
+        "outcome": {"outcome": "release", "identity": id},
+        "loaded": loaded,
+        "lifetime_s": if loaded { Some(crate::ssh::AGENT_LIFETIME_S) } else { None },
     })
 }
 
@@ -1093,24 +1335,41 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 };
                 let refresh = secret("refresh");
                 let text = |k: &str| params[k].as_str().map(str::to_owned);
-                let renewal = match (
-                    refresh,
-                    text("token_endpoint"),
-                    text("client_id"),
-                    text("resource"),
-                ) {
+                let kind = match params["renew_kind"].as_str() {
+                    None => RenewKind::McpOAuth,
+                    Some(k) => match RenewKind::parse(k) {
+                        Some(k) => k,
+                        None => {
+                            return Some(error(&id, BAD_PARAMS, "renew_kind isn't known"));
+                        }
+                    },
+                };
+                // A GitHub App's refresh names no resource.
+                let resource =
+                    text("resource").or_else(|| (kind == RenewKind::GitHubApp).then(String::new));
+                let renewal = match (refresh, text("token_endpoint"), text("client_id"), resource) {
                     (Some(refresh), Some(token_endpoint), Some(client_id), Some(resource)) => {
                         if !crate::mcp_oauth::safe_url(&token_endpoint) {
                             return Some(error(&id, BAD_PARAMS, "token_endpoint must be https"));
+                        }
+                        if kind == RenewKind::GitHubApp
+                            && !token_endpoint.ends_with(GITHUB_TOKEN_PATH)
+                        {
+                            return Some(error(
+                                &id,
+                                BAD_PARAMS,
+                                "a GitHub App's token_endpoint ends in /login/oauth/access_token",
+                            ));
                         }
                         Some(Renewal {
                             refresh,
                             token_endpoint,
                             client_id,
                             resource,
+                            kind,
                         })
                     }
-                    (None, None, None, None) => None,
+                    (None, None, None, _) => None,
                     _ => {
                         return Some(error(
                             &id,
@@ -1216,6 +1475,34 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 AskTarget::Default => Target::Default,
             };
             credential(ctx, s, target, a.remotes, a.surface)
+        }
+        "ssh.keep" | "ssh.forget" => {
+            if s.role != Role::Admin {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("{} is only for the admin CLI", msg.method),
+                ));
+            }
+            let mut params = params;
+            match ssh_keep(ctx, &msg.method, &mut params) {
+                Ok(v) => v,
+                Err(e) => return Some(error(&id, INVALID, e)),
+            }
+        }
+        "ssh.load" => {
+            if !allowed(&[Role::Helper, Role::Admin]) {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!("ssh.load isn't for the {} role", s.role.name()),
+                ));
+            }
+            let p: SshLoad = match serde_json::from_value(params) {
+                Ok(p) => p,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            ssh_load(ctx, s, p)
         }
         "policy.check" => {
             if !allowed(&[Role::Ui, Role::Admin]) {

@@ -286,13 +286,32 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 - **Expiry warnings:** Watch flags expiry at least 7 days ahead, even if the policy asks for fewer.
 - **Tokens never print.** A token is a `Secret`: it can't be printed, logged or serialized, and it's wiped from memory when dropped. GitHub's answer text and the token's own string are wiped once copied. The JSON parser's working copies are a residual, measured by item 6's leak tests (A6).
 - **HTTPS** goes through `ureq`, using the operating system's trust store, so a company certificate authority works on the Work MBP.
-- **`sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)`** runs one sign-in and its checks, then lets the token go. Keeping it is item 6.
+- **`sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)`** runs one sign-in and its checks. Since D209, the access process keeps a token that passes (below).
 - **Tests:** 8 against a stand-in GitHub (the device flow, refresh, S11, the limits, nothing printed), plus one real HTTP round trip on a local socket.
 
 **Not yet:**
-- keeping tokens (item 6);
-- SSH keys per identity, which come with storage;
+- ~~keeping tokens (item 6)~~ **built 2026-11-08** (below);
+- ~~SSH keys per identity, which come with storage~~ **built 2026-11-08** (below);
 - other providers (Linear's OAuth comes with the gateway, item 12).
+
+**Built 2026-11-08, on the new storage** ([D209](../plan/decisions.md#d209); `crates/sy-access/src/ssh.rs`, `daemon.rs`, `main.rs`):
+
+- **A sign-in is kept.** `sy-access signin <identity> (--github-app … | --from-gh | --token-stdin)` hands a token to the running access process only after `verify` passes: the identity's own account (S11), and within its scope and lifetime limits. The access process keeps it in the vault (item 6), in the identity's class. A token that fails `verify` is never kept.
+- **A GitHub App token renews itself.** The device flow's refresh token is kept beside the token, marked as GitHub's kind of refresh. The access process renews it at GitHub's token endpoint in the token's last 15 minutes, when it's next asked for (an MCP server's token keeps its one-minute window). The renewed token replaces the old one in the vault. A refused refresh says to sign in again.
+- **SSH keys per identity:** `sy-access ssh-key generate|import|remove|check <identity>`.
+  - `generate` makes an ed25519 key with `ssh-keygen` in a scratch folder only you can open. The private half goes into the vault, sealed in the identity's class. The scratch file is overwritten and removed. The public half goes to `ssh/<identity>.pub`, and the command prints it to add to the identity's account.
+  - `import --private <file>` does the same for a key you have. A key with a passphrase is refused, since it can't be loaded unattended. `import --public <file>` takes only the public key, for a key that stays in your own agent (D205's way).
+  - `check` signs in to GitHub with only that key (`ssh -T`) and checks the greeting names the identity's own account. A key on another account is refused (S11), with which account to remove it from.
+  - `remove` deletes both halves.
+- **`sy ssh` with a kept key:** it asks the access process with the new `ssh.load` (helpers name the request; only the admin CLI may name an identity). The rules decide, as for `credential`, and it's logged as `ssh`. For a released identity whose key is in the vault, the access process adds it to the agent `ssh` will use (`IdentityAgent`, else `SSH_AUTH_SOCK`; a socket you own) with `ssh-add -t 300`, from its stdin. The agent forgets it after 5 minutes. A key in your own agent needs nothing loaded. D110 holds: an employer identity's key is never loaded.
+- **Tested** with OpenSSH 9.6 and a throwaway `ssh-agent`:
+  - a generated key's private half is in no file in plain;
+  - a passphrase key is refused;
+  - a helper can't keep keys or name an identity;
+  - the personal repo's key reaches the agent, an employer repo's doesn't, and with no agent named nothing is loaded.
+
+  The GitHub App renewal was tested against a stand-in token endpoint, including after a restart.
+- **Residual:** while a kept key is in the agent (up to 5 minutes), any program running as you that can reach the agent can sign with it, as with any agent key. An agent that holds only its own keys (a password manager's) can't take an added key, and `sy ssh` says to use the system agent for that host.
 
 **Your GitHub App (D112), when you're ready:**
 1. Go to github.com → Settings → Developer settings → GitHub Apps → **New GitHub App**.

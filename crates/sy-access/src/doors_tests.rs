@@ -354,7 +354,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
     ]))
     .unwrap();
     // No public key yet: refused, saying where it goes.
-    let e = key_for(&g, &r, d.path()).unwrap_err();
+    let e = key_for(&g, &r, d.path(), None).unwrap_err();
     assert!(
         e.contains("has no SSH key") && e.contains("gh-personal.pub"),
         "{e}"
@@ -363,7 +363,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
     std::fs::create_dir_all(key.parent().unwrap()).unwrap();
     std::fs::write(&key, "ssh-ed25519 AAAA personal\n").unwrap();
     assert_eq!(
-        key_for(&g, &r, d.path()).unwrap(),
+        key_for(&g, &r, d.path(), None).unwrap(),
         ("gh-personal".to_owned(), key)
     );
     // An employer repo on this device: refused, whatever keys are there.
@@ -372,7 +372,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
         "git-receive-pack 'acme-employer/app.git'",
     ]))
     .unwrap();
-    assert!(key_for(&g, &r, d.path()).is_err());
+    assert!(key_for(&g, &r, d.path(), None).is_err());
     // No process: refused.
     let none = tempfile::tempdir().unwrap();
     let g = parse(&strings(&[
@@ -380,7 +380,7 @@ fn sy_ssh_offers_the_key_of_the_identity_the_rules_give() {
         "git-upload-pack 'snds/app.git'",
     ]))
     .unwrap();
-    let e = key_for(&g, &r, none.path()).unwrap_err();
+    let e = key_for(&g, &r, none.path(), None).unwrap_err();
     assert!(e.contains("isn't running"), "{e}");
 }
 
@@ -481,4 +481,231 @@ fn sy_run_places_a_token_only_where_the_rules_give_that_identity() {
         )
         .is_err()
     );
+}
+
+// SSH keys on the new storage (item 7, D209).
+
+fn have_ssh() -> bool {
+    ["ssh-keygen", "ssh-agent", "ssh-add"].iter().all(|t| {
+        std::process::Command::new(t)
+            .arg("-?")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok()
+    })
+}
+
+#[test]
+fn ssh_key_text_is_checked() {
+    use crate::ssh::{agent_of, github_login, public_ok};
+    let key = format!("ssh-ed25519 {} gh-personal", "A".repeat(68));
+    assert!(public_ok(&key));
+    assert!(!public_ok("ssh-ed25519 short"));
+    assert!(!public_ok(&format!("ssh-dss {}", "A".repeat(68))));
+    assert!(!public_ok(&format!(
+        "{key}\nssh-ed25519 {}",
+        "B".repeat(68)
+    )));
+    assert!(!public_ok(&format!(
+        "ssh-ed25519 {}$(rm) x",
+        "A".repeat(68)
+    )));
+    assert_eq!(
+        github_login(
+            "Hi snds! You've successfully authenticated, but GitHub does not provide shell access."
+        ),
+        Some("snds".into())
+    );
+    assert_eq!(
+        github_login("git@github.com: Permission denied (publickey)."),
+        None
+    );
+    assert_eq!(
+        github_login("Hi a b! You've successfully authenticated"),
+        None
+    );
+    assert_eq!(
+        agent_of("user git\nidentityagent /x/agent.sock\n", Some("/env.sock")),
+        Some("/x/agent.sock".into())
+    );
+    assert_eq!(
+        agent_of("identityagent SSH_AUTH_SOCK\n", Some("/env.sock")),
+        Some("/env.sock".into())
+    );
+    assert_eq!(agent_of("", None), None);
+}
+
+#[test]
+fn a_generated_key_leaves_nothing_on_disk_and_a_passphrase_key_is_refused() {
+    if !have_ssh() {
+        eprintln!("skipped: no OpenSSH tools here");
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let scratch = d.path().join("keygen");
+    let (private, public) = crate::ssh::generate(&scratch, "gh-personal").unwrap();
+    assert!(private.expose().contains("OPENSSH PRIVATE KEY"));
+    assert!(crate::ssh::public_ok(&public) && public.ends_with("gh-personal (sy-access)"));
+    assert!(!scratch.exists(), "the scratch folder is gone");
+    // A key with a passphrase can't be loaded unattended: refused, pointing at --public.
+    let locked = d.path().join("locked");
+    let ok = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "a passphrase", "-f"])
+        .arg(&locked)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    let e = crate::ssh::read_private(&locked).err().unwrap();
+    assert!(e.contains("--public"), "{e}");
+}
+
+/// A throwaway ssh-agent on a socket in `dir`; killed when dropped.
+struct Agent {
+    sock: std::path::PathBuf,
+    pid: String,
+}
+
+impl Agent {
+    fn start(dir: &Path) -> Self {
+        let sock = dir.join("agent.sock");
+        let out = std::process::Command::new("ssh-agent")
+            .args(["-s", "-a"])
+            .arg(&sock)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let pid = text
+            .split(';')
+            .find_map(|p| p.trim().strip_prefix("SSH_AGENT_PID="))
+            .unwrap()
+            .to_owned();
+        Self { sock, pid }
+    }
+    fn keys(&self) -> String {
+        let o = std::process::Command::new("ssh-add")
+            .arg("-l")
+            .env("SSH_AUTH_SOCK", &self.sock)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    }
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("kill").arg(&self.pid).status();
+    }
+}
+
+#[test]
+fn a_kept_key_goes_to_the_agent_only_for_its_own_repo_and_never_to_disk() {
+    use crate::ssh::{key_for, key_path, parse};
+    use crate::vault::{MemoryKeys, PRESENCE_DEFAULT, Vault};
+    use serde_json::{Value, json};
+    if !have_ssh() {
+        eprintln!("skipped: no OpenSSH tools here");
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(policy_path(d.path()), POLICY).unwrap();
+    Registry::register(d.path(), &std::env::current_exe().unwrap(), Role::Helper).unwrap();
+    let tokens: Tokens = std::sync::Arc::new(TokenStore::with_vault(Vault::new(
+        d.path(),
+        Box::<MemoryKeys>::default(),
+        PRESENCE_DEFAULT,
+    )));
+    let ctx = Ctx {
+        data: d.path().to_path_buf(),
+        device: Some("personal-mbp".into()),
+        hostname: String::new(),
+        gh: "gh".into(),
+        tokens,
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
+    };
+    let call = |ctx: &Ctx, role: Role, method: &str, params: Value| -> Value {
+        let mut s = Session::new(role);
+        s.greeted = true;
+        let line = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        serde_json::from_str(&handle_line(ctx, &mut s, &line.to_string()).unwrap()).unwrap()
+    };
+    let (private, public) = crate::ssh::generate(&d.path().join("kg"), "gh-personal").unwrap();
+    let marker: String = private
+        .expose()
+        .lines()
+        .nth(1)
+        .unwrap()
+        .chars()
+        .take(40)
+        .collect();
+    // Only the admin CLI keeps keys.
+    let v = call(
+        &ctx,
+        Role::Helper,
+        "ssh.keep",
+        json!({"identity": "gh-personal", "public_key": public, "private_key": private.expose()}),
+    );
+    assert!(v["error"].is_object(), "{v}");
+    let v = call(
+        &ctx,
+        Role::Admin,
+        "ssh.keep",
+        json!({"identity": "gh-personal", "public_key": public, "private_key": private.expose()}),
+    );
+    assert_eq!(v["result"]["private_kept"], true, "{v}");
+    assert!(key_path(d.path(), "gh-personal").is_file());
+    let mut stack = vec![d.path().to_path_buf()];
+    while let Some(p) = stack.pop() {
+        for e in std::fs::read_dir(&p).unwrap().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Ok(bytes) = std::fs::read(&path) {
+                assert!(
+                    !String::from_utf8_lossy(&bytes).contains(&marker),
+                    "the private key is in {} in plain",
+                    path.display()
+                );
+            }
+        }
+    }
+    // A helper can't name the identity; it names the request and the rules decide.
+    let v = call(
+        &ctx,
+        Role::Helper,
+        "ssh.load",
+        json!({"identity": "gh-personal", "agent": "/nowhere"}),
+    );
+    assert_eq!(v["result"]["outcome"]["outcome"], "refuse", "{v}");
+    // Through the real socket: the personal repo's key is added to the agent, for minutes.
+    transport::start(ctx).unwrap();
+    let agent = Agent::start(d.path());
+    let r = repo(d.path(), &["git@github.com:snds/app.git"]);
+    let g = parse(&strings(&[
+        "git@github.com",
+        "git-upload-pack 'snds/app.git'",
+    ]))
+    .unwrap();
+    let e = key_for(&g, &r, d.path(), None).unwrap_err();
+    assert!(e.contains("socket"), "no agent named: {e}");
+    assert!(agent.keys().is_empty() || !agent.keys().contains("gh-personal"));
+    let sock = agent.sock.display().to_string();
+    let (id, key) = key_for(&g, &r, d.path(), Some(&sock)).unwrap();
+    assert_eq!(
+        (id.as_str(), key),
+        ("gh-personal", key_path(d.path(), "gh-personal"))
+    );
+    assert!(
+        agent.keys().contains("gh-personal (sy-access)"),
+        "{}",
+        agent.keys()
+    );
+    // An employer repo gets nothing loaded, whatever the agent.
+    let g = parse(&strings(&[
+        "git@github.com",
+        "git-receive-pack 'acme-employer/app.git'",
+    ]))
+    .unwrap();
+    assert!(key_for(&g, &r, d.path(), Some(&sock)).is_err());
 }

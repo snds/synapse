@@ -2,10 +2,12 @@
 //! access process which identity owns the repo, then runs the real `ssh` offering only that
 //! identity's key, so the SSH agent can't sign you in as whichever account's key comes first.
 //!
-//! - **The key stays in your SSH agent** (the Bitwarden desktop agent for personal keys, a
-//!   device-local one for employer keys, as the access plan says). The access process's folder
-//!   holds only each identity's public key, `ssh/<identity>.pub`, which tells `ssh` which of the
-//!   agent's keys to offer (`IdentitiesOnly`). No private key passes through here.
+//! - **The key is in your SSH agent** (the Bitwarden desktop agent for personal keys, a
+//!   device-local one for employer keys, as the access plan says), or kept in the access
+//!   process's vault and added to the agent for a few minutes when `sy ssh` needs it (D209). The
+//!   access process's folder holds each identity's public key, `ssh/<identity>.pub`, which tells
+//!   `ssh` which of the agent's keys to offer (`IdentitiesOnly`). No private key passes through
+//!   `sy` itself.
 //! - **Your SSH config can't add other keys.** `ssh` runs with `-F none`; what the config says
 //!   about reaching the host (its agent socket, a proxy, another host name or port, such as
 //!   `ssh.github.com:443`) is read first with `ssh -G` and carried over. Its keys aren't.
@@ -178,34 +180,71 @@ pub fn command(g: &GitSsh, key: &Path, carried: &[String]) -> Vec<String> {
 }
 
 /// The identity the access process gives this repo, and its public key. Err is the refusal.
-pub fn key_for(g: &GitSsh, cwd: &Path, data: &Path) -> Result<(String, PathBuf), String> {
+/// When that identity's private key is kept in the vault (D209), the access process first adds
+/// it to the SSH agent at `agent` for a few minutes; a key in your own agent needs nothing.
+pub fn key_for(
+    g: &GitSsh,
+    cwd: &Path,
+    data: &Path,
+    agent: Option<&str>,
+) -> Result<(String, PathBuf), String> {
     let target = g.target()?;
     let remotes = crate::policy::remotes_in(cwd).unwrap_or_default();
-    let d = crate::client::decide(
-        data,
-        "ssh",
-        serde_json::json!({
+    let params = serde_json::json!({
+        "ask": {
             "target": {"kind": "repo", "value": target},
             "remotes": remotes,
             "surface": "terminal",
-        }),
-    );
-    match d.outcome {
-        crate::engine::Outcome::Release { identity, .. } => {
+        },
+        "agent": agent.unwrap_or_default(),
+    });
+    let answer = load(data, params)?;
+    match answer["outcome"]["outcome"].as_str() {
+        Some("release") => {
+            let identity = answer["outcome"]["identity"]
+                .as_str()
+                .ok_or("the access process answered with something unreadable")?
+                .to_owned();
             let key = key_path(data, &identity);
             if key.is_file() {
                 Ok((identity, key))
             } else {
                 Err(format!(
-                    "{identity} has no SSH key here. Put its public key at {} (the private key stays in your SSH agent)",
+                    "{identity} has no SSH key here. Make one with sy-access ssh-key generate {identity}, or put the public key of one in your SSH agent at {}",
                     key.display()
                 ))
             }
         }
-        crate::engine::Outcome::Refuse { reason, fix, .. } => {
-            Err(format!("{reason}. {}", crate::doors::capitalised(&fix)))
+        _ => {
+            let reason = answer["outcome"]["reason"].as_str().unwrap_or("refused");
+            let fix = answer["outcome"]["fix"].as_str().unwrap_or_default();
+            Err(if fix.is_empty() {
+                reason.to_owned()
+            } else {
+                format!("{reason}. {}", crate::doors::capitalised(fix))
+            })
         }
     }
+}
+
+#[cfg(unix)]
+fn load(data: &Path, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    let mut c = crate::client::Client::connect(data, "ssh")?;
+    c.call("ssh.load", params)
+}
+
+#[cfg(not(unix))]
+fn load(_: &Path, _: serde_json::Value) -> Result<serde_json::Value, String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
+}
+
+/// The agent `ssh` will use: `IdentityAgent` from `ssh -G`'s answer, else `SSH_AUTH_SOCK`.
+pub fn agent_of(g_output: &str, env_sock: Option<&str>) -> Option<String> {
+    let from_config = g_output.lines().find_map(|l| {
+        let v = l.strip_prefix("identityagent ")?.trim();
+        (!v.is_empty() && v != "none" && v != "SSH_AUTH_SOCK").then(|| v.to_owned())
+    });
+    from_config.or_else(|| env_sock.filter(|s| !s.is_empty()).map(str::to_owned))
 }
 
 /// The real `ssh` on PATH.
@@ -214,4 +253,181 @@ pub fn real_ssh(path_var: &std::ffi::OsStr) -> Option<PathBuf> {
         let exe = dir.join(if cfg!(windows) { "ssh.exe" } else { "ssh" });
         exe.is_file().then_some(exe)
     })
+}
+
+// ------------------------------------------------------------------ keys on the new storage (D209)
+//
+// An identity's SSH key can live in your own agent (D205: the access process keeps only its
+// public key), or be generated or imported into the access process's vault (item 7, D209). A kept
+// private key is sealed in the identity's class and never written to disk in plain. When `sy ssh`
+// is about to use it, the access process adds it to your SSH agent for [`AGENT_LIFETIME_S`]
+// seconds (`ssh-add -t`), read from its stdin, so the agent forgets it on its own.
+
+/// How long a kept key stays in the agent after `sy ssh` asks for it.
+pub const AGENT_LIFETIME_S: u32 = 300;
+
+/// The vault entry that holds an identity's private key.
+pub fn vault_name(identity: &str) -> String {
+    format!("ssh:{identity}")
+}
+
+/// A public key line that `ssh` will take as an identity file: a known type and its base64 key.
+pub fn public_ok(line: &str) -> bool {
+    let mut parts = line.split_whitespace();
+    let (Some(kind), Some(key)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let known = matches!(kind, "ssh-ed25519" | "ssh-rsa")
+        || kind.starts_with("ecdsa-sha2-")
+        || kind.starts_with("sk-ssh-ed25519@")
+        || kind.starts_with("sk-ecdsa-sha2-");
+    known
+        && key.len() > 40
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+        && !line.contains('\n')
+}
+
+/// The private key a file holds and its public line, through `ssh-keygen -y` with no passphrase.
+/// A key with a passphrase is refused: it can't be added to the agent unattended, so it stays in
+/// your own agent and only its public key is imported.
+pub fn read_private(path: &Path) -> Result<(crate::signin::Secret, String), String> {
+    let out = std::process::Command::new("ssh-keygen")
+        .args(["-y", "-P", "", "-f"])
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("ssh-keygen didn't run: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{} isn't a private key without a passphrase. Keep a key with a passphrase in your SSH agent, and import its public key with --public",
+            path.display()
+        ));
+    }
+    let public = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if !public_ok(&public) {
+        return Err("ssh-keygen gave something that isn't a public key".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((crate::signin::Secret::new(bytes), public))
+}
+
+/// A new ed25519 key for `identity`, made by `ssh-keygen` in `scratch` (a folder only you can
+/// open), read, then overwritten and removed.
+pub fn generate(scratch: &Path, identity: &str) -> Result<(crate::signin::Secret, String), String> {
+    crate::daemon::private_dir(scratch)?;
+    let key = scratch.join("key");
+    let _ = std::fs::remove_file(&key);
+    let _ = std::fs::remove_file(scratch.join("key.pub"));
+    let status = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C"])
+        .arg(format!("{identity} (sy-access)"))
+        .arg("-f")
+        .arg(&key)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("ssh-keygen didn't run: {e}"))?;
+    let read = if status.success() {
+        read_private(&key)
+    } else {
+        Err("ssh-keygen couldn't make the key".into())
+    };
+    // Overwrite before removing, so the plain key doesn't linger in the file's old blocks.
+    if let Ok(m) = std::fs::metadata(&key) {
+        let _ = std::fs::write(&key, vec![0u8; usize::try_from(m.len()).unwrap_or(0)]);
+    }
+    let _ = std::fs::remove_file(&key);
+    let _ = std::fs::remove_file(scratch.join("key.pub"));
+    let _ = std::fs::remove_dir(scratch);
+    read
+}
+
+/// Writes an identity's public key where `sy ssh` looks for it.
+pub fn write_public(access: &Path, identity: &str, public: &str) -> Result<PathBuf, String> {
+    if !public_ok(public) {
+        return Err("that isn't an SSH public key".into());
+    }
+    let p = key_path(access, identity);
+    crate::daemon::private_dir(p.parent().unwrap_or(access))?;
+    std::fs::write(&p, format!("{}\n", public.trim()))
+        .map_err(|e| format!("{}: {e}", p.display()))?;
+    Ok(p)
+}
+
+/// The agent socket to add a key to: a socket owned by you, given by its full path.
+pub fn agent_ok(path: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(path);
+    if !p.is_absolute() {
+        return Err("the SSH agent's socket must be a full path".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+        let m = std::fs::metadata(&p).map_err(|e| format!("{path}: {e}"))?;
+        if !m.file_type().is_socket() {
+            return Err(format!("{path} isn't a socket"));
+        }
+        if m.uid() != nix::unistd::Uid::current().as_raw() {
+            return Err(format!("{path} isn't yours"));
+        }
+    }
+    Ok(p)
+}
+
+/// Adds `private` to the agent at `agent` for `lifetime_s` seconds, from `ssh-add`'s stdin.
+pub fn add_to_agent(
+    agent: &Path,
+    private: &crate::signin::Secret,
+    lifetime_s: u32,
+) -> Result<(), String> {
+    use std::io::Write;
+    let mut child = std::process::Command::new("ssh-add")
+        .args(["-q", "-t", &lifetime_s.to_string(), "-"])
+        .env("SSH_AUTH_SOCK", agent)
+        .env_remove("SSH_ASKPASS")
+        .env("SSH_ASKPASS_REQUIRE", "never")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("ssh-add didn't run: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let mut key = private.expose().as_bytes().to_vec();
+        if key.last() != Some(&b'\n') {
+            key.push(b'\n');
+        }
+        let wrote = stdin.write_all(&key);
+        zeroize::Zeroize::zeroize(&mut key);
+        wrote.map_err(|e| format!("ssh-add: {e}"))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("ssh-add: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the SSH agent didn't take the key ({}). An agent that holds only its own keys (such as a password manager's) can't; point IdentityAgent at the system agent for this host",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+/// The GitHub login in `ssh -T git@github.com`'s greeting ("Hi <login>! You've successfully
+/// authenticated"), for checking a key signs in as the identity's own account (S11).
+pub fn github_login(greeting: &str) -> Option<String> {
+    let rest = greeting
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Hi "))?;
+    let (login, after) = rest.split_once('!')?;
+    (after.contains("successfully authenticated")
+        && !login.is_empty()
+        && login
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+    .then(|| login.to_owned())
 }
