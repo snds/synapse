@@ -40,7 +40,8 @@ pub enum Reach {
     Ready,
     /// The access process isn't running (or didn't answer).
     Off,
-    /// The access process doesn't know this app as its `ui` role: never registered, or a new build.
+    /// The access process doesn't know this app as its `ui` role: never registered, or a build the
+    /// Mac's rebuild didn't carry forward (D202).
     NotRegistered,
     /// A sandbox keeps this app from the access process's socket.
     Blocked,
@@ -91,7 +92,7 @@ pub fn fix_for(reach: Reach, reason: &str, exe: &Path) -> Option<String> {
                 .into(),
         ),
         Reach::NotRegistered => Some(format!(
-            "From your own terminal, not an agent's: `sy-access register ui \"{}\"`. A new build of the app needs this again.",
+            "From your own terminal, not an agent's: `sy-access register ui \"{}\"`. Once it's registered, each update from your Mac's rebuild carries over by itself.",
             exe.display()
         )),
         Reach::Blocked => Some(client::fix_for(reason)),

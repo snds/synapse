@@ -11,15 +11,23 @@
 //! - **Installing them** is item 11's: [`crate::install`] writes them with backups and puts every
 //!   byte back on uninstall.
 //!
-//! `sy ssh` waits for per-identity keys, which come with secure storage (item 6).
+//! - **`sy ssh`** ([`crate::ssh`]), **`sy run`** ([`crate::run`]) and the commit identity
+//!   ([`crate::gitconfig`]) are the other doors.
 
 use crate::signin::Secret;
 use std::path::{Path, PathBuf};
 
 /// What the access process answered: a username and token, or why not and what to do.
 pub enum Answer {
-    Release { username: String, token: Secret },
-    Refuse { reason: String, fix: String },
+    Release {
+        identity: String,
+        username: String,
+        token: Secret,
+    },
+    Refuse {
+        reason: String,
+        fix: String,
+    },
 }
 
 /// Asks the access process for a credential. Every failure on the way is a refusal (S12).
@@ -47,6 +55,7 @@ pub fn ask(data: &Path, client: &str, params: serde_json::Value) -> Answer {
         let o = &v["outcome"];
         match (o["outcome"].as_str(), token, v["username"].as_str()) {
             (Some("release"), Some(token), Some(user)) => Answer::Release {
+                identity: o["identity"].as_str().unwrap_or_default().to_owned(),
                 username: user.to_owned(),
                 token,
             },
@@ -66,13 +75,18 @@ pub fn ask(data: &Path, client: &str, params: serde_json::Value) -> Answer {
     }
 }
 
-/// "x. fix" with the fix's first letter capitalised.
-fn sentence(reason: &str, fix: &str) -> String {
-    let mut f = fix.to_owned();
+/// The text with its first letter capitalised.
+pub fn capitalised(s: &str) -> String {
+    let mut f = s.to_owned();
     if let Some(c) = f.get(..1) {
         f.replace_range(..1, &c.to_uppercase());
     }
-    format!("refused: {reason}. {f}")
+    f
+}
+
+/// "refused: x. Fix".
+pub fn sentence(reason: &str, fix: &str) -> String {
+    format!("refused: {reason}. {}", capitalised(fix))
 }
 
 fn params(target: serde_json::Value, remotes: &[String], surface: &str) -> serde_json::Value {
@@ -119,7 +133,9 @@ pub fn git_credential(op: &str, input: &str, cwd: &Path, data: &Path) -> (String
     );
     match ask(data, "git", p) {
         // The caller writes this to git and wipes it.
-        Answer::Release { username, token } => (
+        Answer::Release {
+            username, token, ..
+        } => (
             format!("username={username}\npassword={}\n", token.expose()),
             String::new(),
         ),
