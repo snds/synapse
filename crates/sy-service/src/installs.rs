@@ -44,10 +44,17 @@ fn skills(shared: &Shared, names: &[String]) -> Result<Vec<SkillRef>, String> {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
+        let persona = f
+            .frontmatter
+            .as_ref()
+            .and_then(|m| m.get("persona"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         out.push(SkillRef {
             name: n.clone(),
             description,
             path: f.path.clone(),
+            persona,
         });
     }
     Ok(out)
@@ -72,6 +79,7 @@ pub fn run(
     params: &Value,
     env: &sy_surface::Env,
     records_dir: &Path,
+    access: Option<&Path>,
 ) -> Result<Value, String> {
     let catalog = sy_surface::catalog()?;
     let surface = params.get("surface").and_then(Value::as_str);
@@ -81,11 +89,29 @@ pub fn run(
         .map_err(|e| e.to_string())?
         .root()
         .to_path_buf();
+    // Each install of an app, tied to its persona (item 14, D204): `surface` may name one
+    // (`claude-desktop@work`).
+    let instances = match access {
+        Some(a) => sy_surface::instances::load(a, &catalog, Some(&root))?,
+        None => vec![],
+    };
+    let instance = match surface {
+        Some(s) if s.contains('@') => Some(
+            sy_surface::instances::find(&instances, s)
+                .ok_or_else(|| format!("no install {s} in instances.toml"))?,
+        ),
+        _ => None,
+    };
     match method {
         "surface_records" => {
             let ids: Vec<String> = match surface {
                 Some(s) => vec![s.to_owned()],
-                None => catalog.surfaces.iter().map(|s| s.id.clone()).collect(),
+                None => catalog
+                    .surfaces
+                    .iter()
+                    .map(|s| s.id.clone())
+                    .chain(instances.iter().map(|i| i.id.clone()))
+                    .collect(),
             };
             let mut out = serde_json::Map::new();
             for id in ids {
@@ -106,9 +132,10 @@ pub fn run(
             let records = install::load_records(records_dir, surface);
             match method {
                 "surface_plan" => {
-                    let p = install::plan(
+                    let p = install::plan_for(
                         &catalog,
                         surface,
+                        instance,
                         env,
                         &root,
                         &skills(shared, &names(params, "skills"))?,
@@ -124,9 +151,10 @@ pub fn run(
                     )
                 }
                 "surface_install" => {
-                    let p = install::plan(
+                    let p = install::plan_for(
                         &catalog,
                         surface,
+                        instance,
                         env,
                         &root,
                         &skills(shared, &names(params, "skills"))?,
@@ -180,6 +208,7 @@ pub fn call(shared: &Shared, method: &str, params: &Value) -> Result<Value, Stri
         params,
         &sy_surface::Env::here(false),
         &dir(),
+        sy_access::daemon::data_dir().as_deref(),
     )
 }
 
@@ -215,7 +244,7 @@ mod tests {
             endpoints: false,
         };
         let records = data.path().join("installs");
-        let call = |m: &str, p: Value| run(&shared, m, &p, &env, &records);
+        let call = |m: &str, p: Value| run(&shared, m, &p, &env, &records, None);
 
         let plan = call(
             "surface_plan",

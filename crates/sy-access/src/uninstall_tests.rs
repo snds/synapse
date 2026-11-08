@@ -69,6 +69,7 @@ fn entries(x: &World, at: &str) {
         path: x.w.home.join(".claude.json"),
         key: "mcpServers".into(),
         shape: surfaces::Shape::Typed,
+        placement: None,
     };
     let services = vec!["linear".to_owned()];
     let p = surfaces::plan(&x.w.access, std::slice::from_ref(&t), &x.sy, &services);
@@ -103,6 +104,7 @@ fn workspace_block_in(x: &World, path: &Path, at: &str) {
     let p = si::InstallPlan {
         surface: "codex".into(),
         label: "Codex".into(),
+        persona: None,
         writes: vec![si::Planned {
             path: path.display().to_string(),
             level: "user".into(),
