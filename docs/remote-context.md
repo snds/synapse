@@ -8,7 +8,7 @@ An agent's task that runs on another machine, such as Warpcore's tasks on a home
 | Tailscale only | It listens on this device's Tailscale address, never `0.0.0.0` or the LAN, and drops any peer you didn't allow before reading a byte. |
 | Token | `Authorization: Bearer <token>`, at least 32 characters, compared in constant time. |
 | Work stays here | Files with another persona (`persona: work`), files marked `remote: false`, and folders you exclude never leave. The answer counts what it held back and never names it. |
-| Locked | While Synapse is locked, the answer is `423` with nothing in it. |
+| Locked | While the service is locked, the answer is `423` with nothing in it. |
 
 Each answer holds at most 12 files and 240,000 bytes. Code: `crates/sy-service/src/remote.rs`.
 
@@ -40,7 +40,7 @@ Each answer holds at most 12 files and 240,000 bytes. Code: `crates/sy-service/s
    {"action": "accept", "src": ["<asking device>"], "dst": ["<this device>:7414"]}
    ```
 
-   If your policy still has the default allow-all rule, this line alone doesn't narrow anything. Synapse's own allow list does that either way.
+   If your policy still has the default allow-all rule, this line alone doesn't narrow anything. The service's own allow list does that either way.
 
 4. **Restart the service.** Its log says `remote context on <address>`, or why it stayed off. If Tailscale isn't up yet, it tries again every 30 seconds.
 
