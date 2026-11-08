@@ -7,6 +7,7 @@
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
 //! - [`runs`]: the workspace's tools run from Health, in the background, with results as issues.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
+//! - [`remote`]: remote context, a read-only door for a task on another machine (off by default).
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
 //! - [`views`]: what the screens show: batons, skills, the load simulator.
@@ -41,6 +42,7 @@ pub mod prefs;
 pub mod profile;
 pub mod project;
 pub mod region;
+pub mod remote;
 pub mod resume;
 pub mod runs;
 pub mod schedule;
