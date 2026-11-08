@@ -39,10 +39,26 @@ fn workspace() -> tempfile::TempDir {
             "hidden": {"triggers": ["plan"], "path": "private/SKILL.md"}
         }}"#,
     );
-    write(r, "03-skills/plan/SKILL.md", "---\nname: plan\n---\nPlan in small steps.\n");
-    write(r, "03-skills/acme/SKILL.md", "---\nname: acme\npersona: work\n---\nAcme's secrets.\n");
-    write(r, "03-skills/stay/SKILL.md", "---\nname: stay\nremote: false\n---\nStays here.\n");
-    write(r, "07-projects/client-x/SKILL.md", "---\nname: client\n---\nClient X.\n");
+    write(
+        r,
+        "03-skills/plan/SKILL.md",
+        "---\nname: plan\n---\nPlan in small steps.\n",
+    );
+    write(
+        r,
+        "03-skills/acme/SKILL.md",
+        "---\nname: acme\npersona: work\n---\nAcme's secrets.\n",
+    );
+    write(
+        r,
+        "03-skills/stay/SKILL.md",
+        "---\nname: stay\nremote: false\n---\nStays here.\n",
+    );
+    write(
+        r,
+        "07-projects/client-x/SKILL.md",
+        "---\nname: client\n---\nClient X.\n",
+    );
     write(r, "private/SKILL.md", "---\nname: hidden\n---\nHidden.\n");
     dir
 }
@@ -82,8 +98,17 @@ fn sends_only_what_may_leave_and_only_with_the_token() {
     assert_eq!(status, 200, "{answer}");
     assert_eq!(answer["state"], "attached");
     assert_eq!(paths(&answer), ["03-skills/plan/SKILL.md"]);
-    assert_eq!(answer["skills"], json!(["plan"]), "withheld skills aren't named");
-    assert!(answer["files"][0]["text"].as_str().unwrap().contains("small steps"));
+    assert_eq!(
+        answer["skills"],
+        json!(["plan"]),
+        "withheld skills aren't named"
+    );
+    assert!(
+        answer["files"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("small steps")
+    );
     // Work, marked, excluded by you, and excluded by the layout.
     assert_eq!(answer["withheld"], 4, "{answer}");
     // What was held back is counted, never named.
@@ -116,12 +141,16 @@ fn other_methods_and_paths_get_nothing() {
     let auth = format!("Authorization: Bearer {TOKEN}\r\n");
     let got = send(format!("GET /v1/context HTTP/1.1\r\n{auth}\r\n"));
     assert!(got.starts_with("HTTP/1.1 405"), "{got}");
-    let got = send(format!("POST /v1/file HTTP/1.1\r\n{auth}Content-Length: 2\r\n\r\n{{}}"));
+    let got = send(format!(
+        "POST /v1/file HTTP/1.1\r\n{auth}Content-Length: 2\r\n\r\n{{}}"
+    ));
     assert!(got.starts_with("HTTP/1.1 404"), "{got}");
     // Without the token, even a wrong path says only "token".
     let got = send("POST /v1/file HTTP/1.1\r\n\r\n".into());
     assert!(got.starts_with("HTTP/1.1 401"), "{got}");
-    let got = send(format!("POST /v1/context HTTP/1.1\r\n{auth}Content-Length: 999999\r\n\r\n"));
+    let got = send(format!(
+        "POST /v1/context HTTP/1.1\r\n{auth}Content-Length: 999999\r\n\r\n"
+    ));
     assert!(got.starts_with("HTTP/1.1 413"), "{got}");
 }
 
@@ -137,7 +166,11 @@ fn a_peer_not_allowed_is_dropped_unread() {
 fn locked_sends_nothing() {
     let ws = workspace();
     let key = UncheckedKey(age::x25519::Identity::generate());
-    let lock = Lock::new(Some(Box::new(key)), Duration::from_secs(900), Instant::now());
+    let lock = Lock::new(
+        Some(Box::new(key)),
+        Duration::from_secs(900),
+        Instant::now(),
+    );
     assert!(lock.locked());
     let at = listen(Shared::new(index(ws.path())).with_lock(lock), "127.0.0.1");
     let (status, answer) = remote::ask(at, TOKEN, "plan").unwrap();

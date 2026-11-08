@@ -108,7 +108,9 @@ impl Config {
                 .parse()
                 .map_err(|_| format!("remote_context_allow: {peer} isn't an address"))?;
             if !is_tailscale(ip) {
-                return Err(format!("remote_context_allow: {ip} isn't a Tailscale address"));
+                return Err(format!(
+                    "remote_context_allow: {ip} isn't a Tailscale address"
+                ));
             }
             peers.push(ip);
         }
@@ -117,7 +119,9 @@ impl Config {
         }
         let token = token.map(str::trim).unwrap_or("");
         if token.chars().count() < TOKEN_MIN {
-            return Err(format!("{TOKEN_FILE}: needs at least {TOKEN_MIN} characters"));
+            return Err(format!(
+                "{TOKEN_FILE}: needs at least {TOKEN_MIN} characters"
+            ));
         }
         Ok(Some(Config {
             listen,
@@ -151,7 +155,10 @@ impl Config {
 fn same_secret(a: &[u8], b: &[u8]) -> bool {
     let mut diff = a.len() ^ b.len();
     for i in 0..a.len().max(b.len()) {
-        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        let (x, y) = (
+            a.get(i).copied().unwrap_or(0),
+            b.get(i).copied().unwrap_or(0),
+        );
         diff |= usize::from(x ^ y);
     }
     diff == 0
@@ -237,7 +244,10 @@ pub fn context(shared: &Shared, exclude: &[String], request: &str) -> Result<Val
         .load_set
         .matched
         .iter()
-        .filter(|name| sent.iter().any(|p| p.split('/').any(|seg| seg == name.as_str())))
+        .filter(|name| {
+            sent.iter()
+                .any(|p| p.split('/').any(|seg| seg == name.as_str()))
+        })
         .collect();
     let state = if files.is_empty() { "none" } else { "attached" };
     Ok(json!({
@@ -395,7 +405,10 @@ pub fn start(shared: Arc<Shared>, config: Config) {
                     return;
                 }
                 Err(e) if !said => {
-                    eprintln!("sy-service: remote context waits for {}: {e}", config.listen);
+                    eprintln!(
+                        "sy-service: remote context waits for {}: {e}",
+                        config.listen
+                    );
                     said = true;
                 }
                 Err(_) => {}
@@ -416,7 +429,9 @@ pub fn ask(address: SocketAddr, token: &str, request: &str) -> Result<(u16, Valu
     )
     .map_err(|e| e.to_string())?;
     let mut text = String::new();
-    stream.read_to_string(&mut text).map_err(|e| e.to_string())?;
+    stream
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
     let status = text
         .split_whitespace()
         .nth(1)
@@ -432,7 +447,12 @@ mod tests {
 
     #[test]
     fn only_tailscale_addresses_count() {
-        let yes = ["100.64.0.1", "100.101.102.103", "100.127.255.254", "fd7a:115c:a1e0::1"];
+        let yes = [
+            "100.64.0.1",
+            "100.101.102.103",
+            "100.127.255.254",
+            "fd7a:115c:a1e0::1",
+        ];
         for ip in yes {
             assert!(is_tailscale(ip.parse().unwrap()), "{ip}");
         }
@@ -485,7 +505,10 @@ mod tests {
 
     #[test]
     fn work_and_marked_files_are_withheld() {
-        let ex = vec!["07-projects/acme".to_owned(), "08-knowledge/*-work".to_owned()];
+        let ex = vec![
+            "07-projects/acme".to_owned(),
+            "08-knowledge/*-work".to_owned(),
+        ];
         let held = |path: &str, fm: Option<Value>| withheld(path, fm.as_ref(), "personal", &ex);
         assert!(!held("03-skills/a/SKILL.md", None));
         assert!(held("07-projects/acme/notes.md", None));
