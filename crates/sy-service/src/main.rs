@@ -33,6 +33,8 @@ enum Note {
     Status(Status),
     NextAction(Option<String>),
     NeedsYou(NeedsYou),
+    /// Remote context's state, such as "Remote context: on 100.64.0.1:7414".
+    Remote(String),
     Menu(MenuId),
 }
 
@@ -315,10 +317,19 @@ fn tray_loop(
                 .map(Arc::new);
             // Remote context (Warpcore w6-01): off unless settings.json turns it on, and only
             // on a Tailscale address, for the peers it names, with the token (remote.rs).
+            // Its state goes to the log and, once there's something to say, to the tray's menu.
+            let say = {
+                let note = proxy.clone();
+                move |line: String| {
+                    eprintln!("sy-service: {line}");
+                    let _ = note.send_event(Note::Remote(line));
+                }
+            };
             match data_dir().map(|d| sy_service::remote::Config::load(&d)) {
-                Some(Ok(Some(config))) => sy_service::remote::start(shared.clone(), config),
-                Some(Err(e)) => eprintln!("sy-service: remote context stays off: {e}"),
-                _ => {}
+                Some(Ok(Some(config))) => sy_service::remote::start(shared.clone(), config, say),
+                Some(Ok(None)) => eprintln!("sy-service: remote context off: not set up"),
+                Some(Err(e)) => say(format!("Remote context: off: {e}")),
+                None => eprintln!("sy-service: remote context off: no data folder"),
             }
             let (note, api2, shared2, api3) =
                 (proxy.clone(), api.clone(), shared.clone(), api.clone());
@@ -586,6 +597,9 @@ fn tray_loop(
     let run_checks = MenuItem::new("Run checks now", true, None);
     let open = MenuItem::new("Open", true, None);
     let lock = MenuItem::new("Lock", false, None); // item 14
+    // Shown only once remote context has something to say: set up, or set up and failing.
+    let remote = MenuItem::new("", false, None);
+    let mut remote_shown = false;
     let quit = MenuItem::new("Quit", true, None);
     let menu = Menu::new();
     let _ = menu.append_items(&[
@@ -678,6 +692,13 @@ fn tray_loop(
                 if let Some(t) = &tray {
                     t.set_title((now.total() > 0).then(|| now.total().to_string()));
                     let _ = t.set_tooltip(Some(tooltip(&name, &words, waiting)));
+                }
+            }
+            Event::UserEvent(Note::Remote(line)) => {
+                remote.set_text(line);
+                if !remote_shown {
+                    // After "Next": the status lines, then the actions.
+                    remote_shown = menu.insert(&remote, 4).is_ok();
                 }
             }
             Event::UserEvent(Note::NextAction(text)) => {

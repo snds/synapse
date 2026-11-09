@@ -131,17 +131,24 @@ impl Config {
         }))
     }
 
-    /// From `settings.json` and the token file in `data`.
+    /// From `settings.json` and the token file in `data`. `None` when nothing there turns it on;
+    /// an error, saying why, when something does but it can't be on: the file can't be read or
+    /// doesn't parse, or the token or another `remote_context_*` key is there without `listen`.
     pub fn load(data: &Path) -> Result<Option<Config>, String> {
-        let saved: Value = std::fs::read_to_string(data.join("settings.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let saved = crate::settings::read_map(&data.join("settings.json"))?;
         let get = |k: &str| saved.get(k).and_then(Value::as_str);
-        if get("remote_context_listen").is_none_or(|s| s.trim().is_empty()) {
-            return Ok(None);
-        }
         let token = std::fs::read_to_string(data.join(TOKEN_FILE)).ok();
+        if get("remote_context_listen").is_none_or(|s| s.trim().is_empty()) {
+            let meant = token.is_some()
+                || saved
+                    .keys()
+                    .any(|k| k.starts_with("remote_context_") && k != "remote_context_listen");
+            return if meant {
+                Err("settings.json has no remote_context_listen".into())
+            } else {
+                Ok(None)
+            };
+        }
         Config::from_settings(
             get("remote_context_listen"),
             get("remote_context_allow"),
@@ -398,22 +405,20 @@ pub fn serve_on(shared: Arc<Shared>, config: Config, listener: TcpListener) -> R
 }
 
 /// Starts the listener when the settings turn it on. Tailscale may come up after the service, so
-/// until its address can be bound, it tries again every 30 seconds, saying why once.
-pub fn start(shared: Arc<Shared>, config: Config) {
+/// until its address can be bound, it tries again every 30 seconds, saying why once. `say` gets
+/// each change of state in a few words, for the log and the tray.
+pub fn start(shared: Arc<Shared>, config: Config, say: impl Fn(String) + Send + 'static) {
     std::thread::spawn(move || {
         let mut said = false;
         loop {
             match TcpListener::bind(config.listen) {
                 Ok(listener) => {
                     let remote = serve_on(shared, config, listener);
-                    eprintln!("sy-service: remote context on {}", remote.address);
+                    say(format!("Remote context: on {}", remote.address));
                     return;
                 }
                 Err(e) if !said => {
-                    eprintln!(
-                        "sy-service: remote context waits for {}: {e}",
-                        config.listen
-                    );
+                    say(format!("Remote context: waiting for {} ({e})", config.listen));
                     said = true;
                 }
                 Err(_) => {}
@@ -497,6 +502,32 @@ mod tests {
         let good = good.unwrap().unwrap();
         assert_eq!(good.allow.len(), 2);
         assert_eq!(good.token, TOKEN);
+    }
+
+    #[test]
+    fn loading_says_why_it_stays_off() {
+        let d = tempfile::tempdir().unwrap();
+        let settings = d.path().join("settings.json");
+        // Nothing there, or nothing about remote context: off, and nothing to say.
+        assert_eq!(Config::load(d.path()), Ok(None));
+        std::fs::write(&settings, r#"{"region": "en-GB"}"#).unwrap();
+        assert_eq!(Config::load(d.path()), Ok(None));
+        // A file that doesn't parse.
+        std::fs::write(&settings, r#"{"remote_context_listen": "100.64.0.1:7414",}"#).unwrap();
+        assert!(Config::load(d.path()).unwrap_err().contains("doesn't parse"));
+        // The other keys or the token without listen: it was meant to be on.
+        std::fs::write(&settings, r#"{"remote_context_allow": "100.64.0.2"}"#).unwrap();
+        assert!(Config::load(d.path()).unwrap_err().contains("no remote_context_listen"));
+        std::fs::write(&settings, "{}").unwrap();
+        std::fs::write(d.path().join(TOKEN_FILE), TOKEN).unwrap();
+        assert!(Config::load(d.path()).unwrap_err().contains("no remote_context_listen"));
+        // All there: on.
+        std::fs::write(
+            &settings,
+            r#"{"remote_context_listen": "100.64.0.1:7414", "remote_context_allow": "100.64.0.2"}"#,
+        )
+        .unwrap();
+        assert!(Config::load(d.path()).unwrap().is_some());
     }
 
     #[test]
