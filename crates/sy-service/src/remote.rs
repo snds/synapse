@@ -418,7 +418,10 @@ pub fn start(shared: Arc<Shared>, config: Config, say: impl Fn(String) + Send + 
                     return;
                 }
                 Err(e) if !said => {
-                    say(format!("Remote context: waiting for {} ({e})", config.listen));
+                    say(format!(
+                        "Remote context: waiting for {} ({e})",
+                        config.listen
+                    ));
                     said = true;
                 }
                 Err(_) => {}
@@ -513,14 +516,30 @@ mod tests {
         std::fs::write(&settings, r#"{"region": "en-GB"}"#).unwrap();
         assert_eq!(Config::load(d.path()), Ok(None));
         // A file that doesn't parse.
-        std::fs::write(&settings, r#"{"remote_context_listen": "100.64.0.1:7414",}"#).unwrap();
-        assert!(Config::load(d.path()).unwrap_err().contains("doesn't parse"));
+        std::fs::write(
+            &settings,
+            r#"{"remote_context_listen": "100.64.0.1:7414",}"#,
+        )
+        .unwrap();
+        assert!(
+            Config::load(d.path())
+                .unwrap_err()
+                .contains("doesn't parse")
+        );
         // The other keys or the token without listen: it was meant to be on.
         std::fs::write(&settings, r#"{"remote_context_allow": "100.64.0.2"}"#).unwrap();
-        assert!(Config::load(d.path()).unwrap_err().contains("no remote_context_listen"));
+        assert!(
+            Config::load(d.path())
+                .unwrap_err()
+                .contains("no remote_context_listen")
+        );
         std::fs::write(&settings, "{}").unwrap();
         std::fs::write(d.path().join(TOKEN_FILE), TOKEN).unwrap();
-        assert!(Config::load(d.path()).unwrap_err().contains("no remote_context_listen"));
+        assert!(
+            Config::load(d.path())
+                .unwrap_err()
+                .contains("no remote_context_listen")
+        );
         // All there: on.
         std::fs::write(
             &settings,
