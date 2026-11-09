@@ -88,11 +88,7 @@ fn install_then_uninstall_leaves_every_file_as_it_was() {
     let paths: Vec<String> = p.writes.iter().map(|w| slash(&w.path)).collect();
     let claude_md = home.path().join(".claude/CLAUDE.md");
     let research = home.path().join(".claude/skills/research/SKILL.md");
-    assert_eq!(
-        paths,
-        [slash(&claude_md), slash(&research)],
-        "{p:#?}"
-    );
+    assert_eq!(paths, [slash(&claude_md), slash(&research)], "{p:#?}");
     let why = |needle: &str| {
         p.skipped
             .iter()
@@ -197,9 +193,7 @@ fn a_file_the_installer_made_goes_and_a_stale_review_is_refused() {
     let p = plan(&cat, "codex", &env(home.path()), ws.path(), &[], &[]).unwrap();
     let agents = home.path().join(".codex/AGENTS.md");
     assert!(
-        p.writes
-            .iter()
-            .any(|w| slash(&w.path) == slash(&agents)),
+        p.writes.iter().any(|w| slash(&w.path) == slash(&agents)),
         "{p:#?}"
     );
     assert!(
