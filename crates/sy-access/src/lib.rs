@@ -28,6 +28,7 @@ pub mod gh;
 pub mod gitconfig;
 pub mod hosted;
 pub mod install;
+pub mod login_item;
 pub mod mcp_oauth;
 pub mod policy;
 pub mod run;

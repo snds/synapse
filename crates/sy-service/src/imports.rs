@@ -173,13 +173,14 @@ impl Imports {
         serde_json::from_str(&t).map_err(err)
     }
 
+    /// Writes the state through a temporary file, so a crash mid-write never leaves half a
+    /// `import.json` (which `get` and `list` would then treat as no import at all). Callers hold
+    /// `self.lock`, so two writes never share the temporary file.
     fn write_state(&self, info: &ImportInfo) {
-        if let Ok(dir) = self.dir(&info.id) {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(
-                dir.join("import.json"),
-                serde_json::to_string_pretty(info).unwrap_or_default(),
-            );
+        if let Ok(dir) = self.dir(&info.id)
+            && let Ok(text) = serde_json::to_string_pretty(info)
+        {
+            let _ = crate::prefs::write_atomic(&dir.join("import.json"), &text);
         }
     }
 
@@ -804,6 +805,27 @@ fn assemble(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_state_is_written_whole_through_a_temporary_file() {
+        let d = tempfile::tempdir().unwrap();
+        let imports = Imports::new(d.path().join("imports"));
+        let mut info = ImportInfo {
+            id: "abc-1".into(),
+            state: "preparing".into(),
+            ..ImportInfo::default()
+        };
+        imports.save(&info);
+        // A crash's leftover beside it is never read, and the next write replaces it.
+        let dir = d.path().join("imports/abc-1");
+        std::fs::write(dir.join("import.json.tmp"), "{\"id\": \"abc-1\", \"sta").unwrap();
+        assert_eq!(imports.get("abc-1").unwrap().state, "preparing");
+        info.state = "ready".into();
+        imports.save(&info);
+        assert_eq!(imports.get("abc-1").unwrap().state, "ready");
+        assert!(!dir.join("import.json.tmp").exists());
+        assert_eq!(imports.list().len(), 1);
+    }
 
     fn wait(imports: &Imports, id: &str, not: &str) -> ImportInfo {
         for _ in 0..600 {

@@ -41,6 +41,7 @@ fn world() -> World {
             access: app_data.join("access"),
             app_data,
             git: "git".into(),
+            unload_login_item: false,
         },
         _d: d,
         sy,
@@ -235,4 +236,26 @@ fn a_switch_that_cant_be_turned_off_stops_before_anything_is_undone() {
     // Settings that aren't plain JSON read as off, as the app reads them.
     std::fs::write(x.w.settings(), "{\"agent_tools.keep\": \"on\",}").unwrap();
     assert!(!keeper_on(&x.w));
+}
+
+#[test]
+fn the_access_processs_login_item_goes_too() {
+    let x = world();
+    let Some(item) = crate::login_item::path(&x.w.home) else {
+        return; // Windows has no login item yet (item 17).
+    };
+    std::fs::create_dir_all(item.parent().unwrap()).unwrap();
+    std::fs::write(&item, "<plist/>").unwrap();
+    assert!(login_item_on(&x.w));
+    let r = run(&x.w).unwrap();
+    assert!(!item.exists());
+    assert_eq!(
+        r.login_item_removed.as_deref(),
+        Some(item.display().to_string().as_str())
+    );
+    assert!(r.login_item_failed.is_none() && r.clean());
+    assert!(!login_item_on(&x.w));
+    // Again: nothing to remove, still clean.
+    let again = run(&x.w).unwrap();
+    assert!(again.login_item_removed.is_none() && again.clean());
 }
