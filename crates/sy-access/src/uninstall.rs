@@ -33,6 +33,9 @@ pub struct Where {
     pub app_data: PathBuf,
     /// The git program, run with `HOME` set to `home`.
     pub git: String,
+    /// Unload the access process's launch agent from this login session as its file goes (the
+    /// real computer; tests leave it off).
+    pub unload_login_item: bool,
 }
 
 impl Where {
@@ -46,6 +49,7 @@ impl Where {
             access: crate::daemon::data_dir()?,
             app_data,
             git: "git".to_owned(),
+            unload_login_item: true,
         })
     }
     pub fn installs(&self) -> PathBuf {
@@ -219,14 +223,20 @@ pub struct Report {
     pub done: Vec<(Item, Outcome)>,
     /// The D197 switch was on and is now off.
     pub keeper_turned_off: bool,
+    /// The access process's login item, which was on and is now off.
+    pub login_item_removed: Option<String>,
+    /// Why the login item couldn't be turned off.
+    pub login_item_failed: Option<String>,
 }
 
 impl Report {
     /// Every write undone or already gone.
     pub fn clean(&self) -> bool {
-        self.done
-            .iter()
-            .all(|(_, o)| !matches!(o, Outcome::Kept(_)))
+        self.login_item_failed.is_none()
+            && self
+                .done
+                .iter()
+                .all(|(_, o)| !matches!(o, Outcome::Kept(_)))
     }
     pub fn touched(&self, s: &Store) -> bool {
         self.done
@@ -310,7 +320,21 @@ pub fn run(w: &Where) -> Result<Report, String> {
         };
         report.done.push((item, o));
     }
+    // Last, so the access process can't start again at the next login and serve doors that are
+    // gone. Its folder (the vault, the audit log) stays, like the app's data folder.
+    match crate::login_item::off(&w.home, w.unload_login_item) {
+        Ok(crate::login_item::Off::Removed(p)) => {
+            report.login_item_removed = Some(p.display().to_string());
+        }
+        Ok(crate::login_item::Off::AlreadyOff) => {}
+        Err(e) => report.login_item_failed = Some(e),
+    }
     Ok(report)
+}
+
+/// Whether the access process still starts at login (its launch agent or autostart entry).
+pub fn login_item_on(w: &Where) -> bool {
+    crate::login_item::path(&w.home).is_some_and(|p| p.exists())
 }
 
 /// Whether anything Synapse wrote outside its folders is still recorded (the app's own

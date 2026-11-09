@@ -429,7 +429,16 @@ impl Agent for ClaudeCode {
     }
 }
 
+/// How long the output is waited for once the program has ended. A program can leave a child
+/// behind that still holds its output open (a server it started, a stuck helper); without a
+/// bound, reading to the end would wait for that child forever, past `timeout`.
+pub const OUTPUT_GRACE: Duration = Duration::from_secs(2);
+
 /// Runs a program with `input` on standard input, stopping it at `timeout`.
+///
+/// On Linux and macOS the program runs in its own process group, and anything of that group
+/// still holding its output after it ends (or when it times out) is stopped too, so a run never
+/// outlasts `timeout` by more than [`OUTPUT_GRACE`]. Output read up to then is kept.
 pub fn run_process(
     program: &Path,
     args: &[String],
@@ -438,14 +447,18 @@ pub fn run_process(
     timeout: Duration,
 ) -> AgentRun {
     let start = Instant::now();
-    let mut child = match Command::new(program)
-        .args(args)
+    let mut cmd = Command::new(program);
+    cmd.args(args)
         .current_dir(workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
     {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
             return AgentRun {
@@ -456,49 +469,113 @@ pub fn run_process(
     };
     let mut stdin = child.stdin.take();
     let input = input.to_owned();
-    let feeder = std::thread::spawn(move || {
+    // Never joined: a program that never reads its input would hold this thread, not the run.
+    std::thread::spawn(move || {
         if let Some(s) = stdin.as_mut() {
             let _ = s.write_all(input.as_bytes());
         }
         drop(stdin);
     });
-    let mut out = child.stdout.take();
-    let mut err = child.stderr.take();
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(o) = out.as_mut() {
-            let _ = o.read_to_string(&mut s);
-        }
-        s
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(e) = err.as_mut() {
-            let _ = e.read_to_string(&mut s);
-        }
-        s
-    });
+    let out = collect(child.stdout.take());
+    let err = collect(child.stderr.take());
     let mut timed_out = false;
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),
             Ok(None) if start.elapsed() >= timeout => {
                 timed_out = true;
-                let _ = child.kill();
+                stop_group(&mut child);
                 break child.wait().ok();
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
             Err(_) => break None,
         }
     };
-    let _ = feeder.join();
+    let deadline = Instant::now() + OUTPUT_GRACE;
+    let finished = out.wait_until(deadline) & err.wait_until(deadline);
+    if !finished {
+        // Something the program started still holds its output: stop it, and keep what was read.
+        stop_group(&mut child);
+        let again = Instant::now() + Duration::from_millis(500);
+        out.wait_until(again);
+        err.wait_until(again);
+    }
     AgentRun {
-        stdout: reader.join().unwrap_or_default(),
-        stderr: err_reader.join().unwrap_or_default(),
+        stdout: out.text(),
+        stderr: err.text(),
         exit_code: status.and_then(|s| s.code()),
         timed_out,
         millis: start.elapsed().as_millis() as u64,
     }
+}
+
+/// One output stream, read on its own thread into a buffer the caller can take at any time.
+struct Collected {
+    buf: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    done: std::sync::mpsc::Receiver<()>,
+    finished: std::cell::Cell<bool>,
+}
+
+impl Collected {
+    /// Waits until the stream ends or `deadline`; whether it ended.
+    fn wait_until(&self, deadline: Instant) -> bool {
+        if !self.finished.get() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let ended = !matches!(
+                self.done.recv_timeout(left),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            );
+            self.finished.set(ended);
+        }
+        self.finished.get()
+    }
+
+    fn text(&self) -> String {
+        let b = self.buf.lock().map(|b| b.clone()).unwrap_or_default();
+        String::from_utf8_lossy(&b).into_owned()
+    }
+}
+
+fn collect(stream: Option<impl Read + Send + 'static>) -> Collected {
+    let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (tx, done) = std::sync::mpsc::channel();
+    let sink = std::sync::Arc::clone(&buf);
+    std::thread::spawn(move || {
+        if let Some(mut s) = stream {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match s.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if let Ok(mut b) = sink.lock() {
+                            b.extend_from_slice(&chunk[..n]);
+                        }
+                    }
+                }
+            }
+        }
+        let _ = tx.send(());
+    });
+    Collected {
+        buf,
+        done,
+        finished: std::cell::Cell::new(false),
+    }
+}
+
+/// Stops the program and, on Linux and macOS, everything in its process group.
+fn stop_group(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        // The group's ID is the program's own (process_group(0)); `kill -KILL -- -<id>` reaches
+        // every process in it, including children that outlived the program.
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
 }
 
 /// What Claude Code's JSON result says.

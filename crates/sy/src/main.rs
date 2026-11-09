@@ -6703,9 +6703,16 @@ fn uninstall_all(args: &[String]) -> (u8, String) {
     if !apply {
         let items = uninstall::list(&w);
         let keep = uninstall::keeper_on(&w);
+        let login = uninstall::login_item_on(&w);
         if json {
-            let v = serde_json::json!({"writes": items, "keep_switch_on": keep});
+            let v = serde_json::json!({"writes": items, "keep_switch_on": keep, "login_item_on": login});
             return (0, v.to_string());
+        }
+        if items.is_empty() && login {
+            return (
+                0,
+                "Uninstalling would turn off the access process's start at login. Nothing else is recorded outside Synapse's folders.\nNothing was written. To do it: sy uninstall --apply".to_owned(),
+            );
         }
         if items.is_empty() {
             return (
@@ -6725,6 +6732,12 @@ fn uninstall_all(args: &[String]) -> (u8, String) {
         if keep {
             out.push(
                 "It turns off \"Keep these tools in every agent app\" first, so the app doesn't put the entries back."
+                    .to_owned(),
+            );
+        }
+        if login {
+            out.push(
+                "It turns off the access process's start at login last, so it doesn't start again."
                     .to_owned(),
             );
         }
@@ -6764,8 +6777,18 @@ fn uninstall_all(args: &[String]) -> (u8, String) {
             i.store.label()
         ));
     }
-    if r.done.is_empty() {
+    if r.done.is_empty() && r.login_item_removed.is_none() && r.login_item_failed.is_none() {
         out.push("Nothing to undo: Synapse has no writes recorded outside its folders.".to_owned());
+    }
+    if let Some(p) = &r.login_item_removed {
+        out.push(format!(
+            "Turned off the access process's start at login ({p}); it won't start again."
+        ));
+    }
+    if let Some(e) = &r.login_item_failed {
+        out.push(format!(
+            "Couldn't turn off the access process's start at login: {e}. Run: sy-access autostart off"
+        ));
     }
     if r.touched(&Store::Doors) {
         out.push(sy_access::install::REOPEN.to_owned());
@@ -7999,7 +8022,13 @@ mod tests {
         let data = d.path().to_str().unwrap();
         let (code, out) = run(&args(&["uninstall", "--app-data", data]));
         assert_eq!(code, 0, "{out}");
-        assert!(out.starts_with("Nothing to undo"), "{out}");
+        // The home folder is the real one: on a computer where the access process starts at
+        // login, the plan says it would turn that off.
+        assert!(
+            out.starts_with("Nothing to undo")
+                || out.starts_with("Uninstalling would turn off the access process"),
+            "{out}"
+        );
         // A recorded write is listed, and the list writes nothing.
         let mcp = d.path().join("mcp.json");
         std::fs::write(&mcp, "{}\n").unwrap();

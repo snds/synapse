@@ -594,6 +594,61 @@ fn a_process_gets_its_input_and_stops_at_its_time() {
 
 #[cfg(unix)]
 #[test]
+fn a_child_left_holding_the_output_doesnt_outlast_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let sh = Path::new("/bin/sh");
+    // The program ends at once, but leaves a child that keeps its output open for a minute.
+    let r = run_process(
+        sh,
+        &[
+            "-c".to_owned(),
+            "echo started; sleep 60 & echo done".to_owned(),
+        ],
+        "",
+        dir.path(),
+        Duration::from_secs(30),
+    );
+    assert_eq!(r.exit_code, Some(0), "{r:?}");
+    assert!(!r.timed_out);
+    assert!(
+        r.stdout.contains("started") && r.stdout.contains("done"),
+        "{r:?}"
+    );
+    assert!(r.millis < 10_000, "waited for the child: {r:?}");
+
+    // The program itself hangs past its time, and its child holds the output: both stop.
+    let r = run_process(
+        sh,
+        &[
+            "-c".to_owned(),
+            "echo begun; sleep 60 & sleep 60".to_owned(),
+        ],
+        "",
+        dir.path(),
+        Duration::from_millis(500),
+    );
+    assert!(r.timed_out, "{r:?}");
+    assert!(r.stdout.contains("begun"), "{r:?}");
+    assert!(r.millis < 10_000, "waited for the child: {r:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_never_reads_its_input_still_stops_at_its_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = "x".repeat(4 << 20);
+    let r = run_process(
+        Path::new("/bin/sh"),
+        &["-c".to_owned(), "sleep 60".to_owned()],
+        &big,
+        dir.path(),
+        Duration::from_millis(500),
+    );
+    assert!(r.timed_out && r.millis < 10_000, "{r:?}");
+}
+
+#[cfg(unix)]
+#[test]
 fn claude_code_is_called_with_the_prompt_on_standard_input() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();

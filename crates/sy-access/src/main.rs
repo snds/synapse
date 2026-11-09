@@ -321,8 +321,7 @@ fn serve(_: &[String]) -> Result<(u8, String), String> {
     Err("the access process isn't built for Windows yet (item 17); nothing is served, so every door refuses".into())
 }
 
-/// The launch agent's label. Identifiers never carry the app's name (D37).
-const LABEL: &str = "design.snds.sy.access";
+use sy_access::login_item::{self, LABEL};
 
 /// Mac: a launch agent that starts `sy-access serve` at login and again if it crashes.
 /// Linux: an XDG autostart entry, for development. Windows waits for item 17.
@@ -331,12 +330,8 @@ fn autostart(what: &str) -> Result<(u8, String), String> {
         .ok_or("no home folder")?
         .home_dir()
         .to_path_buf();
-    let path = if cfg!(target_os = "macos") {
-        home.join(format!("Library/LaunchAgents/{LABEL}.plist"))
-    } else if cfg!(windows) {
+    let Some(path) = login_item::path(&home) else {
         return Err("starting at login on Windows comes with item 17".into());
-    } else {
-        home.join(format!(".config/autostart/{LABEL}.desktop"))
     };
     match what {
         "status" => Ok((
@@ -381,25 +376,10 @@ fn autostart(what: &str) -> Result<(u8, String), String> {
             }
             Ok((0, format!("starting at login is on ({})", path.display())))
         }
-        "off" => {
-            if cfg!(target_os = "macos") {
-                let uid = std::process::Command::new("id")
-                    .arg("-u")
-                    .output()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-                    .unwrap_or_default();
-                let _ = std::process::Command::new("launchctl")
-                    .args(["bootout", &format!("gui/{uid}/{LABEL}")])
-                    .status();
-            }
-            match std::fs::remove_file(&path) {
-                Ok(()) => Ok((0, "starting at login is off".into())),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    Ok((0, "starting at login was already off".into()))
-                }
-                Err(e) => Err(format!("{}: {e}", path.display())),
-            }
-        }
+        "off" => match login_item::off(&home, true)? {
+            login_item::Off::Removed(_) => Ok((0, "starting at login is off".into())),
+            login_item::Off::AlreadyOff => Ok((0, "starting at login was already off".into())),
+        },
         _ => Ok((2, "sy-access autostart on|off|status".into())),
     }
 }
