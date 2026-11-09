@@ -43,7 +43,7 @@ Deleting the app alone leaves both, so S12 would fail. `sy-service --uninstall` 
 
 ## Rebuilding from main (2026-10-28)
 
-**`bash scripts/rebuild-mac.sh [--trust <tool>]`** quits the running app and service, pulls main here and in the workspace, builds the CLI and the bundle, signs it, opens it and waits until it runs. If a step fails it says which one and stops; if the app doesn't start it shows the bundle in Finder. `--trust vqa` then asks you to trust that workspace tool. Sean's one-line rebuild had chained these with `&&`, so a failing step skipped the `open` without saying why.
+**`bash scripts/rebuild-mac.sh [--trust <tool>]`** quits the running app and service, pulls main here and in the workspace (in the workspace it rebases local commits with edits set aside, and builds anyway if that conflicts, since agent sessions commit there), builds the CLI and the bundle, signs it, opens it and waits until it runs. If a step fails it says which one and stops; if the app doesn't start it shows the bundle in Finder. `--trust vqa` then asks you to trust that workspace tool. Sean's one-line rebuild had chained these with `&&`, so a failing step skipped the `open` without saying why.
 
 ## Checking in WebKit (2026-10-20)
 

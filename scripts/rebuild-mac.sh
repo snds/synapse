@@ -32,7 +32,19 @@ done
 pgrep -x sy-app >/dev/null && { pkill -x sy-app; sleep 1; }
 
 step "pull the workspace ($workspace)"
-git -C "$workspace" pull --ff-only || stop
+# Agent sessions on this Mac commit to the workspace and leave edits in it, so a fast-forward-only
+# pull often can't run. Put local commits on top of main, with edits set aside and put back. If that
+# conflicts, leave the workspace as it was and build anyway: the app doesn't need the newest workspace.
+before=$(git -C "$workspace" rev-parse HEAD)
+stashes=$(git -C "$workspace" stash list | wc -l)
+if ! git -C "$workspace" pull --rebase --autostash; then
+  git -C "$workspace" rebase --abort 2>/dev/null
+  printf '\nthe workspace conflicts with main, so it was left as it was; building anyway\n' >&2
+elif [ "$(git -C "$workspace" stash list | wc -l)" -gt "$stashes" ]; then
+  # The pull worked but the edits it set aside clash with main: undo the pull and put them back.
+  git -C "$workspace" reset -q --hard "$before" && git -C "$workspace" stash pop -q
+  printf '\nthe workspace edits conflict with main, so it was left as it was; building anyway\n' >&2
+fi
 step "pull main"
 git -C "$repo" switch main && git -C "$repo" pull --ff-only || stop
 step "build the CLI"
