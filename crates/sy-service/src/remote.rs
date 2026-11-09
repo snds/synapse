@@ -384,7 +384,12 @@ pub fn serve_on(shared: Arc<Shared>, config: Config, listener: TcpListener) -> R
             let (shared, config, busy) = (shared.clone(), config.clone(), busy.clone());
             std::thread::spawn(move || {
                 serve(&shared, &config, &stream, write);
-                let _ = stream.shutdown(std::net::Shutdown::Both);
+                // Done writing; then read what the peer still sends (the body of a refused
+                // request) before closing. Closing with input unread resets the connection, and
+                // on Windows the reset throws away the answer before the peer reads it.
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+                let _ = std::io::copy(&mut (&stream).take(MAX_BODY as u64), &mut std::io::sink());
                 busy.fetch_sub(1, Ordering::SeqCst);
             });
         }

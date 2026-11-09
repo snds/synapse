@@ -94,9 +94,9 @@ pub fn isolation(
 ) -> Value {
     let mut v = crate::calibrate::isolation(memory_plugins, enabled);
     let extra = [
-        format!("Read({})", out.join("key.json").display()),
-        format!("Read({})", out.join("grades.json").display()),
-        format!("Read({})", tasks.display()),
+        format!("Read({})", rule_path(&out.join("key.json"))),
+        format!("Read({})", rule_path(&out.join("grades.json"))),
+        format!("Read({})", rule_path(tasks)),
     ];
     if let Some(deny) = v
         .pointer_mut("/permissions/deny")
@@ -106,6 +106,21 @@ pub fn isolation(
     }
     v["env"] = json!({"SY_REPLAY": "1"});
     v
+}
+
+/// An absolute path as Claude Code's permission rules write one: `//` and forward slashes, with a
+/// Windows drive as `/c/…`. A rule starting with a single `/` is relative to the settings file.
+fn rule_path(p: &Path) -> String {
+    let s = p.display().to_string().replace('\\', "/");
+    let drive = match s.as_bytes() {
+        [d, b':', ..] if d.is_ascii_alphabetic() => Some(char::from(d.to_ascii_lowercase())),
+        _ => None,
+    };
+    let s = match drive {
+        Some(d) => format!("/{d}{}", &s[2..]),
+        None => s,
+    };
+    format!("/{s}")
 }
 
 /// The prompt one replay session starts with: the task's request, never its rubric.
@@ -326,11 +341,13 @@ mod tests {
         );
         let deny = v["permissions"]["deny"].to_string();
         assert!(
-            deny.contains("/r/key.json")
-                && deny.contains("/r/grades.json")
-                && deny.contains("/t/tasks.json")
+            deny.contains("Read(//r/key.json)")
+                && deny.contains("Read(//r/grades.json)")
+                && deny.contains("Read(//t/tasks.json)"),
+            "{deny}"
         );
         assert!(deny.contains("held-out"));
         assert_eq!(v["env"]["SY_REPLAY"], "1");
+        assert_eq!(rule_path(Path::new(r"C:\w\key.json")), "//c/w/key.json");
     }
 }

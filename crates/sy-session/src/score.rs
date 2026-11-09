@@ -505,7 +505,8 @@ fn canon(p: &str) -> PathBuf {
 /// worktree is refused.
 fn relative(top: &Path, p: &str) -> Result<String, String> {
     let path = Path::new(p);
-    if !path.is_absolute() {
+    // `/x` on Windows has no drive, so it isn't "absolute", but it's the drive's root, not here.
+    if !path.is_absolute() && !path.has_root() {
         return Ok(p.trim_start_matches("./").to_owned());
     }
     let top = canon(&top.display().to_string());

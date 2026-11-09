@@ -1060,10 +1060,14 @@ fn a_merge_is_one_proposal_applied_whole_and_undone_whole() {
     };
     call(r#"{"jsonrpc":"2.0","id":0,"method":"hello","params":{"api":1}}"#.into());
 
-    let refused = call(format!(
-        r#"{{"jsonrpc":"2.0","id":1,"method":"merge_plan","params":{{"source":"{}"}}}}"#,
-        r.join("03-skills").display()
-    ));
+    let refused = call(
+        // Built as JSON, so a Windows path's backslashes are escaped.
+        serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "merge_plan",
+            "params": {"source": r.join("03-skills")}
+        })
+        .to_string(),
+    );
     assert!(
         refused["error"]["message"]
             .as_str()
@@ -1071,10 +1075,13 @@ fn a_merge_is_one_proposal_applied_whole_and_undone_whole() {
             .contains("isn't this workspace"),
         "{refused}"
     );
-    let planned = call(format!(
-        r#"{{"jsonrpc":"2.0","id":2,"method":"merge_plan","params":{{"source":"{}"}}}}"#,
-        o.display()
-    ));
+    let planned = call(
+        serde_json::json!({
+            "jsonrpc": "2.0", "id": 2, "method": "merge_plan",
+            "params": {"source": o}
+        })
+        .to_string(),
+    );
     let id = planned["result"]["id"].as_str().unwrap().to_owned();
     let items = planned["result"]["plan"]["items"].as_array().unwrap();
     let action = |from: &str| {

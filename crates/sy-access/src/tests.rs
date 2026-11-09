@@ -86,6 +86,30 @@ const ONE_LOGIN: &str =
     "github.com:\n    git_protocol: https\n    users:\n        pat:\n    user: pat\n";
 
 #[test]
+fn gh_config_is_found_where_gh_looks() {
+    use std::path::PathBuf;
+    let env = |xdg: Option<&str>| Env {
+        home: Some(PathBuf::from("h")),
+        xdg_config_home: xdg.map(PathBuf::from),
+        appdata: Some(PathBuf::from("a")),
+        gh_config_dir: None,
+        python: String::new(),
+        git: String::new(),
+    };
+    // XDG_CONFIG_HOME wins on every system, Windows included.
+    assert_eq!(
+        gh::default_dir(&env(Some("x"))),
+        Some(PathBuf::from("x").join("gh"))
+    );
+    let plain = if cfg!(windows) {
+        PathBuf::from("a").join("GitHub CLI")
+    } else {
+        PathBuf::from("h").join(".config").join("gh")
+    };
+    assert_eq!(gh::default_dir(&env(None)), Some(plain));
+}
+
+#[test]
 fn gh_hosts_name_logins_and_never_keep_a_token() {
     let hosts = parse(
         "github.com:\n    users:\n        pat:\n        pat-acme:\n            oauth_token: gho_SECRET\n    user: pat\n    git_protocol: ssh\nghe.example:\n    oauth_token: gho_OLD\n    user: old\n",
@@ -286,7 +310,9 @@ if rest == ["--plan"]:
 if rest[:1] == ["--approval"]:
     rec = json.load(open(rest[1]))
     os.remove(rest[1])
-    if os.stat(os.path.dirname(rest[1])).st_mode & 0o077 or rec["label"] != label or rec["plan_sha"] != sha:
+    # Windows has no mode bits (Python reports 0o777), so the folder check is POSIX only.
+    shared = os.name == "posix" and os.stat(os.path.dirname(rest[1])).st_mode & 0o077
+    if shared or rec["label"] != label or rec["plan_sha"] != sha:
         print("installer refused: the changes differ from the approved plan", file=sys.stderr)
         sys.exit(4)
     open(target, "w").write(rec["by"])
