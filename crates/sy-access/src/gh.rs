@@ -30,15 +30,18 @@ pub struct User {
     pub plain_token: bool,
 }
 
-/// `gh`'s own default config folder on this OS.
+/// `gh`'s own default config folder, picked the way `gh` picks it: `XDG_CONFIG_HOME` on every
+/// system, then `%APPDATA%\GitHub CLI` on Windows, then `~/.config/gh`.
 pub fn default_dir(env: &Env) -> Option<PathBuf> {
-    if cfg!(windows) {
-        return env.appdata.as_ref().map(|a| a.join("GitHub CLI"));
+    if let Some(x) = &env.xdg_config_home {
+        return Some(x.join("gh"));
     }
-    env.xdg_config_home
-        .as_ref()
-        .map(|x| x.join("gh"))
-        .or_else(|| env.home.as_ref().map(|h| h.join(".config").join("gh")))
+    if cfg!(windows)
+        && let Some(a) = &env.appdata
+    {
+        return Some(a.join("GitHub CLI"));
+    }
+    env.home.as_ref().map(|h| h.join(".config").join("gh"))
 }
 
 /// The default config, and the one `GH_CONFIG_DIR` names when it's set and different.
