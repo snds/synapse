@@ -14,6 +14,16 @@ fn write(p: &Path, text: &str) {
     std::fs::write(p, text).unwrap();
 }
 
+/// A path as text with forward slashes. On Windows a planned path joins the home folder and the
+/// catalog's `~/…` path, so its separators are mixed; the checks compare what it names.
+fn slash(p: impl AsRef<Path>) -> String {
+    p.as_ref().display().to_string().replace('\\', "/")
+}
+
+fn slashed(paths: &[String]) -> Vec<String> {
+    paths.iter().map(slash).collect()
+}
+
 fn skill(name: &str) -> SkillRef {
     SkillRef {
         name: name.to_owned(),
@@ -75,18 +85,18 @@ fn install_then_uninstall_leaves_every_file_as_it_was() {
         &[],
     )
     .unwrap();
-    let paths: Vec<&str> = p.writes.iter().map(|w| w.path.as_str()).collect();
+    let paths: Vec<String> = p.writes.iter().map(|w| slash(&w.path)).collect();
     let claude_md = home.path().join(".claude/CLAUDE.md");
     let research = home.path().join(".claude/skills/research/SKILL.md");
     assert_eq!(
         paths,
-        [claude_md.to_str().unwrap(), research.to_str().unwrap()],
+        [slash(&claude_md), slash(&research)],
         "{p:#?}"
     );
     let why = |needle: &str| {
         p.skipped
             .iter()
-            .any(|s| s.path.contains(needle) && !s.why.is_empty())
+            .any(|s| slash(&s.path).contains(needle) && !s.why.is_empty())
     };
     assert!(why("skills/mine"), "a skill of yours is never touched");
     assert!(p.skipped.iter().any(|s| s.why.contains("admin-managed")));
@@ -94,11 +104,8 @@ fn install_then_uninstall_leaves_every_file_as_it_was() {
         p.skipped.iter().any(|s| s.why.contains("agent bridge")),
         "settings and MCP wait"
     );
-    assert!(
-        p.writes[0]
-            .shown
-            .contains(&format!("{}/AGENTS.md", ws.path().display()))
-    );
+    let agents_md = format!("{}/AGENTS.md", slash(ws.path()));
+    assert!(slash(&p.writes[0].shown).contains(&agents_md));
 
     let records = apply(
         &p,
@@ -132,8 +139,8 @@ fn install_then_uninstall_leaves_every_file_as_it_was() {
     assert!(again.writes.is_empty(), "{:#?}", again.writes);
 
     let removed = uninstall(&records);
-    assert_eq!(removed.restored, [claude_md.display().to_string()]);
-    assert_eq!(removed.deleted, [research.display().to_string()]);
+    assert_eq!(slashed(&removed.restored), [slash(&claude_md)]);
+    assert_eq!(slashed(&removed.deleted), [slash(&research)]);
     assert_eq!(
         std::fs::read_to_string(&claude_md).unwrap(),
         MINE,
@@ -169,7 +176,7 @@ fn your_later_edits_stay_and_a_changed_file_is_yours() {
     std::fs::write(&research, "my own now\n").unwrap();
     assert_eq!(reach(&records)[1].1, "changed");
     let removed = uninstall(&records);
-    assert_eq!(removed.unblocked, [claude_md.display().to_string()]);
+    assert_eq!(slashed(&removed.unblocked), [slash(&claude_md)]);
     assert_eq!(
         std::fs::read_to_string(&claude_md).unwrap(),
         format!("{MINE}\n- and kind\n"),
@@ -192,7 +199,7 @@ fn a_file_the_installer_made_goes_and_a_stale_review_is_refused() {
     assert!(
         p.writes
             .iter()
-            .any(|w| w.path == agents.display().to_string()),
+            .any(|w| slash(&w.path) == slash(&agents)),
         "{p:#?}"
     );
     assert!(
@@ -212,7 +219,7 @@ fn a_file_the_installer_made_goes_and_a_stale_review_is_refused() {
     let records = apply(&p, data.path(), "t").unwrap();
     assert!(agents.is_file());
     let removed = uninstall(&records);
-    assert_eq!(removed.deleted, [agents.display().to_string()]);
+    assert_eq!(slashed(&removed.deleted), [slash(&agents)]);
     assert!(!agents.exists());
     save_records(data.path(), "codex", &records).unwrap();
     assert_eq!(load_records(data.path(), "codex"), records);
@@ -250,7 +257,9 @@ fn a_skill_an_external_provides_gets_no_pointer() {
                 && s.why.contains("externals.json"))
     );
     assert!(
-        p.writes.iter().any(|w| w.path.contains("skills/research")),
+        p.writes
+            .iter()
+            .any(|w| slash(&w.path).contains("skills/research")),
         "others still go"
     );
 }
@@ -286,18 +295,18 @@ fn an_instance_gets_its_own_folder_its_persona_in_the_block_and_only_its_skills(
     let w = p
         .writes
         .iter()
-        .find(|w| w.path == rules.display().to_string())
+        .find(|w| slash(&w.path) == slash(&rules))
         .unwrap_or_else(|| panic!("{p:#?}"));
     assert!(
         w.shown.contains("for the work persona (employer)"),
         "{}",
         w.shown
     );
-    let skills: Vec<&str> = p
+    let skills: Vec<String> = p
         .writes
         .iter()
         .filter(|w| w.mode == "generated-file")
-        .map(|w| w.path.as_str())
+        .map(|w| slash(&w.path))
         .collect();
     assert!(
         skills.iter().all(|s| s.contains(".claude-work/skills/")),

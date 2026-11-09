@@ -513,7 +513,12 @@ fn generated_workspaces_keep_the_matchers_promises() {
             .map(|(nm, c)| (nm.as_str(), c.as_slice()))
             .collect();
         let ws = workspace(&skills, &chains, &[]);
-        let rep = suite::run(ws.path(), &[], &Budget::default());
+        // No time budget: a slow machine's slowest answer would change the efficiency tally.
+        let budget = Budget {
+            micros_max: u128::MAX,
+            ..Budget::default()
+        };
+        let rep = suite::run(ws.path(), &[], &budget);
         assert_eq!(
             rep.metrics.own_recall, 1.0,
             "round {round}: {:#?}",
@@ -528,7 +533,7 @@ fn generated_workspaces_keep_the_matchers_promises() {
             rep.findings
         );
         // The same workspace twice gives the same report, apart from timings.
-        let again = suite::run(ws.path(), &[], &Budget::default());
+        let again = suite::run(ws.path(), &[], &budget);
         assert_eq!(rep.families, again.families, "round {round}");
     }
 }
