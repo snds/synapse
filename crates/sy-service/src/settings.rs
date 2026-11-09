@@ -67,6 +67,39 @@ pub fn read_map(file: &Path) -> Result<Map<String, Value>, String> {
     }
 }
 
+impl Settings {
+    pub fn load() -> Result<Settings, String> {
+        let file = data_dir().ok_or("no home folder")?.join("settings.json");
+        let saved: serde_json::Value = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let home = directories::UserDirs::new()
+            .ok_or("no home folder")?
+            .home_dir()
+            .to_path_buf();
+        let workspace = saved
+            .get("workspace")
+            .and_then(|v| v.as_str())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("Projects/workspace"));
+        let layout = match saved.get("layout").and_then(|v| v.as_str()) {
+            Some(path) => std::fs::read_to_string(path)
+                .map_err(|e| format!("can't read the layout {path}: {e}"))?,
+            None => DEFAULT_LAYOUT.to_owned(),
+        };
+        let region = saved
+            .get("region")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
+        Ok(Settings {
+            workspace,
+            layout,
+            region,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
