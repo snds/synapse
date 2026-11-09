@@ -2,7 +2,9 @@
 //! `settings.json` in the app's data folder. Without one: `~/Projects/workspace` and the built-in
 //! layout, until workspaces carry a `workspace.json` of their own.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
 
 /// The layout for Sean's workspace.
 pub const DEFAULT_LAYOUT: &str =
@@ -39,20 +41,30 @@ pub fn flag(key: &str, default: bool) -> bool {
 /// settings: never the workspace.
 pub fn set(key: &str, value: Option<&str>) -> Result<(), String> {
     let dir = data_dir().ok_or("no home folder")?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join("settings.json");
-    let mut saved: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    set_in(&dir.join("settings.json"), key, value)
+}
+
+/// [`set`], on `file`. A file that's there but can't be read or doesn't parse is left alone.
+pub fn set_in(file: &Path, key: &str, value: Option<&str>) -> Result<(), String> {
+    let mut saved = read_map(file)?;
     match value {
-        Some(v) => saved.insert(key.to_owned(), serde_json::Value::String(v.to_owned())),
+        Some(v) => saved.insert(key.to_owned(), Value::String(v.to_owned())),
         None => saved.remove(key),
     };
-    let tmp = file.with_extension("json.tmp");
     let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    crate::prefs::write_atomic(file, &text)
+}
+
+/// The saved settings, for a writer: empty when there's no file yet, and an error when there is
+/// one that can't be read or doesn't parse (a hand edit with a stray comma, or a half-written
+/// file). Saving over such a file would lose every key in it.
+pub fn read_map(file: &Path) -> Result<Map<String, Value>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => serde_json::from_str(&text)
+            .map_err(|e| format!("{} doesn't parse: {e}", file.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Map::new()),
+        Err(e) => Err(format!("{} can't be read: {e}", file.display())),
+    }
 }
 
 impl Settings {
@@ -85,5 +97,32 @@ impl Settings {
             layout,
             region,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_does_not_parse_is_never_saved_over() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("settings.json");
+        // No file yet: the first key makes one.
+        set_in(&file, "region", Some("en-GB")).unwrap();
+        set_in(&file, "remote_context_listen", Some("100.64.0.1:7414")).unwrap();
+        let kept = read_map(&file).unwrap();
+        assert_eq!(kept.len(), 2);
+        // A hand edit with a stray comma, or a half-written file: refused, and left as it is.
+        for broken in ["{\"region\": \"en-GB\",}", "{\"region\": \"en", "", "[]"] {
+            std::fs::write(&file, broken).unwrap();
+            let e = set_in(&file, "auto_check", Some("on")).unwrap_err();
+            assert!(e.contains("doesn't parse"), "{e}");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
+        }
+        // Removing a key keeps the others.
+        std::fs::write(&file, "{\"a\": \"1\", \"b\": \"2\"}").unwrap();
+        set_in(&file, "a", None).unwrap();
+        assert_eq!(read_map(&file).unwrap().keys().collect::<Vec<_>>(), ["b"]);
     }
 }
