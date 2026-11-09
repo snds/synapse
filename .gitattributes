@@ -1,3 +1,8 @@
+# Text checks out with LF on every system. The binaries embed docs, templates, roles and schemas
+# (include_str!), and their parsers expect "---\n": with Windows' default CRLF, `sy create` wrote
+# pattern skills whose frontmatter wasn't read.
+* text=auto eol=lf
+
 # Edge-case fixtures must keep their exact bytes (CRLF, CR, BOM, invalid UTF-8) on every
 # checkout, including Windows, where git converts line endings by default.
 spikes/editor-roundtrip/fixtures/** -text
