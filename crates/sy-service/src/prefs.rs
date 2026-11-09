@@ -102,11 +102,10 @@ fn file() -> Result<std::path::PathBuf, String> {
         .join("settings.json"))
 }
 
+/// The saved settings. A file that doesn't parse is an error, never an empty list, so `set` and
+/// `choose` can't save over it.
 fn read() -> Result<Map<String, Value>, String> {
-    Ok(std::fs::read_to_string(file()?)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default())
+    crate::settings::read_map(&file()?)
 }
 
 /// The list, with the context this device reads it in.
