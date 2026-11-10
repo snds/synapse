@@ -795,3 +795,36 @@ fn a_kept_key_signs_through_the_access_process_and_never_leaves_it() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn the_access_process_finds_gh_outside_launchds_bare_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let make = |dir: &Path| {
+        std::fs::create_dir_all(dir).unwrap();
+        let g = dir.join("gh");
+        std::fs::write(&g, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&g, std::fs::Permissions::from_mode(0o755)).unwrap();
+        g
+    };
+    let shim = d.path().join("access/shim");
+    let real = d.path().join("brew/bin");
+    make(&shim);
+    let real_gh = make(&real);
+    // The stand-in first on PATH is skipped; the real one after it is found.
+    let path = std::env::join_paths([shim.clone(), real.clone()]).unwrap();
+    assert_eq!(gh_for_process(&path, Some(&shim)), real_gh);
+    // Nothing on PATH: the usual folders are tried, and with none of them the bare name is kept
+    // (or whichever of them this machine has).
+    let empty = std::env::join_paths([d.path().join("none")]).unwrap();
+    let found = gh_for_process(&empty, Some(&shim));
+    assert!(
+        found == Path::new("gh")
+            || found.starts_with("/opt/homebrew/bin")
+            || found.starts_with("/usr/local/bin")
+            || found.starts_with("/usr/bin"),
+        "{}",
+        found.display()
+    );
+}

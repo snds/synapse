@@ -193,6 +193,23 @@ pub fn real_gh(path_var: &std::ffi::OsStr, shim_dir: Option<&Path>) -> Option<Pa
     })
 }
 
+/// The `gh` the access process asks for tokens, as a full path. Started at login by launchd, it
+/// gets a bare PATH (`/usr/bin:/bin:/usr/sbin:/sbin`) that has no Homebrew, so `gh` alone isn't
+/// found and every GitHub identity reads as signed out. Looks on `path_var`, then in Homebrew's
+/// and the usual install folders, skipping the access process's own stand-in (`shim_dir`, which
+/// would ask the access process back). Falls back to `gh`.
+pub fn gh_for_process(path_var: &std::ffi::OsStr, shim_dir: Option<&Path>) -> PathBuf {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path_var).collect();
+    for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        let d = PathBuf::from(d);
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    let joined = std::env::join_paths(dirs).unwrap_or_default();
+    real_gh(&joined, shim_dir).unwrap_or_else(|| PathBuf::from("gh"))
+}
+
 /// `sy gh …`: (the program to run, the token to set as `GH_TOKEN`), or the refusal to print.
 pub fn gh_shim(args: &[String], cwd: &Path, data: &Path) -> Result<Option<Secret>, String> {
     if gh_passes_through(args) {
