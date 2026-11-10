@@ -22,6 +22,8 @@ On a bare program both fail with -34018.
 - Signed by scripts/sign-mac.py's identity, hardened runtime on. Run it outside the Bash sandbox,
   on a Mac with the Apple Development certificate.
 """
+from __future__ import annotations
+
 import datetime
 import importlib.util
 import json

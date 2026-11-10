@@ -171,6 +171,20 @@ pub fn platform(data: &Path) -> Result<Box<dyn KeyStore>, String> {
     }
 }
 
+/// Whether `exe` runs from inside an app bundle (`….app/Contents/MacOS/<program>`). On the Mac
+/// only a bundle carries the provisioning profile the keychain group and the Secure Enclave key
+/// need (SP3b); a bare program gets `-34018`.
+pub fn in_bundle(exe: &Path) -> bool {
+    let mut parts = exe.components().rev().skip(1);
+    matches!(
+        (parts.next(), parts.next(), parts.next()),
+        (Some(m), Some(c), Some(app))
+            if m.as_os_str() == "MacOS"
+                && c.as_os_str() == "Contents"
+                && app.as_os_str().to_string_lossy().ends_with(".app")
+    )
+}
+
 fn check_class(class: &str) -> Result<(), String> {
     if class.is_empty()
         || !class
@@ -566,7 +580,7 @@ pub mod mac {
     use super::{KEYCHAIN_SERVICE, Key, KeyStore, needs_presence};
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::item::{
-        ItemClass, ItemSearchOptions, Location, Reference, SearchResult,
+        ItemClass, ItemSearchOptions, KeyClass, Location, Reference, SearchResult,
     };
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
     use security_framework::passwords::{generic_password, set_generic_password_options};
@@ -601,7 +615,9 @@ pub mod mac {
     fn enclave_key(presence: bool) -> Result<SecKey, String> {
         let l = label(presence);
         let mut q = ItemSearchOptions::new();
+        // The private key only: the search also finds its public half, which can't unwrap.
         q.class(ItemClass::key())
+            .key_class(KeyClass::private())
             .label(&l)
             .load_refs(true)
             .ignore_legacy_keychains();
@@ -645,7 +661,12 @@ pub mod mac {
 
     impl KeyStore for Keychain {
         fn describe(&self) -> &'static str {
-            "the data protection keychain, with class keys wrapped by a Secure Enclave key"
+            let bundled = std::env::current_exe().is_ok_and(|e| super::in_bundle(&e));
+            if bundled {
+                "the data protection keychain, with class keys wrapped by a Secure Enclave key"
+            } else {
+                "not usable yet: this program isn't running from its signed bundle, so the keychain refuses it (-34018); tokens stay in memory and Touch ID can't be asked. See docs/stage-4/secure-storage-mac.md"
+            }
         }
 
         /// Unwrapping with the presence key asks every time. The first use only makes the
