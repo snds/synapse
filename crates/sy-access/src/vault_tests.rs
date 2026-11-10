@@ -414,3 +414,20 @@ fn a_github_app_token_renews_itself_in_its_last_15_minutes_and_stays_kept() {
     // 10 minutes left is inside GitHub's window (15), outside an MCP token's (1).
     assert!(RenewKind::GitHubApp.ahead_s() > 10 * 60 && RenewKind::McpOAuth.ahead_s() < 10 * 60);
 }
+
+#[test]
+fn only_a_program_inside_an_app_bundle_counts_as_bundled() {
+    use crate::vault::in_bundle;
+    use std::path::Path;
+    assert!(in_bundle(Path::new(
+        "/Users/me/Applications/Example Access.app/Contents/MacOS/sy-access"
+    )));
+    for bare in [
+        "/Users/me/Projects/app/target/release/sy-access",
+        "/Applications/Contents/MacOS/sy-access",
+        "/x/Thing.app/Contents/Resources/sy-access",
+        "sy-access",
+    ] {
+        assert!(!in_bundle(Path::new(bare)), "{bare}");
+    }
+}
