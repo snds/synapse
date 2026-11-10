@@ -20,9 +20,12 @@ bare `sy-access` gets `-34018`, and `sy-access status` says so.
    - Interface SwiftUI, Language Swift, Testing None, Storage None. Save it outside the repo.
 2. Select the target → **Signing & Capabilities**. Leave "Automatically manage signing" on. Set
    **Bundle Identifier** to `design.snds.sy.access`.
-3. Build once with ⌘B. Xcode makes a profile named "Mac Team Provisioning Profile:
+3. Click **+ Capability** and add **Keychain Sharing**. Without a capability that needs one, Xcode
+   makes no profile for macOS: the macOS section reads "Provisioning Profile: None Required", and
+   `bundle-access.py` finds nothing. With it, that line reads "Xcode Managed Profile".
+4. Build once with ⌘B (destination: My Mac). Xcode makes a profile named "Mac Team Provisioning Profile:
    design.snds.sy.access" and saves it in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`.
-4. Keep the project. Free-team profiles last about a week. When one runs out, macOS won't start the
+5. Keep the project. Free-team profiles last about a week. When one runs out, macOS won't start the
    bundle, and every door hands out nothing and says why (S12). Open this project, build it again,
    then repeat step 2 below.
 
