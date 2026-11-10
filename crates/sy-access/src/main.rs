@@ -27,7 +27,7 @@ use std::process::ExitCode;
 use serde_json::json;
 use sy_access::daemon::{self, CarriedForward, Registry, Role};
 
-const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> [--next <new build>] | helpers | status | ask … | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | ssh-key generate|import|remove|check <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
+const USAGE: &str = "sy-access: serve | register helper|ui|admin <program> [--next <new build>] | helpers | status | ask … | as <identity> -- <command> | autostart on|off|status | signin <identity> … | audit [--last n] [--verify] | token set|clear <identity> | ssh-key generate|import|remove|check <identity> | approvals | approve <n> | deny <n>. Each takes --data <dir>.";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -166,6 +166,7 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
             let code = u8::from(d.released().is_none());
             Ok((code, serde_json::to_string_pretty(&d).unwrap_or_default()))
         }
+        "as" => as_identity(args),
         "ssh-key" => ssh_key(args),
         "autostart" => autostart(args.get(1).map(String::as_str).unwrap_or("status")),
         "signin" => signin(args),
@@ -275,6 +276,86 @@ fn client_call(
     let mut c = sy_access::client::Client::connect(&data(args)?, "sy-access")?;
     let v = c.call(method, params)?;
     Ok((0, serde_json::to_string_pretty(&v).unwrap_or_default()))
+}
+
+/// `sy-access as <identity> -- <command>` (`sy as`, D211): runs one command with a named
+/// identity's token in `GH_TOKEN` and `GITHUB_TOKEN`, overriding the rule for this folder's repo.
+/// The access process decides with the override (never across a wall), asks you to confirm
+/// you're here (Touch ID or your password) every time, and logs it. A person runs it, never an
+/// agent's shell. Only that command gets the token; nothing is printed or kept.
+#[cfg(unix)]
+fn as_identity(args: &[String]) -> Result<(u8, String), String> {
+    let usage = "sy-access as <identity> [--surface <name>] -- <command> [args]";
+    let Some(split) = args.iter().position(|a| a == "--") else {
+        return Ok((2, usage.into()));
+    };
+    let (own, cmd) = (&args[..split], &args[split + 1..]);
+    let (Some(identity), Some((program, rest))) = (own.get(1), cmd.split_first()) else {
+        return Ok((2, usage.into()));
+    };
+    if identity.starts_with('-') {
+        return Ok((2, usage.into()));
+    }
+    if let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok()) {
+        return Ok((
+            1,
+            format!(
+                "sy as: {sign} is set, so this looks like an agent's shell. Only a person uses another identity; run it in your own terminal. Nothing ran."
+            ),
+        ));
+    }
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let remotes = sy_access::policy::remotes_in(&cwd).unwrap_or_default();
+    let target = match remotes.first() {
+        Some(r) => json!({"kind": "repo", "value": r}),
+        None => json!({"kind": "default"}),
+    };
+    let params = json!({
+        "target": target,
+        "remotes": remotes,
+        "surface": flag(own, "--surface").unwrap_or("terminal"),
+        "as": identity,
+    });
+    let mut c = sy_access::client::Client::connect(&data(own)?, "sy-access")?;
+    // Touch ID may wait on you, so the call waits as long as an approval would.
+    let _ = c.set_wait(std::time::Duration::from_secs(120));
+    let v = c.call("credential.as", params)?;
+    if v["outcome"]["outcome"] != "release" {
+        let reason = v["outcome"]["reason"].as_str().unwrap_or("refused");
+        let fix = v["outcome"]["fix"].as_str().unwrap_or("");
+        return Ok((
+            1,
+            format!(
+                "sy as: {} Nothing ran.",
+                sy_access::doors::sentence(reason, fix)
+            ),
+        ));
+    }
+    let token = v["password"].as_str().unwrap_or_default();
+    if token.is_empty() {
+        return Ok((
+            1,
+            "sy as: the access process released no token. Nothing ran.".into(),
+        ));
+    }
+    eprintln!("sy as: running {program} as {identity} (logged)");
+    let status = std::process::Command::new(program)
+        .args(rest)
+        .env("GH_TOKEN", token)
+        .env("GITHUB_TOKEN", token)
+        .status();
+    match status {
+        Ok(s) => Ok((
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        )),
+        Err(e) => Ok((1, format!("sy as: {program}: {e}"))),
+    }
+}
+
+#[cfg(not(unix))]
+fn as_identity(_: &[String]) -> Result<(u8, String), String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
 }
 
 #[cfg(not(unix))]

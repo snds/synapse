@@ -907,10 +907,16 @@ fn credential(
             "check the access process's folder",
         );
     }
+    release(ctx, &id)
+}
+
+/// The released identity's account and token, as `credential` answers.
+fn release(ctx: &Ctx, id: &str) -> Value {
+    let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
     let Ok(policy) = load_policy(&ctx.data) else {
         return refused("the policy changed while deciding".into(), "try again");
     };
-    let Some(identity) = policy.identity(&id) else {
+    let Some(identity) = policy.identity(id) else {
         return refused(format!("{id} isn't defined"), "fix the policy");
     };
     let token = match token_for(ctx, identity) {
@@ -923,6 +929,53 @@ fn credential(
         "username": account,
         "password": token.expose(),
     })
+}
+
+/// `credential.as` (`sy as <identity> -- <command>`, D211): the admin CLI uses a named identity
+/// once. The rules still decide with the override: it never crosses a wall, and a walled identity
+/// still serves only a repo its own class claims (D178). Only once they'd release it are you asked
+/// to confirm you're here, every time, never from an open class. Then it is logged, then the token
+/// goes to the CLI, which hands it to the one command.
+fn credential_as(
+    ctx: &Ctx,
+    s: &Session,
+    target: Target,
+    remotes: Vec<String>,
+    surface: Option<String>,
+    as_identity: String,
+) -> Value {
+    let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
+    let d = ask(
+        ctx,
+        target.clone(),
+        remotes,
+        surface.clone(),
+        Some(as_identity),
+    );
+    let Some(id) = d.released().map(str::to_owned) else {
+        let _ = record(ctx, s, "credential.as", &target, surface.as_deref(), &d);
+        return serde_json::to_value(&d).unwrap_or(Value::Null);
+    };
+    let Some(vault) = ctx.tokens.vault() else {
+        return refused(
+            "an override needs you to confirm you're here (Touch ID or your password), and this access process has no secure storage to ask with".into(),
+            "run it on a Mac whose access process keeps its tokens in the vault",
+        );
+    };
+    if let Err(e) = vault.confirm_presence(&format!("use {id} once, for one command")) {
+        return refused(
+            format!("you didn't confirm you're here ({e}), so {id} wasn't used"),
+            "run it again and confirm with Touch ID or your password",
+        );
+    }
+    // Nothing is handed out that the log didn't record.
+    if let Err(e) = record(ctx, s, "credential.as", &target, surface.as_deref(), &d) {
+        return refused(
+            format!("the audit log couldn't record this ({e})"),
+            "check the access process's folder",
+        );
+    }
+    release(ctx, &id)
 }
 
 /// `ssh.session`'s params: a helper names the request, as for `credential`; the admin CLI may
@@ -1508,6 +1561,38 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 AskTarget::Default => Target::Default,
             };
             credential(ctx, s, target, a.remotes, a.surface)
+        }
+        "credential.as" => {
+            if s.role != Role::Admin {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!(
+                        "credential.as is only for the admin CLI, not the {} role",
+                        s.role.name()
+                    ),
+                ));
+            }
+            let a: Ask = match serde_json::from_value(params) {
+                Ok(a) => a,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
+            };
+            let Some(as_identity) = a.as_identity else {
+                return Some(error(
+                    &id,
+                    BAD_PARAMS,
+                    "credential.as names the identity to use in `as`",
+                ));
+            };
+            if a.remotes.len() > 64 {
+                return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
+            }
+            let target = match a.target {
+                AskTarget::Repo(u) => Target::Repo(u),
+                AskTarget::Service(x) => Target::Service(x),
+                AskTarget::Default => Target::Default,
+            };
+            credential_as(ctx, s, target, a.remotes, a.surface, as_identity)
         }
         "identities.state" | "identity.connect" | "identity.forget" => {
             // The app's Identities screen (D210): the `ui` role, never a helper. No token or key

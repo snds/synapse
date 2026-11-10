@@ -78,7 +78,16 @@ pub trait KeyStore: Send + Sync {
     /// The class's key, made and kept on first use. For a class that [`needs_presence`], the
     /// system asks first, showing `reason`.
     fn class_key(&self, class: &str, reason: &str) -> Result<Key, String>;
+    /// Asks you to confirm you're here (Touch ID, or your password) now, whatever is open:
+    /// `sy as` asks on every use. Err when you didn't, or the platform can't ask. By default it
+    /// opens [`CONFIRM_CLASS`]'s key, which a store that checks presence asks for each time.
+    fn confirm_presence(&self, reason: &str) -> Result<(), String> {
+        self.class_key(CONFIRM_CLASS, reason).map(drop)
+    }
 }
+
+/// The class whose key only proves you're here (`sy as`): it seals nothing.
+pub const CONFIRM_CLASS: &str = "confirm";
 
 /// Keys in memory only. **For tests:** nothing survives the process, and nothing is checked.
 #[derive(Default)]
@@ -428,6 +437,11 @@ impl Vault {
         Ok(k)
     }
 
+    /// Asks you to confirm you're here now (`sy as`), never from what's already open.
+    pub fn confirm_presence(&self, reason: &str) -> Result<(), String> {
+        self.keys.confirm_presence(reason)
+    }
+
     /// Whether a class that needs presence is open now.
     pub fn is_open(&self, class: &str, now: Instant) -> bool {
         !needs_presence(class)
@@ -632,6 +646,17 @@ pub mod mac {
     impl KeyStore for Keychain {
         fn describe(&self) -> &'static str {
             "the data protection keychain, with class keys wrapped by a Secure Enclave key"
+        }
+
+        /// Unwrapping with the presence key asks every time. The first use only makes the
+        /// class key (making it asks nothing), so it unwraps once more to ask.
+        fn confirm_presence(&self, reason: &str) -> Result<(), String> {
+            let existed = generic_password(item(super::CONFIRM_CLASS)).is_ok();
+            self.class_key(super::CONFIRM_CLASS, reason)?;
+            if !existed {
+                self.class_key(super::CONFIRM_CLASS, reason)?;
+            }
+            Ok(())
         }
 
         fn class_key(&self, class: &str, _reason: &str) -> Result<Key, String> {

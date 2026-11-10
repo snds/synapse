@@ -399,13 +399,9 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 
   `sy ssh` and `sy run` were tested through a real socket with a stand-in `gh`. The test run found one bug: git's quoting of a path with a `'` in it was refused. Fixed.
 
-**Not yet:**
-- **`sy as`, as a door: stopped for a decision.** A one-off override needs a role change and a presence check (item 6), which don't exist yet. Today `credential` serves helpers only and never with an override, and only the admin CLI may use `as`. The options are:
-  - (a) a new `credential.as` method, admin role only, gated on item 6's presence unlock;
-  - (b) letting helpers ask with `as`, gated on presence;
-  - (c) waiting for signed builds.
+**Built 2026-11-10: `sy as`** ([D211](../plan/decisions.md#d211); `crates/sy-access/src/daemon.rs` `credential.as`, `sy-access as`, `sy as`, `vault.rs` `confirm_presence`). Sean chose option (a): the admin role only, gated on presence. `sy as <identity> -- <command>` hands over to `sy-access as`, which asks the access process with the folder's remotes and the override. The rules decide first (never across a wall; D178 still holds), then you confirm with Touch ID or your password every time, then the use is logged, then the one command runs with the token in `GH_TOKEN` and `GITHUB_TOKEN`. It's refused in an agent's shell and without secure storage. Tests: only the admin role, every use asks, a walled identity is refused before anyone is asked, an unconfirmed override hands out nothing. **First real run is on Sean's Mac** (the Touch ID prompt can't run in CI).
 
-  Each widens a role, so it's for Sean.
+**Not yet:**
 - A per-project file of `sy run` references (the access plan's `[run.<tool>]`).
 
 ### 9. The audit log
