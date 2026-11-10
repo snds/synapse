@@ -381,11 +381,21 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
             daemon::TokenStore::default()
         }
     };
+    // The doors' stand-in `gh` lives here (install::Places::shim_dir); never ask it for a token.
+    let shim = data.join("shim");
     let ctx = daemon::Ctx {
         data,
         device: flag(args, "--device").map(str::to_owned),
         hostname,
-        gh: flag(args, "--gh").unwrap_or("gh").to_owned(),
+        gh: match flag(args, "--gh") {
+            Some(g) => g.to_owned(),
+            None => sy_access::doors::gh_for_process(
+                &std::env::var_os("PATH").unwrap_or_default(),
+                Some(&shim),
+            )
+            .display()
+            .to_string(),
+        },
         tokens: std::sync::Arc::new(tokens),
         approvals: Default::default(),
         prompt: sy_access::approvals::prompt,
