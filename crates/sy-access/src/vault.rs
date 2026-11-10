@@ -580,7 +580,7 @@ pub mod mac {
     use super::{KEYCHAIN_SERVICE, Key, KeyStore, needs_presence};
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::item::{
-        ItemClass, ItemSearchOptions, Location, Reference, SearchResult,
+        ItemClass, ItemSearchOptions, KeyClass, Location, Reference, SearchResult,
     };
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
     use security_framework::passwords::{generic_password, set_generic_password_options};
@@ -615,7 +615,9 @@ pub mod mac {
     fn enclave_key(presence: bool) -> Result<SecKey, String> {
         let l = label(presence);
         let mut q = ItemSearchOptions::new();
+        // The private key only: the search also finds its public half, which can't unwrap.
         q.class(ItemClass::key())
+            .key_class(KeyClass::private())
             .label(&l)
             .load_refs(true)
             .ignore_legacy_keychains();
