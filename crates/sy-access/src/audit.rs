@@ -23,7 +23,8 @@ pub struct Entry {
     pub n: u64,
     /// Seconds since 1970.
     pub at: i64,
-    /// `decide`, `credential`, or `connect` for a caller refused before it could ask.
+    /// `decide`, `credential`, `credential.as` (`sy as`), or `connect` for a caller refused
+    /// before it could ask.
     pub kind: String,
     /// The program that asked (its path) and its role, from the caller check.
     pub caller: String,

@@ -248,6 +248,11 @@ Commands:
   run -- <command>      runs a command with references in its environment, such as
                         JIRA_API_TOKEN=sy://jira-employer/token, replaced by that identity's
                         token, if the rules give that identity here. One refusal runs nothing
+  as <identity> -- <command>
+                        runs one command as another identity (GH_TOKEN and GITHUB_TOKEN), for
+                        this folder's repo: a person's override, through sy-access. It asks you
+                        to confirm with Touch ID or your password every time, is logged, and
+                        never crosses a wall. Refused in an agent's shell
   explain [<repo URL | folder>] [--service <name> | --default] [--device <id>] [--json]
                         which identity the access process would give, and why, step by step,
                         from its own policy (the current folder when nothing is named). Hands
@@ -420,6 +425,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("gh") => gh_door(&args[1..]),
         Some("ssh") => ssh_door(&args[1..]),
         Some("run") => run_door(&args[1..]),
+        Some("as") => as_door(&args[1..]),
         Some("explain") => explain(&args[1..]),
         Some("uninstall") => uninstall_all(&args[1..]),
         Some("mcp") => mcp_relay(&args[1..]),
@@ -7933,6 +7939,38 @@ fn run_door(args: &[String]) -> (u8, String) {
             String::new(),
         ),
         Err(e) => (1, format!("sy run: {program}: {e}")),
+    }
+}
+
+/// `sy as <identity> -- <command>` (D211): hands over to `sy-access as`, the admin CLI, which
+/// asks the access process for the override (presence each time, logged, never across a wall).
+/// `sy` itself stays a helper, so it never holds the override.
+fn as_door(args: &[String]) -> (u8, String) {
+    if args.is_empty() || !args.iter().any(|a| a == "--") {
+        return (2, "sy as <identity> -- <command> [args]".to_owned());
+    }
+    // Beside this program first (an install puts them together), then on PATH.
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join("sy-access")))
+        .filter(|p| p.is_file());
+    let program = beside.unwrap_or_else(|| std::path::PathBuf::from("sy-access"));
+    match std::process::Command::new(&program)
+        .arg("as")
+        .args(args)
+        .status()
+    {
+        Ok(s) => (
+            u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
+            String::new(),
+        ),
+        Err(e) => (
+            1,
+            format!(
+                "sy as: {} couldn't be started ({e}). Install the access process (sy-access) beside sy.",
+                program.display()
+            ),
+        ),
     }
 }
 

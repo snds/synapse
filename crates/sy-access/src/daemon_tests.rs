@@ -661,3 +661,163 @@ fn a_registry_from_before_the_next_hash_still_loads() {
     let text = serde_json::to_string(&reg).unwrap();
     assert!(!text.contains("next_sha256"), "{text}");
 }
+
+// ---- `sy as` (D211): credential.as ----
+
+/// A key store that counts the presence checks and can refuse them.
+struct Presence {
+    asked: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    refuse: bool,
+}
+
+impl crate::vault::KeyStore for Presence {
+    fn describe(&self) -> &'static str {
+        "test presence"
+    }
+    fn class_key(&self, _class: &str, _reason: &str) -> Result<crate::vault::Key, String> {
+        crate::vault::Key::random()
+    }
+    fn confirm_presence(&self, _reason: &str) -> Result<(), String> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if self.refuse {
+            Err("cancelled".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(unix)]
+fn as_ctx(
+    refuse: bool,
+) -> (
+    tempfile::TempDir,
+    Ctx,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
+    use std::os::unix::fs::PermissionsExt;
+    let (d, mut ctx) = ctx_with_policy(Some(POLICY));
+    let gh = d.path().join("gh");
+    std::fs::write(&gh, "#!/bin/sh\necho ghu_override\n").unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    ctx.gh = gh.display().to_string();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    ctx.tokens = std::sync::Arc::new(TokenStore::with_vault(crate::vault::Vault::new(
+        d.path(),
+        Box::new(Presence {
+            asked: asked.clone(),
+            refuse,
+        }),
+        crate::vault::PRESENCE_DEFAULT,
+    )));
+    (d, ctx, asked)
+}
+
+fn as_params(identity: &str, repo: &str) -> Value {
+    json!({"target": {"kind": "repo", "value": repo}, "remotes": [repo], "surface": "terminal", "as": identity})
+}
+
+#[cfg(unix)]
+#[test]
+fn only_the_admin_cli_uses_an_identity_with_as() {
+    let (_d, ctx, asked) = as_ctx(false);
+    let p = as_params("gh-personal", "https://github.com/snds/app.git");
+    for role in [Role::Helper, Role::Ui] {
+        let v = call(&ctx, &mut greeted(role), "credential.as", p.clone());
+        assert_eq!(v["error"]["code"], -32003, "{role:?}: {v}");
+    }
+    // credential itself still refuses `as`, from any role.
+    let v = call(&ctx, &mut greeted(Role::Helper), "credential", p.clone());
+    assert!(v["error"].is_object(), "{v}");
+    // credential.as without `as` names nothing to use.
+    let v = call(
+        &ctx,
+        &mut greeted(Role::Admin),
+        "credential.as",
+        personal_ask(),
+    );
+    assert_eq!(v["error"]["code"], -32602, "{v}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_override_asks_for_presence_every_time_then_logs_then_releases() {
+    let (d, ctx, asked) = as_ctx(false);
+    let p = as_params("gh-personal", "https://github.com/snds/app.git");
+    for n in 1..=2 {
+        let v = call(&ctx, &mut greeted(Role::Admin), "credential.as", p.clone());
+        assert_eq!(v["result"]["outcome"]["outcome"], "release", "{v}");
+        assert_eq!(v["result"]["outcome"]["identity"], "gh-personal");
+        assert_eq!(v["result"]["password"], "ghu_override");
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            n,
+            "never from an open class"
+        );
+    }
+    let log = crate::audit::recent(d.path(), 10);
+    let last = log.last().unwrap();
+    assert_eq!(last.kind, "credential.as");
+    assert!(last.outcome == "granted" && last.overridden, "{last:?}");
+    assert_eq!(last.identity.as_deref(), Some("gh-personal"));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_override_never_crosses_a_wall_and_doesnt_ask_when_refused() {
+    let (d, ctx, asked) = as_ctx(false);
+    // The employer identity in a personal repo: a walled identity serves only its class's repos
+    // (D178), so it's refused before anyone is asked to confirm.
+    let v = call(
+        &ctx,
+        &mut greeted(Role::Admin),
+        "credential.as",
+        as_params("gh-employer", "https://github.com/snds/app.git"),
+    );
+    assert_eq!(v["result"]["outcome"]["outcome"], "refuse", "{v}");
+    assert!(v["result"].get("password").is_none(), "{v}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let last = crate::audit::recent(d.path(), 10);
+    let last = last.last().unwrap();
+    assert_eq!(last.kind, "credential.as");
+    assert_eq!(last.outcome, "refused");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_override_you_dont_confirm_hands_out_nothing() {
+    let (d, ctx, asked) = as_ctx(true);
+    let v = call(
+        &ctx,
+        &mut greeted(Role::Admin),
+        "credential.as",
+        as_params("gh-personal", "https://github.com/snds/app.git"),
+    );
+    assert_eq!(v["result"]["outcome"]["outcome"], "refuse", "{v}");
+    assert!(
+        v["result"]["outcome"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("didn't confirm"),
+        "{v}"
+    );
+    assert!(v["result"].get("password").is_none(), "{v}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(
+        crate::audit::recent(d.path(), 10).is_empty(),
+        "nothing released, nothing logged as granted"
+    );
+
+    // Without secure storage there's nothing to ask with: refused.
+    let (_d2, mut bare, _) = as_ctx(false);
+    bare.tokens = Default::default();
+    let v = call(
+        &bare,
+        &mut greeted(Role::Admin),
+        "credential.as",
+        as_params("gh-personal", "https://github.com/snds/app.git"),
+    );
+    assert_eq!(v["result"]["outcome"]["outcome"], "refuse", "{v}");
+    assert!(v["result"].get("password").is_none(), "{v}");
+}
