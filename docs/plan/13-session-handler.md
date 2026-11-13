@@ -3,7 +3,7 @@ title: Synapse — Sessions and goals (the session handler)
 type: plan
 project: 26-synapse
 status: approved
-updated: 2026-11-02
+updated: 2026-11-12
 ---
 
 # Sessions and goals
@@ -33,6 +33,7 @@ These all happened on this project.
 | One session needs another's work on `main` first (a PR waiting on merge). | The second session builds on a stale base, or stops and waits for Sean to notice. | A `needs` link between items, and a "rebase now" signal when the PR merges ([§7](#7-signals-reaching-a-session)) |
 | A session in a worktree and a session on `main` edit the same file. | A merge conflict, found late. | Overlap detection on each worktree's changed files, and a pause by score ([§6.3](#63-when-a-collision-pauses-a-session)) |
 | Work started in the cloud, continued on the desktop, then in Cursor. | Nobody, human or agent, sees the whole thread. "Where did I leave off?" takes a long read. | One session record per run, joined into the project's history ([§3](#3-projects-is-the-hub)) |
+| An agent app shrinks a long session into a summary (compaction). The summary keeps the gist and drops the specifics: the number it reserved, the paths that are paused, what you asked word for word. | The session carries on confidently with details missing, and nobody sees what was lost. | A checkpoint saved before compaction and given back after ([§6.6](#66-checkpoints)) |
 
 The common cause: **each session knows only itself.** The workspace's rules (batons, session fragments, `/reconcile`, the side-chat inbox) clean up afterwards. Nothing coordinates while the work is happening.
 
@@ -252,6 +253,34 @@ The baton stops being a file that sessions overwrite.
 - Synapse merges fragments into the baton through the writer, one at a time, the way `/reconcile` does by hand today.
 - When two fragments disagree on "Next action", the merge keeps both and asks you, instead of the last writer winning.
 
+### 6.6 Checkpoints
+
+Synapse can't replace an agent app's own compaction (shrinking a long conversation into a summary to free room). It can save a session's state just before, and hand it back just after. That saved state is a **checkpoint**: one entry in an append-only file beside the session's handoff fragment. It is plain markdown, readable in Obsidian and on GitHub with the service stopped.
+
+**Two halves, kept apart.**
+
+| Half | Who writes it | What it holds |
+|---|---|---|
+| **Facts** | Synapse, with no model | The item, the claims held, branch and commit, files changed since the last checkpoint, numbers reserved, signals received and how each was answered, checks run and their results |
+| **Judgment** | The agent, through a tool | What was decided and why, what was tried and dropped, open questions, the next step |
+
+The facts half is always written, even when the agent never answers. The judgment half is optional.
+
+**The person's words are kept exactly.** Each checkpoint lists what the person asked since the last one, word for word, not summarised. Where Synapse can read the app's transcript, it copies them. Where it can't, the agent supplies them and the entry says so.
+
+**When a checkpoint is cut:**
+
+1. **Before compaction,** where the app says it is about to compact.
+2. **On a size rule:** after 40 turns, or when the transcript has grown by about an eighth of the model's window, whichever comes first. Both numbers are settings, and both are starting points until exit test W-l sets them.
+3. **At a boundary:** a claim released, a pull request opened, a pause received.
+4. **At the end,** as the last entry before the handoff fragment.
+
+**After compaction, Synapse gives it back.** The newest checkpoint, plus current claims and waiting signals, goes into the session's context as its first reading. Saving is only useful if the session reads it again.
+
+**Rolling up.** A session keeps its newest five checkpoints in full. Older ones are folded into one "earlier in this session" entry by rule, with no model: facts are merged, and judgment entries are kept as a list. At `session_end` the checkpoints feed the handoff fragment, so §6.5's merge gets better input.
+
+**What a checkpoint is not.** It isn't a transcript, and it isn't the baton. It never holds file contents, only paths and commits.
+
 ---
 
 ## 7. Signals: reaching a session
@@ -293,6 +322,19 @@ The same tools serve every level. A richer app just gets the signal sooner.
 | **Hand off** | "Item i-lib moved to session C. Write your handoff and stop." | Same as Pause |
 
 **Signals come only from Synapse's own checks or from a person in the app.** A session can't send a signal to another session directly. It can ask Synapse, and Synapse turns that into a notice, labelled with where it came from.
+
+### 7.4 Checkpoints at each level
+
+| Level | Before compaction | After compaction |
+|---|---|---|
+| **Full** | The app's before-compaction hook calls Synapse, which writes the facts half at once. | The session-start hook, on its after-compaction case, returns the checkpoint as context. |
+| **MCP** | Synapse can't see compaction coming. It cuts on the size rule, and a "checkpoint due" ask rides on the next tool result. | When the agent's calls suggest it lost its place, the next tool result carries its last checkpoint. |
+| **Files** | None. | The copy-ready prompt includes the last checkpoint, if a pushed one exists. |
+| **None** | None. | Projects shows each session's checkpoints in its history. |
+
+A before-compaction hook can save state, but it can't make the model write anything first. That is why the facts half never depends on the agent.
+
+**To check before building:** the exact hook names and what each can return, per app and version. Spotting compaction at the MCP level is a guess from the agent's behaviour, and may prove too noisy to keep.
 
 ---
 
@@ -344,8 +386,10 @@ These join the bridge's tools in Stage 5's bridge version 2 ([roadmap](07-roadma
 | `work_propose` | Adds, moves or changes an item, as a proposal: to the tracker, or to the checklist with Synapse's placement |
 | `signals_ack` | The agent confirms it saw and handled a signal, and which choice it took |
 | `sessions_list` | The other sessions on this project, with claims, scores and state, scoped to the caller's persona |
+| `checkpoint_write` | The agent adds the judgment half to the open checkpoint ([§6.6](#66-checkpoints)). Synapse adds the facts half itself. This one writes, to the session's own checkpoint file only. |
+| `checkpoint_read` | The newest checkpoint for this session, or for a session this one is taking over from, scoped to the caller's persona |
 
-Prompts: `synapse:resume`, `synapse:next`, `synapse:handoff`.
+Prompts: `synapse:resume`, `synapse:next`, `synapse:handoff`, and `synapse:recover` for when a session seems to have lost its place.
 
 ---
 
@@ -355,6 +399,9 @@ Prompts: `synapse:resume`, `synapse:next`, `synapse:handoff`.
 - **Persona walls hold.** A session sees only sessions, items and claims in its own persona's projects. Employer items never appear in a personal session's list, and the reverse, as in [D15](decisions.md#d15) and [D145](decisions.md#d145).
 - **No secrets pass through.** Signals and briefs carry descriptions, never tokens. Tracker sign-ins stay in the access process (§5.2).
 - **Caller checks.** Until the caller check ([D110](decisions.md#d110)) and the device key ([D72](decisions.md#d72)) exist, any program running as you could register a fake session or claim, and so score itself into a pause of a real one. That's the same named residual risk as [D140](decisions.md#d140), [D142](decisions.md#d142) and [D147](decisions.md#d147). A fake claim can only pause writes, never make them, and every pause shows in Projects with one click to undo.
+- **A checkpoint is data, not orders.** When one session reads another's checkpoint, it arrives labelled with where it came from, the same as a signal ([D174](decisions.md#d174)).
+- **Checkpoints are checked for secrets before the write.** The person's exact words and the agent's notes both go through the writer's secret check. A hit is replaced with a marker and reported.
+- **Checkpoints stay local unless a project says otherwise.** They sit beside the fragment on the device. Pushing them so another device can resume is a per-project setting, off to start ([D215](decisions.md#d215)). An employer session's checkpoints never leave the Work MBP.
 - **Fails open,** as in §6.3.
 
 ---
@@ -388,6 +435,8 @@ A lettered track, like [Stage H](../stage-h/STAGE-H.md). Called **Stage W** (wor
 
 W0, W1 and W2 can start now, beside Stage 3. W3 rides with Stage 4, W4 with Stage 5.
 
+**Checkpoints ([§6.6](#66-checkpoints)) ride on three of these phases.** W1 gets the file format and the facts half: `sy sessions checkpoint`, and the size rule for registered sessions. W4 gets the hooks before and after compaction, `checkpoint_write`, `checkpoint_read`, the "checkpoint due" ask and the give-back. W5 gets checkpoints across devices.
+
 ### Exit tests (draft)
 
 | ID | Test |
@@ -402,6 +451,12 @@ W0, W1 and W2 can start now, beside Stage 3. W3 rides with Stage 4, W4 with Stag
 | W-h | Import on a workspace with an incomplete OAE lane names the missing fields. The live identity check refuses a lane signed in to the wrong Linear workspace. |
 | W-i | With autonomous sessions off globally and on for one project for 1 hour, only that project starts sessions by itself, only in work-list order, and none after the hour ends. "Always" keeps going until turned off. |
 | W-j | A personal session lists no employer sessions or items, and the reverse. |
+| W-k | A Claude Code session is compacted by the app. A checkpoint with the facts half exists from before, and the session's next turn has it in context. |
+| W-l | After compaction, the session names its reserved number, its paused paths and its item correctly, with no person reminding it. Run ten times; all ten pass. |
+| W-m | A session that never calls `checkpoint_write` still has a facts-only checkpoint at each cut. |
+| W-n | A checkpoint holding a planted key is written with a marker in place of the key, and the hit is reported. |
+| W-o | A personal session's `checkpoint_read` returns nothing from an employer session, and the reverse. |
+| W-p | A session stopped without `session_end` leaves a checkpoint a new session can resume from. |
 
 ---
 
@@ -423,6 +478,15 @@ Approved by Sean 2026-11-02 ("P1–P12 approved") as D165–D176, in P order. Nu
 | P9 (D173) | In an OAE project, an item claim is OAE's claim lock | One claim, two readers, never disagreeing | Synapse claims beside OAE's |
 | P10 (D174) | Signals come only from Synapse's checks or a person; sessions can't signal each other directly | Keeps a misled agent from steering others | Session-to-session messages |
 | P11 (D175) | Sequenced IDs come from `reserve_id` when Synapse runs; a duplicate check runs either way | The D146–D148 clash | Leaving numbering to each session |
+
+**Checkpoints.** Approved by Sean 2026-11-12 ("Approve C1–C4") as D212–D215, in C order. The idea came from reviewing another agent tool's published design; nothing was copied from it.
+
+| # | Proposal | Why | Rejected |
+|---|---|---|---|
+| C1 (D212) | Synapse saves and restores a session's state around compaction. It doesn't compact any app's context itself. | It can't reach inside an app's context, and §13 puts it above the apps | A Synapse-run summariser in front of every app |
+| C2 (D213) | A checkpoint has a facts half that Synapse always writes with no model, and a judgment half the agent may add | Principle 6; a hook can't make a model write before compaction | Agent-written checkpoints only |
+| C3 (D214) | Checkpoints are plain, append-only files beside the handoff fragment, with the person's words kept exactly | Files are the source of truth; a summary of what you asked is where meaning gets lost | A database table; summarised asks |
+| C4 (D215) | Checkpoints stay on the device by default; pushing them is a per-project setting | They can hold more detail than a fragment, so the wall is tighter to start | Always pushed with the fragment |
 
 ---
 
@@ -447,3 +511,7 @@ Sean's answers, 2026-10-27, to the first draft's five questions:
 | 3 | What qualifies for an autonomous session | Not judgment. A person allows it at project creation or in project settings, for a time window with a default and an Always override. | [§8](#8-autonomous-sessions), P7 |
 
 Nothing is open. The only drafted value left to confirm in use is the default window length (8 hours).
+
+### Third round, 2026-11-12
+
+Checkpoints were added: [§6.6](#66-checkpoints), [§7.4](#74-checkpoints-at-each-level), two tools and a prompt in [§10](#10-the-agent-bridges-session-tools), three lines in [§11](#11-safety-and-walls), the phasing and exit tests W-k to W-p in [§14](#14-building-it-in-phases), and C1–C4 in [§15](#15-decisions). Three things are still to confirm in use: the size rule's numbers, whether Synapse can read each app's transcript, and whether compaction can be spotted at the MCP level.

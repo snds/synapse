@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-09",
+ "updated": "2026-11-12",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -468,8 +468,8 @@
    "root": "repo",
    "path": "docs/plan/13-session-handler.md",
    "kinds": {
-    "mention": 48,
-    "path": 8
+    "mention": 59,
+    "path": 9
    }
   },
   {
@@ -569,7 +569,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 59
+    "pinned": 62
    }
   },
   {
