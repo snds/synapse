@@ -194,7 +194,7 @@ function HealthCard({ data }: { data: OverviewData }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <div className="flex items-start gap-2">
-        <span className={cn("mt-0.5 flex", serious ? "text-danger-text" : "text-success-text")}>
+        <span className={cn("mt-0.5 flex", serious ? "text-danger-text" : "text-positive-text")}>
           <Icon name={serious ? "error" : "check_circle"} />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">

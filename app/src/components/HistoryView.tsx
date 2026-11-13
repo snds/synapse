@@ -67,7 +67,7 @@ export function HistoryView() {
 
 function Signed({ o }: { o: Override }) {
   return o.verified ? (
-    <span className="flex items-center gap-1 text-success-text"><Icon name="verified" /> Signed</span>
+    <span className="flex items-center gap-1 text-positive-text"><Icon name="verified" /> Signed</span>
   ) : (
     <span className="flex items-center gap-1 text-danger-text" title={o.verify_note}><Icon name="gpp_bad" /> Not verified</span>
   );

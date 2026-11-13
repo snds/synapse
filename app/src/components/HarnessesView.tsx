@@ -12,9 +12,9 @@ import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterio
 import { calibrationDue, codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
-/** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
+/** A result's color: pass reads as positive, fail as danger, anything waiting as a warning. */
 function tone(result: string): string {
-  if (result === "pass") return "text-success-text";
+  if (result === "pass") return "text-positive-text";
   if (result === "fail") return "text-danger-text";
   if (result === "blocked" || result === "unknown") return "text-warning-text";
   return "text-muted-foreground";

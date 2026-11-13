@@ -1337,7 +1337,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
             <span className="text-muted-foreground"> · compared with {r.base}</span>
           </p>
           {r.collisions.length === 0 ? (
-            <p className="flex items-center gap-1.5 text-sm text-success-text"><Icon name="check_circle" /> Nothing would collide.</p>
+            <p className="flex items-center gap-1.5 text-sm text-positive-text"><Icon name="check_circle" /> Nothing would collide.</p>
           ) : (
             <ul className="flex flex-col gap-2">
               {r.collisions.map((c) => (

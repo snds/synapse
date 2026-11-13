@@ -76,14 +76,14 @@ export function DraftAutomatic({ checks, label = "Draft the fixes", variant = "d
 /** Each tone's band and ink, spelled out so Tailwind finds the classes. */
 export const TONE_BAND: Record<Tone, string> = {
   brand: "bg-brand-surface",
-  success: "bg-success-surface",
+  success: "bg-positive-surface",
   info: "bg-info-surface",
   warning: "bg-warning-surface",
   muted: "bg-muted",
 };
 export const TONE_INK: Record<Tone, string> = {
   brand: "text-brand-text",
-  success: "text-success-text",
+  success: "text-positive-text",
   info: "text-info-text",
   warning: "text-warning-text",
   muted: "text-muted-foreground",
@@ -114,7 +114,7 @@ export function FixMark({ paths }: { paths: string[] }) {
   if (paths.some((p) => drafting.has(p))) return <Spinner aria-label="Fixing" />;
   const states = paths.map((p) => finished.get(p)).filter(Boolean);
   if (states.length === 0) return null;
-  if (states.every((s) => s === "drafted")) return <span className="flex text-success-text" title="Fixed"><Icon name="check_circle" /><span className="sr-only">Fixed</span></span>;
+  if (states.every((s) => s === "drafted")) return <span className="flex text-positive-text" title="Fixed"><Icon name="check_circle" /><span className="sr-only">Fixed</span></span>;
   return <span className="flex text-warning-text" title="Needs a look"><Icon name="error" /><span className="sr-only">Needs a look</span></span>;
 }
 

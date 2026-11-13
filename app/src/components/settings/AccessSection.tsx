@@ -86,7 +86,7 @@ function StatusLine({ i }: { i: IdentityRow }) {
     return <span className="flex items-start gap-1.5 text-warning-text"><Icon name="error" /> {i.status_detail}</span>;
   }
   if (i.status === "ok") {
-    return <span className="flex items-center gap-1.5 text-success-text"><Icon name="check_circle" /> Signs in</span>;
+    return <span className="flex items-center gap-1.5 text-positive-text"><Icon name="check_circle" /> Signs in</span>;
   }
   return <span className="flex items-center gap-1.5 text-muted-foreground"><Icon name="radio_button_unchecked" /> Not checked yet</span>;
 }
@@ -220,7 +220,7 @@ function AttemptPanel({ id, a }: { id: string; a: Attempt }) {
   if (a.state === "failed") {
     return <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-warning-text"><Icon name="error" /> Not connected: {a.reason}</p>;
   }
-  return <p className="mt-2 flex items-center gap-1.5 text-sm text-success-text"><Icon name="check_circle" /> Connected as {a.account}</p>;
+  return <p className="mt-2 flex items-center gap-1.5 text-sm text-positive-text"><Icon name="check_circle" /> Connected as {a.account}</p>;
 }
 
 /** Remove, confirmed: what goes, and that the rules stay. */
@@ -280,7 +280,7 @@ function AskFirstStatus() {
           </>
         ) : (
           <>
-            <span className="flex text-success-text"><Icon name="check_circle" /></span>
+            <span className="flex text-positive-text"><Icon name="check_circle" /></span>
             <span className="min-w-0 flex-1">
               {n === 0 ? "This app answers them. Nothing is waiting." : `${counted(n, "call")} waiting for your answer.`}
             </span>
@@ -392,7 +392,7 @@ function DecisionView({ d }: { d: Decision }) {
   const o = d.outcome;
   return (
     <div className="flex flex-col gap-2 p-4" aria-live="polite">
-      <p className={cn("flex items-start gap-2 text-sm font-medium", o.outcome === "release" ? "text-success-text" : "text-danger-text")}>
+      <p className={cn("flex items-start gap-2 text-sm font-medium", o.outcome === "release" ? "text-positive-text" : "text-danger-text")}>
         <Icon name={o.outcome === "release" ? "check_circle" : "block"} />
         {o.outcome === "release"
           ? <>Released: <span className="font-mono">{o.identity}</span>{o.presence && ", after Touch ID or Hello"}</>
@@ -462,7 +462,7 @@ function EntryRow({ e }: { e: AuditEntry }) {
   const refused = e.outcome === "refused";
   return (
     <li className="flex items-start gap-3 px-3 py-2 text-sm">
-      <span className={refused ? "text-danger-text" : "text-success-text"}><Icon name={refused ? "block" : "check_circle"} /></span>
+      <span className={refused ? "text-danger-text" : "text-positive-text"}><Icon name={refused ? "block" : "check_circle"} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2">
           <span className="font-medium">{refused ? "Refused" : "Granted"}</span>

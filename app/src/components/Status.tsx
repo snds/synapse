@@ -15,7 +15,7 @@ export const SEVERITIES = Object.keys(SEVERITY) as Severity[];
 
 // A tool run's state (Health's tools, item 7), in the same word-and-icon form.
 const RUN = {
-  passed: { label: "Passed", icon: "check_circle", tone: "bg-success-surface text-success-text" },
+  passed: { label: "Passed", icon: "check_circle", tone: "bg-positive-surface text-positive-text" },
   failed: { label: "Failed", icon: "error", tone: "bg-danger-surface text-danger-text" },
   running: { label: "Running", icon: "progress_activity", tone: "bg-info-surface text-info-text" },
   never: { label: "Not run", icon: "radio_button_unchecked", tone: "bg-neutral-surface text-neutral-text" },
@@ -63,7 +63,7 @@ export function SeverityIcon({ severity, className }: { severity: Severity; clas
 }
 
 const HEALTH: Record<Health, { label: string; icon: IconName; tone: string }> = {
-  ok: { label: "Healthy", icon: "check_circle", tone: "text-success-text" },
+  ok: { label: "Healthy", icon: "check_circle", tone: "text-positive-text" },
   warning: { label: "Needs a look", icon: "warning", tone: "text-warning-text" },
   critical: { label: "Critical", icon: "report", tone: "text-danger-text" },
 };

@@ -30,8 +30,11 @@
   --caution-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-yellow));
   --info-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-blue));
   --info-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-blue));
-  --success-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-green));
-  --success-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-green));
+  /* Passed, connected, signed. Not "success": Unicron owns --success-surface since tokens 0.15,
+     and this file loads after Unicron, so a variable of that name here would recolour Unicron's own
+     components. Same values as before the rename (2026-11-13). */
+  --positive-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-green));
+  --positive-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-green));
   --neutral-surface: oklch(var(--status-surface-l) var(--status-neutral-surface-c) var(--g-hue-gray));
   --neutral-text: oklch(var(--status-text-l) var(--status-neutral-text-c) var(--g-hue-gray));
   /* The app's own accent, for the one callout that carries the brand. */
@@ -79,8 +82,8 @@ html[data-own-title-bar] {
   --color-caution-text: var(--caution-text);
   --color-info-surface: var(--info-surface);
   --color-info-text: var(--info-text);
-  --color-success-surface: var(--success-surface);
-  --color-success-text: var(--success-text);
+  --color-positive-surface: var(--positive-surface);
+  --color-positive-text: var(--positive-text);
   --color-neutral-surface: var(--neutral-surface);
   --color-neutral-text: var(--neutral-text);
   --color-brand-surface: var(--brand-surface);

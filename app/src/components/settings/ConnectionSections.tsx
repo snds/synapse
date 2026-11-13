@@ -15,7 +15,7 @@ import { PROVIDERS, type GitAccount, type Provider } from "@/lib/connections";
 import { api } from "@/lib/engine";
 
 const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "check_circle" | "error" | "schedule" }> = {
-  connected: { label: "Connected", tone: "text-success-text", icon: "check_circle" },
+  connected: { label: "Connected", tone: "text-positive-text", icon: "check_circle" },
   "signed-out": { label: "Signed out on this device", tone: "text-warning-text", icon: "error" },
   expired: { label: "Sign-in expired", tone: "text-warning-text", icon: "schedule" },
 };

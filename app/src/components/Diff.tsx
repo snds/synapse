@@ -2,7 +2,7 @@ import { cn } from "@unicron/ui";
 import type { DiffLine } from "@/lib/engine";
 
 /**
- * A change shown as a unified diff: added lines on the success role, removed on the danger role,
+ * A change shown as a unified diff: added lines on the positive role, removed on the danger role,
  * each with a sign and a screen-reader word, so the change never rests on color alone (D84).
  */
 export function Diff({ lines }: { lines: DiffLine[] }) {
@@ -21,7 +21,7 @@ export function Diff({ lines }: { lines: DiffLine[] }) {
               key={n}
               className={cn(
                 "px-3",
-                l.kind === "add" && "bg-success-surface text-success-text",
+                l.kind === "add" && "bg-positive-surface text-positive-text",
                 l.kind === "remove" && "bg-danger-surface text-danger-text",
               )}
             >

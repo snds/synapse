@@ -57,7 +57,7 @@ function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
             <ul className="flex flex-col gap-1.5 text-sm">
               {app.detect.map((d, i) => (
                 <li key={i} className="flex items-start gap-2">
-                  <span className={d.found ? "text-success-text" : "text-muted-foreground"}>
+                  <span className={d.found ? "text-positive-text" : "text-muted-foreground"}>
                     <Icon name={d.found ? "check_circle" : d.found === null ? "do_not_disturb_on" : "cancel"} />
                   </span>
                   <span className="text-muted-foreground">{d.kind}</span>

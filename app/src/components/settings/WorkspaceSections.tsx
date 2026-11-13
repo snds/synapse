@@ -178,7 +178,7 @@ export function UpkeepSection() {
   return (
     <SettingsPage title="Upkeep" description={`${brand.name} keeps the workspace's hooks, rules and identities set up on this device, so you don't have to. It checks on a schedule and whenever you ask.`}>
       <div className="flex items-center gap-4 rounded-lg border bg-card p-5">
-        <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${waiting.length > 0 ? "bg-warning-surface text-warning-text" : "bg-success-surface text-success-text"}`}>
+        <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${waiting.length > 0 ? "bg-warning-surface text-warning-text" : "bg-positive-surface text-positive-text"}`}>
           <span className={scan.isPending ? "flex animate-spin" : "flex"}><Icon name={scan.isPending ? "autorenew" : "health_and_safety"} /></span>
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

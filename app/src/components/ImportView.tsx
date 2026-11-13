@@ -122,7 +122,7 @@ function StepRow({ info }: { info: ImportInfo }) {
           aria-current={s.status === "current" ? "step" : undefined}
           className={cn(
             "flex items-center gap-1.5",
-            s.status === "done" && "text-success-text",
+            s.status === "done" && "text-positive-text",
             s.status === "current" && "font-medium",
             s.status === "later" && "text-muted-foreground",
             s.status === "failed" && "text-danger-text",
