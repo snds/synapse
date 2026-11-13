@@ -19,7 +19,7 @@ const STATUS: Record<IntegrationRow["status"], string> = { ok: "Working", proble
 /** One MCP server or CLI: what it is, the account it uses, its status and the gateway's tool policy. */
 function Row({ r }: { r: IntegrationRow }) {
   return (
-    <Item variant="outline" size="sm">
+    <Item role="listitem" variant="outline" size="sm">
       <ItemContent>
         <ItemTitle>
           <span className="font-mono">{r.name}</span>
@@ -129,7 +129,7 @@ function ExternalRow({ e, onPlan }: { e: External; onPlan: (c: Change) => void }
   const [reason, setReason] = useState("");
   const [to, setTo] = useState("");
   return (
-    <Item variant="outline" size="sm">
+    <Item role="listitem" variant="outline" size="sm">
       <ItemContent>
         <ItemTitle>
           <span className="font-mono">{e.id}</span>

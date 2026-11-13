@@ -18,6 +18,21 @@ Then open http://localhost:1430. Press ⌘K (Ctrl+K on Windows) for the command 
 
 Always run Tauri through `npm run tauri`. It passes the app's name from the brand file to Tauri, so the name is never written in `tauri.conf.json` (D37).
 
+## Screenshots
+
+`npm run shots` takes a picture of every screen on sample data, at 1440×900 and 390×844, in light and dark. It builds the working tree first, so the pictures show the code as it stands. They go to `.shots/` here, which git ignores, or to the folder you name:
+
+```bash
+npm run shots -- --out /tmp/before                  # every screen
+npm run shots -- --out /tmp/after --only settings   # only screens whose name contains "settings"
+```
+
+- **The screens** are the list in `scripts/screens.mjs`. The accessibility check (`npm run a11y`) walks the same list, so a new screen is added once and gets both.
+- **The sample's two interruptions** (the preferences question, an agent's call) are pictured, then answered, and each screen is reached in that same window. The accessibility check walks the same way and checks the interruptions too (`scripts/headless.mjs`).
+- **Files** are named `<screen>-<desktop|phone>-<light|dark>.png`. `shots.json` lists them, with any error the page logged.
+- **It only takes pictures.** Nothing passes or fails on how a screen looks. The command fails only when a screen doesn't load, or a dialog still covers it.
+- `node scripts/shots.mjs --help` lists the other options.
+
 ## What's in it
 
 | Piece | Source |

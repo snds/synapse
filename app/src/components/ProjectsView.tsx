@@ -1073,7 +1073,7 @@ function AsksViewUpdate({ project, hasView }: { project: Project; hasView: boole
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>To show the open asks in the baton, put these two lines where its open decisions should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
-        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
+        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-foreground">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
   }
@@ -1127,7 +1127,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>To show the next items in the baton, put these two lines where its next action should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
-        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
+        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-foreground">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
   }

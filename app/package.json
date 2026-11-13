@@ -12,7 +12,8 @@
     "ds:patterns": "dsa patterns",
     "ds:ratchet": "dsa ratchet",
     "test": "node --import ./scripts/test-resolve.mjs --test src/lib/*.test.ts",
-    "a11y": "node scripts/a11y.mjs"
+    "a11y": "node scripts/a11y.mjs",
+    "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",
