@@ -9,7 +9,9 @@ import type { ReactElement } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator, Icon, ListRow, SwipeRow, useAppFrame, type IconName, type ListRowProps, type SwipeRowAction } from "@unicron/ui";
 import { menuOrder, swipeActions, type RowActions } from "./model";
 
-export type RowWithActionsProps = Omit<ListRowProps, "menu" | "render"> & {
+// The ListRow props a row with actions takes. Each is passed to ListRow by name: a spread onto a
+// Unicron part is something the design-system ratchet counts.
+export type RowWithActionsProps = Pick<ListRowProps, "leading" | "title" | "meta" | "metaStyle" | "detail" | "badge" | "selected" | "onClick" | "action" | "menuLabel"> & {
   actions: RowActions;
 };
 
@@ -24,7 +26,7 @@ function items(list: ReturnType<typeof menuOrder>) {
 }
 
 /** One row of a `<ul>`, with its swipe and menu actions. */
-export function RowWithActions({ actions, ...row }: RowWithActionsProps): ReactElement {
+export function RowWithActions({ actions, leading, title, meta, metaStyle, detail, badge, selected, onClick, action, menuLabel }: RowWithActionsProps): ReactElement {
   const frame = useAppFrame();
   const swipe = swipeActions(actions);
   const swipes = !!swipe.leading || swipe.trailing.length > 0;
@@ -34,8 +36,8 @@ export function RowWithActions({ actions, ...row }: RowWithActionsProps): ReactE
     const own = items(menuOrder({ menu: actions.menu }));
     return (
       <li>
-        <SwipeRow leading={swipe.leading as SwipeRowAction | undefined} trailing={swipe.trailing as SwipeRowAction[]} menuLabel={row.menuLabel}>
-          <ListRow {...row} menu={own.length ? own : undefined} />
+        <SwipeRow leading={swipe.leading as SwipeRowAction | undefined} trailing={swipe.trailing as SwipeRowAction[]} menuLabel={menuLabel}>
+          <ListRow leading={leading} title={title} meta={meta} metaStyle={metaStyle} detail={detail} badge={badge} selected={selected} onClick={onClick} action={action} menuLabel={menuLabel} menu={own.length ? own : undefined} />
         </SwipeRow>
       </li>
     );
@@ -45,5 +47,5 @@ export function RowWithActions({ actions, ...row }: RowWithActionsProps): ReactE
   const drawn = items(all);
   // A rule between the row's actions and the menu's own items, as on a phone.
   const menu = swipeCount > 0 && swipeCount < all.length ? [...drawn.slice(0, swipeCount), <DropdownMenuSeparator key="rule" />, ...drawn.slice(swipeCount)] : drawn;
-  return <ListRow {...row} render={<li />} menu={menu.length ? menu : undefined} />;
+  return <ListRow leading={leading} title={title} meta={meta} metaStyle={metaStyle} detail={detail} badge={badge} selected={selected} onClick={onClick} action={action} menuLabel={menuLabel} render={<li />} menu={menu.length ? menu : undefined} />;
 }

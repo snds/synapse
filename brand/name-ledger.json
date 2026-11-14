@@ -53,13 +53,6 @@
   },
   {
    "root": "repo",
-   "path": "app/src/components/HealthView.tsx",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "app/src/components/HomeView.tsx",
    "kinds": {
     "mention": 2
