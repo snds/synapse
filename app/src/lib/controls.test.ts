@@ -66,9 +66,12 @@ test("controls take the size the design draws: M by default, S for ghost and tex
 });
 
 // Sean's UI review (2026-10-18): bars across the top of panes, side by side in the Library, were
-// three heights. Every pane bar and toolbar row is a PaneBar (Page.tsx), one 48px height. A hand-made
-// bar (a flex row centered with a bottom border) anywhere else would bring its own height back.
-test("pane bars are PaneBars, one height", () => {
+// three heights. Until 2026-11 every such bar was a PaneBar (Page.tsx), one 48px height. The
+// redesign replaces them (the briefs' Y-03): a section's views are one `ViewsRow`
+// (shared/list-detail: Unicron's line tabs, bound to the address) right under the page head, and
+// its filters are a chip row under that. So the rule is the views-row rule now: nothing draws a
+// bar by hand, and nothing but the views row and the screens not yet rebuilt draws line tabs.
+test("a section's views are a ViewsRow; no bar is made by hand", () => {
   const found: string[] = [];
   for (const file of FILES.filter((f) => f !== "components/Page.tsx")) {
     const text = read(file);
@@ -78,6 +81,23 @@ test("pane bars are PaneBars, one height", () => {
     }
   }
   assert.deepEqual(found, []);
+});
+
+// The screens that still draw their views as line tabs in a PaneBar, because their lane has not
+// rebuilt them yet. Listed, not excused: the list may only shrink, and a screen that is not on it
+// uses `ViewsRow`.
+const KNOWN_LINE_TABS = ["components/HarnessesView.tsx", "components/settings/AccessSection.tsx"];
+
+test("line tabs outside the views row are only in screens not rebuilt yet", () => {
+  const found = FILES.filter((f) => f !== "shared/list-detail/ViewsRow.tsx" && /<TabsList\b[^>]*variant="line"/.test(read(f))).sort();
+  assert.deepEqual(found, [...KNOWN_LINE_TABS].sort());
+});
+
+test("Checks, the first rebuilt section, draws no PaneBar: its views are the views row, its filters a chip row", () => {
+  const found = FILES.filter((f) => f.startsWith("places/checks/") && /<PaneBar\b/.test(read(f)));
+  assert.deepEqual(found, []);
+  assert.ok(FILES.includes("shared/list-detail/ViewsRow.tsx"), "the views row is where the rule says it is");
+  assert.match(read("places/checks/ChecksView.tsx"), /<ViewsRow\b/, "Checks, the first rebuilt section, draws its views with it");
 });
 
 // Sean's UI review round 2 (2026-10-20, F14): text sizes come from the text roles (type-page-title,

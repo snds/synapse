@@ -4,13 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { toast } from "@unicron/ui";
-import { usePref } from "@/components/settings/store";
-import { COST_LIMITS_KEY, DEFAULT_LIMITS, likelyCost, limitsOf, mayStop, usd, type CostLimits } from "@/lib/cost";
+import { likelyCost, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
-import { ANY_SCOPE } from "@/lib/prefs";
-import { blindKey, counted, planOf, shortName, type Context, type Hints, type Tone } from "@/lib/remedy";
+import { blindKey, counted, isBulk, planOf, shortName, type Context, type Hints, type Tone } from "@/lib/remedy";
 import { ago } from "@/lib/resume";
 import { useOpenInPlace } from "@/components/InPlace";
+import { runningJob, useCostLimits } from "@/shared/agent-fix";
 import { Progress } from "@/components/Progress";
 
 /**
@@ -89,9 +88,6 @@ export const TONE_INK: Record<Tone, string> = {
   muted: "text-muted-foreground",
 };
 
-/** The run that's drafting now (or finishing the files it started, after Stop), if any. */
-export const runningJob = (jobs?: AgentFixJob[]) => jobs?.find((j) => j.state === "running" || j.state === "stopping");
-
 /**
  * Where the current run stands, file by file (D192): the files being drafted now, and how each
  * finished file came out. Empty when nothing is running.
@@ -118,12 +114,8 @@ export function FixMark({ paths }: { paths: string[] }) {
   return <span className="flex text-warning-text" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
 }
 
-/**
- * A bulk fix: across more than one kind of fix, such as every fix Claude can draft. It's made,
- * checked, committed and merged with no review of each change (Sean's app feedback, 2026-10-28);
- * one file or one kind of fix is drafted for review instead.
- */
-export const isBulk = (scope: FixScope) => !scope.paths?.length && (scope.checks === undefined || scope.checks.length > 1);
+/** A bulk fix, or one kind drafted for review: the rule is `isBulk` in lib/remedy.ts, where its test is. */
+export { isBulk };
 
 /**
  * Fixes `scope` with Claude (F22, D114). It opens one review, with the files and the likely cost;
@@ -177,12 +169,6 @@ function FileNames({ files }: { files: string[] }) {
       )}
     </p>
   );
-}
-
-/** The cost limits a run uses: Settings' Agent costs, wherever they're set. */
-export function useCostLimits() {
-  const pref = usePref<CostLimits>(COST_LIMITS_KEY, DEFAULT_LIMITS, ANY_SCOPE);
-  return { ...pref, limits: limitsOf(pref.value) };
 }
 
 /** Files left out of a run, once per reason. */

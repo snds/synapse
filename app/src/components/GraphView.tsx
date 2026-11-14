@@ -10,7 +10,7 @@ import {
 } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
-import { changedOn } from "@/components/Inspector";
+import { changedOn } from "@/shared/format";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { useShell } from "@/components/Shell";
 import type { Graph as GraphData } from "@/generated/Graph";
@@ -18,7 +18,7 @@ import type { GraphNode } from "@/generated/GraphNode";
 import { SOURCE, api } from "@/lib/engine";
 import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, findMatches, nodeRadius, oklchToHex, regionOf, visible } from "@/lib/graph";
 
-const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
+export const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
 
 /** The hues the graph uses, from the design system's hue angles (Unicron's --g-hue-*). */
 function hue(name: string): number {
@@ -670,7 +670,7 @@ function NodeList({ nodes, data, selected, onSelect }: { nodes: GraphNode[]; dat
 }
 
 /** The selected node (F2): what it is, then every edge in words, each a way to move along it. */
-function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node?: GraphNode; data?: GraphData; onSelect: (n?: string) => void; typeIndex: number; onClose: () => void }) {
+export function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node?: GraphNode; data?: GraphData; onSelect: (n?: string) => void; typeIndex: number; onClose: () => void }) {
   const label = (p: string) => data?.nodes.find((n) => n.path === p)?.label ?? p;
   const words = node && data ? describeEdges(node.path, data.edges, label) : { out: [], in: [] };
   const out = node && data ? data.edges.filter((e) => e.source === node.path) : [];

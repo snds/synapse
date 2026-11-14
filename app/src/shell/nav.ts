@@ -104,6 +104,8 @@ export function currentItem(path: string, search: { app?: unknown } = {}): strin
 export type Crumb = { label: string; href?: string };
 
 const CHECKS_VIEWS: Record<string, string> = { fixes: "Fixes", tools: "Tools", scores: "Scorecards" };
+/** The Checks view's chip, as the drawn breadcrumb names it (`CHECKS // FAILING`). */
+const CHECKS_SHOWS: Record<string, string> = { "": "Failing", upkeep: "Upkeep", migration: "Migration" };
 const HARNESS_VIEWS: Record<string, string> = { runs: "Runs", checkers: "Checkers", gates: "Gates", review: "Review" };
 
 /** A skill's name from its document's path: the folder of a SKILL.md, else the file. */
@@ -138,7 +140,7 @@ export function crumbs(
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   const view =
     name === "skill" ? str(search.path) && skillName(str(search.path)!)
-    : place === "health" ? CHECKS_VIEWS[str(search.tab) ?? ""]
+    : place === "health" ? CHECKS_VIEWS[str(search.tab) ?? ""] ?? CHECKS_SHOWS[str(search.show) ?? ""]
     : place === "harnesses" ? HARNESS_VIEWS[str(search.tab) ?? ""]
     : place === "settings" ? names.section
     : place === "agents" ? names.agent

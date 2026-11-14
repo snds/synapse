@@ -17,22 +17,35 @@ export const TABS: { id: Tab; label: string; icon: IconName; root: string }[] = 
  * What a screen is on a phone:
  * - `root`: a tab's own screen. The lockup and Settings at the top; search, the tab bar and
  *   create at the bottom; its page head switches workspace.
- * - `hub`: a section the Overview pushes (Checks, Projects, History). A back button at the top;
+ * - `hub`: a section the Overview pushes (Projects, History). A back button at the top;
  *   the tab bar stays, with Overview active, so a second tap on it goes back to the Overview.
  * - `search`: the bottom row kept, the search button current and no tab active.
- * - `pushed`: everything else. A back button at the top; the bottom row holds only the screen's
- *   own actions.
+ * - `pushed`: everything else, Checks among them (Mobile / 03 draws it with a back button and no
+ *   tab bar), and any screen with a peek over it (Y-03: on a phone a peek is a pushed screen).
+ *   A back button at the top; the bottom row holds only the screen's own actions.
  */
 export type PhoneScreen = { kind: "root" | "hub" | "search" | "pushed"; tab: Tab | null; back: string };
 
-const HUB = new Set(["/health", "/projects", "/history"]);
+const HUB = new Set(["/projects", "/history"]);
 /** Where a pushed screen's back button goes when the app was opened on it (no screen behind it). */
 const PARENT: Record<string, string> = {
   "/skill": "/skills", "/graph": "/library", "/personas": "/settings", "/agents": "/settings", "/merge": "/import",
 };
 
-/** The screen at an address. An address with no place reads as the Overview, as it always has. */
-export function phoneScreen(path: string): PhoneScreen {
+/** What of an address's parameters changes the screen's kind: a peek, and Checks' open item. */
+export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown };
+
+/**
+ * The screen at an address. An address with no place reads as the Overview, as it always has.
+ * `search` is the address's parameters: a peek makes any place a pushed screen whose way back is
+ * the place itself, and an open item of Checks goes back to Checks' list.
+ */
+export function phoneScreen(path: string, search: ScreenParams = {}): PhoneScreen {
+  if (typeof search.peek === "string" && search.peek) return { kind: "pushed", tab: null, back: path };
+  if (path === "/health") {
+    const open = [search.check, search.issue, search.fix, search.run].some((v) => typeof v === "string" && v);
+    return { kind: "pushed", tab: null, back: open ? "/health" : "/" };
+  }
   const root = TABS.find((t) => t.root === path);
   if (root) return { kind: "root", tab: root.id, back: root.root };
   if (path === "/search") return { kind: "search", tab: null, back: "/" };

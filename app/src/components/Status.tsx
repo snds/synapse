@@ -1,4 +1,4 @@
-import { Icon, type IconName, Spinner, Tooltip, TooltipContent, TooltipTrigger, cn } from "@unicron/ui";
+import { Icon, type IconName, Spinner, cn } from "@unicron/ui";
 import type { Health, Severity } from "@/mock/data";
 
 // Status always carries a word and an icon, never color alone (D84). Colors come from
@@ -46,23 +46,7 @@ export function SeverityBadge({ severity, count, className }: { severity: Severi
   );
 }
 
-/**
- * Severity as its icon alone, for rows where the chip took too much width (Sean's notes, 2026-11-07,
- * f-severity-icon). Each level has its own shape as well as its color, and the word is still there:
- * in the tooltip and to screen readers (D84 keeps the word; it moves off the row).
- */
-export function SeverityIcon({ severity, className }: { severity: Severity; className?: string }) {
-  const s = SEVERITY[severity];
-  const tone = s.tone.split(" ").find((c) => c.startsWith("text-"));
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span role="img" aria-label={s.label} className={cn("inline-flex shrink-0", tone, className)} />}>
-        <Icon name={s.icon} />
-      </TooltipTrigger>
-      <TooltipContent>{s.label}</TooltipContent>
-    </Tooltip>
-  );
-}
+// Severity as its mark alone (f-severity-icon) is `SeverityMark` in shared/severity since 2026-11.
 
 const HEALTH: Record<Health, { label: string; icon: IconName; tone: string }> = {
   ok: { label: "Healthy", icon: "checkmark--outline", tone: "text-positive-text" },

@@ -130,7 +130,15 @@ test("the Now sheet's running rows: a fix can be stopped until it is asked to", 
 test("the tabs: four roots; Checks, Projects and History keep Overview active; the rest are pushed", () => {
   assert.deepEqual(TABS.map((t) => [t.id, t.icon, t.root]), [["overview", "dashboard", "/"], ["skills", "skill-level", "/skills"], ["knowledge", "book", "/library"], ["harnesses", "flow", "/harnesses"]]);
   for (const t of TABS) assert.deepEqual(phoneScreen(t.root), { kind: "root", tab: t.id, back: t.root });
-  for (const path of ["/health", "/projects", "/history"]) assert.deepEqual(phoneScreen(path), { kind: "hub", tab: "overview", back: "/" });
+  for (const path of ["/projects", "/history"]) assert.deepEqual(phoneScreen(path), { kind: "hub", tab: "overview", back: "/" });
+  // Checks is a pushed screen, as Mobile / 03 draws it: back, no tab bar. An open item goes back to its list.
+  assert.deepEqual(phoneScreen("/health"), { kind: "pushed", tab: null, back: "/" });
+  assert.deepEqual(phoneScreen("/health", { tab: "fixes" } as never), { kind: "pushed", tab: null, back: "/" });
+  for (const open of [{ check: "links.resolve" }, { issue: "a:b" }, { fix: "001" }, { run: "run-2" }]) assert.deepEqual(phoneScreen("/health", open), { kind: "pushed", tab: null, back: "/health" });
+  // A peek is a pushed screen over any place, a tab's root too; its way back is the place under it.
+  assert.deepEqual(phoneScreen("/", { peek: "check:a" }), { kind: "pushed", tab: null, back: "/" });
+  assert.deepEqual(phoneScreen("/skills", { peek: "file:a.md" }), { kind: "pushed", tab: null, back: "/skills" });
+  assert.deepEqual(phoneScreen("/skills", { peek: undefined }), { kind: "root", tab: "skills", back: "/skills" });
   // Search keeps the bottom row with no tab active.
   assert.deepEqual(phoneScreen("/search"), { kind: "search", tab: null, back: "/" });
   for (const path of ["/settings", "/import", "/create"]) assert.deepEqual(phoneScreen(path), { kind: "pushed", tab: null, back: "/" });

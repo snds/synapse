@@ -10,13 +10,15 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { RunBadge, SeverityBadge, SeverityIcon, type RunState } from "@/components/Status";
+import { RunBadge, SeverityBadge, type RunState } from "@/components/Status";
+import { SeverityMark as SeverityIcon } from "@/shared/severity";
 import { api, importFindingsQuery, importsQuery, SOURCE } from "@/lib/engine";
 import {
   decisionOf, dollars, filterFindings, folderName, progress, STATE_WORDS, steps, tokens,
   type Decision, type Finding, type Findings, type Gate, type ImportInfo, type ReviewFilter, type Step,
 } from "@/lib/imports";
 import { ago } from "@/lib/resume";
+import { Scorecards } from "@/places/workspaces/Scorecards";
 import type { Severity } from "@/mock/data";
 
 /**
@@ -91,7 +93,10 @@ export function ImportView() {
           onFilter={(f) => navigate({ search: (prev) => ({ ...prev, filter: f === "all" ? undefined : f }), replace: true })}
           onOpen={(f) => navigate({ search: (prev) => ({ ...prev, finding: f }), replace: true })}
           selected={chosen?.id}
-        />
+        >
+          {/* Every write's scorecard, under the import's own steps (they were a view of Checks until 2026-11). */}
+          <Scorecards />
+        </ImportSteps>
       )}
       <NewImport
         open={starting}
@@ -159,13 +164,15 @@ function Section({ id, title, status, children }: { id: string; title: string; s
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
-function ImportSteps({ info, findings, filter, onFilter, onOpen, selected }: {
+function ImportSteps({ info, findings, filter, onFilter, onOpen, selected, children }: {
   info: ImportInfo;
   findings?: Findings;
   filter: ReviewFilter;
   onFilter: (f: ReviewFilter) => void;
   onOpen: (id: string) => void;
   selected?: string;
+  /** What follows the steps in the same scroll: the scorecards. */
+  children?: React.ReactNode;
 }) {
   const st = Object.fromEntries(steps(info).map((s) => [s.id, s.status])) as Record<Step["id"], Step["status"]>;
   return (
@@ -235,6 +242,7 @@ function ImportSteps({ info, findings, filter, onFilter, onOpen, selected }: {
       <Section id="write" title="5. Write and score" status={st.write}>
         <Write info={info} />
       </Section>
+      {children}
     </div>
   );
 }
@@ -466,7 +474,7 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
 }
 
 /** One finding: where, the quoted evidence, the proposed fix, and your decision. */
-function FindingSheet({ importId, finding, decision, onClose }: { importId: string; finding?: Finding; decision?: Decision; onClose: () => void }) {
+export function FindingSheet({ importId, finding, decision, onClose }: { importId: string; finding?: Finding; decision?: Decision; onClose: () => void }) {
   const queries = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
   const decide = useMutation({

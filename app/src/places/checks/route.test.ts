@@ -39,3 +39,10 @@ test("remedy=decision and from=decision still land", () => {
 test("a peek and focus ride along", () => {
   assert.deepEqual(only({ tab: "fixes", peek: "fixrun:fix-1", focus: 1 }), { tab: "fixes", peek: "fixrun:fix-1", focus: true });
 });
+
+test("a check's row and the chip are part of the address", () => {
+  assert.deepEqual(only({ check: "links.resolve", show: "upkeep" }), { check: "links.resolve", show: "upkeep" });
+  assert.deepEqual(only({ check: "skills.description-length@agent" }), { check: "skills.description-length@agent" });
+  assert.equal(validateSearch({ show: "migration" }).show, "migration");
+  for (const show of ["failing", "passing", 3, undefined]) assert.equal(validateSearch({ show }).show, undefined, String(show));
+});

@@ -13,18 +13,27 @@ export type Tab = (typeof TABS)[number];
 
 /**
  * What the place reads. The first view (Checks) is the address with no `tab`, so `checks`,
- * `issues` and nothing all read the same. `scores` still shows where it does today, until the
- * scorecards move to Imports.
+ * `issues` and nothing all read the same. `scores` is read so its old links land: the scorecards
+ * live on Imports now, and the view sends the address there.
  */
+/** What the Checks view lists: what is failing and yours (no parameter), upkeep, or what waits on the migration. */
+export const SHOWS = ["upkeep", "migration"] as const;
+export type Show = (typeof SHOWS)[number];
+
 export type Search = {
+  /** The check whose row is open: its name, and `@<remedy>` when two groups hold the same check. */
+  check?: string;
+  /** An issue a link names: its check's row is open, and the issue is ringed (D107). */
   issue?: string;
+  /** The chip: `upkeep` or `migration`. None is Failing. */
+  show?: Show;
   severity?: Severity;
   tab?: "fixes" | "tools" | "scores";
   fix?: string;
   run?: string;
-  /** Opens one remedy's issues in place, as Home does (f-open-in-place). */
+  /** Lands on one group of the list: the issues that need your decision. */
   remedy?: "decision";
-  /** An issue picked from the decisions sheet goes back to it (f-issue-back). */
+  /** Was the way back to the decisions sheet (f-issue-back). Read and ignored: the breadcrumb is the way back now. */
   from?: "decision";
 } & Layers;
 
@@ -34,7 +43,9 @@ export type LinkSearch = Omit<Search, "tab"> & { tab?: Tab };
 export function validateSearch(s: Raw): Search {
   const tab = oneOf(s.tab, TABS);
   return {
+    check: str(s.check),
     issue: str(s.issue),
+    show: oneOf(s.show, SHOWS),
     severity: oneOf(s.severity, SEVERITIES),
     tab: tab === "fixes" || tab === "tools" || tab === "scores" ? tab : undefined,
     fix: str(s.fix),

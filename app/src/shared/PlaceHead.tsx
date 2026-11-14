@@ -26,7 +26,7 @@ import { useNavCounts } from "@/shared/hooks";
 import type { Own } from "@/shared/needs-you";
 import { harnessesQuery } from "@/shared/queries";
 
-export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | "count" | "meta" | "status" | "actions" | "below"> & {
+export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | "count" | "meta" | "status" | "actions" | "below" | "gap"> & {
   /**
    * Unicron's sizes: `md` (48/48, the default) heads a place; `sm` (32/36) heads a detail beside
    * a list. The briefs call these two "lg" and "md".
@@ -40,6 +40,8 @@ export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | 
   waiting?: boolean;
   /** What this place already lists of the things that wait, beyond what its address says. */
   own?: Own;
+  /** A head that never switches workspace: the head of a detail, which is an item's, not the place's. */
+  plain?: boolean;
 };
 
 export function PlaceHead(props: PlaceHeadProps) {
@@ -47,9 +49,9 @@ export function PlaceHead(props: PlaceHeadProps) {
   return frame.phone ? <PhoneHead {...props} /> : <DesktopHead {...props} />;
 }
 
-function DesktopHead({ title, overline, count, meta, status, actions, below, size = "md", waiting = true, own }: PlaceHeadProps) {
+function DesktopHead({ title, overline, count, meta, status, actions, below, gap, size = "md", waiting = true, own, plain }: PlaceHeadProps) {
   const { collapsed } = useShellParts();
-  const rail = useRailShown(collapsed);
+  const rail = useRailShown(collapsed) && !plain;
   const [switching, setSwitching] = useState(false);
   const change = (open: boolean) => {
     setSwitching(open);
@@ -67,6 +69,7 @@ function DesktopHead({ title, overline, count, meta, status, actions, below, siz
           status={status}
           actions={actions}
           below={below}
+          gap={gap}
           size={size}
           switcher={rail ? { label: "switch or add a workspace", "aria-haspopup": "dialog", "aria-expanded": switching, onClick: () => change(true) } : undefined}
         />
@@ -91,10 +94,10 @@ function DesktopHead({ title, overline, count, meta, status, actions, below, siz
  * overline is the place's own, or for a tab's root the one its frame draws; on sample data it
  * ends with `// Sample` (Y-04: the phone has no status line for the badge).
  */
-function PhoneHead({ title, overline, count, meta, status, actions, below, size = "md" }: PlaceHeadProps) {
+function PhoneHead({ title, overline, count, meta, status, actions, below, gap, size = "md", plain }: PlaceHeadProps) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const screen = phoneScreen(path);
-  const root = screen.kind === "root" ? screen.tab : null;
+  const root = screen.kind === "root" && !plain ? screen.tab : null;
   const [show, setShow] = useState<Switching>(null);
   const { all, name } = useWorkspaceList();
   const sw = useWorkspaceSwitch();
@@ -122,6 +125,7 @@ function PhoneHead({ title, overline, count, meta, status, actions, below, size 
         status={status}
         actions={actions}
         below={below}
+        gap={gap}
         size={size}
         switcher={root ? {
           label: `workspace ${name}, switch`,

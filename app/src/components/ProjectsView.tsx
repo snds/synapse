@@ -10,7 +10,8 @@ import {
 } from "@unicron/ui";
 import { CopyLink, Fact, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
-import { BatonFields, changedOn } from "@/components/Inspector";
+import { BatonFields } from "@/components/Inspector";
+import { changedOn } from "@/shared/format";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {

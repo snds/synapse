@@ -5,18 +5,31 @@ import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescript
 import { toast } from "@unicron/ui";
 import { webBaseQuery } from "@/lib/engine";
 import { appLink, linkText, webLink } from "@/lib/links";
-import { useInPlaceSource } from "@/components/InPlace";
 import { keys } from "@/lib/keys";
+import { COPY_FAILED } from "@/shared/list-detail/copy-link";
+import { DetailColumn, useDetailColumn } from "@/shared/list-detail/DetailColumn";
+import { NothingChosen } from "@/shared/list-detail/NothingChosen";
+import { usePeekFrame } from "@/shared/peek/context";
+import { Peek, PeekPending } from "@/shared/peek/Peek";
 
 /** What copying a link says when it fails, here and in the shell (i-vqa-clipboard). */
-export const COPY_FAILED = "Couldn't copy the link. Your system blocked the clipboard.";
+export { COPY_FAILED };
+
+/** A title as plain words: a peek's and a detail column's heading is text. */
+const words = (title: React.ReactNode, fallback: string): string => (typeof title === "string" && title ? title : typeof title === "number" ? String(title) : fallback);
 
 /**
- * What you select opens here (Sean's review, F1): a sheet on the right that comes and goes with
- * the selection, instead of a standing inspector column. It's non-modal with no backdrop, so the
- * list stays usable: picking another row changes what the sheet shows. It slides over the page and
- * never pushes it aside (Sean's notes, 2026-11-07, f-panel-overlay). Escape or × closes it, and
- * closing clears the selection from the address (onClose).
+ * What you select opens here. Where it stands depends on where it is drawn (the briefs' Y-03):
+ *
+ * - inside a peek (shared/peek): it is the peek, over the right of the content, with no scrim;
+ * - inside a detail column (shared/list-detail): it stands in the column, beside the list;
+ * - anywhere else: the sheet on the right that comes and goes with the selection (Sean's review,
+ *   F1), as every screen not yet rebuilt for 2026-11 still opens its item. It's non-modal with no
+ *   backdrop, slides over the page and never pushes it aside (f-panel-overlay). Escape or × closes
+ *   it, and closing clears the selection from the address (onClose).
+ *
+ * So a screen's sheet content shows in the new frame without being rewritten, until its lane
+ * rebuilds it.
  */
 export function DetailSheet({ open, onClose, onBack, kind, title, description, badge, wide, actions, webPath, link = true, children }: {
   open: boolean;
@@ -42,8 +55,10 @@ export function DetailSheet({ open, onClose, onBack, kind, title, description, b
   // Opening lands on what you came for, the sheet's content, not its first button (Sean's review of
   // the Harnesses screen, 2026-10-28: focus went to Copy link).
   const body = useRef<HTMLDivElement>(null);
-  const source = useInPlaceSource();
-  return (
+  const peek = usePeekFrame();
+  const column = useDetailColumn();
+  // The sheet every screen not yet rebuilt opens its item in; a peek or a detail column takes its place below.
+  const sheet = (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()} modal={false} closeOnOutsideClick={false}>
       <SheetContent backdrop={false} size={wide ? "xl" : "lg"} initialFocus={body} data-detail-sheet="">
         {/* One column with no gaps, so the dividers sit flush between the header, the body and the
@@ -79,12 +94,6 @@ export function DetailSheet({ open, onClose, onBack, kind, title, description, b
               <span className="line-clamp-3">{title}</span>
             </SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}
-            {/* Opened in place from another page: the way to its own page, with this sheet open there. */}
-            {source && (
-              <button type="button" onClick={source.go} className="type-support flex items-center gap-1 self-start text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline">
-                {source.label} <Icon name="arrow--right" />
-              </button>
-            )}
           </SheetHeader>
           <Separator />
           <div ref={body} tabIndex={-1} aria-label={`${kind} details`} className="selectable min-h-0 flex-1 overflow-y-auto outline-none">
@@ -100,6 +109,30 @@ export function DetailSheet({ open, onClose, onBack, kind, title, description, b
       </SheetContent>
     </Sheet>
   );
+  if (peek) {
+    if (!open) return <PeekPending />;
+    return (
+      <Peek title={words(title, kind)} overline={kind} webPath={link ? webPath : undefined} footer={actions}>
+        <div className="selectable flex flex-col gap-3">
+          {badge && <div>{badge}</div>}
+          {description && <p className="type-body text-text-label">{description}</p>}
+          <div>{children}</div>
+        </div>
+      </Peek>
+    );
+  }
+  if (column) {
+    if (!open) return <NothingChosen section={column.section} thing={column.thing} />;
+    return (
+      <DetailColumn overline={kind} title={words(title, kind)} status={badge} link={link ? { webPath } : false} actions={actions}>
+        <div className="selectable flex flex-col gap-3">
+          {description && <p className="type-body text-text-label">{description}</p>}
+          <div>{children}</div>
+        </div>
+      </DetailColumn>
+    );
+  }
+  return sheet;
 }
 
 /**

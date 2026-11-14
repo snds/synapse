@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { forYou } from "@/lib/remedy";
 import { Button, buttonVariants, Icon, type IconName, cn } from "@unicron/ui";
 import { Link } from "@tanstack/react-router";
-import { changedOn } from "@/components/Inspector";
+import { changedOn } from "@/shared/format";
 import { Page, SampleTag } from "@/components/Page";
 import { useOpenInPlace } from "@/components/InPlace";
 import { AgentFix, AgentFixStatus, DraftAutomatic, TONE_INK, useRemedyContext, useReview } from "@/components/Remedies";

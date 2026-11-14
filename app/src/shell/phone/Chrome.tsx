@@ -20,7 +20,7 @@ import { useShownPhoneActions } from "@/shared/phone-actions";
 import { hrefTo } from "../nav";
 import { QuickCreate } from "./QuickCreate";
 import { Strip } from "./Strip";
-import { nextTrail, phoneScreen, TABS, type Tab } from "./tabs";
+import { nextTrail, phoneScreen, TABS, type ScreenParams, type Tab } from "./tabs";
 
 /** The columns the frame scrolls on a phone: the one on show is the page's scroller. */
 const SCROLLERS = "main [data-slot=app-frame-column], main [data-slot=app-frame-list], main [data-slot=app-frame-detail]";
@@ -41,7 +41,8 @@ function useSomethingBehind(): boolean {
 
 export function PhoneChrome() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const screen = phoneScreen(path);
+  const params = useRouterState({ select: (s) => s.location.search as ScreenParams });
+  const screen = phoneScreen(path, params);
   const actions = useShownPhoneActions();
   const nav = useNavCounts();
   const navigate = useNavigate();

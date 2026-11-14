@@ -64,6 +64,26 @@ export const GLOSSARY = {
     term: "Evidence",
     means: "The files an agent hands the gate for a run: captures, reports, what it inferred. Checks read only these.",
   },
+  checker: {
+    term: "Checker",
+    means: "A script or a judge that decides one criterion of a harness. It counts only once you trust it, and it loses that trust when its file changes.",
+  },
+  gate: {
+    term: "Gate",
+    means: "The check an agent's work passes before it is handed over: every criterion of the harness, each by its checker or by you.",
+  },
+  upkeep: {
+    term: "Upkeep",
+    means: "How the workspace works inside: a baton's size, a layout rule, a tool's manifest. The app looks after these; there is nothing for you to do.",
+  },
+  baton: {
+    term: "Baton",
+    means: "A project's hand-off note: where the work stands and what comes next, so the next person or agent picks up exactly there.",
+  },
+  "memory-tier": {
+    term: "Memory tier",
+    means: "How far back a note reaches: current is read every session, recent when the question is about lately, long-term only when asked.",
+  },
 } as const;
 
 export type TermId = keyof typeof GLOSSARY;

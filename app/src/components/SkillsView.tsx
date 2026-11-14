@@ -4,7 +4,7 @@ import { Badge, buttonVariants, Icon, type IconName, Spinner, cn } from "@unicro
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
-import { FileLink } from "@/components/Inspector";
+import { FileLink } from "@/shared/format";
 import { Page, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import { backlinksQuery, fileQuery, simulateQuery, skillsQuery, SOURCE, type Skill } from "@/lib/engine";
@@ -150,7 +150,7 @@ export function SkillSections({ skill, byName, onPick, data, withDocument }: {
 }
 
 /** A skill's sheet (F1, F2): the contract first, the rest a click away, and its page for reading. */
-function SkillDetails({ skill, byName, onPick, onClose }: {
+export function SkillDetails({ skill, byName, onPick, onClose }: {
   skill?: Skill;
   byName: Map<string, Skill>;
   onPick: (s: Skill) => void;

@@ -1,3 +1,3 @@
-// Checks: the view its address shows. Today that is Health.
+// Checks: the view its address shows.
 export * from "./route";
-export { HealthView as View } from "@/components/HealthView";
+export { ChecksView as View } from "./ChecksView";

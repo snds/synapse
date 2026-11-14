@@ -72,7 +72,9 @@ test("links are hash addresses", () => {
 test("the breadcrumb: the workspace, the place, the view; every step but the last a link", () => {
   const names = { workspace: "Personal" };
   assert.deepEqual(crumbs("/", {}, names), [{ label: "Personal", href: "#/" }, { label: "Overview" }]);
-  assert.deepEqual(crumbs("/health", {}, names), [{ label: "Personal", href: "#/" }, { label: "Checks" }]);
+  assert.deepEqual(crumbs("/health", {}, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Failing" }]);
+  assert.deepEqual(crumbs("/health", { show: "upkeep" }, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Upkeep" }]);
+  assert.deepEqual(crumbs("/health", { show: "migration", check: "identity.present" }, names).at(-1), { label: "Migration" });
   assert.deepEqual(crumbs("/health", { tab: "fixes" }, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Fixes" }]);
   assert.deepEqual(crumbs("/harnesses", { tab: "checkers" }, names).map((c) => c.label), ["Personal", "Harnesses", "Checkers"]);
   assert.deepEqual(crumbs("/graph", {}, names), [{ label: "Personal", href: "#/" }, { label: "Knowledge", href: "#/library" }, { label: "Graph" }]);
@@ -86,7 +88,7 @@ test("the breadcrumb: the workspace, the place, the view; every step but the las
   assert.deepEqual(crumbs("/welcome", {}, names), []);
   assert.deepEqual(crumbs("/nowhere", {}, names).map((c) => c.label), ["Personal", "Not found"]);
   // Before the workspace is read there is no name to show, and the place still stands.
-  assert.deepEqual(crumbs("/health", {}), [{ label: "Checks" }]);
+  assert.deepEqual(crumbs("/health", {}), [{ label: "Checks", href: "#/health" }, { label: "Failing" }]);
   // The last step is never a link, whatever it is.
   for (const path of Object.values(ADDRESS)) assert.equal(crumbs(path, {}, names).at(-1)?.href, undefined, path);
 });

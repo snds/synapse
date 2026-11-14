@@ -25,6 +25,8 @@ import { ANY_SCOPE } from "@/lib/prefs";
 import { KeysList } from "@/places/search/KeysList";
 import { Blocked, serviceDown } from "@/places/welcome/blocked";
 import { shouldShowFirstRun } from "@/places/welcome/first-run";
+import { PeekHost } from "@/shared/peek/PeekHost";
+import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
 import { AskFirst } from "./ask-first/AskFirst";
 import { useShellKeys } from "./keys";
@@ -177,7 +179,8 @@ export function Shell() {
         <ShellPartsContext.Provider value={parts}>
           <WorkspaceSwitchProvider>
             <InPlaceProvider>
-              <AppFrame>
+              {/* Focus (Y-03, rule 5): the list column steps aside while the address says `focus=1`. */}
+              <AppFrame focus={!!flag((location.search as Record<string, unknown>).focus)}>
                 {down || firstRun ? (
                   <AppFrameFocus lockup={<AppLockup name={brand.name} />}>
                     {down ? <Blocked error={overview.error} retrying={overview.isFetching} onRetry={() => void overview.refetch()} /> : <Outlet />}
@@ -192,6 +195,8 @@ export function Shell() {
                     )}
                     <AppFrameMain>
                       <Outlet />
+                      {/* What the address names as `peek=<kind>:<id>` lies over the content, and never moves it (Y-03, rule 4). */}
+                      <PeekHost />
                     </AppFrameMain>
                   </>
                 )}

@@ -117,12 +117,13 @@ export default [
     open: steps(press("[data-slot=accessory-open]"), until(sheetTitled("What needs you")), SHEET_AT_REST),
     sean: phone("now-sheet"),
   },
-  // A second tap on the active tab: from a scrolled Checks, where Overview is the active tab, back
-  // to that tab's root, at the top. The entry fails unless the address is the root, the scroller
-  // is at 0 and the chrome is no longer in its scrolled form.
+  // A second tap on the active tab: from a scrolled Projects, where Overview is the active tab,
+  // back to that tab's root, at the top. The entry fails unless the address is the root, the
+  // scroller is at 0 and the chrome is no longer in its scrolled form. (It started from Checks until
+  // slice F5 made Checks a pushed screen with no tab bar, as Mobile / 03 draws it.)
   {
     name: "Phone: second tap on the active tab",
-    route: "/health",
+    route: "/projects",
     maxWidth: PHONE,
     open: steps(
       `(${SCROLLER}?.scrollTo({ top: 400 }), !!${SCROLLER})`,
