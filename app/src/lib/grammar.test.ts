@@ -6,7 +6,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const root = new URL("../components/", import.meta.url).pathname;
+// Every screen's file, wherever it lives: the views in components/, and each place's own in places/.
+const root = new URL("../", import.meta.url).pathname;
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((n) => {
     const p = join(dir, n);
@@ -20,7 +21,11 @@ const THIS_PLURAL = /\bthis (files|issues|fixes|items|skills|links|runs|steps|pr
 
 test("counts in the app's words agree in number", () => {
   const found: string[] = [];
-  for (const f of files(root)) {
+  const scanned = files(root);
+  // Screens move between folders; a move must never leave this rule reading nothing.
+  assert.ok(scanned.some((f) => f.slice(root.length).startsWith("places/")), "the scan found no screen under places/");
+  assert.ok(scanned.some((f) => f.slice(root.length).startsWith("components/")), "the scan found no screen under components/");
+  for (const f of scanned) {
     readFileSync(f, "utf8").split("\n").forEach((line, i) => {
       // A line that already chooses by count ("n === 1 ? … : …") agrees by construction.
       if (/===\s*1\s*\?/.test(line)) return;

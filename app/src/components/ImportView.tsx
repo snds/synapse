@@ -26,10 +26,12 @@ import type { Severity } from "@/mock/data";
  * the snapshot. The original is never written.
  */
 export function ImportView() {
-  const { id, finding, filter } = useSearch({ from: "/import" });
+  const { id, finding, filter, new: fresh } = useSearch({ from: "/import" });
   const navigate = useNavigate({ from: "/import" });
   const list = useQuery(importsQuery);
-  const [starting, setStarting] = useState(false);
+  // "New import" opens from its button, or from an address that asks for it (`new=1`).
+  const [pressed, setStarting] = useState(false);
+  const starting = pressed || !!fresh;
   const all = list.data ?? [];
   const current = all.find((i) => i.id === id) ?? all[0];
   const findings = useQuery({ ...importFindingsQuery(current?.id ?? ""), enabled: !!current && (current.state === "scanned" || current.state === "written") });
@@ -91,7 +93,14 @@ export function ImportView() {
           selected={chosen?.id}
         />
       )}
-      <NewImport open={starting} onClose={() => setStarting(false)} onStarted={(i) => pick(i.id)} />
+      <NewImport
+        open={starting}
+        onClose={() => {
+          setStarting(false);
+          if (fresh) void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true });
+        }}
+        onStarted={(i) => pick(i.id)}
+      />
     </Page>
   );
 }

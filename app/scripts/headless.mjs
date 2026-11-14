@@ -9,6 +9,29 @@ import path from "node:path";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Script for the page, as text: what a screen's `open` and an interruption's steps are written with.
+
+/** Script that presses the first `selector` element (the one reading `label`, when given); false when there's none. */
+export const press = (selector, label) =>
+  `(() => { const b = [...document.querySelectorAll(${JSON.stringify(selector)})].find((x) => ${label === undefined} || x.textContent.trim() === ${JSON.stringify(label ?? "")}); if (!b) return false; b.click(); return true; })()`;
+/**
+ * Script that presses `selector` inside the sheet titled `title` (its close button, say); false when
+ * there's none. A screen can have a sheet of its own open under the one being answered.
+ */
+export const pressInSheet = (title, selector) =>
+  `(() => { const sheet = [...document.querySelectorAll("[data-slot=sheet-content]")].find((d) => [...d.querySelectorAll("[data-slot=sheet-title]")].some((t) => t.textContent.trim() === ${JSON.stringify(title)})); const b = sheet?.querySelector(${JSON.stringify(selector)}); if (!b) return false; b.click(); return true; })()`;
+/** Script that's true while a `selector` element reading `label` is there. */
+export const has = (selector, label) =>
+  `[...document.querySelectorAll(${JSON.stringify(selector)})].some((x) => x.textContent.trim() === ${JSON.stringify(label)})`;
+
+/**
+ * Script that sets the sample case (src/mock/cases.ts) and starts every read again, with no
+ * reload; with no name, back to the ordinary sample. It throws where the page has no sample
+ * (the app itself, where the service answers).
+ */
+export const sample = (name) =>
+  `(() => { if (!window.syDev) throw new Error("this page has no sample cases (window.syDev): it isn't the browser build"); return window.syDev.sample(${JSON.stringify(name ?? null)}); })()`;
+
 export function findChrome() {
   if (process.env.CHROME) return process.env.CHROME;
   const mac = [
@@ -157,6 +180,8 @@ export async function show(browser, baseUrl, screen) {
  */
 export async function go(browser, screen) {
   const { evaluate } = browser;
+  // A screen's sample case is set before its address, so it loads under the case from the start.
+  if (screen.sample) await evaluate(sample(screen.sample));
   await evaluate(`void (location.hash = ${JSON.stringify(`#${screen.route}`)})`);
   // The router (TanStack's, which names itself on the window) says when the new place has loaded;
   // a lazy place (the Library, the graph) loads its code first.
@@ -179,8 +204,7 @@ export async function settle({ evaluate }, screen) {
     if (!busy) break;
     await sleep(100);
   }
-  // Icons are a font: until it has loaded, a glyph reads as its name ("contrast"), and axe
-  // judges that text. Check what a person sees, with the fonts in.
+  // Text is measured and judged in its own font: check what a person sees, with the fonts in.
   await evaluate(`document.fonts.ready.then(() => document.fonts.status)`);
   if (screen.open) {
     await evaluate(screen.open);
@@ -247,6 +271,9 @@ export async function arrive(browser, baseUrl, screen, interruptions, each = asy
     }
     await sleep(100);
   }
+  // A new document starts on the ordinary sample; the screen's own case is set once the
+  // sample's questions are answered, so they are asked and answered as they always are.
+  if (screen.sample) await evaluate(sample(screen.sample));
   await settle(browser, screen);
   return missing;
 }
@@ -256,6 +283,7 @@ export async function arrive(browser, baseUrl, screen, interruptions, each = asy
  * (`arrive`, so the sample's interruptions are on show and then answered), and each next screen is
  * reached by its address in that same window (`go`). A screen that opens something over the app
  * (`open`, the command palette), and a screen that failed, are followed by a fresh window.
+ * A screen with a sample case (`sample`) is shown under it, and the case is cleared after.
  *
  * `at.interruption(it, screen)` runs while an interruption is on show over the window opened for
  * `screen`, the first time each one shows; `at.screen(screen)` once a screen is on show and in
@@ -284,6 +312,8 @@ export async function walk(browser, baseUrl, screens, interruptions, at) {
       fresh = true;
       await at.failed(screen, e);
     }
+    // Back to the ordinary sample for the screens after it (a fresh window starts there anyway).
+    if (screen.sample) await evaluate(sample()).catch(() => {});
     if (screen.open) fresh = true;
   }
 }

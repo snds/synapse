@@ -441,7 +441,7 @@ const rowClass = (on: boolean) =>
     on ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
   );
 
-type HarnessTab = "runs" | "checks" | "gates";
+type HarnessTab = "runs" | "checkers" | "gates";
 
 /** What an agent app's reach to the gate means for you, in a sentence. */
 function gateSentence(label: string, canBlock: boolean): string {
@@ -534,7 +534,8 @@ export function HarnessesView() {
   const runs = d ? newestFirst(d.runs) : [];
   const harness = d?.harnesses.find((h) => h.id === search.harness);
   const run = d?.runs.find((r) => r.run === search.run);
-  const tab = search.tab;
+  // A harness change under review (`tab=review`) has no screen of its own yet: it shows the first view.
+  const tab = search.tab === "review" ? undefined : search.tab;
   const set = (s: { harness?: string; run?: string }) => void navigate({ search: (prev) => ({ ...prev, harness: s.harness, run: s.run }) });
   const show = (t?: HarnessTab) => void navigate({ search: { tab: t }, replace: true });
   const you = d && needsYou(d);
@@ -554,13 +555,13 @@ export function HarnessesView() {
       <HarnessSheet h={harness} onClose={() => set({})} />
       <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run?.harness)} proposals={d?.proposals ?? []} onClose={() => set({})} />
       <PaneBar className="items-stretch gap-3 px-6">
-        <Tabs value={tab ?? "overview"} onValueChange={(v) => show(v === "runs" || v === "checks" || v === "gates" ? v : undefined)}>
+        <Tabs value={tab ?? "overview"} onValueChange={(v) => show(v === "runs" || v === "checkers" || v === "gates" ? v : undefined)}>
           <TabsList variant="line" size="fill">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="runs">
               Recent runs <span className="tabular-nums">{d?.runs.length ?? ""}</span>
             </TabsTrigger>
-            <TabsTrigger value="checks">Checks</TabsTrigger>
+            <TabsTrigger value="checkers">Checks</TabsTrigger>
             <TabsTrigger value="gates">Agent gates</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -659,7 +660,7 @@ export function HarnessesView() {
           </Section>
         )}
 
-        {d && tab === "checks" && (
+        {d && tab === "checkers" && (
           <>
             {(d.unreadable?.length ?? 0) > 0 && <UnreadableSection rows={d.unreadable ?? []} />}
             {asks.length > 0 && (

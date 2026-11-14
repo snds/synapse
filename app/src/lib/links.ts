@@ -20,8 +20,12 @@ const SHOWS: Record<string, string[]> = {
   skill: ["path"],
   health: ["issue", "severity", "tab", "fix", "run"],
   projects: ["project", "item"],
+  // Agent apps and personas are places now; the two older forms still open (the router sends them on).
+  agents: ["app"],
+  personas: ["persona"],
   apps: ["app"],
-  settings: ["section", "app"],
+  settings: ["section", "app", "tab", "details"],
+  search: ["q", "kind"],
   import: ["id", "finding", "filter"],
   merge: [],
   create: [],

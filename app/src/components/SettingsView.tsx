@@ -1,7 +1,6 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, cn } from "@unicron/ui";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import { AgentAppsSection } from "@/components/AgentAppsView";
 import { Page, SampleTag } from "@/components/Page";
 import { AboutSection } from "@/components/settings/AboutSection";
 import { AccessSection } from "@/components/settings/AccessSection";
@@ -10,8 +9,7 @@ import { CostsSection } from "@/components/settings/CostsSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
 import { RulesSection, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
-import { AppearanceSection, NotificationsSection, PersonasSection, ProfileSection } from "@/components/settings/YouSections";
-import { SettingsPage } from "@/components/settings/Controls";
+import { AppearanceSection, NotificationsSection, ProfileSection } from "@/components/settings/YouSections";
 import { SOURCE } from "@/lib/engine";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings";
 
@@ -37,11 +35,11 @@ function Later({ section }: { section: SettingsSection }) {
 /**
  * Settings (D150): everything about you, the workspace, its connections and this device that a
  * person can change by hand, without asking an agent. One list of sections, findable by search;
- * where each value applies is on the value (D149).
+ * where each value applies is on the value (D149). Personas and agent apps are places of their own
+ * (`/personas`, `/agents`); their old addresses here land there.
  */
 export function SettingsView() {
-  const { section: chosen, app } = useSearch({ from: "/settings" });
-  const navigate = useNavigate({ from: "/settings" });
+  const { section: chosen } = useSearch({ from: "/settings" });
   const section: SettingsSection = chosen ?? "profile";
   const [find, setFind] = useState("");
   const q = find.trim().toLowerCase();
@@ -63,6 +61,8 @@ export function SettingsView() {
                     <Link
                       to="/settings"
                       search={{ section: it.id === "profile" ? undefined : it.id }}
+                      // Exact, or the router marks Profile's link (the address with no section) current on every section.
+                      activeOptions={{ exact: true }}
                       aria-current={section === it.id ? "page" : undefined}
                       className={cn(
                         "flex h-8 items-center gap-2.5 rounded-md px-2 type-support outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -83,7 +83,6 @@ export function SettingsView() {
           <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-6 pb-16">
             {SOURCE === "sample" && <div><SampleTag /></div>}
             {section === "profile" && <ProfileSection />}
-            {section === "personas" && <PersonasSection />}
             {section === "region" && <RegionSection />}
             {section === "appearance" && <AppearanceSection />}
             {section === "notifications" && <NotificationsSection />}
@@ -93,11 +92,6 @@ export function SettingsView() {
             {section === "accounts" && <AccountsSection />}
             {section === "access" && <AccessSection />}
             {section === "integrations" && <IntegrationsSection />}
-            {section === "apps" && (
-              <SettingsPage title="Agent apps" description="The agent apps found on this device, what each reads from the workspace, and how to connect the ones that aren't yet.">
-                <AgentAppsSection app={app} onApp={(id) => navigate({ search: (prev) => ({ ...prev, app: id }), replace: true })} />
-              </SettingsPage>
-            )}
             {section === "costs" && <CostsSection />}
             {section === "device" && <DeviceSection />}
             {section === "about" && <AboutSection />}

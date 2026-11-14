@@ -10,12 +10,15 @@ import { arrive } from "./lib/arrive";
 import { followUpdates } from "./lib/updates";
 import { approvals, followApprovals, openApprovals } from "./lib/approvals";
 import { announceWaiting } from "./components/Approvals";
+import { installSyDev } from "./mock/cases";
 
 // The window title comes from the brand file, never from code (D37).
 document.title = brand.name;
 
 // The engine is local, so a failed read is a real error to show, not a network blip to retry.
 const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// In a plain browser: `window.syDev`, for trying the sample's other states (mock/cases.ts).
+installSyDev(queries);
 // The service pushes changes; the screens refresh on them.
 followEngine(queries);
 // The shell says when an update moves on (checking, ready, failed).

@@ -15,14 +15,26 @@
 // So that two runs of the same code give the same pictures, the page's clock starts at CLOCK,
 // in California's time zone and US English. The 3D graph still differs a little from run to run.
 //
-// Usage: node scripts/shots.mjs [--out <folder>] [--only <text>] [--viewport desktop|phone]
-//                               [--theme light|dark] [--scale <n>] [--url <served app>]
+// Usage: node scripts/shots.mjs [--out <folder>] [--only <text>] [--viewport <name>] [--size <W>x<H>]
+//                               [--theme light|dark] [--scale <n>] [--reduced-motion] [--sean]
+//                               [--url <served app>]
 //   --out       where the pictures go (default: .shots/ here, which git ignores)
 //   --only      only screens whose name or file name contains the text, in any case
+//   --viewport  desktop (1440×900) or phone (390×844, touch): a run with neither takes both.
+//               Two more, only when asked for: medium (768×1024) and short (844×390, touch,
+//               a phone on its side)
+//   --size      one other size, such as 960x600 (no touch); its pictures are named by it
+//   --theme     light (stone) or dark (graphite): a run with neither takes both
 //   --scale     device pixels per CSS pixel (default 1, so a picture is 1440×900 or 390×844)
+//   --reduced-motion  the browser asks for less motion (prefers-reduced-motion: reduce)
+//   --sean      the pictures Sean is sent: every screen whose entry has `sean` (screens.mjs), at
+//               scale 2, phone and desktop unless the entry's `only` narrows it, stone and
+//               graphite, as <drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png
+//               under --out (default: .shots/built/). A size listed in the entry's `drawn` goes to
+//               drawn/. With --sean, --only is one area's name, matched whole.
 //   --url       an app that's already served (`npm run dev`), instead of building
 //   CHROME=<path> picks the browser.
-// Files are named <screen>-<desktop|phone>-<light|dark>.png, and shots.json lists them.
+// Files are named <screen>-<viewport>-<light|dark>.png, and shots.json lists them.
 // Exit code: 0 when every picture was taken, 1 when a screen didn't load or threw an error,
 // 2 when nothing could run.
 
@@ -41,11 +53,20 @@ const opt = (name) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
-/** The two sizes the 2026-11 design is drawn at. The phone also reports a touch screen. */
+/**
+ * The sizes. The first two are what the 2026-11 design is drawn at, and what a run takes unless
+ * told otherwise. Medium is the width class between them; short is a phone on its side
+ * (cross-app decisions 14). The phone sizes also report a touch screen.
+ */
 const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900, mobile: false },
   { name: "phone", width: 390, height: 844, mobile: true },
+  { name: "medium", width: 768, height: 1024, mobile: false, asked: true },
+  { name: "short", width: 844, height: 390, mobile: true, asked: true },
 ];
+/** The pictures for Sean are always these two sizes, at twice the pixels. */
+const SEAN_VIEWPORTS = ["phone", "desktop"];
+const SEAN_SCALE = 2;
 /** Where the page's clock starts on every run, so "3 days ago" reads the same each time. */
 const CLOCK = "2026-11-12T14:26:00-08:00";
 const TIME_ZONE = "America/Los_Angeles";
@@ -93,17 +114,39 @@ async function main() {
     return 0;
   }
   const only = opt("--only")?.toLowerCase();
-  const scale = Number(opt("--scale") ?? 1);
-  const viewports = VIEWPORTS.filter((v) => !opt("--viewport") || v.name === opt("--viewport"));
+  const sean = args.includes("--sean");
+  const reducedMotion = args.includes("--reduced-motion");
+  const scale = sean ? SEAN_SCALE : Number(opt("--scale") ?? 1);
+  // One size by its numbers, or the named ones: the two drawn sizes unless another is asked for.
+  const size = /^(\d+)x(\d+)$/i.exec(opt("--size") ?? "");
+  const viewports = opt("--size")
+    ? (size ? [{ name: `${size[1]}x${size[2]}`, width: Number(size[1]), height: Number(size[2]), mobile: false }] : [])
+    : VIEWPORTS.filter((v) => (opt("--viewport") ? v.name === opt("--viewport") : !v.asked)).filter((v) => !sean || SEAN_VIEWPORTS.includes(v.name));
   const themes = THEMES.filter((t) => !opt("--theme") || t === opt("--theme"));
-  const wanted = (name) => !only || name.toLowerCase().includes(only) || slug(name).includes(only);
-  let screens = SCREENS.map((s) => ({ ...s, file: slug(s.name) })).filter((s) => wanted(s.name));
+  // What's pictured: by name, or for Sean by the entry's area. An entry is a screen or an interruption.
+  const wanted = sean
+    ? (e) => !!e.sean && (!only || e.sean.area.toLowerCase() === only)
+    : (e) => !only || e.name.toLowerCase().includes(only) || slug(e.name).includes(only);
+  /** For Sean, an entry may be for one size only. */
+  const pictured = (e, viewport) => !sean || !e.sean?.only || e.sean.only.includes(viewport.name);
+  const ground = (theme) => (theme === "dark" ? "graphite" : "stone");
+  /** A picture's file, under the output folder. */
+  const fileOf = (e, viewport, theme) =>
+    sean
+      ? path.join((e.sean.drawn ?? []).includes(viewport.name) ? "drawn" : "undrawn", `${e.sean.area}--${e.sean.screen}__${viewport.name}__${ground(theme)}.png`)
+      : `${slug(e.name)}-${viewport.name}-${theme}.png`;
+  let screens = SCREENS.filter(wanted);
   // Only an interruption was asked for: the first screen still has to open for it to show over.
-  if (!screens.length && INTERRUPTIONS.some((i) => wanted(i.name))) screens = [{ ...SCREENS[0], file: slug(SCREENS[0].name), unasked: true }];
-  const twice = [...screens.map((s) => s.file), ...INTERRUPTIONS.map((i) => slug(i.name))].filter((f, i, all) => all.indexOf(f) !== i);
+  if (!screens.length && INTERRUPTIONS.some(wanted)) screens = [{ ...SCREENS[0], unasked: true }];
+  const names = [...screens.filter((s) => !s.unasked), ...INTERRUPTIONS.filter(wanted)].map((e) => (sean ? `${e.sean.area}--${e.sean.screen}` : slug(e.name)));
+  const twice = names.filter((f, i, all) => all.indexOf(f) !== i);
   if (twice.length) throw new Error(`two screens would share a file name: ${[...new Set(twice)].join(", ")}`);
   if (!(scale > 0) || !viewports.length || !themes.length || !screens.length) {
-    console.error("shots: nothing matches. --viewport is desktop or phone, --theme is light or dark, --only matches a screen's name, --scale is a number above 0.");
+    console.error(
+      sean
+        ? "shots: nothing matches. With --sean, --only is the area of an entry that has `sean` (screens.mjs), --viewport is desktop or phone, --theme is light or dark."
+        : "shots: nothing matches. --viewport is desktop, phone, medium or short, --size is <width>x<height>, --theme is light or dark, --only matches a screen's name, --scale is a number above 0.",
+    );
     return 2;
   }
   const chromePath = findChrome();
@@ -111,7 +154,7 @@ async function main() {
     console.error("shots: no Chrome or Chromium found; set CHROME=<path>. No pictures were taken.");
     return 2;
   }
-  const out = path.resolve(opt("--out") ?? path.join(APP, ".shots"));
+  const out = path.resolve(opt("--out") ?? path.join(APP, ".shots", ...(sean ? ["built"] : [])));
   fs.mkdirSync(out, { recursive: true });
 
   const started = Date.now();
@@ -120,7 +163,7 @@ async function main() {
   const notes = new Set();
   let browser;
   try {
-    browser = await launch(chromePath, { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height, profile: "sy-shots-" });
+    browser = await launch(chromePath, { width: viewports[0].width, height: viewports[0].height, profile: "sy-shots-" });
     const { cdp, sessionId, page, evaluate } = browser;
     await page("Log.enable");
     await page("Page.addScriptToEvaluateOnNewDocument", { source: fixedClock });
@@ -137,13 +180,14 @@ async function main() {
     cdp.on("Log.entryAdded", sessionId, (p) => {
       if (p.entry.level === "error") logged.push(`${p.entry.text} ${p.entry.url ?? ""}`.trim().slice(0, 300));
     });
-    const shoot = async (file) => {
+    const shoot = async (file, viewport) => {
       // A phone's window pans across a page wider than itself when focus moves (today's layout
       // at 390 px is one). Pan back to the corner, as a thumb would, so a picture doesn't depend
       // on what had focus before it.
       const [x, y] = await evaluate(`[Math.ceil(visualViewport.offsetLeft), Math.ceil(visualViewport.offsetTop)]`);
-      if (x || y) await page("Input.synthesizeScrollGesture", { x: 195, y: 422, xDistance: x, yDistance: y, speed: 3000 });
+      if (x || y) await page("Input.synthesizeScrollGesture", { x: Math.round(viewport.width / 2), y: Math.round(viewport.height / 2), xDistance: x, yDistance: y, speed: 3000 });
       const { data } = await page("Page.captureScreenshot", { format: "png" });
+      fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
       fs.writeFileSync(path.join(out, file), Buffer.from(data, "base64"));
     };
     // A screen's entry carries what went wrong since the entry before it; then the lists restart.
@@ -155,24 +199,28 @@ async function main() {
       delete entry.unasked;
     };
     for (const viewport of viewports) {
+      const list = screens.filter((s) => s.unasked || pictured(s, viewport));
+      if (!list.length) continue;
       await page("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: scale, mobile: viewport.mobile });
       await page("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
       for (const theme of themes) {
-        await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+        await page("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "" }],
+        });
         const where = { viewport: viewport.name, theme };
-        const named = (name) => `${name}-${viewport.name}-${theme}.png`;
-        const entry = (screen) => ({ file: named(screen.file), screen: screen.name, route: screen.route, ...where, unasked: screen.unasked });
+        const entry = (screen) => ({ file: screen.unasked ? "" : fileOf(screen, viewport, theme), screen: screen.name, route: screen.route, ...where, unasked: screen.unasked });
         thrown = [];
         logged = [];
-        await walk(browser, served.url, screens, INTERRUPTIONS, {
+        await walk(browser, served.url, list, INTERRUPTIONS, {
           interruption: async (it, screen) => {
-            if (!wanted(it.name)) return;
-            await shoot(named(slug(it.name)));
-            files.push({ file: named(slug(it.name)), screen: it.name, route: screen.route, ...where });
+            if (!wanted(it) || !pictured(it, viewport)) return;
+            const file = fileOf(it, viewport, theme);
+            await shoot(file, viewport);
+            files.push({ file, screen: it.name, route: screen.route, ...where });
           },
           screen: async (screen) => {
             const e = entry(screen);
-            if (!screen.unasked) await shoot(e.file);
+            if (!screen.unasked) await shoot(e.file, viewport);
             if (thrown.length) e.failed = `the page threw: ${thrown[0]}`;
             record(e);
           },
@@ -192,7 +240,7 @@ async function main() {
   const noisy = files.filter((f) => f.logged && !f.failed);
   // A run of some of the screens (--only, --viewport, --theme) updates their lines in the folder's
   // shots.json and keeps the rest, so the list still describes every picture there.
-  const partial = !!(only || opt("--viewport") || opt("--theme"));
+  const partial = !!(only || sean || opt("--viewport") || opt("--size") || opt("--theme"));
   const listed = path.join(out, "shots.json");
   let kept = [];
   if (partial && fs.existsSync(listed)) {
@@ -203,10 +251,12 @@ async function main() {
       // An unreadable list is replaced by this run's.
     }
   }
-  fs.writeFileSync(listed, `${JSON.stringify({ taken: new Date().toISOString(), clock: CLOCK, timeZone: TIME_ZONE, scale, viewports: VIEWPORTS, files: [...kept, ...files] }, null, 2)}\n`);
+  fs.writeFileSync(listed, `${JSON.stringify({ taken: new Date().toISOString(), clock: CLOCK, timeZone: TIME_ZONE, scale, reducedMotion, viewports: VIEWPORTS.map(({ name, width, height, mobile }) => ({ name, width, height, mobile })), files: [...kept, ...files] }, null, 2)}\n`);
   const states = new Set(files.map((f) => f.screen)).size;
   console.log(`shots: ${files.length - failed.length} of ${files.length} pictures (${states} screen states × ${viewports.map((v) => `${v.name} ${v.width}×${v.height}`).join(", ")} × ${themes.join(", ")}) in ${Math.round((Date.now() - started) / 1000)} s`);
   console.log(`  ${out}`);
+  if (sean && !opt("--out")) console.log("  note: these are the pictures for Sean; pass --out <folder> to save them where they are collected");
+  if (reducedMotion) console.log("  taken with reduced motion asked for");
   for (const f of failed) console.log(`  FAILED ${f.file}: ${f.failed}`);
   for (const n of notes) console.log(`  note: ${n}`);
   if (noisy.length) console.log(`  ${noisy.length} pictures were taken while the page logged an error; shots.json has each`);

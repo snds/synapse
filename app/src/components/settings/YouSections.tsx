@@ -1,27 +1,16 @@
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  Avatar, AvatarFallback, Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  Field, FieldDescription, FieldLabel, FieldRow, FilterChip, FilterChipGroup, Icon, Input, NativeSelect, NativeSelectOption, Switch, ToggleGroup,
-  ToggleGroupItem, Tooltip, TooltipContent, TooltipTrigger,
-} from "@unicron/ui";
+import { Avatar, AvatarFallback, Button, FieldRow, FilterChip, FilterChipGroup, Input, NativeSelect, NativeSelectOption, Switch, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { useEffect, useState } from "react";
 import { toast } from "@unicron/ui";
-import { Group, More, PersonaDot, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
+import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { SyncAndBackup } from "@/components/settings/PrefsBackup";
-import { Later } from "@/components/settings/Later";
-import { laterWhy, useAccounts, usePersonas, usePref, useWrite } from "@/components/settings/store";
+import { usePersonas, usePref } from "@/components/settings/store";
 import type { Theme } from "@/components/Shell";
-import { TitleBarDragStrip } from "@/components/TitleBar";
-import { PERSONA_KINDS, PROVIDERS, type Persona } from "@/lib/connections";
+import { initials } from "@/shared/initials";
 import { profileQuery } from "@/lib/engine";
 import { ANY_SCOPE, type ScopeKinds } from "@/lib/prefs";
-
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
 
 /** A text setting that saves when you leave the field or press Return, not on every key. */
 function TextPref({ id, prefKey, fallback, kinds, placeholder, type = "text" }: {
@@ -82,147 +71,9 @@ export function ProfileSection() {
           scope={<ScopeMenu label="persona focus" pref={focus as never} format={(v) => personas.data?.find((p) => p.id === v)?.label ?? String(v)} />}
         />
         <Row label="Your personas" description={`${personas.data?.length ?? 0} set up. Each has its own name, email, accounts and walls.`}
-          control={<Button variant="outline" nativeButton={false} render={<Link to="/settings" search={{ section: "personas" }} />}>Manage personas</Button>} />
+          control={<Button variant="outline" nativeButton={false} render={<Link to="/personas" />}>Manage personas</Button>} />
       </Group>
       <SyncAndBackup />
-    </SettingsPage>
-  );
-}
-
-const COLORS: Persona["color"][] = ["blue", "green", "amber", "violet", "rose"];
-
-function PersonaDialog({ persona, open, onOpenChange }: { persona: Persona | null; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const save = useWrite<Persona[]>("personas", "persona_save", "Saving a persona");
-  const remove = useWrite<Persona[]>("personas", "persona_remove", "Removing a persona");
-  const blank: Persona = { id: "", label: "", kind: "employer", name: "", email: "", conduct: "reviewed", color: "green" };
-  const [p, setP] = useState<Persona>(persona ?? blank);
-  useEffect(() => setP(persona ?? blank), [persona, open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = <K extends keyof Persona>(k: K, v: Persona[K]) => setP((x) => ({ ...x, [k]: v }));
-  const valid = p.label.trim().length > 0;
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} closeOnOutsideClick={false}>
-      <DialogContent beforeContent={<TitleBarDragStrip />}>
-        <DialogHeader>
-          <DialogTitle>{persona ? `Edit ${persona.label}` : "Add a persona"}</DialogTitle>
-          <DialogDescription>A persona is one side of your work: its own name and email for commits, its own accounts, and its own rules.</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-4" onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid) return;
-          save.mutate({ persona: { ...p, label: p.label.trim() } }, { onSuccess: (r) => { if (r) { toast.success(`${p.label} saved`); onOpenChange(false); } } });
-        }}>
-          <div className="grid grid-cols-2 gap-3">
-            <Field>
-              <FieldLabel htmlFor="persona-label">Name of the persona</FieldLabel>
-              <Input id="persona-label" value={p.label} placeholder="Acme, Freelance…" onChange={(e) => set("label", e.target.value)} autoFocus />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="persona-kind">Kind</FieldLabel>
-              <NativeSelect id="persona-kind" value={p.kind} onChange={(e) => {
-                const kind = e.target.value as Persona["kind"];
-                setP((x) => ({ ...x, kind, conduct: kind === "personal" ? "direct" : "reviewed" }));
-              }}>
-                {Object.entries(PERSONA_KINDS).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v.label}</NativeSelectOption>)}
-              </NativeSelect>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="persona-name">Commits as</FieldLabel>
-              <Input id="persona-name" value={p.name ?? ""} placeholder="Your name" onChange={(e) => set("name", e.target.value)} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="persona-email">Commit email</FieldLabel>
-              <Input id="persona-email" type="email" value={p.email ?? ""} placeholder="you@company.com" onChange={(e) => set("email", e.target.value)} />
-            </Field>
-          </div>
-          <Field>
-            <FieldLabel>How agents publish</FieldLabel>
-            <ToggleGroup spacing={0} variant="outline" aria-label="How agents publish" value={[p.conduct]} onValueChange={(v: string[]) => v[0] && set("conduct", v[0] as Persona["conduct"])}>
-              <ToggleGroupItem value="reviewed"><Icon name="review" /> Branch and review</ToggleGroupItem>
-              <ToggleGroupItem value="direct"><Icon name="flash" /> Commit directly</ToggleGroupItem>
-            </ToggleGroup>
-            <FieldDescription>
-              {p.conduct === "reviewed"
-                ? "Agents work on a branch and open a pull request for a person to review. Nothing reaches the main branch on its own."
-                : "Agents may commit to the main branch. Best for your own repos only."}
-            </FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel>Colour</FieldLabel>
-            <div className="flex gap-2" role="radiogroup" aria-label="Colour">
-              {COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={p.color === c} aria-label={c} onClick={() => set("color", c)}
-                  className="flex size-8 items-center justify-center rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:ring-2 aria-checked:ring-foreground">
-                  <PersonaDot color={c} className="size-4" />
-                </button>
-              ))}
-            </div>
-            <FieldDescription>Marks this persona's workspaces, accounts and windows, so you always know which side you're on.</FieldDescription>
-          </Field>
-          <DialogFooter>
-            {persona && (
-              <Later why={remove.why}>
-                <Button type="button" variant="destructive" disabled={!!remove.why} onClick={() =>
-                  remove.mutate({ id: persona.id }, { onSuccess: (r) => { if (r) { toast.success(`${persona.label} removed; its accounts are unassigned`); onOpenChange(false); } } })}>
-                  Remove persona
-                </Button>
-              </Later>
-            )}
-            <span className="flex-1" />
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Later why={save.why}>
-              <Button type="submit" disabled={!valid || save.isPending || !!save.why}>{persona ? "Save" : "Add persona"}</Button>
-            </Later>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Personas: each side of your work, editable here (D150), with the accounts it uses. */
-export function PersonasSection() {
-  const personas = usePersonas();
-  const accounts = useAccounts();
-  const [editing, setEditing] = useState<Persona | null>(null);
-  const [open, setOpen] = useState(false);
-  const edit = (p: Persona | null) => {
-    setEditing(p);
-    setOpen(true);
-  };
-  const addWhy = laterWhy("Adding a persona");
-  return (
-    <SettingsPage
-      title="Personas"
-      description="The sides of your work: personal, an employer, a client. Each commits under its own name and uses its own accounts, and work never crosses from one to another."
-      actions={<Later why={addWhy}><Button disabled={!!addWhy} onClick={() => edit(null)}><Icon name="add" /> Add persona</Button></Later>}
-    >
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {personas.data?.map((p) => {
-          const mine = accounts.data?.filter((a) => a.persona === p.id) ?? [];
-          return (
-            <button key={p.id} type="button" onClick={() => edit(p)}
-              className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-left text-sm outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring">
-              <div className="flex items-center gap-2">
-                <PersonaDot color={p.color} />
-                <span className="flex-1 font-semibold">{p.label}</span>
-                <Badge variant="outline"><Icon name={PERSONA_KINDS[p.kind].icon} data-icon="inline-start" /> {PERSONA_KINDS[p.kind].label}</Badge>
-              </div>
-              <span className="text-muted-foreground">{p.name || "No name set"} · {p.email || "no email set"}</span>
-              <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                <Icon name={p.conduct === "reviewed" ? "review" : "flash"} />
-                {p.conduct === "reviewed" ? "Branch and review" : "Commits directly"}
-                <span aria-hidden>·</span>
-                {mine.length === 0 ? "No accounts yet" : mine.map((a) => `${PROVIDERS[a.provider].label} ${a.login}`).join(", ")}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <Group title="Accounts" description="Each account belongs to one persona. Add and assign them in Accounts & repos.">
-        <Row label={`${accounts.data?.length ?? 0} accounts`} description={accounts.data?.some((a) => !a.persona) ? "Some accounts belong to no persona yet." : "Every account belongs to a persona."}
-          control={<Button variant="outline" nativeButton={false} render={<Link to="/settings" search={{ section: "accounts" }} />}>Open Accounts & repos</Button>} />
-      </Group>
-      <PersonaDialog persona={editing} open={open} onOpenChange={setOpen} />
     </SettingsPage>
   );
 }

@@ -10,7 +10,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { overviewQuery, profileQuery, severityCounts } from "@/lib/engine";
 import { PersonaDot } from "@/components/settings/Controls";
 import { usePersonas, usePref, useWorkspaces, useWrite } from "@/components/settings/store";
-import { initials } from "@/components/settings/YouSections";
+import { initials } from "@/shared/initials";
 import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
 import { keys } from "@/lib/keys";
 import { updateBadge, updateStatusQuery } from "@/lib/updates";
@@ -21,7 +21,9 @@ import { ApprovalsRailEntry } from "@/components/Approvals";
  * to apps, accounts, agents and plugins lives in Settings, reached from the profile menu (⌘,); the
  * workspace switcher at the top holds making and importing workspaces (D150).
  */
-export type Place = "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "settings" | "create" | "import" | "merge";
+export type Place =
+  | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
+  | "settings" | "search" | "welcome" | "create" | "import" | "merge";
 
 export const PLACES: { group: string; items: { id: Place; label: string; icon: IconName }[] }[] = [
   { group: "Workspace", items: [
@@ -33,11 +35,14 @@ export const PLACES: { group: string; items: { id: Place; label: string; icon: I
     { id: "harnesses", label: "Harnesses", icon: "flow" },
     { id: "projects", label: "Projects", icon: "roadmap" },
     { id: "history", label: "History", icon: "recently-viewed" },
+    // Sections of Settings until 2026-11; places now, so each stays one press away.
+    { id: "personas", label: "Personas", icon: "user--avatar" },
+    { id: "agents", label: "Agents", icon: "bot" },
   ] },
 ];
 
-const LABELS: Partial<Record<Place, string>> = { settings: "Settings", create: "Create a workspace", import: "Import as a new workspace", merge: "Import into this workspace" };
-const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings", "create", "import", "merge"];
+const LABELS: Partial<Record<Place, string>> = { settings: "Settings", search: "Search", welcome: "Welcome", create: "Create a workspace", import: "Import as a new workspace", merge: "Import into this workspace" };
+const ALL: Place[] = [...PLACES.flatMap((g) => g.items.map((i) => i.id)), "settings", "search", "welcome", "create", "import", "merge"];
 export const isPlace = (s: string): s is Place => (ALL as string[]).includes(s);
 export const placeLabel = (p: Place) => PLACES.flatMap((g) => g.items).find((i) => i.id === p)?.label ?? LABELS[p] ?? p;
 
@@ -66,6 +71,9 @@ export function useGoTo() {
       : p === "graph" ? navigate({ to: "/graph" })
       : p === "skills" ? navigate({ to: "/skills" })
       : p === "settings" ? navigate({ to: "/settings" })
+      : p === "personas" ? navigate({ to: "/personas" })
+      : p === "agents" ? navigate({ to: "/agents" })
+      : p === "search" ? navigate({ to: "/search" })
       : p === "import" ? navigate({ to: "/import" })
       : p === "merge" ? navigate({ to: "/merge" })
       : p === "create" ? navigate({ to: "/create" })
@@ -80,6 +88,8 @@ function PlaceLink({ place, ...props }: { place: Place } & Omit<React.ComponentP
   if (place === "projects") return <Link to="/projects" {...props} />;
   if (place === "skills") return <Link to="/skills" {...props} />;
   if (place === "settings") return <Link to="/settings" {...props} />;
+  if (place === "personas") return <Link to="/personas" {...props} />;
+  if (place === "agents") return <Link to="/agents" {...props} />;
   return <Link to="/$place" params={{ place }} {...props} />;
 }
 

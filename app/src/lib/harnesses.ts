@@ -1,5 +1,3 @@
-import { queryOptions } from "@tanstack/react-query";
-import { api } from "@/lib/engine";
 import { heldReason } from "@/lib/harness-summary";
 
 /** One criterion as the Harnesses screen shows it (the service's `harnesses` method). */
@@ -94,7 +92,8 @@ export type Harnesses = {
   proposals: HarnessProposal[];
 };
 
-export const harnessesQuery = queryOptions({ queryKey: ["harnesses"], queryFn: () => api<Harnesses>("harnesses"), staleTime: 30_000 });
+// The read itself is shared with the shell (its counts and what waits on you), so it lives in shared/queries.ts.
+export { harnessesQuery } from "@/shared/queries";
 
 /** Supply resolution as a share, with what it's out of. */
 export function supply(c: HarnessCoverage): { pct: number; of: number } {

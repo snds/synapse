@@ -16,6 +16,10 @@ import { worstApi, worstCase } from "@/mock/worst";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
 import { importsApi } from "@/mock/imports";
 import { mergeApi } from "@/mock/merge";
+import { noteCall, patch as patchCases, sampleCase, type Patch } from "@/mock/cases";
+import { patch as patchLaneA } from "@/mock/lane-a";
+import { patch as patchLaneB } from "@/mock/lane-b";
+import { patch as patchLaneC } from "@/mock/lane-c";
 
 /** What the sample's agent fixes change, as the engine says it (`sy_check::change`). */
 const SAMPLE_CHANGE: Record<string, string> = {
@@ -174,7 +178,31 @@ function sampleSkillFile(s: GenSkill): { text: string; frontmatter: Record<strin
 /** Runs of agent fixes in the sample: none until one is asked for. */
 const sampleFixJobs: unknown[] = [];
 
+/**
+ * The sample's answer to one call. Each answer then passes through the sample cases' patch files
+ * (mock/cases.ts), in a fixed order: the foundation's, then each lane's. With no case set they
+ * pass it on as it came. A lane adds a state to its own file, never to this one.
+ */
+const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC];
+
 export function sampleApi(method: string, params: unknown): unknown {
+  noteCall(method);
+  const p = (params ?? {}) as Record<string, unknown>;
+  let answer: unknown;
+  let none: unknown;
+  try {
+    answer = baseSample(method, params);
+  } catch (e) {
+    // A method only a patch answers: the error stands unless one does.
+    none = e;
+  }
+  const name = sampleCase();
+  for (const patch of PATCHES) answer = patch(method, p, answer, name);
+  if (answer === undefined && none !== undefined) throw none;
+  return answer;
+}
+
+function baseSample(method: string, params: unknown): unknown {
   if (worstCase()) {
     const w = worstApi(method, (params ?? {}) as Record<string, unknown>, ordinarySample);
     if (w !== undefined) return w;

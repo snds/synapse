@@ -1,18 +1,10 @@
 import type { CalibrationRow, HarnessProposal, HarnessRow, Harnesses, RunRow, VerdictLine, WorkspaceCheck } from "./harnesses.ts";
 
-/** What the gate says when it refuses a harness that isn't the reviewed one, on each criterion. */
-const NOT_REVIEWED = "not run: the harness isn't the reviewed one";
+// Whether a run is held and what it waits for is shared with the shell (what waits on you shows
+// on every screen), so the two rules live in shared/needs-you.ts and are passed on here.
+import { heldReason, waitingOnYou } from "../shared/needs-you.ts";
 
-/**
- * Why a run is held. The gate says `harness-changed` when the harness isn't the reviewed one; runs
- * gated before it did said `needs-person`, and are known by every criterion carrying the refusal.
- */
-export function heldReason(r: Pick<RunRow, "result" | "blocked" | "criteria">): string | null {
-  if (r.result !== "blocked") return null;
-  const reason = r.blocked?.reason ?? "";
-  if (reason === "needs-person" && r.criteria.length > 0 && r.criteria.every((c) => c.note === NOT_REVIEWED)) return "harness-changed";
-  return reason;
-}
+export { heldReason, waitingOnYou };
 
 /** One criterion's result in a word, as the lists say it. */
 export function resultWords(result: VerdictLine["result"] | string): string {
@@ -48,20 +40,6 @@ export type NeedsYou = {
   /** Built-in checks that fail their own self-test: a problem in the app, rare, shown only when true. */
   brokenChecks: number;
 };
-
-/**
- * A run's person criteria that are still waiting, after any decisions already recorded. None when
- * the run is held because its harness changed: the gate refuses that run whatever you decide, so
- * asking would invite work that counts for nothing (round 3, R4 F2).
- */
-export function waitingOnYou(r: RunRow): string[] {
-  if (heldReason(r) !== "needs-person") return [];
-  return r.criteria
-    // A person criterion, or a measured one no trusted check can decide here (it goes to you)
-    .filter((c) => c.result === "not-run" && (c.class === "person" || (c.class === "measured" && !c.counted)))
-    .filter((c) => c.level !== "should" && !r.decisions[c.id])
-    .map((c) => c.id);
-}
 
 export function needsYou(d: Harnesses): NeedsYou {
   return {
