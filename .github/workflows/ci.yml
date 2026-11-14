@@ -9,6 +9,14 @@
 #   (about 30 minutes, as counted against the free allowance);
 # - a version tag (v*) or "Run workflow": everything.
 # The Windows PC's download comes from a nightly or a manual run.
+#
+# Releases (the unified updates proposal; decision D198): the app updates from the Mac's own
+# rebuild, so no job publishes it. Until it does, two things keep the shared release path working:
+# - every push and pull request: a dry run of the release scripts on Linux, a few seconds, no build
+#   (scripts/release-dry-run.py);
+# - "Run workflow" with "Release dry run" ticked: the shared kit's real release workflow, with
+#   publish off. It builds and signs with a throwaway key and publishes nothing.
+# Every kit pin here is the commit app/src-tauri/Cargo.toml pins; the dry run checks they agree.
 name: CI
 
 on:
@@ -20,6 +28,15 @@ on:
     # 10:17 UTC: early morning in California.
     - cron: "17 10 * * *"
   workflow_dispatch:
+    inputs:
+      release_dry_run:
+        description: "Release dry run: build with the shared release workflow. Nothing is published."
+        type: boolean
+        default: false
+      release_platforms:
+        description: 'Platforms for the release dry run: a JSON list from "windows-x64", "macos-universal", "linux-x64".'
+        type: string
+        default: '["windows-x64"]'
 
 permissions:
   contents: read
@@ -141,6 +158,19 @@ jobs:
       - name: Design-system ratchet (dsa, against Unicron)
         working-directory: app
         run: npm run ds:ratchet
+      - name: The shared release scripts, at the commit the app pins
+        uses: actions/checkout@v5
+        with:
+          repository: snds/app-updates
+          ref: 2a2a63f0f9a48c2e60e454307df237805fc14b20
+          path: .app-updates-kit
+          persist-credentials: false
+      - name: Release dry run (the kit's script tests, the version stamp, a stand-in manifest)
+        # No build, no real key, nothing published. The signature check needs `cryptography`,
+        # pinned to a release at least two weeks old.
+        run: |
+          python -m pip install --quiet cryptography==50.0.2
+          python scripts/release-dry-run.py .app-updates-kit --tauri node_modules/.bin/tauri
 
   changed:
     name: Changed since the last nightly
@@ -229,3 +259,27 @@ jobs:
           path: target/debug/*.exe
           retention-days: 7
           if-no-files-found: error
+
+  release-dry-run:
+    name: Release dry run (by hand)
+    # Only when asked for: these are paid Windows or Mac minutes. `publish: false` makes every run
+    # a dry run: a throwaway key made in the job, the would-be latest.json kept as an artifact,
+    # and no secret is passed. With the paid Apple membership (D198) this becomes the publish job:
+    # it runs on a push to main, needs the checks, passes the three secrets, and drops `publish`.
+    if: github.event_name == 'workflow_dispatch' && inputs.release_dry_run
+    permissions:
+      contents: read
+    uses: snds/app-updates/.github/workflows/release-main.yml@2a2a63f0f9a48c2e60e454307df237805fc14b20
+    with:
+      app: sy
+      tauri-dir: app/src-tauri
+      platforms: ${{ inputs.release_platforms }}
+      package-manager: npm
+      node-version: "24"
+      working-directory: app
+      # @snds/dsa installs from git, and its prepare step runs pnpm through corepack.
+      install-command: "export COREPACK_ENABLE_DOWNLOAD_PROMPT=0; corepack enable; npm ci --no-audit --no-fund"
+      # The wrapper that takes the app's name from the brand file (D37).
+      tauri-command: "npm run tauri --"
+      kit-ref: 2a2a63f0f9a48c2e60e454307df237805fc14b20
+      publish: false
