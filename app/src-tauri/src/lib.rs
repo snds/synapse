@@ -399,9 +399,9 @@ fn built_in_key() -> Option<&'static str> {
     Some(env!("SY_UPDATER_PUBKEY")).filter(|k| !k.is_empty())
 }
 
-/// The ID of this app's own update key, once Sean has made it: sixteen hex digits, as
-/// `tauri signer generate` prints them. A test holds the committed `updater.pub` to it, so set it
-/// in the same commit that adds the file.
+/// The ID of this app's own update key, once Sean has made it: sixteen hex digits, from the
+/// first line of the decoded `updater.pub` (`minisign public key: <ID>`). A test holds the
+/// committed `updater.pub` to it, so set it in the same commit that adds the file.
 #[cfg(test)]
 const RELEASE_KEY_ID: Option<&str> = None;
 

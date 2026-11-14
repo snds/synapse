@@ -43,9 +43,9 @@ python3 scripts/release-dry-run.py /tmp/app-updates --tauri node_modules/.bin/ta
 This waits for Sean (D198: the paid Apple membership for the Mac; a separate choice for Windows).
 
 1. Make the key: `npm run tauri signer generate -- -w ~/.tauri/sy-updater.key`, from `app/`. Keep the private half in the password manager. Never commit it.
-2. Commit the public half as `app/src-tauri/updater.pub`, and set `RELEASE_KEY_ID` to the ID the command printed.
+2. Commit the public half as `app/src-tauri/updater.pub`, and set `RELEASE_KEY_ID` to the key's ID. The command doesn't print the ID. Read it from the file's first line: `base64 -d app/src-tauri/updater.pub | head -1` shows `untrusted comment: minisign public key: <ID>` (sixteen hex digits).
 3. Add the repo secrets `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` only if the key has a password) and `RELEASES_TOKEN` (a fine-grained token: snds/releases only, Contents read and write).
-4. In `ci.yml`, make `release-dry-run` the publish job: run it on a push to `main`, make it need `checks`, pass the three secrets, and remove `publish: false`.
+4. In `ci.yml`, make `release-dry-run` the publish job: run it on a push to `main`, make it need `checks`, pass the three secrets, and remove `publish: false`. The workflow's `concurrency` cancels a running run when a new push lands. The kit's publish job has its own group that doesn't cancel, but that group can't stop the whole run from being cancelled. So give pushes to `main` a group that doesn't cancel (`cancel-in-progress: false` for `push` on `main`), as the contract asks.
 
 Known gaps before step 4 works:
 
