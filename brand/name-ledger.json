@@ -81,13 +81,6 @@
   },
   {
    "root": "repo",
-   "path": "app/src/components/Rail.tsx",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "app/src/components/Remedies.tsx",
    "kinds": {
     "mention": 1

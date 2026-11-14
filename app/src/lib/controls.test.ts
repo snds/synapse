@@ -1,6 +1,9 @@
-// Sean's UI review (2026-10-17): every field and button shares one height. Unicron's controls all
-// default to 32px (h-8); its smaller sizes (sm 28px, xs 24px) made rows with mixed heights, such
-// as the page header's search button between two 32px icon buttons. So the app never asks for them.
+// Control heights (decisions.md, D231, which amends Sean's one-height rule of 2026-10-17 for
+// Unicron 1.0): a control takes the size the design draws. M (40px) is the default and needs no
+// `size`. S (32px, `size="sm"`) is for the ghost and text actions the briefs name: a row's action,
+// a toolbar's, a status line's. L (48px) belongs to the floating controls, which are FloatButtons
+// with sizes of their own, so no control here asks for `lg`. Nothing asks for `xs`. The old rule's
+// reason still holds and is checked by eye (rules.md 12): never two heights in one row.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -24,29 +27,40 @@ test("the rules below read every screen, the ones under places/ too", () => {
   assert.ok(FILES.some((f) => f.startsWith("components/")), "the scan found no .tsx under components/");
 });
 
-// Until 2026-11-14 this rule read only the files directly in components/. Reading every folder
-// found ten sized buttons in Settings' sections, which it had never looked at. They are listed,
-// not excused: the list may only shrink (each goes when its section is rebuilt), and a sized
-// control anywhere else still fails. The rule itself is up for Sean's review (decisions.md, D231).
+// Controls sized against the rule, all in Settings' sections, which were written to the one-height
+// rule's exception list before the scan read every folder (2026-11-14). They are listed, not
+// excused: the list may only shrink (each goes when its section is rebuilt), and a control sized
+// against the rule anywhere else fails.
 const KNOWN_SIZES = [
-  ...Array<string>(4).fill('components/settings/AccessSection.tsx: <Button size="sm">'),
-  'components/settings/ConnectionSections.tsx: <Button size="sm">',
-  'components/settings/Controls.tsx: <Button size="sm">',
-  ...Array<string>(3).fill('components/settings/PrefsBackup.tsx: <Button size="sm">'),
+  'components/settings/AccessSection.tsx: <Button size="sm">',
+  ...Array<string>(2).fill('components/settings/AccessSection.tsx: <Button variant="outline" size="sm">'),
+  ...Array<string>(3).fill('components/settings/PrefsBackup.tsx: <Button variant="outline" size="sm">'),
   'components/settings/WorkspaceSections.tsx: <Button size="lg">',
 ];
 
-test("controls use Unicron's one default height", () => {
+/** The kinds a small (S) control may be: text only, no fill and no outline. */
+const SMALL_KINDS = ["ghost", "ghost-muted", "ghost-destructive", "link", "needs-you-text"];
+
+test("controls take the size the design draws: M by default, S for ghost and text actions only", () => {
   const found: string[] = [];
   for (const file of [...FILES].sort()) {
     const text = read(file);
     // Each opening tag of a control, across lines, up to its first unquoted ">".
     for (const m of text.matchAll(new RegExp(`<(${CONTROLS.join("|")})\\b((?:[^>"{]|"[^"]*"|\\{[^}]*\\})*)>`, "g"))) {
-      const size = /\bsize="(xs|sm|lg)"/.exec(m[2]);
-      if (size) found.push(`${file}: <${m[1]} size="${size[1]}">`);
+      const size = /\bsize="(xs|sm|lg)"/.exec(m[2])?.[1];
+      if (!size) continue;
+      const variant = /\bvariant="([^"]*)"/.exec(m[2])?.[1];
+      if (size === "sm" && variant && SMALL_KINDS.includes(variant)) continue;
+      found.push(`${file}: <${m[1]}${variant ? ` variant="${variant}"` : ""} size="${size}">`);
     }
     // A link drawn as a button asks for its size the same way.
-    for (const m of text.matchAll(/buttonVariants\(\{[^}]*\bsize: "(xs|sm|lg)"/g)) found.push(`${file}: buttonVariants size "${m[1]}"`);
+    for (const m of text.matchAll(/buttonVariants\(\{([^}]*)\}/g)) {
+      const size = /\bsize: "(xs|sm|lg)"/.exec(m[1])?.[1];
+      if (!size) continue;
+      const variant = /\bvariant: "([^"]*)"/.exec(m[1])?.[1];
+      if (size === "sm" && variant && SMALL_KINDS.includes(variant)) continue;
+      found.push(`${file}: buttonVariants${variant ? ` variant "${variant}"` : ""} size "${size}"`);
+    }
   }
   assert.deepEqual(found, KNOWN_SIZES);
 });

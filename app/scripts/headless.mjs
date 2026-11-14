@@ -144,17 +144,28 @@ export async function launch(chromePath, { width, height, profile: prefix }) {
     const page = (method, params) => cdp.send(method, params, sessionId);
     await page("Page.enable");
     await page("Runtime.enable");
-    await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     const evaluate = async (expression) => {
       const r = await page("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result.value;
     };
-    return { cdp, sessionId, page, evaluate, close };
+    const browser = { cdp, sessionId, page, evaluate, close };
+    await resize(browser, { width, height, deviceScaleFactor: 1, mobile: false });
+    return browser;
   } catch (e) {
     await close();
     throw e;
   }
+}
+
+/**
+ * Sets the window's size, its pixel density and whether it reports a phone. The browser remembers
+ * it (`browser.metrics`), so an entry with a size of its own (`viewport`) can be shown at that size
+ * and the window put back after.
+ */
+export async function resize(browser, metrics) {
+  browser.metrics = metrics;
+  await browser.page("Emulation.setDeviceMetricsOverride", metrics);
 }
 
 /**
@@ -295,7 +306,10 @@ export async function walk(browser, baseUrl, screens, interruptions, at) {
   const seen = new Set();
   let fresh = true;
   for (const screen of screens) {
+    // An entry with a size of its own is shown at that size, and the window goes back after.
+    const home = browser.metrics;
     try {
+      if (screen.viewport) await resize(browser, { ...home, ...screen.viewport });
       if (fresh) {
         fresh = false;
         const missing = await arrive(browser, baseUrl, screen, interruptions, async (it) => {
@@ -312,6 +326,7 @@ export async function walk(browser, baseUrl, screens, interruptions, at) {
       fresh = true;
       await at.failed(screen, e);
     }
+    if (screen.viewport) await resize(browser, home).catch(() => {});
     // Back to the ordinary sample for the screens after it (a fresh window starts there anyway).
     if (screen.sample) await evaluate(sample()).catch(() => {});
     if (screen.open) fresh = true;

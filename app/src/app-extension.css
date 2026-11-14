@@ -100,22 +100,6 @@
   --live-text: color-mix(in oklab, var(--text-body) 55%, var(--g-theme-graphite-live));
 }
 
-/* ---- Desktop title bar (Unicron docs/05 §9): popups start below the app's own title bar. ---- */
-html[data-own-title-bar] {
-  --c-dialog-titlebar-inset: calc(var(--spacing) * 13); /* h-13, the top row */
-}
-
-/* ---- An open DetailSheet slides over the page; it never pushes it aside (Sean's notes,
-   2026-11-07, f-panel-overlay; this replaces the room-making of i-vqa-sheet-cover). Below 1100px
-   the sheet takes the page's full width and offers a way back. ---- */
-@media (max-width: 1099.98px) {
-  /* The page's full width: the rail (open or collapsed, Shell's --rail-width) stays in view. */
-  [data-slot="sheet-content"][data-detail-sheet] {
-    width: calc(100% - var(--rail-width, calc(var(--spacing) * 58)));
-    max-width: none;
-  }
-}
-
 @theme inline {
   /* Text in the live colour takes the stronger ink; everything else in that colour is unchanged. */
   --text-color-secondary-live: var(--live-text);

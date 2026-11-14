@@ -9,6 +9,10 @@
 //   route   the hash address.
 //   open    script that runs once the screen has loaded, to open something an address can't
 //           (the command palette). headless.mjs has `press` and `has` to write it with.
+//   minWidth  the narrowest window the state exists in (1024: it needs the open sidebar). A run at
+//           a narrower size leaves the entry out.
+//   viewport  { width, height }: the screen only exists at another size than the run's (the
+//           medium width's drawer). The window takes that size for this entry and goes back after.
 //   sample  a sample case (src/mock/cases.ts) set while the screen is on show and cleared after:
 //           "loading", "failed", or one of a lane's own.
 //   sean    { area, screen, drawn, only }: the screen is one Sean is sent pictures of
@@ -46,10 +50,16 @@ import workspaces from "./screens/workspaces.mjs";
 export const INTERRUPTIONS = [
   {
     // src/mock/settings.ts (D149): the workspace's backup differs from this app's preferences.
+    // A dialog (a sheet on a phone) that only an answer closes: the choice that changes nothing,
+    // "Keep this app's", is the one already chosen, so the answer keeps it and presses "Use these".
     name: "The workspace's preferences question",
     within: 3000,
-    ready: has("[role=dialog] button", "Keep this app's"),
-    answer: [press("[role=dialog] button", "Keep this app's")],
+    ready: has("[role=dialog] button", "Use these"),
+    answer: [
+      `[...document.querySelectorAll("[role=dialog] [role=radio]")].some((r) => r.getAttribute("aria-checked") === "true" && (r.getAttribute("aria-label") ?? document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent ?? r.textContent).trim() === "Keep this app's")`,
+      press("[role=dialog] button", "Use these"),
+    ],
+    sean: { area: "prefs", screen: "question" },
   },
   {
     // src/mock/approvals.ts (D199): four seconds in, an agent asks first. Denied, then closed.

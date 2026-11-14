@@ -43,7 +43,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
-import { findChrome, launch, walk } from "./headless.mjs";
+import { findChrome, launch, resize, walk } from "./headless.mjs";
 import { INTERRUPTIONS, SCREENS, THEMES } from "./screens.mjs";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -199,9 +199,10 @@ async function main() {
       delete entry.unasked;
     };
     for (const viewport of viewports) {
-      const list = screens.filter((s) => s.unasked || pictured(s, viewport));
+      // A state that needs a wider window than this one (the open sidebar's menu on a phone) is left out.
+      const list = screens.filter((s) => s.unasked || (pictured(s, viewport) && (!s.minWidth || (s.viewport?.width ?? viewport.width) >= s.minWidth)));
       if (!list.length) continue;
-      await page("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: scale, mobile: viewport.mobile });
+      await resize(browser, { width: viewport.width, height: viewport.height, deviceScaleFactor: scale, mobile: viewport.mobile });
       await page("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
       for (const theme of themes) {
         await page("Emulation.setEmulatedMedia", {

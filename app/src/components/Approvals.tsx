@@ -6,15 +6,14 @@ import {
 } from "@unicron/ui";
 import { toast } from "@unicron/ui";
 import { TitleBarDragStrip } from "@/components/TitleBar";
-import { CountBadge } from "@/components/Rail";
 import {
   approvals, approvalsQuery, argumentsShown, ARGUMENTS_LABEL, callSummary, errorText, onOpenApprovals, openApprovals, reachMessage, secondsLeft,
-  serviceName, timeLeft, timeLeftSpoken, toastText, TOO_LATE, URGENT_S, waitingCount, type Timed,
+  serviceName, timeLeft, timeLeftSpoken, toastText, TOO_LATE, URGENT_S, type Timed,
 } from "@/lib/approvals";
 
 /**
  * "Ask first" (Stage 4 item 12, D199): an agent's call that may change something waits for you.
- * You're told without losing your place: a toast and the rail's count in the window, and a
+ * You're told without losing your place: a toast and the needs-you block in the window, and a
  * notification when the window is behind others. Nothing takes the keyboard until you open the
  * list. There, each call shows what it is, who it runs as, the agent's own words (unchecked), and
  * the time left of its 2 minutes, with Deny first and the default.
@@ -165,44 +164,5 @@ function WaitingCall({ w, now, denyRef }: { w: Timed; now: number; denyRef?: Rea
         </div>
       </ItemFooter>
     </Item>
-  );
-}
-
-/**
- * The rail's entry while calls wait: the same circle as Health's count (warning), and the list a
- * click away. Collapsed to icons, the count sits on the icon's corner.
- */
-export function ApprovalsRailEntry({ collapsed }: { collapsed: boolean }) {
-  const view = useQuery(approvalsQuery);
-  const n = waitingCount(view.data);
-  if (n === 0) return null;
-  const label = n === 1 ? "An agent is waiting for your answer" : "Agents are waiting for your answer";
-  const button = (
-    <button
-      type="button"
-      onClick={openApprovals}
-      aria-label={collapsed ? label : undefined}
-      className={cn(
-        "flex h-8 items-center gap-2.5 rounded-md text-left type-support text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-        collapsed ? "w-8 justify-center" : "w-full px-2",
-      )}
-    >
-      <span className="relative flex">
-        <Icon name="user--feedback" />
-        {collapsed && <CountBadge n={n} onIcon label="calls waiting for your answer" />}
-      </span>
-      {!collapsed && <span className="flex-1 truncate">Waiting for you</span>}
-      {!collapsed && <CountBadge n={n} onIcon={false} label="calls waiting for your answer" />}
-    </button>
-  );
-  return (
-    <div className={cn("flex pb-1", collapsed ? "justify-center px-1" : "px-2")}>
-      {collapsed ? (
-        <Tooltip>
-          <TooltipTrigger render={button} />
-          <TooltipContent side="right">{label}</TooltipContent>
-        </Tooltip>
-      ) : button}
-    </div>
   );
 }

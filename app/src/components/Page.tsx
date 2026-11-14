@@ -1,12 +1,11 @@
-import { useEffect } from "react";
-import { useRouter, useRouterState } from "@tanstack/react-router";
-import { Badge, cn, IconButton } from "@unicron/ui";
-import { placeLabel, placeOf, type Place } from "@/components/Rail";
+import { AppFrameColumn, Button, Icon, cn } from "@unicron/ui";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { ADDRESS, PLACES, hrefTo, placeLabel, type Place } from "@/shell/nav";
 
 /**
- * The bar across the top of a pane, or a toolbar row under the page header: one height everywhere
+ * The bar across the top of a pane, or a toolbar row under the page head: one height everywhere
  * (Sean's UI review, 2026-10-18), so bars side by side, like the Library's three, read as one band.
- * 48px: a 32px control with 8px above and below. A bar of line tabs passes `items-stretch` and its
+ * 48px: a control with space above and below. A bar of line tabs passes `items-stretch` and its
  * `TabsList` takes `size="fill"` (Unicron), so the labels center with the controls in the bars
  * beside it and the marker sits on the bar's border. A bar that may
  * wrap passes `h-auto min-h-12 flex-wrap py-1.5` and keeps the height while it fits on one line.
@@ -15,60 +14,55 @@ export function PaneBar({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="pane-bar" className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-3", className)} {...props} />;
 }
 
-/** Marks data the engine doesn't provide yet, so nothing sample passes for real. */
-export function SampleTag() {
-  return (
-    <Badge variant="outline" title="Sample data: the engine doesn't provide this yet">
-      Sample
-    </Badge>
-  );
-}
-
 /**
- * Each history entry's address, by its place in the history, so Back can say where it goes. A
- * selection replaces its entry, so Back skips it and lands on the page or section before. After a
- * reload the earlier entries are unknown, and Back says only "Back".
+ * Marked sample data on each page until 2026-11. The mark is now one badge after the status
+ * line's breadcrumb (src/shell/StatusLine.tsx; the briefs' Y-04), on every screen, so this draws
+ * nothing. It stays so the screens that still place it keep building until each is rebuilt.
  */
-const visited = new Map<number, string>();
+export function SampleTag() {
+  return null;
+}
 
-/** Back to the previous page or section, if there is one (f-page-header). */
-function useBack(): { label: string; go: () => void } | null {
-  const router = useRouter();
-  const at = useRouterState({ select: (s) => ({ index: s.location.state.__TSR_index ?? 0, path: s.location.pathname }) });
-  useEffect(() => {
-    visited.set(at.index, at.path);
-  }, [at.index, at.path]);
-  if (at.index <= 0) return null;
-  const prev = visited.get(at.index - 1);
-  const label = !prev ? "Back" : prev === at.path ? "Back to the previous section" : `Back to ${placeLabel(placeOf(prev))}`;
-  return { label, go: () => router.history.back() };
+/** The places that are views of one place, each a link to the others' addresses (Knowledge: List and Graph). */
+const VIEW_NAME: Partial<Record<Place, string>> = { library: "List", graph: "Graph" };
+function views(place: Place): React.ReactNode {
+  const items = PLACES.flatMap((g) => g.items);
+  const root = items.find((i) => i.id === place)?.under ?? place;
+  const family = items.filter((i) => i.id === root || i.under === root);
+  if (family.length < 2) return undefined;
+  return family.filter((i) => i.id !== place).map((i) => (
+    <Button key={i.id} variant="secondary" nativeButton={false} render={<a href={hrefTo(ADDRESS[i.id])} />}>
+      <Icon name={i.icon} /> {VIEW_NAME[i.id] ?? i.label}
+    </Button>
+  ));
 }
 
 /**
- * A page's heading (f-page-header): it stays in the content area, apart from the top bar, with a way
- * back to the previous page or section. `actions` sit at its end.
+ * A page's heading: the place's head (shared/PlaceHead), with the needs-you block under it when
+ * something waits. `actions` sit at its end. The way back is the status line's breadcrumb.
  */
 export function PageHeader({ title, actions }: { title: React.ReactNode; actions?: React.ReactNode }) {
-  const back = useBack();
-  return (
-    <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-6", back && "pl-3")}>
-      {back && <IconButton label={back.label} icon="arrow--left" onClick={back.go} />}
-      <h1 className="type-section-title min-w-0 truncate">{title}</h1>
-      <div className="flex-1" />
-      {actions}
-    </header>
-  );
+  return <PlaceHead title={typeof title === "string" ? title : ""} actions={actions} />;
 }
 
 /**
- * One place: its main view, the grid's second column, under the top bar (TopBar). Its heading is
- * the page header. What you select opens in a DetailSheet (Sean's review, F1), not a standing column.
+ * One place, as the screens built before the 2026-11 redesign draw it: the place's head, then
+ * the page's own content, which scrolls under it. A screen rebuilt for the redesign uses the
+ * frame's columns and `PlaceHead` directly instead. What you select opens in a DetailSheet.
  */
 export function Page({ place, title, actions, children }: { place: Place; title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
+  const root = PLACES.flatMap((g) => g.items).find((i) => i.id === place)?.under ?? place;
+  const others = views(place);
   return (
-    <main className="flex min-h-0 min-w-0 flex-col">
-      <PageHeader title={title ?? placeLabel(place)} actions={actions} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
-    </main>
+    <AppFrameColumn>
+      <div className="flex h-full min-h-0 flex-col">
+        <PageHeader
+          // A view of a place is headed by the place: Graph reads Knowledge, and the breadcrumb says Graph.
+          title={title ?? placeLabel(root)}
+          actions={others || actions ? <>{others}{actions}</> : undefined}
+        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+      </div>
+    </AppFrameColumn>
   );
 }
