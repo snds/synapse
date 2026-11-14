@@ -25,13 +25,35 @@ Always run Tauri through `npm run tauri`. It passes the app's name from the bran
 ```bash
 npm run shots -- --out /tmp/before                  # every screen
 npm run shots -- --out /tmp/after --only settings   # only screens whose name contains "settings"
+npm run shots -- --out /tmp/m --viewport medium     # 768×1024; `short` is 844×390, a phone on its side
+npm run shots -- --out /tmp/s --size 960x600        # any other size
+npm run shots -- --out /tmp/r --reduced-motion      # with less motion asked for
+npm run shots -- --sean --only personas --out <folder>   # the pictures Sean is sent, for one area
 ```
 
-- **The screens** are the list in `scripts/screens.mjs`. The accessibility check (`npm run a11y`) walks the same list, so a new screen is added once and gets both.
+- **The screens** are listed once, a file per place, in `scripts/screens/` (`checks.mjs`, `knowledge.mjs`, `shell.mjs` and so on). `scripts/screens.mjs` joins them in a fixed order and says what an entry holds. The accessibility check (`npm run a11y`) walks the same list, so a new screen is added once, to its place's file, and gets both.
 - **The sample's two interruptions** (the preferences question, an agent's call) are pictured, then answered, and each screen is reached in that same window. The accessibility check walks the same way and checks the interruptions too (`scripts/headless.mjs`).
-- **Files** are named `<screen>-<desktop|phone>-<light|dark>.png`. `shots.json` lists them, with any error the page logged.
+- **Files** are named `<screen>-<viewport>-<light|dark>.png`. `shots.json` lists them, with any error the page logged.
+- **`--sean`** takes only the screens whose entry has `sean` (an area and a screen name), at twice the pixels, phone and desktop, stone and graphite, as `<drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png`. A size Figma draws the screen at goes to `drawn/`.
 - **It only takes pictures.** Nothing passes or fails on how a screen looks. The command fails only when a screen doesn't load, or a dialog still covers it.
-- `node scripts/shots.mjs --help` lists the other options.
+- `node scripts/shots.mjs --help` lists every option.
+
+## Sample cases
+
+In a plain browser the app answers from sample data, and the ordinary sample never fails and never keeps you waiting. A sample case shows the states it can't reach:
+
+```js
+window.syDev.sample("loading")            // the workspace's reads never answer
+window.syDev.sample("failed:overview")    // only the reads named fail
+window.syDev.sample()                     // back to the ordinary sample
+window.syDev.calls()                      // the methods asked since the case was set
+```
+
+Setting a case starts every read again with no reload, so the sample's questions stay answered. `src/mock/cases.ts` has the cases any place can use and says how one is written; each lane of the 2026-11 rebuild adds its own in `src/mock/lane-a.ts`, `lane-b.ts` or `lane-c.ts`, never in `src/mock/data.ts`. A screen's entry in `scripts/screens/` can name a case (`sample: "loading"`); the pictures and the accessibility check set it while that screen is up and clear it after.
+
+## Tests
+
+`npm test` runs every `*.test.ts` under `src/lib/`, `src/shared/` and `src/places/` in plain Node, with no browser. The script quotes its patterns, so Node finds the files itself and the list is the same in every shell. A file under test imports only `.ts` files by their relative path (Node strips the types and nothing else), so it has no React and no `@unicron/ui` in it. Two tests read the screens' source instead of running it: the counts' grammar (`grammar.test.ts`) and the controls' rules (`controls.test.ts`). Both read every `.tsx` under `src/`, and each fails if it finds none under `places/`, so moving a screen can't leave a rule reading nothing.
 
 ## What's in it
 
@@ -44,8 +66,9 @@ npm run shots -- --out /tmp/after --only settings   # only screens whose name co
 | The app's name | Read from `../brand/brand.json`, never written in code (D37) |
 | Layout | Fontface's (D84): places, the main view, and an inspector for the selection, on one 52px top row |
 | Shell | `src-tauri/` (crate `sy-app`): Tauri 2. Its `api` command forwards a call to the service's local API only for methods on its allow-list (threat T2), and it starts the service when it isn't running. On macOS the window has no separate title bar; `src/components/TitleBar.tsx` makes the top row work as one, on Fontface's pattern. |
-| Places | TanStack Router (`src/router.tsx`), hash addresses, the selection and filter in the address |
-| Data | `src/lib/engine.ts`: `api()` calls the service through TanStack Query, and the screens refresh on its events. Types in `src/generated/` come from the Rust crates. Sample data (`src/mock/data.ts`) answers the same calls in a plain browser. |
+| Places | TanStack Router, hash addresses, the selection and filter in the address. Each place has a folder, `src/places/<place>/`: `route.ts` is its path and the parameters it reads (plain functions, tested by `npm test`), and `index.ts` its view. `src/router.tsx` only wires them. Any place can also show a peek (`peek=<kind>:<id>`) and focus (`focus=1`); `src/shared/search-params.ts` reads both. Older addresses land where their screen lives now (`/apps` and Settings' Personas and Agent apps sections go to `/agents` and `/personas`). |
+| Shared data | `src/shared/`: the sidebar's counts and marks (`nav-counts.ts`), what waits on you and which of it shows first (`needs-you.ts`), what is running now (`live.ts`), and History's one list (`activity.ts`). Each is a plain function with tests; `hooks.ts` feeds them from the reads the app already makes. |
+| Data | `src/lib/engine.ts`: `api()` calls the service through TanStack Query, and the screens refresh on its events. Types in `src/generated/` come from the Rust crates. Sample data (`src/mock/data.ts`) answers the same calls in a plain browser, and sample cases show its other states (above). |
 
 ## What building it found
 

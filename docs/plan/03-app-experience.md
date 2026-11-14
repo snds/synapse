@@ -10,6 +10,8 @@ updated: 2026-10-19
 
 **TL;DR:** The tray tells you when something needs attention. The window lets you see and manage the whole workspace: notes, the graph, domains and skills, health, projects, personas, integrations and agents. Creating and importing workspaces are guided flows. Anything an agent proposes comes back for your OK.
 
+**2026-11:** a redesign of the window is proposed in [plan 17](17-redesign-2026-11.md): new places, a sidebar in place of the top bar, and a phone layout. It waits for Sean (decision rows [D216](decisions.md#d216) to D231). Until then this page describes the app as planned and built before it.
+
 ## Where things are
 
 ```mermaid
