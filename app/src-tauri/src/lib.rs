@@ -399,7 +399,7 @@ fn built_in_key() -> Option<&'static str> {
     Some(env!("SY_UPDATER_PUBKEY")).filter(|k| !k.is_empty())
 }
 
-/// The ID of Synapse's own update key, once Sean has made it: sixteen hex digits, as
+/// The ID of this app's own update key, once Sean has made it: sixteen hex digits, as
 /// `tauri signer generate` prints them. A test holds the committed `updater.pub` to it, so set it
 /// in the same commit that adds the file.
 #[cfg(test)]
@@ -685,7 +685,7 @@ mod tests {
         found
     }
 
-    /// The committed `updater.pub`, when there is one, is Synapse's own key, whole. With no file
+    /// The committed `updater.pub`, when there is one, is this app's own key, whole. With no file
     /// the build has no key and follows no web feed.
     #[test]
     fn the_built_in_key_is_the_committed_one() {
@@ -716,7 +716,7 @@ mod tests {
     fn only_a_keyed_main_build_follows_the_feed() {
         use app_updates::{Feed, GITHUB_HOSTS, Off, plan};
         let feed = Feed {
-            app: "Synapse",
+            app: "App",
             main_endpoint: "https://github.com/snds/releases/releases/download/sy-main/latest.json",
             main_page: "https://github.com/snds/releases/releases/tag/sy-main",
             stable_endpoint: None,
