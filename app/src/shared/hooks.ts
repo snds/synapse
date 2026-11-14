@@ -2,7 +2,7 @@
 // pure function (nav-counts.ts, needs-you.ts, live.ts, activity.ts), where the rules and their
 // tests are.
 import { useQuery } from "@tanstack/react-query";
-import { usePersonas } from "@/components/settings/store";
+import { usePersonas, useWorkspaces } from "@/components/settings/store";
 import { approvalsQuery } from "@/lib/approvals";
 import { workspaceName } from "@/lib/connections";
 import { agentFixJobsQuery, historyQuery, importsQuery, overridesQuery, overviewQuery, projectsQuery, proposalsQuery, skillsQuery, toolJobsQuery } from "@/lib/engine";
@@ -57,11 +57,15 @@ export function useLive(): Live[] {
   const imports = useQuery(importsQuery);
   const tools = useQuery(toolJobsQuery);
   const overview = useQuery(overviewQuery);
+  const workspaces = useWorkspaces();
+  // The workspace's name while it is read, as the switcher names it: the open one in the list,
+  // else the overview's folder, else none (the item then says "Checking" alone).
+  const open = workspaces.data?.find((w) => w.open)?.name;
   return live({
     fixes: fixes.data,
     imports: imports.data,
     tools: tools.data,
-    reading: overview.isFetching ? { workspace: overview.data ? workspaceName(overview.data.workspace) : undefined } : null,
+    reading: overview.isFetching ? { workspace: open ?? (overview.data ? workspaceName(overview.data.workspace) : undefined) } : null,
   });
 }
 

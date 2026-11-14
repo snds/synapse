@@ -19,6 +19,43 @@ const PEEK = `!!document.querySelector("[data-slot=app-frame-peek]")`;
 /** The arrival ring has faded, so two pictures of one state match. */
 const RING_GONE = `(async () => { for (let i = 0; i < 80; i++) { if (!document.querySelector("[data-arrived]")) return true; await new Promise((r) => setTimeout(r, 50)); } return true; })()`;
 
+/** The case's sample is in place: the list or its state is drawn (the head's title shows). */
+const HEAD = `!!document.querySelector("main [data-slot=page-head-title]")`;
+/** A list state is on show: Skeleton rows, an empty state, or a banner. */
+const SKELETONS = `document.querySelectorAll("main [data-slot=skeleton][data-variant=row]").length > 0`;
+const EMPTY = (title) => `[...document.querySelectorAll("main [data-slot=empty] *")].some((e) => e.children.length === 0 && e.textContent.trim() === ${JSON.stringify(title)})`;
+const BANNER = `!!document.querySelector("main [data-slot=banner][role=alert]")`;
+/** Reads the workspace again, as when the service says it changed (mock/cases.ts, `reread`). */
+const REREAD = `(window.syDev.reread("overview").catch(() => {}), true)`;
+
+/**
+ * A finger's swipe on the first row of a group (Y-07's groups: `agent`, `automatic`, `waiting`),
+ * by pointer events: down, a move of `dx` px in steps, then up. `fromX` is where it starts (a right
+ * swipe starts clear of the 24 px back edge). True once the row has come to rest.
+ */
+const swipe = (group, dx, fromX) => `(async () => {
+  const el = document.querySelector('[data-item="group-${group}"] [data-slot=swipe-row-content]');
+  if (!el) return false;
+  el.scrollIntoView({ block: "center" });
+  await new Promise((r) => setTimeout(r, 100));
+  const r = el.getBoundingClientRect();
+  const x0 = ${fromX === undefined ? "r.x + r.width * 0.8" : fromX}, y = r.y + r.height / 2;
+  const at = (x) => ({ bubbles: true, cancelable: true, pointerId: 11, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, button: 0 });
+  el.dispatchEvent(new PointerEvent("pointerdown", { ...at(x0), buttons: 1 }));
+  for (let i = 1; i <= 12; i++) {
+    el.dispatchEvent(new PointerEvent("pointermove", { ...at(x0 + (${dx} * i) / 12), buttons: 1 }));
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  el.dispatchEvent(new PointerEvent("pointerup", { ...at(x0 + ${dx}), buttons: 0 }));
+  await new Promise((r) => setTimeout(r, 500));
+  return true;
+})()`;
+const OPEN_ON = (group, side) => `!!document.querySelector('[data-item="group-${group}"] [data-slot=swipe-row][data-open=${side}]')`;
+/** Shift+F10 on the first row of a group: its menu opens, as from the Menu key or a right click. */
+const SHIFT_F10 = (group) => `(() => { const m = document.querySelector('[data-item="group-${group}"] [data-slot=list-row-main]'); if (!m) return false; m.focus(); m.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); return true; })()`;
+const MENU_OPEN = `[...document.querySelectorAll("[role=menu] [role=menuitem]")].some((i) => i.textContent.trim() === "Copy link")`;
+const PHONE = 599;
+
 export default [
   // The list in its groups, with the first row's detail beside it on a desktop (Mobile / 03, Desktop / 03).
   { name: "Health: issues", route: "/health", sean: sean("list", { drawn: BOTH }) },
@@ -34,6 +71,26 @@ export default [
   { name: "Checks: focus", route: "/health?check=skills.description-length&focus=1", minWidth: 1024, open: until(`!!document.querySelector("button[aria-pressed=true]")`), sean: sean("focus", { only: ["desktop"] }) },
   // A check opened from another place lies over it as a peek; on a phone it is a pushed screen.
   { name: "Checks: a peek over Overview", route: "/?peek=" + encodeURIComponent("check:links.resolve:06-context/memory/decision-3.md"), open: until(PEEK), sean: sean("peek") },
+  // The list while the workspace is first read (States / 04): the real head, Skeleton rows, and
+  // "Checking // {workspace}" in the status line or the strip. No count and no progress invented.
+  { name: "Checks: loading", route: "/health", sample: "loading", open: until(SKELETONS), sean: sean("loading", { drawn: ["phone"] }) },
+  // Nothing fails: CHECKS // 00, when it was checked, and Check again.
+  { name: "Checks: nothing failing", route: "/health", sample: "checks:none", open: until(EMPTY("Nothing is failing.")), sean: sean("nothing-failing") },
+  // The read failed and a list is held: the list stays, under a critical banner with Try again.
+  { name: "Checks: a failed read", route: "/health", sample: "checks:stale", open: steps(until(HEAD), REREAD, until(BANNER)), sean: sean("failed-read") },
+  // The read failed and nothing is held: the critical empty state with Try again.
+  { name: "Checks: a failed read with nothing to show", route: "/health", sample: "failed:overview", open: until(EMPTY("Couldn't read the workspace.")), sean: sean("failed-read-empty") },
+  // One check over 500 files: one row; its detail lists the files 20 at a time.
+  { name: "Checks: 500 files", route: "/health?check=frontmatter.portable", sample: "checks:500-files", open: until(`!!document.querySelector("ul[aria-label=Files]")`), sean: sean("500-files") },
+  // The severity filter on: a removable chip after the chips, the list narrowed to one level.
+  { name: "Checks: severity filter", route: "/health?severity=high", open: until(`!!document.querySelector("button[aria-label='Clear severity filter']")`), sean: sean("severity") },
+  { name: "Checks: no match at this level", route: "/health?severity=low", open: until(EMPTY("Nothing at this level.")), sean: sean("no-match") },
+  // A left swipe on an agent's row reveals Agent, outermost and primary (States / 01, row 1).
+  { name: "Checks: phone swipe", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe("agent", -110), until(OPEN_ON("agent", "trailing"))), sean: sean("swipe", { only: ["phone"], drawn: ["phone"] }) },
+  // A right swipe, started clear of the back edge, reveals Open (States / 01, row 2).
+  { name: "Checks: phone swipe right", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe("automatic", 110, 48), until(OPEN_ON("automatic", "leading"))), sean: sean("swipe-open", { only: ["phone"], drawn: ["phone"] }) },
+  // The row's menu by Shift+F10: the same actions as its swipes, then Copy link.
+  { name: "Checks: row overflow", route: "/health", open: steps(until(HEAD), SHIFT_F10("agent"), until(MENU_OPEN)), sean: sean("row-overflow", { only: ["desktop"] }) },
   { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file" },
   { name: "Health: tools", route: "/health?tab=tools" },
   { name: "Health: a tool run's sheet", route: "/health?tab=tools&run=run-2" },

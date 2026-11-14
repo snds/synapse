@@ -15,6 +15,12 @@
 //   failed              the workspace's reads fail
 //   loading:<methods>   only the methods named, with commas between: `loading:overview,skills`
 //   failed:<methods>    the same, failing
+//
+// Checks' cases (places/checks; the briefs' Y-07 and 4.0):
+//   checks:none         nothing fails: the workspace was read and no issue is yours, or anyone's
+//   checks:500-files    one check over 500 files: one row, and its detail pages the files
+//   checks:stale        the workspace's first read answers and every later one fails, so a list
+//                       is held when the read fails (`syDev.reread("overview")` reads it again)
 import type { QueryClient } from "@tanstack/react-query";
 
 /**
@@ -43,9 +49,38 @@ export function caseOf(name: string | null): { state: string; methods: string[] 
   return { state: name.slice(0, at), methods: name.slice(at + 1).split(",").map((m) => m.trim()).filter(Boolean) };
 }
 
-/** The foundation's cases: loading and failed reads. */
+/** An issue as the sample's overview lists it. */
+type SampleIssue = { check: string; severity: string; category: string; nodes: string[]; count: number; summary: string; fix: string; fix_kind: string };
+
+/** One check over 500 files, in place of the sample's one-file issue of the same check. */
+function fiveHundred(issues: SampleIssue[]): SampleIssue[] {
+  const nodes = Array.from({ length: 500 }, (_, i) => `08-knowledge/reference/note-${String(i + 1).padStart(3, "0")}.md`);
+  const big: SampleIssue = {
+    check: "frontmatter.portable", severity: "medium", category: "frontmatter", nodes, count: nodes.length,
+    summary: "Unquoted versions: YAML reads values like 0.2 as numbers.",
+    fix: "Quote the value.", fix_kind: "mechanical",
+  };
+  return [...issues.filter((i) => i.check !== big.check), big];
+}
+
+/** Checks' cases (the briefs' Y-07): what the overview answers under each. */
+function checksCase(method: string, answer: unknown, state: string): unknown {
+  if (method !== "overview" || !answer || typeof answer !== "object") return answer;
+  const overview = answer as { issues: SampleIssue[] };
+  if (state === "checks:none") return { ...overview, issues: [] };
+  if (state === "checks:500-files") return { ...overview, issues: fiveHundred(overview.issues) };
+  if (state === "checks:stale") {
+    // The first read since the case was set answers; every later one fails, so a list is held.
+    if (asked.filter((m) => m === "overview").length > 1) throw failure(method);
+    return answer;
+  }
+  return answer;
+}
+
+/** The foundation's cases: loading and failed reads, and Checks' own. */
 export const patch: Patch = (method, _params, answer, sampleCase) => {
   const c = caseOf(sampleCase);
+  if (sampleCase?.startsWith("checks:")) return checksCase(method, answer, sampleCase);
   if (!c || (c.state !== "loading" && c.state !== "failed")) return answer;
   if (!(c.methods ?? WORKSPACE_READS).includes(method)) return answer;
   if (c.state === "loading") return forever();
@@ -68,6 +103,8 @@ export type SyDev = {
   sample: (name?: string | null) => string | null;
   /** The methods asked of the sample since `sample()` was last called, in order, repeats included. */
   calls: () => string[];
+  /** Reads one method's answer again, as when the service says it changed (`reread("overview")`). */
+  reread: (method: string) => Promise<void>;
 };
 
 declare global {
@@ -88,5 +125,6 @@ export function installSyDev(queries: QueryClient): void {
       return current;
     },
     calls: () => [...asked],
+    reread: (method) => queries.refetchQueries({ queryKey: [method] }),
   };
 }
