@@ -4,7 +4,8 @@
 // One entry per screen or state; screens.mjs says what an entry holds and joins the places' lists.
 //
 // The sidebar, its rail, the menus and the keys list are desktop parts: their pictures for Sean
-// are desktop only. The phone's chrome has its own entries.
+// are desktop only. The phone's chrome has its own entries, at the end: each exists only under
+// 600 px (`maxWidth`), so a wider run leaves them out, and its pictures for Sean are phone only.
 
 import { press } from "../headless.mjs";
 
@@ -18,6 +19,30 @@ const AT_REST = `(document.activeElement?.blur(), true)`;
 const SWITCHER = "[data-slot=app-frame-switcher] button";
 const menuItem = (label) => `[...document.querySelectorAll("[role=menuitem]")].find((x) => x.textContent.trim().startsWith(${JSON.stringify(label)}))`;
 const desktop = (screen, drawn) => ({ area: "shell", screen, only: ["desktop"], ...(drawn ? { drawn: ["desktop"] } : {}) });
+
+// The phone's chrome (src/shell/phone/).
+const PHONE = 599;
+const phone = (screen, drawn) => ({ area: "shell", screen, only: ["phone"], ...(drawn ? { drawn: ["phone"] } : {}) });
+/** The column the frame scrolls on a phone: the page's one scroller. */
+const SCROLLER = `document.querySelector("main [data-slot=app-frame-column]")`;
+const SCROLLED = `!!document.querySelector("[data-slot=app-frame-top-row][data-minimized]")`;
+/** As AT_REST, once a sheet has taken focus for itself (it does so a moment after it opens). */
+const SHEET_AT_REST = `(async () => { await new Promise((r) => setTimeout(r, 500)); document.activeElement?.blur(); return true; })()`;
+const sheetTitled = (title) => `[...document.querySelectorAll("[data-slot=sheet-title]")].some((t) => t.textContent.trim() === ${JSON.stringify(title)})`;
+/**
+ * A long press on the create button, by pointer events, as a finger makes one: down, held past
+ * the half second, then lifted. Nothing is clicked.
+ */
+const LONG_PRESS_CREATE = `(async () => {
+  const b = document.querySelector("button[aria-label='Create']");
+  if (!b) return false;
+  const r = b.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0 };
+  b.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }));
+  await new Promise((done) => setTimeout(done, 800));
+  b.dispatchEvent(new PointerEvent("pointerup", { ...at, buttons: 0 }));
+  return true;
+})()`;
 
 export default [
   {
@@ -45,5 +70,65 @@ export default [
     route: "/",
     viewport: { width: 768, height: 1024 },
     open: steps(press("button[aria-label='Expand sidebar']"), until(`!!document.querySelector("[data-slot=app-frame-sidebar-drawer]")`), AT_REST),
+  },
+  // The phone's chrome once the page has scrolled (States / 02): the small centred title, the
+  // wordmark gone, the tab bar shrunk to the active tab, the strip in the bottom row with its tone kept.
+  {
+    name: "Phone: scrolled",
+    route: "/",
+    maxWidth: PHONE,
+    open: steps(`(${SCROLLER}?.scrollTo({ top: 400 }), !!${SCROLLER})`, until(SCROLLED)),
+    sean: phone("scrolled", true),
+  },
+  // Quick create (States / 03), opened by a long press: the menu over the menu scrim, the create button a primary close.
+  {
+    name: "Phone: quick create",
+    route: "/",
+    maxWidth: PHONE,
+    open: steps(LONG_PRESS_CREATE, until(`[...document.querySelectorAll("[role=menuitem]")].some((x) => x.textContent.trim() === "Import a folder")`), AT_REST),
+    sean: phone("quick-create", true),
+  },
+  // The switch sheet (Mobile / 14), from the page head, which is one button on a tab's root.
+  {
+    name: "Phone: switch sheet",
+    route: "/",
+    maxWidth: PHONE,
+    open: steps(press("[data-slot=page-head-switcher]"), until(sheetTitled("Switch workspace")), SHEET_AT_REST),
+    sean: phone("switch-sheet", true),
+  },
+  {
+    name: "Phone: add a workspace",
+    route: "/",
+    maxWidth: PHONE,
+    open: steps(
+      press("[data-slot=page-head-switcher]"),
+      until(sheetTitled("Switch workspace")),
+      `(() => { const b = [...document.querySelectorAll("[data-slot=sheet-content] button")].find((x) => x.textContent.trim().startsWith("Add a workspace")); if (!b) return false; b.click(); return true; })()`,
+      until(sheetTitled("Add a workspace")),
+      SHEET_AT_REST,
+    ),
+    sean: phone("add-workspace-sheet"),
+  },
+  // The Now sheet: a press on the strip's text.
+  {
+    name: "Phone: Now sheet",
+    route: "/",
+    maxWidth: PHONE,
+    open: steps(press("[data-slot=accessory-open]"), until(sheetTitled("What needs you")), SHEET_AT_REST),
+    sean: phone("now-sheet"),
+  },
+  // A second tap on the active tab: from a scrolled Checks, where Overview is the active tab, back
+  // to that tab's root, at the top. The entry fails unless the address is the root, the scroller
+  // is at 0 and the chrome is no longer in its scrolled form.
+  {
+    name: "Phone: second tap on the active tab",
+    route: "/health",
+    maxWidth: PHONE,
+    open: steps(
+      `(${SCROLLER}?.scrollTo({ top: 400 }), !!${SCROLLER})`,
+      until(SCROLLED),
+      press("[data-slot=tab-bar-item][aria-current]"),
+      until(`location.hash.replace(/^#/, "").split("?")[0] === "/" && ${SCROLLER}.scrollTop === 0 && !${SCROLLED}`),
+    ),
   },
 ];

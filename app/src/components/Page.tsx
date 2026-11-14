@@ -1,4 +1,4 @@
-import { AppFrameColumn, Button, Icon, cn } from "@unicron/ui";
+import { AppFrameColumn, Button, Icon, cn, useAppFrame } from "@unicron/ui";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { ADDRESS, PLACES, hrefTo, placeLabel, type Place } from "@/shell/nav";
 
@@ -53,15 +53,18 @@ export function PageHeader({ title, actions }: { title: React.ReactNode; actions
 export function Page({ place, title, actions, children }: { place: Place; title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   const root = PLACES.flatMap((g) => g.items).find((i) => i.id === place)?.under ?? place;
   const others = views(place);
+  const frame = useAppFrame();
   return (
     <AppFrameColumn>
-      <div className="flex h-full min-h-0 flex-col">
+      {/* On a phone the frame's column is the scroller, so the chrome follows the scroll (the head
+          collapses, the tab bar shrinks); on a desktop the head stays and the content scrolls under it. */}
+      <div className={frame.phone ? "flex min-h-full flex-col" : "flex h-full min-h-0 flex-col"}>
         <PageHeader
           // A view of a place is headed by the place: Graph reads Knowledge, and the breadcrumb says Graph.
           title={title ?? placeLabel(root)}
           actions={others || actions ? <>{others}{actions}</> : undefined}
         />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+        <div className={frame.phone ? "flex flex-1 flex-col" : "flex min-h-0 flex-1 flex-col overflow-y-auto"}>{children}</div>
       </div>
     </AppFrameColumn>
   );

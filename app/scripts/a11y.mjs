@@ -20,6 +20,16 @@
 // (the size-and-weight target), and best practices. Non-text contrast (borders, icons, focus rings)
 // isn't checked by either rule set; it stays with the visual review.
 //
+// Every screen is walked twice: in a desktop window (1280×800) and as a phone (390×844, touch),
+// where the shell is the phone's floating chrome and every layer is a sheet. The same gate rules
+// apply to both. A screen's line in the report is its name, with "@ phone" for the phone's walk.
+//
+// On the phone's walk each control's touch target is measured too (Unicron contract 6.6: 44 px,
+// counting the hit area a control extends beyond its box). A target under 44 px fails the run
+// when it is in the shell's chrome, or on a screen whose entry has `sean` (a screen built to the
+// 2026-11 design; an entry marked `sean.pending` is one Sean will be sent, not rebuilt yet); on a
+// screen not rebuilt yet it is listed, not gating, for the lane that rebuilds it.
+//
 // A clean run means no violation a machine can detect, never "accessible": automated rules find
 // roughly a third of real problems. Keyboard paths and screen-reader use still need people.
 //
@@ -32,7 +42,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
-import { findChrome, launch, sleep, walk } from "./headless.mjs";
+import { findChrome, launch, resize, sleep, walk } from "./headless.mjs";
 import { INTERRUPTIONS, SCREENS, THEMES } from "./screens.mjs";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,6 +51,68 @@ const opt = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
+
+/** The two walks: a desktop window, and a phone held upright (touch, so pointers are coarse). */
+const VIEWPORTS = [
+  { name: "desktop", width: 1280, height: 800, mobile: false },
+  { name: "phone", width: 390, height: 844, mobile: true },
+];
+/** The least a touch target measures, each way (Unicron's `--size-touch-min`). */
+const TOUCH_MIN = 44;
+
+/**
+ * Script: every control on show whose touch target is under `TOUCH_MIN` px wide or tall. A
+ * control's target is its own box, or the larger hit area it extends with a pseudo-element
+ * (Unicron's `hit-area`), or the label that wraps it. Left out: controls that can't be pressed
+ * (disabled, hidden, inert, under a modal layer), links inside a sentence (WCAG 2.5.8's inline
+ * exception), and the browser's own controls. `chrome` says the control is the shell's.
+ */
+const TOUCH_TARGETS = `(() => {
+  const MIN = ${TOUCH_MIN};
+  const out = [];
+  const px = (v) => (v.endsWith("px") ? parseFloat(v) : 0);
+  const size = (el) => {
+    const r = el.getBoundingClientRect();
+    let w = r.width, h = r.height;
+    for (const pseudo of ["::before", "::after"]) {
+      const s = getComputedStyle(el, pseudo);
+      if (s.content === "none" || s.position !== "absolute" || s.pointerEvents === "none") continue;
+      w = Math.max(w, px(s.width));
+      h = Math.max(h, px(s.height));
+    }
+    return { w, h, r };
+  };
+  const top = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].filter((d) => d.getClientRects().length).pop();
+  for (const el of document.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=checkbox], [role=radio], [role=switch], [role=option]")) {
+    if (el.disabled || el.getAttribute("aria-disabled") === "true" || el.getAttribute("aria-hidden") === "true") continue;
+    if (el.closest("[inert], [aria-hidden='true'], [data-sonner-toaster]")) continue;
+    if (top && !top.contains(el)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden" || cs.display === "none" || cs.pointerEvents === "none" || !el.getClientRects().length) continue;
+    let { w, h, r } = size(el);
+    if (w === 0 || h === 0) continue;
+    // A visually hidden input (a switch's, a checkbox's) is pressed through what draws it.
+    if (w <= 1 || h <= 1) continue;
+    // A link or button in a line of text.
+    if (cs.display === "inline" && el.parentElement && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const label = el.closest("label");
+    if (label) {
+      const l = size(label);
+      w = Math.max(w, l.w);
+      h = Math.max(h, l.h);
+    }
+    // A control that fills a row someone else sized (a stretched link over a list row) takes the row's target.
+    if (w >= MIN - 0.5 && h >= MIN - 0.5) continue;
+    const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || el.getAttribute("placeholder") || "").trim().replace(/\\s+/g, " ").slice(0, 40);
+    out.push({
+      what: el.tagName.toLowerCase() + (el.getAttribute("data-slot") ? "[data-slot=" + el.getAttribute("data-slot") + "]" : el.getAttribute("role") ? "[role=" + el.getAttribute("role") + "]" : ""),
+      name,
+      w: Math.round(w), h: Math.round(h),
+      chrome: !!el.closest("[data-slot=app-frame-top-row], [data-slot=app-frame-bottom-row], [data-slot=accessory], [data-slot=tab-bar], [data-slot=page-head], [data-slot=app-frame-page-head], [data-slot=top-bar]"),
+    });
+  }
+  return out;
+})()`;
 
 const GATE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "apca-bronze"];
 /** Rules that report without gating: WCAG's contrast ratio is the fallback; Silver+ is the target. */
@@ -97,16 +169,39 @@ async function main() {
   /** Sample interruptions that never showed: noted, since there was nothing to check. */
   const missing = new Set();
   const asked = new Set();
+  /** Every screen state walked, by name and size; and the sizes walked. */
+  const states = new Set();
+  const walked = new Set();
+  /** Touch targets under the least size, from the phone's walk. */
+  const small = [];
   let browser;
   try {
-    browser = await launch(chromePath, { width: 1280, height: 800, profile: "sy-a11y-" });
+    browser = await launch(chromePath, { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height, profile: "sy-a11y-" });
     const { page, evaluate } = browser;
     const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
     const apca = await apcaBundle();
-    for (const theme of THEMES) {
+    for (const viewport of VIEWPORTS) for (const theme of THEMES) {
+      await resize(browser, { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.mobile });
+      await page("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
       await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+      const phone = viewport.name === "phone";
+      // A state that exists only in a wider window (the open sidebar's menu) or a narrower one
+      // (the phone's chrome) is left out of the other walk, as the screenshots leave it out.
+      const widthOf = (sc) => sc.viewport?.width ?? viewport.width;
+      const list = SCREENS.filter((sc) => (!sc.minWidth || widthOf(sc) >= sc.minWidth) && (!sc.maxWidth || widthOf(sc) <= sc.maxWidth));
+      walked.add(viewport.name);
+      for (const sc of list) states.add(`${sc.name}@${viewport.name}`);
+      /** A screen built to the design at this size: its entry has `sean`, not `pending`, and isn't for another size only. */
+      const built = (e) => !!e.sean && !e.sean.pending && (!e.sean.only || e.sean.only.includes(viewport.name));
+      /** The touch targets on show now (the phone's walk only), recorded under `name`. `built`: the screen is one built to the design. */
+      const touch = async (name, built) => {
+        if (!phone) return;
+        if (!(await evaluate(`matchMedia("(pointer: coarse)").matches`))) throw new Error("the phone's walk isn't reporting a touch screen, so touch targets can't be measured");
+        for (const t of await evaluate(TOUCH_TARGETS)) small.push({ ...t, screen: name, theme, gate: t.chrome || built });
+      };
       /** axe on what's on show now, recorded under `name`. */
-      const check = async (name) => {
+      const check = async (plain) => {
+        const name = phone ? `${plain} @ phone` : plain;
         if (!(await evaluate(`typeof window.axe === "object"`))) {
           await evaluate(axe);
           await evaluate(apca);
@@ -143,14 +238,18 @@ async function main() {
       };
       // Each interruption is checked while it's on show; then it's answered and each screen behind
       // it is checked (headless.mjs, walk).
-      await walk(browser, served.url, SCREENS, INTERRUPTIONS, {
-        interruption: (it) => {
-          asked.add(it.name);
-          return check(it.name);
+      await walk(browser, served.url, list, INTERRUPTIONS, {
+        interruption: async (it) => {
+          asked.add(`${it.name}@${viewport.name}`);
+          await check(it.name);
+          await touch(`${it.name} @ phone`, built(it));
         },
-        screen: (screen) => check(screen.name),
-        failed: (screen, e) => unreached.push({ screen: screen.name, theme, why: e.message }),
-        missing: (name) => missing.add(`"${name}" (${theme})`),
+        screen: async (screen) => {
+          await check(screen.name);
+          await touch(`${screen.name} @ phone`, built(screen));
+        },
+        failed: (screen, e) => unreached.push({ screen: phone ? `${screen.name} @ phone` : screen.name, theme, why: e.message }),
+        missing: (name) => missing.add(`"${name}" (${viewport.name}, ${theme})`),
       });
     }
   } finally {
@@ -166,18 +265,33 @@ async function main() {
     byRule.set(key, [...(byRule.get(key) ?? []), f]);
   }
   const count = (rule) => findings.filter((f) => f.rule === rule).reduce((a, f) => a + f.nodes, 0);
-  console.log(`S10 axe-core: ${SCREENS.length} screens and ${asked.size} sample interruptions × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
+  const sizes = VIEWPORTS.filter((v) => walked.has(v.name)).map((v) => `${v.name} ${v.width}×${v.height}`).join(" and ");
+  console.log(`S10 axe-core: ${states.size} screen states and ${asked.size} sample interruptions (${sizes}) × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
   console.log(`  contrast: APCA Bronze ${count("color-contrast-apca-bronze")} elements below; Silver+ ${count("color-contrast-apca-silver")}; WCAG fallback ${count("color-contrast")}; ${unmeasured} couldn't be measured`);
   for (const [rule, list] of [...byRule].sort()) {
     const where = [...new Set(list.map((f) => `${f.screen}/${f.theme}`))];
     console.log(`  ${rule}: ${list.reduce((a, f) => a + f.nodes, 0)} elements on ${where.length} screen states, e.g. ${list[0].selector} (${where.slice(0, 3).join("; ")})`);
   }
+  // Touch targets, from the phone's walk: the same control on many screens is one line.
+  const targets = (list) => {
+    const by = new Map();
+    for (const t of list) {
+      const key = `${t.what} "${t.name}" ${t.w}×${t.h}`;
+      by.set(key, [...(by.get(key) ?? []), t.screen]);
+    }
+    return [...by].map(([key, where]) => ({ key, screens: [...new Set(where)] }));
+  };
+  const smallGate = targets(small.filter((t) => t.gate));
+  const smallNoted = targets(small.filter((t) => !t.gate));
+  console.log(`  touch targets (phone, ${TOUCH_MIN} px): ${smallGate.length} under it in the chrome or on a built screen; ${smallNoted.length} on screens not rebuilt yet (listed in --out, not gating)`);
+  for (const t of smallGate) console.log(`  TOUCH ${t.key} on ${t.screens.length} screen states, e.g. ${t.screens.slice(0, 2).join("; ")}`);
   for (const u of unreached) console.log(`  NOT CHECKED ${u.screen}/${u.theme}: ${u.why}`);
   for (const m of missing) console.log(`  note: the sample's ${m} never showed; if it no longer has it, take it out of INTERRUPTIONS in screens.mjs`);
   const out = opt("--out");
-  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy, unreached }, null, 2));
-  // A screen that couldn't be reached wasn't checked, so the run can't pass.
-  return serious.length || unreached.length ? 1 : 0;
+  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy, unreached, touch: { min: TOUCH_MIN, gate: smallGate, advisory: smallNoted } }, null, 2));
+  // A screen that couldn't be reached wasn't checked, so the run can't pass; nor can one with a
+  // touch target too small in the chrome or on a built screen.
+  return serious.length || unreached.length || smallGate.length ? 1 : 0;
 }
 
 main().then(

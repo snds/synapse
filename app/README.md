@@ -35,6 +35,7 @@ npm run shots -- --sean --only personas --out <folder>   # the pictures Sean is 
 - **The sample's two interruptions** (the preferences question, an agent's call) are pictured, then answered, and each screen is reached in that same window. The accessibility check walks the same way and checks the interruptions too (`scripts/headless.mjs`).
 - **Files** are named `<screen>-<viewport>-<light|dark>.png`. `shots.json` lists them, with any error the page logged.
 - **`--sean`** takes only the screens whose entry has `sean` (an area and a screen name), at twice the pixels, phone and desktop, stone and graphite, as `<drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png`. A size Figma draws the screen at goes to `drawn/`.
+- **An entry may say where it exists**: `minWidth: 1024` (the open sidebar's menu), `maxWidth: 599` (the phone's chrome), or `viewport: { width, height }` (the medium width's drawer). A run at another size leaves the entry out.
 - **It only takes pictures.** Nothing passes or fails on how a screen looks. The command fails only when a screen doesn't load, or a dialog still covers it.
 - `node scripts/shots.mjs --help` lists every option.
 

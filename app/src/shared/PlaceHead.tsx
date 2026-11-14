@@ -1,14 +1,30 @@
-// The top of a place (the briefs' Y-01, Y-04 and 5.3): Unicron's page head, then the needs-you
-// block when something waits. Every place draws its head with this, so the block is always in the
-// same spot, and so the head can open the workspace popover while the sidebar is its rail, where
-// there is no switcher (cross-app decisions 7).
+// The top of a place (the briefs' Y-01, Y-02, Y-04 and 5.3): Unicron's page head, then on a
+// desktop the needs-you block when something waits. Every place draws its head with this, so the
+// block is always in the same spot, and so the head can switch workspace where the sidebar's
+// switcher isn't on show (cross-app decisions 7):
+//
+//   expanded, sidebar open   a plain head; the sidebar's switcher switches
+//   the sidebar as its rail  the head is a button that opens the workspace popover
+//   a phone, a tab's root    the whole head is a button that opens the switch sheet; a sideways
+//                            swipe on it steps through the workspaces; once scrolled, the small
+//                            centred title is the same button
+//
+// On a phone there is no block: what waits is the status strip's (one yellow shape at a time).
 import { useState } from "react";
-import { AppFramePageHead, Popover, PopoverContent, PopoverHeader, PopoverTrigger, type AppFramePageHeadProps } from "@unicron/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { AppFramePageHead, Popover, PopoverContent, PopoverHeader, PopoverTrigger, useAppFrame, type AppFramePageHeadProps } from "@unicron/ui";
+import { SOURCE } from "@/lib/engine";
 import { useShellParts } from "@/shell/actions";
+import { SwitchSheet, type Switching } from "@/shell/phone/SwitchSheet";
+import { phoneScreen, stepWorkspace, tabOverline } from "@/shell/phone/tabs";
 import { useRailShown } from "@/shell/rail";
 import { WaitingBlock } from "@/shell/WaitingBlock";
 import { WorkspaceNavRows } from "@/shell/WorkspaceMenu";
+import { useWorkspaceList, useWorkspaceSwitch } from "@/shell/workspaces";
+import { useNavCounts } from "@/shared/hooks";
 import type { Own } from "@/shared/needs-you";
+import { harnessesQuery } from "@/shared/queries";
 
 export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | "count" | "meta" | "status" | "actions" | "below"> & {
   /**
@@ -17,16 +33,21 @@ export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | 
    */
   size?: "md" | "sm";
   /**
-   * The needs-you block under the head. On by default. A place that puts the block somewhere of
-   * its own (the Overview, under its metrics; a list + detail, at the top of the detail) turns it
-   * off here and renders `WaitingBlock` there.
+   * The needs-you block under the head, on a desktop. On by default. A place that puts the block
+   * somewhere of its own (the Overview, under its metrics; a list + detail, at the top of the
+   * detail) turns it off here and renders `WaitingBlock` there.
    */
   waiting?: boolean;
   /** What this place already lists of the things that wait, beyond what its address says. */
   own?: Own;
 };
 
-export function PlaceHead({ title, overline, count, meta, status, actions, below, size = "md", waiting = true, own }: PlaceHeadProps) {
+export function PlaceHead(props: PlaceHeadProps) {
+  const frame = useAppFrame();
+  return frame.phone ? <PhoneHead {...props} /> : <DesktopHead {...props} />;
+}
+
+function DesktopHead({ title, overline, count, meta, status, actions, below, size = "md", waiting = true, own }: PlaceHeadProps) {
   const { collapsed } = useShellParts();
   const rail = useRailShown(collapsed);
   const [switching, setSwitching] = useState(false);
@@ -61,6 +82,60 @@ export function PlaceHead({ title, overline, count, meta, status, actions, below
         )}
       </div>
       {waiting && <WaitingSlot own={own} />}
+    </>
+  );
+}
+
+/**
+ * The head on a phone. A tab's root switches workspace; every other screen's head is plain. The
+ * overline is the place's own, or for a tab's root the one its frame draws; on sample data it
+ * ends with `// Sample` (Y-04: the phone has no status line for the badge).
+ */
+function PhoneHead({ title, overline, count, meta, status, actions, below, size = "md" }: PlaceHeadProps) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const screen = phoneScreen(path);
+  const root = screen.kind === "root" ? screen.tab : null;
+  const [show, setShow] = useState<Switching>(null);
+  const { all, name } = useWorkspaceList();
+  const sw = useWorkspaceSwitch();
+  const nav = useNavCounts();
+  const harnesses = useQuery(harnessesQuery);
+
+  const own = overline ?? (root
+    ? tabOverline(root, { workspace: name || undefined, skills: nav.counts.skills, files: nav.counts.knowledge, harnesses: nav.counts.harnesses, proposed: harnesses.data?.proposals.length })
+    : undefined);
+  const sample = SOURCE === "sample";
+  const line = !sample ? own : own ? <>{own} // Sample</> : "Sample";
+
+  const change = (next: Switching) => {
+    setShow(next);
+    // Focus goes back to the head that opened the sheet, wherever it is drawn now (the head, or the small title).
+    if (!next) requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("[data-slot=page-head-switcher], button[data-slot=app-frame-top-row-title]")].find((el) => el.offsetParent !== null)?.focus());
+  };
+  return (
+    <>
+      <AppFramePageHead
+        title={title}
+        overline={line}
+        count={count}
+        meta={meta}
+        status={status}
+        actions={actions}
+        below={below}
+        size={size}
+        switcher={root ? {
+          label: `workspace ${name}, switch`,
+          "aria-haspopup": "dialog",
+          "aria-expanded": show !== null,
+          onClick: () => change("switch"),
+          // A sideways swipe steps to the next workspace, where switching is served.
+          onSwipe: sw.why ? undefined : (direction) => {
+            const next = stepWorkspace(all, direction);
+            if (next) void sw.open(next);
+          },
+        } : undefined}
+      />
+      {root && <SwitchSheet show={show} onShow={change} />}
     </>
   );
 }

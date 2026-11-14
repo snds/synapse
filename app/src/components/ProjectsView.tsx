@@ -937,7 +937,7 @@ function DecisionNote({ d }: { d: DecisionDraft }) {
       <p>
         <span className="font-medium">{d.id}</span> is held for this decision. Its log is in the project's repository, <span className="font-mono break-all">{d.log.dir}/{d.log.file}</span>, so the row goes in there through a branch and pull request. Applying below records the answer.
       </p>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono">{d.row}</pre>
+      <pre tabIndex={0} className="overflow-x-auto whitespace-pre-wrap break-words font-mono">{d.row}</pre>
       <div>
         <Button variant="outline" onClick={() => void navigator.clipboard.writeText(d.row).then(() => toast("Row copied"), (e) => toast.error(String(e)))}>
           <Icon name="copy" /> Copy the row
@@ -1073,7 +1073,7 @@ function AsksViewUpdate({ project, hasView }: { project: Project; hasView: boole
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>To show the open asks in the baton, put these two lines where its open decisions should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
-        <pre className="overflow-x-auto rounded-md bg-accent px-2 py-1 font-mono text-foreground">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
+        <pre tabIndex={0} className="overflow-x-auto rounded-md bg-accent px-2 py-1 font-mono text-foreground">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
   }
@@ -1127,7 +1127,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>To show the next items in the baton, put these two lines where its next action should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
-        <pre className="overflow-x-auto rounded-md bg-accent px-2 py-1 font-mono text-foreground">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
+        <pre tabIndex={0} className="overflow-x-auto rounded-md bg-accent px-2 py-1 font-mono text-foreground">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
   }

@@ -1,17 +1,17 @@
 // The app's shell (the briefs' Y-01 and Y-04) as one tree of Unicron's frame parts. The frame
 // picks the layout from the window's width, so nothing here is a media query:
 //
+//   compact  (under 600)    the phone's floating chrome (phone/Chrome.tsx): top row, status strip,
+//                           bottom row; a phone on its side takes the frame's short-screen form
 //   medium   (600 to 1023)  the sidebar as its rail, the status line, one content column
 //   expanded (1024 and up)  the sidebar, the status line, the content
 //
-// Under 600 px the phone's floating chrome is still to come, so until then the rail layout shows
-// there too. First run and a service that isn't running draw in the focus frame, with no sidebar.
+// First run and a service that isn't running draw in the focus frame, with no sidebar.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { AppFrame, AppFrameFocus, AppFrameMain, AppLockup, Toaster, toast, useAppFrame } from "@unicron/ui";
 import brand from "@brand/brand.json";
-import { Approvals } from "@/components/Approvals";
 import { CommandPalette } from "@/components/CommandPalette";
 import { COPY_FAILED } from "@/components/DetailSheet";
 import { CutTextHovercard } from "@/components/Hovercard";
@@ -26,7 +26,9 @@ import { KeysList } from "@/places/search/KeysList";
 import { Blocked, serviceDown } from "@/places/welcome/blocked";
 import { shouldShowFirstRun } from "@/places/welcome/first-run";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
+import { AskFirst } from "./ask-first/AskFirst";
 import { useShellKeys } from "./keys";
+import { PhoneChrome } from "./phone/Chrome";
 import { PrefsQuestion } from "./prefs-question";
 import { useRailChoice } from "./rail";
 import { Sidebar } from "./Sidebar";
@@ -107,9 +109,9 @@ export function Shell() {
   const location = useRouterState({ select: (s) => s.location });
   const navigate = useNavigate();
   const overview = useQuery(overviewQuery);
-  // The shell the window's width picks. The phone's chrome isn't built yet, so its widths take the rail layout.
+  // The shell the window's width picks: the phone's chrome under 600 px and on a short screen.
   const picked = useAppFrame();
-  const medium = picked.phone || picked.layout === "medium";
+  const medium = picked.layout === "medium";
 
   // A place's fact belongs to that place: leaving it gives the line back to `Checked // 15:37`.
   useEffect(() => setFact(null), [location.pathname]);
@@ -175,15 +177,19 @@ export function Shell() {
         <ShellPartsContext.Provider value={parts}>
           <WorkspaceSwitchProvider>
             <InPlaceProvider>
-              <AppFrame layout={picked.phone ? "medium" : undefined}>
+              <AppFrame>
                 {down || firstRun ? (
                   <AppFrameFocus lockup={<AppLockup name={brand.name} />}>
                     {down ? <Blocked error={overview.error} retrying={overview.isFetching} onRetry={() => void overview.refetch()} /> : <Outlet />}
                   </AppFrameFocus>
                 ) : (
                   <>
-                    <Sidebar />
-                    <StatusLine />
+                    {picked.phone ? <PhoneChrome /> : (
+                      <>
+                        <Sidebar />
+                        <StatusLine />
+                      </>
+                    )}
                     <AppFrameMain>
                       <Outlet />
                     </AppFrameMain>
@@ -196,8 +202,8 @@ export function Shell() {
             <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
             <KeysList open={keysOpen} onOpenChange={setKeysOpen} />
             <QuitGuard />
-            {/* "Ask first" (D199): the calls waiting for your answer, opened from the needs-you block, its toast or a notification. */}
-            <Approvals />
+            {/* "Ask first" (D199): the calls waiting for your answer, opened from the needs-you block, the phone's strip or a notification. */}
+            <AskFirst />
             {/* Cut-off text anywhere shows in full on hover (f-hovercard). */}
             <CutTextHovercard />
             {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}

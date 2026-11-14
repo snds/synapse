@@ -11,6 +11,8 @@
 //           (the command palette). headless.mjs has `press` and `has` to write it with.
 //   minWidth  the narrowest window the state exists in (1024: it needs the open sidebar). A run at
 //           a narrower size leaves the entry out.
+//   maxWidth  the widest window the state exists in (599: it is part of the phone's chrome). A run
+//           at a wider size leaves the entry out.
 //   viewport  { width, height }: the screen only exists at another size than the run's (the
 //           medium width's drawer). The window takes that size for this entry and goes back after.
 //   sample  a sample case (src/mock/cases.ts) set while the screen is on show and cleared after:
@@ -19,8 +21,11 @@
 //           (`shots --sean`), saved as <area>--<screen>__<phone|desktop>__<graphite|stone>.png.
 //           `drawn` lists the sizes Figma draws it at (those go to drawn/, the rest to undrawn/).
 //           `only` narrows the sizes pictured: ["phone"] or ["desktop"].
+//           `pending: true` says the screen isn't rebuilt to the design yet: `shots --sean` leaves
+//           it out, and the accessibility gate's touch-target check only lists it. The lane that
+//           rebuilds the screen removes the word.
 
-import { has, press, pressInSheet } from "./headless.mjs";
+import { has, press } from "./headless.mjs";
 import agents from "./screens/agents.mjs";
 import checks from "./screens/checks.mjs";
 import graph from "./screens/graph.mjs";
@@ -47,6 +52,12 @@ import workspaces from "./screens/workspaces.mjs";
  * up, and `answer` is the steps that put it away with the answer that changes least: this app's
  * own preferences kept, and the agent's call denied (what no answer does after two minutes).
  */
+/**
+ * Script: the "Answer" button of the needs-you block, or of the phone's strip. Where the strip is
+ * in its compact form (a short screen) the button shows a glyph and "Answer" is its name.
+ */
+const ANSWER = `[...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent.trim()) === "Answer")`;
+
 export const INTERRUPTIONS = [
   {
     // src/mock/settings.ts (D149): the workspace's backup differs from this app's preferences.
@@ -62,12 +73,24 @@ export const INTERRUPTIONS = [
     sean: { area: "prefs", screen: "question" },
   },
   {
-    // src/mock/approvals.ts (D199): four seconds in, an agent asks first. Denied, then closed.
+    // src/mock/approvals.ts (D199; the briefs' Y-26): four seconds in, an agent asks first. It
+    // arrives as the needs-you block (the strip on a phone), and no toast. It is ready when that
+    // block's "Answer" shows, and that press opens the layer: a review dialog, a sheet on a
+    // phone, with focus on "Deny", the safe answer. It is answered with Deny (what no answer
+    // does after two minutes); the layer then closes by itself, since nothing is left, and a
+    // toast says "Denied: …".
     name: "Ask first: an agent's call waiting",
     within: 8000,
-    ready: has("[data-sonner-toast] button", "Review"),
-    open: press("[data-sonner-toast] button", "Review"),
-    answer: [press("[role=dialog] button", "Deny"), pressInSheet("Waiting for your answer", "[data-slot=sheet-close]")],
+    ready: `!!(${ANSWER})`,
+    // Once the toast of the answer before it has left, so the layer is pictured by itself.
+    open: `(async () => { for (let i = 0; i < 80 && document.querySelector("[data-sonner-toast]"); i++) await new Promise((r) => setTimeout(r, 100)); const b = ${ANSWER}; if (!b) return false; b.click(); return true; })()`,
+    answer: [
+      press("[role=dialog] button[data-safe]"),
+      // The layer closes by itself once the one call is answered, and a toast says what was answered.
+      `(async () => { for (let i = 0; i < 60; i++) { if (![...document.querySelectorAll("[role=dialog] h2")].some((h) => h.textContent.trim() === "Waiting for your answer")) return true; await new Promise((r) => setTimeout(r, 50)); } return false; })()`,
+      `(async () => { for (let i = 0; i < 60; i++) { if ([...document.querySelectorAll("[data-sonner-toast]")].some((t) => t.textContent.trim().startsWith("Denied: "))) return true; await new Promise((r) => setTimeout(r, 50)); } return false; })()`,
+    ],
+    sean: { area: "ask-first", screen: "dialog" },
   },
 ];
 

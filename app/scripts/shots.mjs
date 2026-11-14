@@ -31,7 +31,8 @@
 //               scale 2, phone and desktop unless the entry's `only` narrows it, stone and
 //               graphite, as <drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png
 //               under --out (default: .shots/built/). A size listed in the entry's `drawn` goes to
-//               drawn/. With --sean, --only is one area's name, matched whole.
+//               drawn/. With --sean, --only is one area's name, matched whole. An entry marked
+//               `pending` (not rebuilt to the design yet) is left out.
 //   --url       an app that's already served (`npm run dev`), instead of building
 //   CHROME=<path> picks the browser.
 // Files are named <screen>-<viewport>-<light|dark>.png, and shots.json lists them.
@@ -125,7 +126,7 @@ async function main() {
   const themes = THEMES.filter((t) => !opt("--theme") || t === opt("--theme"));
   // What's pictured: by name, or for Sean by the entry's area. An entry is a screen or an interruption.
   const wanted = sean
-    ? (e) => !!e.sean && (!only || e.sean.area.toLowerCase() === only)
+    ? (e) => !!e.sean && !e.sean.pending && (!only || e.sean.area.toLowerCase() === only)
     : (e) => !only || e.name.toLowerCase().includes(only) || slug(e.name).includes(only);
   /** For Sean, an entry may be for one size only. */
   const pictured = (e, viewport) => !sean || !e.sean?.only || e.sean.only.includes(viewport.name);
@@ -200,7 +201,9 @@ async function main() {
     };
     for (const viewport of viewports) {
       // A state that needs a wider window than this one (the open sidebar's menu on a phone) is left out.
-      const list = screens.filter((s) => s.unasked || (pictured(s, viewport) && (!s.minWidth || (s.viewport?.width ?? viewport.width) >= s.minWidth)));
+      // So is a state of the phone's chrome on a desktop (`maxWidth`).
+      const widthOf = (s) => s.viewport?.width ?? viewport.width;
+      const list = screens.filter((s) => s.unasked || (pictured(s, viewport) && (!s.minWidth || widthOf(s) >= s.minWidth) && (!s.maxWidth || widthOf(s) <= s.maxWidth)));
       if (!list.length) continue;
       await resize(browser, { width: viewport.width, height: viewport.height, deviceScaleFactor: scale, mobile: viewport.mobile });
       await page("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });

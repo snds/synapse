@@ -8,6 +8,7 @@ import { Button, NeedsYou, formatCountdown } from "@unicron/ui";
 import { openApprovals, serviceName } from "@/lib/approvals";
 import { useNeedsYou } from "@/shared/hooks";
 import type { Own } from "@/shared/needs-you";
+import { useAskFirstOpen } from "./ask-first/open";
 import { hrefTo } from "./nav";
 import { blockWords, ownAt, type Go } from "./needs-you-words";
 
@@ -38,7 +39,9 @@ function action(a: { label: string; go: Go }, variant: "needs-you" | "needs-you-
  */
 export function WaitingBlock({ own }: { own?: Own }) {
   const location = useRouterState({ select: (s) => s.location });
-  const needs = useNeedsYou({ ...ownAt(location.pathname, location.search as Record<string, unknown>), ...own });
+  // While the Ask first layer is open the calls are its own: the block shows the next kind, or nothing.
+  const asking = useAskFirstOpen();
+  const needs = useNeedsYou({ ...ownAt(location.pathname, location.search as Record<string, unknown>), ...(asking ? { calls: true } : {}), ...own });
   const words = needs.first ? blockWords(needs.first, serviceName) : null;
   const left = useSecondsLeft(words?.deadline);
   if (!words) return null;

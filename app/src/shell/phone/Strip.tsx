@@ -1,0 +1,66 @@
+// The phone's status strip (the briefs' Y-02; cross-app decisions 1 and 2): one strip above the
+// bottom row on every screen, pushed ones too. Yellow for the first thing that waits on you,
+// with its one action as a button of its own; the live colour for what is running; and, once the
+// Overview or Checks has scrolled with nothing waiting or running, how many checks fail. Its text
+// is one button that opens the Now sheet, and a swipe up does the same. It is never dismissed.
+import { useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { AppFrameAccessory, formatPromptCountdown, useAppFrame } from "@unicron/ui";
+import { openApprovals, secondsLeft, serviceName } from "@/lib/approvals";
+import { HEALTH_TOOLS } from "@/lib/tools";
+import { useLive, useNavCounts, useNeedsYou } from "@/shared/hooks";
+import { useAskFirstOpen } from "../ask-first/open";
+import { hrefTo, placeOf } from "../nav";
+import type { Go } from "../needs-you-words";
+import { useWorkspaceSwitch } from "../workspaces";
+import { goTo, useNow } from "./clock";
+import { NowSheet } from "./NowSheet";
+import { stripWords } from "./strip";
+
+export const toolLabel = (tool: string, run: string) => HEALTH_TOOLS.find((t) => t.tool === tool && t.run === run)?.label;
+
+/** Follows an action: the Ask first layer, or an address. */
+export const follow = (go: Go) => ("ask" in go ? openApprovals() : goTo(hrefTo(go.to, go.search)));
+
+export function Strip() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  // While the Ask first layer is open the calls are its own: the strip shows the next thing.
+  const asking = useAskFirstOpen();
+  const needs = useNeedsYou(asking ? { calls: true } : undefined);
+  const live = useLive();
+  const nav = useNavCounts();
+  const sw = useWorkspaceSwitch();
+  const frame = useAppFrame();
+  const [now, setNow] = useState(false);
+  const words = stripWords({ needs, live, opening: sw.opening, place: placeOf(path), failing: nav.counts.checks, service: serviceName, toolLabel });
+  const clock = useNow(words?.deadline !== undefined);
+  const left = words?.deadline === undefined ? undefined : secondsLeft(words.deadline, clock);
+
+  return (
+    <>
+      {words && (
+        <AppFrameAccessory
+          tone={words.tone}
+          meta={
+            <>
+              {words.meta}
+              {/* The countdown is for the eye; a screen reader is told of the call, not each second. */}
+              {left !== undefined && <span aria-hidden> // {formatPromptCountdown(left * 1000)}</span>}
+              {words.more ? ` // +${words.more}` : null}
+            </>
+          }
+          title={words.title}
+          // The word, as drawn. In the strip's compact form (in the scrolled bottom row, and on a short
+          // screen) there is only room for a glyph, which the word names.
+          action={words.action ? { label: words.action.label, icon: frame.minimized || frame.layout === "rail" ? "arrow--right" : undefined, onClick: () => follow(words.action!.go) } : undefined}
+          progress={words.progress ? { value: words.progress.value, max: words.progress.max } : undefined}
+          onOpen={() => setNow(true)}
+          openLabel="Open what needs you and what is running"
+          announce={words.announce}
+          scrolledOnly={words.scrolledOnly}
+        />
+      )}
+      <NowSheet open={now} onOpenChange={setNow} />
+    </>
+  );
+}
