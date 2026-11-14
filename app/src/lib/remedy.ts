@@ -23,13 +23,13 @@ export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decisio
  * Each remedy in words: a heading, what happens when you act on it, and its tone, a tinted band
  * that sets each group apart from the next (Sean's review of round 2: the groups read together).
  */
-export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top" | "handyman"; tone: Tone }> = {
-  waiting: { title: "Drafted, waiting for your review", does: "A fix for these is ready. Review the change, then accept or reject it.", icon: "rule", tone: "brand" },
-  automatic: { title: "Fixes the app makes", does: "Mechanical fixes, drafted as one change for you to review.", icon: "build_circle", tone: "success" },
-  agent: { title: "Fixes Claude can draft", does: "Edits Claude makes on your OK, checked before and after. Fix them all at once, or draft one kind to review each change.", icon: "smart_toy", tone: "info" },
-  decision: { title: "Needs your decision", does: "Choices only you can make. Pick one, or hand it to an agent; Synapse checks what comes back.", icon: "person", tone: "warning" },
-  migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass_top", tone: "muted" },
-  upkeep: { title: "Upkeep", does: "How the workspace works inside. Synapse looks after these; nothing for you to do.", icon: "handyman", tone: "muted" },
+export const REMEDY: Record<Remedy, { title: string; does: string; icon: "test-tool" | "tools" | "bot" | "user" | "hourglass" | "tool-kit"; tone: Tone }> = {
+  waiting: { title: "Drafted, waiting for your review", does: "A fix for these is ready. Review the change, then accept or reject it.", icon: "test-tool", tone: "brand" },
+  automatic: { title: "Fixes the app makes", does: "Mechanical fixes, drafted as one change for you to review.", icon: "tools", tone: "success" },
+  agent: { title: "Fixes Claude can draft", does: "Edits Claude makes on your OK, checked before and after. Fix them all at once, or draft one kind to review each change.", icon: "bot", tone: "info" },
+  decision: { title: "Needs your decision", does: "Choices only you can make. Pick one, or hand it to an agent; Synapse checks what comes back.", icon: "user", tone: "warning" },
+  migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass", tone: "muted" },
+  upkeep: { title: "Upkeep", does: "How the workspace works inside. Synapse looks after these; nothing for you to do.", icon: "tool-kit", tone: "muted" },
 };
 
 /** A remedy's tint: the extension layer's status surfaces, and neutral for the migration. */

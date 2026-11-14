@@ -5,7 +5,7 @@ import {
   Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner,
 } from "@unicron/ui";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import {
   bySeverity, FAMILIES, ruleExtras, ruleSentence, tokenPlace, verdictText,
   type AccessOverview, type Finding, type Resolution,
@@ -22,7 +22,7 @@ function Group({ title, note, children }: { title: string; note?: string; childr
   );
 }
 
-const FINDING_ICON = { high: "error", warn: "warning", info: "info" } as const;
+const FINDING_ICON = { high: "warning", warn: "warning--alt", info: "information" } as const;
 
 /** A command to run in your own terminal: shown whole, wrapped, with a copy button. The app never runs it. */
 function Fix({ command }: { command: string }) {
@@ -33,8 +33,8 @@ function Fix({ command }: { command: string }) {
     );
   return (
     <div className="mt-1 flex items-start gap-2">
-      <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1.5 font-mono text-xs break-words whitespace-pre-wrap">{command}</code>
-      <Button variant="outline" onClick={copy}><Icon name="content_copy" /> Copy</Button>
+      <code className="min-w-0 flex-1 rounded-md bg-accent px-2 py-1.5 font-mono text-xs break-words whitespace-pre-wrap">{command}</code>
+      <Button variant="outline" onClick={copy}><Icon name="copy" /> Copy</Button>
     </div>
   );
 }
@@ -52,7 +52,7 @@ function FindingRow({ f }: { f: Finding }) {
   );
 }
 
-const classIcon = (c: string) => (c === "employer" ? "work" : c === "personal" ? "person" : "help");
+const classIcon = (c: string) => (c === "employer" ? "portfolio" : c === "personal" ? "user" : "help");
 
 /** The handoff hook's question, asked by hand: what would an agent get for this repo? */
 function TryRepo() {
@@ -88,14 +88,14 @@ function TryRepo() {
           </Field>
         </div>
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={!repo.trim() || ask.isPending}>{ask.isPending ? <Spinner /> : <Icon name="key" />} Ask</Button>
+          <Button type="submit" disabled={!repo.trim() || ask.isPending}>{ask.isPending ? <Spinner /> : <Icon name="password" />} Ask</Button>
           <FieldDescription>Read-only: it names the connection and hands out no token.</FieldDescription>
         </div>
       </form>
       {r && (
         <Item variant="outline" aria-live="polite">
           <ItemMedia variant="icon">
-            <Icon name={r.verdict === "ready" ? "check_circle" : r.verdict === "refused" ? "block" : "help"} tone={r.verdict === "refused" ? "destructive" : undefined} />
+            <Icon name={r.verdict === "ready" ? "checkmark--outline" : r.verdict === "refused" ? "error" : "help"} tone={r.verdict === "refused" ? "destructive" : undefined} />
           </ItemMedia>
           <ItemContent>
             <ItemTitle>{verdictText(r)}</ItemTitle>
@@ -134,7 +134,7 @@ export function AccessDetails() {
     return (
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon"><Icon name="shield_person" /></EmptyMedia>
+          <EmptyMedia variant="icon"><Icon name="group--security" /></EmptyMedia>
           <EmptyTitle>This workspace declares no identities</EmptyTitle>
           <EmptyDescription>
             {o.problem ?? `Add devices.json and context-remotes.json to its shared references, and ${brand.name} reads who gets which connection from them.`}
@@ -162,7 +162,7 @@ export function AccessDetails() {
 
       <Group title="This device">
         <Item variant="outline" size="sm">
-          <ItemMedia variant="icon"><Icon name="laptop_mac" /></ItemMedia>
+          <ItemMedia variant="icon"><Icon name="laptop" /></ItemMedia>
           <ItemContent>
             <ItemTitle>{o.device?.label ?? "Not in the device table"}</ItemTitle>
             <ItemDescription>
@@ -183,7 +183,7 @@ export function AccessDetails() {
                 <ul className="mt-1 flex flex-col gap-1 text-xs">
                   {i.accounts.map((a) => (
                     <li key={a.login} className="flex flex-wrap items-center gap-x-2">
-                      <Icon name={a.signed_in ? "check_circle" : "radio_button_unchecked"} tone={a.signed_in ? undefined : "muted"} />
+                      <Icon name={a.signed_in ? "checkmark--outline" : "radio-button"} tone={a.signed_in ? undefined : "muted"} />
                       <span className="font-mono">{a.login}</span> on {a.host}
                       <span className="text-muted-foreground">· {tokenPlace(a)}{a.active && " · gh's active account"}</span>
                     </li>

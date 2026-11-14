@@ -84,7 +84,7 @@ export function TitleBarDragStrip() {
 /** For controls Tauri doesn't recognize as clickable, so pressing them never moves the window. */
 export const NO_DRAG = { "data-tauri-drag-region": "false" } as const;
 
-/** The window buttons follow the app's appearance, not only the OS's (null = follow the OS). */
+/** The window buttons follow the app's appearance, not only the OS's: stone is the light window, graphite the dark one (null = follow the OS). */
 export function syncWindowTheme(theme: "light" | "dark" | "system") {
   if (!IN_APP) return;
   getCurrentWindow().setTheme(theme === "system" ? null : theme).catch(() => {});

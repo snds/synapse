@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { AutoCheckSwitch, UpdateStatusRow } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { Group, SettingsPage } from "@/components/settings/Controls";

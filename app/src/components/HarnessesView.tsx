@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { api, projectsQuery, SOURCE } from "@/lib/engine";
@@ -115,7 +115,7 @@ function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
             </dl>
             {!h.reviewed && (
               <p className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger-text">
-                <Icon name="gpp_bad" /> This copy's hash isn't one a review approved, so the gate refuses it. Change a harness through a proposal.
+                <Icon name="rule--cancelled" /> This copy's hash isn't one a review approved, so the gate refuses it. Change a harness through a proposal.
               </p>
             )}
           </SheetSection>
@@ -196,7 +196,7 @@ export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: Harness
                     </span>
                     <div className="flex gap-2">
                       <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "pass" })}>
-                        <Icon name="check" /> It meets this
+                        <Icon name="checkmark" /> It meets this
                       </Button>
                       <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "fail" })}>
                         <Icon name="close" /> It doesn't
@@ -359,7 +359,7 @@ export function ToolRow({ t }: { t: WorkspaceCheck }) {
           </Button>
         ) : unchecked ? (
           <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
-            <Icon name="verified_user" /> {check.isPending ? "Checking…" : "Check now"}
+            <Icon name="security" /> {check.isPending ? "Checking…" : "Check now"}
           </Button>
         ) : (
           !confirming && (
@@ -370,7 +370,7 @@ export function ToolRow({ t }: { t: WorkspaceCheck }) {
         )}
       </div>
       {confirming && (
-        <div ref={panel} role="group" aria-label={`Approve ${t.tool}`} className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+        <div ref={panel} role="group" aria-label={`Approve ${t.tool}`} className="flex flex-col gap-2 rounded-md bg-accent px-3 py-2 text-sm">
           <p>
             {t.tool} would decide {t.implements.length === 1 ? "a check" : `${t.implements.length} checks`} for every harness here, and no merge vouches for this
             version. Approve it only if you know what changed in it.
@@ -438,7 +438,7 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 const rowClass = (on: boolean) =>
   cn(
     "grid w-full items-center gap-3 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-    on ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+    on ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
   );
 
 type HarnessTab = "runs" | "checks" | "gates";
@@ -575,13 +575,13 @@ export function HarnessesView() {
             {/* What waits for you lives in its project (plan 14 §12.3): here, one line pointing there. */}
             {places.length > 0 && (
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
-                <Icon name="gavel" />
+                <Icon name="scales" />
                 <span>
                   {waiting === 1 ? "1 decision waits" : `${waiting} decisions wait`} for you in {places.length === 1 ? "its project" : "their projects"}:
                 </span>
                 {places.map((p, n) => (
                   <span key={p.path}>
-                    <Link to="/projects" search={{ project: p.path }} className="text-primary underline-offset-2 hover:underline focus-visible:underline outline-none">
+                    <Link to="/projects" search={{ project: p.path }} className="text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none">
                       {p.title}
                     </Link>{" "}
                     <span className="tabular-nums text-muted-foreground">({p.count})</span>
@@ -592,7 +592,7 @@ export function HarnessesView() {
             )}
             {you.brokenChecks > 0 && (
               <p className="flex items-center gap-3 rounded-lg border px-4 py-2 text-sm text-danger-text">
-                <Icon name="error" />
+                <Icon name="warning" />
                 <span className="flex-1">
                   {you.brokenChecks} built-in {you.brokenChecks === 1 ? "check fails" : "checks fail"} {you.brokenChecks === 1 ? "its" : "their"} own self-test, so{" "}
                   {you.brokenChecks === 1 ? "its" : "their"} verdicts can't be trusted. Update the app.

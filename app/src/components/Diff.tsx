@@ -11,7 +11,7 @@ export function Diff({ lines }: { lines: DiffLine[] }) {
       <pre className="selectable overflow-x-auto py-1 font-mono text-xs leading-5">
         {lines.map((l, n) =>
           l.kind === "file" ? (
-            <div key={n} className="truncate border-b bg-muted px-3 py-1.5 type-meta text-muted-foreground">
+            <div key={n} className="truncate border-b bg-accent px-3 py-1.5 type-meta text-muted-foreground">
               {l.text}
             </div>
           ) : l.kind === "hunk" ? (

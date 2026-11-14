@@ -104,14 +104,14 @@ export function DecisionsSheet({ open, onClose, onPick }: { open: boolean; onClo
               <button
                 type="button"
                 onClick={() => onPick(i.id)}
-                className="grid w-full grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+                className="grid w-full grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-state-hover focus-visible:bg-accent"
               >
                 <SeverityIcon severity={i.severity} />
                 <span className="min-w-0">
                   <span className="type-body-strong block truncate">{plain(i.summary)}</span>
                   <span className="type-meta block truncate font-mono text-muted-foreground">{issuePlace(i)}</span>
                 </span>
-                <span className="flex text-muted-foreground"><Icon name="chevron_right" /></span>
+                <span className="flex text-muted-foreground"><Icon name="chevron--right" /></span>
               </button>
             </li>
           ))}

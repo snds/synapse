@@ -6,6 +6,7 @@ import {
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
   DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect,
   NativeSelectOption, Separator, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
+  indicatorCount,
 } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
@@ -109,7 +110,7 @@ export function GraphView() {
             void navigate({ search: (prev) => ({ ...prev, view: next === "list" ? "list" : undefined }), replace: true });
           }}
         >
-          <IconButton label="Graph" icon="hub" render={<ToggleGroupItem value="graph" />} />
+          <IconButton label="Graph" icon="chart--network" render={<ToggleGroupItem value="graph" />} />
           <IconButton label="List" icon="list" render={<ToggleGroupItem value="list" />} />
         </ToggleGroup>
         {view === "graph" && (
@@ -158,10 +159,16 @@ export function GraphView() {
           />
         </div>
         {/* One menu for the filters, so the toolbar stays one 48px row at the window's default width.
-            An icon with no select arrow (Sean's review, 2026-10-28); a filled funnel means some are on. */}
+            An icon with no select arrow (Sean's review, 2026-10-28). Carbon has no filled funnel, so
+            the button shows how many are on beside it. */}
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<IconButton label={active > 0 ? `Filters: ${active} on` : "Filters"} icon="filter_alt" fill={active > 0} variant="outline" />}
+            render={
+              <IconButton label={active > 0 ? `Filters: ${active} on` : "Filters"} variant="outline" size={active > 0 ? "default" : "icon"}>
+                <Icon name="filter" />
+                {active > 0 && <span aria-hidden>{indicatorCount(active)}</span>}
+              </IconButton>
+            }
           />
           <DropdownMenuContent align="start" width="auto">
             <DropdownMenuSub>
@@ -235,7 +242,7 @@ export function GraphView() {
       ) : nodes.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyMedia variant="icon"><Icon name="hub" /></EmptyMedia>
+            <EmptyMedia variant="icon"><Icon name="chart--network" /></EmptyMedia>
             <EmptyTitle>No typed files to draw</EmptyTitle>
           </EmptyHeader>
         </Empty>
@@ -258,7 +265,7 @@ export function GraphView() {
           <span className="absolute right-3 bottom-3 z-10 rounded-full bg-card shadow-md">
             <IconButton
               label={legendOpen ? "Hide the legend" : "Legend"}
-              icon="legend_toggle"
+              icon="legend"
               render={<Toggle variant="outline" className="size-10 rounded-full" pressed={legendOpen} onPressedChange={(on: boolean) => setLegendOpen(on)} />}
             />
           </span>
@@ -342,7 +349,7 @@ function GraphStage({ data, types, filters, selected, found, preview, onSelect, 
     return (
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon"><Icon name="hub" /></EmptyMedia>
+          <EmptyMedia variant="icon"><Icon name="chart--network" /></EmptyMedia>
           <EmptyTitle>This computer can't draw the graph</EmptyTitle>
           <EmptyDescription>WebGL isn't available here. The list has the same files and links.</EmptyDescription>
         </EmptyHeader>
@@ -511,12 +518,12 @@ function LegendItem({ label, count, hidden, onToggle, children }: { label: strin
         aria-pressed={!hidden}
         title={hidden ? `Show ${label}` : `Hide ${label}`}
         onClick={onToggle}
-        className="flex min-h-7 w-full items-center gap-2 rounded px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/80"
+        className="flex min-h-7 w-full items-center gap-2 rounded px-1 text-left outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring active:bg-state-pressed"
       >
         <span aria-hidden className={cn("flex w-6 shrink-0 justify-center", hidden && "opacity-30")}>{children}</span>
         <span className={cn("min-w-0 flex-1 truncate", hidden && "text-muted-foreground line-through")}>{label}</span>
         {count !== undefined && <span className="text-muted-foreground tabular-nums">{count.toLocaleString()}</span>}
-        <span className="flex text-muted-foreground"><Icon name={hidden ? "visibility_off" : "visibility"} /></span>
+        <span className="flex text-muted-foreground"><Icon name={hidden ? "view--off" : "view"} /></span>
       </button>
     </li>
   );
@@ -576,7 +583,7 @@ function FindResults({ open, query, matches, types, onPreview, onPick, onClose, 
                   onFocus={() => onPreview(n.path)}
                   onBlur={() => onPreview(undefined)}
                   onKeyDown={move}
-                  className="flex w-full items-center gap-2 px-4 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="flex w-full items-center gap-2 px-4 py-1.5 text-left outline-none hover:bg-state-hover focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colors.node(types.indexOf(n.node_type ?? "unknown")) }} />
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -687,7 +694,7 @@ function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node?: Grap
       actions={
         node && (
           <Link to="/library" search={{ file: node.path }} className={cn(buttonVariants({ variant: "outline" }))}>
-            <Icon name="edit_note" /> Open in the Library
+            <Icon name="edit" /> Open in the Library
           </Link>
         )
       }

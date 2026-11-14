@@ -25,14 +25,14 @@ export type Place = "home" | "library" | "graph" | "skills" | "health" | "harnes
 
 export const PLACES: { group: string; items: { id: Place; label: string; icon: IconName }[] }[] = [
   { group: "Workspace", items: [
-    { id: "home", label: "Home", icon: "home" },
-    { id: "library", label: "Library", icon: "folder_open" },
-    { id: "graph", label: "Graph", icon: "hub" },
-    { id: "skills", label: "Domains & skills", icon: "category" },
-    { id: "health", label: "Health", icon: "monitor_heart" },
-    { id: "harnesses", label: "Harnesses", icon: "verified" },
-    { id: "projects", label: "Projects", icon: "view_kanban" },
-    { id: "history", label: "History", icon: "history" },
+    { id: "home", label: "Home", icon: "dashboard" },
+    { id: "library", label: "Library", icon: "book" },
+    { id: "graph", label: "Graph", icon: "chart--network" },
+    { id: "skills", label: "Domains & skills", icon: "skill-level" },
+    { id: "health", label: "Health", icon: "checkmark--outline" },
+    { id: "harnesses", label: "Harnesses", icon: "flow" },
+    { id: "projects", label: "Projects", icon: "roadmap" },
+    { id: "history", label: "History", icon: "recently-viewed" },
   ] },
 ];
 
@@ -87,7 +87,7 @@ const itemClass = (current: boolean, collapsed: boolean) =>
   cn(
     "flex h-8 items-center gap-2.5 rounded-md text-left type-support outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
     collapsed ? "w-8 justify-center" : "w-full px-2",
-    current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/60",
+    current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-state-hover",
   );
 
 /** The rail's two widths; the shell's grid and the narrow-window sheet both read them. */
@@ -130,7 +130,7 @@ function UpdateBadge() {
           />
         }
       >
-        <Icon name="arrow_upward" />
+        <Icon name="arrow--up" />
       </TooltipTrigger>
       <TooltipContent side="right">A new build is ready</TooltipContent>
     </Tooltip>
@@ -156,7 +156,7 @@ export function Rail({ place, collapsed = false, onCollapse }: { place: Place; c
                 const link = (
                   <PlaceLink place={it.id} aria-current={current ? "page" : undefined} aria-label={collapsed ? it.label : undefined} className={itemClass(current, collapsed)}>
                     <span className="relative flex">
-                      <Icon name={it.icon} fill={current} />
+                      <Icon name={it.icon} />
                       {collapsed && badge && <CountBadge n={urgent} onIcon label="critical or high-severity issues" />}
                     </span>
                     {!collapsed && <span className="flex-1 truncate">{it.label}</span>}
@@ -185,7 +185,7 @@ export function Rail({ place, collapsed = false, onCollapse }: { place: Place; c
         <div className={cn("flex px-2 pb-1", collapsed ? "justify-center" : "justify-end")}>
           <IconButton
             label={collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons"}
-            icon={collapsed ? "left_panel_open" : "left_panel_close"}
+            icon={collapsed ? "side-panel--open" : "side-panel--close"}
             size="icon-sm"
             shortcut={keys("⌘\\")}
             onClick={() => onCollapse(!collapsed)}
@@ -217,34 +217,34 @@ export function WorkspaceSwitcher({ current }: { current: boolean }) {
         render={<button type="button" className={cn(itemClass(current, false), "w-auto max-w-96 min-w-0 shrink")} />}
         aria-label={`Workspace: ${name}. Switch or add a workspace`}
       >
-        <Icon name="folder_special" fill />
+        <Icon name="folder" />
         <span className="min-w-0 truncate font-semibold" title={path}>{name}</span>
-        <Icon name="unfold_more" />
+        <Icon name="chevron--sort" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="start" width="fit">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="type-overline">On this device</DropdownMenuLabel>
           {(list.data ?? []).map((w) => (
             <DropdownMenuItem key={w.path} disabled={!w.open && !!switchTo.why} onClick={() => !w.open && switchTo.mutate({ path: w.path })}>
-              <Icon name="folder_special" fill={w.open} />
+              <Icon name={w.open ? "folder--open" : "folder"} />
               <span className="min-w-0 flex-1 truncate">{w.name}</span>
-              {w.open && <Icon name="check" />}
+              {w.open && <Icon name="checkmark" />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => goTo("merge")}>
-          <Icon name="input" /> Import into {name}…
+          <Icon name="workspace--import" /> Import into {name}…
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => goTo("import")}>
           <Icon name="download" /> Import as a new workspace…
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => goTo("create")}>
-          <Icon name="add_circle" /> Create a new workspace…
+          <Icon name="add--alt" /> Create a new workspace…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void navigate({ to: "/settings", search: { section: "workspaces" } })}>
-          <Icon name="tune" /> Manage workspaces…
+          <Icon name="settings--adjust" /> Manage workspaces…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -275,7 +275,7 @@ function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean
               type="button"
               aria-label={collapsed ? `${name || "You"}. ${persona ? persona.label : "No persona in focus"}` : undefined}
               className={cn(
-                "flex items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                "flex items-center gap-2.5 rounded-md p-1.5 text-left outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                 collapsed ? "w-auto" : "w-full",
                 settingsOpen && "bg-sidebar-accent",
               )}
@@ -293,7 +293,7 @@ function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean
               {persona ? persona.label : "No persona in focus"}
             </span>
           </span>}
-          {!collapsed && <Icon name="unfold_more" />}
+          {!collapsed && <Icon name="chevron--sort" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end">
           {me && (
@@ -322,7 +322,7 @@ function ProfileRow({ settingsOpen, collapsed = false }: { settingsOpen: boolean
             <DropdownMenuShortcut>{keys("⌘,")}</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem disabled>
-            <Icon name="lock" /> Lock (waits for signing)
+            <Icon name="locked" /> Lock (waits for signing)
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

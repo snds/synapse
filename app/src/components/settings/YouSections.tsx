@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   Avatar, AvatarFallback, Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  Field, FieldDescription, FieldLabel, Icon, Input, NativeSelect, NativeSelectOption, Switch, ToggleGroup, ToggleGroupItem,
+  Field, FieldDescription, FieldLabel, FieldRow, FilterChip, FilterChipGroup, Icon, Input, NativeSelect, NativeSelectOption, Switch, ToggleGroup,
+  ToggleGroupItem, Tooltip, TooltipContent, TooltipTrigger,
 } from "@unicron/ui";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Group, More, PersonaDot, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { SyncAndBackup } from "@/components/settings/PrefsBackup";
 import { Later } from "@/components/settings/Later";
@@ -136,8 +137,8 @@ function PersonaDialog({ persona, open, onOpenChange }: { persona: Persona | nul
           <Field>
             <FieldLabel>How agents publish</FieldLabel>
             <ToggleGroup spacing={0} variant="outline" aria-label="How agents publish" value={[p.conduct]} onValueChange={(v: string[]) => v[0] && set("conduct", v[0] as Persona["conduct"])}>
-              <ToggleGroupItem value="reviewed"><Icon name="rate_review" /> Branch and review</ToggleGroupItem>
-              <ToggleGroupItem value="direct"><Icon name="bolt" /> Commit directly</ToggleGroupItem>
+              <ToggleGroupItem value="reviewed"><Icon name="review" /> Branch and review</ToggleGroupItem>
+              <ToggleGroupItem value="direct"><Icon name="flash" /> Commit directly</ToggleGroupItem>
             </ToggleGroup>
             <FieldDescription>
               {p.conduct === "reviewed"
@@ -200,7 +201,7 @@ export function PersonasSection() {
           const mine = accounts.data?.filter((a) => a.persona === p.id) ?? [];
           return (
             <button key={p.id} type="button" onClick={() => edit(p)}
-              className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-left text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring">
+              className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-left text-sm outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring">
               <div className="flex items-center gap-2">
                 <PersonaDot color={p.color} />
                 <span className="flex-1 font-semibold">{p.label}</span>
@@ -208,7 +209,7 @@ export function PersonasSection() {
               </div>
               <span className="text-muted-foreground">{p.name || "No name set"} · {p.email || "no email set"}</span>
               <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                <Icon name={p.conduct === "reviewed" ? "rate_review" : "bolt"} />
+                <Icon name={p.conduct === "reviewed" ? "review" : "flash"} />
                 {p.conduct === "reviewed" ? "Branch and review" : "Commits directly"}
                 <span aria-hidden>·</span>
                 {mine.length === 0 ? "No accounts yet" : mine.map((a) => `${PROVIDERS[a.provider].label} ${a.login}`).join(", ")}
@@ -226,25 +227,36 @@ export function PersonasSection() {
   );
 }
 
+/** The three themes, in the order every app shows them, each with what its tooltip says. */
+const THEMES: { value: Theme; tip: string }[] = [
+  { value: "system", tip: "Follows this computer" },
+  { value: "light", tip: "Light" },
+  { value: "dark", tip: "Dark" },
+];
+
 /** Appearance, scoped like every setting: one choice everywhere, or a different one on this device. */
 export function AppearanceSection() {
   // The shell applies it wherever it's set (Shell.useAppTheme).
   const theme = usePref<Theme>("appearance.theme", "system", ANY_SCOPE);
   const motion = usePref<"system" | "reduce">("appearance.motion", "system", ANY_SCOPE);
-  const words: Record<string, string> = { system: "Match the system", light: "Light", dark: "Dark" };
+  // The stored values stay light, dark and system; the themes' names are what shows (cross-app
+  // decisions §5). Light and dark appear only in each chip's tooltip.
+  const words: Record<string, string> = { system: "System", light: "Stone", dark: "Graphite" };
   return (
     <SettingsPage title="Appearance" description={`How ${brand.name} looks. Set it once for everywhere, or differently on one device or in one app.`}>
       <Group>
-        <Row label="Theme"
-          control={
-            <ToggleGroup spacing={0} variant="outline" aria-label="Theme" value={[theme.value]} onValueChange={(v: string[]) => v[0] && theme.set(v[0] as Theme)}>
-              <ToggleGroupItem value="system"><Icon name="contrast" /> Match the system</ToggleGroupItem>
-              <ToggleGroupItem value="light"><Icon name="light_mode" /> Light</ToggleGroupItem>
-              <ToggleGroupItem value="dark"><Icon name="dark_mode" /> Dark</ToggleGroupItem>
-            </ToggleGroup>
-          }
-          scope={<ScopeMenu label="theme" pref={theme as never} format={(v) => words[String(v)] ?? String(v)} />}
-        />
+        <FieldRow label="Theme" rule="none" inset meta={<ScopeMenu label="theme" pref={theme as never} format={(v) => words[String(v)] ?? String(v)} />}>
+          <FilterChipGroup label="Theme" value={theme.value} onValueChange={(v) => theme.set(v as Theme)}>
+            {THEMES.map((t) => (
+              <Tooltip key={t.value}>
+                {/* The chip keeps its own slot name: a tooltip trigger would rename it, and the group finds
+                    its chips by that name to move between them with the arrow keys. */}
+                <TooltipTrigger render={<FilterChip value={t.value} data-slot="filter-chip">{words[t.value]}</FilterChip>} />
+                <TooltipContent>{t.tip}</TooltipContent>
+              </Tooltip>
+            ))}
+          </FilterChipGroup>
+        </FieldRow>
         <Row label="Motion" description="Fewer animations, for comfort or focus."
           control={<Switch aria-label="Reduce motion" checked={motion.value === "reduce"} onCheckedChange={(on: boolean) => motion.set(on ? "reduce" : undefined)} />}
           scope={<ScopeMenu label="motion" pref={motion as never} format={(v) => (v === "reduce" ? "Reduced" : "System")} />}

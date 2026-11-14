@@ -14,7 +14,7 @@ import { setWorstCase, worstCase } from "@/mock/worst";
 import { recents, top } from "@/lib/palette";
 import { ago, says } from "@/lib/resume";
 import { keys } from "@/lib/keys";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { errorText, runUpdate, updateOffers, updates, updateStatusQuery, type UpdateOffer } from "@/lib/updates";
 
 /** One offer in the palette: what it says, what it does, and an optional second action (⌘↵). */
@@ -75,21 +75,25 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
 
   const commands = useMemo<Offer[]>(() => {
     const refresh = () => void queries.refetchQueries({ queryKey: overviewQuery.queryKey });
+    const stone: Offer = { id: "theme-stone", label: "Theme: Stone", icon: "sun", detail: "Light", run: () => onTheme("light") };
+    const graphite: Offer = { id: "theme-graphite", label: "Theme: Graphite", icon: "moon", detail: "Dark", run: () => onTheme("dark") };
     return [
-      { id: "checks", label: "Run checks now", icon: "fact_check", detail: "Health", run: () => { refresh(); goTo("health"); } },
-      { id: "refresh", label: "Refresh the index", icon: "refresh", detail: "Re-read the workspace", run: refresh },
-      { id: "simulate", label: "What will a request load?", icon: "alt_route", detail: "The load simulator", run: () => goTo("skills") },
-      { id: "theme", label: dark ? "Switch to light" : "Switch to dark", icon: dark ? "light_mode" : "dark_mode", detail: "Appearance", run: () => onTheme(dark ? "light" : "dark") },
-      { id: "system", label: "Match the system's appearance", icon: "contrast", detail: "Appearance", run: () => onTheme("system") },
+      { id: "checks", label: "Run checks now", icon: "checkmark--outline", detail: "Health", run: () => { refresh(); goTo("health"); } },
+      { id: "refresh", label: "Refresh the index", icon: "renew", detail: "Re-read the workspace", run: refresh },
+      { id: "simulate", label: "What will a request load?", icon: "direction--fork", detail: "The load simulator", run: () => goTo("skills") },
+      // The three themes by their names (cross-app decisions §5); light and dark are how each is
+      // found. The one that changes the ground comes first, so it is still offered before you type.
+      ...(dark ? [stone, graphite] : [graphite, stone]),
+      { id: "theme-system", label: "Theme: System", icon: "contrast", detail: "Follows this computer", run: () => onTheme("system") },
       { id: "copy-link", label: "Copy a link to this", icon: "link", detail: `${keys("⌘⇧C")} · for the app and your phone`, run: onCopyLink },
-      { id: "merge", label: "Import into this workspace", icon: "input", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
+      { id: "merge", label: "Import into this workspace", icon: "workspace--import", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
       ...updateCommands,
       // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
       ...(SOURCE === "sample"
         ? [{
             id: "worst",
             label: worstCase() ? "Use the ordinary sample content" : "Use worst-case sample content",
-            icon: "science" as const,
+            icon: "chemistry" as const,
             detail: "Long names, thousands of files, huge histories",
             run: () => {
               setWorstCase(!worstCase());
@@ -105,30 +109,30 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
     id: `project:${p.path}`,
     label: p.title,
     detail: says(p.fields.next_action) ? p.fields.next_action : ago(new Date(p.modified * 1000).toISOString()),
-    icon: "view_kanban",
+    icon: "roadmap",
     run: () => openProject(p.path),
-    action: { label: "Resume", icon: "play_arrow", run: () => openProject(p.path, true) },
+    action: { label: "Resume", icon: "play", run: () => openProject(p.path, true) },
   });
 
   // Before typing.
   const continueWith = (projects.data ?? []).slice(0, 3).map(projectOffer);
   const needs: Offer[] = updateCommands.filter((o) => o.id === "update-restart");
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
-  if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "rule", detail: "Health", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
+  if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "test-tool", detail: "Health", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
   const counts = overview.data ? severityCounts(forYou(overview.data.issues, overview.data)) : undefined;
   if (counts && counts.critical + counts.high > 0) {
     const level = counts.critical ? "critical" : "high";
-    needs.push({ id: "urgent", label: `${counts.critical + counts.high} critical or high ${counts.critical + counts.high === 1 ? "issue" : "issues"}`, icon: "warning", detail: "Health", run: () => void navigate({ to: "/health", search: { severity: level } }) });
+    needs.push({ id: "urgent", label: `${counts.critical + counts.high} critical or high ${counts.critical + counts.high === 1 ? "issue" : "issues"}`, icon: "warning--alt", detail: "Health", run: () => void navigate({ to: "/health", search: { severity: level } }) });
   }
   for (const p of (projects.data ?? []).filter((p) => says(p.fields.blocked_on)).slice(0, 2)) {
-    needs.push({ id: `blocked:${p.path}`, label: `${p.title} is blocked`, detail: p.fields.blocked_on, icon: "block", run: () => openProject(p.path) });
+    needs.push({ id: `blocked:${p.path}`, label: `${p.title} is blocked`, detail: p.fields.blocked_on, icon: "error", run: () => openProject(p.path) });
   }
   const recent: Offer[] = open
     ? recents().slice(0, 5).map((r) => ({
         id: `recent:${r.kind}:${r.id}`,
         label: r.label,
         detail: r.kind === "file" ? r.id : r.kind === "skill" ? "Skill" : "Project",
-        icon: r.kind === "file" ? "description" : r.kind === "skill" ? "category" : "view_kanban",
+        icon: r.kind === "file" ? "document" : r.kind === "skill" ? "skill-level" : "roadmap",
         run: () =>
           r.kind === "file" ? void navigate({ to: "/library", search: { file: r.id } })
           : r.kind === "skill" ? void navigate({ to: "/skills", search: { skill: r.id } })
@@ -152,14 +156,14 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
         {
           heading: "Skills",
           offers: top(skills.data ?? [], q, (s) => [s.name, s.description], 5).map(({ item, score }) => ({
-            offer: offer({ id: `skill:${item.path}`, label: item.name, detail: item.description, icon: "category", run: () => void navigate({ to: "/skills", search: { skill: item.path } }) }),
+            offer: offer({ id: `skill:${item.path}`, label: item.name, detail: item.description, icon: "skill-level", run: () => void navigate({ to: "/skills", search: { skill: item.path } }) }),
             score,
           })),
         },
         {
           heading: "Files",
           offers: top((files.data ?? []).filter((f) => f.class !== "excluded"), q, (f) => [f.path.split("/").pop(), f.title, f.path], 8).map(({ item, score }) => ({
-            offer: offer({ id: `file:${item.path}`, label: item.title ?? fileLabel(item.path), detail: item.path, icon: "description", run: () => void navigate({ to: "/library", search: { file: item.path } }) }),
+            offer: offer({ id: `file:${item.path}`, label: item.title ?? fileLabel(item.path), detail: item.path, icon: "document", run: () => void navigate({ to: "/library", search: { file: item.path } }) }),
             score,
           })),
         },

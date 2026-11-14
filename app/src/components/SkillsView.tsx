@@ -59,7 +59,7 @@ export function SkillSections({ skill, byName, onPick, data, withDocument }: {
   const SkillRef = ({ name }: { name: string }) => {
     const s = byName.get(name);
     return s ? (
-      <button type="button" className="font-mono text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => onPick(s)}>
+      <button type="button" className="font-mono text-xs text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => onPick(s)}>
         {name}
       </button>
     ) : (
@@ -138,7 +138,7 @@ export function SkillSections({ skill, byName, onPick, data, withDocument }: {
       {withDocument && (
         <SheetSection title="Document">
           {text ? (
-            <CopyBlock text={data.document} className="max-h-[60vh] border bg-muted/40 leading-5 break-words" />
+            <CopyBlock text={data.document} className="max-h-[60vh] border bg-accent/40 leading-5 break-words" />
           ) : (
             <p className="text-sm text-muted-foreground">{file.data?.readonly ?? "Reading…"}</p>
           )}
@@ -176,10 +176,10 @@ function SkillDetails({ skill, byName, onPick, onClose }: {
         skill && (
           <>
             <Link to="/skill" search={{ path: skill.path }} className={cn(buttonVariants({ variant: "outline" }))}>
-              <Icon name="article" /> Open the page
+              <Icon name="document" /> Open the page
             </Link>
             <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "ghost" }))}>
-              <Icon name="edit_note" /> Open in Library
+              <Icon name="edit" /> Open in Library
             </Link>
           </>
         )
@@ -210,7 +210,7 @@ function SkillRow({ s, selected, onSelect, nested, icon, note, strong }: {
       className={cn(
         // Nested rows indent the name only, so every description starts on the same line.
         "grid w-full grid-cols-[1.25rem_minmax(0,16rem)_minmax(0,1fr)] items-center gap-3 py-2 pr-4 pl-4 text-left outline-none focus-visible:bg-accent",
-        selected === s.path ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+        selected === s.path ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
       )}
     >
       <span className="flex text-muted-foreground">{icon && <Icon name={icon} />}</span>
@@ -240,7 +240,7 @@ function SkillGroup({ head, icon, title, count, skills, selected, onSelect, doma
 }) {
   const [open, setOpen] = useState(() => skills.some((s) => s.path === selected));
   const id = useId();
-  const chevron = <span className={cn("flex text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron_right" /></span>;
+  const chevron = <span className={cn("flex text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron--right" /></span>;
   return (
     <>
       {head ? (
@@ -252,7 +252,7 @@ function SkillGroup({ head, icon, title, count, skills, selected, onSelect, doma
             aria-controls={id}
             aria-label={`${open ? "Hide" : "Show"} ${head.name}'s ${count}`}
             onClick={() => setOpen(!open)}
-            className="type-meta flex items-center gap-2 pr-4 pl-3 text-muted-foreground tabular-nums outline-none hover:bg-muted/60 focus-visible:bg-accent"
+            className="type-meta flex items-center gap-2 pr-4 pl-3 text-muted-foreground tabular-nums outline-none hover:bg-state-hover focus-visible:bg-accent"
           >
             {count} {chevron}
           </button>
@@ -263,7 +263,7 @@ function SkillGroup({ head, icon, title, count, skills, selected, onSelect, doma
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
-          className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2 pr-4 pl-4 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+          className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2 pr-4 pl-4 text-left outline-none hover:bg-state-hover focus-visible:bg-accent"
         >
           <span className="flex text-muted-foreground"><Icon name={icon} /></span>
           <span className="type-body-strong truncate">{title}</span>
@@ -271,7 +271,7 @@ function SkillGroup({ head, icon, title, count, skills, selected, onSelect, doma
         </button>
       )}
       {open && (
-        <ul id={id} className="divide-y border-t bg-muted/20" aria-label={head ? `${head.name}'s spokes` : title}>
+        <ul id={id} className="divide-y border-t bg-accent/20" aria-label={head ? `${head.name}'s spokes` : title}>
           {skills.map((s) => (
             <li key={s.path}>
               <SkillRow s={s} selected={selected} onSelect={onSelect} nested note={s.domain && s.domain !== domain ? `from ${s.domain}` : undefined} />
@@ -304,7 +304,7 @@ function Domain({ t, selected, onSelect }: { t: DomainTree; selected?: string; o
             <ul className="divide-y divide-brand-text/10" aria-label={`${t.domain} foundations`}>
               {t.foundations.map((s) => (
                 <li key={s.path}>
-                  <SkillRow s={s} selected={selected} onSelect={onSelect} icon="foundation" />
+                  <SkillRow s={s} selected={selected} onSelect={onSelect} icon="layers" />
                 </li>
               ))}
             </ul>
@@ -314,20 +314,20 @@ function Domain({ t, selected, onSelect }: { t: DomainTree; selected?: string; o
           {t.hubs.map((h) => (
             <li key={h.hub.path}>
               {h.spokes.length ? (
-                <SkillGroup head={h.hub} icon="hub" title={h.hub.name} count={counted(h.spokes.length, "spoke")} skills={h.spokes} selected={selected} onSelect={onSelect} domain={t.domain} />
+                <SkillGroup head={h.hub} icon="chart--relationship" title={h.hub.name} count={counted(h.spokes.length, "spoke")} skills={h.spokes} selected={selected} onSelect={onSelect} domain={t.domain} />
               ) : (
-                <SkillRow s={h.hub} selected={selected} onSelect={onSelect} icon="hub" />
+                <SkillRow s={h.hub} selected={selected} onSelect={onSelect} icon="chart--relationship" />
               )}
             </li>
           ))}
           {t.crossCutting.length > 0 && (
             <li>
-              <SkillGroup icon="filter_alt" title="Cross-cutting" count={String(t.crossCutting.length)} skills={t.crossCutting} selected={selected} onSelect={onSelect} domain={t.domain} />
+              <SkillGroup icon="filter" title="Cross-cutting" count={String(t.crossCutting.length)} skills={t.crossCutting} selected={selected} onSelect={onSelect} domain={t.domain} />
             </li>
           )}
           {t.other.length > 0 && (
             <li>
-              <SkillGroup icon="more_horiz" title={t.hubs.length || t.crossCutting.length ? "Other skills" : "Skills"} count={String(t.other.length)} skills={t.other} selected={selected} onSelect={onSelect} domain={t.domain} />
+              <SkillGroup icon="overflow-menu--horizontal" title={t.hubs.length || t.crossCutting.length ? "Other skills" : "Skills"} count={String(t.other.length)} skills={t.other} selected={selected} onSelect={onSelect} domain={t.domain} />
             </li>
           )}
         </ul>

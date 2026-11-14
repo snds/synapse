@@ -3,7 +3,7 @@ import brand from "@brand/brand.json";
 import {
   Badge, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Icon, Switch,
 } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Group, Row } from "@/components/settings/Controls";
 import { usePref } from "@/components/settings/store";
 import { TitleBarDragStrip } from "@/components/TitleBar";
@@ -56,7 +56,7 @@ export function SyncAndBackup() {
   return (
     <Group title="Sync and backup" description={`Your preferences follow you through ${brand.name}'s own sync. A backup in the workspace is for later: import this workspace on a new account and your preferences come with it.`}>
       <Row label="Sync between your devices" description="Arrives when devices link to each other (Stage 6). Until then, each device keeps its own list."
-        control={<Badge variant="outline"><Icon name="sync" data-icon="inline-start" /> Not linked yet</Badge>} />
+        control={<Badge variant="outline"><Icon name="renew" data-icon="inline-start" /> Not linked yet</Badge>} />
       <Row label={`Keep a backup in ${name}`}
         description={
           <>
@@ -72,8 +72,8 @@ export function SyncAndBackup() {
         }
       >
         {s?.exists && (
-          <div className="flex items-center gap-3 rounded-md bg-muted/40 px-3 py-2 text-xs">
-            <Icon name={s.current ? "check_circle" : "history"} />
+          <div className="flex items-center gap-3 rounded-md bg-accent/40 px-3 py-2 text-xs">
+            <Icon name={s.current ? "checkmark--outline" : "recently-viewed"} />
             <span className="flex-1">
               {s.current
                 ? `The backup matches your preferences (${s.count}).`

@@ -6,7 +6,7 @@ import {
   NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Switch,
 } from "@unicron/ui";
 import { lazy, Suspense, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
 import { laterWhy, usePersonas, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
@@ -36,7 +36,7 @@ export function WorkspacesSection() {
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button />}><Icon name="add" /> Add a workspace</DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem render={<Link to="/create" />}><Icon name="add_circle" /> Create a new one…</DropdownMenuItem>
+            <DropdownMenuItem render={<Link to="/create" />}><Icon name="add--alt" /> Create a new one…</DropdownMenuItem>
             <DropdownMenuItem render={<Link to="/import" />}><Icon name="download" /> Import an existing one…</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -47,7 +47,7 @@ export function WorkspacesSection() {
           const persona = personas.data?.find((p) => p.id === w.persona);
           return (
             <div key={w.path} className="flex items-center gap-4 p-4">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted"><Icon name="folder_special" fill={w.open} /></span>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-accent"><Icon name={w.open ? "folder--open" : "folder"} /></span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-center gap-2 font-medium">
                   {w.name}
@@ -73,13 +73,13 @@ export function WorkspacesSection() {
                 </Later>
               )}
               <DropdownMenu>
-                <DropdownMenuTrigger render={<IconButton label={`More for ${w.name}`} icon="more_horiz" />} />
+                <DropdownMenuTrigger render={<IconButton label={`More for ${w.name}`} icon="overflow-menu--horizontal" />} />
                 <DropdownMenuContent align="end" width="auto">
-                  {w.open && <DropdownMenuItem render={<Link to="/merge" />}><Icon name="input" /> Import into this workspace…</DropdownMenuItem>}
-                  <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast.success("Path copied"))}><Icon name="content_copy" /> Copy its path</DropdownMenuItem>
+                  {w.open && <DropdownMenuItem render={<Link to="/merge" />}><Icon name="workspace--import" /> Import into this workspace…</DropdownMenuItem>}
+                  <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast.success("Path copied"))}><Icon name="copy" /> Copy its path</DropdownMenuItem>
                   {!w.open && !forget.why && (
                     <DropdownMenuItem onClick={() => forget.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} forgotten. Its files are untouched.`) })}>
-                      <Icon name="do_not_disturb_on" /> Forget (keeps its files)
+                      <Icon name="subtract--alt" /> Forget (keeps its files)
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -112,14 +112,14 @@ export function RulesSection() {
         <Group key={group.id} title={group.label} description={group.note}>
           {paths.map((p) => (
             <button key={p} type="button" onClick={() => setOpen(p)}
-              className="flex items-center gap-3 p-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-              <Icon name="description" />
+              className="flex items-center gap-3 p-4 text-left outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <Icon name="document" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium">{p.split("/").pop()}</span>
                 <span className="truncate font-mono text-xs text-muted-foreground">{p}</span>
               </span>
               <span className="text-xs text-muted-foreground">Edit</span>
-              <Icon name="chevron_right" />
+              <Icon name="chevron--right" />
             </button>
           ))}
         </Group>
@@ -179,7 +179,7 @@ export function UpkeepSection() {
     <SettingsPage title="Upkeep" description={`${brand.name} keeps the workspace's hooks, rules and identities set up on this device, so you don't have to. It checks on a schedule and whenever you ask.`}>
       <div className="flex items-center gap-4 rounded-lg border bg-card p-5">
         <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${waiting.length > 0 ? "bg-warning-surface text-warning-text" : "bg-positive-surface text-positive-text"}`}>
-          <span className={scan.isPending ? "flex animate-spin" : "flex"}><Icon name={scan.isPending ? "autorenew" : "health_and_safety"} /></span>
+          <span className={scan.isPending ? "flex animate-spin" : "flex"}><Icon name={scan.isPending ? "renew" : "health-cross"} /></span>
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-base font-semibold">

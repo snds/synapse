@@ -12,7 +12,7 @@ export function PlaceView() {
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <Icon name={known ? "construction" : "explore_off"} />
+            <Icon name={known ? "construction" : "unknown"} />
           </EmptyMedia>
           <EmptyTitle>{known ? `${placeLabel(place)} isn't built yet` : "There's no place at this address"}</EmptyTitle>
           <EmptyDescription>{known ? "It arrives with a later item." : "Pick a place in the sidebar."}</EmptyDescription>

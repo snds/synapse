@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Icon, IconButton, Separator, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetHeaderActions, SheetTitle } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { webBaseQuery } from "@/lib/engine";
 import { appLink, linkText, webLink } from "@/lib/links";
 import { useInPlaceSource } from "@/components/InPlace";
@@ -63,11 +63,11 @@ export function DetailSheet({ open, onClose, onBack, kind, title, description, b
                   where the sheet takes the full width, still needs a way back to the list. */}
               {onBack ? (
                 <span className="-ml-2 flex">
-                  <IconButton label="Back" icon="arrow_back" size="icon-sm" onClick={onBack} />
+                  <IconButton label="Back" icon="arrow--left" size="icon-sm" onClick={onBack} />
                 </span>
               ) : (
                 <span className="-ml-2 flex min-[1100px]:hidden">
-                  <IconButton label="Back to the list" icon="arrow_back" size="icon-sm" onClick={onClose} />
+                  <IconButton label="Back to the list" icon="arrow--left" size="icon-sm" onClick={onClose} />
                 </span>
               )}
               <p className="type-overline flex-1 text-muted-foreground">{kind}</p>
@@ -81,8 +81,8 @@ export function DetailSheet({ open, onClose, onBack, kind, title, description, b
             {description && <SheetDescription>{description}</SheetDescription>}
             {/* Opened in place from another page: the way to its own page, with this sheet open there. */}
             {source && (
-              <button type="button" onClick={source.go} className="type-support flex items-center gap-1 self-start text-primary underline-offset-2 outline-none hover:underline focus-visible:underline">
-                {source.label} <Icon name="arrow_forward" />
+              <button type="button" onClick={source.go} className="type-support flex items-center gap-1 self-start text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline">
+                {source.label} <Icon name="arrow--right" />
               </button>
             )}
           </SheetHeader>
@@ -114,9 +114,9 @@ export function SheetSection({ title, count, defaultOpen = false, children }: {
 }) {
   return (
     <details open={defaultOpen} className="group border-b last:border-b-0">
-      <summary className="type-group-title flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 outline-none select-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+      <summary className="type-group-title flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 outline-none select-none hover:bg-state-hover focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
         <span className="flex text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none">
-          <Icon name="chevron_right" />
+          <Icon name="chevron--right" />
         </span>
         <span className="flex-1">{title}</span>
         {count !== undefined && <span className="type-meta font-normal text-muted-foreground tabular-nums">{count.toLocaleString()}</span>}

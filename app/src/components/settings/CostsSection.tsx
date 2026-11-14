@@ -1,6 +1,6 @@
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@unicron/ui";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { useCostLimits } from "@/components/Remedies";
 import { Group, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { DEFAULT_LIMITS, likelyCost, limitsOf, RATE_PER_MILLION, usd, type CostLimits } from "@/lib/cost";

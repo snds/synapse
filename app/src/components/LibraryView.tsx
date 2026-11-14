@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import {
   Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, type IconName, Input, NativeSelect, NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea, ToggleGroup, ToggleGroupItem,
 } from "@unicron/ui";
@@ -86,7 +86,7 @@ export function LibraryView() {
                 <CopyLink primary path={file} anchor={item} label="Copy a link to this file" />
                 <IconButton
                   label={details ? "Hide the file's details" : "Show the file's details"}
-                  icon={details ? "right_panel_close" : "right_panel_open"}
+                  icon={details ? "open-panel--filled--right" : "open-panel--right"}
                   aria-pressed={details}
                   onClick={() => setDetails(!details)}
                 />
@@ -96,7 +96,7 @@ export function LibraryView() {
           ) : (
             <Empty>
               <EmptyHeader>
-                <EmptyMedia variant="icon"><Icon name="description" /></EmptyMedia>
+                <EmptyMedia variant="icon"><Icon name="document" /></EmptyMedia>
                 <EmptyTitle>Pick a file to read or edit</EmptyTitle>
                 <EmptyDescription>Saving goes through the writer: it never overwrites a change made elsewhere.</EmptyDescription>
               </EmptyHeader>
@@ -220,10 +220,10 @@ function FolderItems({ folder, depth, expanded, toggle, selected, flagged, onOpe
               type="button"
               aria-expanded={open}
               onClick={() => toggle(f.path)}
-              className="flex w-full items-center gap-1 py-1 pr-2 text-left outline-none hover:bg-muted/60 focus-visible:bg-muted"
+              className="flex w-full items-center gap-1 py-1 pr-2 text-left outline-none hover:bg-state-hover focus-visible:bg-accent"
               style={{ paddingLeft: 8 + depth * 12 }}
             >
-              <span className="flex text-muted-foreground"><Icon name={open ? "keyboard_arrow_down" : "chevron_right"} /></span>
+              <span className="flex text-muted-foreground"><Icon name={open ? "chevron--down" : "chevron--right"} /></span>
               <span className="truncate">{f.name}</span>
             </button>
             {open && (
@@ -257,8 +257,8 @@ function FileRow({ entry, depth, selected, flagged, onOpen, full }: {
       onClick={() => onOpen(entry.path)}
       title={entry.title ?? entry.path}
       className={cn(
-        "flex w-full items-center gap-1.5 py-1 pr-2 text-left outline-none focus-visible:bg-muted",
-        selected ? "bg-accent font-medium" : "hover:bg-muted/60",
+        "flex w-full items-center gap-1.5 py-1 pr-2 text-left outline-none focus-visible:bg-accent",
+        selected ? "bg-primary-soft font-medium edge-l" : "hover:bg-state-hover",
       )}
       style={{ paddingLeft: 8 + depth * 12 + 16 }}
     >
@@ -453,11 +453,11 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
         <span className="selectable min-w-0 flex-1 truncate font-mono text-muted-foreground" title={path}>{path}</span>
         {issues.length > 0 && (
           <Badge variant="outline">
-            <Icon name="error" data-icon="inline-start" /> {issues.length} {issues.length === 1 ? "issue" : "issues"}
+            <Icon name="warning" data-icon="inline-start" /> {issues.length} {issues.length === 1 ? "issue" : "issues"}
           </Badge>
         )}
         {readonly ? (
-          <Badge variant="outline"><Icon name="lock" data-icon="inline-start" /> Read-only</Badge>
+          <Badge variant="outline"><Icon name="locked" data-icon="inline-start" /> Read-only</Badge>
         ) : (
           <span role="status" aria-live="polite" className={cn("flex items-center gap-1.5 whitespace-nowrap", state === "error" || state === "deleted" ? "text-danger-text" : state === "conflict" || state === "busy" ? "text-warning-text" : "text-muted-foreground")}>
             {state === "saving" && <Spinner />}
@@ -484,7 +484,7 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
         {readonly ? (
           <Empty>
             <EmptyHeader>
-              <EmptyMedia variant="icon"><Icon name="lock" /></EmptyMedia>
+              <EmptyMedia variant="icon"><Icon name="locked" /></EmptyMedia>
               <EmptyTitle>This file can't be edited here</EmptyTitle>
               <EmptyDescription>{readonly}</EmptyDescription>
             </EmptyHeader>
@@ -563,7 +563,7 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
               <div className="flex flex-col gap-2">
                 {(["mine", "theirs"] as const).map((side) => (
                   <div key={side} className={cn("overflow-hidden rounded-md border", choices[n] !== side && choices[n] !== "both" && "opacity-60")}>
-                    <p className="border-b bg-muted px-2 py-1 type-meta font-medium text-muted-foreground">{side === "mine" ? "Yours" : "On disk"}</p>
+                    <p className="border-b bg-accent px-2 py-1 type-meta font-medium text-muted-foreground">{side === "mine" ? "Yours" : "On disk"}</p>
                     <pre className="selectable max-h-40 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">{c[side] || "(removed)"}</pre>
                   </div>
                 ))}
@@ -619,9 +619,9 @@ function LibraryInspector({ path, answer, editor, version, entries, onOpen }: {
         <Outline text={text} editor={editor} />
       </div>
       <div className="flex flex-wrap gap-1 border-t p-2">
-        {control("properties", "tune", "Properties")}
+        {control("properties", "settings--adjust", "Properties")}
         {control("links", "link", "Links")}
-        {control("checks", "rule", "Checks", issues)}
+        {control("checks", "checkmark--outline", "Checks", issues)}
       </div>
       <Sheet open={open !== null} onOpenChange={(next) => !next && setOpen(null)} modal={false}>
         <SheetContent backdrop={false} size="md" beforeContent={<TitleBarDragStrip />}>
@@ -747,7 +747,7 @@ function FactsInText({ text, editor }: { text: string; editor: React.RefObject<E
         {slots.map((s, n) => (
           <li key={n} className="flex flex-col gap-1">
             <div className="flex items-center gap-1">
-              <button type="button" className="min-w-0 truncate text-left font-mono text-xs text-primary underline-offset-2 hover:underline" onClick={() => editor.current?.focusAt(s.from)}>
+              <button type="button" className="min-w-0 truncate text-left font-mono text-xs text-primary-text underline-offset-2 hover:underline" onClick={() => editor.current?.focusAt(s.from)}>
                 {s.fact}
               </button>
               <span className="min-w-0 truncate text-xs text-muted-foreground">= {s.value}</span>
@@ -863,7 +863,7 @@ function Outline({ text, editor }: { text: string; editor: React.RefObject<Edito
         <li key={n}>
           <button
             type="button"
-            className="w-full truncate py-1 pr-3 text-left outline-none hover:bg-muted/60 focus-visible:bg-muted"
+            className="w-full truncate py-1 pr-3 text-left outline-none hover:bg-state-hover focus-visible:bg-accent"
             style={{ paddingLeft: 12 + (h.level - 1) * 12 }}
             onClick={() => editor.current?.focusAt(h.from)}
           >
@@ -902,7 +902,7 @@ function Links({ path, text, entries, onOpen }: { path: string; text: string; en
           <ul className="flex flex-col gap-0.5 text-sm">
             {sources.map(([source, kinds]) => (
               <li key={source} className="flex items-center gap-2">
-                <button type="button" className="min-w-0 truncate text-left text-primary underline-offset-2 hover:underline" onClick={() => onOpen(source)}>{source}</button>
+                <button type="button" className="min-w-0 truncate text-left text-primary-text underline-offset-2 hover:underline" onClick={() => onOpen(source)}>{source}</button>
                 <span className="shrink-0 text-xs text-muted-foreground">{[...new Set(kinds)].join(", ")}</span>
               </li>
             ))}
@@ -918,7 +918,7 @@ function Links({ path, text, entries, onOpen }: { path: string; text: string; en
             {out.map(([target, resolved]) => (
               <li key={target}>
                 {resolved ? (
-                  <button type="button" className="truncate text-left text-primary underline-offset-2 hover:underline" onClick={() => onOpen(resolved)}>{target}</button>
+                  <button type="button" className="truncate text-left text-primary-text underline-offset-2 hover:underline" onClick={() => onOpen(resolved)}>{target}</button>
                 ) : (
                   <span className="text-danger-text">{target} <span className="text-xs">(not found)</span></span>
                 )}
@@ -939,7 +939,7 @@ function Checks({ path, answer }: { path: string; answer: FileAnswer }) {
   return (
     <div className="flex flex-col gap-4 p-4">
       {answer.issues.length === 0 ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Icon name="check_circle" /> The checks found nothing in this file.</p>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Icon name="checkmark--outline" /> The checks found nothing in this file.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {answer.issues.map((i, n) => (
@@ -954,7 +954,7 @@ function Checks({ path, answer }: { path: string; answer: FileAnswer }) {
       {waiting.map((p) => (
         <div key={p.id}>
           <Button variant="outline" onClick={() => void navigate({ to: "/health", search: { tab: "fixes", fix: p.id } })}>
-            <Icon name="build" /> A fix is waiting: {p.title}
+            <Icon name="tools" /> A fix is waiting: {p.title}
           </Button>
         </div>
       ))}

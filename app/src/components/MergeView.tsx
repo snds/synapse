@@ -4,7 +4,7 @@ import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
   EmptyMedia, EmptyTitle, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner,
 } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { MoreList } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { api, SOURCE } from "@/lib/engine";
@@ -51,7 +51,7 @@ export function MergeView() {
         <div className="flex-1" />
         {SOURCE === "sample" && <SampleTag />}
         <Button variant="outline" onClick={() => setAsking(true)}>
-          <Icon name="input" /> {planned ? "Another folder…" : "Pick a folder…"}
+          <Icon name="workspace--import" /> {planned ? "Another folder…" : "Pick a folder…"}
         </Button>
       </PaneBar>
       {planned ? (
@@ -66,7 +66,7 @@ export function MergeView() {
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Icon name="input" />
+              <Icon name="workspace--import" />
             </EmptyMedia>
             <EmptyTitle>Bring another workspace into this one</EmptyTitle>
             <EmptyDescription>
@@ -74,7 +74,7 @@ export function MergeView() {
               where a file differs, yours stays unless you choose otherwise. You see every item first, and it all arrives as one change you can undo.
             </EmptyDescription>
             <Button onClick={() => setAsking(true)}>
-              <Icon name="input" /> Pick a folder…
+              <Icon name="workspace--import" /> Pick a folder…
             </Button>
           </EmptyHeader>
         </Empty>
@@ -143,7 +143,7 @@ function Plan({ plan, choices, onChoose, onApply, busy }: {
           with the source{g.held.length > 0 && `, ${g.held.length} held back`}. It arrives as one change you can undo.
         </p>
         <Button disabled={n === 0 || busy} onClick={onApply}>
-          {busy ? <Spinner /> : <Icon name="input" />} Bring it in
+          {busy ? <Spinner /> : <Icon name="workspace--import" />} Bring it in
         </Button>
       </PaneBar>
       <Section id="inbox" title="Looks like something you have" count={g.inbox.length}>
@@ -244,7 +244,7 @@ function PickFolder({ open, onClose, onPlanned }: { open: boolean; onClose: () =
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!source.trim() || plan.isPending} onClick={() => plan.mutate()}>
-            {plan.isPending ? <Spinner /> : <Icon name="input" />} Plan the merge
+            {plan.isPending ? <Spinner /> : <Icon name="workspace--import" />} Plan the merge
           </Button>
         </DialogFooter>
       </DialogContent>

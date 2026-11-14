@@ -66,10 +66,10 @@ export function SettingsView() {
                       aria-current={section === it.id ? "page" : undefined}
                       className={cn(
                         "flex h-8 items-center gap-2.5 rounded-md px-2 type-support outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        section === it.id ? "bg-accent font-medium text-accent-foreground" : "text-foreground hover:bg-muted/60",
+                        section === it.id ? "bg-primary-soft font-medium text-foreground edge-l" : "text-foreground hover:bg-state-hover",
                       )}
                     >
-                      <Icon name={it.icon} fill={section === it.id} />
+                      <Icon name={it.icon} />
                       <span className="truncate">{it.label}</span>
                     </Link>
                   </li>

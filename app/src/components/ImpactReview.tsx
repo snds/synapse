@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import {
   AdaptiveSheetContent, Button, Icon, Input, Sheet, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Spinner,
 } from "@unicron/ui";
@@ -175,12 +175,12 @@ export function ImpactReview({ fact, open, onOpenChange }: { fact: string; open:
         <SheetFooter sticky>
           {!plan ? (
             <Button disabled={unchanged || busy || !reach.data} onClick={() => void review()}>
-              {busy ? <Spinner /> : <Icon name="preview" />} Review the change
+              {busy ? <Spinner /> : <Icon name="view" />} Review the change
             </Button>
           ) : (
             <>
               <Button disabled={busy} onClick={() => void accept()}>
-                {busy ? <Spinner /> : <Icon name="check" />} Accept: change {plan.proposal.files.length} {plan.proposal.files.length === 1 ? "file" : "files"}
+                {busy ? <Spinner /> : <Icon name="checkmark" />} Accept: change {plan.proposal.files.length} {plan.proposal.files.length === 1 ? "file" : "files"}
               </Button>
               <Button
                 variant="outline"

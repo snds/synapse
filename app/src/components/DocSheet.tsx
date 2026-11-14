@@ -38,7 +38,7 @@ export function DocSheet({ project, reference, onClose }: { project: string; ref
       actions={
         d?.place === "workspace" && (
           <Link to="/library" search={{ file: d.file, item: d.anchor && !missing ? d.anchor : undefined }} className={cn(buttonVariants({ variant: "outline" }))}>
-            <Icon name="open_in_new" /> Open in Library
+            <Icon name="launch" /> Open in Library
           </Link>
         )
       }
@@ -48,7 +48,7 @@ export function DocSheet({ project, reference, onClose }: { project: string; ref
         {q.isError && <p className="px-4 py-3 text-sm text-danger-text">Couldn't open it: {String(q.error)}</p>}
         {missing && (
           <p role="status" className="flex items-start gap-1.5 bg-warning-surface px-4 py-2 text-sm text-warning-text">
-            <Icon name="warning" data-icon="inline-start" />
+            <Icon name="warning--alt" data-icon="inline-start" />
             <span>
               “#{d.anchor}” isn't in this doc, so it opens at the top. <span className="font-mono">sy asks check</span> lists it too.
             </span>

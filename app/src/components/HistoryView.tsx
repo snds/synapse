@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Badge, Icon, Skeleton } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Page, SampleTag } from "@/components/Page";
 import { useWhen } from "@/components/settings/region-prefs";
@@ -67,9 +67,9 @@ export function HistoryView() {
 
 function Signed({ o }: { o: Override }) {
   return o.verified ? (
-    <span className="flex items-center gap-1 text-positive-text"><Icon name="verified" /> Signed</span>
+    <span className="flex items-center gap-1 text-positive-text"><Icon name="checkmark--outline" /> Signed</span>
   ) : (
-    <span className="flex items-center gap-1 text-danger-text" title={o.verify_note}><Icon name="gpp_bad" /> Not verified</span>
+    <span className="flex items-center gap-1 text-danger-text" title={o.verify_note}><Icon name="rule--cancelled" /> Not verified</span>
   );
 }
 
@@ -100,7 +100,7 @@ function OverrideSheet({ o, onClose }: { o?: Override; onClose: () => void }) {
                   url ? (
                     <a
                       href={url}
-                      className="font-mono text-primary underline underline-offset-2 hover:no-underline"
+                      className="font-mono text-primary-text underline underline-offset-2 hover:no-underline"
                       onClick={(e) => {
                         if (!IN_APP) return;
                         e.preventDefault();

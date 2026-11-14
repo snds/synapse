@@ -111,10 +111,10 @@ export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof use
         render={<Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-muted-foreground" />}
         aria-label={`Where ${label ?? "this setting"} applies: ${short(current)}`}
       >
-        <Icon name={current.kind === "everywhere" ? "public" : current.kind === "device" ? "computer" : current.kind === "persona" ? "badge" : "web_asset"} />
+        <Icon name={current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "persona" ? "user--identification" : "gui"} />
         {short(current)}
         {pref.overrides.length > 0 && <span className="rounded border px-1 type-meta">+{pref.overrides.length}</span>}
-        <Icon name="keyboard_arrow_down" />
+        <Icon name="chevron--down" />
       </DropdownMenuTrigger>
       {/* The trigger is a small chip, so the menu fits its items instead of the chip. */}
       <DropdownMenuContent align="end" width="fit">
@@ -163,7 +163,7 @@ export function More({ label, children, defaultOpen }: { label: string; children
   return (
     <details className="group flex flex-col gap-3 rounded-lg border bg-card" open={defaultOpen}>
       <summary className="flex cursor-pointer list-none items-center gap-2 p-4 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <span className="flex transition-transform group-open:rotate-90"><Icon name="chevron_right" /></span>
+        <span className="flex transition-transform group-open:rotate-90"><Icon name="chevron--right" /></span>
         {label}
       </summary>
       <div className="flex flex-col gap-6 border-t p-4">{children}</div>

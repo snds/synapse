@@ -7,7 +7,7 @@ import {
   ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { RunBadge, SeverityBadge, SeverityIcon, type RunState } from "@/components/Status";
@@ -65,9 +65,9 @@ export function ImportView() {
         </Button>
       </PaneBar>
       {list.isPending ? (
-        <Notice icon="hourglass_top" title="Reading the imports…" />
+        <Notice icon="hourglass" title="Reading the imports…" />
       ) : list.isError ? (
-        <Notice icon="error" title="Couldn't read the imports">
+        <Notice icon="warning" title="Couldn't read the imports">
           <EmptyDescription>{String(list.error)}</EmptyDescription>
         </Notice>
       ) : !current ? (
@@ -110,7 +110,7 @@ function Notice({ icon, title, children }: { icon: IconName; title: string; chil
   );
 }
 
-const STEP_ICON: Record<Step["status"], IconName> = { done: "check_circle", current: "radio_button_checked", later: "radio_button_unchecked", failed: "error" };
+const STEP_ICON: Record<Step["status"], IconName> = { done: "checkmark--filled", current: "radio-button--checked", later: "radio-button", failed: "warning--filled" };
 
 /** The five steps as a row of words, so where an import stands reads at a glance. */
 function StepRow({ info }: { info: ImportInfo }) {
@@ -128,7 +128,7 @@ function StepRow({ info }: { info: ImportInfo }) {
             s.status === "failed" && "text-danger-text",
           )}
         >
-          <Icon name={STEP_ICON[s.status]} fill={s.status === "done" || s.status === "failed"} />
+          <Icon name={STEP_ICON[s.status]} />
           {s.label}
           <span className="sr-only">: {s.status === "done" ? "done" : s.status === "current" ? "now" : s.status === "failed" ? "stopped" : "to come"}</span>
         </li>
@@ -291,7 +291,7 @@ function Scan({ info }: { info: ImportInfo }) {
             tools only, in its own empty folder.
           </p>
           <Button onClick={() => setAsking(true)}>
-            <Icon name="travel_explore" /> Start the scan…
+            <Icon name="search--locate" /> Start the scan…
           </Button>
         </div>
       )}
@@ -367,7 +367,7 @@ function ConfirmScan({ info, open, onClose }: { info: ImportInfo; open: boolean;
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={start.isPending} onClick={() => start.mutate()}>
-            {start.isPending ? <Spinner /> : <Icon name="travel_explore" />} Start the scan
+            {start.isPending ? <Spinner /> : <Icon name="search--locate" />} Start the scan
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -435,7 +435,7 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
                 onClick={() => onOpen(f.id)}
                 className={cn(
                   "grid w-full grid-cols-[20px_minmax(0,1fr)_5.5rem] items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-accent",
-                  selected === f.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+                  selected === f.id ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
                 )}
               >
                 <SeverityIcon severity={f.severity} />
@@ -499,7 +499,7 @@ function FindingSheet({ importId, finding, decision, onClose }: { importId: stri
               <Icon name="edit" /> Edit…
             </Button>
             <Button onClick={() => decide.mutate({ d: "accept" })} aria-pressed={decision?.decision === "accept"}>
-              <Icon name="check" /> Accept
+              <Icon name="checkmark" /> Accept
             </Button>
           </>
         ))
@@ -596,7 +596,7 @@ function FixBack({ info, accepted }: { info: ImportInfo; accepted: number }) {
               : "The original wasn't a git workspace, so its fixes are copied by hand."}
           </p>
           <Button variant="outline" disabled={!git || accepted === 0} onClick={() => setOpen(true)}>
-            <Icon name="call_split" /> Send fixes back…
+            <Icon name="branch" /> Send fixes back…
           </Button>
         </div>
       )}
@@ -628,7 +628,7 @@ function FixBack({ info, accepted }: { info: ImportInfo; accepted: number }) {
                 } else send.mutate();
               }}
             >
-              {send.isPending ? <Spinner /> : <Icon name="call_split" />} {owner === "personal" ? "Make the branch" : "Send nothing"}
+              {send.isPending ? <Spinner /> : <Icon name="branch" />} {owner === "personal" ? "Make the branch" : "Send nothing"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -710,7 +710,7 @@ function Write({ info }: { info: ImportInfo }) {
               />
             </div>
             <Button disabled={!dest.trim() || write.isPending} onClick={() => write.mutate()}>
-              {write.isPending ? <Spinner /> : <Icon name="create_new_folder" />} Write the new workspace
+              {write.isPending ? <Spinner /> : <Icon name="folder--add" />} Write the new workspace
             </Button>
           </div>
           <p id="import-dest-help" className="text-xs text-muted-foreground">

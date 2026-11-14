@@ -6,7 +6,7 @@ import {
   EmptyMedia, EmptyTitle, Icon, Spinner, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, type IconName, cn,
 } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { IssueDetails, ProposalDetails } from "@/components/Inspector";
 import { DecisionsSheet } from "@/components/InPlace";
@@ -48,10 +48,10 @@ function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: strin
   const proposals = useQuery(proposalsQuery);
   const order = { proposed: 0, applied: 1, undone: 2, dismissed: 3, superseded: 4 };
   const list = [...(proposals.data ?? [])].sort((a, b) => order[a.state] - order[b.state] || b.id.localeCompare(a.id));
-  if (proposals.isPending) return <Notice icon="hourglass_top" title="Reading the proposals…" />;
+  if (proposals.isPending) return <Notice icon="hourglass" title="Reading the proposals…" />;
   if (list.length === 0)
     return (
-      <Notice icon="check_circle" title="No fixes waiting">
+      <Notice icon="checkmark--outline" title="No fixes waiting">
         <EmptyDescription>When a changed file has a mechanical fix, it appears here as a diff to accept or reject.</EmptyDescription>
       </Notice>
     );
@@ -65,7 +65,7 @@ function Fixes({ selected, onSelect }: { selected?: string; onSelect: (id: strin
             onClick={() => onSelect(p.id)}
             className={cn(
               "grid w-full grid-cols-[96px_minmax(0,1fr)] items-center gap-3 px-6 py-3 text-left outline-none focus-visible:bg-accent",
-              selected === p.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+              selected === p.id ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
             )}
           >
             <span className="text-xs font-medium capitalize">{p.state === "proposed" ? "Waiting" : p.state === "superseded" ? "Replaced" : p.state}</span>
@@ -102,16 +102,16 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
   });
   const list = offered(tools.data ?? []);
   const all = jobs.data ?? [];
-  if (tools.isPending) return <Notice icon="hourglass_top" title="Reading the workspace's tools…" />;
+  if (tools.isPending) return <Notice icon="hourglass" title="Reading the workspace's tools…" />;
   if (tools.isError)
     return (
-      <Notice icon="error" title="Couldn't read the workspace's tools">
+      <Notice icon="warning" title="Couldn't read the workspace's tools">
         <EmptyDescription>{String(tools.error)}</EmptyDescription>
       </Notice>
     );
   if (list.length === 0)
     return (
-      <Notice icon="build" title="No workspace tools to run">
+      <Notice icon="tools" title="No workspace tools to run">
         <EmptyDescription>Health runs doctor, the harness and the nightly rebuild once the workspace has a tool.json for each.</EmptyDescription>
       </Notice>
     );
@@ -124,7 +124,7 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
           const writes = o.info.safety !== "read-only";
           const current = !!last && selected === last.id;
           return (
-            <li key={`${o.tool} ${o.run}`} className={cn("flex items-center gap-3 pr-6", current ? "bg-accent text-accent-foreground" : "")}>
+            <li key={`${o.tool} ${o.run}`} className={cn("flex items-center gap-3 pr-6", current ? "bg-primary-soft text-foreground edge-l" : "")}>
               <button
                 type="button"
                 disabled={!last}
@@ -132,7 +132,7 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
                 onClick={() => last && onSelect(last.id)}
                 className={cn(
                   "grid min-w-0 flex-1 grid-cols-[96px_minmax(0,1fr)] items-center gap-3 py-3 pl-6 text-left outline-none focus-visible:bg-accent",
-                  last && !current && "hover:bg-muted/60",
+                  last && !current && "hover:bg-state-hover",
                 )}
               >
                 <RunBadge state={stateOf(last)} className="justify-self-start" />
@@ -152,7 +152,7 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
                 disabled={going || start.isPending}
                 onClick={() => (writes ? setAsking(o) : start.mutate({ o, allow: false }))}
               >
-                {going ? <Spinner /> : <Icon name={writes ? "build" : "play_arrow"} />}
+                {going ? <Spinner /> : <Icon name={writes ? "tools" : "play"} />}
                 {going ? "Running" : "Run"}
               </Button>
             </li>
@@ -173,7 +173,7 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
                 setAsking(null);
               }}
             >
-              <Icon name="build" /> {asking?.label}
+              <Icon name="tools" /> {asking?.label}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -189,16 +189,16 @@ function Tools({ selected, onSelect }: { selected?: string; onSelect: (id: strin
 function Scores() {
   const scores = useQuery(importScoresQuery);
   const rows = withTrend(scores.data ?? []);
-  if (scores.isPending) return <Notice icon="hourglass_top" title="Reading the scorecards…" />;
+  if (scores.isPending) return <Notice icon="hourglass" title="Reading the scorecards…" />;
   if (scores.isError)
     return (
-      <Notice icon="error" title="Couldn't read the scorecards">
+      <Notice icon="warning" title="Couldn't read the scorecards">
         <EmptyDescription>{String(scores.error)}</EmptyDescription>
       </Notice>
     );
   if (rows.length === 0)
     return (
-      <Notice icon="fact_check" title="No scorecards yet">
+      <Notice icon="list--checked" title="No scorecards yet">
         <EmptyDescription>Each workspace an import writes is scored against its source: coverage, edges, checks, routing, cost and repeatability.</EmptyDescription>
       </Notice>
     );
@@ -212,7 +212,7 @@ function Scores() {
             <Link
               to="/import"
               search={{ id: r.import }}
-              className="grid w-full grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 px-6 py-3 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+              className="grid w-full grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 px-6 py-3 text-left outline-none hover:bg-state-hover focus-visible:bg-accent"
             >
               <RunBadge state={failed ? "failed" : "passed"} label={failed ? `${failed} failed` : "All pass"} className="justify-self-start" />
               <span className="min-w-0">
@@ -337,11 +337,11 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
           </span>
           {/* A folded group shows a loader while any of its files is being fixed (D192). */}
           <FixMark paths={[...new Set(g.issues.flatMap((i) => i.nodes))]} />
-          <span className={cn("flex pr-1 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron_right" /></span>
+          <span className={cn("flex pr-1 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")}><Icon name="chevron--right" /></span>
         </span>
       </HealthRow>
       {open && (
-        <ul id={id} className="divide-y border-t bg-muted/20" aria-label={groupTitle(g)}>
+        <ul id={id} className="divide-y border-t bg-accent/20" aria-label={groupTitle(g)}>
           {g.issues.map((i) => (
             <li key={i.id}>
               <IssueRow i={i} selected={selected} onSelect={onSelect} nested />
@@ -357,7 +357,7 @@ function CheckGroupItem({ g, remedy, withAction, selected, onSelect, onReview }:
 function RemedyAction({ remedy, checks, count, onReview, small }: { remedy: Remedy; checks: string[]; count: number; onReview: () => void; small?: boolean }) {
   // One check's action is secondary to its section's, so it's an outline button (same height).
   const variant = small ? "outline" : "default";
-  if (remedy === "waiting") return <Button variant={variant} onClick={onReview}><Icon name="rule" /> Review</Button>;
+  if (remedy === "waiting") return <Button variant={variant} onClick={onReview}><Icon name="test-tool" /> Review</Button>;
   if (remedy === "automatic") return <DraftAutomatic checks={checks} variant={variant} label={small ? "Draft these" : `Draft ${counted(count, "fix", "fixes")}`} />;
   // Across kinds of fix it's a bulk fix, made and committed; one kind is drafted for review.
   if (remedy === "agent") return <AgentFix scope={{ checks }} variant={variant} label={small ? "Draft these" : checks.length > 1 ? `Fix ${count.toLocaleString()}` : "Draft fixes"} />;
@@ -553,14 +553,14 @@ export function HealthView() {
       </PaneBar>
 
       {overview.isPending ? (
-        <Notice icon="hourglass_top" title="Reading the workspace…" />
+        <Notice icon="hourglass" title="Reading the workspace…" />
       ) : overview.isError ? (
-        <Notice icon="error" title="Couldn't read the workspace">
+        <Notice icon="warning" title="Couldn't read the workspace">
           <EmptyDescription>{String(overview.error)}</EmptyDescription>
           <Button variant="outline" onClick={() => overview.refetch()}>Try again</Button>
         </Notice>
       ) : rows.length === 0 ? (
-        <Notice icon="check_circle" title={severity ? `No ${severity} issues` : "No issues"}>
+        <Notice icon="checkmark--outline" title={severity ? `No ${severity} issues` : "No issues"}>
           <EmptyDescription>The index found nothing at this level.</EmptyDescription>
         </Notice>
       ) : (

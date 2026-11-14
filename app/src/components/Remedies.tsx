@@ -3,7 +3,7 @@ import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { usePref } from "@/components/settings/store";
 import { COST_LIMITS_KEY, DEFAULT_LIMITS, likelyCost, limitsOf, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
@@ -68,7 +68,7 @@ export function DraftAutomatic({ checks, label = "Draft the fixes", variant = "d
   });
   return (
     <Button variant={variant} disabled={draft.isPending} onClick={() => draft.mutate()}>
-      {draft.isPending ? <Spinner /> : <Icon name="build_circle" />} {label}
+      {draft.isPending ? <Spinner /> : <Icon name="tools" />} {label}
     </Button>
   );
 }
@@ -79,7 +79,7 @@ export const TONE_BAND: Record<Tone, string> = {
   success: "bg-positive-surface",
   info: "bg-info-surface",
   warning: "bg-warning-surface",
-  muted: "bg-muted",
+  muted: "bg-accent",
 };
 export const TONE_INK: Record<Tone, string> = {
   brand: "text-brand-text",
@@ -114,8 +114,8 @@ export function FixMark({ paths }: { paths: string[] }) {
   if (paths.some((p) => drafting.has(p))) return <Spinner aria-label="Fixing" />;
   const states = paths.map((p) => finished.get(p)).filter(Boolean);
   if (states.length === 0) return null;
-  if (states.every((s) => s === "drafted")) return <span className="flex text-positive-text" title="Fixed"><Icon name="check_circle" /><span className="sr-only">Fixed</span></span>;
-  return <span className="flex text-warning-text" title="Needs a look"><Icon name="error" /><span className="sr-only">Needs a look</span></span>;
+  if (states.every((s) => s === "drafted")) return <span className="flex text-positive-text" title="Fixed"><Icon name="checkmark--outline" /><span className="sr-only">Fixed</span></span>;
+  return <span className="flex text-warning-text" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
 }
 
 /**
@@ -144,7 +144,7 @@ export function AgentFix({ scope, label, variant = "default" }: {
   return (
     <>
       <Button variant={variant} onClick={() => setOpen(true)}>
-        <Icon name={bulk ? "build_circle" : "edit_note"} /> {`${label ?? (bulk ? "Fix" : "Draft")}…`}
+        <Icon name={bulk ? "tools" : "edit"} /> {`${label ?? (bulk ? "Fix" : "Draft")}…`}
       </Button>
       {open && <ConfirmAgentFix scope={scope} bulk={bulk} onClose={() => setOpen(false)} />}
     </>
@@ -170,7 +170,7 @@ function FileNames({ files }: { files: string[] }) {
       {rest > 0 && (
         <>
           {" "}
-          <button type="button" className="text-primary underline-offset-2 outline-none hover:underline focus-visible:underline" aria-expanded={all} onClick={() => setAll(true)}>
+          <button type="button" className="text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline" aria-expanded={all} onClick={() => setAll(true)}>
             and {rest.toLocaleString()} more
           </button>
         </>
@@ -267,7 +267,7 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
         <DialogFooter sticky>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!e?.files || start.isPending} onClick={() => start.mutate()}>
-            {start.isPending ? <Spinner /> : <Icon name="play_arrow" />} Start
+            {start.isPending ? <Spinner /> : <Icon name="play" />} Start
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -285,7 +285,7 @@ function LikelyCost({ tokens: n, limits, onSettings }: { tokens: number; limits:
   const likely = likelyCost(n);
   const stops = mayStop(n, limits);
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2.5">
+    <div className="flex flex-col gap-1 rounded-md bg-accent px-3 py-2.5">
       <div className="flex items-center gap-2">
         <span className="type-support">Likely cost</span>
         <Tooltip>
@@ -297,7 +297,7 @@ function LikelyCost({ tokens: n, limits, onSettings }: { tokens: number; limits:
         <span className="flex-1" />
         <button
           type="button"
-          className="type-support text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+          className="type-support text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline"
           onClick={() => {
             onSettings();
             void navigate({ to: "/settings", search: { section: "costs" } });
@@ -376,12 +376,12 @@ export function AgentFixStatus({ className }: { className?: string }) {
       </p>
       {last.commit_failed && last.proposal && (
         <Button variant="ghost" disabled={commit.isPending} onClick={() => commit.mutate(last.proposal!.id)}>
-          {commit.isPending ? <Spinner /> : <Icon name="refresh" />} Commit again
+          {commit.isPending ? <Spinner /> : <Icon name="renew" />} Commit again
         </Button>
       )}
       {last.proposal?.state === "proposed" && (
         <Button variant="ghost" onClick={() => review(last.proposal!.id)}>
-          Review <Icon name="chevron_right" />
+          Review <Icon name="chevron--right" />
         </Button>
       )}
       {why && (

@@ -21,12 +21,12 @@ export function CopyBlock({ text, className, children }: { text: string; classNa
   return (
     <div className="group/copy relative">
       {children ?? (
-        <pre className={cn("selectable overflow-auto rounded-md bg-muted p-3 pr-10 font-mono text-xs whitespace-pre-wrap", className)}>{text}</pre>
+        <pre className={cn("selectable overflow-auto rounded-md bg-accent p-3 pr-10 font-mono text-xs whitespace-pre-wrap", className)}>{text}</pre>
       )}
       <span className="absolute top-1.5 right-1.5">
         <IconButton
           label={state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy: select the text instead" : "Copy"}
-          icon={state === "copied" ? "check" : state === "failed" ? "error" : "content_copy"}
+          icon={state === "copied" ? "checkmark" : state === "failed" ? "warning" : "copy"}
           size="icon-sm"
           onClick={copy}
         />

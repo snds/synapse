@@ -56,7 +56,7 @@ test("the channel's name, the version line and the switch", () => {
   assert.equal(updateWords.channel("stable"), "stable channel");
   assert.deepEqual(
     [updateWords.check, updateWords.restart, updateWords.reload, updateWords.autoCheck],
-    ["Check for updates", "Restart to update", "Reload app", "Check automatically"],
+    ["Check for updates", "Restart to update", "Reload app", "Check for updates automatically"],
   );
 });
 

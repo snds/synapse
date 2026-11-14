@@ -52,7 +52,7 @@ export function SkillPage() {
     <Page place="skills">
       <PaneBar className="px-6">
         <Link to="/skills" className={cn(buttonVariants({ variant: "ghost" }))}>
-          <Icon name="arrow_back" /> Domains & skills
+          <Icon name="arrow--left" /> Domains & skills
         </Link>
         {skill && (
           <>
@@ -67,7 +67,7 @@ export function SkillPage() {
         )}
         {skill && (
           <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "outline" }))}>
-            <Icon name="edit_note" /> Open in Library
+            <Icon name="edit" /> Open in Library
           </Link>
         )}
         {SOURCE === "sample" && <SampleTag />}
@@ -78,7 +78,7 @@ export function SkillPage() {
         ) : (
           <Empty>
             <EmptyHeader>
-              <EmptyMedia variant="icon"><Icon name="search_off" /></EmptyMedia>
+              <EmptyMedia variant="icon"><Icon name="search" /></EmptyMedia>
               <EmptyTitle>No skill here</EmptyTitle>
               <EmptyDescription>Nothing in the index is a skill at {path ?? "this address"}. It may have moved.</EmptyDescription>
             </EmptyHeader>

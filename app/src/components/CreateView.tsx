@@ -2,7 +2,7 @@ import { useState } from "react";
 import { counted } from "@/lib/remedy";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Checkbox, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner, Textarea, cn } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { MoreList } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { api, SOURCE } from "@/lib/engine";
@@ -48,7 +48,7 @@ export function CreateView() {
                 onClick={() => setStep(i)}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none focus-visible:bg-accent disabled:opacity-50",
-                  i === step ? "bg-accent font-medium text-accent-foreground" : "hover:bg-muted/60",
+                  i === step ? "bg-primary-soft font-medium text-foreground edge-l" : "hover:bg-state-hover",
                 )}
               >
                 <span className="w-5 text-right tabular-nums text-muted-foreground">{i + 1}</span>
@@ -235,7 +235,7 @@ function SkillEditor({ s, i, hubs, onChange, onRemove }: { s: SkillForm; i: numb
       )}
       <div>
         <Button variant="ghost" onClick={onRemove}>
-          <Icon name="delete" /> Remove
+          <Icon name="trash-can" /> Remove
         </Button>
       </div>
     </fieldset>
@@ -340,7 +340,7 @@ function Review({ form }: { form: Form }) {
             <Input id="create-dest" value={dest} onChange={(e) => setDest(e.target.value)} placeholder={`/Users/you/Projects/${spec.id}-workspace`} aria-describedby="create-dest-help" />
           </div>
           <Button disabled={!dest.trim() || !p || write.isPending} onClick={() => write.mutate()}>
-            {write.isPending ? <Spinner /> : <Icon name="create_new_folder" />} Create it
+            {write.isPending ? <Spinner /> : <Icon name="folder--add" />} Create it
           </Button>
         </div>
       </Field>

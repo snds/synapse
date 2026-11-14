@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CopyBlock } from "@/components/CopyBlock";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Badge, Button, Icon, Switch, cn } from "@unicron/ui";
 import { useState } from "react";
 import { DetailSheet, MoreList, SheetSection } from "@/components/DetailSheet";
@@ -34,7 +34,7 @@ function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
           <SheetSection title="What it reads" count={app.locations.length} defaultOpen>
             {over.length > 0 && (
               <p className="flex items-start gap-2 rounded-md bg-warning-surface px-3 py-2 text-sm text-warning-text">
-                <Icon name="warning" /> {over.length} {over.length === 1 ? "place is" : "places are"} over the app's size limit, so it may not read all of it.
+                <Icon name="warning--alt" /> {over.length} {over.length === 1 ? "place is" : "places are"} over the app's size limit, so it may not read all of it.
               </p>
             )}
             <MoreList
@@ -58,7 +58,7 @@ function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
               {app.detect.map((d, i) => (
                 <li key={i} className="flex items-start gap-2">
                   <span className={d.found ? "text-positive-text" : "text-muted-foreground"}>
-                    <Icon name={d.found ? "check_circle" : d.found === null ? "do_not_disturb_on" : "cancel"} />
+                    <Icon name={d.found ? "checkmark--outline" : d.found === null ? "subtract--alt" : "close--outline"} />
                   </span>
                   <span className="text-muted-foreground">{d.kind}</span>
                   <span className="min-w-0 flex-1 font-mono text-xs break-all">{d.value}</span>
@@ -133,7 +133,7 @@ function EntriesPanel({ labels }: { labels: Map<string, string> }) {
     <section aria-label="Entries placed in agent apps" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
       <h2 className="type-group-title">Entries placed in agent apps</h2>
       {/* D197: one switch, once; then new apps and removed entries are taken care of. */}
-      <label className="flex items-start gap-3 rounded-md bg-muted/40 p-3">
+      <label className="flex items-start gap-3 rounded-md bg-accent/40 p-3">
         <Switch checked={d.keep} disabled={keep.isPending} onCheckedChange={(on: boolean) => keep.mutate(on)} />
         <span className="flex flex-col">
           <span className="type-body-strong">Keep these tools in every agent app</span>
@@ -182,7 +182,7 @@ function EntriesPanel({ labels }: { labels: Map<string, string> }) {
               <Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
             </span>
           ) : (
-            <Button variant="outline" onClick={() => setConfirm(true)}><Icon name="link_off" /> Disconnect all</Button>
+            <Button variant="outline" onClick={() => setConfirm(true)}><Icon name="unlink" /> Disconnect all</Button>
           )}
         </div>
       )}
@@ -214,12 +214,12 @@ function HostedRow({ item, onCheck, busy }: { item: HostedItem; onCheck: (key: s
       {mixed(item) && <span className="type-meta text-muted-foreground">Mixed personas are allowed: each repo keeps its own identity and walls.</span>}
       {item.problems.map((p) => (
         <span key={p} className="flex items-start gap-1.5 type-support text-warning-text">
-          <Icon name="warning" /> {p}
+          <Icon name="warning--alt" /> {p}
         </span>
       ))}
       <span className="flex flex-wrap gap-2 pt-1">
         <Button variant="outline" disabled={busy} onClick={() => onCheck(item.key)}>
-          <Icon name="check" /> {connector ? "Checked: it's off" : "Checked today"}
+          <Icon name="checkmark" /> {connector ? "Checked: it's off" : "Checked today"}
         </Button>
         {connector && (
           <Button variant="ghost" disabled={busy} onClick={() => onCheck(item.key, "on")}>
@@ -340,7 +340,7 @@ function Connect({ app }: { app: AgentApp }) {
         </ul>
         <div>
           <Button variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>
-            <Icon name="link_off" /> Disconnect
+            <Icon name="unlink" /> Disconnect
           </Button>
         </div>
       </>
@@ -354,7 +354,7 @@ function Connect({ app }: { app: AgentApp }) {
         </p>
         <div>
           <Button variant="outline" disabled={!app.detected || review.isPending} onClick={() => review.mutate()}>
-            <Icon name="visibility" /> Review the change…
+            <Icon name="view" /> Review the change…
           </Button>
         </div>
       </>
@@ -417,7 +417,7 @@ export function AgentAppsSection({ app, onApp }: { app?: string; onApp: (id?: st
         onClick={() => onApp(a.id)}
         className={cn(
           "grid w-full grid-cols-[1fr_auto] items-center gap-3 px-4 py-2 text-left outline-none focus-visible:bg-accent",
-          selected?.id === a.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+          selected?.id === a.id ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
         )}
       >
         <span className="truncate text-sm">{a.label}</span>
@@ -435,7 +435,7 @@ export function AgentAppsSection({ app, onApp }: { app?: string; onApp: (id?: st
         <div className="flex-1" />
         {SOURCE === "sample" && <SampleTag />}
         <Button variant="outline" disabled={endpoints || apps.isFetching} onClick={() => setEndpoints(true)}>
-          <Icon name="lan" /> Check local model ports
+          <Icon name="vlan" /> Check local model ports
         </Button>
       </div>
       <div className="flex flex-col gap-5">

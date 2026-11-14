@@ -25,7 +25,7 @@ import { sampleApi, type Proposal } from "@/mock/data";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
 import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
 import { parseAppLink, type Target } from "@/lib/links";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, SessionRow, Skill, Ticket, WorkList };
 export type { WorkItem } from "@/generated/WorkItem";

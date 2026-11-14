@@ -6,7 +6,7 @@ import {
   ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Group, SettingsPage } from "@/components/settings/Controls";
 import {
   ago, policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
@@ -69,7 +69,7 @@ function NoPolicy({ policy }: { policy: PolicyState }) {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyMedia variant="icon"><Icon name="policy" /></EmptyMedia>
+        <EmptyMedia variant="icon"><Icon name="rule" /></EmptyMedia>
         <EmptyTitle>{m.title}</EmptyTitle>
         <EmptyDescription>{m.body}</EmptyDescription>
       </EmptyHeader>
@@ -78,17 +78,17 @@ function NoPolicy({ policy }: { policy: PolicyState }) {
 }
 
 function classIcon(c: string) {
-  return c === "personal" ? "person" : c === "employer" ? "work" : "badge";
+  return c === "personal" ? "user" : c === "employer" ? "portfolio" : "user--identification";
 }
 
 function StatusLine({ i }: { i: IdentityRow }) {
   if (i.status === "problem") {
-    return <span className="flex items-start gap-1.5 text-warning-text"><Icon name="error" /> {i.status_detail}</span>;
+    return <span className="flex items-start gap-1.5 text-warning-text"><Icon name="warning" /> {i.status_detail}</span>;
   }
   if (i.status === "ok") {
-    return <span className="flex items-center gap-1.5 text-positive-text"><Icon name="check_circle" /> Signs in</span>;
+    return <span className="flex items-center gap-1.5 text-positive-text"><Icon name="checkmark--outline" /> Signs in</span>;
   }
-  return <span className="flex items-center gap-1.5 text-muted-foreground"><Icon name="radio_button_unchecked" /> Not checked yet</span>;
+  return <span className="flex items-center gap-1.5 text-muted-foreground"><Icon name="radio-button" /> Not checked yet</span>;
 }
 
 function IdentitiesTab() {
@@ -110,7 +110,7 @@ function IdentitiesTab() {
       <AskFirstStatus />
       {hereProblem && (
         <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
-          <Icon name="link_off" /> <span><span className="font-medium text-foreground">Connecting needs the access process.</span> {hereProblem.body}</span>
+          <Icon name="unlink" /> <span><span className="font-medium text-foreground">Connecting needs the access process.</span> {hereProblem.body}</span>
         </p>
       )}
       <ItemGroup>
@@ -153,7 +153,7 @@ function HereLine({ s }: { s: IdentityState }) {
   const ssh = sshWords(s.ssh);
   return (
     <span className="flex items-center gap-1.5 text-muted-foreground">
-      <Icon name={s.token === "none" ? "link_off" : s.token === "locked" ? "lock" : "link"} />
+      <Icon name={s.token === "none" ? "unlink" : s.token === "locked" ? "locked" : "link"} />
       {tokenWords(s)}{ssh ? ` · ${ssh}` : ""}
     </span>
   );
@@ -181,7 +181,7 @@ function IdentityActions({ s, onRemove }: { s: IdentityState; onRemove: (s: Iden
             {connect.isPending ? <Spinner /> : <Icon name="login" />} {connectLabel(s)}
           </Button>
           <Button size="sm" variant="ghost" disabled={!removable(s)} aria-label={`Remove ${s.id} from this device`} onClick={() => onRemove(s)}>
-            <Icon name="link_off" /> Remove
+            <Icon name="unlink" /> Remove
           </Button>
         </div>
         {s.cannot_connect && <p className="max-w-64 text-right text-xs text-muted-foreground">To connect it here: {s.cannot_connect}.</p>}
@@ -205,7 +205,7 @@ function AttemptPanel({ id, a }: { id: string; a: Attempt }) {
         <span>Go to</span>
         <a className="font-mono underline" href={a.page} target="_blank" rel="noreferrer">{a.page}</a>
         <span>and type</span>
-        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-base tracking-wider">{a.code}</span>
+        <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-base tracking-wider">{a.code}</span>
         <span className="flex items-center gap-1.5 text-muted-foreground"><Spinner /> Waiting for GitHub</span>
       </div>
     );
@@ -218,9 +218,9 @@ function AttemptPanel({ id, a }: { id: string; a: Attempt }) {
     );
   }
   if (a.state === "failed") {
-    return <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-warning-text"><Icon name="error" /> Not connected: {a.reason}</p>;
+    return <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-warning-text"><Icon name="warning" /> Not connected: {a.reason}</p>;
   }
-  return <p className="mt-2 flex items-center gap-1.5 text-sm text-positive-text"><Icon name="check_circle" /> Connected as {a.account}</p>;
+  return <p className="mt-2 flex items-center gap-1.5 text-sm text-positive-text"><Icon name="checkmark--outline" /> Connected as {a.account}</p>;
 }
 
 /** Remove, confirmed: what goes, and that the rules stay. */
@@ -248,7 +248,7 @@ function RemoveDialog({ s, onClose }: { s: IdentityState | null; onClose: () => 
               onClose();
             }}
           >
-            <Icon name="link_off" /> Remove
+            <Icon name="unlink" /> Remove
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -270,7 +270,7 @@ function AskFirstStatus() {
       <div className="flex items-start gap-3 p-4">
         {problem ? (
           <>
-            <span className="flex text-warning-text"><Icon name="error" /></span>
+            <span className="flex text-warning-text"><Icon name="warning" /></span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium">{problem.title}</span>
               <span className="text-xs break-words text-muted-foreground">{problem.body}</span>
@@ -280,7 +280,7 @@ function AskFirstStatus() {
           </>
         ) : (
           <>
-            <span className="flex text-positive-text"><Icon name="check_circle" /></span>
+            <span className="flex text-positive-text"><Icon name="checkmark--outline" /></span>
             <span className="min-w-0 flex-1">
               {n === 0 ? "This app answers them. Nothing is waiting." : `${counted(n, "call")} waiting for your answer.`}
             </span>
@@ -306,7 +306,7 @@ function RulesTab() {
             <Group title={`Problems (${v.problems.length})`} description={errors.length > 0 ? "With an error, the access process refuses every request until it's fixed." : undefined}>
               {v.problems.map((p) => (
                 <p key={p.message} className={cn("flex items-start gap-2 px-4 py-3", p.severity === "error" ? "text-danger-text" : "text-warning-text")}>
-                  <Icon name={p.severity === "error" ? "error" : "warning"} /> {p.message}
+                  <Icon name={p.severity === "error" ? "warning" : "warning--alt"} /> {p.message}
                 </p>
               ))}
             </Group>
@@ -314,7 +314,7 @@ function RulesTab() {
           <Group title="Rules" description="The most specific rule wins: a repo, then an owner, then a host.">
             {v.rules.map((r) => (
               <div key={r.sentence} className="flex items-center gap-3 px-4 py-3">
-                <Icon name={r.kind === "repo" ? "folder_code" : "cable"} tone="muted" />
+                <Icon name={r.kind === "repo" ? "git--repo" : "plug"} tone="muted" />
                 <span className="flex-1">{r.sentence}</span>
                 {r.class && <Badge variant="outline">{r.class}</Badge>}
               </div>
@@ -323,7 +323,7 @@ function RulesTab() {
         </>
       )}
       <Group title="Walls" description="Always on. No rule and no override can cross them.">
-        {v.walls.map((w) => <p key={w} className="flex items-start gap-2 px-4 py-3"><Icon name="block" tone="muted" /> {w}</p>)}
+        {v.walls.map((w) => <p key={w} className="flex items-start gap-2 px-4 py-3"><Icon name="error" tone="muted" /> {w}</p>)}
       </Group>
       {v.devices.length > 0 && (
         <Group title="Devices" description="Which classes of identity each device may hold.">
@@ -355,8 +355,8 @@ function Tester({ devices }: { devices: string[] }) {
     <Group title="Try a request" description="What the rules decide, and why. Nothing is handed out and nothing is logged.">
       <form className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); if (ready) run.mutate(); }}>
         <ToggleGroup spacing={0} variant="outline" aria-label="What's asked for" value={[kind]} onValueChange={(v: string[]) => v[0] && setKind(v[0] as TestKind)}>
-          <ToggleGroupItem value="repo"><Icon name="folder_code" /> A repo</ToggleGroupItem>
-          <ToggleGroupItem value="service"><Icon name="cable" /> A service</ToggleGroupItem>
+          <ToggleGroupItem value="repo"><Icon name="git--repo" /> A repo</ToggleGroupItem>
+          <ToggleGroupItem value="service"><Icon name="plug" /> A service</ToggleGroupItem>
           <ToggleGroupItem value="default"><Icon name="terminal" /> Outside a repo</ToggleGroupItem>
         </ToggleGroup>
         {kind !== "default" && (
@@ -378,7 +378,7 @@ function Tester({ devices }: { devices: string[] }) {
             {devices.map((d) => <NativeSelectOption key={d} value={d}>{d}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-        <div><Button type="submit" disabled={!ready || run.isPending}><Icon name="play_arrow" /> Decide</Button></div>
+        <div><Button type="submit" disabled={!ready || run.isPending}><Icon name="play" /> Decide</Button></div>
       </form>
       {run.isError && <div className="p-4"><Failed error={run.error} /></div>}
       {run.data && <DecisionView d={run.data} />}
@@ -393,7 +393,7 @@ function DecisionView({ d }: { d: Decision }) {
   return (
     <div className="flex flex-col gap-2 p-4" aria-live="polite">
       <p className={cn("flex items-start gap-2 text-sm font-medium", o.outcome === "release" ? "text-positive-text" : "text-danger-text")}>
-        <Icon name={o.outcome === "release" ? "check_circle" : "block"} />
+        <Icon name={o.outcome === "release" ? "checkmark--outline" : "error"} />
         {o.outcome === "release"
           ? <>Released: <span className="font-mono">{o.identity}</span>{o.presence && ", after Touch ID or Hello"}</>
           : <>Refused{o.wall && <> by a wall ({WALL_LABEL[o.wall]})</>}: {o.reason}</>}
@@ -424,8 +424,8 @@ function ActivityTab() {
   const shown = v.entries.filter((e) => (show === "all" || e.outcome === show) && (!who || e.identity === who));
   return (
     <>
-      <p className={cn("flex items-start gap-2 rounded-md px-3 py-2 text-sm", v.chain_ok ? "bg-muted/50" : "bg-warning-surface text-warning-text")}>
-        <Icon name={v.chain_ok ? "verified" : "gpp_bad"} />
+      <p className={cn("flex items-start gap-2 rounded-md px-3 py-2 text-sm", v.chain_ok ? "bg-accent/50" : "bg-warning-surface text-warning-text")}>
+        <Icon name={v.chain_ok ? "checkmark--outline" : "rule--cancelled"} />
         <span>{v.chain_ok ? v.chain : <>The log has been tampered with: {v.chain}</>}</span>
       </p>
       <div className="flex flex-wrap items-center gap-3">
@@ -444,7 +444,7 @@ function ActivityTab() {
       {v.entries.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyMedia variant="icon"><Icon name="receipt_long" /></EmptyMedia>
+            <EmptyMedia variant="icon"><Icon name="receipt" /></EmptyMedia>
             <EmptyTitle>No decisions yet</EmptyTitle>
             <EmptyDescription>Each time git, gh or an agent asks the access process for a credential, the decision is recorded here, refusals first.</EmptyDescription>
           </EmptyHeader>
@@ -462,7 +462,7 @@ function EntryRow({ e }: { e: AuditEntry }) {
   const refused = e.outcome === "refused";
   return (
     <li className="flex items-start gap-3 px-3 py-2 text-sm">
-      <span className={refused ? "text-danger-text" : "text-positive-text"}><Icon name={refused ? "block" : "check_circle"} /></span>
+      <span className={refused ? "text-danger-text" : "text-positive-text"}><Icon name={refused ? "error" : "checkmark--outline"} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2">
           <span className="font-medium">{refused ? "Refused" : "Granted"}</span>

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Toaster } from "@unicron/ui";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { appLink, linkText } from "@/lib/links";
 import { CommandPalette } from "@/components/CommandPalette";
 import { COPY_FAILED } from "@/components/DetailSheet";
@@ -31,9 +31,18 @@ function savedTheme(): Theme {
 }
 
 /**
- * The appearance setting: the `dark` class on <html>, which is all Unicron needs (docs/05), plus
- * the window buttons (syncWindowTheme) and the toaster. It's a preference like any other (D149),
- * so it can differ by device or persona; this device's last choice is kept for the first paint.
+ * This app's theme in Unicron 1.0 (its identity and live colours and its tinted neutrals), as
+ * index.html declares it on <html>. Read once here, so the theme's name is written in one place.
+ */
+const APP_THEME = typeof document === "undefined" ? undefined : document.documentElement.dataset.theme;
+
+/**
+ * The appearance setting. Unicron 1.0 has two axes on <html>: `data-theme` picks the app (set in
+ * index.html and kept here), and the `dark` class picks the ground: with it graphite, without it
+ * stone. The stored values stay light, dark and system; the names shown are Stone, Graphite and
+ * System. The window buttons (syncWindowTheme) and the toaster follow. It's a preference like any
+ * other (D149), so it can differ by device or persona; this device's last choice is kept for the
+ * first paint.
  */
 function useAppTheme(): [Theme, (t: Theme) => void] {
   const pref = usePref<Theme>("appearance.theme", savedTheme(), ANY_SCOPE);
@@ -41,7 +50,10 @@ function useAppTheme(): [Theme, (t: Theme) => void] {
   const setTheme = pref.set;
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && media.matches));
+    const apply = () => {
+      if (APP_THEME) document.documentElement.dataset.theme = APP_THEME;
+      document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && media.matches));
+    };
     apply();
     syncWindowTheme(theme);
     try {

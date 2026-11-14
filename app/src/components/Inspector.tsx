@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Button, buttonVariants, Icon, Spinner, cn } from "@unicron/ui";
 import { CopyLink, DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
@@ -21,7 +21,7 @@ export function changedOn(seconds: number): string {
 /** A workspace file, opened in the Library. Paths can be long with no spaces, so they break anywhere. */
 export function FileLink({ path }: { path: string }) {
   return (
-    <Link to="/library" search={{ file: path }} className="block font-mono text-xs break-all text-primary underline-offset-2 hover:underline focus-visible:underline outline-none">
+    <Link to="/library" search={{ file: path }} className="block font-mono text-xs break-all text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none">
       {path}
     </Link>
   );
@@ -100,7 +100,7 @@ export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposa
         p?.state === "proposed" ? (
           <>
             <Button disabled={act.isPending} onClick={() => act.mutate("apply")}>
-              <Icon name="check" /> Accept
+              <Icon name="checkmark" /> Accept
             </Button>
             <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("dismiss")}>
               Reject
@@ -194,13 +194,13 @@ function IssueActions({ issue: i }: { issue: HealthIssue }) {
   const file = i.nodes[0];
   const open = file && /\.[a-z0-9]+$/i.test(file) && (
     <Link to="/library" search={{ file }} className={cn(buttonVariants({ variant: remedy === "decision" ? "default" : "outline" }))}>
-      <Icon name="edit_note" /> Open the file
+      <Icon name="edit" /> Open the file
     </Link>
   );
   if (remedy === "waiting")
     return (
       <>
-        <Button onClick={() => review(waitingId)}><Icon name="rule" /> Review the drafted fix</Button>
+        <Button onClick={() => review(waitingId)}><Icon name="test-tool" /> Review the drafted fix</Button>
         {open}
       </>
     );
@@ -228,7 +228,7 @@ function CopyPrompt({ id, variant }: { id: string; variant: "default" | "outline
   };
   return (
     <Button variant={variant} onClick={() => void copy()}>
-      <Icon name={copied ? "check" : "smart_toy"} /> {copied ? "Copied" : "Hand to an agent"}
+      <Icon name={copied ? "checkmark" : "bot"} /> {copied ? "Copied" : "Hand to an agent"}
     </Button>
   );
 }
@@ -236,7 +236,7 @@ function CopyPrompt({ id, variant }: { id: string; variant: "default" | "outline
 function OpenAsOutline({ file }: { file: string }) {
   return (
     <Link to="/library" search={{ file }} className={cn(buttonVariants({ variant: "outline" }))}>
-      <Icon name="edit_note" /> Fix it myself
+      <Icon name="edit" /> Fix it myself
     </Link>
   );
 }
@@ -246,7 +246,7 @@ function RemedyNote({ issue }: { issue: HealthIssue }) {
   const { remedy, why } = useRemedy(issue);
   if (!remedy) return null;
   return (
-    <p className="type-support flex items-start gap-2 rounded-md bg-muted px-3 py-2">
+    <p className="type-support flex items-start gap-2 rounded-md bg-accent px-3 py-2">
       <span className="mt-0.5 flex"><Icon name={REMEDY[remedy].icon} /></span>
       <span>
         <span className="font-medium text-foreground">{REMEDY[remedy].title}.</span> {REMEDY[remedy].does}

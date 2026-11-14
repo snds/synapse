@@ -49,11 +49,11 @@ function Owner({ owner, kind }: { owner?: string; kind: "you" | "agent" | "other
     <span
       className={cn(
         "type-meta inline-flex max-w-40 items-center gap-1 truncate rounded-sm px-1.5 py-px font-medium",
-        kind === "you" ? "bg-brand-surface text-brand-text" : "bg-muted text-muted-foreground",
+        kind === "you" ? "bg-brand-surface text-brand-text" : "bg-accent text-muted-foreground",
       )}
       title={owner}
     >
-      {kind === "agent" && <Icon name="smart_toy" />}
+      {kind === "agent" && <Icon name="bot" />}
       {kind === "you" ? "You" : owner}
     </span>
   );
@@ -98,7 +98,7 @@ type Step = { key: string; icon: IconName; from: string; text: string; action: R
 function linkTo(p: Project, item: string, label = "Open") {
   return (
     <Link to="/projects" search={{ project: p.path, item }} className={cn(buttonVariants({ variant: "outline"}))}>
-      {label} <Icon name="chevron_right" />
+      {label} <Icon name="chevron--right" />
     </Link>
   );
 }
@@ -111,20 +111,20 @@ function linkTo(p: Project, item: string, label = "Open") {
 function nextSteps(projects: Project[], waiting: SavedProposal[], person: string, review: (id: string) => void): Step[] {
   const out: Step[] = waiting.map((p) => ({
     key: `review ${p.id}`,
-    icon: "rule",
+    icon: "test-tool",
     from: `Drafted ${ago(p.created)} · ${counted(p.files.length, "file")}`,
     text: `Review: ${p.title}`,
     action: (
       <Button onClick={() => review(p.id)}>
-        <Icon name="rule" /> Review
+        <Icon name="test-tool" /> Review
       </Button>
     ),
   }));
   for (const p of projects.slice(0, 6)) {
     const f = p.fields;
     for (const [n, s] of (says(f.next_action) ? steps(f.next_action) : []).entries())
-      if (ownerKind(s.owner, person) === "you") out.push({ key: `${p.path} next ${n}`, icon: "arrow_forward", from: p.title, text: plain(lead(s.text, 140).lead), action: linkTo(p, "next-action") });
-    if (says(f.blocked_on)) out.push({ key: `${p.path} blocked`, icon: "block", from: `Blocked · ${p.title}`, text: plain(lead(f.blocked_on, 140).lead), action: linkTo(p, "blocked-on") });
+      if (ownerKind(s.owner, person) === "you") out.push({ key: `${p.path} next ${n}`, icon: "arrow--right", from: p.title, text: plain(lead(s.text, 140).lead), action: linkTo(p, "next-action") });
+    if (says(f.blocked_on)) out.push({ key: `${p.path} blocked`, icon: "error", from: `Blocked · ${p.title}`, text: plain(lead(f.blocked_on, 140).lead), action: linkTo(p, "blocked-on") });
     if (says(f.open_decisions)) out.push({ key: `${p.path} decide`, icon: "help", from: `Open decisions · ${p.title}`, text: plain(lead(f.open_decisions, 140).lead), action: linkTo(p, "open-decisions", "Decide") });
   }
   return out;
@@ -150,7 +150,7 @@ function NextSteps({ list }: { list: Step[] }) {
       </ol>
       {list.length > SHOWN && (
         <p className="type-support">
-          And {counted(list.length - SHOWN, "more step")} in <Link to="/projects" className="text-primary underline-offset-2 hover:underline">Projects</Link>.
+          And {counted(list.length - SHOWN, "more step")} in <Link to="/projects" className="text-primary-text underline-offset-2 hover:underline">Projects</Link>.
         </p>
       )}
     </>
@@ -195,7 +195,7 @@ function HealthCard({ data }: { data: OverviewData }) {
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <div className="flex items-start gap-2">
         <span className={cn("mt-0.5 flex", serious ? "text-danger-text" : "text-positive-text")}>
-          <Icon name={serious ? "error" : "check_circle"} />
+          <Icon name={serious ? "warning" : "checkmark--outline"} />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="type-group-title">{serious ? "Not healthy yet" : data.issues.length ? "Healthy, with small things" : "Healthy"}</p>
@@ -238,12 +238,12 @@ function RecentRuns() {
   const tools = useQuery(toolJobsQuery);
   const rows: { key: string; icon: IconName; name: string; at: string; detail: string; open?: HealthSearch }[] = [
     ...(fixes.data ?? []).map((j) => ({
-      key: j.id, icon: "smart_toy" as IconName, name: "Agent fixes", at: j.started,
+      key: j.id, icon: "bot" as IconName, name: "Agent fixes", at: j.started,
       detail: j.state === "running" ? `drafting ${counted(j.files, "file")}` : `${j.drafted} of ${counted(j.files, "file")} drafted · ${dollars(j.cost_usd)}`,
       open: j.proposal ? ({ tab: "fixes", fix: j.proposal.id } as HealthSearch) : undefined,
     })),
     ...(tools.data ?? []).map((j) => ({
-      key: j.id, icon: "build" as IconName, name: HEALTH_TOOLS.find((h) => h.tool === j.tool && h.run === j.run)?.label ?? `${j.tool} ${j.run}`, at: j.started,
+      key: j.id, icon: "tools" as IconName, name: HEALTH_TOOLS.find((h) => h.tool === j.tool && h.run === j.run)?.label ?? `${j.tool} ${j.run}`, at: j.started,
       detail: j.state === "running" ? "running" : j.passed ? "passed" : "failed",
       open: { tab: "tools", run: j.id } as HealthSearch,
     })),
@@ -257,7 +257,7 @@ function RecentRuns() {
         <span className="type-meta block truncate text-muted-foreground">{r.detail}</span>
       </span>
       <span className="type-meta text-muted-foreground">{ago(r.at)}</span>
-      {r.open && <span className="flex text-muted-foreground"><Icon name="chevron_right" /></span>}
+      {r.open && <span className="flex text-muted-foreground"><Icon name="chevron--right" /></span>}
     </>
   );
   const grid = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2.5";
@@ -266,7 +266,7 @@ function RecentRuns() {
       {rows.map((r) => (
         <li key={r.key}>
           {r.open ? (
-            <Link to="/health" search={r.open} className={cn(grid, "w-full text-left outline-none hover:bg-muted/60 focus-visible:bg-accent")}>
+            <Link to="/health" search={r.open} className={cn(grid, "w-full text-left outline-none hover:bg-state-hover focus-visible:bg-accent")}>
               {cells(r)}
             </Link>
           ) : (
@@ -310,7 +310,7 @@ export function HomeView() {
             action={
               latest && (
                 <Link to="/projects" search={{ project: latest.path }} className={cn(buttonVariants({ variant: "ghost"}))}>
-                  Open <Icon name="chevron_right" />
+                  Open <Icon name="chevron--right" />
                 </Link>
               )
             }
@@ -329,7 +329,7 @@ export function HomeView() {
                   <Link
                     to="/projects"
                     search={{ project: p.path }}
-                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:bg-accent"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-state-hover focus-visible:bg-accent"
                   >
                     <span className="min-w-0">
                       <span className="type-body-strong block truncate">{p.title}</span>
@@ -354,7 +354,7 @@ export function HomeView() {
             sample={overview.data?.source === "sample"}
             action={
               <Link to="/health" className={cn(buttonVariants({ variant: "ghost"}))}>
-                Open Health <Icon name="chevron_right" />
+                Open Health <Icon name="chevron--right" />
               </Link>
             }
           >
@@ -362,7 +362,7 @@ export function HomeView() {
               <p className="type-support text-muted-foreground">Reading the workspace…</p>
             ) : overview.isError ? (
               <div className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-danger-text">
-                <span className="mt-0.5 flex"><Icon name="error" /></span>
+                <span className="mt-0.5 flex"><Icon name="warning" /></span>
                 <span className="type-body flex-1">Couldn't read the workspace: {String(overview.error)}</span>
                 <Button variant="outline" onClick={() => overview.refetch()}>Try again</Button>
               </div>

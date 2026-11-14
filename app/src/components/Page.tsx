@@ -52,7 +52,7 @@ export function PageHeader({ title, actions }: { title: React.ReactNode; actions
   const back = useBack();
   return (
     <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-6", back && "pl-3")}>
-      {back && <IconButton label={back.label} icon="arrow_back" onClick={back.go} />}
+      {back && <IconButton label={back.label} icon="arrow--left" onClick={back.go} />}
       <h1 className="type-section-title min-w-0 truncate">{title}</h1>
       <div className="flex-1" />
       {actions}

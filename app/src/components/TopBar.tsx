@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, cn, Icon, IconButton, Kbd, Spinner } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { WorkspaceSwitcher, type Place } from "@/components/Rail";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
@@ -23,7 +23,7 @@ function IndexRefresh() {
     // While it refreshes, the glyph spins but says nothing: the button's name stays its label
     // (WCAG 2.5.3), and aria-busy says it's working.
     <IconButton label="Refresh the index" disabled={overview.isFetching} aria-busy={overview.isFetching} onClick={refresh}>
-      {overview.isFetching ? <Spinner role="presentation" aria-label="" aria-hidden /> : <Icon name="refresh" />}
+      {overview.isFetching ? <Spinner role="presentation" aria-label="" aria-hidden /> : <Icon name="renew" />}
     </IconButton>
   );
 }
@@ -44,7 +44,7 @@ export function TopBar({ place, onSearch }: { place: Place; onSearch: () => void
     >
       <span className="flex shrink-0 items-center gap-2 px-1">
         <span aria-hidden className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <Icon name="hub" fill />
+          <Icon name="chart--relationship" />
         </span>
         <span className="text-sm font-semibold whitespace-nowrap">{brand.name}</span>
       </span>
@@ -53,7 +53,7 @@ export function TopBar({ place, onSearch }: { place: Place; onSearch: () => void
       {SOURCE === "sample" && worstCase() && (
         <span className="flex shrink-0">
           <Badge variant="outline">
-            <Icon name="science" data-icon="inline-start" /> Worst-case sample
+            <Icon name="chemistry" data-icon="inline-start" /> Worst-case sample
           </Badge>
         </span>
       )}

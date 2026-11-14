@@ -32,7 +32,7 @@ const look = HighlightStyle.define([
   { tag: t.strong, fontWeight: "700" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
-  { tag: t.link, color: "var(--primary)", textDecoration: "underline" },
+  { tag: t.link, color: "var(--primary-text)", textDecoration: "underline" },
   { tag: t.url, color: "var(--muted-foreground)" },
   { tag: t.monospace, fontFamily: "var(--font-mono)", fontSize: "0.9em" },
   { tag: [t.processingInstruction, t.meta, t.contentSeparator, t.quote], color: "var(--muted-foreground)" },
@@ -199,8 +199,8 @@ function arrivedAt(n: number) {
 
 const theme = EditorView.theme({
   ".cm-arrived": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 14%, transparent)",
-    boxShadow: "inset 3px 0 0 var(--primary)",
+    backgroundColor: "var(--primary-soft)",
+    boxShadow: "inset var(--stroke-emphasis) 0 0 var(--primary-fill)",
   },
   "&": { height: "100%", fontSize: "15px", color: "var(--foreground)", backgroundColor: "var(--background)" },
   "&.cm-focused": { outline: "none" },
@@ -208,17 +208,17 @@ const theme = EditorView.theme({
   ".cm-content": { maxWidth: "56rem", margin: "0 auto", padding: "28px 24px 40vh", caretColor: "var(--foreground)" },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 22%, transparent)",
+    backgroundColor: "var(--primary-soft)",
   },
   ".cm-frontmatter, .cm-frontmatter *": {
     fontFamily: "var(--font-mono)", fontSize: "12.5px", fontWeight: "400", fontStyle: "normal",
     color: "var(--muted-foreground)", textDecoration: "none",
   },
-  ".cm-codeblock": { fontFamily: "var(--font-mono)", fontSize: "13px", backgroundColor: "var(--muted)" },
+  ".cm-codeblock": { fontFamily: "var(--font-mono)", fontSize: "13px", backgroundColor: "var(--accent)" },
   ".cm-fact": { textDecoration: "underline", textDecorationStyle: "dashed", textDecorationColor: "var(--muted-foreground)", textUnderlineOffset: "3px" },
-  ".cm-wikilink": { color: "var(--primary)", textDecoration: "underline", textDecorationStyle: "dotted" },
+  ".cm-wikilink": { color: "var(--primary-text)", textDecoration: "underline", textDecorationStyle: "dotted" },
   ".cm-specialChar": { color: "var(--danger-text)" },
-  ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: "8px" },
+  ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "var(--stroke-rule) solid var(--border)", borderRadius: "var(--radius)" },
   ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--foreground)" },
   ".cm-completionDetail": { color: "var(--muted-foreground)", marginLeft: "8px", fontStyle: "normal" },
 });

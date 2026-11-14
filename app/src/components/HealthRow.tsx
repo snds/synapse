@@ -30,7 +30,7 @@ export function HealthRow({ onClick, current, expanded, controls, nested, action
       className={cn(
         "relative flex w-full items-center gap-3 pr-6",
         nested ? "pl-12" : "pl-6",
-        current ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+        current ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
         "has-[>button:focus-visible]:bg-accent",
       )}
     >

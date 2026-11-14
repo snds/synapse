@@ -2,7 +2,7 @@ import brand from "@brand/brand.json";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Icon, IconButton, NativeSelect, NativeSelectOption } from "@unicron/ui";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { useRegionPrefs } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";

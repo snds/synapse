@@ -4,7 +4,7 @@ import {
   Badge, Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Item, ItemActions, ItemContent, ItemDescription,
   ItemFooter, ItemGroup, ItemTitle, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Tooltip, TooltipContent, TooltipTrigger, cn,
 } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { CountBadge } from "@/components/Rail";
 import {
@@ -76,7 +76,7 @@ function ApprovalsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
           {problem ? (
             <Empty>
               <EmptyHeader>
-                <EmptyMedia variant="icon"><Icon name="lock_clock" /></EmptyMedia>
+                <EmptyMedia variant="icon"><Icon name="locked" /></EmptyMedia>
                 <EmptyTitle>{problem.title}</EmptyTitle>
                 <EmptyDescription>{problem.body}</EmptyDescription>
               </EmptyHeader>
@@ -84,7 +84,7 @@ function ApprovalsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
           ) : waiting.length === 0 ? (
             <Empty>
               <EmptyHeader>
-                <EmptyMedia variant="icon"><Icon name="task_alt" /></EmptyMedia>
+                <EmptyMedia variant="icon"><Icon name="task" /></EmptyMedia>
                 <EmptyTitle>Nothing is waiting</EmptyTitle>
                 <EmptyDescription>When an agent asks first, its call shows here and in a notification.</EmptyDescription>
               </EmptyHeader>
@@ -145,12 +145,12 @@ function WaitingCall({ w, now, denyRef }: { w: Timed; now: number; denyRef?: Rea
         <div className="flex w-full flex-col gap-3">
           <figure className="flex flex-col gap-1">
             <figcaption className="flex items-center gap-1.5 type-meta text-muted-foreground">
-              <Icon name="warning" /> {ARGUMENTS_LABEL}
+              <Icon name="warning--alt" /> {ARGUMENTS_LABEL}
             </figcaption>
             {args.empty ? (
               <p className="type-support text-muted-foreground">{args.text}</p>
             ) : (
-              <pre className="max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono type-meta break-all whitespace-pre-wrap">{args.text}</pre>
+              <pre className="max-h-40 overflow-auto rounded-md bg-accent p-2 font-mono type-meta break-all whitespace-pre-wrap">{args.text}</pre>
             )}
           </figure>
           <div className="flex items-center justify-end gap-2">
@@ -188,7 +188,7 @@ export function ApprovalsRailEntry({ collapsed }: { collapsed: boolean }) {
       )}
     >
       <span className="relative flex">
-        <Icon name="front_hand" />
+        <Icon name="user--feedback" />
         {collapsed && <CountBadge n={n} onIcon label="calls waiting for your answer" />}
       </span>
       {!collapsed && <span className="flex-1 truncate">Waiting for you</span>}

@@ -39,6 +39,13 @@
   },
   {
    "root": "repo",
+   "path": "app/index.html",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/components/AgentAppsView.tsx",
    "kinds": {
     "mention": 4

@@ -8,7 +8,7 @@ import type { IconName } from "@unicron/ui";
 import { canCheckForUpdates, type UpdateStatus } from "@unicron/ui/update-status";
 import { sampleUpdates } from "../mock/updates.ts";
 
-// The status and its words are unicron's (`@unicron/ui` 0.22, update-status): the same type, the
+// The status and its words are unicron's (`@unicron/ui`, update-status; 1.0's words): the same type, the
 // same status line and the same "can check" rule in every app. Only the client and the palette's
 // offers live here.
 export type { UpdateChannel, UpdateState, UpdateStatus } from "@unicron/ui/update-status";
@@ -30,7 +30,7 @@ export interface UpdateClient {
   check(): Promise<unknown>;
   /** Installs the ready build and restarts the app and its background service. */
   restart(): Promise<unknown>;
-  /** The "Check automatically" switch. */
+  /** The "Check for updates automatically" switch. */
   setAuto(on: boolean): Promise<unknown>;
   /** Closes and reopens the app and its background service. */
   reload(): Promise<unknown>;
@@ -78,9 +78,9 @@ export type UpdateOffer = { id: string; label: string; detail: string; icon: Ico
 /** The palette's update commands: Check while it can, Restart when a build is ready, and Reload always. */
 export function updateOffers(s: UpdateStatus | undefined): UpdateOffer[] {
   const offers: UpdateOffer[] = [];
-  if (s && canCheckForUpdates(s)) offers.push({ id: "update-check", label: "Check for updates", detail: "About", icon: "refresh", action: "check" });
-  if (s?.state === "ready") offers.push({ id: "update-restart", label: "Restart to update", detail: "A new build is ready", icon: "restart_alt", action: "restart" });
-  offers.push({ id: "app-reload", label: "Reload app", detail: "Close and reopen the app and its background service", icon: "replay", action: "reload" });
+  if (s && canCheckForUpdates(s)) offers.push({ id: "update-check", label: "Check for updates", detail: "About", icon: "renew", action: "check" });
+  if (s?.state === "ready") offers.push({ id: "update-restart", label: "Restart to update", detail: "A new build is ready", icon: "restart", action: "restart" });
+  offers.push({ id: "app-reload", label: "Reload app", detail: "Close and reopen the app and its background service", icon: "restart", action: "reload" });
   return offers;
 }
 

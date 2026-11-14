@@ -20,7 +20,7 @@ Always run Tauri through `npm run tauri`. It passes the app's name from the bran
 
 ## Screenshots
 
-`npm run shots` takes a picture of every screen on sample data, at 1440×900 and 390×844, in light and dark. It builds the working tree first, so the pictures show the code as it stands. They go to `.shots/` here, which git ignores, or to the folder you name:
+`npm run shots` takes a picture of every screen on sample data, at 1440×900 and 390×844, in light and dark (light is the stone ground, dark is graphite). It builds the working tree first, so the pictures show the code as it stands. They go to `.shots/` here, which git ignores, or to the folder you name:
 
 ```bash
 npm run shots -- --out /tmp/before                  # every screen
@@ -38,8 +38,8 @@ npm run shots -- --out /tmp/after --only settings   # only screens whose name co
 | Piece | Source |
 |---|---|
 | Stack | React 19, TypeScript, Vite, Tailwind v4, and Unicron, the shared design system (D89, D90) |
-| Components | `@unicron/ui` 0.24.0 (shadcn/ui on Base UI, Material Symbols, Inter). Pinned to the GitHub Release tarballs, with an `overrides` entry so `@unicron/tokens` resolves to the same tarball (Unicron's `docs/05-consuming.md`). Bumps stay inside the support window: the current and previous minor. |
-| Colors | `@unicron/tokens` 0.16.0, plus Synapse's own layer, `src/app-extension.css`: status roles (danger, warning, caution, info, positive, neutral, brand) composed from Unicron's hue angles. It overrides no core role (passed is `positive`, not `success`, because Unicron has its own `success` role since tokens 0.15): the corrections it once carried went upstream (10, below). Light and dark follow the `dark` class on `<html>`; the setting is remembered. |
+| Components | `@unicron/ui` 1.0.0-pre.2 (shadcn/ui on Base UI, IBM Carbon icons drawn as inline SVG, Geist and Geist Mono). **A pre-release, vendored:** the two tarballs are in `vendor/unicron/`, and both dependency lines and the `overrides` entry for `@unicron/tokens` point at them with the same `file:` path, so `npm ci` needs no release to exist. Swap to the `@unicron/ui@1.0.0` and `@unicron/tokens@1.0.0` release URLs when Unicron 1.0 is released, and delete `vendor/unicron/`. Change the lock only with `npx -y npm@11 install`. Toasts come from `@unicron/ui` (`toast`), not from `sonner`: Unicron's toaster no longer hears sonner's own. |
+| Colors | `@unicron/tokens` 1.0.0-pre.2. The app's theme is the `data-theme` attribute on `<html>`, written once in `index.html` (`Shell.tsx` keeps it there). The `dark` class is the graphite ground and its absence stone; the setting keeps its stored values (`light`, `dark`, `system`), shown as Stone, Graphite and System, and is remembered. Synapse's own layer is `src/app-extension.css`: `brand` is Unicron's `primary-soft` and `primary-text`, `danger` its `critical-soft` and `critical-text`, the five persona marks are swatches, and warning, caution, info, positive and neutral stay on Unicron's hue angles (passed is `positive`, not `success`, because Unicron has its own `success` role). **It also strengthens four inks**, because the accessibility check holds text under 16px to APCA Lc 75 and Unicron 1.0 sets its label and coloured inks to Lc 60: the label ink is the secondary ink, and identity, critical and live text are mixed with the body ink ([plan 17, section 6](../docs/plan/17-redesign-2026-11.md#6-built-already-2026-11-13)). |
 | Design-system ratchet | `@snds/dsa` (`dsa.config.json`; `npm run ds:scan`, `ds:patterns`, `ds:ratchet`). The baseline, `.dsa/baseline.json`, holds 2 class overrides on Unicron components and 3 look-alikes; CI fails if a count grows. |
 | The app's name | Read from `../brand/brand.json`, never written in code (D37) |
 | Layout | Fontface's (D84): places, the main view, and an inspector for the selection, on one 52px top row |
@@ -53,7 +53,7 @@ npm run shots -- --out /tmp/after --only settings   # only screens whose name co
 2. _(Before Unicron; the Emphasis Engine theme is retired for Synapse, D90.)_ ~~**Emphasis Engine's shadcn export made dark-mode `accent` the same color as `card` and `popover`.**~~ **Resolved 2026-10-15.** The engine had already fixed it upstream (its parity output, `f8ac8ba`), and a separate session added a guard test (`d527149`). With the regenerated theme, dark accent is `#21252d` on card and popover `#151920`, and the stopgap is gone.
 3. ~~**Base UI's dialog moves focus itself.**~~ **Fixed in the shell.** `autoFocus` landed a moment late, so the first keystrokes were lost. The palette now names its input as the dialog's `initialFocus`, and typing straight after ⌘K lands every character.
 4. ~~**Fontface's dialog imports its title bar.**~~ **Fixed in the shell**, given up with the move to Unicron, then **fixed upstream** (Unicron 0.5, snds/unicron#7): every dialog, sheet and the palette pass `TitleBarDragStrip` as `beforeContent`, so the window still moves while one is open.
-5. **The icon font is 5.4 MB,** the full Material Symbols set (the same in Fontface). In a browser, icons show a moment after a reload, while it loads. Subsetting to the icons in use, which the Material Symbols tooling can do, would cut it to a few kilobytes.
+5. ~~**The icon font is 5.4 MB,** the full Material Symbols set (the same in Fontface). In a browser, icons show a moment after a reload, while it loads.~~ **Gone with Unicron 1.0 (2026-11-14).** Icons are IBM Carbon, drawn as inline SVG from a curated set, so no icon font loads and an icon shows with its first paint. The names changed with it: `npx unicron-codemod icons src` renamed them once (it must not run twice), and `node_modules/@unicron/ui/codemod/MAPPING.md` has the map.
 6. **The bundle's visible name is a Tauri setting (`productName`).** Written into `tauri.conf.json`, it would break D37. `npm run tauri` passes it from the brand file at build time instead, and the bundle comes out as the brand's name.
 7. ~~**The JavaScript is one 600 kB file.**~~ **Split:** the Library (CodeMirror) and the graph (three.js) load when first opened, so the first load stays at about 675 kB.
 
@@ -90,5 +90,6 @@ npm run shots -- --out /tmp/after --only settings   # only screens whose name co
 - No console errors
 - `tsc` and `vite build` clean
 - On Unicron: Home and Health in both themes, the severity filter, the remembered theme, and no console errors
+- On Unicron 1.0 (2026-11-14, in Chrome on sample data): all 55 screen states on the stone and the graphite ground, by the accessibility check and by eye from the pictures; the three theme chips by pointer and by arrow keys; no icon without a drawing on any screen. Not checked: the Mac app's WebKit (`scripts/webkit-shot.swift` needs a Mac)
 - In the bundled app (`npm run tauri build -- --debug --bundles app`): the interface reached the engine and got the live workspace back, matching `sy index`
 - Routes, filters and the selection surviving a reload, in a browser

@@ -5,7 +5,7 @@ import {
   DropdownMenuItem, DropdownMenuTrigger, Field, FieldDescription, FieldLabel, Icon, IconButton, Input, NativeSelect, NativeSelectOption, Switch,
 } from "@unicron/ui";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { AccessDetails } from "@/components/AccessDetails";
 import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
@@ -14,10 +14,10 @@ import { TitleBarDragStrip } from "@/components/TitleBar";
 import { PROVIDERS, type GitAccount, type Provider } from "@/lib/connections";
 import { api } from "@/lib/engine";
 
-const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "check_circle" | "error" | "schedule" }> = {
-  connected: { label: "Connected", tone: "text-positive-text", icon: "check_circle" },
-  "signed-out": { label: "Signed out on this device", tone: "text-warning-text", icon: "error" },
-  expired: { label: "Sign-in expired", tone: "text-warning-text", icon: "schedule" },
+const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "checkmark--outline" | "warning" | "time" }> = {
+  connected: { label: "Connected", tone: "text-positive-text", icon: "checkmark--outline" },
+  "signed-out": { label: "Signed out on this device", tone: "text-warning-text", icon: "warning" },
+  expired: { label: "Sign-in expired", tone: "text-warning-text", icon: "time" },
 };
 
 /**
@@ -87,7 +87,7 @@ function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open
           </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!valid || add.isPending}><Icon name="open_in_new" /> Sign in with {p.label}</Button>
+            <Button type="submit" disabled={!valid || add.isPending}><Icon name="launch" /> Sign in with {p.label}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -103,7 +103,7 @@ function AccountRow({ a }: { a: GitAccount }) {
   const s = STATE[a.state];
   return (
     <div className="flex items-center gap-4 p-4">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted"><Icon name={PROVIDERS[a.provider].icon} /></span>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-accent"><Icon name={PROVIDERS[a.provider].icon} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2 font-medium">
           {a.login}
@@ -128,13 +128,13 @@ function AccountRow({ a }: { a: GitAccount }) {
         </Later>
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<IconButton label={`More for ${a.login}`} icon="more_horiz" />} />
+        <DropdownMenuTrigger render={<IconButton label={`More for ${a.login}`} icon="overflow-menu--horizontal" />} />
         <DropdownMenuContent align="end" width="auto">
-          <DropdownMenuItem disabled><Icon name="key" /> Kept in: {a.kept}</DropdownMenuItem>
+          <DropdownMenuItem disabled><Icon name="password" /> Kept in: {a.kept}</DropdownMenuItem>
           {a.state === "connected" && !update.why && (
             <DropdownMenuItem onClick={() => update.mutate({ id: a.id, patch: { state: "signed-out", kept: "Not signed in here" } })}><Icon name="logout" /> Sign out on this device</DropdownMenuItem>
           )}
-          {!remove.why && <DropdownMenuItem onClick={() => remove.mutate({ id: a.id }, { onSuccess: (r) => r && toast.success(`${a.login} removed`) })}><Icon name="delete" /> Remove account</DropdownMenuItem>}
+          {!remove.why && <DropdownMenuItem onClick={() => remove.mutate({ id: a.id }, { onSuccess: (r) => r && toast.success(`${a.login} removed`) })}><Icon name="trash-can" /> Remove account</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -167,7 +167,7 @@ export function AccountsSection() {
     >
       {unassigned.length > 0 && (
         <p className="flex items-center gap-2 rounded-lg border bg-warning-surface p-3 text-sm text-warning-text">
-          <Icon name="warning" /> {unassigned.length === 1 ? "One account works" : `${unassigned.length} accounts work`} for no persona, so no agent will use {unassigned.length === 1 ? "it" : "them"}.
+          <Icon name="warning--alt" /> {unassigned.length === 1 ? "One account works" : `${unassigned.length} accounts work`} for no persona, so no agent will use {unassigned.length === 1 ? "it" : "them"}.
         </p>
       )}
       {byProvider.filter((g) => g.list.length > 0).map(({ p, list }) => (
@@ -181,7 +181,7 @@ export function AccountsSection() {
           {byProvider.filter((g) => g.list.length === 0).map(({ p }) => (
             <Later key={p} why={addWhy} className="flex bg-card">
               <button type="button" disabled={!!addWhy} onClick={() => setAdding(p)}
-                className="flex w-full items-center gap-3 bg-card p-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50">
+                className="flex w-full items-center gap-3 bg-card p-4 text-left outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50">
                 <Icon name={PROVIDERS[p].icon} />
                 <span className="flex flex-col">
                   <span className="font-medium">{PROVIDERS[p].label}</span>
@@ -218,7 +218,7 @@ export function DeviceSection() {
     <SettingsPage title="Device & security" description={`Settings only this ${system} can decide. Everything else syncs with your profile.`}>
       <Group title="This device">
         <Row label="Name" description="As the system names it. Your other devices see it by this name." control={<span className="text-sm">{profile.data?.device}</span>} />
-        <Row label="This app" description="Settings set only for the desktop app apply here and not in the menu bar or the command line." control={<Badge variant="outline"><Icon name="desktop_windows" data-icon="inline-start" /> Desktop app</Badge>} />
+        <Row label="This app" description="Settings set only for the desktop app apply here and not in the menu bar or the command line." control={<Badge variant="outline"><Icon name="screen" data-icon="inline-start" /> Desktop app</Badge>} />
         <Row label="Start when you sign in" description="Keeps the workspace checked and upkeep running with no window open. It runs as you, never as an administrator."
           control={<Switch aria-label="Start when you sign in" checked={s?.autostart ?? false} disabled={!s || autostart.isPending} onCheckedChange={(on: boolean) => autostart.mutate(on)} />} />
       </Group>
