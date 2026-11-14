@@ -21,6 +21,15 @@
 //   checks:500-files    one check over 500 files: one row, and its detail pages the files
 //   checks:stale        the workspace's first read answers and every later one fails, so a list
 //                       is held when the read fails (`syDev.reread("overview")` reads it again)
+//
+// The review pattern's cases (shared/review; the briefs' Y-09):
+//   review:changed      Approve is refused because a file changed since the draft; nothing is written
+//   review:long         the harness change touches seven files, the first 130 lines long
+//   fixes:applied       the sample's waiting fix was approved earlier: it is applied, with Undo
+//   fixes:none          no fix waits or ever did (the harness change still waits under Harnesses)
+//
+// With or without a case, Approve, Reject and Undo change the sample's proposals for the page's
+// life (until a case is set again), so what a press did shows: the state, the chip, the count.
 import type { QueryClient } from "@tanstack/react-query";
 
 /**
@@ -77,8 +86,80 @@ function checksCase(method: string, answer: unknown, state: string): unknown {
   return answer;
 }
 
-/** The foundation's cases: loading and failed reads, and Checks' own. */
-export const patch: Patch = (method, _params, answer, sampleCase) => {
+/** A proposal as the sample answers it. */
+type SampleProposal = { id: string; title: string; why: string; created: string; state: string; files: string[]; written: string[]; diff?: string };
+
+/** What Approve, Reject and Undo did to the sample's proposals, by id, since the case was last set. */
+let decided = new Map<string, string>();
+const DECIDES: Record<string, string> = { apply: "applied", dismiss: "dismissed", undo: "undone" };
+
+const isHarnessChange = (p: { files?: string[] }) => !!p.files?.length && p.files.every((f) => f.startsWith("harnesses/"));
+
+/** A harness change's diff, in the harness file's own form (the ordinary sample has only a fix's diff). */
+function harnessDiff(path: string): string {
+  return [
+    `--- a/${path}`, `+++ b/${path}`, "@@ -4,7 +4,7 @@",
+    '   "criteria": [',
+    '     { "id": "quotes", "level": "must",',
+    '-      "statement": "Quotes from a source are 25 words or fewer." },',
+    '+      "statement": "Quotes from a source are 40 words or fewer." },',
+    '     { "id": "cited", "level": "must",',
+    '       "statement": "Every claim names its source." },',
+    "",
+  ].join("\n");
+}
+
+/** Seven files, the first 130 lines long: past five a file list comes first, past 80 lines the rest wait. */
+const LONG_FILES = ["harnesses/research.finding.json", "harnesses/research.finding/quotes.md", "harnesses/research.finding/sources.md", "harnesses/research.finding/README.md", "harnesses/research.finding/cases/long-quote.md", "harnesses/research.finding/cases/short-quote.md", "harnesses/research.finding/CHANGELOG.md"];
+function longDiff(): string {
+  const out: string[] = [];
+  LONG_FILES.forEach((f, i) => {
+    if (i === 0) {
+      out.push(`--- a/${f}`, `+++ b/${f}`, "@@ -1,3 +1,131 @@", " {", '-  "version": 1,', '+  "version": 2,');
+      for (let n = 1; n <= 129; n++) out.push(`+  "note-${String(n).padStart(3, "0")}": "a planted case the checker must catch",`);
+      out.push(" }");
+    } else if (i === 4) {
+      out.push("--- /dev/null", `+++ b/${f}`, "@@ -0,0 +1,3 @@", "+# A quote of 38 words", "+", "+It passes at 40 and fails at 25.");
+    } else {
+      out.push(`--- a/${f}`, `+++ b/${f}`, "@@ -1,2 +1,2 @@", " # Research findings", "-Quotes stay under 25 words.", "+Quotes stay under 40 words.");
+    }
+  });
+  return out.join("\n") + "\n";
+}
+
+/** The review pattern's cases, and what a press decided (see the head of this file). */
+function reviewCase(method: string, params: Record<string, unknown>, answer: unknown, state: string | null): unknown {
+  const id = typeof params.id === "string" ? params.id : "";
+  if (method in DECIDES && id) {
+    if (method === "apply" && state === "review:changed") throw new Error(`${id.includes("harness") ? "harnesses/research.finding.json" : "07-projects/18-generator/SPEC.md"} changed since the proposal was made; re-plan it`);
+    decided.set(id, DECIDES[method]);
+    return answer && typeof answer === "object" ? { ...answer, id, state: DECIDES[method] } : answer;
+  }
+  const decide = <T extends { id: string; state: string }>(p: T): T => {
+    const was = state === "fixes:applied" && !isHarnessChange(p as { files?: string[] }) && p.state === "proposed" ? "applied" : p.state;
+    return { ...p, state: decided.get(p.id) ?? was };
+  };
+  const long = <T extends SampleProposal>(p: T): T => (state === "review:long" && isHarnessChange(p) ? { ...p, files: LONG_FILES } : p);
+  if (method === "proposals" && Array.isArray(answer)) {
+    const list = (answer as SampleProposal[]).filter((p) => state !== "fixes:none" || isHarnessChange(p));
+    return list.map((p) => long(decide(p)));
+  }
+  if (method === "proposal" && answer && typeof answer === "object") {
+    const p = decide(answer as SampleProposal);
+    if (!isHarnessChange(p)) return p;
+    return long({ ...p, diff: state === "review:long" ? longDiff() : harnessDiff(p.files[0]) });
+  }
+  if (method === "harnesses" && answer && typeof answer === "object" && Array.isArray((answer as { proposals?: unknown }).proposals)) {
+    const h = answer as { proposals: { id: string; state: string }[] };
+    return { ...h, proposals: h.proposals.map((p) => ({ ...p, state: decided.get(p.id) ?? p.state })) };
+  }
+  return answer;
+}
+
+/** The foundation's cases: loading and failed reads, Checks' own, and the review pattern's. */
+export const patch: Patch = (method, params, answer, sampleCase) => reviewCase(method, params, workspaceCase(method, params, answer, sampleCase), sampleCase);
+
+const workspaceCase: Patch = (method, _params, answer, sampleCase) => {
   const c = caseOf(sampleCase);
   if (sampleCase?.startsWith("checks:")) return checksCase(method, answer, sampleCase);
   if (!c || (c.state !== "loading" && c.state !== "failed")) return answer;
@@ -120,6 +201,7 @@ export function installSyDev(queries: QueryClient): void {
     sample(name) {
       current = name || null;
       asked = [];
+      decided = new Map();
       // Every read starts again under the new case. Not awaited: a loading case never finishes.
       void queries.resetQueries();
       return current;

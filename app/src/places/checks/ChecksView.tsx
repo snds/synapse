@@ -25,7 +25,9 @@ import { SEVERITIES, SEVERITY_MARK } from "@/shared/severity-marks";
 import { useShellActions } from "@/shell/actions";
 import { useCostCheck, useDraftFixes } from "./actions";
 import { CheckDetail } from "./CheckDetail";
-import { FixesView } from "./Fixes";
+import { FixesView } from "./fixes/FixesView";
+import { fixesOf } from "@/shared/review/model";
+import { harnessesQuery } from "@/shared/queries";
 import { actionWords, chipCounts, findRow, headerAction, metaLine, rowAction, sectionsOf, shownBy, two, type HeaderAction, type Row, type Section, type Show } from "./model";
 import type { Search, Severity } from "./route";
 import { ToolsView } from "./Tools";
@@ -36,7 +38,9 @@ const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "
 export function useViews() {
   const proposals = useQuery(proposalsQuery);
   const tools = useQuery(toolsQuery);
-  const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
+  const harnesses = useQuery(harnessesQuery);
+  // The fixes that wait: a harness change waits under Harnesses instead (shared/review/model.ts).
+  const waiting = fixesOf(proposals.data ?? [], harnesses.data?.proposals).filter((p) => p.state === "proposed").length;
   return [
     { id: "checks" as const, label: "Checks" },
     { id: "fixes" as const, label: "Fixes", count: proposals.data ? waiting : undefined },

@@ -33,7 +33,7 @@ const PARENT: Record<string, string> = {
 };
 
 /** What of an address's parameters changes the screen's kind: a peek, and Checks' open item. */
-export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown };
+export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown; tab?: unknown; proposal?: unknown };
 
 /**
  * The screen at an address. An address with no place reads as the Overview, as it always has.
@@ -46,6 +46,8 @@ export function phoneScreen(path: string, search: ScreenParams = {}): PhoneScree
     const open = [search.check, search.issue, search.fix, search.run].some((v) => typeof v === "string" && v);
     return { kind: "pushed", tab: null, back: open ? "/health" : "/" };
   }
+  // Harnesses' Review is a pushed screen, as Mobile / 02 draws it: back, no tab bar (Y-09).
+  if (path === "/harnesses" && search.tab === "review") return { kind: "pushed", tab: null, back: "/harnesses" };
   const root = TABS.find((t) => t.root === path);
   if (root) return { kind: "root", tab: root.id, back: root.root };
   if (path === "/search") return { kind: "search", tab: null, back: "/" };

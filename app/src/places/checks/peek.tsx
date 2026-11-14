@@ -1,13 +1,13 @@
-// Checks' kinds of peek (the briefs' Y-03): a check, a fix, and a fix run's own words. Each opens
+// Checks' kinds of peek (the briefs' Y-03): a check, a fix (the review pattern, Y-09), and a fix run's own words. Each opens
 // over whatever place you're in, with "Open in Checks" as the way to its own page.
 import { useQuery } from "@tanstack/react-query";
 import { CodeBlock } from "@unicron/ui";
-import { ProposalDetails } from "@/components/Inspector";
 import { useRemedyContext } from "@/components/Remedies";
 import { agentFixJobsQuery, proposalsQuery } from "@/lib/engine";
 import { ago } from "@/lib/resume";
 import { fixRunWords } from "@/shared/agent-fix";
-import { definePeeks, Peek, PeekPending, usePeekFrame } from "@/shared/peek";
+import { definePeeks, Peek, PeekPending } from "@/shared/peek";
+import { ProposalReview } from "@/shared/review";
 import { CheckDetail } from "./CheckDetail";
 import { findRow, sectionsOf } from "./model";
 
@@ -21,11 +21,13 @@ function CheckPeek({ id }: { id: string }) {
   return <CheckDetail row={row} issue={row.group.issues.some((i) => i.id === id) ? id : undefined} as="peek" />;
 }
 
-/** A fix: the change as a diff, then its decision. */
+/** A fix, in the one review pattern (Y-09): what it does, the change, then Approve or Reject. */
 function FixPeek({ id }: { id: string }) {
   const proposals = useQuery(proposalsQuery);
-  const peek = usePeekFrame();
-  return <ProposalDetails proposal={proposals.data?.find((p) => p.id === id)} onClose={() => peek?.close()} />;
+  if (!proposals.data) return <PeekPending />;
+  const p = proposals.data.find((x) => x.id === id);
+  if (!p) return <PeekPending gone />;
+  return <ProposalReview proposal={p} all={proposals.data} kind="fix" as="peek" />;
 }
 
 /** A run of agent fixes, in its own words: the engine's error, or each file it couldn't fix and why (D192's Details). */

@@ -135,6 +135,10 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
   assert.deepEqual(phoneScreen("/health"), { kind: "pushed", tab: null, back: "/" });
   assert.deepEqual(phoneScreen("/health", { tab: "fixes" } as never), { kind: "pushed", tab: null, back: "/" });
   for (const open of [{ check: "links.resolve" }, { issue: "a:b" }, { fix: "001" }, { run: "run-2" }]) assert.deepEqual(phoneScreen("/health", open), { kind: "pushed", tab: null, back: "/health" });
+  // Harnesses' Review is pushed (Mobile / 02), with or without a change open; its way back is Harnesses.
+  assert.deepEqual(phoneScreen("/harnesses", { tab: "review" }), { kind: "pushed", tab: null, back: "/harnesses" });
+  assert.deepEqual(phoneScreen("/harnesses", { tab: "review", proposal: "002" }), { kind: "pushed", tab: null, back: "/harnesses" });
+  assert.deepEqual(phoneScreen("/harnesses", { tab: "runs" }), { kind: "root", tab: "harnesses", back: "/harnesses" });
   // A peek is a pushed screen over any place, a tab's root too; its way back is the place under it.
   assert.deepEqual(phoneScreen("/", { peek: "check:a" }), { kind: "pushed", tab: null, back: "/" });
   assert.deepEqual(phoneScreen("/skills", { peek: "file:a.md" }), { kind: "pushed", tab: null, back: "/skills" });

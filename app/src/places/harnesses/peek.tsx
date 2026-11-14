@@ -1,17 +1,19 @@
 // Harnesses' kinds of peek (the briefs' Y-03): a harness change waiting for review, and a run.
-// Each shows what its sheet shows today.
+// The change is the review pattern (shared/review); a run shows what its sheet shows today.
 import { useQuery } from "@tanstack/react-query";
 import { RunSheet } from "@/components/HarnessesView";
-import { ProposalDetails } from "@/components/Inspector";
+import { ProposalReview } from "@/shared/review";
 import { proposalsQuery } from "@/lib/engine";
 import { definePeeks, PeekPending, usePeekFrame } from "@/shared/peek";
 import { harnessesQuery } from "@/shared/queries";
 
-/** A harness change: the change as a diff, then its decision. */
+/** A harness change, in the one review pattern (Y-09): why, the change, then Approve or Reject. */
 function ProposalPeek({ id }: { id: string }) {
   const proposals = useQuery(proposalsQuery);
-  const peek = usePeekFrame();
-  return <ProposalDetails proposal={proposals.data?.find((p) => p.id === id)} onClose={() => peek?.close()} />;
+  if (!proposals.data) return <PeekPending />;
+  const p = proposals.data.find((x) => x.id === id);
+  if (!p) return <PeekPending gone />;
+  return <ProposalReview proposal={p} all={proposals.data} kind="harness" as="peek" />;
 }
 
 /** A run: each criterion's result, and your call where the gate waits for one. */

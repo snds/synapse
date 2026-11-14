@@ -1,11 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "@unicron/ui";
-import { Button, Icon, Spinner } from "@unicron/ui";
-import { CopyLink, DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
-import { FileLink } from "@/shared/format";
-import { Diff } from "@/components/Diff";
+import { useQueryClient } from "@tanstack/react-query";
+import { CopyLink, Fact } from "@/components/DetailSheet";
 import { Rich } from "@/components/Rich";
-import { api, fileQuery, parseDiff, proposalQuery, type Project, type SavedProposal } from "@/lib/engine";
+import { fileQuery, type Project } from "@/lib/engine";
 import { fieldItem, fieldLine } from "@/lib/links";
 import { says } from "@/lib/resume";
 
@@ -50,99 +46,5 @@ export function BatonFields({ project, only, skip, linkable }: { project: Projec
         </Fact>
       ))}
     </dl>
-  );
-}
-
-/**
- * A waiting fix: the change as a diff, then Accept or Reject (D84). Accepting writes through the
- * service's writer (compare and swap); undo stays available.
- */
-export function ProposalDetails({ proposal, onClose }: { proposal?: SavedProposal; onClose: () => void }) {
-  const queries = useQueryClient();
-  const detail = useQuery({ ...proposalQuery(proposal?.id ?? ""), enabled: !!proposal });
-  const act = useMutation({
-    mutationFn: (method: "apply" | "dismiss" | "undo") => api<SavedProposal>(method, { id: proposal!.id }),
-    onSuccess: (_saved, method) => {
-      toast.success(method === "apply" ? "Applied. Undo is here if you need it." : method === "undo" ? "Put back as it was." : "Rejected. It won't be offered again.");
-      for (const key of ["proposals", "proposal", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
-    },
-    onError: (e) => toast.error(String(e)),
-  });
-  const p = proposal;
-  return (
-    <DetailSheet
-      open={!!p}
-      onClose={onClose}
-      wide
-      kind="Fix"
-      webPath={p?.files[0]}
-      title={p?.title}
-      description={p?.why}
-      actions={
-        p?.state === "proposed" ? (
-          <>
-            <Button disabled={act.isPending} onClick={() => act.mutate("apply")}>
-              <Icon name="checkmark" /> Accept
-            </Button>
-            <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("dismiss")}>
-              Reject
-            </Button>
-          </>
-        ) : p?.state === "applied" ? (
-          <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("undo")}>
-            <Icon name="undo" /> Undo
-          </Button>
-        ) : undefined
-      }
-    >
-      {p && (
-        <>
-          {p.title.length > 140 && (
-            <SheetSection title="What it does" defaultOpen>
-              <p className="text-sm whitespace-pre-wrap">{p.title}</p>
-            </SheetSection>
-          )}
-          {detail.data?.context?.needed && (
-            <SheetSection title="What to weigh" defaultOpen>
-              <p className="text-sm text-muted-foreground">{detail.data.context.reason}</p>
-              {detail.data.context.parts.map((part) => (
-                <div key={part.title} className="mt-3">
-                  <p className="text-sm font-medium">{part.title}</p>
-                  <ul className="mt-1 list-disc pl-5 text-sm">
-                    {part.items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </SheetSection>
-          )}
-          <SheetSection title="The change" defaultOpen>
-            {detail.data?.context && !detail.data.context.needed && (
-              <p className="mb-2 text-sm text-muted-foreground">{detail.data.context.reason}</p>
-            )}
-            {detail.isPending ? (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the proposal…</p>
-            ) : detail.isError ? (
-              <p className="text-sm text-danger-text">{String(detail.error)}</p>
-            ) : (
-              <Diff lines={parseDiff(detail.data.diff ?? "")} />
-            )}
-          </SheetSection>
-          <SheetSection title={p.files.length === 1 ? "File" : "Files"} count={p.files.length} defaultOpen={p.files.length <= 3}>
-            <MoreList items={p.files} render={(f) => <FileLink path={f} />} />
-          </SheetSection>
-          <SheetSection title="About this fix">
-            <dl className="flex flex-col gap-4">
-              <Fact label="State">{p.state === "proposed" ? "Waiting for you" : p.state === "superseded" ? "Replaced: the note changed after this fix was drafted, so a fresh one was made" : p.state[0].toUpperCase() + p.state.slice(1)}</Fact>
-              <Fact label="Drafted">{new Date(p.created).toLocaleString()}</Fact>
-              <Fact label="Proposal">
-                <span className="font-mono text-xs break-all">{p.id}</span>
-              </Fact>
-            </dl>
-          </SheetSection>
-        </>
-      )}
-    </DetailSheet>
   );
 }

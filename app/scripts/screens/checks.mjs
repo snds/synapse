@@ -56,6 +56,14 @@ const SHIFT_F10 = (group) => `(() => { const m = document.querySelector('[data-i
 const MENU_OPEN = `[...document.querySelectorAll("[role=menu] [role=menuitem]")].some((i) => i.textContent.trim() === "Copy link")`;
 const PHONE = 599;
 
+const fixes = (screen, extra = {}) => ({ area: "fixes", screen, ...extra });
+/** The change has been read: a diff block or its file rows are drawn. */
+const DIFF = `(!!document.querySelector("main [data-slot=diff-block]") || !!document.querySelector("ul[aria-label='Files in this change'] li"))`;
+/** A button on show, by its words or its name (a phone's float button). */
+const HAS_BUTTON = (words) => `[...document.querySelectorAll("button")].some((b) => b.offsetParent !== null && (b.getAttribute("aria-label") === ${JSON.stringify(words)} || b.textContent.trim() === ${JSON.stringify(words)}))`;
+/** Presses the button on show with these words or this name. */
+const PRESS = (words) => `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && (b.getAttribute("aria-label") === ${JSON.stringify(words)} || b.textContent.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`;
+
 export default [
   // The list in its groups, with the first row's detail beside it on a desktop (Mobile / 03, Desktop / 03).
   { name: "Health: issues", route: "/health", sean: sean("list", { drawn: BOTH }) },
@@ -91,10 +99,18 @@ export default [
   { name: "Checks: phone swipe right", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe("automatic", 110, 48), until(OPEN_ON("automatic", "leading"))), sean: sean("swipe-open", { only: ["phone"], drawn: ["phone"] }) },
   // The row's menu by Shift+F10: the same actions as its swipes, then Copy link.
   { name: "Checks: row overflow", route: "/health", open: steps(until(HEAD), SHIFT_F10("agent"), until(MENU_OPEN)), sean: sean("row-overflow", { only: ["desktop"] }) },
-  { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file" },
+  // A fix open in the review pattern (Y-09): what it does, its state, the change, Approve and Reject.
+  { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", open: until(detailTitled("Fix 1 issue in 1 file") + " && " + DIFF), sean: fixes("detail") },
   { name: "Health: tools", route: "/health?tab=tools" },
   { name: "Health: a tool run's sheet", route: "/health?tab=tools&run=run-2" },
   // The scorecards live on Imports now: the old address lands on its Scorecards section.
   { name: "Health: create and import", route: "/health?tab=scores", open: until(`location.hash.startsWith("#/import") && !!document.querySelector("[data-item=scorecards]")`) },
-  { name: "Health: waiting fixes", route: "/health?tab=fixes" },
+  // Fixes (Y-09): the chips, the waiting fixes first, the first one open beside the list on a desktop.
+  { name: "Health: waiting fixes", route: "/health?tab=fixes", open: until(`!!document.querySelector("ul[aria-label=Fixes] li")`), sean: fixes("list") },
+  // Reject asks first: the question, focus on Cancel. Nothing is rejected (a sheet on a phone).
+  { name: "Fixes: reject asks first", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", open: steps(until(DIFF), PRESS("Reject"), until(`[...document.querySelectorAll("[role=dialog], [role=alertdialog]")].some((d) => d.textContent.includes("Reject this fix?"))`)), sean: fixes("reject-confirm") },
+  // An applied fix: its state, and one secondary Undo.
+  { name: "Fixes: applied", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", sample: "fixes:applied", open: until(`${HAS_BUTTON("Undo")} && ${DIFF}`), sean: fixes("applied") },
+  // Nothing waits: FIXES // 00.
+  { name: "Fixes: nothing waiting", route: "/health?tab=fixes", sample: "fixes:none", open: until(EMPTY("No fixes to review.")), sean: fixes("nothing-waiting") },
 ];

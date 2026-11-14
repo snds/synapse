@@ -39,11 +39,16 @@ function Note({ text }: { text: string }) {
   );
 }
 
-/** A proposal by its title, opened where it's reviewed (Health's fixes). */
+/** A proposal by its title, opened where it's reviewed (Y-09): a harness change under Harnesses' Review, any other in Checks' Fixes. */
 function ProposalLink({ id, proposals }: { id: string; proposals: HarnessProposal[] }) {
-  return (
+  const title = proposals.find((p) => p.id === id)?.title ?? id;
+  return proposals.some((p) => p.id === id) ? (
+    <Link to="/harnesses" search={{ tab: "review", proposal: id }} className="text-sm underline">
+      {title}
+    </Link>
+  ) : (
     <Link to="/health" search={{ tab: "fixes", fix: id }} className="text-sm underline">
-      {proposals.find((p) => p.id === id)?.title ?? id}
+      {title}
     </Link>
   );
 }
