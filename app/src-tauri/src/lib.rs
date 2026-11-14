@@ -392,6 +392,19 @@ fn take_link(kept: tauri::State<'_, OpenedLink>) -> Option<String> {
 /// secret-reference scheme, D37).
 const UPDATE_EVENT: &str = "sy:update";
 
+/// The update key's public half, built in from `updater.pub` (build.rs), if the file was there when
+/// this build was made (U3). Without it, updates from the web feed are off in this build. The
+/// Mac's own rebuild (D198) needs no key: only a build signed by the same Apple team is installed.
+fn built_in_key() -> Option<&'static str> {
+    Some(env!("SY_UPDATER_PUBKEY")).filter(|k| !k.is_empty())
+}
+
+/// The ID of Synapse's own update key, once Sean has made it: sixteen hex digits, as
+/// `tauri signer generate` prints them. A test holds the committed `updater.pub` to it, so set it
+/// in the same commit that adds the file.
+#[cfg(test)]
+const RELEASE_KEY_ID: Option<&str> = None;
+
 /// The setting that holds "Check automatically" (`settings.json`, on by default).
 const AUTO_CHECK: &str = "updates_auto_check";
 
@@ -515,6 +528,9 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        // Tauri's updater, set up from Rust: `plugins.updater` in tauri.conf.json holds only what
+        // it can't take from code. The window gets no updater permission; the kit drives it.
+        .plugin(updates_kit::plugin())
         .manage(OpenedLink::default())
         .invoke_handler(tauri::generate_handler![
             api,
@@ -552,14 +568,16 @@ pub fn run() {
                     feed: app_updates::Feed {
                         app: app_name,
                         // The web feed comes with the paid Apple membership (U4); until then the
-                        // local channel stands in for it.
+                        // local channel stands in for it on the Mac, and nothing is published
+                        // here. A build follows this feed only when it has the key, a stamped
+                        // `-main.` version, and no local channel.
                         main_endpoint: "https://github.com/snds/releases/releases/download/sy-main/latest.json",
                         main_page: "https://github.com/snds/releases/releases/tag/sy-main",
                         stable_endpoint: None,
                         stable_page: None,
                         hosts: &app_updates::GITHUB_HOSTS,
                     },
-                    key: None,
+                    key: built_in_key(),
                     test: None,
                     event: UPDATE_EVENT,
                     menu_id: "sy-check-for-updates",
@@ -665,6 +683,90 @@ mod tests {
             }
         }
         found
+    }
+
+    /// The committed `updater.pub`, when there is one, is Synapse's own key, whole. With no file
+    /// the build has no key and follows no web feed.
+    #[test]
+    fn the_built_in_key_is_the_committed_one() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("updater.pub");
+        let Ok(file) = std::fs::read_to_string(file) else {
+            assert_eq!(built_in_key(), None, "no updater.pub: no key is built in");
+            assert_eq!(
+                RELEASE_KEY_ID, None,
+                "RELEASE_KEY_ID is set but updater.pub isn't committed"
+            );
+            return;
+        };
+        assert!(
+            app_updates::key_is_valid(&file),
+            "updater.pub doesn't parse as a minisign public key"
+        );
+        assert_eq!(built_in_key(), Some(file.trim()));
+        assert!(
+            RELEASE_KEY_ID.is_some(),
+            "updater.pub is committed: set RELEASE_KEY_ID to its ID in the same commit"
+        );
+        assert_eq!(app_updates::key_id(&file).as_deref(), RELEASE_KEY_ID);
+    }
+
+    /// Without a key, or on a plain version, a build follows no web feed. With one, a stamped
+    /// main build follows `sy-main` on snds/releases, on GitHub's hosts only.
+    #[test]
+    fn only_a_keyed_main_build_follows_the_feed() {
+        use app_updates::{Feed, GITHUB_HOSTS, Off, plan};
+        let feed = Feed {
+            app: "Synapse",
+            main_endpoint: "https://github.com/snds/releases/releases/download/sy-main/latest.json",
+            main_page: "https://github.com/snds/releases/releases/tag/sy-main",
+            stable_endpoint: None,
+            stable_page: None,
+            hosts: &GITHUB_HOSTS,
+        };
+        let main = "0.1.0-main.20261114120000".parse().unwrap();
+        assert_eq!(plan(&feed, &main, None, None), Err(Off::NoKey));
+        assert_eq!(
+            plan(&feed, &main, Some("not a key"), None),
+            Err(Off::BadKey)
+        );
+        if let Some(key) = built_in_key() {
+            let source = plan(&feed, &main, Some(key), None).unwrap();
+            assert_eq!(source.endpoint, feed.main_endpoint);
+            assert_eq!(
+                plan(&feed, &"0.1.0".parse().unwrap(), Some(key), None),
+                Err(Off::StableNotBuilt)
+            );
+        }
+    }
+
+    /// The updater takes only signed, newer builds, and the window can't reach it: the kit
+    /// drives it from Rust.
+    #[test]
+    fn the_updater_is_signed_only_and_closed_to_the_window() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let conf: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("tauri.conf.json")).unwrap())
+                .unwrap();
+        let updater = &conf["plugins"]["updater"];
+        assert_eq!(updater["requireSignedVersion"], json!(true));
+        assert_eq!(updater["windows"]["installMode"], json!("passive"));
+        assert_eq!(
+            updater["pubkey"],
+            json!(""),
+            "the key comes from updater.pub"
+        );
+        assert_eq!(updater["endpoints"], json!([]), "the feed comes from code");
+        for entry in std::fs::read_dir(dir.join("capabilities"))
+            .unwrap()
+            .flatten()
+        {
+            let text = std::fs::read_to_string(entry.path()).unwrap();
+            assert!(
+                !text.contains("updater"),
+                "{:?} gives the window an updater permission",
+                entry.path()
+            );
+        }
     }
 
     #[test]
