@@ -8,7 +8,7 @@ import type { Kind } from "./route.ts";
  * One thing found: what it is, the id its place opens it by, and the two lines its row shows.
  * `parent` is what holds it in its place (a check's issue opens in its check's row).
  */
-export type Result = { kind: Kind; id: string; title: string; meta?: string; parent?: string; severity?: string };
+export type Result = { kind: Kind; id: string; title: string; meta?: string; parent?: string; severity?: string; review?: boolean };
 export type Group = { kind: Kind; results: Result[] };
 
 /** What the page has loaded. A list still loading is left out, and its group shows when it arrives. */
@@ -20,6 +20,8 @@ export type Sources = {
   /** The issues that are yours (Y-05: `overview.issues`, yours), each with its id. */
   checks?: { id: string; check: string; summary: string; severity: string; nodes: string[] }[];
   harnesses?: { id: string; title: string; source: string; domain: string }[];
+  /** Harness changes agents proposed; each opens in Harnesses › Review. */
+  proposals?: { id: string; title: string; state: string }[];
 };
 
 /** How many rows a kind shows. The workspace has thousands of files; the best few are what's wanted. */
@@ -44,9 +46,14 @@ export function results(query: string, from: Sources, only?: Kind): Group[] {
     (f) => ({ id: f.path, title: f.path, meta: f.node_type ?? undefined }));
   add("skills", from.skills, (s) => [s.name, s.description],
     (s) => ({ id: s.path, title: s.name, meta: [s.tier, s.hub].filter(Boolean).join(" // ") || undefined }));
-  add("checks", from.checks, (i) => [i.summary, i.check, i.nodes[0]],
+  // Each kind's own word finds it too ("harness" lists the harnesses), as "settings" does Settings.
+  add("checks", from.checks, (i) => [i.summary, i.check, i.nodes[0], "check"],
     (i) => ({ id: i.id, title: i.summary, meta: [i.check, i.nodes[0]].filter(Boolean).join(" // "), parent: i.check, severity: i.severity }));
-  add("harnesses", from.harnesses, (h) => [h.title, h.id, h.domain], (h) => ({ id: h.id, title: h.title, meta: `${h.id} // ${h.source}` }));
+  const harnessRows = [
+    ...(from.harnesses ?? []).map((h) => ({ texts: [h.title, h.id, h.domain, "harness"], row: { id: h.id, title: h.title, meta: `${h.id} // ${h.source}` } })),
+    ...(from.proposals ?? []).map((p) => ({ texts: [p.title, p.id, "harness change proposal"], row: { id: p.id, title: p.title, meta: `Proposed change // ${p.state}`, review: true } })),
+  ];
+  add("harnesses", from.harnesses || from.proposals ? harnessRows : undefined, (h) => h.texts, (h) => h.row);
   add("projects", from.projects, (p) => [p.title, p.path], (p) => ({ id: p.path, title: p.title, meta: p.next }));
   add("settings", from.settings, (s) => [s.label, "settings", s.keywords], (s) => ({ id: s.id, title: s.label, meta: s.group }));
   // Ties keep the kinds' own order, so the same words give the same page.

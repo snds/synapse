@@ -23,7 +23,7 @@ export function SettingsPage({ title, description, actions, children }: {
     <section aria-label={title} className="flex flex-col gap-7">
       {(description || actions) && (
         <AppFrameInset>
-          <header className="flex items-start gap-4">
+          <header className="flex flex-wrap items-start gap-4">
             {description && <p className="type-body min-w-0 flex-1 text-text-secondary">{description}</p>}
             {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
           </header>
@@ -58,7 +58,12 @@ export function Group({ title, description, actions, children, className }: {
   );
 }
 
-/** One setting: label and help on the left, its control on the right, where it applies under the control. */
+/**
+ * One setting: label and help on the left, its control on the right, where it applies under the
+ * control. In a narrow column (a phone's pushed section) the row stacks, as FieldRow's stacked
+ * size does: label and help above, the control full width under them. The row measures its own
+ * width (a container query), so it stacks wherever its column is narrow, not only on a phone.
+ */
 export function Row({ label, description, htmlFor, control, scope, children }: {
   label: React.ReactNode;
   description?: React.ReactNode;
@@ -69,9 +74,9 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="@container flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start @lg:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           {htmlFor ? (
             <label htmlFor={htmlFor} className="font-medium">{label}</label>
           ) : (
@@ -79,7 +84,7 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
           )}
           {description && <span className="text-xs text-muted-foreground">{description}</span>}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex min-w-0 max-w-full flex-col items-start gap-2 @lg:shrink-0 @lg:items-end">
           {control}
           {scope}
         </div>

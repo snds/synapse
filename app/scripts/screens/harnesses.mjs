@@ -20,7 +20,8 @@ const PRESS = (words) => `(() => { const b = [...document.querySelectorAll("butt
 
 export default [
   { name: "Harnesses", route: "/harnesses", sean: { area: "harnesses", screen: "list", drawn: BOTH } },
-  { name: "Harnesses: a harness's sheet", route: "/harnesses?harness=visual-qa.literal" },
+  // One harness beside the list (Desktop / 07; Y-16): Field Rows and its criteria. Pushed on a phone.
+  { name: "Harnesses: a harness's sheet", route: "/harnesses?harness=visual-qa.literal", sean: { area: "harnesses", screen: "detail", drawn: ["desktop"] } },
   // The sample's run that waits for a person's call (src/mock/harnesses.ts). Until 2026-11-13 this
   // named a run the sample no longer has, so the screen was Harnesses with nothing open.
   { name: "Harnesses: a run waiting for a person", route: "/harnesses?run=run-c517c0ba11a5a24b" },

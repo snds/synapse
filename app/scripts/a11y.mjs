@@ -28,7 +28,9 @@
 // counting the hit area a control extends beyond its box). A target under 44 px fails the run
 // when it is in the shell's chrome, or on a screen whose entry has `sean` (a screen built to the
 // 2026-11 design; an entry marked `sean.pending` is one Sean will be sent, not rebuilt yet); on a
-// screen not rebuilt yet it is listed, not gating, for the lane that rebuilds it.
+// screen not rebuilt yet it is listed, not gating, for the lane that rebuilds it. On the same
+// screens the phone's layout is checked: no text squeezed into a column a few words wide, and no
+// control running off the right edge (SQUEEZED).
 //
 // A clean run means no violation a machine can detect, never "accessible": automated rules find
 // roughly a third of real problems. Keyboard paths and screen-reader use still need people.
@@ -50,6 +52,35 @@ const opt = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
+
+/**
+ * Script: text squeezed into a column too narrow to read, and controls that run off the screen's
+ * right edge, on show now. Squeezed: a run of text of more than 8 characters, under 80 px wide and
+ * taller than three of its lines (a label column a phone left 40 px, so help wraps a word a line).
+ * Run on the phone's walk; it gates on built screens, as the touch targets do.
+ */
+const SQUEEZED = `(() => {
+  const out = [];
+  const top = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].filter((d) => d.getClientRects().length).pop();
+  const root = top ?? document.body;
+  // A control in a row that scrolls sideways (a chip row) is meant to run past the edge.
+  const scrolls = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX)) return true; return false; };
+  for (const el of root.querySelectorAll("*")) {
+    if (el.closest("[inert], [aria-hidden='true'], [data-sonner-toaster], svg")) continue;
+    if (!el.getClientRects().length) continue;
+    const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    if (text.length > 8 && r.width > 0 && r.width < 80) {
+      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+      if (r.height > 3 * lh + 1) out.push({ what: "squeezed", text: text.slice(0, 30), w: Math.round(r.width) });
+    }
+    if (el.matches("input, select, textarea, button, [role=combobox]") && r.width > 0 && r.right > innerWidth + 1 && !scrolls(el)) {
+      out.push({ what: "past the edge", text: (el.getAttribute("aria-label") || el.textContent || el.id || el.tagName).trim().slice(0, 30), w: Math.round(r.right) });
+    }
+  }
+  return out;
+})()`;
 
 /** The two walks: a desktop window, and a phone held upright (touch, so pointers are coarse). */
 const VIEWPORTS = [
@@ -171,6 +202,7 @@ async function main() {
   const walked = new Set();
   /** Touch targets under the least size, from the phone's walk. */
   const small = [];
+  const squeezed = [];
   let browser;
   try {
     browser = await launch(chromePath, { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height, profile: "sy-a11y-" });
@@ -195,6 +227,7 @@ async function main() {
         if (!phone) return;
         if (!(await evaluate(`matchMedia("(pointer: coarse)").matches`))) throw new Error("the phone's walk isn't reporting a touch screen, so touch targets can't be measured");
         for (const t of await evaluate(TOUCH_TARGETS)) small.push({ ...t, screen: name, theme, gate: t.chrome || built });
+        if (built) for (const t of await evaluate(SQUEEZED)) squeezed.push({ ...t, screen: name, theme });
       };
       /** axe on what's on show now, recorded under `name`. */
       const check = async (plain) => {
@@ -282,13 +315,15 @@ async function main() {
   const smallNoted = targets(small.filter((t) => !t.gate));
   console.log(`  touch targets (phone, ${TOUCH_MIN} px): ${smallGate.length} under it in the chrome or on a built screen; ${smallNoted.length} on screens not rebuilt yet (listed in --out, not gating)`);
   for (const t of smallGate) console.log(`  TOUCH ${t.key} on ${t.screens.length} screen states, e.g. ${t.screens.slice(0, 2).join("; ")}`);
+  console.log(`  phone layout: ${squeezed.length} squeezed texts or controls past the edge on built screens`);
+  for (const t of squeezed.slice(0, 20)) console.log(`  LAYOUT ${t.what} "${t.text}" (${t.w} px) on ${t.screen}/${t.theme}`);
   for (const u of unreached) console.log(`  NOT CHECKED ${u.screen}/${u.theme}: ${u.why}`);
   for (const m of missing) console.log(`  note: the sample's ${m} never showed; if it no longer has it, take it out of INTERRUPTIONS in screens.mjs`);
   const out = opt("--out");
-  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy, unreached, touch: { min: TOUCH_MIN, gate: smallGate, advisory: smallNoted } }, null, 2));
+  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy, unreached, touch: { min: TOUCH_MIN, gate: smallGate, advisory: smallNoted }, squeezed }, null, 2));
   // A screen that couldn't be reached wasn't checked, so the run can't pass; nor can one with a
   // touch target too small in the chrome or on a built screen.
-  return serious.length || unreached.length || smallGate.length ? 1 : 0;
+  return serious.length || unreached.length || smallGate.length || squeezed.length ? 1 : 0;
 }
 
 main().then(

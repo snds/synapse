@@ -179,8 +179,8 @@ test("a sideways swipe on the head steps through the workspaces, round the ends"
 });
 
 test("each tab root's overline, with real values and nothing invented", () => {
-  assert.equal(tabOverline("overview", { workspace: "Personal" }), "Personal // Workspace health");
-  assert.equal(tabOverline("overview", {}), "Workspace health");
+  assert.equal(tabOverline("overview", { workspace: "Personal" }), "Personal // Overview");
+  assert.equal(tabOverline("overview", {}), "Overview");
   assert.equal(tabOverline("skills", { skills: 145 }), "Skills // 145");
   assert.equal(tabOverline("skills", {}), "Skills");
   assert.equal(tabOverline("knowledge", { files: 1204 }), "Knowledge // 1,204 notes");

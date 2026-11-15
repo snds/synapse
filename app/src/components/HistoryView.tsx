@@ -1,146 +1,138 @@
+// History (the brief's Y-22): each time you let an agent past a workspace gate, with your reason,
+// newest first under a day heading, beside the one chosen (pushed on a phone and at medium width).
+// The brief also merges runs and check runs into this list; that merge is not built yet, so the
+// list says what it holds: your gate overrides.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, Icon, Skeleton } from "@unicron/ui";
-import { toast } from "@unicron/ui";
-import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
-import { Page, SampleTag } from "@/components/Page";
+import { AppFrameInset, Badge, FieldRow, FieldRowAction, FieldRowValue, ListRow, SectionHeader, toast, useAppFrame } from "@unicron/ui";
 import { useWhen } from "@/components/settings/region-prefs";
 import type { Override } from "@/generated/Override";
-import { IN_APP, openUrl, overridesQuery, SOURCE } from "@/lib/engine";
+import { IN_APP, openUrl, overridesQuery } from "@/lib/engine";
 import { confirmWords, gateLabel, whoLine } from "@/lib/overrides";
+import { two } from "@/places/checks/model";
+import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
+import { ListRead } from "@/shared/list-states";
+import { PlaceHead } from "@/shared/PlaceHead";
 
-/**
- * History: what happened outside the workspace's own files that's worth keeping track of. First,
- * Sean's gate overrides (workspace decision-gate-override-by-sean). The page states what the list
- * is; how each item came about (surface, device, how it was confirmed) is the item's own detail.
- */
+/** The day an override was made, as its heading reads ("Thu, Oct 29"). */
+const dayOf = (iso: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "Undated");
+/** The time in a row's leading column. */
+const timeOf = (iso: string) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—");
+
 export function HistoryView() {
   const { override } = useSearch({ from: "/history" });
-  const navigate = useNavigate();
-  const set = (s: { override?: string }) => void navigate({ to: "/history", search: s });
+  const navigate = useNavigate({ from: "/history" });
+  const frame = useAppFrame();
   const q = useQuery(overridesQuery);
-  const when = useWhen();
-  const d = q.data;
-  const open = d?.overrides.find((o) => o.id === override);
+  const list = [...(q.data?.overrides ?? [])].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  const open = list.find((o) => o.id === override);
+  const blockHere = useBlockInHead();
+  const days = new Map<string, Override[]>();
+  for (const o of list) days.set(dayOf(o.at), [...(days.get(dayOf(o.at)) ?? []), o]);
+  const pick = (o: Override) => void navigate({ search: (prev) => ({ ...prev, override: o.id }), replace: frame.split });
+
+  const listPart = (
+    <>
+      <PlaceHead overline={q.data ? `History // ${two(list.length)} overrides` : "History"} title="History" waiting={blockHere} />
+      <AppFrameInset>
+        <p className="pb-6 type-caption text-text-secondary">Each time you let an agent past a workspace gate, with your reason.</p>
+      </AppFrameInset>
+      <ListRead
+        name="History"
+        loadingLabel="Reading the history"
+        read={q}
+        empty={list.length === 0}
+        emptyWords={{ title: "No overrides yet.", body: "When you let an agent past a gate, it is recorded here with your reason." }}
+        failedTitle="Couldn't read the history"
+      >
+        <div className="flex flex-col gap-6 pb-8">
+          {[...days].map(([day, rows]) => (
+            <section key={day} aria-label={day} className="flex flex-col">
+              <SectionHeader title={day} count={rows.length} inset />
+              <ul className="flex flex-col">
+                {rows.map((o) => (
+                  <ListRow
+                    key={o.id}
+                    render={<li />}
+                    index={timeOf(o.at)}
+                    title={o.reason}
+                    meta={[gateLabel(o.gate), `${two(o.items.length)} files`, o.device, o.surface].join(" // ")}
+                    metaStyle="label"
+                    status={o.verified ? "Signed" : undefined}
+                    badge={o.verified ? undefined : <Badge tone="critical">Not verified</Badge>}
+                    selected={frame.split && open?.id === o.id}
+                    onClick={() => pick(o)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </ListRead>
+    </>
+  );
+
   return (
-    <Page place="history" actions={SOURCE === "sample" ? <SampleTag /> : undefined}>
-      <OverrideSheet o={open} onClose={() => set({})} />
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-6">
-        <p className="text-sm text-muted-foreground">Each time you let an agent past a workspace check, with your reason.</p>
-        {q.error && <p className="text-sm text-danger-text">Couldn't read the history: {String(q.error)}</p>}
-        {q.isPending && (
-          <div role="status" aria-label="Reading the history" className="flex flex-col gap-1">
-            {[0, 1, 2].map((i) => <Skeleton key={i} variant="row" />)}
-          </div>
-        )}
-        {d && (d.overrides.length === 0 ? (
-          <p className="rounded-lg border px-4 py-6 text-center text-sm text-muted-foreground">No overrides yet.</p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-lg border">
-            {d.overrides.map((o) => (
-              <li key={o.id}>
-                <button
-                  type="button"
-                  onClick={() => set({ override: o.id })}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left outline-none hover:bg-accent focus-visible:bg-accent"
-                >
-                  <span className="mt-0.5 shrink-0 font-mono"><Badge variant="outline">{o.gate}</Badge></span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="type-body truncate">“{o.reason}”</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {o.items.length > 0 ? o.items.map((i) => i.path).filter((p, n, a) => a.indexOf(p) === n).join(", ") : gateLabel(o.gate)}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
-                    <span className="text-muted-foreground">{o.at ? when(o.at) : ""}</span>
-                    <Signed o={o} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ))}
-      </div>
-    </Page>
+    <ListDetail
+      label="History"
+      thing="an override"
+      list={listPart}
+      detail={open ? <OverrideDetail key={open.id} o={open} /> : <AppFrameInset><NothingChosen section="History" thing="an override" /></AppFrameInset>}
+      open={!!open}
+      onBack={() => void navigate({ search: (prev) => ({ ...prev, override: undefined }) })}
+    />
   );
 }
 
-function Signed({ o }: { o: Override }) {
-  return o.verified ? (
-    <span className="flex items-center gap-1 text-positive-text"><Icon name="checkmark--outline" /> Signed</span>
-  ) : (
-    <span className="flex items-center gap-1 text-danger-text" title={o.verify_note}><Icon name="rule--cancelled" /> Not verified</span>
-  );
-}
-
-function OverrideSheet({ o, onClose }: { o?: Override; onClose: () => void }) {
+/** One override: why, how you confirmed it, where, its commit, its signature, and what went in. */
+function OverrideDetail({ o }: { o: Override }) {
   const when = useWhen();
-  const url = o?.commit?.url;
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
+  const url = o.commit?.url;
   return (
-    <DetailSheet
-      open={!!o}
-      onClose={onClose}
-      kind="Gate override"
-      title={o ? `${o.gate}: ${gateLabel(o.gate)}` : undefined}
-      description={o?.at ? when(o.at) : undefined}
-      badge={o && <Signed o={o} />}
+    <DetailColumn
+      overline={["Override", o.gate, o.at ? when(o.at) : undefined].filter(Boolean).join(" // ")}
+      title={`Let past the ${gateLabel(o.gate)}`}
+      status={o.verified ? undefined : <Badge tone="critical">Not verified</Badge>}
+      link={{ to: "/history", search: { override: o.id } }}
     >
-      {o && (
-        <>
-          <SheetSection title="Why and who" defaultOpen>
-            <dl className="flex flex-col gap-4">
-              <Fact label="Why, in your words">
-                <blockquote className="border-l-2 pl-3">{o.reason}</blockquote>
-                {o.reason_masked && <span className="text-xs text-muted-foreground">An employer reference is masked, so the record itself passes H25.</span>}
-              </Fact>
-              <Fact label="How you confirmed it">{confirmWords(o)}</Fact>
-              <Fact label="Where">{whoLine(o)}</Fact>
-              <Fact label="Commit">
-                {o.commit ? (
-                  url ? (
-                    <a
-                      href={url}
-                      className="font-mono text-primary-text underline underline-offset-2 hover:no-underline"
-                      onClick={(e) => {
-                        if (!IN_APP) return;
-                        e.preventDefault();
-                        void openUrl(url).catch((err) => toast.error(String(err)));
-                      }}
-                    >
-                      {o.commit.sha.slice(0, 12)}
-                    </a>
-                  ) : (
-                    <span className="font-mono">{o.commit.sha.slice(0, 12)}</span>
-                  )
-                ) : (
-                  <span className="text-muted-foreground">Not committed yet</span>
-                )}
-                {o.commit?.subject && <span className="block text-sm text-muted-foreground">{o.commit.subject}</span>}
-              </Fact>
-              {!o.verified && (
-                <Fact label="Signature">
-                  <span className="text-danger-text">{o.verify_note}. The checks don't count this line.</span>
-                </Fact>
-              )}
-            </dl>
-          </SheetSection>
-          {o.items.length > 0 && (
-            <SheetSection title="What went in" count={o.items.length} defaultOpen>
-              <MoreList
-                items={o.items}
-                render={(i) => (
-                  <div className="flex items-baseline gap-2">
-                    <span className="min-w-0 flex-1 break-all font-mono text-xs">{i.path}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {i.rule} <span className="tabular-nums">+{i.count}</span>
-                    </span>
-                  </div>
-                )}
-              />
-            </SheetSection>
-          )}
-        </>
-      )}
-    </DetailSheet>
+      <div className="flex flex-col gap-8">
+        <div className="flex flex-col">
+          <FieldRow size="stacked" label="Why, in your words" description={o.reason_masked ? "An employer reference is masked, so the record itself passes the scan." : undefined}>
+            <FieldRowValue truncate="wrap">{o.reason}</FieldRowValue>
+          </FieldRow>
+          <FieldRow size={size} label="How you confirmed it"><FieldRowValue truncate="wrap">{confirmWords(o)}</FieldRowValue></FieldRow>
+          <FieldRow size={size} label="Where"><FieldRowValue truncate="wrap">{whoLine(o).replace(/ · /g, " // ")}</FieldRowValue></FieldRow>
+          <FieldRow
+            size={size}
+            label="Commit"
+            description={o.commit?.subject ?? undefined}
+            action={url ? (
+              <FieldRowAction href={url} onClick={(e: React.MouseEvent) => {
+                if (!IN_APP) return;
+                e.preventDefault();
+                void openUrl(url).catch((err) => toast.error(String(err)));
+              }}>Open</FieldRowAction>
+            ) : undefined}
+          >
+            {o.commit ? o.commit.sha.slice(0, 12) : "Not committed yet"}
+          </FieldRow>
+          <FieldRow size={size} label="Signature" description={o.verified ? undefined : `${o.verify_note}. The checks don't count this line.`}>
+            {o.verified ? "Signed" : "Not verified"}
+          </FieldRow>
+        </div>
+        {o.items.length > 0 && (
+          <section aria-labelledby="override-items" className="flex flex-col">
+            <SectionHeader id="override-items" title="What went in" count={o.items.length} />
+            <ul className="flex flex-col">
+              {o.items.map((i, n) => (
+                <ListRow key={`${i.path}-${n}`} render={<li />} title={<span className="font-mono break-all">{i.path}</span>} meta={i.rule} metaStyle="label" status={`+${i.count}`} />
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </DetailColumn>
   );
 }

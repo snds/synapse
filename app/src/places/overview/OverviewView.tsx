@@ -78,7 +78,7 @@ function Main({ data, phone }: { data?: OverviewData; phone: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <AppFrameInset><Hero data={data} phone={phone} /></AppFrameInset>
-      {!phone && <Metrics data={data} />}
+      {!phone && <WorkspaceNumbers data={data} />}
       {/* On a phone what waits is the status strip; on a desktop it is the block, in its drawn place. */}
       {!phone && <WaitingBlock />}
       <WaitingRows />
@@ -122,7 +122,7 @@ function Hero({ data, phone }: { data?: OverviewData; phone: boolean }) {
 }
 
 /** The four drawn metrics, each a link to its place; a sub-line only where it is a fact (Y-06). */
-function Metrics({ data }: { data?: OverviewData }) {
+function WorkspaceNumbers({ data }: { data?: OverviewData }) {
   const skills = useQuery(skillsQuery);
   const harnesses = useQuery(harnessesQuery);
   const personas = usePersonas();
@@ -193,7 +193,7 @@ function FailingChecks() {
     <section aria-labelledby="overview-failing" className="flex flex-col">
       <AppFrameInset><SectionHeader id="overview-failing" title="Failing checks" count={data ? (rows.length > 3 ? `${two(3)} of ${two(rows.length)}` : rows.length) : undefined} action={all} /></AppFrameInset>
       {!data ? (
-        <Skeletons n={3} />
+        <LoadingRows n={3} />
       ) : rows.length === 0 ? (
         <AppFrameInset><p className="type-caption py-3 text-text-secondary">Nothing failing.</p></AppFrameInset>
       ) : (
@@ -249,7 +249,7 @@ function NextSteps() {
       />
       </AppFrameInset>
       {!projects.data ? (
-        <Skeletons n={3} />
+        <LoadingRows n={3} />
       ) : list.length === 0 ? (
         <AppFrameInset><p className="type-caption py-3 text-text-secondary">Nothing waits for you.</p></AppFrameInset>
       ) : (
@@ -312,7 +312,7 @@ function ActivityToday() {
     <section aria-labelledby="overview-activity" className="flex flex-col">
       <AppFrameInset><SectionHeader id="overview-activity" title="Activity // today" count={reading ? undefined : today.length} action={<Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/history" />}>All</Button>} /></AppFrameInset>
       {reading ? (
-        <Skeletons n={2} />
+        <LoadingRows n={2} />
       ) : today.length === 0 ? (
         <AppFrameInset><p className="type-caption py-3 text-text-secondary">Nothing yet today.</p></AppFrameInset>
       ) : (
@@ -378,7 +378,7 @@ function Projects() {
     <section aria-labelledby="overview-projects" className="flex flex-col">
       <AppFrameInset><SectionHeader id="overview-projects" title="Projects" count={projects.data ? list.length : undefined} action={<Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/projects" />}>All</Button>} /></AppFrameInset>
       {!projects.data ? (
-        <Skeletons n={3} />
+        <LoadingRows n={3} />
       ) : list.length === 0 ? (
         <AppFrameInset><p className="type-caption py-3 text-text-secondary">No projects yet.</p></AppFrameInset>
       ) : (
@@ -401,7 +401,7 @@ function Projects() {
   );
 }
 
-function Skeletons({ n }: { n: number }) {
+function LoadingRows({ n }: { n: number }) {
   return (
     <div className="flex flex-col" aria-hidden>
       {Array.from({ length: n }, (_, i) => <Skeleton key={i} variant="row" />)}

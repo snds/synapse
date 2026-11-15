@@ -45,7 +45,9 @@ export function ListDetail({ label, section, thing, list, detail, open, onBack, 
       <AppFrameList aria-label={label} onRefresh={onRefresh} onKeyDown={rowKeys}>
         {list}
       </AppFrameList>
-      <AppFrameDetail open={open} onBack={onBack} backLabel={`Back to ${label}`} aria-label={`${label}: what is open`}>
+      {/* Pushed, the detail is its own scroller; a detail of read-only rows has nothing else that
+          takes focus, so the region takes it, and the keyboard can scroll it (WCAG 2.1.1). */}
+      <AppFrameDetail open={open} onBack={onBack} backLabel={`Back to ${label}`} aria-label={`${label}: what is open`} tabIndex={frame.split ? undefined : 0}>
         {/* Beside the list, what waits on you stands once, at the top of the detail, whatever is open
             (Y-04). Where the detail is a pushed screen the list's own head carries it (`useBlockInHead`). */}
         {frame.split && !frame.phone && (

@@ -69,3 +69,17 @@ test("checks and harnesses are found too, each check's issue opened in its check
   assert.equal(kindCounts(groups).checks, 1);
   assert.deepEqual(results("palette", more, "harnesses").map((g) => g.kind), ["harnesses"]);
 });
+
+test("a kind's own word finds that kind, and a proposed harness change is found and opens in Review", () => {
+  const more: Sources = {
+    ...from,
+    checks: [{ id: "links.resolve:a.md", check: "links.resolve", summary: "A link is broken", severity: "high", nodes: ["08-knowledge/a.md"] }],
+    harnesses: [{ id: "research.finding", title: "A research finding", source: "the library", domain: "research" }],
+    proposals: [{ id: "002-harness-research-finding-v2", title: "Harness research.finding v2: allow quotes up to 40 words", state: "proposed" }],
+  };
+  const harnesses = results("harness", more).find((g) => g.kind === "harnesses")!;
+  assert.deepEqual(harnesses.results.map((r) => r.id).sort(), ["002-harness-research-finding-v2", "research.finding"]);
+  assert.equal(harnesses.results.find((r) => r.review)?.id, "002-harness-research-finding-v2");
+  assert.ok(results("quotes", more).find((g) => g.kind === "harnesses")?.results.some((r) => r.review));
+  assert.ok(results("check", more).some((g) => g.kind === "checks"));
+});

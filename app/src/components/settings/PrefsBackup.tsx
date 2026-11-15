@@ -66,9 +66,10 @@ export function SyncAndBackup() {
         }
       >
         {s?.exists && (
-          <div className="flex items-center gap-3 rounded-md bg-accent/40 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-3 rounded-md bg-accent/40 px-3 py-2 text-xs">
             <Icon name={s.current ? "checkmark--outline" : "recently-viewed"} />
-            <span className="flex-1">
+            {/* The words take a line of their own before the buttons squeeze them (a phone's column). */}
+            <span className="min-w-0 flex-1 basis-56">
               {s.current
                 ? `The backup matches your preferences (${s.count}).`
                 : `The backup holds ${s.count} preferences${s.missing.length + s.changed.length > 0 ? `, ${s.missing.length} this app doesn't have and ${s.changed.length} set differently` : ""}.`}
@@ -81,8 +82,8 @@ export function SyncAndBackup() {
           </div>
         )}
         {s && !s.exists && on.value && (
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="flex-1">No backup yet.</span>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1">No backup yet.</span>
             <Button variant="outline" size="sm" disabled={now.isPending} onClick={() => now.mutate()}>Back up now</Button>
           </div>
         )}

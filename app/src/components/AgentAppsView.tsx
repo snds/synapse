@@ -1,82 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CopyBlock } from "@/components/CopyBlock";
 import { toast } from "@unicron/ui";
-import { Badge, Button, Icon, Switch, cn } from "@unicron/ui";
+import { Button, Icon, Switch, cn } from "@unicron/ui";
 import { useState } from "react";
-import { DetailSheet, MoreList, SheetSection } from "@/components/DetailSheet";
-import { SampleTag } from "@/components/Page";
 import type { AgentApp } from "@/generated/AgentApp";
-import { api, SOURCE } from "@/lib/engine";
+import { api } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
-import { mixed, ordered, stateWords, summary, type Hosted, type HostedItem } from "@/lib/hosted";
 
-function size(l: AgentApp["locations"][number]): string {
+export function placeSize(l: AgentApp["locations"][number]): string {
   if (!l.exists) return "Not here";
   if (l.dir) return `Folder, ${l.entries ?? 0} ${l.entries === 1 ? "entry" : "entries"}`;
   return `${(l.bytes ?? 0).toLocaleString()} bytes`;
-}
-
-/** One agent app (F2): whether it's here, how it's found, and every place it reads. */
-function AppDetails({ app, onClose }: { app?: AgentApp; onClose: () => void }) {
-  const version = app?.detect.find((d) => d.version)?.version;
-  const here = app?.locations.filter((l) => l.exists) ?? [];
-  const over = app?.locations.filter((l) => l.over_limit) ?? [];
-  return (
-    <DetailSheet
-      open={!!app}
-      onClose={onClose}
-      kind="Agent app"
-      title={app?.label}
-      description={app && (app.detected ? `Found here${version ? `, version ${version}` : ""}` : "Not found here")}
-    >
-      {app && (
-        <>
-          <SheetSection title="What it reads" count={app.locations.length} defaultOpen>
-            {over.length > 0 && (
-              <p className="flex items-start gap-2 rounded-md bg-warning-surface px-3 py-2 text-sm text-warning-text">
-                <Icon name="warning--alt" /> {over.length} {over.length === 1 ? "place is" : "places are"} over the app's size limit, so it may not read all of it.
-              </p>
-            )}
-            <MoreList
-              items={app.locations}
-              render={(l) => (
-                <div className="flex flex-col">
-                  <span className="font-mono text-xs break-all">{l.path}</span>
-                  <span className={cn("text-xs", l.over_limit ? "text-warning-text" : "text-muted-foreground")}>
-                    {l.level} · {l.accepts.join(", ") || "settings"} · {size(l)}
-                    {l.over_limit && " · over its size limit"}
-                  </span>
-                </div>
-              )}
-            />
-            <p className="text-xs text-muted-foreground">
-              <span className="tabular-nums">{here.length}</span> of <span className="tabular-nums">{app.locations.length}</span> exist on this device.
-            </p>
-          </SheetSection>
-          <SheetSection title="How it's found" count={app.detect.length}>
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {app.detect.map((d, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <span className={d.found ? "text-positive-text" : "text-muted-foreground"}>
-                    <Icon name={d.found ? "checkmark--outline" : d.found === null ? "subtract--alt" : "close--outline"} />
-                  </span>
-                  <span className="text-muted-foreground">{d.kind}</span>
-                  <span className="min-w-0 flex-1 font-mono text-xs break-all">{d.value}</span>
-                  <span className="sr-only">{d.found ? "found" : d.found === null ? "not checked" : "not found"}</span>
-                </li>
-              ))}
-            </ul>
-          </SheetSection>
-          <SheetSection title="Entries placed here" defaultOpen>
-            <AppEntries app={app} />
-          </SheetSection>
-          <SheetSection title="Connect this workspace" defaultOpen>
-            <Connect app={app} />
-          </SheetSection>
-        </>
-      )}
-    </DetailSheet>
-  );
 }
 
 /** Synapse's entries in each app's MCP config (item 13): the gateway's and sy-health (D194). */
@@ -89,7 +23,7 @@ export type AgentEntries = {
 };
 export const agentEntriesQuery = { queryKey: ["agent_entries"], queryFn: () => api<AgentEntries>("agent_entries"), staleTime: 30_000 };
 
-const ENTRY_STATE: Record<AgentEntries["files"][number]["entries"][number]["state"], string> = {
+export const ENTRY_STATE: Record<AgentEntries["files"][number]["entries"][number]["state"], string> = {
   "in place": "in place",
   missing: "gone from the file",
   edited: "edited since it was placed",
@@ -97,14 +31,14 @@ const ENTRY_STATE: Record<AgentEntries["files"][number]["entries"][number]["stat
 };
 
 /** What each entry does, in a few words. */
-const entryDoes = (name: string) => (name === "sy-health" ? "hands Health's issues to the agent, and its fixes back to be checked" : `${name.replace(/-sy$/, "")}, through the gateway`);
+export const entryDoes = (name: string) => (name === "sy-health" ? "hands Health's issues to the agent, and its fixes back to be checked" : `${name.replace(/-sy$/, "")}, through the gateway`);
 
 /**
  * Synapse's entries across the agent apps (item 13): each app's MCP config, the entries Synapse
  * placed there and whether they're still as placed. Placing them changes an app's config, so it's
  * a command a person runs in their own terminal, shown whole and ready to copy.
  */
-function EntriesPanel({ labels }: { labels: Map<string, string> }) {
+export function EntriesPanel({ labels }: { labels: Map<string, string> }) {
   const q = useQuery(agentEntriesQuery);
   const queries = useQueryClient();
   const d = q.data;
@@ -190,105 +124,6 @@ function EntriesPanel({ labels }: { labels: Map<string, string> }) {
   );
 }
 
-/** One hosted item, with what to look at and the buttons that record it. */
-function HostedRow({ item, onCheck, busy }: { item: HostedItem; onCheck: (key: string, state?: "on" | "off") => void; busy: boolean }) {
-  const connector = item.key.startsWith("connector:");
-  return (
-    <li className="flex flex-col gap-1 py-2">
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="type-body-strong">{item.title}</span>
-        <Badge variant="outline">{stateWords(item)}</Badge>
-      </span>
-      <span className="type-support text-muted-foreground">Where: {item.look}</span>
-      {item.repos.length > 0 && (
-        <ul className="flex flex-col gap-0.5" aria-label="Repos it attaches">
-          {item.repos.map((r) => (
-            <li key={r.repo} className={cn("type-support", r.reached === false && "text-warning-text")}>
-              <span className="font-mono">{r.repo}</span> · {r.persona}
-              {r.identity ? ` as ${r.identity}${r.account ? ` (${r.account})` : ""}` : ""} · needs {r.needs}
-              {r.reached === true ? ", reached" : r.reached === false ? ", not reached" : ""}
-            </li>
-          ))}
-        </ul>
-      )}
-      {mixed(item) && <span className="type-meta text-muted-foreground">Mixed personas are allowed: each repo keeps its own identity and walls.</span>}
-      {item.problems.map((p) => (
-        <span key={p} className="flex items-start gap-1.5 type-support text-warning-text">
-          <Icon name="warning--alt" /> {p}
-        </span>
-      ))}
-      <span className="flex flex-wrap gap-2 pt-1">
-        <Button variant="outline" disabled={busy} onClick={() => onCheck(item.key)}>
-          <Icon name="checkmark" /> {connector ? "Checked: it's off" : "Checked today"}
-        </Button>
-        {connector && (
-          <Button variant="ghost" disabled={busy} onClick={() => onCheck(item.key, "on")}>
-            Still on
-          </Button>
-        )}
-      </span>
-    </li>
-  );
-}
-
-/**
- * Hosted surfaces (item 13, D200): connectors and cloud environments sign in on the vendor's
- * servers, out of the gateway's reach, so they're a checklist with reminder dates. Recording a
- * check only notes that you looked; nothing here changes a vendor's settings.
- */
-function HostedPanel() {
-  const queries = useQueryClient();
-  const q = useQuery({ queryKey: ["hosted_surfaces"], queryFn: () => api<Hosted>("hosted_surfaces"), staleTime: 60_000 });
-  const check = useMutation({
-    mutationFn: ({ key, state }: { key: string; state?: "on" | "off" }) => api<{ key: string; date: string }>("hosted_check", { key, state }),
-    onSuccess: () => void queries.invalidateQueries({ queryKey: ["hosted_surfaces"] }),
-    onError: (e) => toast.error(`Not recorded: ${String(e)}`),
-  });
-  const d = q.data;
-  if (!d) return null;
-  const items = ordered(d.items);
-  return (
-    <section aria-label="Hosted surfaces" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
-      <h2 className="type-group-title">Hosted surfaces</h2>
-      <p className="type-support text-muted-foreground">
-        claude.ai's and ChatGPT's own connectors, and cloud agents' environments, sign in on the vendor's servers, where Synapse can't see them. Check each by hand; it comes
-        due again 30 days later. {summary(items)}
-      </p>
-      {items.length > 0 && (
-        <ul className="flex flex-col divide-y" aria-label="Hosted surfaces to check">
-          {items.map((i) => (
-            <HostedRow key={i.key} item={i} busy={check.isPending} onCheck={(key, state) => check.mutate({ key, state })} />
-          ))}
-        </ul>
-      )}
-      {d.environments === 0 && (
-        <p className="type-meta text-muted-foreground">
-          To check a cloud environment too, list it, with its repos and the accounts its GitHub connection reaches, in <span className="font-mono break-all">{d.file}</span>.
-        </p>
-      )}
-    </section>
-  );
-}
-
-/** One app's share of the placed entries, in its sheet. */
-function AppEntries({ app }: { app: AgentApp }) {
-  const q = useQuery(agentEntriesQuery);
-  const files = (q.data?.files ?? []).filter((f) => f.apps.includes(app.id));
-  if (files.length === 0) return <p className="type-support text-muted-foreground">None in {app.label}'s config yet. Agent apps, at the top of this section, has the command.</p>;
-  return (
-    <ul className="flex flex-col gap-1.5">
-      {files.flatMap((f) =>
-        f.entries.map((e) => (
-          <li key={f.path + e.name} className="flex flex-col">
-            <span className="type-support"><span className="font-mono">{e.name}</span>: {entryDoes(e.name)}</span>
-            <span className={cn("type-meta", e.state === "in place" ? "text-muted-foreground" : "text-warning-text")}>{ENTRY_STATE[e.state]} · <span className="font-mono break-all">{f.path}</span></span>
-          </li>
-        )),
-      )}
-    </ul>
-  );
-}
-
 type Planned = { path: string; mode: "marked-block" | "generated-file"; content: string[]; shown: string; exists: boolean };
 type InstallPlan = { surface: string; label: string; writes: Planned[]; skipped: { path: string; why: string }[] };
 type Reach = { path: string; state: "in place" | "changed" | "missing" };
@@ -298,7 +133,7 @@ type Records = Record<string, { records: { path: string; mode: string; written_a
  * The Surface installer (Stage 3 item 12): the workspace pointed to from where this app reads.
  * You see every change first; your own lines are never edited, and Disconnect puts each file back.
  */
-function Connect({ app }: { app: AgentApp }) {
+export function Connect({ app }: { app: AgentApp }) {
   const queries = useQueryClient();
   const records = useQuery({ queryKey: ["surface_records", app.id], queryFn: () => api<Records>("surface_records", { surface: app.id }) });
   const [plan, setPlan] = useState<InstallPlan | null>(null);
@@ -393,64 +228,6 @@ function Connect({ app }: { app: AgentApp }) {
         <Button disabled={plan.writes.length === 0 || install.isPending} onClick={() => install.mutate()}>
           <Icon name="link" /> Connect
         </Button>
-      </div>
-    </>
-  );
-}
-
-/**
- * Agent apps (item 13), a section of Settings (F4): what's installed here and what each one
- * reads, from the surface catalog.
- */
-export function AgentAppsSection({ app, onApp }: { app?: string; onApp: (id?: string) => void }) {
-  const [endpoints, setEndpoints] = useState(false);
-  const apps = useQuery({ queryKey: ["agent_apps", endpoints], queryFn: () => api<AgentApp[]>("agent_apps", { endpoints }), staleTime: 60_000 });
-  const list = apps.data ?? [];
-  const found = list.filter((a) => a.detected);
-  const missing = list.filter((a) => !a.detected);
-  const selected = list.find((a) => a.id === app);
-  const row = (a: AgentApp) => (
-    <li key={a.id}>
-      <button
-        type="button"
-        aria-current={selected?.id === a.id ? "true" : undefined}
-        onClick={() => onApp(a.id)}
-        className={cn(
-          "grid w-full grid-cols-[1fr_auto] items-center gap-3 px-4 py-2 text-left outline-none focus-visible:bg-accent",
-          selected?.id === a.id ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
-        )}
-      >
-        <span className="truncate text-sm">{a.label}</span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {a.locations.filter((l) => l.exists).length} of {a.locations.length} places
-        </span>
-      </button>
-    </li>
-  );
-  return (
-    <>
-      <AppDetails app={selected} onClose={() => onApp(undefined)} />
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="tabular-nums">{found.length}</span> of <span className="tabular-nums">{list.length}</span> apps found here
-        <div className="flex-1" />
-        {SOURCE === "sample" && <SampleTag />}
-        <Button variant="outline" disabled={endpoints || apps.isFetching} onClick={() => setEndpoints(true)}>
-          <Icon name="vlan" /> Check local model ports
-        </Button>
-      </div>
-      <div className="flex flex-col gap-5">
-        <EntriesPanel labels={new Map(list.map((a) => [a.id, a.label]))} />
-        <HostedPanel />
-        <section aria-label="Found here">
-          <h2 className="pb-1.5 type-group-title">Found here</h2>
-          <ul className="divide-y rounded-lg border bg-card" aria-label="Apps found here">{found.map(row)}</ul>
-        </section>
-        <section aria-label="Not found here">
-          <h2 className="flex items-center gap-2 pb-1.5 type-group-title">
-            Not found here <Badge variant="outline">{missing.length}</Badge>
-          </h2>
-          <ul className="divide-y rounded-lg border bg-card" aria-label="Apps not found here">{missing.map(row)}</ul>
-        </section>
       </div>
     </>
   );

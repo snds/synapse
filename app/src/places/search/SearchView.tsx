@@ -21,6 +21,7 @@ function ResultLink({ result, ...props }: { result: Result } & Omit<React.Compon
   if (result.kind === "projects") return <Link to="/projects" search={{ project: result.id }} {...props} />;
   // An issue opens in its check's row, ringed (Y-07).
   if (result.kind === "checks") return <Link to="/health" search={{ check: result.parent, issue: result.id }} {...props} />;
+  if (result.kind === "harnesses" && result.review) return <Link to="/harnesses" search={{ tab: "review", proposal: result.id }} {...props} />;
   if (result.kind === "harnesses") return <Link to="/harnesses" search={{ harness: result.id }} {...props} />;
   return <Link to="/settings" search={{ section: result.id === "profile" ? undefined : (result.id as SettingsSection) }} {...props} />;
 }
@@ -57,6 +58,7 @@ export function SearchView() {
     settings: SETTINGS_SECTIONS.flatMap((g) => g.items.map((i) => ({ id: i.id, label: i.label, group: g.group, keywords: i.keywords }))),
     checks: overview.data ? forYou(overview.data.issues, overview.data) : undefined,
     harnesses: harnesses.data?.harnesses,
+    proposals: harnesses.data?.proposals,
   };
   // The chips count every kind; the list shows the one chosen.
   const every = results(q, sources);

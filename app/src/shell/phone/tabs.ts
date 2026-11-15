@@ -100,7 +100,7 @@ const two = (n: number): string => (n < 100 ? String(n).padStart(2, "0") : n.toL
 export function tabOverline(tab: Tab, facts: { workspace?: string; skills?: number; files?: number; harnesses?: number; proposed?: number }): string {
   const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" // ");
   switch (tab) {
-    case "overview": return join(facts.workspace, "Workspace health");
+    case "overview": return join(facts.workspace, "Overview");
     case "skills": return join("Skills", facts.skills !== undefined && two(facts.skills));
     case "knowledge": return join("Knowledge", facts.files !== undefined && `${two(facts.files)} notes`);
     case "harnesses": return join("Harnesses", facts.harnesses !== undefined && two(facts.harnesses), !!facts.proposed && `${two(facts.proposed)} proposed`);

@@ -85,7 +85,7 @@ test("a section's views are a ViewsRow; no bar is made by hand", () => {
 // The screens that still draw their views as line tabs in a PaneBar, because their lane has not
 // rebuilt them yet. Listed, not excused: the list may only shrink, and a screen that is not on it
 // uses `ViewsRow`.
-const KNOWN_LINE_TABS = ["components/HarnessesView.tsx", "components/settings/AccessSection.tsx"];
+const KNOWN_LINE_TABS = ["components/settings/AccessSection.tsx"];
 
 test("line tabs outside the views row are only in screens not rebuilt yet", () => {
   const found = FILES.filter((f) => f !== "shared/list-detail/ViewsRow.tsx" && /<TabsList\b[^>]*variant="line"/.test(read(f))).sort();

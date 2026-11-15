@@ -3,6 +3,7 @@ import brand from "@brand/brand.json";
 import {
   Badge, Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldLabel, Icon, Input,
   Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner, Switch,
+  useAppFrame,
 } from "@unicron/ui";
 import { useState } from "react";
 import { toast } from "@unicron/ui";
@@ -117,6 +118,8 @@ export function SetupSection() {
   const [target, setTarget] = useState<SetupTarget>();
   const [name, setName] = useState("");
   const [arg, setArg] = useState("");
+  // A phone's column is too narrow for a row's words beside its buttons: the buttons go under the words.
+  const below = useAppFrame().phone;
   const refresh = () => void queries.invalidateQueries({ queryKey: ["setup"] });
   const check = useMutation({
     mutationFn: () => api<ToolJob>("tool_run", { ...DOCTOR }),
@@ -156,6 +159,15 @@ export function SetupSection() {
   const waiting = requests.filter((r) => r.state === "waiting");
   const chosen = name || s.installers[0] || "";
   const preview = (t: SetupTarget) => (s.approvals ? setTarget(t) : toast.error("This workspace's installers can't take approvals from the app yet."));
+  const requestActions = (r: (typeof requests)[number]) => (
+    <>
+      <Button variant="outline" onClick={() => preview({ name: r.installer, arg: r.arg ?? undefined, action: r.action, request: r.id })}><Icon name="view" /> Preview</Button>
+      <Button variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(r.id)}>Dismiss</Button>
+    </>
+  );
+  const problemAction = (installer: NonNullable<DoctorLine["installer"]>) => (
+    <Button variant="outline" onClick={() => preview(installer)}><Icon name="view" /> Preview {installer.name}</Button>
+  );
   return (
     <>
       <Preview target={target} permissions={s.permissions} fingerprint={s.fingerprint} onClose={() => setTarget(undefined)} />
@@ -185,13 +197,9 @@ export function SetupSection() {
                   <ItemTitle>{spec({ name: r.installer, arg: r.arg ?? undefined, action: r.action })} {r.state !== "waiting" && <Badge variant="outline">{r.state}</Badge>}</ItemTitle>
                   <p className="text-sm text-muted-foreground">{r.why}</p>
                   <p className="text-xs text-muted-foreground">{r.from}, {when(r.created)}{r.note && ` · ${r.note}`}</p>
+                  {r.state === "waiting" && below && <div className="flex flex-wrap gap-2 pt-2">{requestActions(r)}</div>}
                 </ItemContent>
-                {r.state === "waiting" && (
-                  <ItemActions>
-                    <Button variant="outline" onClick={() => preview({ name: r.installer, arg: r.arg ?? undefined, action: r.action, request: r.id })}><Icon name="view" /> Preview</Button>
-                    <Button variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(r.id)}>Dismiss</Button>
-                  </ItemActions>
-                )}
+                {r.state === "waiting" && !below && <ItemActions>{requestActions(r)}</ItemActions>}
               </Item>
             ))}
           </ItemGroup>
@@ -229,12 +237,11 @@ export function SetupSection() {
             {problems.map((l, n) => (
               <Item role="listitem" key={n} variant="outline" size="sm">
                 <ItemMedia variant="icon"><Icon name={LINE_ICON[l.level]} tone={l.level === "failed" || l.level === "missing" ? "destructive" : undefined} /></ItemMedia>
-                <ItemContent><p className="text-sm break-words">{l.text}</p></ItemContent>
-                {l.installer && s.installers.includes(l.installer.name) && (
-                  <ItemActions>
-                    <Button variant="outline" onClick={() => preview(l.installer!)}><Icon name="view" /> Preview {l.installer.name}</Button>
-                  </ItemActions>
-                )}
+                <ItemContent>
+                  <p className="text-sm break-words">{l.text}</p>
+                  {l.installer && s.installers.includes(l.installer.name) && below && <div className="flex pt-2">{problemAction(l.installer)}</div>}
+                </ItemContent>
+                {l.installer && s.installers.includes(l.installer.name) && !below && <ItemActions>{problemAction(l.installer)}</ItemActions>}
               </Item>
             ))}
           </ItemGroup>

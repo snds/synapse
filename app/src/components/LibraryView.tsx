@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AppFrameInset, ListRow, SectionHeader, toast, useAppFrame } from "@unicron/ui";
-import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
+import { AppFrameInset, ListRow, SectionHeader, Skeleton, toast, useAppFrame } from "@unicron/ui";
+import { ListDetail, NothingChosen, useBlockInHead, ViewsRow } from "@/shared/list-detail";
+import type { Graph as GraphData } from "@/generated/Graph";
+import { ago } from "@/lib/resume";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { forYou } from "@/lib/remedy";
 import { Button, cn, Icon, IconButton, type IconName, Input, NativeSelect, NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea } from "@unicron/ui";
@@ -20,7 +22,7 @@ import { type Entry, type Field, type FileAnswer, type Impact, SOURCE, api, back
 
 /** The Library (Stage 2 item 9): the workspace's files in its own layout, an editor, and each file's details. */
 export function LibraryView() {
-  const { file, item } = useSearch({ from: "/library" });
+  const { file, item, view } = useSearch({ from: "/library" });
   const navigate = useNavigate({ from: "/library" });
   const files = useQuery(filesQuery);
   const entries = useMemo(() => files.data ?? [], [files.data]);
@@ -32,7 +34,8 @@ export function LibraryView() {
   useEffect(() => {
     if (file) remember({ kind: "file", id: file, label: answer?.node?.title ?? file.split("/").pop() ?? file });
   }, [file, answer?.node?.title]);
-  const openPath = useCallback((path: string) => navigate({ search: { file: path } }), [navigate]);
+  // A file opens in the view it was picked from.
+  const openPath = useCallback((path: string) => navigate({ search: (prev) => ({ file: path, view: prev.view }) }), [navigate]);
   // A link to a line in the file (D107: `item=d107`, a heading's anchor): once the text is in the
   // editor, the cursor goes there and it scrolls into view.
   useEffect(() => {
@@ -61,13 +64,27 @@ export function LibraryView() {
 
   const frame = useAppFrame();
   const blockHere = useBlockInHead();
+  // The same count as the sidebar's and the phone tab's: the files the index covers.
+  const notes = useQuery(overviewQuery).data?.coverage.files;
   // The details stand beside the editor where there is room; elsewhere under it, so nothing is lost.
   const beside = frame.layout === "expanded" && !frame.phone;
   const list = (
     <>
-      <PlaceHead title="Knowledge" waiting={blockHere} />
-      <NeedsAFix selected={file} onOpen={openPath} />
-      <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
+      <PlaceHead
+        overline={notes ? `Knowledge // ${notes.toLocaleString("en-US")} notes` : "Knowledge"}
+        title="Knowledge"
+        waiting={blockHere}
+        below={<ViewsRow param="view" label="Knowledge's views" views={[{ id: "list", label: "List" }, { id: "folders", label: "Folders" }]} />}
+      />
+      {/* List (drawn): what needs a fix, then what changed lately. Folders: the workspace's own layout (Y-12). */}
+      {view === "folders" ? (
+        <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
+      ) : (
+        <>
+          <NeedsAFix selected={file} onOpen={openPath} />
+          <Recent selected={file} onOpen={openPath} />
+        </>
+      )}
     </>
   );
   const detail = file ? (
@@ -124,7 +141,7 @@ export function LibraryView() {
 
 /**
  * "Needs a fix" (drawn: Mobile / 08, Desktop / 06): the notes a check that is yours fails on, first,
- * each with its check. "Recent" is not here: a file has no modified time yet (app spec gap 7).
+ * each with its check.
  */
 function NeedsAFix({ selected, onOpen }: { selected?: string; onOpen: (path: string) => void }) {
   const frame = useAppFrame();
@@ -152,6 +169,47 @@ function NeedsAFix({ selected, onOpen }: { selected?: string; onOpen: (path: str
             metaStyle="label"
             selected={frame.split && selected === path}
             onClick={() => onOpen(path)}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The graph, read under Graph's own key so the two share it; GraphView itself brings the 3D view, which the list doesn't need. */
+const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
+
+/** How many notes "Recent" lists. */
+const RECENT = 12;
+
+/**
+ * "Recent" (drawn: Mobile / 08, Desktop / 06): the typed files changed last, newest first. `files`
+ * has no modified time; the graph has one for every typed file (Y-12), so Recent lists those.
+ */
+function Recent({ selected, onOpen }: { selected?: string; onOpen: (path: string) => void }) {
+  const frame = useAppFrame();
+  const graph = useQuery(graphQuery);
+  const recent = useMemo(
+    () => [...(graph.data?.nodes ?? [])].filter((n) => n.modified > 0 && /\.md$/i.test(n.path)).sort((a, b) => b.modified - a.modified).slice(0, RECENT),
+    [graph.data],
+  );
+  if (graph.isPending) return <AppFrameInset><Skeleton variant="row" /></AppFrameInset>;
+  if (recent.length === 0) return null;
+  return (
+    <section aria-labelledby="knowledge-recent" className="flex flex-col pb-8">
+      <AppFrameInset>
+        <SectionHeader id="knowledge-recent" title="Recent" count={recent.length} />
+      </AppFrameInset>
+      <ul className="flex flex-col">
+        {recent.map((n) => (
+          <ListRow
+            key={n.path}
+            render={<li />}
+            title={n.path}
+            meta={[`Edited ${ago(new Date(n.modified * 1000).toISOString())}`, n.node_type].filter(Boolean).join(" // ")}
+            metaStyle="label"
+            selected={frame.split && selected === n.path}
+            onClick={() => onOpen(n.path)}
           />
         ))}
       </ul>

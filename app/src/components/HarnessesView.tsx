@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, type BadgeTone, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
-import { AppFrameInset, Banner, ListRow, SectionHeader, toast, TruncatedText, useAppFrame } from "@unicron/ui";
-import { ListDetail, NothingChosen, useBlockInHead, ViewsRow } from "@/shared/list-detail";
+import { Badge, type BadgeTone, Button, Icon, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
+import { AppFrameInset, Banner, FieldRow, FieldRowAction, FieldRowValue, ListRow, SectionHeader, toast, TruncatedText, useAppFrame } from "@unicron/ui";
+import { DetailColumn, ListDetail, NothingChosen, useBlockInHead, ViewsRow } from "@/shared/list-detail";
+import { hrefTo } from "@/shell/nav";
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { ago } from "@/lib/resume";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { api, projectsQuery, SOURCE } from "@/lib/engine";
+import { Page } from "@/components/Page";
+import { api, projectsQuery } from "@/lib/engine";
 import { useEffect, useRef, useState } from "react";
 import { useWhen } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";
@@ -458,7 +459,6 @@ const rowClass = (on: boolean) =>
     on ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
   );
 
-type HarnessTab = "runs" | "checkers" | "gates";
 
 /** What an agent app's reach to the gate means for you, in a sentence. */
 function gateSentence(label: string, canBlock: boolean): string {
@@ -555,7 +555,6 @@ export function HarnessesView() {
   // A harness change under review (`tab=review`) has no screen of its own yet: it shows the first view.
   const tab = search.tab === "review" ? undefined : search.tab;
   const set = (s: { harness?: string; run?: string }) => void navigate({ search: (prev) => ({ ...prev, harness: s.harness, run: s.run }) });
-  const show = (t?: HarnessTab) => void navigate({ search: { tab: t }, replace: true });
   const you = d && needsYou(d);
   const projects = useQuery(projectsQuery);
   const where = d && projects.data ? homes(d, projects.data.map((p) => p.path)) : null;
@@ -566,6 +565,7 @@ export function HarnessesView() {
       ]
     : [];
   const waiting = places.reduce((n, p) => n + p.count, 0);
+  const views = useHarnessViews();
   const asks = d?.tools.filter((t) => !t.trusted) ?? [];
   const trusted = d?.tools.filter((t) => t.trusted) ?? [];
   // The first view is the drawn list (Mobile / 10, Desktop / 07): Proposed, then Active, the harness beside it.
@@ -606,20 +606,12 @@ export function HarnessesView() {
     <Page place="harnesses">
       <HarnessSheet h={harness} onClose={() => set({})} />
       <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run?.harness)} proposals={d?.proposals ?? []} onClose={() => set({})} />
-      <PaneBar className="items-stretch gap-3 px-6">
-        <Tabs value={tab ?? "overview"} onValueChange={(v) => show(v === "runs" || v === "checkers" || v === "gates" ? v : undefined)}>
-          <TabsList variant="line" size="fill">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="runs">
-              Recent runs <span className="tabular-nums">{d?.runs.length ?? ""}</span>
-            </TabsTrigger>
-            <TabsTrigger value="checkers">Checks</TabsTrigger>
-            <TabsTrigger value="gates">Agent gates</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <div className="flex-1" />
-        {SOURCE === "sample" && <span className="self-center"><SampleTag /></span>}
-      </PaneBar>
+      {/* The same views row as the list's (Y-16): a view is a link like any other. */}
+      <AppFrameInset>
+        <div className="pt-2">
+          <ViewsRow label="Harnesses' views" views={views} clears={["harness", "run", "proposal"]} />
+        </div>
+      </AppFrameInset>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
         {q.error && <p className="text-sm text-danger-text">Couldn't read the harnesses: {String(q.error)}</p>}
         {q.isPending && <Loading />}
@@ -780,12 +772,74 @@ export function HarnessesView() {
   );
 }
 
+/** How a criterion is decided, in words, for a row's meta (Y-16). */
+function decidedWords(c: HarnessCriterion): string {
+  if (c.class === "measured") return c.built ? `Measured by ${c.check}` : "Decided by you until its check is built";
+  if (c.class === "judged") return c.counts ? "Judged" : "Judged // not counted";
+  if (c.class === "person") return "Decided by you";
+  return `Not bound yet // ${c.check}`;
+}
+
+/**
+ * One harness beside the list (drawn: Desktop / 07 `43:2782`; Y-16): its source, whether a review
+ * approved it, how much of its guidance this workspace supplies, and its criteria. The drawn rule
+ * toggles are not built: `harness_decide` records one run's verdict and cannot switch a rule (app
+ * spec gap 9), so each criterion is a read-only row that says who decides it.
+ */
+function HarnessDetail({ h }: { h: HarnessRow }) {
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
+  const s = supplyNote(h);
+  const yours = h.criteria.filter((c) => c.class === "person" || (c.class === "measured" && !c.built)).length;
+  const file = h.source !== "the library" ? h.source : undefined;
+  return (
+    <DetailColumn
+      overline={`Harness // ${h.domain} // v${h.version}`}
+      title={h.title}
+      status={h.reviewed ? undefined : <Badge tone="critical">Not reviewed</Badge>}
+      link={{ to: "/harnesses", search: { harness: h.id } }}
+    >
+      <div className="flex flex-col gap-8">
+        {!h.reviewed && (
+          <Banner tone="critical" size="compact" title="Not reviewed" body="This copy's hash isn't one a review approved, so the gate refuses it. Change a harness through a proposal." />
+        )}
+        <div className="flex flex-col">
+          <FieldRow size={size} label="Defined in" action={file ? <FieldRowAction href={hrefTo("/library", { file })}>Open</FieldRowAction> : undefined}>
+            {h.source}
+          </FieldRow>
+          <FieldRow size={size} label="Reviewed">{h.reviewed ? "Yes" : "Not reviewed"}</FieldRow>
+          <FieldRow size={size} label="Supplied">
+            <FieldRowValue truncate="wrap">{s.pct >= 100 ? `${s.pct}%` : `${s.pct}% // missing for ${s.missing.join(", ") || "some criteria"}`}</FieldRowValue>
+          </FieldRow>
+          <FieldRow size={size} label="Decided by you">{yours ? `${String(yours).padStart(2, "0")} of ${String(h.criteria.length).padStart(2, "0")} criteria` : "All checked automatically"}</FieldRow>
+        </div>
+        <section aria-labelledby="harness-criteria" className="flex flex-col">
+          <SectionHeader id="harness-criteria" title="Criteria" count={h.criteria.length} />
+          <ol className="flex flex-col">
+            {h.criteria.map((c) => (
+              <ListRow
+                key={c.id}
+                render={<li />}
+                index={LEVEL[c.level]}
+                title={c.statement}
+                meta={[c.id, decidedWords(c)].join(" // ")}
+                metaStyle="label"
+                detail={c.gaps.length ? `Less guidance here: ${c.gaps.join(", ")}` : undefined}
+              />
+            ))}
+          </ol>
+        </section>
+      </div>
+    </DetailColumn>
+  );
+}
+
 /** Harnesses' views: the list (drawn), then runs, checkers and gates (Y-16 words). */
 function useHarnessViews() {
   const q = useQuery(harnessesQuery);
   return [
     { id: "harnesses" as const, label: "Harnesses" },
-    { id: "runs" as const, label: "Recent runs", count: q.data?.runs.length },
+    { id: "runs" as const, label: "Runs", count: q.data?.runs.length },
     { id: "checkers" as const, label: "Checkers" },
     { id: "gates" as const, label: "Gates" },
   ];
@@ -881,8 +935,8 @@ function HarnessesList({ harnesses, selected, run, named, notices, waitingIn, on
       label="Harnesses"
       thing="a harness"
       list={list}
-      // The harness's sheet stands in the detail column (DetailSheet reads the column it is in).
-      detail={run ? run : open ? <HarnessSheet h={open} onClose={onBack} /> : <AppFrameInset><NothingChosen section="Harnesses" thing="a harness" /></AppFrameInset>}
+      // A run the address names still opens its sheet in the column (DetailSheet reads the column it is in).
+      detail={run ? run : open ? <HarnessDetail key={open.id} h={open} /> : <AppFrameInset><NothingChosen section="Harnesses" thing="a harness" /></AppFrameInset>}
       open={named}
       onBack={onBack}
     />

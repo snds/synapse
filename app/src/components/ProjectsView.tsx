@@ -218,7 +218,7 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
       <header className="flex flex-col gap-2">
         <h2 className="type-page-title break-words">{project.title}</h2>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="type-meta flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+          <p className="type-meta flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             {project.persona && (
               <Badge variant="outline" title={project.profile ? `Context profile: ${project.profile}` : undefined}>
                 <Icon name="user" data-icon="inline-start" /> {personaLabel(project.persona)}

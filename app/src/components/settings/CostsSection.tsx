@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "@unicron/ui";
 import { useCostLimits } from "@/shared/agent-fix";
 import { Group, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
+import { AgentToolsGroup } from "@/places/agents/AgentsView";
 import { DEFAULT_LIMITS, likelyCost, limitsOf, RATE_PER_MILLION, usd, type CostLimits } from "@/lib/cost";
 
 /** One dollar amount, saved when you leave the field. */
@@ -46,7 +47,9 @@ export function CostsSection() {
   };
   const example = likelyCost(100_000);
   return (
-    <SettingsPage title="Agent tools and costs" description="How much an agent run may spend, whichever agent runs it. Before each run, you see its likely cost and these limits.">
+    <SettingsPage title="Agent tools and costs" description="The tools kept in every agent app, and how much an agent run may spend, whichever agent runs it. Before each run, you see its likely cost and these limits.">
+      {/* Moved from Agents (Y-28): the switch that keeps the tools in every agent app, and Disconnect all. */}
+      <AgentToolsGroup />
       <Group title="Cost limits">
         <Row
           label="Spending per run"
