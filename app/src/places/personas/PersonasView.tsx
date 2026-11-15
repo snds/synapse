@@ -53,7 +53,7 @@ export function PersonasView() {
                 <span className="text-muted-foreground">{p.name || "No name set"} · {p.email || "no email set"}</span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <Icon name={p.conduct === "reviewed" ? "review" : "flash"} />
-                  {p.conduct === "reviewed" ? "Branch and review" : "Commits directly"}
+                  {p.conduct === "reviewed" ? "On a branch, for review" : "Straight to the main branch"}
                   <span aria-hidden>·</span>
                   {mine.length === 0 ? "No accounts yet" : mine.map((a) => `${PROVIDERS[a.provider].label} ${a.login}`).join(", ")}
                 </span>
@@ -65,11 +65,11 @@ export function PersonasView() {
         <section className="flex flex-col gap-2">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="type-group-title">Accounts</h2>
-            <p className="text-xs text-muted-foreground">Each account belongs to one persona. Add and assign them in Accounts & repos.</p>
+            <p className="text-xs text-muted-foreground">Each account belongs to one persona. Add and assign them in Accounts and repos.</p>
           </div>
           <div className="flex flex-col divide-y rounded-lg border bg-card text-sm">
             <Row label={`${accounts.data?.length ?? 0} accounts`} description={accounts.data?.some((a) => !a.persona) ? "Some accounts belong to no persona yet." : "Every account belongs to a persona."}
-              control={<Button variant="outline" nativeButton={false} render={<Link to="/settings" search={{ section: "accounts" }} />}>Open Accounts & repos</Button>} />
+              control={<Button variant="outline" nativeButton={false} render={<Link to="/settings" search={{ section: "accounts" }} />}>Open Accounts and repos</Button>} />
           </div>
         </section>
       </div>

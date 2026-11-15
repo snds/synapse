@@ -8,6 +8,8 @@ import { AdaptiveDialog, Button, FieldRow, RadioGroup, RadioRow, toast } from "@
 import { workspaceName } from "@/lib/connections";
 import { api, overviewQuery } from "@/lib/engine";
 import type { BackupChoice, BackupStatus, PrefEntry } from "@/lib/prefs";
+import { scopeWords, valueWords } from "@/lib/prefs-words";
+import { usePersonas, usePrefs } from "@/components/settings/store";
 
 /**
  * The workspace's backup of preferences, and whether it differs from this app's (D149; Sean,
@@ -31,8 +33,6 @@ const NAMES: Record<string, string> = {
   "notify.upkeep": "Notice from upkeep", "notify.harness": "Notice when a harness run fails", "backup.workspace": "Backup in the workspace",
 };
 const nameOf = (e: PrefEntry) => NAMES[e.key] ?? e.key.replace(/[._]/g, " ");
-const valueOf = (e: PrefEntry) => (typeof e.value === "boolean" ? (e.value ? "On" : "Off") : typeof e.value === "string" ? e.value : JSON.stringify(e.value));
-const whereOf = (e: PrefEntry) => (e.scope.kind === "everywhere" ? "Everywhere" : `Only ${e.scope.kind}${"id" in e.scope ? ` ${e.scope.id}` : ""}`);
 const idOf = (e: PrefEntry) => `${e.key}:${e.scope.kind}:${"id" in e.scope ? e.scope.id : ""}`;
 
 /** How many settings this app lacks and how many it sets differently, in one line. */
@@ -51,6 +51,10 @@ export function PrefsQuestion() {
   // Focus starts on the choice already made, the one that changes nothing, not on the list above it.
   const keep = useRef<HTMLElement>(null);
   const name = workspaceName(overview.data?.workspace ?? "");
+  // Scopes read by name: the persona's label and "this device", never their ids.
+  const personas = usePersonas();
+  const { ctx } = usePrefs();
+  const names = { persona: (id: string) => personas.data?.find((p) => p.id === id)?.label, device: ctx.device };
   const choose = useMutation({
     mutationFn: (c: BackupChoice) => api<BackupStatus>("prefs_choose", { choice: c }),
     onSuccess: (s, c) => {
@@ -86,7 +90,7 @@ export function PrefsQuestion() {
         <div role="list" aria-label="What the workspace brought" tabIndex={0} className="max-h-52 overflow-y-auto rule-b outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {shown.map((e) => (
             <div role="listitem" key={idOf(e)}>
-              <FieldRow label={nameOf(e)} meta={whereOf(e)}>{valueOf(e)}</FieldRow>
+              <FieldRow label={nameOf(e)} meta={scopeWords(e.scope, names)}>{valueWords(e.key, e.value)}</FieldRow>
             </div>
           ))}
         </div>

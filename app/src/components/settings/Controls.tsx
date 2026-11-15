@@ -1,6 +1,6 @@
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
-  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, cn,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, cn, AppFrameInset,
 } from "@unicron/ui";
 import { usePersonas, type usePref } from "@/components/settings/store";
 import { scopeLabel, sameScope, SURFACE_LABEL, type Scope } from "@/lib/prefs";
@@ -9,6 +9,10 @@ import { scopeLabel, sameScope, SURFACE_LABEL, type Scope } from "@/lib/prefs";
  * Settings' building blocks (D150): a page with a title and one sentence on what it's for, groups
  * of rows, and in each row a label, what it does, the control, and where the value applies.
  */
+/**
+ * A section's content in Unicron's SettingsFrame, which draws the section's head (its name) itself:
+ * here only its one line and its actions. `title` names the section's region for a screen reader.
+ */
 export function SettingsPage({ title, description, actions, children }: {
   title: string;
   description?: React.ReactNode;
@@ -16,16 +20,18 @@ export function SettingsPage({ title, description, actions, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-7">
-      <header className="flex items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
-        </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      </header>
-      {children}
-    </div>
+    <section aria-label={title} className="flex flex-col gap-7">
+      {(description || actions) && (
+        <AppFrameInset>
+          <header className="flex items-start gap-4">
+            {description && <p className="type-body min-w-0 flex-1 text-text-secondary">{description}</p>}
+            {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+          </header>
+        </AppFrameInset>
+      )}
+      {/* The sections' rows aren't full-bleed rows yet: on a phone they keep the 16 from the edges. */}
+      <AppFrameInset><div className="flex flex-col gap-7">{children}</div></AppFrameInset>
+    </section>
   );
 }
 
@@ -108,7 +114,7 @@ export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof use
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-muted-foreground" />}
+        render={<Button variant="ghost" size="sm" />}
         aria-label={`Where ${label ?? "this setting"} applies: ${short(current)}`}
       >
         <Icon name={current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "persona" ? "user--identification" : "gui"} />

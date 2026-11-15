@@ -58,8 +58,8 @@ export function PersonaDialog({ persona, open, onOpenChange }: { persona: Person
           <Field>
             <FieldLabel>How agents publish</FieldLabel>
             <ToggleGroup spacing={0} variant="outline" aria-label="How agents publish" value={[p.conduct]} onValueChange={(v: string[]) => v[0] && set("conduct", v[0] as Persona["conduct"])}>
-              <ToggleGroupItem value="reviewed"><Icon name="review" /> Branch and review</ToggleGroupItem>
-              <ToggleGroupItem value="direct"><Icon name="flash" /> Commit directly</ToggleGroupItem>
+              <ToggleGroupItem value="reviewed"><Icon name="review" /> On a branch, for review</ToggleGroupItem>
+              <ToggleGroupItem value="direct"><Icon name="flash" /> Straight to the main branch</ToggleGroupItem>
             </ToggleGroup>
             <FieldDescription>
               {p.conduct === "reviewed"

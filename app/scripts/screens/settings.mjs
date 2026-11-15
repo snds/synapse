@@ -2,8 +2,17 @@
 // (Personas, Agent apps): their old addresses must still land, so they stay here.
 // One entry per screen or state; screens.mjs says what an entry holds and joins the places' lists.
 
+/** Script that waits until `test` (script text) is true, at most three seconds, and says whether it was. */
+const until = (test) => `(async () => { for (let i = 0; i < 60; i++) { if (${test}) return true; await new Promise((r) => setTimeout(r, 50)); } return false; })()`;
+/** A row of Settings' section list reading `words`, on show. */
+const row = (words) => `[...document.querySelectorAll("[data-slot=settings-frame] button, [data-slot=settings-frame] a")].some((b) => b.offsetParent !== null && b.textContent.trim() === ${JSON.stringify(words)})`;
+
 export default [
-  { name: "Settings: general", route: "/settings" },
+  // On a phone, Personas and Agents are reached from Settings, the top-right button's screen
+  // (cross-app decisions §8; Y-29): the walk fails if either row is missing.
+  { name: "Phone: Settings reaches Personas and Agents", route: "/settings", maxWidth: 599, open: `(async () => { if (!(await ${until(`${row("Personas")} && ${row("Agents")}`)})) throw new Error("Settings on a phone has no Personas or no Agents row"); return true; })()` },
+  // The frame (Y-29): the section list beside one section; on a phone the list, each section pushed.
+  { name: "Settings: general", route: "/settings", sean: { area: "settings", screen: "frame" } },
   { name: "Settings: an agent app's sheet", route: "/settings?section=apps&app=claude-code" },
   { name: "Settings: a section for later", route: "/settings?section=plugins" },
   { name: "Settings: Personas & access", route: "/settings?section=personas" },
@@ -13,7 +22,7 @@ export default [
   { name: "Settings: Workspace setup", route: "/settings?section=setup" },
   { name: "Settings: About", route: "/settings?section=about" },
   { name: "Settings: Region & language", route: "/settings?section=region" },
-  { name: "Settings: Appearance", route: "/settings?section=appearance" },
+  { name: "Settings: Appearance", route: "/settings?section=appearance", sean: { area: "settings", screen: "appearance" } },
   { name: "Settings: Notifications", route: "/settings?section=notifications" },
   { name: "Settings: Workspaces", route: "/settings?section=workspaces" },
   { name: "Settings: Rules & instructions", route: "/settings?section=rules" },

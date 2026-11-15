@@ -181,10 +181,10 @@ function Plan({ plan, choices, onChoose, onApply, busy }: {
         />
       </Section>
       <Section id="held" title="Held back by your deny list" count={g.held.length}>
-        <MoreList items={g.held} render={(i) => <ItemLine item={i} />} />
+        <MoreList items={g.held} render={(i) => <MergeItemLine item={i} />} />
       </Section>
       <Section id="identical" title="Already here, the same" count={g.identical.length}>
-        <MoreList items={g.identical} render={(i) => <ItemLine item={i} />} />
+        <MoreList items={g.identical} render={(i) => <MergeItemLine item={i} />} />
       </Section>
       <Section id="leave" title="Staying with the source" count={g.leave.length}>
         <ul className="flex flex-col gap-1 text-sm">
@@ -199,7 +199,7 @@ function Plan({ plan, choices, onChoose, onApply, busy }: {
   );
 }
 
-function ItemLine({ item }: { item: MergeItem }) {
+function MergeItemLine({ item }: { item: MergeItem }) {
   return (
     <span className="block min-w-0">
       <span className="block truncate font-mono text-xs">{item.to ?? item.from}</span>

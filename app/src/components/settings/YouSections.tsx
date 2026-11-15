@@ -1,3 +1,4 @@
+import { THEME_WORDS } from "@/lib/prefs-words";
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -92,7 +93,7 @@ export function AppearanceSection() {
   const motion = usePref<"system" | "reduce">("appearance.motion", "system", ANY_SCOPE);
   // The stored values stay light, dark and system; the themes' names are what shows (cross-app
   // decisions §5). Light and dark appear only in each chip's tooltip.
-  const words: Record<string, string> = { system: "System", light: "Stone", dark: "Graphite" };
+  const words = THEME_WORDS;
   return (
     <SettingsPage title="Appearance" description={`How ${brand.name} looks. Set it once for everywhere, or differently on one device or in one app.`}>
       <Group>

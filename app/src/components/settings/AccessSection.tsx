@@ -27,7 +27,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 /**
- * Identities & access (Stage 4, item 10): who may act for which repo, the rules that decide it
+ * Identities and access (Stage 4, item 10): who may act for which repo, the rules that decide it
  * with a tester, and every decision the access process made. Identities can be connected,
  * reconnected and removed on this device (D210); the access process runs each sign-in, so no
  * secret ever reaches this page. The policy is still edited as text and checked with
@@ -39,7 +39,7 @@ export function AccessSection() {
   const tab: Tab = chosen === "rules" || chosen === "activity" ? chosen : "identities";
   return (
     <SettingsPage
-      title="Identities & access"
+      title="Identities and access"
       description="Which account may act for each repo is decided by your rules, never by the agent asking. Connect an identity here and the access process keeps its token; no token is ever shown. Rules are edited as text."
     >
       <Tabs value={tab} onValueChange={(v) => navigate({ search: (prev) => ({ ...prev, tab: v === "identities" ? undefined : String(v) }), replace: true })}>

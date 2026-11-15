@@ -46,7 +46,7 @@ export function CostsSection() {
   };
   const example = likelyCost(100_000);
   return (
-    <SettingsPage title="Agent costs" description="How much an agent run may spend, whichever agent runs it. Before each run, you see its likely cost and these limits.">
+    <SettingsPage title="Agent tools and costs" description="How much an agent run may spend, whichever agent runs it. Before each run, you see its likely cost and these limits.">
       <Group title="Cost limits">
         <Row
           label="Spending per run"

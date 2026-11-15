@@ -1,7 +1,8 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Input, cn } from "@unicron/ui";
-import { Link, useSearch } from "@tanstack/react-router";
+import { AppFrameInset, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, SearchField, SettingsFrame, useAppFrame, type IconName, type SettingsSection as FrameSection } from "@unicron/ui";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import { Page, SampleTag } from "@/components/Page";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { WaitingBlock } from "@/shell/WaitingBlock";
 import { AboutSection } from "@/components/settings/AboutSection";
 import { AccessSection } from "@/components/settings/AccessSection";
 import { AccountsSection, DeviceSection } from "@/components/settings/ConnectionSections";
@@ -10,7 +11,6 @@ import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
 import { RulesSection, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
 import { AppearanceSection, NotificationsSection, ProfileSection } from "@/components/settings/YouSections";
-import { SOURCE } from "@/lib/engine";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings";
 
 /** The sections whose screens come with later stages, and what each will hold (app plan, Screens). */
@@ -32,73 +32,77 @@ function Later({ section }: { section: SettingsSection }) {
   );
 }
 
+/** The device group by the device's own kind of name (decisions §5: "This Mac", never "This device"). */
+function deviceGroup(): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  return /Mac/.test(ua) ? "This Mac" : /Windows/.test(ua) ? "This PC" : "This computer";
+}
+
+/** The places that sit at the top of "You" (cross-app decisions §8; Y-29): they open their own place. */
+const YOU_PLACES = [
+  { value: "personas", label: "Personas", icon: "user--multiple", to: "/personas" },
+  { value: "agents", label: "Agents", icon: "bot", to: "/agents" },
+] as const;
+
 /**
- * Settings (D150): everything about you, the workspace, its connections and this device that a
- * person can change by hand, without asking an agent. One list of sections, findable by search;
- * where each value applies is on the value (D149). Personas and agent apps are places of their own
- * (`/personas`, `/agents`); their old addresses here land there.
+ * Settings (D150; Y-29 on Unicron's SettingsFrame): everything about you, the workspace, its
+ * connections and this device that a person can change by hand. A section list of 204 beside one
+ * content column up to 720 on a desktop; on a phone and at medium width the list, each section
+ * pushed. "You" starts with Personas and Agents, places of their own, so a phone reaches them
+ * from the top-right button's screen. Where each value applies is on the value (D149).
  */
 export function SettingsView() {
   const { section: chosen } = useSearch({ from: "/settings" });
-  const section: SettingsSection = chosen ?? "profile";
+  const navigate = useNavigate({ from: "/settings" });
+  const frame = useAppFrame();
+  const stacked = frame.phone || frame.layout === "medium";
+  // On a phone and at medium width no section is the list itself; on a desktop the first section shows.
+  const section: SettingsSection | null = chosen ?? (stacked ? null : "profile");
   const [find, setFind] = useState("");
   const q = find.trim().toLowerCase();
-  const groups = SETTINGS_SECTIONS.map((g) => ({
-    ...g,
-    items: g.items.filter((i) => !q || i.label.toLowerCase().includes(q) || i.keywords.includes(q) || g.group.toLowerCase().includes(q)),
-  })).filter((g) => g.items.length > 0);
+  const device = deviceGroup();
+  const all: (FrameSection & { keywords: string })[] = [
+    ...YOU_PLACES.map((p) => ({ value: p.value, label: p.label, icon: p.icon as IconName, group: "You", keywords: p.value })),
+    ...SETTINGS_SECTIONS.flatMap((g) => g.items.map((i) => ({ value: i.id, label: i.label, icon: i.icon, group: g.group === "This device" ? device : g.group, keywords: i.keywords }))),
+  ];
+  const sections = all.filter((i) => !q || i.label.toLowerCase().includes(q) || i.keywords.includes(q) || (i.group ?? "").toLowerCase().includes(q));
+  const open = (value: string | null) => {
+    const place = YOU_PLACES.find((p) => p.value === value);
+    if (place) return void navigate({ to: place.to });
+    // On a desktop each section replaces the last; where it is pushed, it adds a step back.
+    void navigate({ search: (prev) => ({ ...prev, section: value === null || (value === "profile" && !stacked) ? undefined : (value as SettingsSection), tab: undefined, details: undefined }), replace: !stacked });
+  };
   return (
-    <Page place="settings">
-      <div className="grid min-h-0 flex-1 grid-cols-[15rem_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="flex flex-col gap-4 overflow-y-auto border-r p-3">
-          <Input type="search" aria-label="Find a setting" placeholder="Find a setting" value={find} onChange={(e) => setFind(e.target.value)} />
-          {groups.map((g) => (
-            <div key={g.group}>
-              <p className="px-2 pb-1 type-overline text-muted-foreground">{g.group}</p>
-              <ul className="flex flex-col gap-px">
-                {g.items.map((it) => (
-                  <li key={it.id}>
-                    <Link
-                      to="/settings"
-                      search={{ section: it.id === "profile" ? undefined : it.id }}
-                      // Exact, or the router marks Profile's link (the address with no section) current on every section.
-                      activeOptions={{ exact: true }}
-                      aria-current={section === it.id ? "page" : undefined}
-                      className={cn(
-                        "flex h-8 items-center gap-2.5 rounded-md px-2 type-support outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        section === it.id ? "bg-primary-soft font-medium text-foreground edge-l" : "text-foreground hover:bg-state-hover",
-                      )}
-                    >
-                      <Icon name={it.icon} />
-                      <span className="truncate">{it.label}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          {groups.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nothing matches “{find}”.</p>}
-        </nav>
-        <div className="min-h-0 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-6 pb-16">
-            {SOURCE === "sample" && <div><SampleTag /></div>}
-            {section === "profile" && <ProfileSection />}
-            {section === "region" && <RegionSection />}
-            {section === "appearance" && <AppearanceSection />}
-            {section === "notifications" && <NotificationsSection />}
-            {section === "workspaces" && <WorkspacesSection />}
-            {section === "rules" && <RulesSection />}
-            {section === "upkeep" && <UpkeepSection />}
-            {section === "accounts" && <AccountsSection />}
-            {section === "access" && <AccessSection />}
-            {section === "integrations" && <IntegrationsSection />}
-            {section === "costs" && <CostsSection />}
-            {section === "device" && <DeviceSection />}
-            {section === "about" && <AboutSection />}
-            {LATER[section] && <Later section={section} />}
+    <SettingsFrame
+      sections={sections.map(({ keywords: _k, ...rest }) => rest)}
+      value={section}
+      onValueChange={open}
+      // The needs-you block stands at the top of the content column, not in the narrow list's head.
+      head={<PlaceHead title="Settings" waiting={false} />}
+      search={<SearchField label="Find a setting" value={find} onValueChange={setFind} />}
+    >
+      {!frame.phone && section && (
+        <AppFrameInset>
+          <div className="pb-8 empty:hidden">
+            <WaitingBlock />
           </div>
-        </div>
-      </div>
-    </Page>
+        </AppFrameInset>
+      )}
+      {section === "profile" && <ProfileSection />}
+      {section === "region" && <RegionSection />}
+      {section === "appearance" && <AppearanceSection />}
+      {section === "notifications" && <NotificationsSection />}
+      {section === "workspaces" && <WorkspacesSection />}
+      {section === "rules" && <RulesSection />}
+      {section === "upkeep" && <UpkeepSection />}
+      {section === "accounts" && <AccountsSection />}
+      {section === "access" && <AccessSection />}
+      {section === "integrations" && <IntegrationsSection />}
+      {section === "costs" && <CostsSection />}
+      {section === "device" && <DeviceSection />}
+      {section === "about" && <AboutSection />}
+      {section && LATER[section] && <Later section={section} />}
+      {q && sections.length === 0 && <p className="type-caption text-text-secondary">Nothing matches “{find}”.</p>}
+    </SettingsFrame>
   );
 }

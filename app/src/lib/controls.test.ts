@@ -35,7 +35,6 @@ const KNOWN_SIZES = [
   'components/settings/AccessSection.tsx: <Button size="sm">',
   ...Array<string>(2).fill('components/settings/AccessSection.tsx: <Button variant="outline" size="sm">'),
   ...Array<string>(3).fill('components/settings/PrefsBackup.tsx: <Button variant="outline" size="sm">'),
-  'components/settings/WorkspaceSections.tsx: <Button size="lg">',
 ];
 
 /** The kinds a small (S) control may be: text only, no fill and no outline. */

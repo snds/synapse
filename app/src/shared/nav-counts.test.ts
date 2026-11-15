@@ -32,7 +32,8 @@ const full: NavInput = {
 
 test("every count is what the app read", () => {
   const n = navCounts(full);
-  assert.deepEqual(n.counts, { checks: 3, knowledge: 1900, skills: 3, personas: 2, projects: 2, imports: 2, harnesses: 2 });
+  // Checks counts checks that are yours (links.resolve, skills.spec), not their three issues.
+  assert.deepEqual(n.counts, { checks: 2, knowledge: 1900, skills: 3, personas: 2, projects: 2, imports: 2, harnesses: 2 });
   // Overview and History never have one.
   assert.equal("overview" in n.counts, false);
   assert.equal("history" in n.counts, false);
@@ -72,9 +73,15 @@ test("no counts in an empty workspace", () => {
 
 test("a list not read yet gives no number", () => {
   const n = navCounts({ overview: full.overview });
-  assert.deepEqual(n.counts, { checks: 3, knowledge: 1900 });
+  assert.deepEqual(n.counts, { checks: 2, knowledge: 1900 });
   assert.deepEqual(n.marks, { checks: 2 });
   assert.equal(n.update, false);
   // Runs held can't be placed in a project before the projects are read.
   assert.equal(navCounts({ overview: full.overview, harnesses: full.harnesses }).marks.projects, undefined);
+});
+
+test("the Checks item says the Checks page's own Failing count when it is known", () => {
+  assert.equal(navCounts({ ...full, failing: 6 }).counts.checks, 6);
+  // Still none while the workspace is read.
+  assert.equal(navCounts({ failing: 6 }).counts.checks, undefined);
 });

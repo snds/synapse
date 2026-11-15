@@ -36,7 +36,7 @@ const PARENT: Record<string, string> = {
 export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown; tab?: unknown; proposal?: unknown };
 
 /**
- * The screen at an address. An address with no place reads as the Overview, as it always has.
+ * The screen at an address. An address with no place is a pushed screen of no tab.
  * `search` is the address's parameters: a peek makes any place a pushed screen whose way back is
  * the place itself, and an open item of Checks goes back to Checks' list.
  */
@@ -53,8 +53,8 @@ export function phoneScreen(path: string, search: ScreenParams = {}): PhoneScree
   if (path === "/search") return { kind: "search", tab: null, back: "/" };
   if (HUB.has(path)) return { kind: "hub", tab: "overview", back: "/" };
   const known = ["/skill", "/graph", "/personas", "/agents", "/settings", "/import", "/merge", "/create", "/welcome"].includes(path);
-  // An address with no place draws the Overview's "not found" page under the Overview tab.
-  if (!known) return { kind: "root", tab: "overview", back: "/" };
+  // An address with no place is no tab's: nothing shows active (contract §3), and back goes to the Overview (Y-35).
+  if (!known) return { kind: "pushed", tab: null, back: "/" };
   return { kind: "pushed", tab: null, back: PARENT[path] ?? "/" };
 }
 

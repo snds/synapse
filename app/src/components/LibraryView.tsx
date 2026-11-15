@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "@unicron/ui";
-import { Button, cn, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, type IconName, Input, NativeSelect, NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea } from "@unicron/ui";
+import { AppFrameInset, ListRow, SectionHeader, toast, useAppFrame } from "@unicron/ui";
+import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { forYou } from "@/lib/remedy";
+import { Button, cn, Icon, IconButton, type IconName, Input, NativeSelect, NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Textarea } from "@unicron/ui";
 import { CopyLink } from "@/components/DetailSheet";
 import { type EditorHandle } from "@/components/Editor";
 import { FileEditor } from "@/places/knowledge/FileEditor";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ImpactReview } from "@/components/ImpactReview";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
+import { PaneBar, SampleTag } from "@/components/Page";
 import { SeverityBadge } from "@/components/Status";
 import { anchorOffset } from "@/lib/links";
 import { remember } from "@/lib/palette";
@@ -56,52 +59,103 @@ export function LibraryView() {
     [entries, openPath],
   );
 
-  return (
-    <Page place="library">
-      <div className="flex min-h-0 flex-1">
-        <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          {file ? (
-            <FileEditor
-              key={file}
-              path={file}
-              entries={entries}
-              editor={editor}
-              onAnswer={setAnswer}
-              onSettled={() => setVersion((v) => v + 1)}
-              onOpenLink={openLink}
-              detailsToggle={
-                <>
-                <CopyLink primary path={file} anchor={item} label="Copy a link to this file" />
-                <IconButton
-                  label={details ? "Hide the file's details" : "Show the file's details"}
-                  icon={details ? "open-panel--filled--right" : "open-panel--right"}
-                  aria-pressed={details}
-                  onClick={() => setDetails(!details)}
-                />
-                </>
-              }
-            />
-          ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon"><Icon name="document" /></EmptyMedia>
-                <EmptyTitle>Pick a file to read or edit</EmptyTitle>
-                <EmptyDescription>Saving goes through the writer: it never overwrites a change made elsewhere.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </div>
-        {/* The file's details sit beside the editor, not over it: a sheet would cover the text being
-            edited. So unlike the other places' sheets (F1), this panel is shown or hidden, and
-            remembered on this device. */}
-        {file && answer && details && (
-          <aside aria-label="File details" className="flex w-[clamp(240px,22vw,300px)] shrink-0 flex-col overflow-y-auto border-l">
-            <LibraryInspector key={file} path={file} answer={answer} editor={editor} version={version} entries={entries} onOpen={openPath} />
-          </aside>
-        )}
+  const frame = useAppFrame();
+  const blockHere = useBlockInHead();
+  // The details stand beside the editor where there is room; elsewhere under it, so nothing is lost.
+  const beside = frame.layout === "expanded" && !frame.phone;
+  const list = (
+    <>
+      <PlaceHead title="Knowledge" waiting={blockHere} />
+      <NeedsAFix selected={file} onOpen={openPath} />
+      <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
+    </>
+  );
+  const detail = file ? (
+    <div className={beside ? "flex min-h-0 flex-1" : "flex flex-col"}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <FileEditor
+          key={file}
+          path={file}
+          entries={entries}
+          editor={editor}
+          onAnswer={setAnswer}
+          onSettled={() => setVersion((v) => v + 1)}
+          onOpenLink={openLink}
+          detailsToggle={
+            <>
+            <CopyLink primary path={file} anchor={item} label="Copy a link to this file" />
+            {beside && (
+              <IconButton
+                label={details ? "Hide the file's details" : "Show the file's details"}
+                icon={details ? "open-panel--filled--right" : "open-panel--right"}
+                aria-pressed={details}
+                onClick={() => setDetails(!details)}
+              />
+            )}
+            </>
+          }
+        />
       </div>
-    </Page>
+      {/* The file's details sit beside the editor, not over it: a sheet would cover the text being
+          edited. So unlike the other places' sheets (F1), this panel is shown or hidden, and
+          remembered on this device. Where there is no room beside it, they follow the text. */}
+      {answer && (details || !beside) && (
+        <aside aria-label="File details" className={beside ? "flex w-[clamp(240px,22vw,300px)] shrink-0 flex-col overflow-y-auto border-l" : "flex flex-col border-t"}>
+          <LibraryInspector key={file} path={file} answer={answer} editor={editor} version={version} entries={entries} onOpen={openPath} />
+        </aside>
+      )}
+    </div>
+  ) : (
+    <AppFrameInset>
+      <NothingChosen section="Knowledge" thing="a note" />
+    </AppFrameInset>
+  );
+  return (
+    <ListDetail
+      label="Knowledge"
+      thing="a note"
+      list={list}
+      detail={detail}
+      open={!!file}
+      onBack={() => void navigate({ search: (prev) => ({ ...prev, file: undefined, item: undefined }) })}
+    />
+  );
+}
+
+/**
+ * "Needs a fix" (drawn: Mobile / 08, Desktop / 06): the notes a check that is yours fails on, first,
+ * each with its check. "Recent" is not here: a file has no modified time yet (app spec gap 7).
+ */
+function NeedsAFix({ selected, onOpen }: { selected?: string; onOpen: (path: string) => void }) {
+  const frame = useAppFrame();
+  const overview = useQuery(overviewQuery);
+  const byFile = useMemo(() => {
+    const by = new Map<string, string[]>();
+    for (const i of overview.data ? forYou(overview.data.issues, overview.data) : []) {
+      for (const n of i.nodes) if (/\.md$/i.test(n)) by.set(n, [...new Set([...(by.get(n) ?? []), i.check])]);
+    }
+    return [...by].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [overview.data]);
+  if (byFile.length === 0) return null;
+  return (
+    <section aria-labelledby="knowledge-fix" className="flex flex-col pb-6">
+      <AppFrameInset>
+        <SectionHeader id="knowledge-fix" title="Needs a fix" count={byFile.length > 5 ? `${String(5).padStart(2, "0")} of ${String(byFile.length).padStart(2, "0")}` : byFile.length} />
+      </AppFrameInset>
+      <ul className="flex flex-col">
+        {byFile.slice(0, 5).map(([path, checks]) => (
+          <ListRow
+            key={path}
+            render={<li />}
+            title={path}
+            meta={checks.join(" // ")}
+            metaStyle="label"
+            selected={frame.split && selected === path}
+            onClick={() => onOpen(path)}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -162,7 +216,7 @@ function FileTree({ entries, loading, selected, onOpen }: {
     });
 
   return (
-    <nav aria-label="Files" className="flex w-64 shrink-0 flex-col border-r">
+    <nav aria-label="Files" className="flex min-h-0 flex-col">
       <PaneBar className="px-2">
         <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter files" aria-label="Filter files" />
         {SOURCE === "sample" && <SampleTag />}

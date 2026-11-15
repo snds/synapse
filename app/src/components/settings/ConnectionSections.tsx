@@ -141,7 +141,7 @@ function AccountRow({ a }: { a: GitAccount }) {
   );
 }
 
-/** Accounts & repos (D153): every Git account you use, by provider, each tied to a persona. */
+/** Accounts and repos (D153): every Git account you use, by provider, each tied to a persona. */
 export function AccountsSection() {
   const accounts = useAccounts();
   const [adding, setAdding] = useState<Provider | null>(null);
@@ -150,7 +150,7 @@ export function AccountsSection() {
   const addWhy = laterWhy("Adding an account");
   return (
     <SettingsPage
-      title="Accounts & repos"
+      title="Accounts and repos"
       description="The accounts agents use to reach your repos. Add as many as you have, on any provider; each works for one persona, and the repo's owner decides which one an agent gets."
       actions={
         <Later why={addWhy}>
@@ -215,7 +215,7 @@ export function DeviceSection() {
   const s = settings.data;
   const system = profile.data?.system === "macos" ? "Mac" : profile.data?.system === "windows" ? "Windows PC" : "computer";
   return (
-    <SettingsPage title="Device & security" description={`Settings only this ${system} can decide. Everything else syncs with your profile.`}>
+    <SettingsPage title="Device and security" description={`Settings only this ${system} can decide. Everything else syncs with your profile.`}>
       <Group title="This device">
         <Row label="Name" description="As the system names it. Your other devices see it by this name." control={<span className="text-sm">{profile.data?.device}</span>} />
         <Row label="This app" description="Settings set only for the desktop app apply here and not in the menu bar or the command line." control={<Badge variant="outline"><Icon name="screen" data-icon="inline-start" /> Desktop app</Badge>} />

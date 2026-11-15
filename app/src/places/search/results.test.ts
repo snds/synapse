@@ -53,3 +53,19 @@ test("a list still loading is left out, and a kind shows its best few", () => {
   const many = { files: Array.from({ length: 40 }, (_, i) => ({ path: `08-knowledge/palette-${i}.md`, title: null, node_type: null, class: "unknown" })) };
   assert.equal(results("palette", many)[0].results.length, PER_KIND);
 });
+
+test("checks and harnesses are found too, each check's issue opened in its check", async () => {
+  const { kindCounts } = await import("./results.ts");
+  const more: Sources = {
+    ...from,
+    checks: [{ id: "links.resolve:a.md", check: "links.resolve", summary: "A link to the palette is broken", severity: "high", nodes: ["08-knowledge/a.md"] }],
+    harnesses: [{ id: "palette.check", title: "Palette check", source: "the library", domain: "design" }],
+  };
+  const groups = results("palette", more);
+  const checks = groups.find((g) => g.kind === "checks")!;
+  assert.deepEqual(checks.results[0], { kind: "checks", id: "links.resolve:a.md", title: "A link to the palette is broken", meta: "links.resolve // 08-knowledge/a.md", parent: "links.resolve", severity: "high" });
+  assert.equal(groups.find((g) => g.kind === "harnesses")!.results[0].meta, "palette.check // the library");
+  // The chips count every kind, whatever chip is on.
+  assert.equal(kindCounts(groups).checks, 1);
+  assert.deepEqual(results("palette", more, "harnesses").map((g) => g.kind), ["harnesses"]);
+});

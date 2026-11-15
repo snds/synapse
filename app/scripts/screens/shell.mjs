@@ -25,6 +25,8 @@ const PHONE = 599;
 const phone = (screen, drawn) => ({ area: "shell", screen, only: ["phone"], ...(drawn ? { drawn: ["phone"] } : {}) });
 /** The column the frame scrolls on a phone: the page's one scroller. */
 const SCROLLER = `document.querySelector("main [data-slot=app-frame-column]")`;
+/** The column on show that scrolls: a page's column, or a list's or a pushed detail's. */
+const SCROLLING = `[...document.querySelectorAll("main [data-slot=app-frame-column], main [data-slot=app-frame-list], main [data-slot=app-frame-detail]")].find((e) => e.offsetParent !== null && e.scrollHeight > e.clientHeight)`;
 const SCROLLED = `!!document.querySelector("[data-slot=app-frame-top-row][data-minimized]")`;
 /** As AT_REST, once a sheet has taken focus for itself (it does so a moment after it opens). */
 const SHEET_AT_REST = `(async () => { await new Promise((r) => setTimeout(r, 500)); document.activeElement?.blur(); return true; })()`;
@@ -117,19 +119,21 @@ export default [
     open: steps(press("[data-slot=accessory-open]"), until(sheetTitled("What needs you")), SHEET_AT_REST),
     sean: phone("now-sheet"),
   },
-  // A second tap on the active tab: from a scrolled Projects, where Overview is the active tab,
-  // back to that tab's root, at the top. The entry fails unless the address is the root, the
-  // scroller is at 0 and the chrome is no longer in its scrolled form. (It started from Checks until
-  // slice F5 made Checks a pushed screen with no tab bar, as Mobile / 03 draws it.)
+  // A second tap on the active tab: from a scrolled project in Projects, where Overview is the
+  // active tab, back to that tab's root, at the top. The entry fails unless the address is the root,
+  // the scroller is at 0 and the chrome is no longer in its scrolled form. (It started from Checks
+  // until slice F5 made Checks a pushed screen, and from Projects' list until the list became too
+  // short to scroll on its own once Projects moved onto list + detail; a project's detail scrolls.)
   {
     name: "Phone: second tap on the active tab",
-    route: "/projects",
+    route: "/projects?project=" + encodeURIComponent("07-projects/26-app/SESSION-STATE.md"),
     maxWidth: PHONE,
     open: steps(
-      `(${SCROLLER}?.scrollTo({ top: 400 }), !!${SCROLLER})`,
+      `(${SCROLLING}?.scrollTo({ top: 400 }), !!${SCROLLING})`,
       until(SCROLLED),
       press("[data-slot=tab-bar-item][aria-current]"),
-      until(`location.hash.replace(/^#/, "").split("?")[0] === "/" && ${SCROLLER}.scrollTop === 0 && !${SCROLLED}`),
+      // The Overview's column is drawn a moment after the address changes: until then this reads false.
+      until(`location.hash.replace(/^#/, "").split("?")[0] === "/" && ${SCROLLER}?.scrollTop === 0 && !${SCROLLED}`),
     ),
   },
 ];

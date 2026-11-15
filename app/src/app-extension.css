@@ -71,7 +71,14 @@
   --status-text-c: 0.08;
 }
 
-/* ---- Small-text inks: what this app's accessibility gate asks of them. ----
+/* ==== TEMPORARY: core-role overrides, waiting on Sean (plan 17 §4, Q22). Not part of the design. ====
+   This is the one place the app redefines Unicron core roles (--text-label, --primary-text,
+   --critical-text, --live-text), against this file's own rule. It is a Unicron gap, raised in the
+   review fixes hand-off of 2026-11-14: either Unicron ships inks that meet Lc 75
+   under 16px, or the gate's small-text rule changes. Whichever Sean picks, this whole block and the
+   --text-color-* entries below marked "temporary" go, and nothing else here reads core inks.
+
+   ---- Small-text inks: what this app's accessibility gate asks of them. ----
    `npm run a11y` holds text under 16px to APCA Lc 75 (Bronze; Sean, 2026-10-17). The 2026-11
    direction sets Unicron's label ink and its coloured inks (identity, critical, live) to Lc 60 at
    any size, and uses them at 11 to 14px, so on their own they fail the gate on every screen. Until
@@ -82,7 +89,8 @@
      - identity and critical text are their Figma inks mixed with the body ink;
      - live text is the live colour mixed with the body ink. Only text takes it (the
        --text-color-* entry below): fills, marks and edges keep Figma's live colour.
-   Delete this block and that entry to get Figma's inks back. */
+   Delete this block and that entry to get Figma's inks back.
+==== END of the TEMPORARY block's explanation; its rules follow. ==== */
 :root, .light, .dark, [data-theme] {
   --text-label: var(--text-secondary);
 }
@@ -101,7 +109,8 @@
 }
 
 @theme inline {
-  /* Text in the live colour takes the stronger ink; everything else in that colour is unchanged. */
+  /* Temporary (see the TEMPORARY block above): text in the live colour takes the stronger ink;
+     everything else in that colour is unchanged. */
   --text-color-secondary-live: var(--live-text);
   --text-color-running-foreground: var(--live-text);
   --color-danger-surface: var(--danger-surface);

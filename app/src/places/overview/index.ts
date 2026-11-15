@@ -1,3 +1,3 @@
-// Overview: the view its address shows. Today that is Home.
+// Overview: the view its address shows (drawn Desktop / 01, Mobile / 01; brief Y-06).
 export * from "./route";
-export { HomeView as View } from "@/components/HomeView";
+export { OverviewView as View } from "./OverviewView";

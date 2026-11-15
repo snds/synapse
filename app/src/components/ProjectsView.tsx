@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, EmptyState, Skeleton, toast, useAppFrame } from "@unicron/ui";
+import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
+import { PlaceHead } from "@/shared/PlaceHead";
 import brand from "@brand/brand.json";
 import {
   Badge, Button, buttonVariants, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, type IconName, Input, Label, NativeSelect,
+  Icon, type IconName, Input, Label, NativeSelect,
   NativeSelectOption, Spinner, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
 import { CopyLink, Fact, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
 import { BatonFields } from "@/components/Inspector";
 import { changedOn } from "@/shared/format";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
+import { PaneBar, SampleTag } from "@/components/Page";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
   api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
@@ -49,39 +51,62 @@ export function ProjectsView() {
   const harnesses = useQuery(harnessesQuery);
   const where = harnesses.data ? homes(harnesses.data, list.map((p) => p.path)) : null;
   const onWorkspace = project === WORKSPACE_ENTRY;
-  // A list and its detail: the newest project shows until you pick another.
-  const selected = onWorkspace ? undefined : list.find((p) => p.path === project) ?? list[0];
+  const frame = useAppFrame();
+  // Beside the list the newest project shows until you pick another; where the detail is pushed,
+  // only what the address names opens (Y-17, 4.0: list and detail are pushed screens below 824).
+  const named = onWorkspace ? undefined : list.find((p) => p.path === project);
+  const selected = named ?? (frame.split && !onWorkspace ? list[0] : undefined);
   useEffect(() => {
     if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
   }, [selected]);
+  const pick = (p: string) => void navigate({ search: { project: p }, replace: frame.split });
+  const head = <PlaceHead title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
+  if (list.length === 0) {
+    return (
+      <AppFrameColumn>
+        {head}
+        <AppFrameInset>
+          {batons.isPending ? (
+            <Skeleton variant="row" />
+          ) : (
+            <EmptyState overline="Projects // 00" title="No baton found in this workspace." body="A project appears here once its folder has a SESSION-STATE.md." />
+          )}
+        </AppFrameInset>
+      </AppFrameColumn>
+    );
+  }
   return (
-    <Page place="projects">
-      {list.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><Icon name={batons.isPending ? "hourglass" : "roadmap"} /></EmptyMedia>
-            <EmptyTitle>{batons.isPending ? "Reading the batons…" : "No baton found in this workspace"}</EmptyTitle>
-            {!batons.isPending && <EmptyDescription>A project appears here once its folder has a SESSION-STATE.md.</EmptyDescription>}
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
-          <ProjectList list={list} selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path} workspace={where ? homeCount(where.workspace) : undefined} onPick={(p) => navigate({ search: { project: p }, replace: true })} />
-          <div className="min-h-0 overflow-y-auto">
-            {onWorkspace && <WorkspaceDetail home={where?.workspace} loading={harnesses.isPending} error={harnesses.isError ? String(harnesses.error) : undefined} />}
-            {selected && (
-              <ProjectDetail
-                key={selected.path}
-                project={selected}
-                item={item}
-                startResume={!!resume}
-                onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
-              />
-            )}
-          </div>
-        </div>
-      )}
-    </Page>
+    <ListDetail
+      label="Projects"
+      thing="a project"
+      open={!!named || onWorkspace}
+      onBack={() => void navigate({ search: (prev) => ({ ...prev, project: undefined, item: undefined, resume: undefined }) })}
+      list={
+        <>
+          {head}
+          <ProjectList list={list} selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path} workspace={where ? homeCount(where.workspace) : undefined} onPick={pick} />
+        </>
+      }
+      detail={
+        <>
+          {onWorkspace && <WorkspaceDetail home={where?.workspace} loading={harnesses.isPending} error={harnesses.isError ? String(harnesses.error) : undefined} />}
+          {selected && (
+            <ProjectDetail
+              key={selected.path}
+              project={selected}
+              item={item}
+              startResume={!!resume}
+              onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
+            />
+          )}
+          {!selected && !onWorkspace && (
+            <AppFrameInset>
+              <NothingChosen section="Projects" thing="a project" />
+            </AppFrameInset>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -94,7 +119,7 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
   const groups: [string | null, Project[]][] =
     personas.length > 1 ? personas.map((persona): [string | null, Project[]] => [persona, shown.filter((p) => p.persona === persona)]).filter(([, ps]) => ps.length > 0) : [[null, shown]];
   return (
-    <nav aria-label="Projects" className="flex min-h-0 flex-col border-r">
+    <nav aria-label="Projects" className="flex min-h-0 flex-col">
       <PaneBar>
         <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a project" aria-label="Find a project" />
         {SOURCE === "sample" && <SampleTag />}
@@ -214,7 +239,7 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
         </div>
       </header>
 
-      {item && !field && <StatusItem item={item} page={statusPage} loading={links.isPending} />}
+      {item && !field && <ProjectStatusEntry item={item} page={statusPage} loading={links.isPending} />}
 
       <LastTime project={project} loading={past.isPending} r={r} />
 
@@ -276,7 +301,7 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
  * A link to a line on the project's status page (D107): the item isn't in the app, so this says
  * where it is and opens it there, at its anchor.
  */
-function StatusItem({ item, page, loading }: { item: string; page?: string; loading: boolean }) {
+function ProjectStatusEntry({ item, page, loading }: { item: string; page?: string; loading: boolean }) {
   return (
     <section aria-label="Linked item" data-item={item} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
       <p className="min-w-0 flex-1 text-sm break-words">

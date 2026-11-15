@@ -92,3 +92,18 @@ test("a workspace's backup: what the app lacks, what differs, and each source", 
   assert.equal(both[0].value, "light", "combining keeps the app's own values");
   assert.deepEqual(applyChoice(app, backup, "app"), app);
 });
+
+test("a stored preference reads in the screen's words, never as a raw value or id", async () => {
+  const { valueWords, scopeWords } = await import("./prefs-words.ts");
+  assert.equal(valueWords("appearance.theme", "dark"), "Graphite");
+  assert.equal(valueWords("appearance.theme", "light"), "Stone");
+  assert.equal(valueWords("appearance.theme", "system"), "System");
+  assert.equal(valueWords("region.language", "de-DE"), "German (Germany)");
+  assert.equal(valueWords("notify.sync", true), "On");
+  assert.equal(scopeWords({ kind: "everywhere" }), "Everywhere");
+  assert.equal(scopeWords({ kind: "persona", id: "p-1" }, { persona: (id) => (id === "p-1" ? "Work" : undefined) }), "Only for Work");
+  assert.equal(scopeWords({ kind: "persona", id: "p-9" }), "Only for one persona");
+  assert.equal(scopeWords({ kind: "device", id: "mac-1" }, { device: "mac-1" }), "Only on this device");
+  assert.equal(scopeWords({ kind: "device", id: "mac-2" }, { device: "mac-1" }), "Only on another device");
+  assert.equal(scopeWords({ kind: "surface", id: "tray" }), "Only in the menu bar");
+});

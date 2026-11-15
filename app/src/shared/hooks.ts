@@ -10,6 +10,8 @@ import { updateBadge, updateStatusQuery } from "@/lib/updates";
 import { activity, type ActivityFilter } from "@/shared/activity";
 import { live, type Live } from "@/shared/live";
 import { navCounts, type NavCounts } from "@/shared/nav-counts";
+import { useRemedyContext } from "@/components/Remedies";
+import { chipCounts, sectionsOf } from "@/places/checks/model";
 import { needsYou, type NeedsYou, type Own } from "@/shared/needs-you";
 import { agentAppsQuery, harnessesQuery, setupQuery } from "@/shared/queries";
 
@@ -23,6 +25,9 @@ export function useNavCounts(): NavCounts {
   const agents = useQuery(agentAppsQuery);
   const imports = useQuery(importsQuery);
   const update = useQuery(updateStatusQuery);
+  // The same sections the Checks list draws, so its Failing chip and this item agree.
+  const remedies = useRemedyContext();
+  const checks = { data: remedies.overview.data, hints: remedies.hints, ctx: remedies.ctx };
   return navCounts({
     // A failed read shows no counts, even when an older answer is still held.
     overview: overview.isError ? undefined : overview.data,
@@ -33,6 +38,7 @@ export function useNavCounts(): NavCounts {
     agents: agents.data,
     imports: imports.data,
     update: updateBadge(update.data),
+    failing: checks.data ? chipCounts(sectionsOf(checks.data.issues, checks.hints, checks.ctx)).failing : undefined,
   });
 }
 

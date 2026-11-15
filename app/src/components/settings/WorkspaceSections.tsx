@@ -93,7 +93,7 @@ export function WorkspacesSection() {
 }
 
 /**
- * Rules & instructions (D150): the Markdown files agents read, grouped by who reads them, each one
+ * Rules and instructions (D150): the Markdown files agents read, grouped by who reads them, each one
  * click from an editor. They're the workspace's own files, so a change here is a change there.
  */
 export function RulesSection() {
@@ -103,9 +103,13 @@ export function RulesSection() {
   const groups = ruleFiles((files.data ?? []).map((e) => e.path).filter((p) => p.toLowerCase().includes(filter.toLowerCase())));
   return (
     <SettingsPage
-      title="Rules & instructions"
+      title="Rules and instructions"
       description="What every agent reads before it works here: the workspace's rules, what each app adds, and how you like to work. Click one to edit it; it saves as you type."
-      actions={<Input aria-label="Filter rule files" placeholder="Filter" className="w-48" value={filter} onChange={(e) => setFilter(e.target.value)} />}
+      actions={
+        <div className="w-48">
+          <Input aria-label="Filter rule files" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </div>
+      }
     >
       {files.isPending && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the workspace…</p>}
       {groups.map(({ group, paths }) => (
@@ -192,7 +196,7 @@ export function UpkeepSection() {
           </span>
         </div>
         <Later why={scanWhy}>
-          <Button size="lg" disabled={scan.isPending || !!scanWhy} onClick={() => scan.mutate()}>
+          <Button disabled={scan.isPending || !!scanWhy} onClick={() => scan.mutate()}>
             {scan.isPending ? <Spinner /> : <Icon name="radar" />} Check now
           </Button>
         </Later>

@@ -1,4 +1,4 @@
-// Knowledge (the Library today).
+// Knowledge: the list (Needs a fix, then the files) beside the note, pushed on a phone.
 // One entry per screen or state; screens.mjs says what an entry holds and joins the places' lists.
 
 export default [

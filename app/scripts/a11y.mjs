@@ -37,12 +37,11 @@
 //   Without --url it builds the app if needed and serves dist/ with `vite preview`.
 //   CHROME=<path> picks the browser.
 
-import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "vite";
-import { findChrome, launch, resize, sleep, walk } from "./headless.mjs";
+import { build, preview } from "vite";
+import { findChrome, launch, resize, walk } from "./headless.mjs";
 import { INTERRUPTIONS, SCREENS, THEMES } from "./screens.mjs";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -133,24 +132,22 @@ async function apcaBundle() {
   return (Array.isArray(out) ? out[0] : out).output[0].code;
 }
 
+/**
+ * Serves dist/ from this process, so the server can't outlive the run: a child `npx vite preview`
+ * left its vite grandchild listening after every run. A11Y_PORT picks the first port to try;
+ * a taken port moves to the next free one, and the URL the server reports is the one used.
+ */
 async function serve() {
   if (!fs.existsSync(path.join(APP, "dist", "index.html"))) {
-    const b = spawnSync("npx", ["vite", "build"], { cwd: APP, stdio: "inherit" });
-    if (b.status) throw new Error("the app didn't build");
+    await build({ root: APP, logLevel: "error" });
   }
-  const port = 4300 + Math.floor(Math.random() * 500);
-  const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
-    cwd: APP,
-    env: { ...process.env, NO_COLOR: "1" },
-  });
-  const url = `http://localhost:${port}`;
-  // Ready when it answers (its log is colored on CI, so it isn't parsed).
-  for (let waited = 0; ; waited += 200) {
-    if (await fetch(url).then((r) => r.ok, () => false)) break;
-    if (waited > 30_000 || server.exitCode !== null) throw new Error("vite preview didn't start");
-    await sleep(200);
-  }
-  return { url, stop: () => server.kill() };
+  const port = Number(process.env.A11Y_PORT) || 4300 + Math.floor(Math.random() * 500);
+  const server = await preview({ root: APP, logLevel: "error", preview: { port, strictPort: false } });
+  const url = server.resolvedUrls?.local[0]?.replace(/\/$/, "");
+  if (!url) throw new Error("vite preview didn't start");
+  const stop = () => new Promise((r) => server.httpServer.close(() => r()));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop().finally(() => process.exit(130)));
+  return { url, stop };
 }
 
 async function main() {
@@ -254,7 +251,7 @@ async function main() {
     }
   } finally {
     await browser?.close();
-    served.stop();
+    await served.stop();
   }
 
   const serious = findings.filter((f) => f.gate && (f.severity === "serious" || f.severity === "critical"));

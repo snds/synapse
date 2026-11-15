@@ -1,14 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
-import { toast } from "@unicron/ui";
+import { Badge, type BadgeTone, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
+import { AppFrameInset, Banner, ListRow, SectionHeader, toast, TruncatedText, useAppFrame } from "@unicron/ui";
+import { ListDetail, NothingChosen, useBlockInHead, ViewsRow } from "@/shared/list-detail";
+import { ListRead } from "@/shared/list-states";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { ago } from "@/lib/resume";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { Page, PaneBar, SampleTag } from "@/components/Page";
 import { api, projectsQuery, SOURCE } from "@/lib/engine";
 import { useEffect, useRef, useState } from "react";
 import { useWhen } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";
-import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type UnreadableTool, type WorkspaceCheck } from "@/lib/harnesses";
+import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type Harnesses, type RunRow, type UnreadableTool, type WorkspaceCheck } from "@/lib/harnesses";
 import { calibrationDue, codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
@@ -18,6 +22,14 @@ function tone(result: string): string {
   if (result === "fail") return "text-danger-text";
   if (result === "blocked" || result === "unknown") return "text-warning-text";
   return "text-muted-foreground";
+}
+
+/** The same verdicts as Badge tones, so a run's state Badge is styled by Unicron, not by a class. */
+function badgeTone(result: string): BadgeTone {
+  if (result === "pass") return "success";
+  if (result === "fail") return "critical";
+  if (result === "blocked" || result === "unknown") return "warning";
+  return "neutral";
 }
 
 const LEVEL: Record<HarnessCriterion["level"], string> = { must: "Must", "must-not": "Must not", should: "Should" };
@@ -173,7 +185,7 @@ export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: Harness
       title={r && (r.task || "A run with no task given")}
       badge={
         r && (
-          <Badge variant="outline" className={tone(r.result)}>
+          <Badge tone={badgeTone(r.result)}>
             {verdictWords(r)}
           </Badge>
         )
@@ -534,6 +546,7 @@ export function HarnessesView() {
   const search = useSearch({ from: "/harnesses" });
   const navigate = useNavigate({ from: "/harnesses" });
   const when = useWhen();
+  const frame = useAppFrame();
   const q = useQuery(harnessesQuery);
   const d = q.data;
   const runs = d ? newestFirst(d.runs) : [];
@@ -555,6 +568,40 @@ export function HarnessesView() {
   const waiting = places.reduce((n, p) => n + p.count, 0);
   const asks = d?.tools.filter((t) => !t.trusted) ?? [];
   const trusted = d?.tools.filter((t) => t.trusted) ?? [];
+  // The first view is the drawn list (Mobile / 10, Desktop / 07): Proposed, then Active, the harness beside it.
+  if (!tab) {
+    const notices = d && you && (
+      <AppFrameInset>
+        <div className="flex flex-col gap-3 pb-6 empty:hidden">
+          {/* What waits for you lives in its project (plan 14 §12.3): here, one line pointing there. */}
+          {places.length > 0 && (
+            <p className="type-body">
+              {waiting === 1 ? "1 decision waits" : `${waiting} decisions wait`} for you in {places.length === 1 ? "its project" : "their projects"}.
+            </p>
+          )}
+          {you.brokenChecks > 0 && (
+            <Banner
+              tone="critical"
+              title={`${you.brokenChecks} built-in ${you.brokenChecks === 1 ? "check fails" : "checks fail"} ${you.brokenChecks === 1 ? "its" : "their"} own self-test`}
+              body="Their verdicts can't be trusted. Update the app."
+            />
+          )}
+        </div>
+      </AppFrameInset>
+    );
+    return (
+      <HarnessesList
+        harnesses={q}
+        selected={harness}
+        run={run && <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run.harness)} proposals={d?.proposals ?? []} onClose={() => set({})} />}
+        named={!!search.harness || !!run}
+        notices={notices}
+        waitingIn={places}
+        onPick={(id) => void navigate({ search: (prev) => ({ ...prev, harness: id }), replace: frame.split })}
+        onBack={() => set({})}
+      />
+    );
+  }
   return (
     <Page place="harnesses">
       <HarnessSheet h={harness} onClose={() => set({})} />
@@ -730,5 +777,114 @@ export function HarnessesView() {
         )}
       </div>
     </Page>
+  );
+}
+
+/** Harnesses' views: the list (drawn), then runs, checkers and gates (Y-16 words). */
+function useHarnessViews() {
+  const q = useQuery(harnessesQuery);
+  return [
+    { id: "harnesses" as const, label: "Harnesses" },
+    { id: "runs" as const, label: "Recent runs", count: q.data?.runs.length },
+    { id: "checkers" as const, label: "Checkers" },
+    { id: "gates" as const, label: "Gates" },
+  ];
+}
+
+/**
+ * The drawn list (Mobile / 10, Desktop / 07): the changes agents proposed first, each opening its
+ * review, then the active harnesses; the chosen one beside the list, pushed on a phone. Rule
+ * toggles are left out: whether a criterion can be switched off from the app is not confirmed
+ * (app spec gap 9), so the criteria show read-only with who decides each.
+ */
+function HarnessesList({ harnesses, selected, run, named, notices, waitingIn, onPick, onBack }: {
+  harnesses: ReturnType<typeof useQuery<Harnesses>>;
+  selected?: HarnessRow;
+  /** A run the address names (a run held for a person's call): it stands in the detail. */
+  run?: React.ReactNode;
+  named: boolean;
+  notices: React.ReactNode;
+  /** The projects (and the Workspace entry) where decisions wait, one row each. */
+  waitingIn: { path: string; title: string; count: number }[];
+  onPick: (id: string) => void;
+  onBack: () => void;
+}) {
+  const frame = useAppFrame();
+  const d = harnesses.data;
+  const views = useHarnessViews();
+  const proposed = (d?.proposals ?? []).filter((p) => p.state === "proposed");
+  const blockHere = useBlockInHead();
+  // Beside the list the first harness shows until you pick another.
+  const open = selected ?? (frame.split ? d?.harnesses[0] : undefined);
+  const list = (
+    <>
+      <PlaceHead
+        overline={d ? `Harnesses // ${String(d.harnesses.length).padStart(2, "0")}${proposed.length ? ` // ${String(proposed.length).padStart(2, "0")} proposed` : ""}` : "Harnesses"}
+        title="Harnesses"
+        count={d ? d.harnesses.length : undefined}
+        waiting={blockHere}
+        below={<ViewsRow label="Harnesses' views" views={views} clears={["harness", "run", "proposal"]} />}
+      />
+      {notices}
+      {waitingIn.length > 0 && (
+        <ul aria-label="Where decisions wait" className="flex flex-col pb-6">
+          {waitingIn.map((p) => (
+            <ListRow key={p.path} render={<li />} title={p.title} meta={`${String(p.count).padStart(2, "0")} waiting`} metaStyle="label" mainRender={<Link to="/projects" search={{ project: p.path }} />} />
+          ))}
+        </ul>
+      )}
+      <ListRead name="Harnesses" loadingLabel="Reading the harnesses" read={harnesses} empty={!!d && d.harnesses.length === 0 && proposed.length === 0} emptyWords={{ title: "No harnesses in this workspace." }} failedTitle="Couldn't read the harnesses">
+        <div className="flex flex-col gap-8 pb-8">
+          {proposed.length > 0 && (
+            <section aria-labelledby="harnesses-proposed" className="flex flex-col">
+              <AppFrameInset><SectionHeader id="harnesses-proposed" title="Proposed by agents" count={proposed.length} /></AppFrameInset>
+              <ul className="flex flex-col">
+                {proposed.map((p) => (
+                  <ListRow
+                    key={p.id}
+                    render={<li />}
+                    title={<TruncatedText lines={2}>{p.title}</TruncatedText>}
+                    meta={ago(p.created)}
+                    metaStyle="label"
+                    status="Review"
+                    mainRender={<Link to="/harnesses" search={{ tab: "review", proposal: p.id }} />}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {d && d.harnesses.length > 0 && (
+            <section aria-labelledby="harnesses-active" className="flex flex-col">
+              <AppFrameInset><SectionHeader id="harnesses-active" title="Active" count={d.harnesses.length} /></AppFrameInset>
+              <ul className="flex flex-col">
+                {d.harnesses.map((h) => (
+                  <ListRow
+                    key={h.id}
+                    render={<li />}
+                    title={<TruncatedText lines={2}>{h.title}</TruncatedText>}
+                    meta={`${h.id} // ${h.criteria.length} criteria // v${h.version}`}
+                    metaStyle="label"
+                    status={h.reviewed ? undefined : "Not reviewed"}
+                    selected={frame.split && open?.id === h.id}
+                    onClick={() => onPick(h.id)}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </ListRead>
+    </>
+  );
+  return (
+    <ListDetail
+      label="Harnesses"
+      thing="a harness"
+      list={list}
+      // The harness's sheet stands in the detail column (DetailSheet reads the column it is in).
+      detail={run ? run : open ? <HarnessSheet h={open} onClose={onBack} /> : <AppFrameInset><NothingChosen section="Harnesses" thing="a harness" /></AppFrameInset>}
+      open={named}
+      onBack={onBack}
+    />
   );
 }

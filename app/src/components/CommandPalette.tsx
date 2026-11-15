@@ -3,7 +3,7 @@ import { forYou } from "@/lib/remedy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandItemAction, CommandList,
+  Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandItemAction, CommandList,
   Icon, type IconName,
 } from "@unicron/ui";
 import { PLACES, useGoTo } from "@/components/Rail";
@@ -22,6 +22,8 @@ type Offer = {
   id: string;
   label: string;
   detail?: string;
+  /** Words it is found by that it doesn't show (light and dark, for the themes). */
+  keywords?: string;
   icon: IconName;
   run: () => void;
   action?: { label: string; icon: IconName; run: () => void };
@@ -75,11 +77,12 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
 
   const commands = useMemo<Offer[]>(() => {
     const refresh = () => void queries.refetchQueries({ queryKey: overviewQuery.queryKey });
-    const stone: Offer = { id: "theme-stone", label: "Theme: Stone", icon: "sun", detail: "Light", run: () => onTheme("light") };
-    const graphite: Offer = { id: "theme-graphite", label: "Theme: Graphite", icon: "moon", detail: "Dark", run: () => onTheme("dark") };
+    // Light and dark find a theme; they never show as its words (cross-app decisions §5).
+    const stone: Offer = { id: "theme-stone", label: "Theme: Stone", icon: "sun", keywords: "light", run: () => onTheme("light") };
+    const graphite: Offer = { id: "theme-graphite", label: "Theme: Graphite", icon: "moon", keywords: "dark", run: () => onTheme("dark") };
     return [
-      { id: "checks", label: "Run checks now", icon: "checkmark--outline", detail: "Health", run: () => { refresh(); goTo("health"); } },
-      { id: "refresh", label: "Refresh the index", icon: "renew", detail: "Re-read the workspace", run: refresh },
+      { id: "checks", label: "Run checks now", icon: "checkmark--outline", detail: "Checks", keywords: "health", run: () => { refresh(); goTo("health"); } },
+      { id: "refresh", label: "Check again", icon: "renew", detail: "Re-read the workspace", keywords: "refresh index", run: refresh },
       { id: "simulate", label: "What will a request load?", icon: "direction--fork", detail: "The load simulator", run: () => goTo("skills") },
       // The three themes by their names (cross-app decisions §5); light and dark are how each is
       // found. The one that changes the ground comes first, so it is still offered before you type.
@@ -118,11 +121,11 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   const continueWith = (projects.data ?? []).slice(0, 3).map(projectOffer);
   const needs: Offer[] = updateCommands.filter((o) => o.id === "update-restart");
   const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
-  if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "test-tool", detail: "Health", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
+  if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "test-tool", detail: "Checks", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
   const counts = overview.data ? severityCounts(forYou(overview.data.issues, overview.data)) : undefined;
   if (counts && counts.critical + counts.high > 0) {
     const level = counts.critical ? "critical" : "high";
-    needs.push({ id: "urgent", label: `${counts.critical + counts.high} critical or high ${counts.critical + counts.high === 1 ? "issue" : "issues"}`, icon: "warning--alt", detail: "Health", run: () => void navigate({ to: "/health", search: { severity: level } }) });
+    needs.push({ id: "urgent", label: `${counts.critical + counts.high} critical or high ${counts.critical + counts.high === 1 ? "issue" : "issues"}`, icon: "warning--alt", detail: "Checks", run: () => void navigate({ to: "/health", search: { severity: level } }) });
   }
   for (const p of (projects.data ?? []).filter((p) => says(p.fields.blocked_on)).slice(0, 2)) {
     needs.push({ id: `blocked:${p.path}`, label: `${p.title} is blocked`, detail: p.fields.blocked_on, icon: "error", run: () => openProject(p.path) });
@@ -144,7 +147,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   const q = query.trim();
   const groups: { heading: string; offers: { offer: Offer; score: number }[] }[] = q
     ? [
-        { heading: "Commands", offers: top(commands, q, (c) => [c.label, c.detail], 5).map(({ item, score }) => ({ offer: item, score })) },
+        { heading: "Commands", offers: top(commands, q, (c) => [c.label, c.detail, c.keywords], 5).map(({ item, score }) => ({ offer: item, score })) },
         {
           heading: "Places",
           offers: top(PLACES.flatMap((g) => g.items), q, (p) => [p.label], 6).map(({ item, score }) => ({
@@ -203,7 +206,6 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
       <Command shouldFilter={false} loop>
         <CommandInput value={query} onValueChange={setQuery} placeholder="Search, or pick from below" />
         <CommandList>
-          <CommandEmpty>Nothing matches “{q}”.</CommandEmpty>
           {!q ? (
             <>
               {continueWith.length > 0 && <CommandGroup heading={`Continue (${keys("⌘↵")} resumes)`}>{continueWith.map(item)}</CommandGroup>}
@@ -218,6 +220,10 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
                   {g.offers.map((o) => item(o.offer))}
                 </CommandGroup>
               ))}
+              {/* Always last, even with no match: the words go to Search (cross-app decisions §6). */}
+              <CommandGroup heading="Search">
+                {item({ id: "search-everything", label: `Search everything for “${q}”`, icon: "search", run: () => void navigate({ to: "/search", search: { q } }) })}
+              </CommandGroup>
             </>
           )}
         </CommandList>

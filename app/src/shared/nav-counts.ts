@@ -18,6 +18,11 @@ export type NavInput = {
   imports?: { state: string }[];
   /** A new build is ready (`updateBadge`). */
   update?: boolean;
+  /**
+   * The Checks place's own "Failing" count (places/checks/model.ts, `chipCounts`), so the item and
+   * the page say one number in one unit: checks that fail and are yours, not their issues.
+   */
+  failing?: number;
 };
 
 export type Counted = "skills" | "knowledge" | "harnesses" | "checks" | "personas" | "projects" | "imports";
@@ -48,7 +53,8 @@ export function navCounts(input: NavInput): NavCounts {
   if (!o || o.coverage.files === 0) return out;
 
   const mine = yours(o);
-  out.counts.checks = mine.length;
+  // Checks, not issues: the page head and its Failing chip count the same (Y-01 row 5, Y-07).
+  out.counts.checks = input.failing ?? new Set(mine.map((i) => i.check)).size;
   out.counts.knowledge = o.coverage.files;
   if (input.skills) out.counts.skills = input.skills.length;
   if (input.personas) out.counts.personas = input.personas.length;

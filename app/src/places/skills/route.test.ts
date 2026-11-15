@@ -15,3 +15,9 @@ test("a skill's document can be in focus, with a peek over it", () => {
   assert.deepEqual(validatePageSearch({ path: "a/SKILL.md", focus: "1", peek: "loadset:dark mode" }), { path: "a/SKILL.md", focus: true, peek: "loadset:dark mode" });
   assert.equal(validateSearch({ peek: "check:a" }).peek, "check:a");
 });
+
+test("Skills' chip is in the address; an unknown one reads as All", () => {
+  assert.equal(validateSearch({ show: "hub" }).show, "hub");
+  assert.equal(validateSearch({ show: "failing" }).show, "failing");
+  assert.equal(validateSearch({ show: "nope" }).show, undefined);
+});

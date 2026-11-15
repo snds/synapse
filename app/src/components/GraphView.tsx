@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
-  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, IconButton, Input, NativeSelect,
+  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, FloatButton, Icon, IconButton, Input, NativeSelect,
   NativeSelectOption, Separator, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
   indicatorCount,
 } from "@unicron/ui";
@@ -262,12 +262,8 @@ export function GraphView() {
             onFlat={setFlat}
           />
           {/* The legend's floating button, at the corner beside the keyboard hints. */}
-          <span className="absolute right-3 bottom-3 z-10 rounded-full bg-card shadow-md">
-            <IconButton
-              label={legendOpen ? "Hide the legend" : "Legend"}
-              icon="legend"
-              render={<Toggle variant="outline" className="size-10 rounded-full" pressed={legendOpen} onPressedChange={(on: boolean) => setLegendOpen(on)} />}
-            />
+          <span className="absolute right-3 bottom-3 z-10">
+            <FloatButton size="m" label={legendOpen ? "Hide the legend" : "Legend"} icon="legend" aria-pressed={legendOpen} onClick={() => setLegendOpen(!legendOpen)} />
           </span>
           {legendOpen && (
             <Legend

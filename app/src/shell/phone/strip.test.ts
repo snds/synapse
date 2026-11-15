@@ -151,7 +151,8 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
   assert.equal(phoneScreen("/personas").back, "/settings");
   assert.equal(phoneScreen("/agents").back, "/settings");
   assert.equal(phoneScreen("/merge").back, "/import");
-  assert.equal(phoneScreen("/nowhere").kind, "root");
+  // An address with no place is no tab's (contract §3: no item shows active), with a way back to the Overview.
+  assert.deepEqual(phoneScreen("/nowhere"), { kind: "pushed", tab: null, back: "/" });
 });
 
 test("create: the section's own where it has one, else quick create with only rows that work", () => {

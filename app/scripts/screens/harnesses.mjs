@@ -19,7 +19,7 @@ const DIFF = `(!!document.querySelector("main [data-slot=diff-block]") || !!docu
 const PRESS = (words) => `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && (b.getAttribute("aria-label") === ${JSON.stringify(words)} || b.textContent.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`;
 
 export default [
-  { name: "Harnesses", route: "/harnesses" },
+  { name: "Harnesses", route: "/harnesses", sean: { area: "harnesses", screen: "list", drawn: BOTH } },
   { name: "Harnesses: a harness's sheet", route: "/harnesses?harness=visual-qa.literal" },
   // The sample's run that waits for a person's call (src/mock/harnesses.ts). Until 2026-11-13 this
   // named a run the sample no longer has, so the screen was Harnesses with nothing open.

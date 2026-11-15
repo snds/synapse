@@ -76,7 +76,7 @@ export function CreateView() {
                 Back
               </Button>
               <Button disabled={left.length > 0} onClick={() => setStep(step + 1)}>
-                Next
+                Continue
               </Button>
             </PaneBar>
           )}
@@ -88,7 +88,7 @@ export function CreateView() {
 
 type Props = { form: Form; set: (p: Partial<Form>) => void };
 
-function Field({ id, label, help, children }: { id: string; label: string; help?: string; children: React.ReactNode }) {
+function CreateFormField({ id, label, help, children }: { id: string; label: string; help?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -109,12 +109,12 @@ function You({ form, set }: Props) {
       <p className="text-sm text-muted-foreground">
         Six short steps, then you see every file before anything is written. It goes into a new folder you pick; nothing else on this computer changes.
       </p>
-      <Field id="create-name" label="Your name">
+      <CreateFormField id="create-name" label="Your name">
         <Input id="create-name" value={form.name} onChange={(e) => set({ name: e.target.value })} />
-      </Field>
-      <Field id="create-handle" label="A short handle" help={`Optional. Without one: ${slug(form.name.split(/\s+/)[0] ?? "") || "me"}.`}>
+      </CreateFormField>
+      <CreateFormField id="create-handle" label="A short handle" help={`Optional. Without one: ${slug(form.name.split(/\s+/)[0] ?? "") || "me"}.`}>
         <Input id="create-handle" value={form.handle} onChange={(e) => set({ handle: e.target.value })} aria-describedby="create-handle-help" />
-      </Field>
+      </CreateFormField>
     </>
   );
 }
@@ -133,7 +133,7 @@ function Apps({ form, set }: Props) {
           </label>
         ))}
       </fieldset>
-      <Field id="create-primary" label="The one you use most">
+      <CreateFormField id="create-primary" label="The one you use most">
         <NativeSelect id="create-primary" value={form.primary} onChange={(e) => set({ primary: e.target.value })}>
           {APPS.filter((a) => form.agents.includes(a.id)).map((a) => (
             <NativeSelectOption key={a.id} value={a.id}>
@@ -141,10 +141,10 @@ function Apps({ form, set }: Props) {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-      </Field>
-      <Field id="create-machines" label="Your devices" help="Comma-separated, such as laptop, phone.">
+      </CreateFormField>
+      <CreateFormField id="create-machines" label="Your devices" help="Comma-separated, such as laptop, phone.">
         <Input id="create-machines" value={form.machines} onChange={(e) => set({ machines: e.target.value })} aria-describedby="create-machines-help" />
-      </Field>
+      </CreateFormField>
     </>
   );
 }
@@ -153,30 +153,30 @@ function Personas({ form, set }: Props) {
   return (
     <>
       <h2 className="text-base font-semibold">Work and personal</h2>
-      <Field id="create-context" label="Whose workspace is it?">
+      <CreateFormField id="create-context" label="Whose workspace is it?">
         <NativeSelect id="create-context" value={form.context} onChange={(e) => set({ context: e.target.value === "work" ? "work" : "personal-solo" })}>
           <NativeSelectOption value="personal-solo">Mine (personal, maybe some work)</NativeSelectOption>
           <NativeSelectOption value="work">For work only</NativeSelectOption>
         </NativeSelect>
-      </Field>
+      </CreateFormField>
       {form.context !== "work" && (
-        <Field id="create-separation" label="Work and personal" help="Walled keeps the personal file on this computer only.">
+        <CreateFormField id="create-separation" label="Work and personal" help="Walled keeps the personal file on this computer only.">
           <NativeSelect id="create-separation" value={form.separation} onChange={(e) => set({ separation: e.target.value === "blended" ? "blended" : "walled" })} aria-describedby="create-separation-help">
             <NativeSelectOption value="walled">Walled apart</NativeSelectOption>
             <NativeSelectOption value="blended">Shared</NativeSelectOption>
           </NativeSelect>
-        </Field>
+        </CreateFormField>
       )}
-      <Field id="create-role" label="Your work, in a line" help="Optional, such as Senior backend engineer on a payments team.">
+      <CreateFormField id="create-role" label="Your work, in a line" help="Optional, such as Senior backend engineer on a payments team.">
         <Input id="create-role" value={form.role} onChange={(e) => set({ role: e.target.value })} aria-describedby="create-role-help" />
-      </Field>
-      <Field id="create-summary" label="What the work involves" help="Optional.">
+      </CreateFormField>
+      <CreateFormField id="create-summary" label="What the work involves" help="Optional.">
         <Textarea id="create-summary" rows={2} value={form.summary} onChange={(e) => set({ summary: e.target.value })} aria-describedby="create-summary-help" />
-      </Field>
+      </CreateFormField>
       {form.context !== "work" && (
-        <Field id="create-interests" label="Personal interests" help="Optional, comma-separated.">
+        <CreateFormField id="create-interests" label="Personal interests" help="Optional, comma-separated.">
           <Input id="create-interests" value={form.interests} onChange={(e) => set({ interests: e.target.value })} aria-describedby="create-interests-help" />
-        </Field>
+        </CreateFormField>
       )}
       <p className="text-xs text-muted-foreground">Accounts and integrations for each side come with personas and access (Stage 4).</p>
     </>
@@ -190,10 +190,10 @@ function SkillEditor({ s, i, hubs, onChange, onRemove }: { s: SkillForm; i: numb
     <fieldset className="flex flex-col gap-3 rounded-md border px-4 py-3">
       <legend className="px-1 text-sm font-medium">{s.title || `Skill ${i + 1}`}</legend>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field id={`${id}-title`} label="Name">
+        <CreateFormField id={`${id}-title`} label="Name">
           <Input id={`${id}-title`} value={s.title} onChange={(e) => ch({ title: e.target.value, name: slug(e.target.value) })} />
-        </Field>
-        <Field id={`${id}-level`} label="Your level in it">
+        </CreateFormField>
+        <CreateFormField id={`${id}-level`} label="Your level in it">
           <NativeSelect id={`${id}-level`} value={s.level} onChange={(e) => ch({ level: e.target.value as Level })}>
             {LEVELS.map((l) => (
               <NativeSelectOption key={l.id} value={l.id}>
@@ -201,17 +201,17 @@ function SkillEditor({ s, i, hubs, onChange, onRemove }: { s: SkillForm; i: numb
               </NativeSelectOption>
             ))}
           </NativeSelect>
-        </Field>
-        <Field id={`${id}-kind`} label="Kind">
+        </CreateFormField>
+        <CreateFormField id={`${id}-kind`} label="Kind">
           <NativeSelect id={`${id}-kind`} value={s.kind} onChange={(e) => ch({ kind: e.target.value === "spoke" ? "spoke" : "hub", hub: e.target.value === "spoke" ? (hubs[0] ?? "") : "" })}>
             <NativeSelectOption value="hub">A domain (a hub)</NativeSelectOption>
             <NativeSelectOption value="spoke" disabled={hubs.length === 0}>
               One job within a domain
             </NativeSelectOption>
           </NativeSelect>
-        </Field>
+        </CreateFormField>
         {s.kind === "spoke" && (
-          <Field id={`${id}-hub`} label="Its domain">
+          <CreateFormField id={`${id}-hub`} label="Its domain">
             <NativeSelect id={`${id}-hub`} value={s.hub} onChange={(e) => ch({ hub: e.target.value })}>
               {hubs.map((h) => (
                 <NativeSelectOption key={h} value={h}>
@@ -219,19 +219,19 @@ function SkillEditor({ s, i, hubs, onChange, onRemove }: { s: SkillForm; i: numb
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </Field>
+          </CreateFormField>
         )}
       </div>
-      <Field id={`${id}-desc`} label="What it does, and when to use it">
+      <CreateFormField id={`${id}-desc`} label="What it does, and when to use it">
         <Textarea id={`${id}-desc`} rows={2} value={s.desc} onChange={(e) => ch({ desc: e.target.value })} />
-      </Field>
-      <Field id={`${id}-triggers`} label="Phrases that should load it" help="Comma-separated, as you'd type them.">
+      </CreateFormField>
+      <CreateFormField id={`${id}-triggers`} label="Phrases that should load it" help="Comma-separated, as you'd type them.">
         <Input id={`${id}-triggers`} value={s.triggers} onChange={(e) => ch({ triggers: e.target.value })} aria-describedby={`${id}-triggers-help`} />
-      </Field>
+      </CreateFormField>
       {s.level === "expert" && (
-        <Field id={`${id}-seniority`} label="Seniority" help="Optional, such as staff or principal. It adds how you set the bar for others.">
+        <CreateFormField id={`${id}-seniority`} label="Seniority" help="Optional, such as staff or principal. It adds how you set the bar for others.">
           <Input id={`${id}-seniority`} value={s.seniority} onChange={(e) => ch({ seniority: e.target.value })} aria-describedby={`${id}-seniority-help`} />
-        </Field>
+        </CreateFormField>
       )}
       <div>
         <Button variant="ghost" onClick={onRemove}>
@@ -271,9 +271,9 @@ function Projects({ form, set }: Props) {
   return (
     <>
       <h2 className="text-base font-semibold">Projects</h2>
-      <Field id="create-projects" label="Your projects" help="One per line, or none for now. Each gets a folder and a baton, the note that says where work stopped and what's next.">
+      <CreateFormField id="create-projects" label="Your projects" help="One per line, or none for now. Each gets a folder and a baton, the note that says where work stopped and what's next.">
         <Textarea id="create-projects" rows={4} value={form.projects} onChange={(e) => set({ projects: e.target.value })} aria-describedby="create-projects-help" />
-      </Field>
+      </CreateFormField>
     </>
   );
 }
@@ -282,15 +282,15 @@ function Preferences({ form, set }: Props) {
   return (
     <>
       <h2 className="text-base font-semibold">How you like to work</h2>
-      <Field id="create-tone" label="How replies should sound" help="Optional, such as warm and plain, or terse.">
+      <CreateFormField id="create-tone" label="How replies should sound" help="Optional, such as warm and plain, or terse.">
         <Input id="create-tone" value={form.tone} onChange={(e) => set({ tone: e.target.value })} aria-describedby="create-tone-help" />
-      </Field>
-      <Field id="create-audience" label="Who they're written for" help="Optional, such as a designer, not an engineer.">
+      </CreateFormField>
+      <CreateFormField id="create-audience" label="Who they're written for" help="Optional, such as a designer, not an engineer.">
         <Input id="create-audience" value={form.audience} onChange={(e) => set({ audience: e.target.value })} aria-describedby="create-audience-help" />
-      </Field>
-      <Field id="create-banned" label="Never do these" help="Optional, one per line.">
+      </CreateFormField>
+      <CreateFormField id="create-banned" label="Never do these" help="Optional, one per line.">
         <Textarea id="create-banned" rows={3} value={form.banned} onChange={(e) => set({ banned: e.target.value })} aria-describedby="create-banned-help" />
-      </Field>
+      </CreateFormField>
     </>
   );
 }
@@ -334,7 +334,7 @@ function Review({ form }: { form: Form }) {
           />
         </>
       ) : null}
-      <Field id="create-dest" label="Where it goes" help="A full path to a new or empty folder.">
+      <CreateFormField id="create-dest" label="Where it goes" help="A full path to a new or empty folder.">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
             <Input id="create-dest" value={dest} onChange={(e) => setDest(e.target.value)} placeholder={`/Users/you/Projects/${spec.id}-workspace`} aria-describedby="create-dest-help" />
@@ -343,7 +343,7 @@ function Review({ form }: { form: Form }) {
             {write.isPending ? <Spinner /> : <Icon name="folder--add" />} Create it
           </Button>
         </div>
-      </Field>
+      </CreateFormField>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={git} onCheckedChange={(on) => setGit(on === true)} />
         Make it a git repository with a first commit (recommended: every change can be seen and undone)
