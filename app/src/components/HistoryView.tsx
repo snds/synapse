@@ -238,7 +238,7 @@ function ToolRunDetail({ j, id }: { j: ToolJob; id: string }) {
         {out && (
           <section aria-labelledby="tool-run-output" className="flex flex-col gap-3">
             <SectionHeader id="tool-run-output" title="Output" />
-            <CodeBlock code={out} />
+            <CodeBlock code={out} wrap />
           </section>
         )}
       </div>

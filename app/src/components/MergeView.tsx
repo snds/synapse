@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import brand from "@brand/brand.json";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  AdaptiveDialog, AppFrameColumn, AppFrameInset, Button, EmptyState, ListRow, NativeSelect, NativeSelectOption, SectionHeader, Skeleton, TextField, toast,
+  AdaptiveDialog, AppFrameColumn, AppFrameInset, Button, EmptyState, ListRow, NativeSelect, NativeSelectOption, SectionHeader, Skeleton, TextField, toast, useAppFrame,
 } from "@unicron/ui";
 import { api } from "@/lib/engine";
 import { ACTION_LABEL, groups, leaveReasons, writes, type MergeAction, type MergeItem, type MergePlan } from "@/lib/merge";
@@ -68,8 +68,10 @@ export function MergeView() {
   return (
     <AppFrameColumn>
       <PlaceHead
-        overline={[workspace ? `Import into ${workspace}` : "Import into this workspace", planned?.plan.source_dialect].filter(Boolean).join(" // ")}
-        title={source ?? "Import into this workspace"}
+        // The source folder's name goes in the overline: a folder name is one long word, which a
+        // display title can't wrap on a phone.
+        overline={[workspace ? `Import into ${workspace}` : "Import", source, planned?.plan.source_dialect].filter(Boolean).join(" // ")}
+        title="Import into this workspace"
         actions={planned ? <Button variant="secondary" onClick={() => setAsking(true)}>Another folder</Button> : undefined}
       />
       <AppFrameInset>
@@ -191,6 +193,7 @@ function Plan({ plan, choices, onChoose, onApply, onCancel, busy, failed }: {
   busy: boolean;
   failed: string;
 }) {
+  const frame = useAppFrame();
   const g = groups(plan.items);
   const n = writes(plan.items, choices);
   const of = (i: MergeItem) => choices[i.from] ?? i.action;
@@ -220,11 +223,11 @@ function Plan({ plan, choices, onChoose, onApply, onCancel, busy, failed }: {
           ))}
         </ul>
       </Group>
-      {/* The footer: Cancel, then the one primary. It stays in view at the foot of the column. */}
-      <div data-slot="merge-footer" className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t bg-background py-4">
+      {/* The footer: Cancel, then the one primary. On a desktop it stays in view at the foot of the column; on a phone it ends the page, full width. */}
+      <div data-slot="merge-footer" className={frame.phone ? "flex flex-col gap-3 pt-6" : "sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t bg-background py-4"}>
         {failed && <p role="alert" className="type-caption min-w-0 flex-1 text-critical-text">{failed}</p>}
-        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button loading={busy} disabled={n === 0} disabledReason={n === 0 ? "Nothing is chosen to bring in." : undefined} onClick={onApply}>
+        <Button variant="secondary" block={frame.phone} onClick={onCancel}>Cancel</Button>
+        <Button block={frame.phone} loading={busy} disabled={n === 0} disabledReason={n === 0 ? "Nothing is chosen to bring in." : undefined} onClick={onApply}>
           Bring in {counted(n, "file")}
         </Button>
       </div>
