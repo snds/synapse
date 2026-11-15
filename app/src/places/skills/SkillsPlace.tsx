@@ -135,7 +135,11 @@ function SkillDetail({ skill, byName, issues, onPick }: { skill: Skill; byName: 
           </FieldRow>
           <FieldRow size={size} label="Triggers">
             <FieldRowValue truncate="wrap">
-              {data.file.isPending ? String(skill.triggers) : data.triggers.length ? data.triggers.join(", ") : "None: it loads only as another skill's prerequisite or hub"}
+              {data.triggers.length
+                ? data.triggers.join(", ")
+                : skill.triggers
+                  ? counted(skill.triggers, "trigger")
+                  : "None: it loads only as another skill's prerequisite or hub"}
             </FieldRowValue>
           </FieldRow>
           <FieldRow size={size} label="Checks">

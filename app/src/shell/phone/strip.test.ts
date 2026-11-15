@@ -139,6 +139,11 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
   assert.deepEqual(phoneScreen("/harnesses", { tab: "review" }), { kind: "pushed", tab: null, back: "/harnesses" });
   assert.deepEqual(phoneScreen("/harnesses", { tab: "review", proposal: "002" }), { kind: "pushed", tab: null, back: "/harnesses" });
   assert.deepEqual(phoneScreen("/harnesses", { tab: "runs" }), { kind: "root", tab: "harnesses", back: "/harnesses" });
+  // An item a tab's list opens is a pushed screen with a way back to the list (Mobile / 06, 09, 11).
+  assert.deepEqual(phoneScreen("/skills", { skill: "03-skills/a/SKILL.md" }), { kind: "pushed", tab: null, back: "/skills" });
+  assert.deepEqual(phoneScreen("/library", { file: "a.md" }), { kind: "pushed", tab: null, back: "/library" });
+  assert.deepEqual(phoneScreen("/harnesses", { harness: "visual-qa" }), { kind: "pushed", tab: null, back: "/harnesses" });
+  assert.deepEqual(phoneScreen("/harnesses", { run: "run-2" }), { kind: "pushed", tab: null, back: "/harnesses" });
   // A peek is a pushed screen over any place, a tab's root too; its way back is the place under it.
   assert.deepEqual(phoneScreen("/", { peek: "check:a" }), { kind: "pushed", tab: null, back: "/" });
   assert.deepEqual(phoneScreen("/skills", { peek: "file:a.md" }), { kind: "pushed", tab: null, back: "/skills" });

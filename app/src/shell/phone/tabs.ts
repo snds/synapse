@@ -33,7 +33,10 @@ const PARENT: Record<string, string> = {
 };
 
 /** What of an address's parameters changes the screen's kind: a peek, and Checks' open item. */
-export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown; tab?: unknown; proposal?: unknown };
+export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown; tab?: unknown; proposal?: unknown; skill?: unknown; file?: unknown; harness?: unknown };
+
+/** The item a tab's list opens, by the parameter that names it: open, it is a pushed screen (Mobile / 06, 09, 11). */
+const OPENS: Record<string, (keyof ScreenParams)[]> = { "/skills": ["skill"], "/library": ["file"], "/harnesses": ["harness", "run"] };
 
 /**
  * The screen at an address. An address with no place is a pushed screen of no tab.
@@ -48,6 +51,7 @@ export function phoneScreen(path: string, search: ScreenParams = {}): PhoneScree
   }
   // Harnesses' Review is a pushed screen, as Mobile / 02 draws it: back, no tab bar (Y-09).
   if (path === "/harnesses" && search.tab === "review") return { kind: "pushed", tab: null, back: "/harnesses" };
+  if ((OPENS[path] ?? []).some((k) => typeof search[k] === "string" && search[k])) return { kind: "pushed", tab: null, back: path };
   const root = TABS.find((t) => t.root === path);
   if (root) return { kind: "root", tab: root.id, back: root.root };
   if (path === "/search") return { kind: "search", tab: null, back: "/" };
