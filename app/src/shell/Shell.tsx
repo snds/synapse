@@ -29,6 +29,8 @@ import { PeekHost } from "@/shared/peek/PeekHost";
 import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
 import { AskFirst } from "./ask-first/AskFirst";
+import { canCreateSkill } from "@/places/skills/create";
+import { NewSkill } from "@/places/skills/NewSkill";
 import { useShellKeys } from "./keys";
 import { PhoneChrome } from "./phone/Chrome";
 import { PrefsQuestion } from "./prefs-question";
@@ -207,6 +209,8 @@ export function Shell() {
             <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
             <KeysList open={keysOpen} onOpenChange={setKeysOpen} />
             <QuitGuard />
+            {/* New skill (drawn: Mobile / 07, Desktop / 05), one layer for every way in. */}
+            {canCreateSkill && <NewSkill />}
             {/* "Ask first" (D199): the calls waiting for your answer, opened from the needs-you block, the phone's strip or a notification. */}
             <AskFirst />
             {/* Cut-off text anywhere shows in full on hover (f-hovercard). */}

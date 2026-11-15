@@ -1,4 +1,4 @@
-import { AppFrameInset, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, SearchField, SettingsFrame, useAppFrame, type IconName, type SettingsSection as FrameSection } from "@unicron/ui";
+import { AppFrameInset, SectionHeader, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, SearchField, SettingsFrame, useAppFrame, type IconName, type SettingsSection as FrameSection } from "@unicron/ui";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { PlaceHead } from "@/shared/PlaceHead";
@@ -9,7 +9,7 @@ import { AccountsSection, DeviceSection } from "@/components/settings/Connection
 import { CostsSection } from "@/components/settings/CostsSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
-import { RulesSection, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
+import { RulesSection, SourcesRows, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
 import { AppearanceSection, NotificationsSection, ProfileSection } from "@/components/settings/YouSections";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings";
 
@@ -56,8 +56,9 @@ export function SettingsView() {
   const navigate = useNavigate({ from: "/settings" });
   const frame = useAppFrame();
   const stacked = frame.phone || frame.layout === "medium";
-  // On a phone and at medium width no section is the list itself; on a desktop the first section shows.
-  const section: SettingsSection | null = chosen ?? (stacked ? null : "profile");
+  // On a phone and at medium width no section is the list itself; on a desktop Workspace shows,
+  // the drawn Settings screen (Y-29: it opens first).
+  const section: SettingsSection | null = chosen ?? (stacked ? null : "workspaces");
   const [find, setFind] = useState("");
   const q = find.trim().toLowerCase();
   const device = deviceGroup();
@@ -70,7 +71,7 @@ export function SettingsView() {
     const place = YOU_PLACES.find((p) => p.value === value);
     if (place) return void navigate({ to: place.to });
     // On a desktop each section replaces the last; where it is pushed, it adds a step back.
-    void navigate({ search: (prev) => ({ ...prev, section: value === null || (value === "profile" && !stacked) ? undefined : (value as SettingsSection), tab: undefined, details: undefined }), replace: !stacked });
+    void navigate({ search: (prev) => ({ ...prev, section: value === null || (value === "workspaces" && !stacked) ? undefined : (value as SettingsSection), tab: undefined, details: undefined }), replace: !stacked });
   };
   return (
     <SettingsFrame
@@ -80,6 +81,8 @@ export function SettingsView() {
       // The needs-you block stands at the top of the content column, not in the narrow list's head.
       head={<PlaceHead title="Settings" waiting={false} />}
       search={<SearchField label="Find a setting" value={find} onValueChange={setFind} />}
+      // On a phone, the drawn rows in their honest form above the full list (Y-29, "Phone").
+      overview={<PhoneSources />}
     >
       {!frame.phone && section && (
         <AppFrameInset>
@@ -104,5 +107,17 @@ export function SettingsView() {
       {section && LATER[section] && <Later section={section} />}
       {q && sections.length === 0 && <p className="type-caption text-text-secondary">Nothing matches “{find}”.</p>}
     </SettingsFrame>
+  );
+}
+
+/** Sources, the drawn rows a phone shows before the section list: the folder and the repo. */
+function PhoneSources() {
+  return (
+    <AppFrameInset>
+      <section aria-labelledby="settings-sources" className="flex flex-col pb-8">
+        <SectionHeader id="settings-sources" title="Sources" />
+        <SourcesRows size="stacked" />
+      </section>
+    </AppFrameInset>
   );
 }

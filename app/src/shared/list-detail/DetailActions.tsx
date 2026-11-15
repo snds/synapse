@@ -32,6 +32,8 @@ export type DetailActionsProps = {
   caption?: ReactNode;
   /** Copy link, for the phone's overflow menu. On a desktop it is in the head's own menu. */
   onCopyLink?: () => void;
+  /** Say the actions to the phone's chrome. On by default; off where the screen says its own. */
+  phone?: boolean;
 };
 
 function InlineButton({ a, variant }: { a: DetailAction; variant: "default" | "secondary" | "ghost" }) {
@@ -71,11 +73,11 @@ function PhoneActions({ subject, primary, secondary = [], text = [], onCopyLink 
 
 export function DetailActions(props: DetailActionsProps) {
   const frame = useAppFrame();
-  const { primary, secondary = [], text = [], caption } = props;
+  const { primary, secondary = [], text = [], caption, phone = true } = props;
   const none = !primary && secondary.length === 0 && text.length === 0;
   return (
     <>
-      {frame.phone && <PhoneActions {...props} />}
+      {frame.phone && phone && <PhoneActions {...props} />}
       {!frame.phone && !none && (
         <div data-slot="detail-actions" className="flex flex-wrap items-center gap-3 pt-6">
           {primary && <InlineButton a={primary} variant="default" />}

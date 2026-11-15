@@ -175,6 +175,37 @@ function sampleSkillFile(s: GenSkill): { text: string; frontmatter: Record<strin
   return { text, frontmatter: { name: s.name, description: s.description, metadata } };
 }
 
+/** A sample skill's trigger words: its file's `triggers` line, or the ones its built file gives it. */
+function sampleTriggers(s: GenSkill): string[] {
+  const own = sampleFiles[s.path]?.match(/^\s*triggers:\s*\[?([^\]\n]*)\]?\s*$/m)?.[1];
+  const list = own !== undefined ? own.split(",") : (sampleSkillFile(s).frontmatter.metadata as { triggers: string[] }).triggers;
+  return list.map((t) => t.trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * New skill in the browser (the app spec's gap 6): the service has no call that writes a new
+ * SKILL.md yet, so only the sample answers it (`sampleOnly`). It refuses as the writer would: a
+ * name that isn't kebab-case or is taken, a hub that isn't a skill, a trigger another skill has.
+ */
+function sampleSkillCreate(p: Record<string, unknown>): GenSkill {
+  const name = String(p.name ?? "").trim();
+  const tier = String(p.tier ?? "") as GenSkill["tier"];
+  const hub = String(p.hub ?? "").trim() || null;
+  const triggers = (Array.isArray(p.triggers) ? p.triggers : []).map((t) => String(t).trim()).filter(Boolean);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) throw new Error(`name: “${name}” isn't a skill name: lower-case words joined by hyphens`);
+  if (sampleSkills.some((s) => s.name === name)) throw new Error(`name: a skill called ${name} already exists`);
+  if (hub && !sampleSkills.some((s) => s.name === hub)) throw new Error(`hub: no skill called ${hub}`);
+  for (const t of triggers) {
+    const owner = sampleSkills.find((s) => sampleTriggers(s).includes(t.toLowerCase()));
+    if (owner) throw new Error(`triggers: “${t}” already loads ${owner.name}`);
+  }
+  const made: GenSkill = { path: `03-skills/${name}/SKILL.md`, name, description: "", tier, hub, domain: null, triggers: triggers.length };
+  sampleSkills.push(made);
+  const words = triggers.join(", ");
+  sampleFiles[made.path] = ["---", `name: ${name}`, "description: ", "metadata:", `  tier: ${tier}`, ...(hub ? [`  hub: ${hub}`] : []), `  triggers: ${words}`, "---", "", `# ${name}`, ""].join("\n");
+  return made;
+}
+
 /** Runs of agent fixes in the sample: none until one is asked for. */
 const sampleFixJobs: unknown[] = [];
 
@@ -224,6 +255,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleProjects;
     case "skills":
       return sampleSkills;
+    case "skill_create":
+      return sampleSkillCreate(p);
     case "history":
       return Array.from({ length: 24 }, (_, i) => ({
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),

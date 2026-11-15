@@ -1,19 +1,24 @@
 import brand from "@brand/brand.json";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, IconButton, Input, NativeSelect,
-  NativeSelectOption, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Switch,
+  Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, FieldRow, FieldRowAction, FieldRowValue, Icon, Input, ListRow, NativeSelect,
+  NativeSelectOption, SectionHeader, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Skeleton, Spinner, Switch, useAppFrame,
 } from "@unicron/ui";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "@unicron/ui";
-import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/settings/Controls";
+import { Group, More, Row, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
 import { laterWhy, usePersonas, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
 import { SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ruleFiles, SCHEDULES, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
-import { api, filesQuery, sampleOnly } from "@/lib/engine";
+import { api, filesQuery, importsQuery, sampleOnly } from "@/lib/engine";
+import { counted } from "@/lib/remedy";
+import { ago } from "@/lib/resume";
+import { two } from "@/places/checks/model";
+import { hrefTo } from "@/shell/nav";
 import type { SetupStatus } from "@/lib/setup";
 
 /** A moment in this device's own words. */
@@ -21,73 +26,204 @@ const when = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "m
 
 const RuleEditor = lazy(() => import("@/components/settings/RuleEditor"));
 
-/** Workspaces on this device: open one, say which persona it belongs to, add or forget one. */
+/** Copies `text`, and says "Copied" on the action for two seconds (decisions §1: no toast). */
+function useCopied(): [boolean, (text: string) => void] {
+  const [copied, setCopied] = useState(false);
+  const copy = (text: string) =>
+    void navigator.clipboard?.writeText(text).then(
+      () => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      },
+      () => toast.error("Couldn't copy it. Your system blocked the clipboard."),
+    );
+  return [copied, copy];
+}
+
+/** The imports not yet written into a workspace: scanned or still being read. */
+function useOpenImports(): number | undefined {
+  const imports = useQuery(importsQuery);
+  return imports.data?.filter((i) => i.state !== "written" && i.state !== "failed").length;
+}
+
+/**
+ * The drawn Settings rows in their honest form (Y-29, phone): Sources, the folder and the repo
+ * of the open workspace. On a phone they stand above the full section list.
+ */
+export function SourcesRows({ size = "default" }: { size?: "default" | "stacked" }) {
+  const list = useWorkspaces();
+  const here = list.data?.find((w) => w.open);
+  const [copied, copy] = useCopied();
+  if (!here) return null;
+  return (
+    <>
+      <FieldRow size={size} label="Folder" action={<FieldRowAction onClick={() => copy(here.path)}>{copied ? "Copied" : "Copy"}</FieldRowAction>}>
+        <FieldRowValue><span className="font-mono">{here.path}</span></FieldRowValue>
+      </FieldRow>
+      {here.remote && (
+        <FieldRow size={size} label="Git">
+          <FieldRowValue><span className="font-mono">{here.remote}</span></FieldRowValue>
+        </FieldRow>
+      )}
+    </>
+  );
+}
+
+/**
+ * Workspace (drawn: Mobile / 16 `42:2440`, Desktop / 12 `43:4083`; Y-30), the section Settings
+ * opens on: how this workspace is kept up on this device, where it lives, and the other workspaces
+ * here. The drawn "Run checks" row and the "Agents may propose fixes" switch have no setting
+ * behind them (the checks run on every change the service sees), so they are left out (Y-30).
+ * Upkeep's switches and every step it can take are one press away, under Details.
+ */
 export function WorkspacesSection() {
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
   const list = useWorkspaces();
   const personas = usePersonas();
+  const upkeep = useUpkeep();
+  const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup") });
+  const imports = useOpenImports();
+  const navigate = useNavigate();
   const open = useWrite<WorkspaceInfo[]>("workspaces", "workspace_open", "Switching workspaces");
   const update = useWrite<WorkspaceInfo[]>("workspaces", "workspace_update", "Changing a workspace");
   const forget = useWrite<WorkspaceInfo[]>("workspaces", "workspace_forget", "Forgetting a workspace");
+  const [forgetting, setForgetting] = useState<WorkspaceInfo | null>(null);
+  const [copied, copy] = useCopied();
+  const here = list.data?.find((w) => w.open);
+  const others = list.data?.filter((w) => !w.open) ?? [];
+  const waiting = setup.data?.requests.filter((r) => r.state === "waiting").length ?? 0;
+  const last = upkeep.data?.last;
+  const personaOf = (w: WorkspaceInfo) => personas.data?.find((p) => p.id === w.persona)?.label;
+  const details = () => void navigate({ to: "/settings", search: { section: "upkeep" } });
+
   return (
-    <SettingsPage
-      title="Workspaces"
-      description="The workspaces on this device. One is open at a time; each can belong to a persona, so its agents use that persona's accounts."
-      actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button />}><Icon name="add" /> Add a workspace</DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem render={<Link to="/create" />}><Icon name="add--alt" /> Create a new one…</DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/import" />}><Icon name="download" /> Import an existing one…</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      }
-    >
-      <Group>
-        {list.data?.map((w) => {
-          const persona = personas.data?.find((p) => p.id === w.persona);
-          return (
-            <div key={w.path} className="flex items-center gap-4 p-4">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-accent"><Icon name={w.open ? "folder--open" : "folder"} /></span>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2 font-medium">
-                  {w.name}
-                  {w.open && <Badge variant="outline">Open</Badge>}
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  <span className="font-mono">{w.path}</span>
-                  {w.remote && <> · syncs with {w.remote}</>}
-                  {w.files !== null && <> · {w.files.toLocaleString()} files</>}
-                </span>
-              </div>
-              <Later why={update.why}>
-                <NativeSelect aria-label={`Persona for ${w.name}`} value={w.persona ?? ""} disabled={!!update.why}
-                  onChange={(e) => update.mutate({ path: w.path, patch: { persona: e.target.value || null } })}>
-                  <NativeSelectOption value="">Any persona</NativeSelectOption>
-                  {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
-                </NativeSelect>
-              </Later>
-              {persona && <PersonaDot color={persona.color} />}
-              {!w.open && (
-                <Later why={open.why}>
-                  <Button variant="outline" disabled={!!open.why} onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} is open`) })}>Open</Button>
-                </Later>
-              )}
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<IconButton label={`More for ${w.name}`} icon="overflow-menu--horizontal" />} />
-                <DropdownMenuContent align="end" width="auto">
-                  {w.open && <DropdownMenuItem render={<Link to="/merge" />}><Icon name="workspace--import" /> Import into this workspace…</DropdownMenuItem>}
-                  <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast.success("Path copied"))}><Icon name="copy" /> Copy its path</DropdownMenuItem>
-                  {!w.open && !forget.why && (
-                    <DropdownMenuItem onClick={() => forget.mutate({ path: w.path }, { onSuccess: (r) => r && toast.success(`${w.name} forgotten. Its files are untouched.`) })}>
-                      <Icon name="subtract--alt" /> Forget (keeps its files)
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          );
-        })}
-      </Group>
+    <SettingsPage title="Workspace" description="This workspace on this device: how it is kept up and where it lives.">
+      <section aria-labelledby="ws-upkeep" className="flex flex-col">
+        <SectionHeader id="ws-upkeep" title="Upkeep" />
+        <FieldRow
+          size={size}
+          label="Status"
+          action={<FieldRowAction onClick={details}>Details</FieldRowAction>}
+        >
+          <FieldRowValue truncate="wrap">
+            {[
+              waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you` : "All set up",
+              last ? `Last checked ${ago(last.at)} // found ${two(last.found)} // fixed ${two(last.fixed)}` : null,
+            ].filter(Boolean).join(". ")}
+          </FieldRowValue>
+        </FieldRow>
+        <FieldRow size={size} label="Runs">
+          {upkeep.data?.automatic ? SCHEDULES[upkeep.data.schedule] : "Only when you ask"}
+        </FieldRow>
+      </section>
+
+      <section aria-labelledby="ws-sources" className="flex flex-col">
+        <SectionHeader id="ws-sources" title="Sources" />
+        {list.isPending ? (
+          <Skeleton variant="row" />
+        ) : here ? (
+          <>
+            <FieldRow size={size} label="Folder" action={<FieldRowAction onClick={() => copy(here.path)}>{copied ? "Copied" : "Copy"}</FieldRowAction>}>
+              <FieldRowValue><span className="font-mono">{here.path}</span></FieldRowValue>
+            </FieldRow>
+            <FieldRow size={size} label="Git">{here.remote ? <FieldRowValue><span className="font-mono">{here.remote}</span></FieldRowValue> : "No remote"}</FieldRow>
+            <FieldRow
+              size={size}
+              label="Persona"
+              disabledReason={update.why}
+              action={
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<FieldRowAction disabled={!!update.why} />}>Change</DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" width="auto">
+                    <DropdownMenuRadioGroup value={here.persona ?? ""} onValueChange={(v: string) => update.mutate({ path: here.path, patch: { persona: v || null } })}>
+                      <DropdownMenuRadioItem value="">Any persona</DropdownMenuRadioItem>
+                      {personas.data?.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}>{p.label}</DropdownMenuRadioItem>)}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              }
+            >
+              {personaOf(here) ?? "Any persona"}
+            </FieldRow>
+            {here.files !== null && <FieldRow size={size} label="Files">{here.files.toLocaleString("en-US")}</FieldRow>}
+            <FieldRow size={size} label="Imports" action={<FieldRowAction href={hrefTo("/import", {})}>Open</FieldRowAction>}>
+              {imports ? `${two(imports)} not yet written` : "None"}
+            </FieldRow>
+          </>
+        ) : (
+          <p className="type-body pt-3 text-text-label">No workspace is open.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="ws-device" className="flex flex-col">
+        <SectionHeader
+          id="ws-device"
+          title="On this device"
+          count={others.length}
+          action={
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}><Icon name="add" /> Add</DropdownMenuTrigger>
+              <DropdownMenuContent align="end" width="auto">
+                <DropdownMenuItem render={<Link to="/import" search={{ new: true }} />}><Icon name="folder" /> Import a folder</DropdownMenuItem>
+                <DropdownMenuItem render={<Link to="/create" />}><Icon name="add" /> New workspace</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
+        {others.length === 0 ? (
+          <p className="type-body pt-3 text-text-label">No other workspace on this device.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {others.map((w) => (
+              <ListRow
+                key={w.path}
+                render={<li />}
+                title={w.name}
+                meta={[w.path, personaOf(w) ? `Persona ${personaOf(w)}` : null].filter(Boolean).join(" // ")}
+                metaStyle="label"
+                action={
+                  <Button variant="ghost" size="sm" disabled={!!open.why} disabledReason={open.why} onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast(`${w.name} is open`) })}>
+                    Open
+                  </Button>
+                }
+                menuLabel={`More for ${w.name}`}
+                menu={
+                  <>
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Persona</DropdownMenuLabel>
+                      <DropdownMenuRadioGroup value={w.persona ?? ""} onValueChange={(v: string) => !update.why && update.mutate({ path: w.path, patch: { persona: v || null } })}>
+                        <DropdownMenuRadioItem value="" disabled={!!update.why}>Any persona</DropdownMenuRadioItem>
+                        {personas.data?.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id} disabled={!!update.why}>{p.label}</DropdownMenuRadioItem>)}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast("Path copied"))}><Icon name="copy" /> Copy path</DropdownMenuItem>
+                    {!forget.why && <DropdownMenuItem onClick={() => setForgetting(w)}><Icon name="subtract--alt" /> Forget</DropdownMenuItem>}
+                  </>
+                }
+              />
+            ))}
+          </ul>
+        )}
+        {here && (
+          <div className="pt-6">
+            <Button variant="secondary" nativeButton={false} render={<Link to="/merge" />}><Icon name="workspace--import" /> Import into this workspace</Button>
+          </div>
+        )}
+      </section>
+      <ConfirmDialog
+        open={!!forgetting}
+        onOpenChange={(o) => !o && setForgetting(null)}
+        title={forgetting ? `Forget ${forgetting.name}?` : "Forget?"}
+        description="Its files are untouched."
+        confirmLabel="Forget"
+        onConfirm={() => {
+          const w = forgetting;
+          setForgetting(null);
+          if (w) forget.mutate({ path: w.path }, { onSuccess: (r) => r && toast(`${w.name} forgotten`) });
+        }}
+      />
     </SettingsPage>
   );
 }

@@ -44,10 +44,14 @@ export type DetailColumnProps = Partial<Omit<DetailActionsProps, "subject" | "on
   link?: LinkTo | false;
   /** Actions drawn as given, for content that still brings its own buttons. */
   actions?: ReactNode;
+  /** The head's size: `sm` (the title role) by default; `md` where the frame draws the title large (the note). */
+  size?: "md" | "sm";
+  /** The screen says its own phone actions (`usePhoneActions`); this column then says none. */
+  ownPhoneActions?: boolean;
   children: ReactNode;
 };
 
-export function DetailColumn({ overline, title, status, menu, link, actions, primary, secondary, text, caption, children }: DetailColumnProps) {
+export function DetailColumn({ overline, title, status, menu, link, actions, primary, secondary, text, caption, size = "sm", ownPhoneActions, children }: DetailColumnProps) {
   const frame = useAppFrame();
   const peekOpen = useContext(PeekOpenContext);
   const copy = useCopyItemLink(link || {});
@@ -69,7 +73,7 @@ export function DetailColumn({ overline, title, status, menu, link, actions, pri
             head keeps clear of them, so a long overline or title never runs under them. */}
         <div className="relative">
           <div className={tools ? "pe-24" : undefined}>
-            <PlaceHead size="sm" waiting={false} plain overline={overline} title={title} status={status} gap="sm" />
+            <PlaceHead size={size} waiting={false} plain overline={overline} title={title} status={status} gap="sm" />
           </div>
           {tools && (
             <div data-slot="detail-tools" className="absolute end-0 -top-3 flex items-center gap-1">
@@ -86,7 +90,7 @@ export function DetailColumn({ overline, title, status, menu, link, actions, pri
         {link !== false && <CopyLinkKey copy={copy} primary={!peekOpen} />}
         {children}
         {actions && <div data-slot="detail-actions" className="flex flex-wrap items-center gap-3 pt-6">{actions}</div>}
-        <DetailActions subject={title} primary={primary} secondary={secondary} text={text} caption={caption} onCopyLink={link === false ? undefined : copy} />
+        <DetailActions subject={title} primary={primary} secondary={secondary} text={text} caption={caption} onCopyLink={link === false ? undefined : copy} phone={!ownPhoneActions} />
       </div>
     </AppFrameInset>
   );

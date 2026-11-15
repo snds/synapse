@@ -12,7 +12,8 @@ export default [
   // (cross-app decisions §8; Y-29): the walk fails if either row is missing.
   { name: "Phone: Settings reaches Personas and Agents", route: "/settings", maxWidth: 599, open: `(async () => { if (!(await ${until(`${row("Personas")} && ${row("Agents")}`)})) throw new Error("Settings on a phone has no Personas or no Agents row"); return true; })()` },
   // The frame (Y-29): the section list beside one section; on a phone the list, each section pushed.
-  { name: "Settings: general", route: "/settings", sean: { area: "settings", screen: "frame" } },
+  // On a desktop it opens on Workspace, the drawn Settings screen; on a phone the drawn Sources rows stand above the list.
+  { name: "Settings: general", route: "/settings", sean: { area: "settings", screen: "frame", drawn: ["phone", "desktop"] } },
   // Inside a section (second pass): on a phone each is pushed, and its rows stack. Profile is the
   // first section; Region and language and Agent tools and costs hold the widest controls.
   { name: "Settings: Profile", route: "/settings?section=profile", sean: { area: "settings", screen: "profile" } },
@@ -27,7 +28,7 @@ export default [
   { name: "Settings: Region & language", route: "/settings?section=region", sean: { area: "settings", screen: "region-and-language" } },
   { name: "Settings: Appearance", route: "/settings?section=appearance", sean: { area: "settings", screen: "appearance" } },
   { name: "Settings: Notifications", route: "/settings?section=notifications" },
-  { name: "Settings: Workspaces", route: "/settings?section=workspaces" },
+  { name: "Settings: Workspaces", route: "/settings?section=workspaces", sean: { area: "settings", screen: "workspace" } },
   { name: "Settings: Rules & instructions", route: "/settings?section=rules" },
   { name: "Settings: Accounts & repos", route: "/settings?section=accounts" },
   { name: "Settings: Integrations", route: "/settings?section=integrations" },

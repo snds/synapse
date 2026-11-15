@@ -2,7 +2,7 @@
 // 2026-11; Settings' rule editor uses it too, so it has a file of its own.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Spinner, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
+import { Badge, Banner, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyState, EmptyTitle, Icon, Skeleton, Spinner, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
 import { Editor, type EditorHandle } from "@/components/Editor";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { PaneBar } from "@/components/Page";
@@ -14,7 +14,30 @@ import { type Entry, type FileAnswer, type Opened, api, fileQuery } from "@/lib/
 /** How long typing pauses before the editor saves. */
 const AUTOSAVE_MS = 1200;
 
-type SaveState = "saved" | "dirty" | "saving" | "busy" | "conflict" | "deleted" | "error";
+export type SaveState = "saved" | "dirty" | "saving" | "busy" | "conflict" | "deleted" | "error";
+
+/**
+ * The save state as the page's fact (Y-13): mono caps, a neutral item in the status line on a
+ * desktop, a meta line at the top of the note on a phone. `at` is when it last saved.
+ */
+export function saveFact(state: SaveState, at: Date | null): string {
+  switch (state) {
+    case "saved":
+      return at ? `Saved // ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Saved";
+    case "dirty":
+      return "Unsaved";
+    case "saving":
+      return "Saving";
+    case "busy":
+      return "Waiting // another app is writing";
+    case "error":
+      return "Not saved";
+    case "conflict":
+      return "Changed on disk";
+    case "deleted":
+      return "Deleted on disk";
+  }
+}
 
 const STATE_WORDS: Record<SaveState, string> = {
   saved: "Saved",
@@ -30,8 +53,18 @@ const STATE_WORDS: Record<SaveState, string> = {
  * One file in the editor. It saves itself when typing pauses (and on ⌘S), always against the hash
  * it opened, so a file changed elsewhere comes back as a merge instead of being overwritten.
  */
-export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, detailsToggle }: {
+export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenLink, detailsToggle, bare, readOnly: locked, onSaveState }: {
   detailsToggle?: React.ReactNode;
+  /**
+   * The note as Knowledge draws it (Y-12, Y-13): no bar of its own (the head is the page's, the
+   * save state the page's fact through `onSaveState`), what needs the person as Banners above the
+   * text, and the text in the note's own look.
+   */
+  bare?: boolean;
+  /** Opened for reading: the text takes no cursor until editing is turned on (a phone, Y-12). */
+  readOnly?: boolean;
+  /** The save state and the time of the last save, each time either changes. */
+  onSaveState?: (state: SaveState, savedAt: Date | null) => void;
   path: string;
   entries: Entry[];
   editor: React.RefObject<EditorHandle | null>;
@@ -57,6 +90,11 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
   const [onDisk, setOnDisk] = useState(false);
   const [merge, setMerge] = useState<{ chunks: Chunk[]; current: Opened } | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    onSaveState?.(state, savedAt);
+  }, [state, savedAt, onSaveState]);
 
   useEffect(() => {
     onAnswer(answer.data ?? null);
@@ -114,6 +152,7 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
         queries.setQueryData(fileQuery(path).queryKey, (old) =>
           old?.file ? { ...old, file: { ...old.file, text, hash: r.hash } } : old,
         );
+        if (r.outcome === "written") setSavedAt(new Date());
         dirty.current = ed.text() !== text; // typed while it saved
         setOnDisk(false);
         setState(dirty.current ? "dirty" : "saved");
@@ -180,6 +219,10 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
     [entries],
   );
 
+  if (bare && answer.isPending) return <Skeleton variant="row" />;
+  if (bare && answer.error) {
+    return <EmptyState tone="critical" overline="Knowledge // not opened" title="Couldn't open the file." body={String(answer.error)} actionLabel="Try again" onAction={() => void answer.refetch()} />;
+  }
   if (answer.isPending) {
     return <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Spinner /> Opening {path}…</p>;
   }
@@ -188,6 +231,74 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
   }
   const readonly = answer.data?.readonly;
   const issues = answer.data?.issues ?? [];
+
+  if (bare) {
+    const copyText = () =>
+      void navigator.clipboard?.writeText(editor.current?.text() ?? latest.current ?? "").then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      });
+    return (
+      <div className="flex flex-col gap-6">
+        {/* What needs the person, once, above the text (Y-13, "Saving"). */}
+        {state === "error" && (
+          <Banner tone="critical" title="Couldn't save." body={error} action={<Button variant="ghost" size="sm" onClick={() => void saveRef.current()}>Try again</Button>} />
+        )}
+        {state === "deleted" && (
+          <Banner
+            tone="critical"
+            title="This file was deleted somewhere else."
+            body="Your text is kept here until you leave."
+            action={<Button variant="ghost" size="sm" onClick={copyText}>{copied ? "Copied" : "Copy text"}</Button>}
+          />
+        )}
+        {(state === "conflict" || (onDisk && state !== "deleted")) && (
+          <Banner
+            tone="warning"
+            size="compact"
+            body="This file changed on disk while you were editing. Your next save merges the two; nothing is overwritten."
+            action={state === "conflict" && merge ? <Button variant="ghost" size="sm" onClick={() => setMergeOpen(true)}>Review merge</Button> : undefined}
+          />
+        )}
+        {initial && mixedEndings(initial.text) && (
+          <Banner
+            tone="info"
+            size="compact"
+            body={`This file mixes line endings. They're kept exactly as they are; new lines use ${initial.ending === "\r\n" ? "CRLF" : initial.ending === "\r" ? "CR" : "LF"}.`}
+          />
+        )}
+        {readonly ? (
+          <EmptyState overline="Read-only" title="This file can't be edited here." body={readonly} />
+        ) : initial ? (
+          <Editor
+            ref={editor}
+            path={path}
+            text={initial.text}
+            ending={initial.ending}
+            readOnly={!!locked}
+            flush
+            onChange={onChange}
+            onSave={() => void saveRef.current()}
+            onOpenLink={onOpenLink}
+            linkNames={linkNames}
+          />
+        ) : null}
+        {merge && (
+          <MergeDialog
+            open={mergeOpen}
+            onOpenChange={setMergeOpen}
+            chunks={merge.chunks}
+            onSave={resolve}
+            onTakeTheirs={() => {
+              takeDisk(merge.current);
+              setMerge(null);
+              setMergeOpen(false);
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <>

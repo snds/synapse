@@ -21,7 +21,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
     { id: "notifications", label: "Notifications", icon: "notification", keywords: "alerts quiet hours" },
   ] },
   { group: "Workspace", items: [
-    { id: "workspaces", label: "Workspaces", icon: "folder", keywords: "switch open create import" },
+    { id: "workspaces", label: "Workspace", icon: "folder", keywords: "workspaces sources folder git switch open create import persona" },
     { id: "rules", label: "Rules and instructions", icon: "test-tool", keywords: "agents claude cursor codex markdown memory instructions" },
     { id: "upkeep", label: "Upkeep", icon: "health-cross", keywords: "setup installers scan maintenance doctor schedule" },
   ] },

@@ -4,7 +4,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { EditorState, type Range } from "@codemirror/state";
+import { Compartment, EditorState, Prec, type Range } from "@codemirror/state";
 import {
   Decoration, type DecorationSet, EditorView, MatchDecorator, ViewPlugin, type ViewUpdate,
   drawSelection, dropCursor, highlightSpecialChars, keymap,
@@ -224,10 +224,24 @@ const theme = EditorView.theme({
 });
 
 /**
+ * A note read as the drawn note (Knowledge, Y-12 and Y-13): the text in the response role on the
+ * reading measure, flush with the column it stands in, as tall as its text (the column scrolls).
+ */
+const flushLook = EditorView.theme({
+  "&": { height: "auto", fontSize: "var(--type-response-size)", backgroundColor: "transparent" },
+  ".cm-scroller": { overflow: "visible", fontFamily: "var(--type-response-family)", lineHeight: "var(--type-response-leading)" },
+  ".cm-content": { maxWidth: "var(--type-measure)", margin: "0", padding: "0" },
+  ".cm-line": { padding: "0" },
+});
+
+/** Whether the text takes edits. A compartment, so turning editing on or off keeps the text and its history. */
+const writable = (readOnly: boolean) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
+
+/**
  * The Library's editor: CodeMirror 6 with the editor spike's rules. The document keeps the file's
  * own line ending, the text read back is exact, and a read-only file can't be changed.
  */
-export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames, highlightLine }: {
+export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames, highlightLine, flush }: {
   ref: React.Ref<EditorHandle>;
   path: string;
   text: string;
@@ -239,9 +253,12 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
   linkNames: () => { name: string; detail: string }[];
   /** A line (from 1) to open at and mark, as a reference's anchor (plan 14 §12.5). */
   highlightLine?: number | null;
+  /** The note's own look: response type on the reading measure, no padding, as tall as the text. */
+  flush?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const editing = useRef(new Compartment());
   // The callbacks change on every render; the editor reads the latest through refs.
   const calls = useRef({ onChange, onSave, onOpenLink, linkNames });
   calls.current = { onChange, onSave, onOpenLink, linkNames };
@@ -268,8 +285,7 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
         indentWithTab,
       ]),
       ...(highlightLine ? [arrivedAt(highlightLine)] : []),
-      EditorState.readOnly.of(readOnly),
-      EditorView.editable.of(!readOnly),
+      editing.current.of(writable(readOnly)),
       // tabindex: the editable text is in the tab order already; saying so lets checkers see the
       // scrolling area is reachable by keyboard.
       EditorView.contentAttributes.of({ "aria-label": `Editing ${path}`, spellcheck: "true", tabindex: "0" }),
@@ -277,6 +293,7 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
         if (u.docChanged) calls.current.onChange();
       }),
       theme,
+      ...(flush ? [Prec.highest(flushLook)] : []),
     ]);
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
@@ -288,9 +305,14 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
       v.destroy();
       view.current = null;
     };
-    // A new document is a new editor: the path, the text it opened with, or its writability.
+    // A new document is a new editor: the path or the text it opened with. Writability is
+    // switched in place (below), so the text typed so far and its undo history stay.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ending, readOnly, text, highlightLine]);
+  }, [path, ending, text, highlightLine, flush]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: editing.current.reconfigure(writable(readOnly)) });
+  }, [readOnly]);
 
   useImperativeHandle(ref, () => ({
     text: () => (view.current ? readBack(view.current.state) : text),
@@ -310,5 +332,5 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
     },
   }), [text]);
 
-  return <div ref={host} className="selectable h-full min-h-0" />;
+  return <div ref={host} className={flush ? "selectable" : "selectable h-full min-h-0"} />;
 }
