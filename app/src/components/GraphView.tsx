@@ -4,18 +4,21 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Button, buttonVariants, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
-  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, FloatButton, Icon, IconButton, Input, NativeSelect,
+  DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyState, EmptyTitle, FloatButton, Icon, IconButton, NativeSelect,
   NativeSelectOption, Separator, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
-  indicatorCount,
+  AppFrameColumn, AppFrameInset, ListRow, SearchField, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useAppFrame,
 } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
 import { changedOn } from "@/shared/format";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { KnowledgeViews } from "@/places/knowledge/KnowledgeViews";
+import { counted } from "@/lib/remedy";
+import { usePlaceFact } from "@/shell/Shell";
 import { useShell } from "@/components/Shell";
 import type { Graph as GraphData } from "@/generated/Graph";
 import type { GraphNode } from "@/generated/GraphNode";
-import { SOURCE, api } from "@/lib/engine";
+import { api } from "@/lib/engine";
 import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, findMatches, nodeRadius, oklchToHex, regionOf, visible } from "@/lib/graph";
 
 export const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
@@ -55,7 +58,9 @@ export function GraphView() {
   const search = useSearch({ from: "/graph" });
   const navigate = useNavigate({ from: "/graph" });
   const data = useQuery(graphQuery);
-  const view: View = search.view === "list" ? "list" : "graph";
+  const frame = useAppFrame();
+  // A phone opens on the list (Y-15, "Phone"); the picture is one chip away.
+  const view: View = search.view === "list" || (frame.phone && search.view !== "graph") ? "list" : "graph";
   const selected = search.node;
   const select = (node?: string) => navigate({ search: (prev) => ({ ...prev, node }), replace: true });
   const flat = !!search.flat;
@@ -96,10 +101,20 @@ export function GraphView() {
   const byPath = useMemo(() => new Map(nodes.map((n) => [n.path, n])), [nodes]);
   const chosen = selected ? byPath.get(selected) : undefined;
 
+  // The status line's fact (Y-15): what the graph holds.
+  usePlaceFact(
+    data.data ? [counted(nodes.length, "file"), counted(edges.length, "link"), data.data.unresolved ? `${data.data.unresolved.toLocaleString("en-US")} unresolved` : null].filter(Boolean).join(" // ") : null,
+  );
+
   return (
-    <Page place="graph">
+    <AppFrameColumn>
+      {/* On a phone the frame's column is the scroller, so the chrome follows the scroll; on a
+          desktop the head stays and the stage fills the rest of the window. */}
+      <div className={frame.phone ? "flex min-h-full flex-col" : "flex h-full min-h-0 flex-col"}>
+      <PlaceHead overline="Knowledge // Graph" title="Knowledge" below={<KnowledgeViews />} />
       <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
-      <PaneBar className="h-auto min-h-12 flex-wrap px-4 py-1.5">
+      <AppFrameInset>
+      <div data-slot="graph-toolbar" className="flex min-h-12 flex-wrap items-end gap-2 pb-3">
         {/* Graph or list: one toggle, icons only; each says its name in a tooltip (Sean's review, 2026-10-28). */}
         <ToggleGroup spacing={0}
           variant="outline"
@@ -107,7 +122,7 @@ export function GraphView() {
           value={[view]}
           onValueChange={(v: string[]) => {
             const next = v.find((x) => x !== view) ?? view;
-            void navigate({ search: (prev) => ({ ...prev, view: next === "list" ? "list" : undefined }), replace: true });
+            void navigate({ search: (prev) => ({ ...prev, view: next === "list" ? (frame.phone ? undefined : "list") : frame.phone ? "graph" : undefined }), replace: true });
           }}
         >
           <IconButton label="Graph" icon="chart--network" render={<ToggleGroupItem value="graph" />} />
@@ -132,17 +147,17 @@ export function GraphView() {
             </NativeSelect>
           </>
         )}
-        <div className="w-48">
-          <Input
+        <div className="w-60">
+          <SearchField
             ref={findBox}
-            type="search"
+            label="Find a file"
             value={filters.query ?? ""}
-            onChange={(e) => {
-              setFilters({ ...filters, query: e.target.value });
-              setFindOpen(view === "graph" && e.target.value.trim() !== "");
+            onValueChange={(q: string) => {
+              setFilters({ ...filters, query: q });
+              setFindOpen(view === "graph" && q.trim() !== "");
             }}
             onFocus={() => setFindOpen(view === "graph" && !!filters.query?.trim())}
-            onKeyDown={(e) => {
+            onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
               const first = view === "graph" ? matches[0] : shown[0];
               if (e.key === "Enter" && first) pick(first.path);
               if (e.key === "ArrowDown" && findOpen) {
@@ -154,8 +169,7 @@ export function GraphView() {
                 setFindOpen(false);
               }
             }}
-            placeholder="Find a file"
-            aria-label={view === "graph" ? "Find a file: matches light up on the graph; Enter selects the first, Down arrow goes to the results" : "Find a file; Enter selects the first match"}
+            aria-description={view === "graph" ? "Matches light up on the graph; Enter selects the first, Down arrow goes to the results" : "Enter selects the first match"}
           />
         </div>
         {/* One menu for the filters, so the toolbar stays one 48px row at the window's default width.
@@ -163,13 +177,10 @@ export function GraphView() {
             the button shows how many are on beside it. */}
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={
-              <IconButton label={active > 0 ? `Filters: ${active} on` : "Filters"} variant="outline" size={active > 0 ? "default" : "icon"}>
-                <Icon name="filter" />
-                {active > 0 && <span aria-hidden>{indicatorCount(active)}</span>}
-              </IconButton>
-            }
-          />
+            render={<Button variant="ghost" size="sm" aria-label={active > 0 ? `Filters: ${active} on` : "Filters"} />}
+          >
+            <Icon name="filter" /> Filters{active > 0 && <span aria-hidden className="tabular-nums">{String(active).padStart(2, "0")}</span>}
+          </DropdownMenuTrigger>
           <DropdownMenuContent align="start" width="auto">
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -229,23 +240,22 @@ export function GraphView() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="flex-1" />
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {(view === "graph" ? drawn : shown).length.toLocaleString()} of {nodes.length.toLocaleString()} files
-        </span>
-        {SOURCE === "sample" && <SampleTag />}
-      </PaneBar>
+      </div>
+      </AppFrameInset>
       {data.isPending ? (
-        <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Spinner /> Reading the graph…</p>
+        <p role="status" className="type-body flex flex-1 items-center justify-center gap-2 text-text-label"><Spinner /> Reading the graph</p>
       ) : data.isError ? (
-        <p className="p-6 text-sm text-danger-text">Couldn't read the graph: {String(data.error)}</p>
+        <AppFrameInset>
+          <EmptyState tone="critical" overline="Graph // not read" title="Couldn't read the graph." body={String(data.error)} actionLabel="Try again" onAction={() => void data.refetch()} />
+        </AppFrameInset>
       ) : nodes.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><Icon name="chart--network" /></EmptyMedia>
-            <EmptyTitle>No typed files to draw</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <AppFrameInset>
+          <EmptyState overline="Graph // 00" title="Nothing to draw yet." body="The graph draws the files the index could type." />
+        </AppFrameInset>
+      ) : (view === "graph" ? drawn : shown).length === 0 && active > 0 ? (
+        <AppFrameInset>
+          <EmptyState overline="Graph // 00" title="No file matches these filters." actionLabel="Clear filters" onAction={() => setFilters({ query: filters.query, types: [] })} />
+        </AppFrameInset>
       ) : view === "graph" ? (
         <div className="relative min-h-0 flex-1">
           <GraphStage
@@ -297,7 +307,8 @@ export function GraphView() {
       ) : (
         <NodeList nodes={shown} data={data.data!} selected={selected} onSelect={select} />
       )}
-    </Page>
+      </div>
+    </AppFrameColumn>
   );
 }
 
@@ -401,7 +412,7 @@ function GraphStage({ data, types, filters, selected, found, preview, onSelect, 
         onUnavailable={onUnavailable}
         handle={handle}
       />
-      <p className="pointer-events-none absolute right-16 bottom-4 rounded-md border bg-card/90 px-2 py-1 type-meta text-muted-foreground shadow-sm">
+      <p className="pointer-events-none absolute right-16 bottom-4 border bg-background px-2 py-1 type-meta text-text-label">
         {flat ? "Drag to pan · scroll to zoom · F lifts it" : "Drag to turn · right-drag to pan · scroll to zoom · F flattens"}
       </p>
     </div>
@@ -609,6 +620,7 @@ const LIST_PAGE = 300;
 
 /** The list version: the same nodes and edges in words, by keyboard (S10). */
 function NodeList({ nodes, data, selected, onSelect }: { nodes: GraphNode[]; data: GraphData; selected?: string; onSelect: (n?: string) => void }) {
+  const frame = useAppFrame();
   const [limit, setLimit] = useState(LIST_PAGE);
   const counts = useMemo(() => {
     const out = new Map<string, number>();
@@ -619,48 +631,76 @@ function NodeList({ nodes, data, selected, onSelect }: { nodes: GraphNode[]; dat
     }
     return { out, inn };
   }, [data.edges]);
+  const more = nodes.length > limit && (
+    <AppFrameInset>
+      <div className="pt-6 pb-8">
+        <Button variant="secondary" onClick={() => setLimit(nodes.length)}>Show all {nodes.length.toLocaleString("en-US")}</Button>
+      </div>
+    </AppFrameInset>
+  );
+  // On a phone, rows (Y-15, "Phone"): the label; its type and region; how many links.
+  if (frame.phone) {
+    return (
+      <>
+        <ul aria-label="Files in the graph" className="flex flex-col">
+          {nodes.slice(0, limit).map((n) => {
+            const links = (counts.out.get(n.path) ?? 0) + (counts.inn.get(n.path) ?? 0);
+            return (
+              <ListRow
+                key={n.path}
+                render={<li />}
+                title={n.label}
+                meta={[n.node_type ?? "unknown", regionOf(n)].join(" // ")}
+                metaStyle="label"
+                status={counted(links, "link")}
+                onClick={() => onSelect(n.path)}
+              />
+            );
+          })}
+        </ul>
+        {more}
+      </>
+    );
+  }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <table className="w-full text-sm">
-        <caption className="sr-only">Files in the graph, with their links</caption>
-        <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground">
-          <tr className="border-b">
-            <th scope="col" className="w-full px-4 py-2 font-medium">File</th>
-            <th scope="col" className="px-2 py-2 font-medium">Type</th>
-            <th scope="col" className="px-2 py-2 font-medium">Region</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium whitespace-nowrap">Links out</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium whitespace-nowrap">Links in</th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">Issues</th>
-          </tr>
-        </thead>
-        <tbody>
-          {nodes.slice(0, limit).map((n) => (
-            <tr key={n.path} className={cn("border-b", selected === n.path && "bg-accent")}>
-              <td className="max-w-0 px-4 py-1.5">
-                <button
-                  type="button"
-                  aria-current={selected === n.path ? "true" : undefined}
-                  onClick={() => onSelect(n.path)}
-                  className="block w-full truncate text-left outline-none focus-visible:underline"
-                  title={n.path}
-                >
-                  {n.label} <span className="text-xs text-muted-foreground">{n.path}</span>
-                </button>
-              </td>
-              <td className="px-2 py-1.5 text-muted-foreground">{n.node_type ?? "unknown"}</td>
-              <td className="px-2 py-1.5 whitespace-nowrap text-muted-foreground">{regionOf(n)}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{counts.out.get(n.path) ?? 0}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{counts.inn.get(n.path) ?? 0}</td>
-              <td className={cn("px-4 py-1.5 text-right tabular-nums", n.issues > 0 && "text-warning-text")}>{n.issues}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {nodes.length > limit && (
-        <div className="p-3">
-          <Button variant="outline" onClick={() => setLimit(nodes.length)}>Show all {nodes.length.toLocaleString()}</Button>
-        </div>
-      )}
+      <AppFrameInset>
+        <Table label="Files in the graph, with their links" stickyHeader>
+          <TableHeader>
+            <TableRow>
+              <TableHead>File</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Region</TableHead>
+              <TableHead numeric>Links out</TableHead>
+              <TableHead numeric>Links in</TableHead>
+              <TableHead numeric>Issues</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {nodes.slice(0, limit).map((n) => (
+              <TableRow key={n.path} selected={selected === n.path}>
+                <TableCell>
+                  <button
+                    type="button"
+                    aria-current={selected === n.path ? "true" : undefined}
+                    title={n.path}
+                    onClick={() => onSelect(n.path)}
+                    className="type-ui min-h-11 text-left text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline"
+                  >
+                    {n.label}
+                  </button>
+                </TableCell>
+                <TableCell>{n.node_type ?? "unknown"}</TableCell>
+                <TableCell>{regionOf(n)}</TableCell>
+                <TableCell numeric>{counts.out.get(n.path) ?? 0}</TableCell>
+                <TableCell numeric>{counts.inn.get(n.path) ?? 0}</TableCell>
+                <TableCell numeric>{n.issues}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </AppFrameInset>
+      {more}
     </div>
   );
 }

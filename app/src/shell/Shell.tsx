@@ -24,7 +24,7 @@ import { appLink, linkText } from "@/lib/links";
 import { ANY_SCOPE } from "@/lib/prefs";
 import { KeysList } from "@/places/search/KeysList";
 import { Blocked, serviceDown } from "@/places/welcome/blocked";
-import { shouldShowFirstRun } from "@/places/welcome/first-run";
+import { useFirstRun } from "@/places/welcome/useFirstRun";
 import { PeekHost } from "@/shared/peek/PeekHost";
 import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
@@ -172,8 +172,9 @@ export function Shell() {
 
   // The service itself is down and there is nothing read to show: no place can work, so no shell is drawn.
   const down = !overview.data && serviceDown(overview.error);
-  // First run is a full screen outside the shell.
-  const firstRun = location.pathname === "/welcome" || shouldShowFirstRun();
+  // First run is a full screen outside the shell, opened once when it is due (Y-35).
+  useFirstRun();
+  const firstRun = location.pathname === "/welcome";
 
   return (
     <ShellContext.Provider value={{ openPalette: () => setPalette(true), theme, setTheme }}>

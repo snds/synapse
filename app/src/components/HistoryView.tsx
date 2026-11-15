@@ -1,69 +1,161 @@
-// History (the brief's Y-22): each time you let an agent past a workspace gate, with your reason,
-// newest first under a day heading, beside the one chosen (pushed on a phone and at medium width).
-// The brief also merges runs and check runs into this list; that merge is not built yet, so the
-// list says what it holds: your gate overrides.
-import { useQuery } from "@tanstack/react-query";
+// History (the brief's Y-22): one record of what happened in this workspace and who allowed it.
+// Your gate overrides, runs of agent fixes, runs of workspace tools and runs of the checks, merged
+// by time (shared/activity.ts), newest first under a day heading, beside the one chosen (pushed on
+// a phone and at medium width). Chips narrow it to one kind. Nothing new is asked of the service:
+// the four lists come from calls that exist.
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AppFrameInset, Badge, FieldRow, FieldRowAction, FieldRowValue, ListRow, SectionHeader, toast, useAppFrame } from "@unicron/ui";
+import { AppFrameInset, Badge, CodeBlock, FieldRow, FieldRowAction, FieldRowValue, FilterChip, FilterChipGroup, ListRow, SectionHeader, toast, useAppFrame } from "@unicron/ui";
 import { useWhen } from "@/components/settings/region-prefs";
 import type { Override } from "@/generated/Override";
-import { IN_APP, openUrl, overridesQuery } from "@/lib/engine";
+import type { Run } from "@/generated/Run";
+import { type AgentFixJob, IN_APP, agentFixJobsQuery, historyQuery, openUrl, overridesQuery, toolJobsQuery } from "@/lib/engine";
 import { confirmWords, gateLabel, whoLine } from "@/lib/overrides";
+import { counted } from "@/lib/remedy";
+import { HEALTH_TOOLS, outcome, type ToolJob } from "@/lib/tools";
 import { two } from "@/places/checks/model";
+import type { Kind } from "@/places/history/route";
+import { hrefTo } from "@/shell/nav";
+import { usePlaceFact } from "@/shell/Shell";
+import { type Activity, activityCounts, byDay } from "@/shared/activity";
+import { useActivity } from "@/shared/hooks";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
 
-/** The day an override was made, as its heading reads ("Thu, Oct 29"). */
-const dayOf = (iso: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "Undated");
+type Row = Activity<Override, AgentFixJob, ToolJob, Run>;
+
+/** A day's heading ("Thu, Oct 29"). */
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 /** The time in a row's leading column. */
-const timeOf = (iso: string) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—");
+const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+const toolName = (j: ToolJob) => HEALTH_TOOLS.find((h) => h.tool === j.tool && h.run === j.run)?.label ?? `${j.tool} ${j.run}`;
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"] as const;
+
+const CHIPS: { id: "all" | Kind; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "overrides", label: "Overrides" },
+  { id: "runs", label: "Runs" },
+  { id: "checks", label: "Checks" },
+];
+
+/** A row of the merged list, by its kind (Y-22's table). */
+function rowParts(r: Row): { title: string; meta?: string; status?: string; badge?: React.ReactNode; tone?: "live" } {
+  switch (r.kind) {
+    case "override": {
+      const o = r.override;
+      return {
+        title: o.reason,
+        meta: [gateLabel(o.gate), `${two(o.items.length)} files`, o.device, o.surface].join(" // "),
+        status: o.verified ? "Signed" : undefined,
+        badge: o.verified ? undefined : <Badge tone="critical">Not verified</Badge>,
+      };
+    }
+    case "fix": {
+      const j = r.job;
+      const live = j.state === "running" || j.state === "stopping";
+      return {
+        title: `Agent fixes: ${counted(j.files, "file")}`,
+        meta: j.error ?? (j.drafted ? `${two(j.drafted)} drafted` : undefined),
+        status: live ? undefined : j.state === "done" ? "Done" : j.state === "failed" ? "Failed" : "Stopped",
+        badge: live ? <Badge tone="live">Running</Badge> : undefined,
+        tone: live ? "live" : undefined,
+      };
+    }
+    case "tool": {
+      const j = r.job;
+      const live = j.state === "running";
+      return {
+        title: toolName(j),
+        meta: live ? undefined : outcome(j),
+        status: live ? undefined : j.passed ? "Passed" : "Failed",
+        badge: live ? <Badge tone="live">Running</Badge> : undefined,
+        tone: live ? "live" : undefined,
+      };
+    }
+    case "check": {
+      const c = r.run;
+      return { title: "Checks ran", meta: SEVERITY_ORDER.map((k) => `${two(c[k])} ${k}`).join(" // ") };
+    }
+  }
+}
 
 export function HistoryView() {
-  const { override } = useSearch({ from: "/history" });
+  const { override, run, kind } = useSearch({ from: "/history" });
   const navigate = useNavigate({ from: "/history" });
   const frame = useAppFrame();
-  const q = useQuery(overridesQuery);
-  const list = [...(q.data?.overrides ?? [])].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  const open = list.find((o) => o.id === override);
+  const queries = useQueryClient();
+  const all = useActivity();
+  const rows = all.rows as Row[];
+  const counts = activityCounts(rows);
+  const shown = kind ? rows.filter((r) => (kind === "overrides" ? r.kind === "override" : kind === "runs" ? r.kind === "fix" || r.kind === "tool" : r.kind === "check")) : rows;
+  const open = rows.find((r) => (r.kind === "override" ? r.override.id === override : r.id === run));
   const blockHere = useBlockInHead();
-  const days = new Map<string, Override[]>();
-  for (const o of list) days.set(dayOf(o.at), [...(days.get(dayOf(o.at)) ?? []), o]);
-  const pick = (o: Override) => void navigate({ search: (prev) => ({ ...prev, override: o.id }), replace: frame.split });
+  // The status line's fact: when the newest record happened (Y-22).
+  usePlaceFact(rows[0] ? `Newest // ${timeOf(rows[0].at)}` : null);
+  const pick = (r: Row) =>
+    void navigate({
+      search: (prev) => ({ ...prev, override: r.kind === "override" ? r.override.id : undefined, run: r.kind === "override" ? undefined : r.id }),
+      replace: frame.split,
+    });
+  // The merged read: pending until every list has answered once, failed when one could not be read.
+  const read = {
+    isPending: all.reading,
+    isError: !!all.error,
+    error: all.error,
+    data: all.reading ? undefined : rows,
+    refetch: () => Promise.all([overridesQuery, agentFixJobsQuery, toolJobsQuery, historyQuery].map((q) => queries.invalidateQueries({ queryKey: q.queryKey }))),
+  };
 
   const listPart = (
     <>
-      <PlaceHead overline={q.data ? `History // ${two(list.length)} overrides` : "History"} title="History" waiting={blockHere} />
-      <AppFrameInset>
-        <p className="pb-6 type-caption text-text-secondary">Each time you let an agent past a workspace gate, with your reason.</p>
-      </AppFrameInset>
+      <PlaceHead overline={all.reading ? "History" : `History // ${two(rows.length)}`} title="History" waiting={blockHere} />
+      {!all.reading && rows.length > 0 && (
+        <AppFrameInset>
+          <div className="pb-6">
+            <FilterChipGroup label="Show" scroll value={kind ?? "all"} onValueChange={(v) => void navigate({ search: (prev) => ({ ...prev, kind: v === "all" ? undefined : (v as Kind) }), replace: true })}>
+              {CHIPS.map((c) => (
+                <FilterChip key={c.id} value={c.id} count={counts[c.id]}>{c.label}</FilterChip>
+              ))}
+            </FilterChipGroup>
+          </div>
+        </AppFrameInset>
+      )}
       <ListRead
         name="History"
         loadingLabel="Reading the history"
-        read={q}
-        empty={list.length === 0}
-        emptyWords={{ title: "No overrides yet.", body: "When you let an agent past a gate, it is recorded here with your reason." }}
+        read={read}
+        empty={shown.length === 0}
+        emptyWords={
+          kind === "overrides"
+            ? { title: "No overrides yet.", body: "When you let an agent past a gate, it is recorded here with your reason." }
+            : { title: "Nothing yet.", body: "Runs, check results and the times you let an agent past a gate are recorded here." }
+        }
         failedTitle="Couldn't read the history"
       >
         <div className="flex flex-col gap-6 pb-8">
-          {[...days].map(([day, rows]) => (
-            <section key={day} aria-label={day} className="flex flex-col">
-              <SectionHeader title={day} count={rows.length} inset />
+          {byDay(shown).map(({ day, rows: dayRows }) => (
+            <section key={day} aria-label={dayOf(day)} className="flex flex-col">
+              <SectionHeader title={dayOf(day)} count={dayRows.length} inset />
               <ul className="flex flex-col">
-                {rows.map((o) => (
-                  <ListRow
-                    key={o.id}
-                    render={<li />}
-                    index={timeOf(o.at)}
-                    title={o.reason}
-                    meta={[gateLabel(o.gate), `${two(o.items.length)} files`, o.device, o.surface].join(" // ")}
-                    metaStyle="label"
-                    status={o.verified ? "Signed" : undefined}
-                    badge={o.verified ? undefined : <Badge tone="critical">Not verified</Badge>}
-                    selected={frame.split && open?.id === o.id}
-                    onClick={() => pick(o)}
-                  />
-                ))}
+                {dayRows.map((r) => {
+                  const p = rowParts(r);
+                  return (
+                    <ListRow
+                      key={r.id}
+                      render={<li />}
+                      index={timeOf(r.at)}
+                      title={p.title}
+                      meta={p.meta}
+                      metaStyle="label"
+                      status={p.status}
+                      badge={p.badge}
+                      tone={p.tone}
+                      selected={frame.split && open?.id === r.id}
+                      onClick={() => pick(r)}
+                    />
+                  );
+                })}
               </ul>
             </section>
           ))}
@@ -75,12 +167,103 @@ export function HistoryView() {
   return (
     <ListDetail
       label="History"
-      thing="an override"
+      thing="a record"
       list={listPart}
-      detail={open ? <OverrideDetail key={open.id} o={open} /> : <AppFrameInset><NothingChosen section="History" thing="an override" /></AppFrameInset>}
+      detail={open ? <RecordDetail key={open.id} r={open} /> : <AppFrameInset><NothingChosen section="History" thing="a record" /></AppFrameInset>}
       open={!!open}
-      onBack={() => void navigate({ search: (prev) => ({ ...prev, override: undefined }) })}
+      onBack={() => void navigate({ search: (prev) => ({ ...prev, override: undefined, run: undefined }) })}
     />
+  );
+}
+
+function RecordDetail({ r }: { r: Row }) {
+  switch (r.kind) {
+    case "override":
+      return <OverrideDetail o={r.override} />;
+    case "fix":
+      return <FixRunDetail j={r.job} id={r.id} />;
+    case "tool":
+      return <ToolRunDetail j={r.job} id={r.id} />;
+    case "check":
+      return <CheckRunDetail c={r.run} id={r.id} />;
+  }
+}
+
+/** A run of agent fixes: what it covered, what it drafted, what it cost; its proposal one press away. */
+function FixRunDetail({ j, id }: { j: AgentFixJob; id: string }) {
+  const when = useWhen();
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
+  const live = j.state === "running" || j.state === "stopping";
+  return (
+    <DetailColumn
+      overline={["Agent fixes", j.id, when(j.started)].join(" // ")}
+      title={`Agent fixes: ${counted(j.files, "file")}`}
+      status={live ? <Badge tone="live">Running</Badge> : undefined}
+      link={{ to: "/history", search: { run: id } }}
+      secondary={j.proposal ? [{ label: "Open the proposal", icon: "document", href: hrefTo("/health", { tab: "fixes", fix: j.proposal.id }) }] : undefined}
+    >
+      <div className="flex flex-col">
+        <FieldRow size={size} label="State">{live ? "Running" : j.state === "done" ? "Done" : j.state === "failed" ? "Failed" : j.state === "interrupted" ? "Interrupted" : "Stopped"}</FieldRow>
+        <FieldRow size={size} label="Drafted">{`${two(j.drafted)} of ${two(j.files)}`}</FieldRow>
+        {j.cost_usd > 0 && <FieldRow size={size} label="Cost">{`$${j.cost_usd.toFixed(2)}`}</FieldRow>}
+        {j.commit && <FieldRow size={size} label="Commit">{j.commit.slice(0, 12)}</FieldRow>}
+        {j.error && <FieldRow size={size} label="Error"><FieldRowValue truncate="wrap">{j.error}</FieldRowValue></FieldRow>}
+      </div>
+    </DetailColumn>
+  );
+}
+
+/** A run of a workspace tool: how it went, and its output. Its own page is in Checks › Tools (Y-10). */
+function ToolRunDetail({ j, id }: { j: ToolJob; id: string }) {
+  const when = useWhen();
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
+  const live = j.state === "running";
+  const out = [j.stdout, j.stderr].filter((t) => t.trim()).join("\n");
+  return (
+    <DetailColumn
+      overline={["Tool run", j.tool, when(j.started)].join(" // ")}
+      title={toolName(j)}
+      status={live ? <Badge tone="live">Running</Badge> : undefined}
+      link={{ to: "/history", search: { run: id } }}
+      secondary={[{ label: "Open in Checks", icon: "launch", href: hrefTo("/health", { tab: "tools", run: j.id }) }]}
+    >
+      <div className="flex flex-col gap-8">
+        <div className="flex flex-col">
+          <FieldRow size={size} label="Result"><FieldRowValue truncate="wrap">{outcome(j)}</FieldRowValue></FieldRow>
+          <FieldRow size={size} label="Network">{j.network ? "Used the network" : "No network"}</FieldRow>
+          {j.issues.length > 0 && <FieldRow size={size} label="Found">{counted(j.issues.length, "issue")}</FieldRow>}
+        </div>
+        {out && (
+          <section aria-labelledby="tool-run-output" className="flex flex-col gap-3">
+            <SectionHeader id="tool-run-output" title="Output" />
+            <CodeBlock code={out} />
+          </section>
+        )}
+      </div>
+    </DetailColumn>
+  );
+}
+
+/** A run of the checks: what it found, by severity, and the way to Checks. */
+function CheckRunDetail({ c, id }: { c: Run; id: string }) {
+  const when = useWhen();
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
+  return (
+    <DetailColumn
+      overline={["Checks ran", when(c.at)].join(" // ")}
+      title="Checks ran"
+      link={{ to: "/history", search: { run: id } }}
+      secondary={[{ label: "Open Checks", icon: "checkmark--outline", href: hrefTo("/health", {}) }]}
+    >
+      <div className="flex flex-col">
+        {SEVERITY_ORDER.map((k) => (
+          <FieldRow key={k} size={size} label={k}>{two(c[k])}</FieldRow>
+        ))}
+      </div>
+    </DetailColumn>
   );
 }
 

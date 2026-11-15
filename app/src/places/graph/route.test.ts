@@ -13,3 +13,7 @@ test("what it doesn't know reads as the default", () => {
   assert.deepEqual(validateSearch({ view: "map", flat: false, height: "tier" }), { node: undefined, view: undefined, flat: undefined, height: undefined, peek: undefined, focus: undefined });
   for (const on of [true, "true", 1]) assert.equal(validateSearch({ flat: on }).flat, true);
 });
+
+test("view=graph asks for the picture where the list opens first", () => {
+  assert.equal(validateSearch({ view: "graph" }).view, "graph");
+});

@@ -23,7 +23,7 @@ export function Scorecards() {
   // Nothing written yet: no section, as an import that hasn't reached its last step shows none.
   if (!scores.isPending && !scores.isError && rows.length === 0) return null;
   return (
-    <section data-item="scorecards" aria-label="Scorecards" className="flex flex-col gap-3 px-6 py-8">
+    <section data-item="scorecards" aria-label="Scorecards" className="flex flex-col gap-3 pb-8">
       <SectionHeader title="Scorecards" count={scores.data ? rows.length : undefined} />
       <p className="type-caption text-text-label">Each workspace an import writes is scored against its source: coverage, edges, checks, routing, cost and repeatability.</p>
       {scores.isPending ? (

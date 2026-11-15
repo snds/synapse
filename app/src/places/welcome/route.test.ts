@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOWHERE_PATH, PATH, moved, validateSearch } from "./route.ts";
+import { NOWHERE_PATH, PATH, validateSearch } from "./route.ts";
 
-test("first run has its address, which goes to the Overview until it is built", () => {
+test("first run has its address, and carries nothing", () => {
   assert.equal(PATH, "/welcome");
-  assert.deepEqual(moved(), { to: "/", search: {} });
   assert.deepEqual(validateSearch({ step: 2 }), {});
 });
 

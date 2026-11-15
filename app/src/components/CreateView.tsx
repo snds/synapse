@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { counted } from "@/lib/remedy";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, Checkbox, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner, Textarea, cn } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, Button, Checkbox, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner, Step as StepRow, Steps, StepsFolio, Textarea, useAppFrame } from "@unicron/ui";
 import { toast } from "@unicron/ui";
 import { MoreList } from "@/components/DetailSheet";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { api, SOURCE } from "@/lib/engine";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { api } from "@/lib/engine";
 import { APPS, emptyForm, emptySkill, problems, slug, STEPS, toSpec, type Form, type Level, type SkillForm } from "@/lib/create";
 
 type Planned = { files: { path: string; purpose: string | null; bytes: number }[]; errors: { check: string; summary: string; nodes: string[] }[] };
@@ -18,71 +18,61 @@ const LEVELS: { id: Level; label: string }[] = [
 ];
 
 /**
- * Create a workspace (Stage 3 item 9): the profile in six short steps, then the plan with the
- * Create gate's verdict, then the write into a new folder. Skills come out at your level in each
- * domain, as outlines to fill in; an agent can write them for you (item 10).
+ * New workspace (Stage 3 item 9; the briefs' Y-25): the profile in six short steps, then the plan
+ * with the Create gate's verdict, then the write into a new folder. Skills come out at your level
+ * in each domain, as outlines to fill in; an agent can write them for you (item 10). The steps are
+ * a list beside the step on a desktop; on a phone, one line says which step this is.
  */
 export function CreateView() {
+  const frame = useAppFrame();
   const [form, setForm] = useState<Form>(emptyForm);
   const [step, setStep] = useState(0);
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const left = problems(form, step);
   const last = step === STEPS.length - 1;
+  const stepsList = (
+    <Steps aria-label="Steps">
+      {STEPS.map((label, i) => (
+        <StepRow
+          key={label}
+          title={label}
+          status={i < step ? "done" : i === step ? "current" : "upcoming"}
+          statusLabel={i < step ? undefined : i === step ? undefined : null}
+          disabled={i > step && left.length > 0}
+          onClick={() => setStep(i)}
+        />
+      ))}
+    </Steps>
+  );
   return (
-    <Page place="create">
-      <PaneBar className="gap-3 px-6">
-        <p className="text-sm">
-          Step {step + 1} of {STEPS.length}: <span className="font-medium">{STEPS[step]}</span>
-        </p>
-        <div className="flex-1" />
-        {SOURCE === "sample" && <SampleTag />}
-      </PaneBar>
-      <div className="grid min-h-0 flex-1 grid-cols-[14rem_minmax(0,1fr)]">
-        <ol className="flex flex-col gap-1 border-r px-3 py-4" aria-label="Steps">
-          {STEPS.map((s, i) => (
-            <li key={s}>
-              <button
-                type="button"
-                disabled={i > step && problems(form, step).length > 0}
-                aria-current={i === step ? "step" : undefined}
-                onClick={() => setStep(i)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none focus-visible:bg-accent disabled:opacity-50",
-                  i === step ? "bg-primary-soft font-medium text-foreground edge-l" : "hover:bg-state-hover",
-                )}
-              >
-                <span className="w-5 text-right tabular-nums text-muted-foreground">{i + 1}</span>
-                {s}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <div className="flex min-h-0 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-            <div className="flex max-w-2xl flex-col gap-4">
-              {step === 0 && <You form={form} set={set} />}
-              {step === 1 && <Apps form={form} set={set} />}
-              {step === 2 && <Personas form={form} set={set} />}
-              {step === 3 && <Skills form={form} set={set} />}
-              {step === 4 && <Projects form={form} set={set} />}
-              {step === 5 && <Preferences form={form} set={set} />}
-              {step === 6 && <Review form={form} />}
-            </div>
+    <AppFrameColumn>
+      <PlaceHead overline="Workspaces // New workspace" title="New workspace" />
+      <AppFrameInset>
+        <div className={frame.phone ? "flex flex-col gap-6 pb-8" : "flex gap-12 pb-8"}>
+          {frame.phone ? <StepsFolio current={step + 1} total={STEPS.length} title={STEPS[step]} /> : <div className="w-80 shrink-0">{stepsList}</div>}
+          <div className="flex min-w-0 max-w-160 flex-1 flex-col gap-6">
+            {step === 0 && <You form={form} set={set} />}
+            {step === 1 && <Apps form={form} set={set} />}
+            {step === 2 && <Personas form={form} set={set} />}
+            {step === 3 && <Skills form={form} set={set} />}
+            {step === 4 && <Projects form={form} set={set} />}
+            {step === 5 && <Preferences form={form} set={set} />}
+            {step === 6 && <Review form={form} />}
+            {!last && (
+              <div data-slot="create-footer" className="flex flex-wrap items-center gap-3 pt-6">
+                <Button variant="secondary" disabled={step === 0} onClick={() => setStep(step - 1)}>
+                  Back
+                </Button>
+                <Button disabled={left.length > 0} onClick={() => setStep(step + 1)}>
+                  Continue
+                </Button>
+                <p className="type-caption min-w-0 flex-1 text-text-label" role="status">{left.length > 0 ? `Still needed: ${left.join("; ")}.` : "Ready for the next step."}</p>
+              </div>
+            )}
           </div>
-          {!last && (
-            <PaneBar className="h-auto min-h-12 flex-wrap gap-3 border-t border-b-0 px-6 py-1.5">
-              <p className="min-w-0 flex-1 text-xs text-muted-foreground">{left.length > 0 ? `Still needed: ${left.join("; ")}.` : "Ready for the next step."}</p>
-              <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>
-                Back
-              </Button>
-              <Button disabled={left.length > 0} onClick={() => setStep(step + 1)}>
-                Continue
-              </Button>
-            </PaneBar>
-          )}
         </div>
-      </div>
-    </Page>
+      </AppFrameInset>
+    </AppFrameColumn>
   );
 }
 
@@ -90,7 +80,7 @@ type Props = { form: Form; set: (p: Partial<Form>) => void };
 
 function CreateFormField({ id, label, help, children }: { id: string; label: string; help?: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       {children}
       {help && (

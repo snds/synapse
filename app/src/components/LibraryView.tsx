@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AppFrameInset, EmptyState, ListRow, NavItem, NavSection, SearchField, SectionHeader, Skeleton, toast, useAppFrame } from "@unicron/ui";
-import { ListDetail, NothingChosen, useBlockInHead, ViewsRow } from "@/shared/list-detail";
+import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
+import { KnowledgeViews } from "@/places/knowledge/KnowledgeViews";
 import type { Graph as GraphData } from "@/generated/Graph";
 import { ago } from "@/lib/resume";
 import { PlaceHead } from "@/shared/PlaceHead";
@@ -68,7 +69,7 @@ export function LibraryView() {
         overline={notes ? `Knowledge // ${notes.toLocaleString("en-US")} notes` : "Knowledge"}
         title="Knowledge"
         waiting={blockHere}
-        below={<ViewsRow param="view" label="Knowledge's views" views={[{ id: "list", label: "List" }, { id: "folders", label: "Folders" }]} />}
+        below={<KnowledgeViews />}
       />
       {/* List (drawn): what needs a fix, then what changed lately. Folders: the workspace's own layout (Y-12). */}
       {view === "folders" ? (

@@ -119,14 +119,14 @@ export default [
     open: steps(press("[data-slot=accessory-open]"), until(sheetTitled("What needs you")), SHEET_AT_REST),
     sean: phone("now-sheet"),
   },
-  // A second tap on the active tab: from a scrolled project in Projects, where Overview is the
-  // active tab, back to that tab's root, at the top. The entry fails unless the address is the root,
-  // the scroller is at 0 and the chrome is no longer in its scrolled form. (It started from Checks
-  // until slice F5 made Checks a pushed screen, and from Projects' list until the list became too
-  // short to scroll on its own once Projects moved onto list + detail; a project's detail scrolls.)
+  // A second tap on the active tab: from scrolled History, a hub of the Overview tab, where
+  // Overview is the active tab, back to that tab's root, at the top. The entry fails unless the
+  // address is the root, the scroller is at 0 and the chrome is no longer in its scrolled form. (It
+  // started from Checks until slice F5 made Checks a pushed screen, then from a project until the
+  // third pass made an open project a pushed screen too (Y-17); History's merged list scrolls.)
   {
     name: "Phone: second tap on the active tab",
-    route: "/projects?project=" + encodeURIComponent("07-projects/26-app/SESSION-STATE.md"),
+    route: "/history",
     maxWidth: PHONE,
     open: steps(
       `(${SCROLLING}?.scrollTo({ top: 400 }), !!${SCROLLING})`,

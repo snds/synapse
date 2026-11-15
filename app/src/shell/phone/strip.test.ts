@@ -131,6 +131,10 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
   assert.deepEqual(TABS.map((t) => [t.id, t.icon, t.root]), [["overview", "dashboard", "/"], ["skills", "skill-level", "/skills"], ["knowledge", "book", "/library"], ["harnesses", "flow", "/harnesses"]]);
   for (const t of TABS) assert.deepEqual(phoneScreen(t.root), { kind: "root", tab: t.id, back: t.root });
   for (const path of ["/projects", "/history"]) assert.deepEqual(phoneScreen(path), { kind: "hub", tab: "overview", back: "/" });
+  // A record History's list opens is pushed, with History as its way back (Y-22, "Phone").
+  for (const open of [{ override: "ovr-1" }, { run: "tool:run-2" }]) assert.deepEqual(phoneScreen("/history", open), { kind: "pushed", tab: null, back: "/history" });
+  // So is a project, with Projects as its way back (Y-17, "Phone").
+  assert.deepEqual(phoneScreen("/projects", { project: "07-projects/a/SESSION-STATE.md" }), { kind: "pushed", tab: null, back: "/projects" });
   // Checks is a pushed screen, as Mobile / 03 draws it: back, no tab bar. An open item goes back to its list.
   assert.deepEqual(phoneScreen("/health"), { kind: "pushed", tab: null, back: "/" });
   assert.deepEqual(phoneScreen("/health", { tab: "fixes" } as never), { kind: "pushed", tab: null, back: "/" });

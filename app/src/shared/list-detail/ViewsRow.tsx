@@ -12,7 +12,7 @@ export type View<T extends string> = {
   count?: number;
 };
 
-export function ViewsRow<T extends string>({ label, param = "tab", views, clears = [] }: {
+export function ViewsRow<T extends string>({ label, param = "tab", views, clears = [], value: shownValue, onValueChange }: {
   /** The row's name ("Checks' views"). */
   label: string;
   /** The parameter the view is kept in. */
@@ -21,16 +21,22 @@ export function ViewsRow<T extends string>({ label, param = "tab", views, clears
   views: readonly View<T>[];
   /** Parameters that belong to one view (its selection, its filter) and go when the view changes. */
   clears?: readonly string[];
+  /**
+   * For a section whose views live at more than one address (Knowledge's Graph is `/graph`): the
+   * view on show, and what a press does. Left out, the row reads and writes `param`.
+   */
+  value?: T;
+  onValueChange?: (next: T) => void;
 }) {
   const navigate = useNavigate();
   const raw = useRouterState({ select: (s) => String((s.location.search as Params)[param] ?? "") });
   const first = views[0].id;
-  const value = views.find((v) => v.id === raw)?.id ?? first;
+  const value = shownValue ?? views.find((v) => v.id === raw)?.id ?? first;
   return (
     <Tabs
       value={value}
       onValueChange={(next) =>
-        void navigate({
+        onValueChange ? onValueChange(next as T) : void navigate({
           to: "." as never,
           search: ((prev: Params) => {
             const out: Params = { ...prev };

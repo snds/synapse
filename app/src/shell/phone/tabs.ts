@@ -33,10 +33,10 @@ const PARENT: Record<string, string> = {
 };
 
 /** What of an address's parameters changes the screen's kind: a peek, and Checks' open item. */
-export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown; tab?: unknown; proposal?: unknown; skill?: unknown; file?: unknown; harness?: unknown };
+export type ScreenParams = { peek?: unknown; check?: unknown; issue?: unknown; fix?: unknown; run?: unknown; tab?: unknown; proposal?: unknown; skill?: unknown; file?: unknown; harness?: unknown; override?: unknown; project?: unknown };
 
-/** The item a tab's list opens, by the parameter that names it: open, it is a pushed screen (Mobile / 06, 09, 11). */
-const OPENS: Record<string, (keyof ScreenParams)[]> = { "/skills": ["skill"], "/library": ["file"], "/harnesses": ["harness", "run"] };
+/** The item a list opens, by the parameter that names it: open, it is a pushed screen (Mobile / 06, 09, 11; History's records, Y-22; a project, Y-17). */
+const OPENS: Record<string, (keyof ScreenParams)[]> = { "/skills": ["skill"], "/library": ["file"], "/harnesses": ["harness", "run"], "/history": ["override", "run"], "/projects": ["project"] };
 
 /**
  * The screen at an address. An address with no place is a pushed screen of no tab.

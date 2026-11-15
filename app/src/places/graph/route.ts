@@ -5,11 +5,12 @@ import { flag, layers, oneOf, str, type Layers, type Raw } from "../../shared/se
 
 export const PATH = "/graph";
 
-export type Search = { node?: string; view?: "list"; flat?: true; height?: "recency" } & Layers;
+/** `view=graph` asks for the picture where the list opens first (a phone, Y-15). */
+export type Search = { node?: string; view?: "list" | "graph"; flat?: true; height?: "recency" } & Layers;
 
 export const validateSearch = (s: Raw): Search => ({
   node: str(s.node),
-  view: oneOf(s.view, ["list"] as const),
+  view: oneOf(s.view, ["list", "graph"] as const),
   flat: flag(s.flat),
   height: oneOf(s.height, ["recency"] as const),
   ...layers(s),

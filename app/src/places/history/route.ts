@@ -1,4 +1,4 @@
-// History: `/history` with the override open. `kind` narrows the list to one kind of record.
+// History: `/history` with an override or a run open. `kind` narrows the list to one kind of record.
 import { layers, oneOf, str, type Layers, type Raw } from "../../shared/search-params.ts";
 
 export const PATH = "/history";
@@ -7,6 +7,10 @@ export const PATH = "/history";
 export const KINDS = ["overrides", "runs", "checks"] as const;
 export type Kind = (typeof KINDS)[number];
 
-export type Search = { override?: string; kind?: Kind } & Layers;
+/**
+ * `override` opens one of your overrides; `run` opens a run, by its row's id in the merged list
+ * (`fix:<id>`, `tool:<id>`, `check:<time>`).
+ */
+export type Search = { override?: string; run?: string; kind?: Kind } & Layers;
 
-export const validateSearch = (s: Raw): Search => ({ override: str(s.override), kind: oneOf(s.kind, KINDS), ...layers(s) });
+export const validateSearch = (s: Raw): Search => ({ override: str(s.override), run: str(s.run), kind: oneOf(s.kind, KINDS), ...layers(s) });
