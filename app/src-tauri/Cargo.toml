@@ -25,8 +25,9 @@ sy-service = { path = "../../crates/sy-service" }
 # "Ask first" in the window (D199): the shell itself asks the access process, as its `ui` role.
 sy-access = { path = "../../crates/sy-access" }
 # Updates (the unified updates proposal, U2 and U4): the shared kit's local channel, which installs
-# the build the Mac's rebuild staged. Pinned to the kit's merge of its local channel (0.2.0).
-snds-app-updates = { git = "https://github.com/snds/app-updates", rev = "24517a6b5eaf1b8488484d466327b6e1815b7bb9", version = "0.2.0", features = ["tauri"] }
+# the build the Mac's rebuild staged. Pinned to the commit every app pins (0.2.0), which is also the
+# commit of the release scripts CI runs (.github/workflows/ci.yml, KIT_REF).
+snds-app-updates = { git = "https://github.com/snds/app-updates", rev = "2a2a63f0f9a48c2e60e454307df237805fc14b20", version = "0.2.0", features = ["tauri"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The notification for a call waiting on you, posted by the app so a click opens its list.

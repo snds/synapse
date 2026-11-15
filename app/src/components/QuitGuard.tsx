@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@unicron/ui";
 import { agentFixJobsQuery, api, IN_APP, type AgentFixJob } from "@/lib/engine";
-import { runningJob } from "@/components/Remedies";
+import { runningJob } from "@/shared/agent-fix";
 
 /**
  * Closing the window while Claude is fixing (D192). The run lives in the background service, so

@@ -91,15 +91,19 @@ export function isCutShort(el: HTMLElement): boolean {
 function cutShortFrom(from: EventTarget | null): HTMLElement | null {
   let el = from instanceof HTMLElement ? from : null;
   for (let n = 0; el && n < 4; n += 1, el = el.parentElement) {
-    if (el.closest("[data-no-hovercard], input, textarea, [contenteditable=true]")) return null;
+    // Unicron's TruncatedText shows its own full text (lines, a middle cut, at the pointer: contract
+    // 5.1c C17), so text cut by it is left to it; this catch-all covers every other cut text.
+    if (el.closest("[data-no-hovercard], [data-slot=truncated-text], input, textarea, [contenteditable=true]")) return null;
     if (isCutShort(el)) return el;
   }
   return null;
 }
 
 /**
- * Every cut-off text in the app, in one place (f-hovercard): hovering text that ends in an ellipsis
- * or a line clamp shows the whole of it in a hovercard, opened where the pointer is. Text that fits
+ * Every cut-off text in the app, in one place (f-hovercard; the briefs' Y-03, "Cut text"), so no
+ * screen has to opt in: hovering text that ends in an ellipsis or a line clamp shows the whole of
+ * it in a hovercard, opened where the pointer is. New screens cut text with Unicron's
+ * `TruncatedText`, which does the same and adds keyboard focus; this catch-all stands behind it. Text that fits
  * shows nothing. Mounted once, in the shell; an element opts out with `data-no-hovercard`.
  */
 export function CutTextHovercard({ delay = 600 }: { delay?: number }) {

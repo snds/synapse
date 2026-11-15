@@ -1,23 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Badge, Button, Icon, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
-import { toast } from "sonner";
+import { Badge, type BadgeTone, Button, Icon, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@unicron/ui";
+import { AppFrameInset, Banner, FieldRow, FieldRowAction, FieldRowValue, ListRow, SectionHeader, toast, TruncatedText, useAppFrame } from "@unicron/ui";
+import { DetailColumn, ListDetail, NothingChosen, useBlockInHead, ViewsRow } from "@/shared/list-detail";
+import { hrefTo } from "@/shell/nav";
+import { ListRead } from "@/shared/list-states";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { ago } from "@/lib/resume";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { api, projectsQuery, SOURCE } from "@/lib/engine";
+import { Page } from "@/components/Page";
+import { api, projectsQuery } from "@/lib/engine";
 import { useEffect, useRef, useState } from "react";
 import { useWhen } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";
-import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type RunRow, type UnreadableTool, type WorkspaceCheck } from "@/lib/harnesses";
+import { harnessesQuery, verdictWords, type CalibrationRow, type HarnessCriterion, type HarnessProposal, type HarnessRow, type Harnesses, type RunRow, type UnreadableTool, type WorkspaceCheck } from "@/lib/harnesses";
 import { calibrationDue, codeSpans, heldReason, homeCount, homes, needsYou, newestFirst, resultWords, supplyNote, waitingOnYou, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { Term } from "@/components/Term";
 
-/** A result's color: pass reads as success, fail as danger, anything waiting as a warning. */
+/** A result's color: pass reads as positive, fail as danger, anything waiting as a warning. */
 function tone(result: string): string {
-  if (result === "pass") return "text-success-text";
+  if (result === "pass") return "text-positive-text";
   if (result === "fail") return "text-danger-text";
   if (result === "blocked" || result === "unknown") return "text-warning-text";
   return "text-muted-foreground";
+}
+
+/** The same verdicts as Badge tones, so a run's state Badge is styled by Unicron, not by a class. */
+function badgeTone(result: string): BadgeTone {
+  if (result === "pass") return "success";
+  if (result === "fail") return "critical";
+  if (result === "blocked" || result === "unknown") return "warning";
+  return "neutral";
 }
 
 const LEVEL: Record<HarnessCriterion["level"], string> = { must: "Must", "must-not": "Must not", should: "Should" };
@@ -39,11 +52,16 @@ function Note({ text }: { text: string }) {
   );
 }
 
-/** A proposal by its title, opened where it's reviewed (Health's fixes). */
+/** A proposal by its title, opened where it's reviewed (Y-09): a harness change under Harnesses' Review, any other in Checks' Fixes. */
 function ProposalLink({ id, proposals }: { id: string; proposals: HarnessProposal[] }) {
-  return (
+  const title = proposals.find((p) => p.id === id)?.title ?? id;
+  return proposals.some((p) => p.id === id) ? (
+    <Link to="/harnesses" search={{ tab: "review", proposal: id }} className="text-sm underline">
+      {title}
+    </Link>
+  ) : (
     <Link to="/health" search={{ tab: "fixes", fix: id }} className="text-sm underline">
-      {proposals.find((p) => p.id === id)?.title ?? id}
+      {title}
     </Link>
   );
 }
@@ -115,7 +133,7 @@ function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
             </dl>
             {!h.reviewed && (
               <p className="flex items-start gap-2 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger-text">
-                <Icon name="gpp_bad" /> This copy's hash isn't one a review approved, so the gate refuses it. Change a harness through a proposal.
+                <Icon name="rule--cancelled" /> This copy's hash isn't one a review approved, so the gate refuses it. Change a harness through a proposal.
               </p>
             )}
           </SheetSection>
@@ -168,7 +186,7 @@ export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: Harness
       title={r && (r.task || "A run with no task given")}
       badge={
         r && (
-          <Badge variant="outline" className={tone(r.result)}>
+          <Badge tone={badgeTone(r.result)}>
             {verdictWords(r)}
           </Badge>
         )
@@ -196,7 +214,7 @@ export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: Harness
                     </span>
                     <div className="flex gap-2">
                       <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "pass" })}>
-                        <Icon name="check" /> It meets this
+                        <Icon name="checkmark" /> It meets this
                       </Button>
                       <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "fail" })}>
                         <Icon name="close" /> It doesn't
@@ -359,7 +377,7 @@ export function ToolRow({ t }: { t: WorkspaceCheck }) {
           </Button>
         ) : unchecked ? (
           <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
-            <Icon name="verified_user" /> {check.isPending ? "Checking…" : "Check now"}
+            <Icon name="security" /> {check.isPending ? "Checking…" : "Check now"}
           </Button>
         ) : (
           !confirming && (
@@ -370,7 +388,7 @@ export function ToolRow({ t }: { t: WorkspaceCheck }) {
         )}
       </div>
       {confirming && (
-        <div ref={panel} role="group" aria-label={`Approve ${t.tool}`} className="flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+        <div ref={panel} role="group" aria-label={`Approve ${t.tool}`} className="flex flex-col gap-2 rounded-md bg-accent px-3 py-2 text-sm">
           <p>
             {t.tool} would decide {t.implements.length === 1 ? "a check" : `${t.implements.length} checks`} for every harness here, and no merge vouches for this
             version. Approve it only if you know what changed in it.
@@ -438,10 +456,9 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 const rowClass = (on: boolean) =>
   cn(
     "grid w-full items-center gap-3 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-    on ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+    on ? "bg-primary-soft text-foreground edge-l" : "hover:bg-state-hover",
   );
 
-type HarnessTab = "runs" | "checks" | "gates";
 
 /** What an agent app's reach to the gate means for you, in a sentence. */
 function gateSentence(label: string, canBlock: boolean): string {
@@ -529,14 +546,15 @@ export function HarnessesView() {
   const search = useSearch({ from: "/harnesses" });
   const navigate = useNavigate({ from: "/harnesses" });
   const when = useWhen();
+  const frame = useAppFrame();
   const q = useQuery(harnessesQuery);
   const d = q.data;
   const runs = d ? newestFirst(d.runs) : [];
   const harness = d?.harnesses.find((h) => h.id === search.harness);
   const run = d?.runs.find((r) => r.run === search.run);
-  const tab = search.tab;
+  // A harness change under review (`tab=review`) has no screen of its own yet: it shows the first view.
+  const tab = search.tab === "review" ? undefined : search.tab;
   const set = (s: { harness?: string; run?: string }) => void navigate({ search: (prev) => ({ ...prev, harness: s.harness, run: s.run }) });
-  const show = (t?: HarnessTab) => void navigate({ search: { tab: t }, replace: true });
   const you = d && needsYou(d);
   const projects = useQuery(projectsQuery);
   const where = d && projects.data ? homes(d, projects.data.map((p) => p.path)) : null;
@@ -547,26 +565,53 @@ export function HarnessesView() {
       ]
     : [];
   const waiting = places.reduce((n, p) => n + p.count, 0);
+  const views = useHarnessViews();
   const asks = d?.tools.filter((t) => !t.trusted) ?? [];
   const trusted = d?.tools.filter((t) => t.trusted) ?? [];
+  // The first view is the drawn list (Mobile / 10, Desktop / 07): Proposed, then Active, the harness beside it.
+  if (!tab) {
+    const notices = d && you && (
+      <AppFrameInset>
+        <div className="flex flex-col gap-3 pb-6 empty:hidden">
+          {/* What waits for you lives in its project (plan 14 §12.3): here, one line pointing there. */}
+          {places.length > 0 && (
+            <p className="type-body">
+              {waiting === 1 ? "1 decision waits" : `${waiting} decisions wait`} for you in {places.length === 1 ? "its project" : "their projects"}.
+            </p>
+          )}
+          {you.brokenChecks > 0 && (
+            <Banner
+              tone="critical"
+              title={`${you.brokenChecks} built-in ${you.brokenChecks === 1 ? "check fails" : "checks fail"} ${you.brokenChecks === 1 ? "its" : "their"} own self-test`}
+              body="Their verdicts can't be trusted. Update the app."
+            />
+          )}
+        </div>
+      </AppFrameInset>
+    );
+    return (
+      <HarnessesList
+        harnesses={q}
+        selected={harness}
+        run={run && <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run.harness)} proposals={d?.proposals ?? []} onClose={() => set({})} />}
+        named={!!search.harness || !!run}
+        notices={notices}
+        waitingIn={places}
+        onPick={(id) => void navigate({ search: (prev) => ({ ...prev, harness: id }), replace: frame.split })}
+        onBack={() => set({})}
+      />
+    );
+  }
   return (
     <Page place="harnesses">
       <HarnessSheet h={harness} onClose={() => set({})} />
       <RunSheet r={run} h={d?.harnesses.find((x) => x.id === run?.harness)} proposals={d?.proposals ?? []} onClose={() => set({})} />
-      <PaneBar className="items-stretch gap-3 px-6">
-        <Tabs value={tab ?? "overview"} onValueChange={(v) => show(v === "runs" || v === "checks" || v === "gates" ? v : undefined)}>
-          <TabsList variant="line" size="fill">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="runs">
-              Recent runs <span className="tabular-nums">{d?.runs.length ?? ""}</span>
-            </TabsTrigger>
-            <TabsTrigger value="checks">Checks</TabsTrigger>
-            <TabsTrigger value="gates">Agent gates</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <div className="flex-1" />
-        {SOURCE === "sample" && <span className="self-center"><SampleTag /></span>}
-      </PaneBar>
+      {/* The same views row as the list's (Y-16): a view is a link like any other. */}
+      <AppFrameInset>
+        <div className="pt-2">
+          <ViewsRow label="Harnesses' views" views={views} clears={["harness", "run", "proposal"]} />
+        </div>
+      </AppFrameInset>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
         {q.error && <p className="text-sm text-danger-text">Couldn't read the harnesses: {String(q.error)}</p>}
         {q.isPending && <Loading />}
@@ -575,13 +620,13 @@ export function HarnessesView() {
             {/* What waits for you lives in its project (plan 14 §12.3): here, one line pointing there. */}
             {places.length > 0 && (
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
-                <Icon name="gavel" />
+                <Icon name="scales" />
                 <span>
                   {waiting === 1 ? "1 decision waits" : `${waiting} decisions wait`} for you in {places.length === 1 ? "its project" : "their projects"}:
                 </span>
                 {places.map((p, n) => (
                   <span key={p.path}>
-                    <Link to="/projects" search={{ project: p.path }} className="text-primary underline-offset-2 hover:underline focus-visible:underline outline-none">
+                    <Link to="/projects" search={{ project: p.path }} className="text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none">
                       {p.title}
                     </Link>{" "}
                     <span className="tabular-nums text-muted-foreground">({p.count})</span>
@@ -592,7 +637,7 @@ export function HarnessesView() {
             )}
             {you.brokenChecks > 0 && (
               <p className="flex items-center gap-3 rounded-lg border px-4 py-2 text-sm text-danger-text">
-                <Icon name="error" />
+                <Icon name="warning" />
                 <span className="flex-1">
                   {you.brokenChecks} built-in {you.brokenChecks === 1 ? "check fails" : "checks fail"} {you.brokenChecks === 1 ? "its" : "their"} own self-test, so{" "}
                   {you.brokenChecks === 1 ? "its" : "their"} verdicts can't be trusted. Update the app.
@@ -659,7 +704,7 @@ export function HarnessesView() {
           </Section>
         )}
 
-        {d && tab === "checks" && (
+        {d && tab === "checkers" && (
           <>
             {(d.unreadable?.length ?? 0) > 0 && <UnreadableSection rows={d.unreadable ?? []} />}
             {asks.length > 0 && (
@@ -724,5 +769,176 @@ export function HarnessesView() {
         )}
       </div>
     </Page>
+  );
+}
+
+/** How a criterion is decided, in words, for a row's meta (Y-16). */
+function decidedWords(c: HarnessCriterion): string {
+  if (c.class === "measured") return c.built ? `Measured by ${c.check}` : "Decided by you until its check is built";
+  if (c.class === "judged") return c.counts ? "Judged" : "Judged // not counted";
+  if (c.class === "person") return "Decided by you";
+  return `Not bound yet // ${c.check}`;
+}
+
+/**
+ * One harness beside the list (drawn: Desktop / 07 `43:2782`; Y-16): its source, whether a review
+ * approved it, how much of its guidance this workspace supplies, and its criteria. The drawn rule
+ * toggles are not built: `harness_decide` records one run's verdict and cannot switch a rule (app
+ * spec gap 9), so each criterion is a read-only row that says who decides it.
+ */
+function HarnessDetail({ h }: { h: HarnessRow }) {
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
+  const s = supplyNote(h);
+  const yours = h.criteria.filter((c) => c.class === "person" || (c.class === "measured" && !c.built)).length;
+  const file = h.source !== "the library" ? h.source : undefined;
+  return (
+    <DetailColumn
+      overline={`Harness // ${h.domain} // v${h.version}`}
+      title={h.title}
+      status={h.reviewed ? undefined : <Badge tone="critical">Not reviewed</Badge>}
+      link={{ to: "/harnesses", search: { harness: h.id } }}
+    >
+      <div className="flex flex-col gap-8">
+        {!h.reviewed && (
+          <Banner tone="critical" size="compact" title="Not reviewed" body="This copy's hash isn't one a review approved, so the gate refuses it. Change a harness through a proposal." />
+        )}
+        <div className="flex flex-col">
+          <FieldRow size={size} label="Defined in" action={file ? <FieldRowAction href={hrefTo("/library", { file })}>Open</FieldRowAction> : undefined}>
+            {h.source}
+          </FieldRow>
+          <FieldRow size={size} label="Reviewed">{h.reviewed ? "Yes" : "Not reviewed"}</FieldRow>
+          <FieldRow size={size} label="Supplied">
+            <FieldRowValue truncate="wrap">{s.pct >= 100 ? `${s.pct}%` : `${s.pct}% // missing for ${s.missing.join(", ") || "some criteria"}`}</FieldRowValue>
+          </FieldRow>
+          <FieldRow size={size} label="Decided by you">{yours ? `${String(yours).padStart(2, "0")} of ${String(h.criteria.length).padStart(2, "0")} criteria` : "All checked automatically"}</FieldRow>
+        </div>
+        <section aria-labelledby="harness-criteria" className="flex flex-col">
+          <SectionHeader id="harness-criteria" title="Criteria" count={h.criteria.length} />
+          <ol className="flex flex-col">
+            {h.criteria.map((c) => (
+              <ListRow
+                key={c.id}
+                render={<li />}
+                index={LEVEL[c.level]}
+                title={c.statement}
+                meta={[c.id, decidedWords(c)].join(" // ")}
+                metaStyle="label"
+                detail={c.gaps.length ? `Less guidance here: ${c.gaps.join(", ")}` : undefined}
+              />
+            ))}
+          </ol>
+        </section>
+      </div>
+    </DetailColumn>
+  );
+}
+
+/** Harnesses' views: the list (drawn), then runs, checkers and gates (Y-16 words). */
+function useHarnessViews() {
+  const q = useQuery(harnessesQuery);
+  return [
+    { id: "harnesses" as const, label: "Harnesses" },
+    { id: "runs" as const, label: "Runs", count: q.data?.runs.length },
+    { id: "checkers" as const, label: "Checkers" },
+    { id: "gates" as const, label: "Gates" },
+  ];
+}
+
+/**
+ * The drawn list (Mobile / 10, Desktop / 07): the changes agents proposed first, each opening its
+ * review, then the active harnesses; the chosen one beside the list, pushed on a phone. Rule
+ * toggles are left out: whether a criterion can be switched off from the app is not confirmed
+ * (app spec gap 9), so the criteria show read-only with who decides each.
+ */
+function HarnessesList({ harnesses, selected, run, named, notices, waitingIn, onPick, onBack }: {
+  harnesses: ReturnType<typeof useQuery<Harnesses>>;
+  selected?: HarnessRow;
+  /** A run the address names (a run held for a person's call): it stands in the detail. */
+  run?: React.ReactNode;
+  named: boolean;
+  notices: React.ReactNode;
+  /** The projects (and the Workspace entry) where decisions wait, one row each. */
+  waitingIn: { path: string; title: string; count: number }[];
+  onPick: (id: string) => void;
+  onBack: () => void;
+}) {
+  const frame = useAppFrame();
+  const d = harnesses.data;
+  const views = useHarnessViews();
+  const proposed = (d?.proposals ?? []).filter((p) => p.state === "proposed");
+  const blockHere = useBlockInHead();
+  // Beside the list the first harness shows until you pick another.
+  const open = selected ?? (frame.split ? d?.harnesses[0] : undefined);
+  const list = (
+    <>
+      <PlaceHead
+        overline={d ? `Harnesses // ${String(d.harnesses.length).padStart(2, "0")}${proposed.length ? ` // ${String(proposed.length).padStart(2, "0")} proposed` : ""}` : "Harnesses"}
+        title="Harnesses"
+        count={d ? d.harnesses.length : undefined}
+        waiting={blockHere}
+        below={<ViewsRow label="Harnesses' views" views={views} clears={["harness", "run", "proposal"]} />}
+      />
+      {notices}
+      {waitingIn.length > 0 && (
+        <ul aria-label="Where decisions wait" className="flex flex-col pb-6">
+          {waitingIn.map((p) => (
+            <ListRow key={p.path} render={<li />} title={p.title} meta={`${String(p.count).padStart(2, "0")} waiting`} metaStyle="label" mainRender={<Link to="/projects" search={{ project: p.path }} />} />
+          ))}
+        </ul>
+      )}
+      <ListRead name="Harnesses" loadingLabel="Reading the harnesses" read={harnesses} empty={!!d && d.harnesses.length === 0 && proposed.length === 0} emptyWords={{ title: "No harnesses in this workspace." }} failedTitle="Couldn't read the harnesses">
+        <div className="flex flex-col gap-8 pb-8">
+          {proposed.length > 0 && (
+            <section aria-labelledby="harnesses-proposed" className="flex flex-col">
+              <AppFrameInset><SectionHeader id="harnesses-proposed" title="Proposed by agents" count={proposed.length} /></AppFrameInset>
+              <ul className="flex flex-col">
+                {proposed.map((p) => (
+                  <ListRow
+                    key={p.id}
+                    render={<li />}
+                    title={<TruncatedText lines={2}>{p.title}</TruncatedText>}
+                    meta={ago(p.created)}
+                    metaStyle="label"
+                    status="Review"
+                    mainRender={<Link to="/harnesses" search={{ tab: "review", proposal: p.id }} />}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {d && d.harnesses.length > 0 && (
+            <section aria-labelledby="harnesses-active" className="flex flex-col">
+              <AppFrameInset><SectionHeader id="harnesses-active" title="Active" count={d.harnesses.length} /></AppFrameInset>
+              <ul className="flex flex-col">
+                {d.harnesses.map((h) => (
+                  <ListRow
+                    key={h.id}
+                    render={<li />}
+                    title={<TruncatedText lines={2}>{h.title}</TruncatedText>}
+                    meta={`${h.id} // ${h.criteria.length} criteria // v${h.version}`}
+                    metaStyle="label"
+                    status={h.reviewed ? undefined : "Not reviewed"}
+                    selected={frame.split && open?.id === h.id}
+                    onClick={() => onPick(h.id)}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </ListRead>
+    </>
+  );
+  return (
+    <ListDetail
+      label="Harnesses"
+      thing="a harness"
+      list={list}
+      // A run the address names still opens its sheet in the column (DetailSheet reads the column it is in).
+      detail={run ? run : open ? <HarnessDetail key={open.id} h={open} /> : <AppFrameInset><NothingChosen section="Harnesses" thing="a harness" /></AppFrameInset>}
+      open={named}
+      onBack={onBack}
+    />
   );
 }

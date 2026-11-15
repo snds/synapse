@@ -1,9 +1,12 @@
 import type { ApprovalsClient, ApprovalsView, Waiting } from "../lib/approvals.ts";
+import { noteCall } from "./cases.ts";
 
 /**
  * "Ask first" in a plain browser: a few seconds after the page opens, an agent asks to create a
- * Linear issue, so the toast, the rail's count and the sheet can be tried. Answering clears it;
- * after two minutes it runs out, as the real one does. A reload of the page starts over.
+ * Linear issue, so the needs-you block, the phone's strip and the Ask first layer can be tried.
+ * Answering clears it; after two minutes it runs out, as the real one does. A reload of the page
+ * starts over. Each answer is noted for `syDev.calls()` as `approvals_answer`, so a check can
+ * tell that nothing was answered before a press.
  */
 export function sampleApprovals(after = 4000, wait = 120): ApprovalsClient {
   let view: ApprovalsView = { reach: "ready", reason: null, fix: null, version: 0, waiting: [] };
@@ -24,6 +27,7 @@ export function sampleApprovals(after = 4000, wait = 120): ApprovalsClient {
   return {
     list: async () => view,
     answer: async (n) => {
+      noteCall("approvals_answer");
       const was = view.waiting.some((w) => w.n === n);
       if (was) set(view.waiting.filter((w) => w.n !== n));
       return was;

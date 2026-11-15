@@ -1,26 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { AdaptiveMenuItem, AppFrameColumn, AppFrameInset, Banner, EmptyState, FieldRow, ListRow, SearchField, SectionHeader, Skeleton, toast, useAppFrame } from "@unicron/ui";
+import { DetailActions, DetailColumn, ListDetail, NothingChosen, useBlockInHead, useCopyItemLink } from "@/shared/list-detail";
+import { two } from "@/places/checks/model";
+import { hrefTo } from "@/shell/nav";
+import { BATON_ORDER } from "@/components/Inspector";
+import { PlaceHead } from "@/shared/PlaceHead";
 import brand from "@brand/brand.json";
 import {
   Badge, Button, buttonVariants, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, type IconName, Input, Label, NativeSelect,
+  Icon, type IconName, Input, Label, NativeSelect,
   NativeSelectOption, Spinner, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
-import { CopyLink, Fact, SheetSection } from "@/components/DetailSheet";
+import { CopyLink } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
-import { BatonFields, changedOn } from "@/components/Inspector";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
+import { changedOn } from "@/shared/format";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import {
-  api, connectionsQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, SOURCE, ticketsQuery, workQuery, worklistQuery,
+  api, connectionsQuery, fileQuery, openUrl, overviewQuery, parseDiff, pastQuery, projectsQuery, ticketsQuery, workQuery, worklistQuery,
   type Ask, type Asks, type Before, type Connection, type CopyReport, type DecisionDraft, type SyncReport, type Moment, type Note, type OrderEntry, type Project, type ProjectWork, type RunAsk, type SavedProposal, type SessionRow, type Ticket, type WorkItem, type WorkList,
 } from "@/lib/engine";
 import { arrive } from "@/lib/arrive";
-import { fieldItem, fieldKey } from "@/lib/links";
+import { fieldItem, fieldKey, fieldLine } from "@/lib/links";
 import { remember } from "@/lib/palette";
-import { ago, composePrompt, gist, longTermIndex, recall } from "@/lib/resume";
+import { ago, composePrompt, gist, longTermIndex, recall, says } from "@/lib/resume";
 import { Lead, Rich } from "@/components/Rich";
 import { RunSheet, ToolRow } from "@/components/HarnessesView";
 import { DocSheet } from "@/components/DocSheet";
@@ -48,115 +52,134 @@ export function ProjectsView() {
   const harnesses = useQuery(harnessesQuery);
   const where = harnesses.data ? homes(harnesses.data, list.map((p) => p.path)) : null;
   const onWorkspace = project === WORKSPACE_ENTRY;
-  // A list and its detail: the newest project shows until you pick another.
-  const selected = onWorkspace ? undefined : list.find((p) => p.path === project) ?? list[0];
+  const frame = useAppFrame();
+  // Beside the list the newest project shows until you pick another; where the detail is pushed,
+  // only what the address names opens (Y-17, 4.0: list and detail are pushed screens below 824).
+  const named = onWorkspace ? undefined : list.find((p) => p.path === project);
+  const selected = named ?? (frame.split && !onWorkspace ? list[0] : undefined);
   useEffect(() => {
     if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
   }, [selected]);
+  const pick = (p: string) => void navigate({ search: { project: p }, replace: frame.split });
+  const head = <PlaceHead overline={batons.data ? `Projects // ${two(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
+  if (list.length === 0) {
+    return (
+      <AppFrameColumn>
+        {head}
+        <AppFrameInset>
+          {batons.isPending ? (
+            <Skeleton variant="row" />
+          ) : (
+            <EmptyState overline="Projects // 00" title="No baton found in this workspace." body="A project appears here once its folder has a SESSION-STATE.md." />
+          )}
+        </AppFrameInset>
+      </AppFrameColumn>
+    );
+  }
   return (
-    <Page place="projects">
-      {list.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><Icon name={batons.isPending ? "hourglass_top" : "view_kanban"} /></EmptyMedia>
-            <EmptyTitle>{batons.isPending ? "Reading the batons…" : "No baton found in this workspace"}</EmptyTitle>
-            {!batons.isPending && <EmptyDescription>A project appears here once its folder has a SESSION-STATE.md.</EmptyDescription>}
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
-          <ProjectList list={list} selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path} workspace={where ? homeCount(where.workspace) : undefined} onPick={(p) => navigate({ search: { project: p }, replace: true })} />
-          <div className="min-h-0 overflow-y-auto">
-            {onWorkspace && <WorkspaceDetail home={where?.workspace} loading={harnesses.isPending} error={harnesses.isError ? String(harnesses.error) : undefined} />}
-            {selected && (
-              <ProjectDetail
-                key={selected.path}
-                project={selected}
-                item={item}
-                startResume={!!resume}
-                onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
-              />
-            )}
-          </div>
-        </div>
-      )}
-    </Page>
+    <ListDetail
+      label="Projects"
+      thing="a project"
+      open={!!named || onWorkspace}
+      onBack={() => void navigate({ search: (prev) => ({ ...prev, project: undefined, item: undefined, resume: undefined }) })}
+      list={
+        <>
+          {head}
+          <ProjectList list={list} selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path} workspace={where ? homeCount(where.workspace) : undefined} onPick={pick} />
+        </>
+      }
+      detail={
+        <>
+          {onWorkspace && <WorkspaceDetail home={where?.workspace} loading={harnesses.isPending} error={harnesses.isError ? String(harnesses.error) : undefined} />}
+          {selected && (
+            <ProjectDetail
+              key={selected.path}
+              project={selected}
+              item={item}
+              startResume={!!resume}
+              onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
+            />
+          )}
+          {!selected && !onWorkspace && (
+            <AppFrameInset>
+              <NothingChosen section="Projects" thing="a project" />
+            </AppFrameInset>
+          )}
+        </>
+      }
+    />
   );
 }
 
+/**
+ * The list (Y-17): Find a project, the Workspace entry set apart at the top, then the projects,
+ * under a header per persona when there is more than one. A row's detail line is the lead of its
+ * next action (else its focus); a baton untouched for more than STALE_DAYS says STALE.
+ */
 function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; selected?: string; workspace?: number; onPick: (path: string) => void }) {
+  const frame = useAppFrame();
   const [find, setFind] = useState("");
   const now = Date.now() / 1000;
-  const shown = list.filter((p) => !find || p.title.toLowerCase().includes(find.toLowerCase()) || p.path.toLowerCase().includes(find.toLowerCase()));
+  const q = find.trim().toLowerCase();
+  const shown = list.filter((p) => !q || p.title.toLowerCase().includes(q) || p.path.toLowerCase().includes(q));
   // Grouped by persona only when there's more than one; groups follow their newest project.
   const personas = [...new Set(list.map((p) => p.persona))];
   const groups: [string | null, Project[]][] =
     personas.length > 1 ? personas.map((persona): [string | null, Project[]] => [persona, shown.filter((p) => p.persona === persona)]).filter(([, ps]) => ps.length > 0) : [[null, shown]];
   return (
-    <nav aria-label="Projects" className="flex min-h-0 flex-col border-r">
-      <PaneBar>
-        <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a project" aria-label="Find a project" />
-        {SOURCE === "sample" && <SampleTag />}
-      </PaneBar>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-        {!find && (
-          <button
-            type="button"
-            aria-current={selected === WORKSPACE_ENTRY ? "true" : undefined}
+    <nav aria-label="Projects" className="flex flex-col pb-8">
+      <AppFrameInset>
+        <div className="pb-6">
+          <SearchField label="Find a project" value={find} onValueChange={setFind} />
+        </div>
+      </AppFrameInset>
+      {!q && (
+        <ul className="flex flex-col pb-6">
+          <ListRow
+            render={<li />}
+            title="Workspace"
+            meta={workspace ? `${two(workspace)} waiting for you, not tied to one project` : "What waits outside any one project shows here"}
+            metaStyle="label"
+            status={workspace ? two(workspace) : undefined}
+            selected={frame.split && selected === WORKSPACE_ENTRY}
             onClick={() => onPick(WORKSPACE_ENTRY)}
-            className={cn(
-              "flex w-full flex-col gap-0.5 border-b border-l-2 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
-              selected === WORKSPACE_ENTRY ? "border-l-primary bg-accent text-accent-foreground" : "border-l-transparent hover:bg-muted/60",
-            )}
-          >
-            <span className="flex items-baseline gap-2">
-              <span className="type-body-strong min-w-0 flex-1 truncate">Workspace</span>
-              {!!workspace && <Badge variant="secondary"><span className="tabular-nums">{workspace}</span></Badge>}
-            </span>
-            <span className="type-support line-clamp-2">{workspace ? `${workspace} waiting for you, not tied to one project.` : "What waits for you outside any one project shows here."}</span>
-          </button>
-        )}
+          />
+        </ul>
+      )}
+      <div className="flex flex-col gap-6">
         {groups.map(([persona, ps]) => (
-          <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"}>
+          <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"} className="flex flex-col">
             {personas.length > 1 && (
-              <h2 className="type-overline flex items-center gap-2 px-4 pt-4 pb-1 text-muted-foreground">
-                {personaLabel(persona)} <span className="tabular-nums">{ps.length}</span>
-              </h2>
+              <AppFrameInset>
+                <SectionHeader title={personaLabel(persona)} count={ps.length} />
+              </AppFrameInset>
             )}
             <ul className="flex flex-col">
               {ps.map((p) => {
                 const stale = now - p.modified > STALE_DAYS * 86400;
-                const current = selected === p.path;
+                const next = p.fields.next_action ?? p.fields.current_focus;
                 return (
-                  <li key={p.path}>
-                    <button
-                      type="button"
-                      aria-current={current ? "true" : undefined}
-                      onClick={() => onPick(p.path)}
-                      className={cn(
-                        "flex w-full flex-col gap-0.5 border-l-2 px-4 py-2.5 text-left outline-none focus-visible:bg-accent",
-                        current ? "border-primary bg-accent text-accent-foreground" : "border-transparent hover:bg-muted/60",
-                      )}
-                    >
-                      <span className="flex items-baseline gap-2">
-                        <span className="type-body-strong min-w-0 flex-1 truncate">{p.title}</span>
-                        <span className={cn("type-meta shrink-0 tabular-nums", stale ? "text-warning-text" : "text-muted-foreground")}>
-                          {stale && <span className="sr-only">Stale: </span>}
-                          {ago(new Date(p.modified * 1000).toISOString())}
-                        </span>
-                      </span>
-                      {(p.fields.next_action ?? p.fields.current_focus) && (
-                        <span className="type-support line-clamp-2">{plain(lead(p.fields.next_action ?? p.fields.current_focus ?? "", 160).lead)}</span>
-                      )}
-                    </button>
-                  </li>
+                  <ListRow
+                    key={p.path}
+                    render={<li />}
+                    title={p.title}
+                    detail={next ? plain(lead(next, 160).lead) : undefined}
+                    status={ago(new Date(p.modified * 1000).toISOString())}
+                    badge={stale ? <Badge tone="warning">Stale</Badge> : undefined}
+                    selected={frame.split && selected === p.path}
+                    onClick={() => onPick(p.path)}
+                  />
                 );
               })}
             </ul>
           </section>
         ))}
-        {shown.length === 0 && <p className="px-4 pt-4 text-sm text-muted-foreground">No project matches “{find}”.</p>}
       </div>
+      {shown.length === 0 && (
+        <AppFrameInset>
+          <EmptyState overline="Projects // 00" title="No project matches." body={`Nothing is called “${find.trim()}”.`} />
+        </AppFrameInset>
+      )}
     </nav>
   );
 }
@@ -186,74 +209,68 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
   const r = recall(project, moments);
   const toggleTicket = (t: Ticket, on: boolean) => setTickets((ts) => (on ? [...ts, t] : ts.filter((x) => x.url !== t.url)));
   const workspace = overview.data?.workspace;
+  const link = { to: "/projects", search: { project: project.path, item: undefined }, webPath: project.path };
+  const copy = useCopyItemLink(link);
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
-      {/* The title takes the full width, however long; the actions sit on their own row. */}
-      <header className="flex flex-col gap-2">
-        <h2 className="type-page-title break-words">{project.title}</h2>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="type-meta flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-            {project.persona && (
-              <Badge variant="outline" title={project.profile ? `Context profile: ${project.profile}` : undefined}>
-                <Icon name="person" data-icon="inline-start" /> {personaLabel(project.persona)}
-              </Badge>
-            )}
-            <span>Baton changed <span className="tabular-nums">{changedOn(project.modified)}</span></span>
-            <span className="min-w-0 truncate font-mono" title={project.path}>{project.path}</span>
-          </p>
-          <div className="flex gap-2">
-            <CopyLink primary path={project.path} extra={{ project: project.path, item: undefined }} label="Copy a link to this project" />
-            <Link to="/library" search={{ file: project.path }} className={cn(buttonVariants({ variant: "outline" }))}>
-              <Icon name="edit_note" /> Open the baton
-            </Link>
-            <Button onClick={() => setResuming(true)} disabled={past.isPending}>
-              <Icon name="play_arrow" /> Resume
-            </Button>
-          </div>
+    <DetailColumn
+      overline={["Project", project.persona ? personaLabel(project.persona) : undefined, `Baton changed ${changedOn(project.modified)}`].filter(Boolean).join(" // ")}
+      title={project.title}
+      link={link}
+      ownPhoneActions
+      menu={statusPage ? <AdaptiveMenuItem icon="launch" onSelect={() => open(statusPage)}>Open the status page</AdaptiveMenuItem> : undefined}
+    >
+      <div className="flex flex-col gap-8">
+        <div className="flex flex-col">
+          <p className="type-meta min-w-0 truncate pt-2 font-mono text-text-label" title={project.path}>{project.path}</p>
+          {/* The action row stands under the head (Y-17, part 2): the project is long, and Resume is why you came. */}
+          <DetailActions
+            subject={project.title}
+            primary={{ label: "Resume", icon: "play", onSelect: () => setResuming(true), disabled: past.isPending, short: "Resume" }}
+            secondary={[{ label: "Open baton", icon: "edit", href: hrefTo("/library", { file: project.path }) }]}
+            onCopyLink={copy}
+          />
         </div>
-      </header>
 
-      {item && !field && <StatusItem item={item} page={statusPage} loading={links.isPending} />}
+        {item && !field && <ProjectStatusEntry item={item} page={statusPage} loading={links.isPending} />}
 
-      <LastTime project={project} loading={past.isPending} r={r} />
+        <LastTime project={project} loading={past.isPending} r={r} />
 
-      <div className="overflow-hidden rounded-lg border bg-card">
-        <SheetSection title="Now" defaultOpen>
-          <BatonFields project={project} skip={["last_action"]} linkable />
-        </SheetSection>
+        <Fold title="Now" defaultOpen>
+          <NowRows project={project} />
+        </Fold>
         {work.data?.order && work.data.work ? (
           // The checklist is the work list: its items and their asks are one list (plan 14 §12.4).
-          <SheetSection title="Work" count={(work.data.work.items.filter((i) => i.next).length + (work.data.asks ? needing(work.data.asks.asks).length : 0) + work.data.runs.length) || undefined} defaultOpen>
+          <Fold title="Work" count={(work.data.work.items.filter((i) => i.next).length + (work.data.asks ? needing(work.data.asks.asks).length : 0) + work.data.runs.length) || undefined} defaultOpen>
             <ChecklistSection project={project} work={work.data} list={work.data.work} order={work.data.order} />
-          </SheetSection>
+          </Fold>
         ) : (
           <>
-            <SheetSection title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
+            <Fold title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
               <AsksSection project={project} work={work.data} loading={work.isPending} />
-            </SheetSection>
-            <SheetSection title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
+            </Fold>
+            <Fold title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
               <WorkSection project={project} work={work.data} loading={work.isPending} />
-            </SheetSection>
+            </Fold>
           </>
         )}
-        <SheetSection title="Active work" count={findings || undefined} defaultOpen>
+        <Fold title="Active work" count={findings || undefined} defaultOpen>
           <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
-        </SheetSection>
-        <SheetSection title="Timeline" count={past.data ? moments.length : undefined} defaultOpen>
+        </Fold>
+        <Fold title="Timeline" count={past.data ? moments.length : undefined} defaultOpen>
           {past.isPending ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading the project's history…</p>
+            <Skeleton variant="row" />
           ) : past.isError ? (
-            <p className="text-sm text-danger-text">{String(past.error)}</p>
+            <Banner tone="critical" title="Couldn't read the project's history" body={String(past.error)} />
           ) : (
             <Timeline moments={moments} index={longTermIndex(project, moments)} />
           )}
-        </SheetSection>
-        <SheetSection title="Connections" count={links.data?.length} defaultOpen={!!links.data?.length}>
+        </Fold>
+        <Fold title="Connections" count={links.data?.length} defaultOpen={!!links.data?.length}>
           <Connections links={links.data} loading={links.isPending} chosen={tickets} onTicket={toggleTicket} />
-        </SheetSection>
-        <SheetSection title="In the shared context" count={past.data?.notes.length}>
+        </Fold>
+        <Fold title="In the shared context" count={past.data?.notes.length}>
           <Notes notes={past.data?.notes ?? []} />
-        </SheetSection>
+        </Fold>
       </div>
 
       <ResumeDialog
@@ -267,6 +284,51 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
           ...(workspace ? [{ label: `The workspace (${workspace})`, path: workspace }] : []),
         ]}
       />
+    </DetailColumn>
+  );
+}
+
+/** One of the project's sections: a folding section header (#26) whose count says what is inside while it is shut. */
+function Fold({ title, count, defaultOpen, children }: { title: string; count?: number; defaultOpen?: boolean; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col">
+      <SectionHeader title={title} count={count} collapsible defaultOpen={defaultOpen}>
+        <div className="flex flex-col gap-3 pt-3">{children}</div>
+      </SectionHeader>
+    </section>
+  );
+}
+
+/**
+ * "Now" (Y-17, part 5): one Field Row per baton field, in the workspace's order (D57). A field that
+ * says nothing is left out. Each row is a place a link lands (`item=next-action`), with its own
+ * Copy link; the web form is the baton's line on GitHub.
+ */
+function NowRows({ project }: { project: Project }) {
+  const queries = useQueryClient();
+  const lineOf = (key: string) => async () => {
+    const text = (await queries.fetchQuery(fileQuery(project.path))).file?.text;
+    return text ? fieldLine(text, key) : undefined;
+  };
+  const known = new Set(BATON_ORDER.map(([k]) => k));
+  const rest = Object.keys(project.fields).filter((k) => !known.has(k));
+  const pairs: [string, string][] = [...BATON_ORDER, ...rest.map((k): [string, string] => [k, k.replaceAll("_", " ")])].filter(
+    ([k]) => k !== "last_action" && says(project.fields[k]),
+  );
+  if (pairs.length === 0) return <p className="type-body text-text-label">The baton's fields are all empty.</p>;
+  return (
+    <div className="flex flex-col">
+      {pairs.map(([k, label]) => (
+        <FieldRow
+          key={k}
+          size="stacked"
+          label={label}
+          data-item={fieldItem(k)}
+          action={<CopyLink path={project.path} line={lineOf(k)} extra={{ project: project.path, item: fieldItem(k) }} label={`Copy a link to “${label}”`} />}
+        >
+          <Rich text={project.fields[k]} className="type-body type-measure block whitespace-pre-wrap" />
+        </FieldRow>
+      ))}
     </div>
   );
 }
@@ -275,52 +337,49 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
  * A link to a line on the project's status page (D107): the item isn't in the app, so this says
  * where it is and opens it there, at its anchor.
  */
-function StatusItem({ item, page, loading }: { item: string; page?: string; loading: boolean }) {
+function ProjectStatusEntry({ item, page, loading }: { item: string; page?: string; loading: boolean }) {
   return (
-    <section aria-label="Linked item" data-item={item} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
-      <p className="min-w-0 flex-1 text-sm break-words">
-        This link points to <span className="font-mono">{item}</span> on the project's status page.
-        {!loading && !page && " The project has no published status page, so it can't be opened from here."}
-      </p>
-      {page && (
-        <Button variant="outline" onClick={() => open(`${page}#${encodeURIComponent(item)}`)}>
-          <Icon name="open_in_new" /> Open it on the status page
-        </Button>
-      )}
-    </section>
+    <div data-item={item}>
+      <Banner
+        tone="info"
+        title={`This link points to ${item} on the project's status page.`}
+        body={!loading && !page ? "The project has no published status page." : undefined}
+        action={page ? <Button variant="ghost" size="sm" onClick={() => open(`${page}#${encodeURIComponent(item)}`)}>Open it there</Button> : undefined}
+      />
+    </div>
   );
 }
 
-/** "Last time on…" (F9): where the project left off and where it was heading, before anything else. */
+/**
+ * "Last time" (F9; Y-17, part 4): where the project left off, in the lead role, three lines; who
+ * and when; the detail; then where it was heading and its next action as Field Rows.
+ */
 function LastTime({ project, loading, r }: { project: Project; loading: boolean; r: ReturnType<typeof recall> }) {
+  const frame = useAppFrame();
+  const size = frame.phone ? "stacked" : "default";
   const [more, setMore] = useState(false);
+  const long = (r.detail?.length ?? 0) > 240 || (r.what?.length ?? 0) > 160;
   return (
-    <section aria-label="Last time" data-item={fieldItem("last_action")} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+    <section aria-label="Last time" data-item={fieldItem("last_action")} className="flex flex-col gap-3">
       {/* The title is just above, so the label doesn't repeat it (F24). */}
-      <p className="type-overline text-muted-foreground" title={`Last time on ${project.title}`}>Last time</p>
+      <p className="type-overline text-text-label" title={`Last time on ${project.title}`}>Last time</p>
       {loading ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Recalling…</p>
+        <Skeleton variant="row" />
       ) : (
         <>
-          <div className="flex flex-col gap-1">
-            <p className={cn("type-group-title type-measure break-words", !more && "line-clamp-3")}>{r.what ? <Rich text={r.what} /> : "No history entry yet"}</p>
-            <p className="type-meta text-muted-foreground">{[r.when && ago(r.when), r.who].filter(Boolean).join(" · ")}</p>
-            {r.detail && (
-              <>
-                <p className={cn("type-body type-measure whitespace-pre-wrap break-words", !more && "line-clamp-3")}><Rich text={r.detail} /></p>
-                {(r.detail.length > 240 || (r.what?.length ?? 0) > 160) && (
-                  <button type="button" className="type-meta self-start text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => setMore(!more)} aria-expanded={more}>
-                    {more ? "Show less" : "Show the rest"}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+          <p className={cn("type-lead type-measure break-words", !more && "line-clamp-3")}>{r.what ? <Rich text={r.what} /> : "No history entry yet."}</p>
+          {(r.when || r.who) && <p className="type-meta text-text-label">{[r.when && ago(r.when), r.who].filter(Boolean).join(" // ")}</p>}
+          {r.detail && <p className={cn("type-body type-measure whitespace-pre-wrap break-words", !more && "line-clamp-3")}><Rich text={r.detail} /></p>}
+          {long && (
+            <span>
+              <Button variant="link" size="sm" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Show less" : "Show rest"}</Button>
+            </span>
+          )}
           {(r.heading || r.next) && (
-            <dl className="grid gap-3 border-t pt-3 sm:grid-cols-2">
-              {r.heading && <Fact label="Where it was heading"><Lead text={r.heading} max={180} /></Fact>}
-              {r.next && <Fact label="Next action"><Lead text={r.next} max={180} /></Fact>}
-            </dl>
+            <div className="flex flex-col pt-3">
+              {r.heading && <FieldRow size={size} label="Where it was heading"><Lead text={r.heading} max={180} /></FieldRow>}
+              {r.next && <FieldRow size={size} label="Next action"><Lead text={r.next} max={180} /></FieldRow>}
+            </div>
           )}
         </>
       )}
@@ -329,8 +388,8 @@ function LastTime({ project, loading, r }: { project: Project; loading: boolean;
 }
 
 const KIND: Record<string, { label: string; icon: IconName }> = {
-  session: { label: "Session", icon: "forum" },
-  history: { label: "History", icon: "history_edu" },
+  session: { label: "Session", icon: "chat" },
+  history: { label: "History", icon: "recently-viewed" },
   commit: { label: "Baton commit", icon: "commit" },
 };
 
@@ -341,8 +400,8 @@ const KIND: Record<string, { label: string; icon: IconName }> = {
  * record (the baton's commits).
  */
 const TIER: Record<string, { label: string; icon: IconName; where: string }> = {
-  recent: { label: "Recent", icon: "schedule", where: "the baton's history and the session log" },
-  "long-term": { label: "Long-term", icon: "inventory_2", where: "history/ by month, and the session-log archive" },
+  recent: { label: "Recent", icon: "time", where: "the baton's history and the session log" },
+  "long-term": { label: "Long-term", icon: "folder", where: "history/ by month, and the session-log archive" },
   record: { label: "Record", icon: "commit", where: "every commit to the baton" },
 };
 
@@ -419,7 +478,7 @@ function MomentRow({ m }: { m: Moment }) {
           <>
             <p className={cn("type-support whitespace-pre-wrap break-words", !open && "line-clamp-2")}>{text}</p>
             {text.length > 160 && (
-              <button type="button" className="self-start text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <button type="button" className="self-start text-xs text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" aria-expanded={open} onClick={() => setOpen(!open)}>
                 {open ? "Show less" : "Show all"}
               </button>
             )}
@@ -434,7 +493,7 @@ function MomentRow({ m }: { m: Moment }) {
   );
 }
 
-const LINK_ICON: Record<string, IconName> = { status: "fact_check", github: "code", gitlab: "code", bitbucket: "code", jira: "confirmation_number", linear: "linear_scale", checkout: "folder" };
+const LINK_ICON: Record<string, IconName> = { status: "list--checked", github: "code", gitlab: "code", bitbucket: "code", jira: "ticket", linear: "ticket", checkout: "folder" };
 const LINK_KIND: Record<string, string> = { status: "Published", github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", jira: "Jira", linear: "Linear", checkout: "On this device" };
 
 const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
@@ -442,11 +501,11 @@ const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(
 const isOpen = (i: WorkItem) => i.status === "open" || i.status === "doing" || i.status === "waiting";
 
 const ITEM_MARK: Record<string, { icon: IconName; words: string }> = {
-  done: { icon: "check_circle", words: "Done" },
-  dropped: { icon: "block", words: "Dropped" },
-  waiting: { icon: "hourglass_empty", words: "Waiting" },
-  doing: { icon: "progress_activity", words: "In progress" },
-  open: { icon: "radio_button_unchecked", words: "Open" },
+  done: { icon: "checkmark--outline", words: "Done" },
+  dropped: { icon: "error", words: "Dropped" },
+  waiting: { icon: "hourglass", words: "Waiting" },
+  doing: { icon: "in-progress", words: "In progress" },
+  open: { icon: "radio-button", words: "Open" },
 };
 
 /**
@@ -568,8 +627,8 @@ function RunAskRow({ r, blocks, before, onOpen }: { r: RunAsk; blocks: string | 
     blocks && `blocks ${blocks}`,
   ].filter(Boolean);
   return (
-    <li className="flex items-start gap-2 border-l-2 border-primary/40 pl-2 text-sm">
-      <span className="mt-0.5 text-muted-foreground"><Icon name="gavel" /></span>
+    <li className="flex items-start gap-2 border-l-2 border-foreground/40 pl-2 text-sm">
+      <span className="mt-0.5 text-muted-foreground"><Icon name="scales" /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p>
           <span className={cn("break-words", !r.task && "italic")}>A run waits for your decision: {r.task || "no task given"}</span>
@@ -577,7 +636,7 @@ function RunAskRow({ r, blocks, before, onOpen }: { r: RunAsk; blocks: string | 
         </p>
         {before && <BeforeNote before={before} title={blocks ?? before.item} />}
         <div>
-          <Button variant="outline" onClick={onOpen}><Icon name="gavel" /> Decide</Button>
+          <Button variant="outline" onClick={onOpen}><Icon name="scales" /> Decide</Button>
         </div>
       </div>
     </li>
@@ -601,8 +660,8 @@ function HarnessChanges({ proposals, section }: { proposals: HarnessProposal[]; 
       {section ? <h3 className="type-section-title">Harness changes waiting for your review</h3> : <h4 className="type-meta text-muted-foreground">Harness changes waiting for your review</h4>}
       <ul className="flex flex-col gap-2">
         {proposals.map((p) => (
-          <li key={p.id} className="flex items-start gap-2 border-l-2 border-primary/40 pl-2 text-sm">
-            <span className="mt-0.5 text-muted-foreground"><Icon name="rule" /></span>
+          <li key={p.id} className="flex items-start gap-2 border-l-2 border-foreground/40 pl-2 text-sm">
+            <span className="mt-0.5 text-muted-foreground"><Icon name="test-tool" /></span>
             <span className="min-w-0 flex-1 break-words">{p.title.replace(/^⚑\s*/, "")}</span>
             <Link to="/health" search={{ tab: "fixes", fix: p.id }} className={cn(buttonVariants({ variant: "outline" }))}>Review</Link>
           </li>
@@ -635,14 +694,14 @@ function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boole
           <p className="text-xs text-muted-foreground">The gate couldn't tell which project these runs were for, so their decisions wait here.</p>
           <ul className="flex flex-col gap-2.5">
             {home.decisions.map(({ run: r, criteria }) => (
-              <li key={r.run} className="flex items-start gap-2 border-l-2 border-primary/40 pl-2 text-sm">
-                <span className="mt-0.5 text-muted-foreground"><Icon name="gavel" /></span>
+              <li key={r.run} className="flex items-start gap-2 border-l-2 border-foreground/40 pl-2 text-sm">
+                <span className="mt-0.5 text-muted-foreground"><Icon name="scales" /></span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <p>
                     <span className={cn("break-words", !r.task && "italic")}>{r.task || "A run with no task given"}</span>
                     <span className="block text-xs text-muted-foreground">Decide · {criteria.length === 1 ? "1 criterion" : `${criteria.length} criteria`} of {r.harness} · {when(r.at)}</span>
                   </p>
-                  <div><Button variant="outline" onClick={() => setOpenRun(r.run)}><Icon name="gavel" /> Decide</Button></div>
+                  <div><Button variant="outline" onClick={() => setOpenRun(r.run)}><Icon name="scales" /> Decide</Button></div>
                 </div>
               </li>
             ))}
@@ -666,7 +725,7 @@ function BeforeNote({ before: b, title }: { before: Before; title: string }) {
   const how = b.why === "is on it" ? "That session is working on it now." : b.why === "claimed it" ? "That session claimed it." : `That session ${b.why}, which this item will change too.`;
   return (
     <p className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
-      <Icon name="warning" data-icon="inline-start" />
+      <Icon name="warning--alt" data-icon="inline-start" />
       <span><span className="font-medium">Answer before <span className="font-mono">{b.label}</span> reaches “{title}”.</span> {how}</span>
     </p>
   );
@@ -700,10 +759,10 @@ function WorkRow({ item: i, asks = [] }: { item: WorkItem; asks?: Ask[] }) {
   ].filter(Boolean);
   return (
     <li className={cn("flex items-start gap-2 text-sm", !isOpen(i) && "text-muted-foreground")}>
-      <span className={cn("mt-0.5", i.next ? "text-primary" : "text-muted-foreground")}><Icon name={i.next ? "arrow_forward" : mark.icon} /></span>
+      <span className={cn("mt-0.5", i.next ? "text-foreground" : "text-muted-foreground")}><Icon name={i.next ? "arrow--right" : mark.icon} /></span>
       <span className="min-w-0 flex-1">
         {i.url ? (
-          <button type="button" className="text-left break-words text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.url!)}>{i.title}</button>
+          <button type="button" className="text-left break-words text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.url!)}>{i.title}</button>
         ) : (
           <span className={cn("break-words", i.status === "done" && "line-through")}>{i.title}</span>
         )}
@@ -712,10 +771,10 @@ function WorkRow({ item: i, asks = [] }: { item: WorkItem; asks?: Ask[] }) {
           {facts.join(" · ")}
           {asks.map((a) => (
             <span key={a.id ?? a.line} className="block">
-              <Icon name={a.kind === "wait" ? "hourglass_empty" : "help"} data-icon="inline-start" /> {a.kind === "wait" ? `Waits on ${a.who ?? "someone outside"}` : `Waits on an ask${a.who ? ` for ${a.who}` : ""}`}: {a.question}
+              <Icon name={a.kind === "wait" ? "hourglass" : "help"} data-icon="inline-start" /> {a.kind === "wait" ? `Waits on ${a.who ?? "someone outside"}` : `Waits on an ask${a.who ? ` for ${a.who}` : ""}`}: {a.question}
             </span>
           ))}
-          {i.pr && <> · <button type="button" className="text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.pr!.startsWith("http") ? i.pr! : `https://github.com/${i.pr!.replace("#", "/pull/")}`)}>PR {i.pr.replace(/^https:\/\/github.com\//, "")}</button></>}
+          {i.pr && <> · <button type="button" className="text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(i.pr!.startsWith("http") ? i.pr! : `https://github.com/${i.pr!.replace("#", "/pull/")}`)}>PR {i.pr.replace(/^https:\/\/github.com\//, "")}</button></>}
         </span>
       </span>
     </li>
@@ -727,7 +786,7 @@ function Problems({ problems }: { problems: WorkList["problems"] }) {
     <>
       {problems.map((p) => (
         <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-warning-surface text-warning-text" : "text-muted-foreground")}>
-          <Icon name={p.level === "error" ? "error" : p.level === "warning" ? "warning" : "info"} data-icon="inline-start" />
+          <Icon name={p.level === "error" ? "warning" : p.level === "warning" ? "warning--alt" : "information"} data-icon="inline-start" />
           <span><span className="font-medium">{p.level === "error" ? "Error: " : p.level === "warning" ? "Warning: " : "Note: "}</span>{p.what}</span>
         </p>
       ))}
@@ -736,10 +795,10 @@ function Problems({ problems }: { problems: WorkList["problems"] }) {
 }
 
 const ASK_KIND: Record<string, { label: string; icon: IconName }> = {
-  decide: { label: "Decide", icon: "alt_route" },
+  decide: { label: "Decide", icon: "direction--fork" },
   answer: { label: "Answer", icon: "help" },
-  do: { label: "Do", icon: "task_alt" },
-  wait: { label: "Waiting outside", icon: "hourglass_empty" },
+  do: { label: "Do", icon: "task" },
+  wait: { label: "Waiting outside", icon: "hourglass" },
 };
 
 /** The open asks that need a person, as the baton's view orders them: blocking work first, then the oldest. */
@@ -810,8 +869,8 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
   ].filter(Boolean);
   const done = () => { setProposal(null); setDecision(null); setMode(null); };
   return (
-    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground", inList && "border-l-2 border-primary/40 pl-2")}>
-      <span className="mt-0.5 text-muted-foreground"><Icon name={a.status === "open" ? kind.icon : a.status === "dropped" ? "block" : "check_circle"} /></span>
+    <li className={cn("flex items-start gap-2 text-sm", a.status !== "open" && "text-muted-foreground", inList && "border-l-2 border-foreground/40 pl-2")}>
+      <span className="mt-0.5 text-muted-foreground"><Icon name={a.status === "open" ? kind.icon : a.status === "dropped" ? "error" : "checkmark--outline"} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p>
           <span className={cn("break-words", a.status === "dropped" && "line-through")}>{linkWords(a.question)}</span>
@@ -827,10 +886,10 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
                 key={r}
                 type="button"
                 onClick={() => (isWeb(r) ? open(r) : setDoc(r))}
-                className="inline-flex items-center gap-1 font-mono text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+                className="inline-flex items-center gap-1 font-mono text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline"
                 title={isWeb(r) ? `Opens ${r} in your browser` : `Opens ${r} here, at its place`}
               >
-                <Icon name={isWeb(r) ? "open_in_new" : "description"} data-icon="inline-start" />
+                <Icon name={isWeb(r) ? "launch" : "document"} data-icon="inline-start" />
                 {refLabel(r)}
               </button>
             ))}
@@ -848,8 +907,8 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
         {a.reason && <p className="text-xs">Dropped: {a.reason}</p>}
         {a.copy && (
           <p className="text-xs">
-            <button type="button" onClick={() => open(a.copy!)} className="inline-flex items-center gap-1 text-primary underline-offset-2 outline-none hover:underline focus-visible:underline" title={`Opens ${a.copy} in your browser`}>
-              <Icon name="open_in_new" data-icon="inline-start" /> Its copy on GitHub
+            <button type="button" onClick={() => open(a.copy!)} className="inline-flex items-center gap-1 text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline" title={`Opens ${a.copy} in your browser`}>
+              <Icon name="launch" data-icon="inline-start" /> Its copy on GitHub
             </button>
           </p>
         )}
@@ -866,7 +925,7 @@ function AskRow({ project, ask: a, work, before, inList }: { project: Project; a
           a.status === "open" && a.id && (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setMode("answer")}>
-                <Icon name={a.kind === "do" ? "check" : "edit"} /> {a.kind === "do" ? "Mark it done" : a.kind === "wait" ? "Record the reply" : "Answer"}
+                <Icon name={a.kind === "do" ? "checkmark" : "edit"} /> {a.kind === "do" ? "Mark it done" : a.kind === "wait" ? "Record the reply" : "Answer"}
               </Button>
               <Button variant="ghost" onClick={() => setMode("drop")}>Drop it</Button>
             </div>
@@ -900,7 +959,7 @@ function AnswerForm({ project, ask: a, onProposed, onCancel }: { project: Projec
         Recorded word for word as {a.kind === "wait" ? `${a.who}'s` : "your"} answer, given here in the app.{a.kind === "decide" ? " A decision also gets the log's next number and its row." : ""} You see the change before anything is written.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!words.trim() || propose.isPending}><Icon name="check" /> Propose it</Button>
+        <Button type="submit" disabled={!words.trim() || propose.isPending}><Icon name="checkmark" /> Propose it</Button>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
@@ -933,14 +992,14 @@ function DecisionNote({ d }: { d: DecisionDraft }) {
     return <p className="text-xs text-muted-foreground">Applying also adds <span className="font-medium text-foreground">{d.id}</span> to <span className="font-mono break-all">{d.log.file}</span>; both files change together, or neither.</p>;
   }
   return (
-    <div className="flex flex-col gap-1.5 rounded-md bg-muted p-2 text-xs">
+    <div className="flex flex-col gap-1.5 rounded-md bg-accent p-2 text-xs">
       <p>
         <span className="font-medium">{d.id}</span> is held for this decision. Its log is in the project's repository, <span className="font-mono break-all">{d.log.dir}/{d.log.file}</span>, so the row goes in there through a branch and pull request. Applying below records the answer.
       </p>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono">{d.row}</pre>
+      <pre tabIndex={0} className="overflow-x-auto whitespace-pre-wrap break-words font-mono">{d.row}</pre>
       <div>
         <Button variant="outline" onClick={() => void navigator.clipboard.writeText(d.row).then(() => toast("Row copied"), (e) => toast.error(String(e)))}>
-          <Icon name="content_copy" /> Copy the row
+          <Icon name="copy" /> Copy the row
         </Button>
       </div>
     </div>
@@ -993,17 +1052,17 @@ function AskCopies({ project, asks }: { project: Project; asks: Asks }) {
             This posts {questions > 0 && (questions === 1 ? "1 question as a Q&A discussion" : `${questions} questions as Q&A discussions`)}{questions > 0 && tasks > 0 && " and "}{tasks > 0 && (tasks === 1 ? "1 task as an issue" : `${tasks} tasks as issues`)} to <span className="font-mono">{repo}</span>, where anyone who can see the repository can read them. If Discussions is off there, the questions get no copy.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={make.isPending} onClick={() => make.mutate()}>{make.isPending ? <Spinner /> : <Icon name="publish" />} Post them</Button>
+            <Button disabled={make.isPending} onClick={() => make.mutate()}>{make.isPending ? <Spinner /> : <Icon name="upload" />} Post them</Button>
             <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {want.length > 0 && !made && (
-            <Button variant="outline" onClick={() => setConfirming(true)}><Icon name="publish" /> Copy {want.length} ask{want.length === 1 ? "" : "s"} to GitHub</Button>
+            <Button variant="outline" onClick={() => setConfirming(true)}><Icon name="upload" /> Copy {want.length} ask{want.length === 1 ? "" : "s"} to GitHub</Button>
           )}
           {asks.asks.some((a) => a.copy) && (
-            <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending ? <Spinner /> : <Icon name="sync" />} Check the copies for answers</Button>
+            <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending ? <Spinner /> : <Icon name="renew" />} Check the copies for answers</Button>
           )}
         </div>
       )}
@@ -1012,7 +1071,7 @@ function AskCopies({ project, asks }: { project: Project; asks: Asks }) {
           {made.report.made.length > 0 && (
             <ul className="flex flex-col gap-1">
               {made.report.made.map((m) => (
-                <li key={m.id}><span className="font-mono">{m.id}</span>: {m.kind === "issue" ? "an issue" : "a Q&A discussion"}{m.recorded ? ", made before" : ""} — <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => open(m.url)}>{m.url.replace("https://github.com/", "")}</button></li>
+                <li key={m.id}><span className="font-mono">{m.id}</span>: {m.kind === "issue" ? "an issue" : "a Q&A discussion"}{m.recorded ? ", made before" : ""} — <button type="button" className="text-primary-text underline-offset-2 hover:underline" onClick={() => open(m.url)}>{m.url.replace("https://github.com/", "")}</button></li>
               ))}
             </ul>
           )}
@@ -1049,14 +1108,14 @@ function FoundAnswer({ project, ask, found }: { project: Project; ask?: Ask; fou
   return (
     <li className="flex flex-col gap-1.5">
       <p className="break-words">{ask ? linkWords(ask.question) : found.id}</p>
-      <blockquote className="border-l-2 pl-2 break-words">“{found.words}” <span className="text-muted-foreground">— {found.by}, on <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => open(found.url)}>its copy</button></span></blockquote>
+      <blockquote className="border-l-2 pl-2 break-words">“{found.words}” <span className="text-muted-foreground">— {found.by}, on <button type="button" className="text-primary-text underline-offset-2 hover:underline" onClick={() => open(found.url)}>its copy</button></span></blockquote>
       {proposal ? (
         <>
           {decision && <DecisionNote d={decision} />}
           <ProposalReview proposal={proposal} onDone={() => setProposal(null)} />
         </>
       ) : (
-        <div><Button variant="outline" disabled={record.isPending} onClick={() => record.mutate()}><Icon name="check" /> Record it</Button></div>
+        <div><Button variant="outline" disabled={record.isPending} onClick={() => record.mutate()}><Icon name="checkmark" /> Record it</Button></div>
       )}
     </li>
   );
@@ -1073,7 +1132,7 @@ function AsksViewUpdate({ project, hasView }: { project: Project; hasView: boole
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>To show the open asks in the baton, put these two lines where its open decisions should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
-        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
+        <pre tabIndex={0} className="overflow-x-auto rounded-md bg-accent px-2 py-1 font-mono text-foreground">{"<!-- sy:view open-asks -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
   }
@@ -1081,7 +1140,7 @@ function AsksViewUpdate({ project, hasView }: { project: Project; hasView: boole
   return (
     <div>
       <Button variant="outline" disabled={propose.isPending} onClick={() => propose.mutate()}>
-        <Icon name="sync" /> Update the baton's open asks
+        <Icon name="renew" /> Update the baton's open asks
       </Button>
     </div>
   );
@@ -1109,7 +1168,7 @@ function ProposalReview({ proposal, onDone }: { proposal: SavedProposal; onDone:
       <p className="text-xs text-muted-foreground break-words">{proposal.why}</p>
       <Diff lines={parseDiff(proposal.diff ?? "")} />
       <div className="flex flex-wrap gap-2">
-        <Button disabled={settle.isPending} onClick={() => settle.mutate("apply")}><Icon name="check" /> Apply</Button>
+        <Button disabled={settle.isPending} onClick={() => settle.mutate("apply")}><Icon name="checkmark" /> Apply</Button>
         <Button variant="outline" disabled={settle.isPending} onClick={() => settle.mutate("dismiss")}>Dismiss</Button>
       </div>
     </div>
@@ -1127,7 +1186,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>To show the next items in the baton, put these two lines where its next action should show, once. {brand.name} keeps what's between them current, after you review each change.</p>
-        <pre className="overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
+        <pre tabIndex={0} className="overflow-x-auto rounded-md bg-accent px-2 py-1 font-mono text-foreground">{"<!-- sy:view next-items -->\n<!-- /sy:view -->"}</pre>
       </div>
     );
   }
@@ -1135,7 +1194,7 @@ function ViewUpdate({ project, hasView, repo }: { project: Project; hasView: boo
   return (
     <div>
       <Button variant="outline" disabled={propose.isPending} onClick={() => propose.mutate()}>
-        <Icon name="sync" /> Update the baton's next items
+        <Icon name="renew" /> Update the baton's next items
       </Button>
     </div>
   );
@@ -1196,7 +1255,7 @@ const FACTOR_LABEL: Record<string, string> = {
   word: "Your word", attended: "Someone is there", critical: "Critical path", goal: "Goal order",
   done: "Close to done", risk: "Work at risk", unreachable: "Can't be paused", first: "First claim",
 };
-const STATE_ICON: Record<string, IconName> = { active: "radio_button_checked", quiet: "schedule", lost: "help", ended: "check_circle" };
+const STATE_ICON: Record<string, IconName> = { active: "radio-button--checked", quiet: "time", lost: "help", ended: "checkmark--outline" };
 
 /**
  * Registered sessions (plan 13, W1): each with its state, what it holds, what's paused for it, and
@@ -1235,7 +1294,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
                 </span>
                 {live && (
                   <Button variant="outline" disabled={pin.isPending} onClick={() => pin.mutate({ id: s.id, on: !s.pinned })}>
-                    <Icon name={s.pinned ? "keep_off" : "keep"} /> {s.pinned ? "Don't put first" : "Put first"}
+                    <Icon name={s.pinned ? "pin--filled" : "pin"} /> {s.pinned ? "Don't put first" : "Put first"}
                   </Button>
                 )}
               </div>
@@ -1259,7 +1318,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
               )}
               {r.paused.map((p) => (
                 <p key={p.path} className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
-                  <Icon name="pause_circle" data-icon="inline-start" />
+                  <Icon name="pause--outline" data-icon="inline-start" />
                   <span className="min-w-0 break-words"><span className="font-medium">Writes paused on <span className="font-mono">{p.path}</span>.</span> {p.why}</span>
                 </p>
               ))}
@@ -1308,11 +1367,11 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-2 text-sm">
-        <span className="mt-0.5 text-muted-foreground"><Icon name={t.kind === "checklist" ? "checklist" : (LINK_ICON[t.kind] ?? "link")} /></span>
+        <span className="mt-0.5 text-muted-foreground"><Icon name={t.kind === "checklist" ? "list--checked" : (LINK_ICON[t.kind] ?? "link")} /></span>
         <span className="min-w-0 flex-1">
           <span className="font-medium">Work list: </span>
           {t.url ? (
-            <button type="button" className="text-left break-all text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(t.url!)}>
+            <button type="button" className="text-left break-all text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(t.url!)}>
               {t.label}
             </button>
           ) : (
@@ -1322,7 +1381,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
           <span className="block text-xs text-muted-foreground">{t.why}</span>
           {t.unfinished && (
             <span className="mt-1 flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
-              <Icon name="warning" data-icon="inline-start" /> {t.unfinished}
+              <Icon name="warning--alt" data-icon="inline-start" /> {t.unfinished}
             </span>
           )}
         </span>
@@ -1337,12 +1396,12 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
             <span className="text-muted-foreground"> · compared with {r.base}</span>
           </p>
           {r.collisions.length === 0 ? (
-            <p className="flex items-center gap-1.5 text-sm text-success-text"><Icon name="check_circle" /> Nothing would collide.</p>
+            <p className="flex items-center gap-1.5 text-sm text-positive-text"><Icon name="checkmark--outline" /> Nothing would collide.</p>
           ) : (
             <ul className="flex flex-col gap-2">
               {r.collisions.map((c) => (
                 <li key={`${c.kind}-${c.id ?? ""}-${c.places.join()}-${c.files.join()}`} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-sm", c.level === "collision" ? "bg-danger-surface text-danger-text" : "bg-warning-surface text-warning-text")}>
-                  <Icon name={c.level === "collision" ? "error" : "warning"} />
+                  <Icon name={c.level === "collision" ? "warning" : "warning--alt"} />
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{c.level === "collision" ? "Collision: " : "Warning: "}</span>
                     <span className="break-words">{c.what}</span>
@@ -1399,7 +1458,7 @@ function Connections({ links, loading, chosen, onTicket }: {
             <span className="mt-0.5 text-muted-foreground"><Icon name={LINK_ICON[l.kind] ?? "link"} /></span>
             <span className="min-w-0 flex-1">
               {l.url ? (
-                <button type="button" className="text-left break-all text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(l.url!)}>
+                <button type="button" className="text-left break-all text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(l.url!)}>
                   {l.label}
                 </button>
               ) : (
@@ -1457,7 +1516,7 @@ function Tickets({ repo, chosen, onTicket }: { repo: string; chosen: Ticket[]; o
                       {t.labels.length > 0 && ` · ${t.labels.join(", ")}`}
                     </span>
                   </span>
-                  <button type="button" className="text-xs text-primary underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(t.url)}>
+                  <button type="button" className="text-xs text-primary-text underline-offset-2 hover:underline focus-visible:underline outline-none" onClick={() => open(t.url)}>
                     Open
                   </button>
                 </li>
@@ -1559,10 +1618,10 @@ function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, f
               toast.success("Prompt copied");
             }}
           >
-            <Icon name="content_copy" /> Copy
+            <Icon name="copy" /> Copy
           </Button>
           <Button disabled={!cwd || launch.isPending} onClick={() => launch.mutate()}>
-            {launch.isPending ? <Spinner /> : <Icon name="play_arrow" />} Start
+            {launch.isPending ? <Spinner /> : <Icon name="play" />} Start
           </Button>
         </DialogFooter>
       </DialogContent>

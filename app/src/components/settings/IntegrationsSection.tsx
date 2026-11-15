@@ -4,7 +4,7 @@ import {
   ItemDescription, ItemGroup, ItemTitle, NativeSelect, NativeSelectOption, Spinner,
 } from "@unicron/ui";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { CopyBlock } from "@/components/CopyBlock";
 import { Group, SettingsPage } from "@/components/settings/Controls";
 import { policyMessage } from "@/lib/access-screens";
@@ -19,7 +19,7 @@ const STATUS: Record<IntegrationRow["status"], string> = { ok: "Working", proble
 /** One MCP server or CLI: what it is, the account it uses, its status and the gateway's tool policy. */
 function Row({ r }: { r: IntegrationRow }) {
   return (
-    <Item variant="outline" size="sm">
+    <Item role="listitem" variant="outline" size="sm">
       <ItemContent>
         <ItemTitle>
           <span className="font-mono">{r.name}</span>
@@ -54,7 +54,7 @@ function Review({ change, plan, onDone, onCancel }: { change: Change; plan: Exte
   });
   const lines = planLines(plan);
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-muted/40 p-3">
+    <div className="flex flex-col gap-2 rounded-md bg-accent/40 p-3">
       {plan.ok ? (
         <>
           <p className="type-body-strong">What {change.action} {change.id} would do</p>
@@ -73,7 +73,7 @@ function Review({ change, plan, onDone, onCancel }: { change: Change; plan: Exte
       <div className="flex gap-2">
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
         <Button disabled={!plan.ok || !plan.plan_sha256 || lines.length === 0 || apply.isPending} onClick={() => apply.mutate()}>
-          {apply.isPending ? <Spinner /> : <Icon name="check" />} Apply
+          {apply.isPending ? <Spinner /> : <Icon name="checkmark" />} Apply
         </Button>
       </div>
     </div>
@@ -116,7 +116,7 @@ function AddForm({ onPlan }: { onPlan: (c: Change) => void }) {
       {problem && <p className="type-support text-warning-text">{problem}</p>}
       <div>
         <Button variant="outline" disabled={!id || !what || !!problem} onClick={() => onPlan(change)}>
-          <Icon name="visibility" /> Review the change…
+          <Icon name="view" /> Review the change…
         </Button>
       </div>
     </div>
@@ -129,7 +129,7 @@ function ExternalRow({ e, onPlan }: { e: External; onPlan: (c: Change) => void }
   const [reason, setReason] = useState("");
   const [to, setTo] = useState("");
   return (
-    <Item variant="outline" size="sm">
+    <Item role="listitem" variant="outline" size="sm">
       <ItemContent>
         <ItemTitle>
           <span className="font-mono">{e.id}</span>
@@ -225,7 +225,7 @@ export function IntegrationsSection() {
       {d && missing && (
         <Empty>
           <EmptyHeader>
-            <EmptyMedia variant="icon"><Icon name="cable" /></EmptyMedia>
+            <EmptyMedia variant="icon"><Icon name="plug" /></EmptyMedia>
             <EmptyTitle>{missing.title}</EmptyTitle>
             <EmptyDescription>{missing.body}</EmptyDescription>
           </EmptyHeader>

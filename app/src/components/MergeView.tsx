@@ -1,84 +1,121 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import brand from "@brand/brand.json";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader,
-  EmptyMedia, EmptyTitle, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner,
+  AdaptiveDialog, AppFrameColumn, AppFrameInset, Button, EmptyState, ListRow, NativeSelect, NativeSelectOption, SectionHeader, Skeleton, TextField, toast, useAppFrame,
 } from "@unicron/ui";
-import { toast } from "sonner";
-import { MoreList } from "@/components/DetailSheet";
-import { Page, PaneBar, SampleTag } from "@/components/Page";
-import { api, SOURCE } from "@/lib/engine";
+import { api } from "@/lib/engine";
 import { ACTION_LABEL, groups, leaveReasons, writes, type MergeAction, type MergeItem, type MergePlan } from "@/lib/merge";
+import { counted } from "@/lib/remedy";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { useWorkspaceList } from "@/shell/workspaces";
+
+/** How many rows a long group shows before "Show more". */
+const STEP = 20;
 
 /**
- * Import into this workspace (Stage 3 item 11, D99): another workspace, or parts of one, merged
- * into this one. The service snapshots the folder and plans the merge item by item; you review the
- * clashes and near-duplicates, then it all arrives as one proposal, applied whole, with undo.
+ * Import into this workspace (Stage 3 item 11, D99; the briefs' Y-24): another workspace, or parts
+ * of one, merged into this one. The service snapshots the folder and plans the merge item by item;
+ * you read the plan by group and change any choice, then it all arrives as one proposal, applied
+ * whole, with undo. One column of 720, its footer's primary the one way to write.
  */
 export function MergeView() {
   const [asking, setAsking] = useState(false);
   const [planned, setPlanned] = useState<{ id: string; plan: MergePlan } | null>(null);
   const [choices, setChoices] = useState<Record<string, MergeAction>>({});
+  const [failed, setFailed] = useState("");
+  const { name: workspace } = useWorkspaceList();
   const queries = useQueryClient();
   const apply = useMutation({
     mutationFn: () => api<{ id: string; state: string }>("merge_apply", { id: planned?.id, choices }),
     onSuccess: (saved) => {
+      const n = planned ? writes(planned.plan.items, choices) : 0;
       void queries.invalidateQueries({ queryKey: ["proposals"] });
       setPlanned(null);
       setChoices({});
-      toast(`Brought in as one proposal (${saved.id}).`, {
+      setFailed("");
+      toast(`Brought in ${counted(n, "file")}`, {
         action: {
           label: "Undo",
           onClick: () =>
             void api("undo", { id: saved.id }).then(
-              () => toast("Undone: every file is as it was."),
+              () => toast("Undone"),
               (e) => toast.error(`Not undone: ${String(e)}`),
             ),
         },
       });
     },
-    onError: (e) => toast.error(`Nothing written: ${String(e)}`),
+    onError: (e) => setFailed(`Nothing written: ${String(e)}`),
   });
+  const source = planned?.plan.source.split(/[\\/]/).filter(Boolean).pop();
+  // Arriving with a folder named (Import a folder → "Into {workspace}", `/merge?path=`): plan it at once.
+  const { path } = useSearch({ from: "/merge" });
+  const navigate = useNavigate({ from: "/merge" });
+  const fromLink = useMutation({
+    mutationFn: (source: string) => api<{ id: string; plan: MergePlan }>("merge_plan", { source }),
+    onSuccess: (p) => {
+      setPlanned(p);
+      setChoices({});
+    },
+  });
+  useEffect(() => {
+    if (!path || planned || fromLink.isPending || fromLink.isError) return;
+    fromLink.mutate(path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
 
   return (
-    <Page place="merge">
-      <PaneBar className="gap-3 px-6">
-        {planned && (
-          <p className="min-w-0 truncate text-sm">
-            From <span className="selectable font-mono text-xs">{planned.plan.source}</span>
-          </p>
-        )}
-        <div className="flex-1" />
-        {SOURCE === "sample" && <SampleTag />}
-        <Button variant="outline" onClick={() => setAsking(true)}>
-          <Icon name="input" /> {planned ? "Another folder…" : "Pick a folder…"}
-        </Button>
-      </PaneBar>
-      {planned ? (
-        <Plan
-          plan={planned.plan}
-          choices={choices}
-          onChoose={(from, a) => setChoices((c) => ({ ...c, [from]: a }))}
-          onApply={() => apply.mutate()}
-          busy={apply.isPending}
-        />
-      ) : (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Icon name="input" />
-            </EmptyMedia>
-            <EmptyTitle>Bring another workspace into this one</EmptyTitle>
-            <EmptyDescription>
-              Skills, knowledge, projects and notes from another workspace or vault are placed where this workspace keeps each kind. Identical files are skipped;
-              where a file differs, yours stays unless you choose otherwise. You see every item first, and it all arrives as one change you can undo.
-            </EmptyDescription>
-            <Button onClick={() => setAsking(true)}>
-              <Icon name="input" /> Pick a folder…
-            </Button>
-          </EmptyHeader>
-        </Empty>
-      )}
+    <AppFrameColumn>
+      <PlaceHead
+        // The source folder's name goes in the overline: a folder name is one long word, which a
+        // display title can't wrap on a phone.
+        overline={[workspace ? `Import into ${workspace}` : "Import", source, planned?.plan.source_dialect].filter(Boolean).join(" // ")}
+        title="Import into this workspace"
+        actions={planned ? <Button variant="secondary" onClick={() => setAsking(true)}>Another folder</Button> : undefined}
+      />
+      <AppFrameInset>
+        <div className="flex max-w-180 flex-col gap-8 pb-8">
+          {fromLink.isPending ? (
+            <div role="status" className="flex flex-col gap-3">
+              <p className="type-body text-text-label">Planning where each file goes</p>
+              <Skeleton variant="row" />
+            </div>
+          ) : fromLink.isError && !planned ? (
+            <EmptyState
+              tone="critical"
+              overline="Import // not planned"
+              title="Couldn't plan it."
+              body={String(fromLink.error)}
+              actionLabel="Try again"
+              onAction={() => path && fromLink.mutate(path)}
+            />
+          ) : planned ? (
+            <Plan
+              plan={planned.plan}
+              choices={choices}
+              onChoose={(from, a) => setChoices((c) => ({ ...c, [from]: a }))}
+              onApply={() => apply.mutate()}
+              onCancel={() => {
+                if (path) void navigate({ search: {}, replace: true });
+                setPlanned(null);
+                setChoices({});
+                setFailed("");
+              }}
+              busy={apply.isPending}
+              failed={failed}
+            />
+          ) : (
+            <EmptyState
+              overline="Import // 00"
+              title="Bring another workspace into this one."
+              body="Skills, knowledge, projects and notes from another workspace or vault go where this workspace keeps each kind. You see every item first, and it all arrives as one change you can undo."
+              actionLabel="Pick a folder"
+              onAction={() => setAsking(true)}
+            />
+          )}
+        </div>
+      </AppFrameInset>
       <PickFolder
         open={asking}
         onClose={() => setAsking(false)}
@@ -87,167 +124,166 @@ export function MergeView() {
           setChoices({});
         }}
       />
-    </Page>
+    </AppFrameColumn>
   );
 }
 
-function Section({ id, title, count, children }: { id: string; title: string; count: number; children: React.ReactNode }) {
+/** One group of the plan: a folding section with its count (Y-24). A group with nothing in it is left out. */
+function Group({ title, count, open, caption, children }: { title: string; count: number; open: boolean; caption?: string; children: React.ReactNode }) {
   if (count === 0) return null;
   return (
-    <section aria-labelledby={`merge-${id}`} className="flex flex-col gap-3 border-b px-6 py-5">
-      <h2 id={`merge-${id}`} className="text-sm font-semibold">
-        {title} <span className="font-normal tabular-nums text-muted-foreground">{count.toLocaleString()}</span>
-      </h2>
-      {children}
+    <section aria-label={title} className="flex flex-col">
+      <SectionHeader title={title} count={count} collapsible defaultOpen={open}>
+        <div className="flex flex-col pt-3">
+          {caption && <p className="type-caption pb-3 text-text-label">{caption}</p>}
+          {children}
+        </div>
+      </SectionHeader>
     </section>
   );
 }
 
-function Choice({ item, value, onChoose }: { item: MergeItem; value: MergeAction; onChoose: (a: MergeAction) => void }) {
-  const options = item.choices.length > 0 ? item.choices : [item.action];
+/** A group's rows, a page at a time. */
+function Rows<T>({ items, render }: { items: T[]; render: (item: T) => React.ReactNode }) {
+  const [shown, setShown] = useState(STEP);
+  const rest = items.length - shown;
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_16rem] items-center gap-3 px-3 py-2">
-      <span className="min-w-0">
-        <span className="block truncate font-mono text-xs">{item.to ?? item.from}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          from {item.from} · {item.reason}
-          {value === "keep-both" && item.beside && ` · theirs goes to ${item.beside}`}
-        </span>
-      </span>
-      <NativeSelect aria-label={`What happens to ${item.from}`} value={value} onChange={(e) => onChoose(e.target.value as MergeAction)}>
-        {options.map((a) => (
-          <NativeSelectOption key={a} value={a}>
-            {ACTION_LABEL[a]}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-    </li>
+    <>
+      <ul className="flex flex-col">{items.slice(0, shown).map(render)}</ul>
+      {rest > 0 && (
+        <div className="pt-3">
+          <Button variant="ghost" size="sm" onClick={() => setShown(shown + STEP * 5)}>Show {Math.min(rest, STEP * 5).toLocaleString("en-US")} more</Button>
+        </div>
+      )}
+    </>
   );
 }
 
-function Plan({ plan, choices, onChoose, onApply, busy }: {
+/** A row with a choice: where it comes from and where it goes, its reason, and what happens to it. */
+function ChoiceRow({ item, value, onChoose }: { item: MergeItem; value: MergeAction; onChoose: (a: MergeAction) => void }) {
+  const options = item.choices.length > 0 ? item.choices : [item.action];
+  return (
+    <ListRow
+      render={<li />}
+      title={<span className="font-mono">{item.to && item.to !== item.from ? `${item.from} → ${item.to}` : item.from}</span>}
+      meta={[item.node_type, item.reason, value === "keep-both" && item.beside ? `theirs goes to ${item.beside}` : null].filter(Boolean).join(" // ")}
+      metaStyle="label"
+      action={
+        <NativeSelect aria-label={`What happens to ${item.from}`} value={value} onChange={(e) => onChoose(e.target.value as MergeAction)}>
+          {options.map((a) => (
+            <NativeSelectOption key={a} value={a}>{ACTION_LABEL[a]}</NativeSelectOption>
+          ))}
+        </NativeSelect>
+      }
+    />
+  );
+}
+
+/** A row to read: the file and why it is where it is. */
+function ReadRow({ item }: { item: MergeItem }) {
+  return <ListRow render={<li />} title={<span className="font-mono">{item.to ?? item.from}</span>} meta={item.reason} metaStyle="label" />;
+}
+
+function Plan({ plan, choices, onChoose, onApply, onCancel, busy, failed }: {
   plan: MergePlan;
   choices: Record<string, MergeAction>;
   onChoose: (from: string, a: MergeAction) => void;
   onApply: () => void;
+  onCancel: () => void;
   busy: boolean;
+  failed: string;
 }) {
+  const frame = useAppFrame();
   const g = groups(plan.items);
   const n = writes(plan.items, choices);
   const of = (i: MergeItem) => choices[i.from] ?? i.action;
+  const choice = (i: MergeItem) => <ChoiceRow key={i.from} item={i} value={of(i)} onChoose={(a) => onChoose(i.from, a)} />;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <PaneBar className="h-auto min-h-12 flex-wrap gap-3 px-6 py-1.5">
-        <p className="min-w-0 flex-1 text-sm">
-          {n.toLocaleString()} {n === 1 ? "file" : "files"} to write, {g.identical.length.toLocaleString()} already here, {g.leave.length.toLocaleString()} staying
-          with the source{g.held.length > 0 && `, ${g.held.length} held back`}. It arrives as one change you can undo.
-        </p>
-        <Button disabled={n === 0 || busy} onClick={onApply}>
-          {busy ? <Spinner /> : <Icon name="input" />} Bring it in
-        </Button>
-      </PaneBar>
-      <Section id="inbox" title="Looks like something you have" count={g.inbox.length}>
-        <p className="text-xs text-muted-foreground">Brought in beside yours by default. An agent, or you, can judge whether they're the same.</p>
-        <ul className="divide-y rounded-md border">
-          {g.inbox.map((i) => (
-            <Choice key={i.from} item={i} value={of(i)} onChoose={(a) => onChoose(i.from, a)} />
-          ))}
-        </ul>
-      </Section>
-      <Section id="clashes" title="Different from yours" count={g.clashes.length}>
-        <ul className="divide-y rounded-md border">
-          {g.clashes.map((i) => (
-            <Choice key={i.from} item={i} value={of(i)} onChoose={(a) => onChoose(i.from, a)} />
-          ))}
-        </ul>
-      </Section>
-      <Section id="adds" title="New here" count={g.adds.length}>
-        <MoreList
-          items={g.adds}
-          render={(i) => (
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-xs">{i.to}</span>
-                <span className="block truncate text-xs text-muted-foreground">from {i.from}</span>
-              </span>
-              <div className="w-40">
-                <NativeSelect aria-label={`What happens to ${i.from}`} value={of(i)} onChange={(e) => onChoose(i.from, e.target.value as MergeAction)}>
-                  <NativeSelectOption value="add">{ACTION_LABEL.add}</NativeSelectOption>
-                  <NativeSelectOption value="leave">{ACTION_LABEL.leave}</NativeSelectOption>
-                </NativeSelect>
-              </div>
-            </div>
-          )}
-        />
-      </Section>
-      <Section id="held" title="Held back by your deny list" count={g.held.length}>
-        <MoreList items={g.held} render={(i) => <ItemLine item={i} />} />
-      </Section>
-      <Section id="identical" title="Already here, the same" count={g.identical.length}>
-        <MoreList items={g.identical} render={(i) => <ItemLine item={i} />} />
-      </Section>
-      <Section id="leave" title="Staying with the source" count={g.leave.length}>
-        <ul className="flex flex-col gap-1 text-sm">
+    <>
+      <p className="type-body text-text-secondary">Nothing is written until you bring it in. Nothing in the other folder is written at all.</p>
+      <Group title="Looks like something you have" count={g.inbox.length} open caption="Brought in beside yours by default. You, or an agent, can judge whether they're the same.">
+        <Rows items={g.inbox} render={choice} />
+      </Group>
+      <Group title="Different from yours" count={g.clashes.length} open>
+        <Rows items={g.clashes} render={choice} />
+      </Group>
+      <Group title="New here" count={g.adds.length} open>
+        <Rows items={g.adds} render={(i) => <ChoiceRow key={i.from} item={{ ...i, choices: ["add", "leave"] }} value={of(i)} onChoose={(a) => onChoose(i.from, a)} />} />
+      </Group>
+      <Group title="Held back by your deny list" count={g.held.length} open={false}>
+        <Rows items={g.held} render={(i) => <ReadRow key={i.from} item={i} />} />
+      </Group>
+      <Group title="Already here, the same" count={g.identical.length} open={false}>
+        <Rows items={g.identical} render={(i) => <ReadRow key={i.from} item={i} />} />
+      </Group>
+      <Group title="Staying with the source" count={g.leave.length} open={false}>
+        <ul className="flex flex-col">
           {leaveReasons(g.leave).map(([why, count]) => (
-            <li key={why}>
-              <span className="tabular-nums">{count.toLocaleString()}</span> <span className="text-muted-foreground">· {why}</span>
-            </li>
+            <ListRow key={why} render={<li />} title={why} status={counted(count, "file")} />
           ))}
         </ul>
-      </Section>
-    </div>
+      </Group>
+      {/* The footer: Cancel, then the one primary. On a desktop it stays in view at the foot of the column; on a phone it ends the page, full width. */}
+      <div data-slot="merge-footer" className={frame.phone ? "flex flex-col gap-3 pt-6" : "sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t bg-background py-4"}>
+        {failed && <p role="alert" className="type-caption min-w-0 flex-1 text-critical-text">{failed}</p>}
+        <Button variant="secondary" block={frame.phone} onClick={onCancel}>Cancel</Button>
+        <Button block={frame.phone} loading={busy} disabled={n === 0} disabledReason={n === 0 ? "Nothing is chosen to bring in." : undefined} onClick={onApply}>
+          Bring in {counted(n, "file")}
+        </Button>
+      </div>
+    </>
   );
 }
 
-function ItemLine({ item }: { item: MergeItem }) {
-  return (
-    <span className="block min-w-0">
-      <span className="block truncate font-mono text-xs">{item.to ?? item.from}</span>
-      <span className="block truncate text-xs text-muted-foreground">{item.reason}</span>
-    </span>
-  );
-}
-
+/** The folder to read: one field, then the plan (Y-23's first step, "Into {workspace}"). */
 function PickFolder({ open, onClose, onPlanned }: { open: boolean; onClose: () => void; onPlanned: (p: { id: string; plan: MergePlan }) => void }) {
   const [source, setSource] = useState("");
+  const [error, setError] = useState("");
   const plan = useMutation({
     mutationFn: () => api<{ id: string; plan: MergePlan }>("merge_plan", { source: source.trim() }),
     onSuccess: (p) => {
       onPlanned(p);
       setSource("");
+      setError("");
       onClose();
     },
-    onError: (e) => toast.error(`Couldn't plan it: ${String(e)}`),
+    onError: (e) => setError(String(e)),
   });
+  const go = () => {
+    if (!source.trim()) return setError("Give the folder's full path.");
+    if (!plan.isPending) plan.mutate();
+  };
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()} closeOnOutsideClick={false}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Import into this workspace</DialogTitle>
-          <DialogDescription>
-            The app takes a read-only snapshot of the folder and plans where each file goes here. Nothing is written until you bring it in, and nothing in the other
-            folder is ever written.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="merge-source">The folder's full path</Label>
-          <Input
-            id="merge-source"
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && source.trim() && !plan.isPending) plan.mutate();
-            }}
-            placeholder="/Users/you/Documents/Research vault"
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!source.trim() || plan.isPending} onClick={() => plan.mutate()}>
-            {plan.isPending ? <Spinner /> : <Icon name="input" />} Plan the merge
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AdaptiveDialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      size="form"
+      overline="Import"
+      title="Import into this workspace"
+      description={`${brand.name} takes a read-only snapshot of the folder and plans where each file goes here. Nothing is written until you bring it in.`}
+      closeOnOutsideClick={!source}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button loading={plan.isPending} onClick={go}>Continue</Button>
+        </>
+      }
+    >
+      <TextField
+        label="The folder's full path"
+        value={source}
+        onChange={(e) => {
+          setSource(e.target.value);
+          setError("");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") go();
+        }}
+        placeholder="/Users/you/Documents/Research vault"
+        error={error || undefined}
+        autoComplete="off"
+        spellCheck={false}
+      />
+    </AdaptiveDialog>
   );
 }

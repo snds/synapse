@@ -3,9 +3,10 @@ import brand from "@brand/brand.json";
 import {
   Badge, Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldLabel, Icon, Input,
   Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, NativeSelect, NativeSelectOption, Spinner, Switch,
+  useAppFrame,
 } from "@unicron/ui";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { DetailSheet, SheetSection } from "@/components/DetailSheet";
 import { Diff } from "@/components/Diff";
 import { api, parseDiff, toolJobsQuery } from "@/lib/engine";
@@ -16,7 +17,7 @@ import {
 import { busy, lastRun, type ToolJob } from "@/lib/tools";
 
 const DOCTOR = { tool: "workspace-doctor", run: "check" } as const;
-const LINE_ICON = { failed: "error", missing: "error", drift: "warning", note: "info", repaired: "build", info: "check" } as const;
+const LINE_ICON = { failed: "warning", missing: "warning", drift: "warning--alt", note: "information", repaired: "tools", info: "checkmark" } as const;
 const when = (s: number) => new Date(s * 1000).toLocaleString();
 const spec = (t: SetupTarget) => `${t.action === "uninstall" ? "Uninstall" : "Install"} ${t.name}${t.arg ? `=${t.arg}` : ""}`;
 
@@ -81,7 +82,7 @@ function Preview({ target, permissions, fingerprint, onClose }: {
       wide
       actions={
         <Button disabled={!p?.changes || !p.plan_sha || apply.isPending} onClick={() => p && apply.mutate(p)}>
-          {apply.isPending ? <Spinner /> : <Icon name="check" />} Apply
+          {apply.isPending ? <Spinner /> : <Icon name="checkmark" />} Apply
         </Button>
       }
     >
@@ -117,6 +118,8 @@ export function SetupSection() {
   const [target, setTarget] = useState<SetupTarget>();
   const [name, setName] = useState("");
   const [arg, setArg] = useState("");
+  // A phone's column is too narrow for a row's words beside its buttons: the buttons go under the words.
+  const below = useAppFrame().phone;
   const refresh = () => void queries.invalidateQueries({ queryKey: ["setup"] });
   const check = useMutation({
     mutationFn: () => api<ToolJob>("tool_run", { ...DOCTOR }),
@@ -140,7 +143,7 @@ export function SetupSection() {
     return (
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon"><Icon name="build" /></EmptyMedia>
+          <EmptyMedia variant="icon"><Icon name="tools" /></EmptyMedia>
           <EmptyTitle>This workspace has no installers</EmptyTitle>
           <EmptyDescription>{brand.name} looks for its doctor and installers in 00-bootstrap/doctor.</EmptyDescription>
         </EmptyHeader>
@@ -156,6 +159,15 @@ export function SetupSection() {
   const waiting = requests.filter((r) => r.state === "waiting");
   const chosen = name || s.installers[0] || "";
   const preview = (t: SetupTarget) => (s.approvals ? setTarget(t) : toast.error("This workspace's installers can't take approvals from the app yet."));
+  const requestActions = (r: (typeof requests)[number]) => (
+    <>
+      <Button variant="outline" onClick={() => preview({ name: r.installer, arg: r.arg ?? undefined, action: r.action, request: r.id })}><Icon name="view" /> Preview</Button>
+      <Button variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(r.id)}>Dismiss</Button>
+    </>
+  );
+  const problemAction = (installer: NonNullable<DoctorLine["installer"]>) => (
+    <Button variant="outline" onClick={() => preview(installer)}><Icon name="view" /> Preview {installer.name}</Button>
+  );
   return (
     <>
       <Preview target={target} permissions={s.permissions} fingerprint={s.fingerprint} onClose={() => setTarget(undefined)} />
@@ -165,7 +177,7 @@ export function SetupSection() {
       </p>
       {!s.approvals && (
         <Item variant="outline" size="sm">
-          <ItemMedia variant="icon"><Icon name="info" /></ItemMedia>
+          <ItemMedia variant="icon"><Icon name="information" /></ItemMedia>
           <ItemContent>
             <ItemTitle>This workspace's installers don't take approvals from the app yet</ItemTitle>
             <ItemDescription>They need the workspace's app-approval change (D147). Until it merges, status and drift still show here.</ItemDescription>
@@ -180,18 +192,14 @@ export function SetupSection() {
           <ItemGroup>
             {requests.map((r) => (
               <Item role="listitem" key={r.id} variant="outline" size="sm">
-                <ItemMedia variant="icon"><Icon name={r.state === "waiting" ? "pending" : r.state === "refused" ? "error" : "check_circle"} tone={r.state === "refused" ? "destructive" : undefined} /></ItemMedia>
+                <ItemMedia variant="icon"><Icon name={r.state === "waiting" ? "pending" : r.state === "refused" ? "warning" : "checkmark--outline"} tone={r.state === "refused" ? "destructive" : undefined} /></ItemMedia>
                 <ItemContent>
                   <ItemTitle>{spec({ name: r.installer, arg: r.arg ?? undefined, action: r.action })} {r.state !== "waiting" && <Badge variant="outline">{r.state}</Badge>}</ItemTitle>
                   <p className="text-sm text-muted-foreground">{r.why}</p>
                   <p className="text-xs text-muted-foreground">{r.from}, {when(r.created)}{r.note && ` · ${r.note}`}</p>
+                  {r.state === "waiting" && below && <div className="flex flex-wrap gap-2 pt-2">{requestActions(r)}</div>}
                 </ItemContent>
-                {r.state === "waiting" && (
-                  <ItemActions>
-                    <Button variant="outline" onClick={() => preview({ name: r.installer, arg: r.arg ?? undefined, action: r.action, request: r.id })}><Icon name="visibility" /> Preview</Button>
-                    <Button variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(r.id)}>Dismiss</Button>
-                  </ItemActions>
-                )}
+                {r.state === "waiting" && !below && <ItemActions>{requestActions(r)}</ItemActions>}
               </Item>
             ))}
           </ItemGroup>
@@ -200,7 +208,7 @@ export function SetupSection() {
 
       <Group title="Pinned rules" note={s.last_scheduled ? `The scheduled doctor last ran ${new Date(s.last_scheduled).toLocaleString()}.` : undefined}>
         <Item variant="outline" size="sm">
-          <ItemMedia variant="icon"><Icon name={pin.tone === "ok" ? "check_circle" : pin.tone === "warn" ? "warning" : "info"} /></ItemMedia>
+          <ItemMedia variant="icon"><Icon name={pin.tone === "ok" ? "checkmark--outline" : pin.tone === "warn" ? "warning--alt" : "information"} /></ItemMedia>
           <ItemContent>
             <ItemTitle>{pin.text}</ItemTitle>
             <ItemDescription>
@@ -208,7 +216,7 @@ export function SetupSection() {
             </ItemDescription>
           </ItemContent>
           {pin.tone !== "ok" && s.installers.includes("pin") && (
-            <ItemActions><Button variant="outline" onClick={() => preview({ name: "pin" })}><Icon name="visibility" /> Preview pin</Button></ItemActions>
+            <ItemActions><Button variant="outline" onClick={() => preview({ name: "pin" })}><Icon name="view" /> Preview pin</Button></ItemActions>
           )}
         </Item>
       </Group>
@@ -222,19 +230,18 @@ export function SetupSection() {
             </ItemTitle>
             {last?.state === "done" && <ItemDescription>Checked {new Date(last.started).toLocaleString()}{last.passed === false && problems.length === 0 ? ", and it failed without naming why: see Health's Tools." : ""}</ItemDescription>}
           </ItemContent>
-          <ItemActions><Button variant="outline" disabled={!!running} onClick={() => check.mutate()}><Icon name="refresh" /> Check now</Button></ItemActions>
+          <ItemActions><Button variant="outline" disabled={!!running} onClick={() => check.mutate()}><Icon name="renew" /> Check now</Button></ItemActions>
         </Item>
         {problems.length > 0 && (
           <ItemGroup>
             {problems.map((l, n) => (
               <Item role="listitem" key={n} variant="outline" size="sm">
                 <ItemMedia variant="icon"><Icon name={LINE_ICON[l.level]} tone={l.level === "failed" || l.level === "missing" ? "destructive" : undefined} /></ItemMedia>
-                <ItemContent><p className="text-sm break-words">{l.text}</p></ItemContent>
-                {l.installer && s.installers.includes(l.installer.name) && (
-                  <ItemActions>
-                    <Button variant="outline" onClick={() => preview(l.installer!)}><Icon name="visibility" /> Preview {l.installer.name}</Button>
-                  </ItemActions>
-                )}
+                <ItemContent>
+                  <p className="text-sm break-words">{l.text}</p>
+                  {l.installer && s.installers.includes(l.installer.name) && below && <div className="flex pt-2">{problemAction(l.installer)}</div>}
+                </ItemContent>
+                {l.installer && s.installers.includes(l.installer.name) && !below && <ItemActions>{problemAction(l.installer)}</ItemActions>}
               </Item>
             ))}
           </ItemGroup>
@@ -262,7 +269,7 @@ export function SetupSection() {
             </Field>
           </div>
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={!chosen || !s.approvals}><Icon name="visibility" /> Preview</Button>
+            <Button type="submit" disabled={!chosen || !s.approvals}><Icon name="view" /> Preview</Button>
             <FieldDescription>A preview writes nothing. You apply it from there.</FieldDescription>
           </div>
         </form>
@@ -275,7 +282,7 @@ export function SetupSection() {
           <ItemGroup>
             {s.permissions.map((p) => (
               <Item role="listitem" key={p.installer} variant="outline" size="sm">
-                <ItemMedia variant="icon"><Icon name={permissionHolds(p, s.fingerprint) ? "bolt" : "pause_circle"} /></ItemMedia>
+                <ItemMedia variant="icon"><Icon name={permissionHolds(p, s.fingerprint) ? "flash" : "pause--outline"} /></ItemMedia>
                 <ItemContent>
                   <ItemTitle>{p.installer} {!permissionHolds(p, s.fingerprint) && <Badge variant="outline">Paused: the scripts changed</Badge>}</ItemTitle>
                   <ItemDescription>Given {when(p.granted)}</ItemDescription>
@@ -292,7 +299,7 @@ export function SetupSection() {
           <ItemGroup>
             {s.runs.slice(0, 8).map((r) => (
               <Item role="listitem" key={`${r.at}-${r.label}`} variant="outline" size="sm">
-                <ItemMedia variant="icon"><Icon name={r.ok ? "check_circle" : "error"} tone={r.ok ? undefined : "destructive"} /></ItemMedia>
+                <ItemMedia variant="icon"><Icon name={r.ok ? "checkmark--outline" : "warning"} tone={r.ok ? undefined : "destructive"} /></ItemMedia>
                 <ItemContent>
                   <ItemTitle><span className="font-mono">{r.label}</span></ItemTitle>
                   <ItemDescription>{when(r.at)} · {r.by === "standing" ? "on its own, by your standing permission" : "approved by you"}{!r.ok && ` · exit ${r.exit_code}`}</ItemDescription>

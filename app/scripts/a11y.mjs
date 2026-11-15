@@ -4,7 +4,14 @@
 // uses the Chrome or Chromium already on the machine (GitHub's runners have one).
 //
 // The app runs on its sample data (a plain browser has no engine), so every screen renders the
-// same components it does in the app.
+// same components it does in the app. The screens are listed in screens.mjs, and the browser is
+// driven through headless.mjs; shots.mjs (the screenshots) shares both.
+//
+// The sample opens every page load with a question in a dialog, and an agent's call follows a few
+// seconds later (screens.mjs, INTERRUPTIONS). Until 2026-11-13 this check never answered them, so
+// on most screens axe judged the dialog and skipped the page behind it. Now each is checked while
+// it's on show, then answered as a person would, and each screen is reached by its address in that
+// same window (headless.mjs, walk). A screen that a dialog still covers fails the run.
 //
 // The gate: WCAG 2.2 A and AA, except for contrast, where APCA is primary and WCAG is the fallback
 // (Sean, 2026-10-17). Text contrast is gated on APCA Bronze, APCA's minimum (apca-check's rules on
@@ -13,6 +20,18 @@
 // (the size-and-weight target), and best practices. Non-text contrast (borders, icons, focus rings)
 // isn't checked by either rule set; it stays with the visual review.
 //
+// Every screen is walked twice: in a desktop window (1280×800) and as a phone (390×844, touch),
+// where the shell is the phone's floating chrome and every layer is a sheet. The same gate rules
+// apply to both. A screen's line in the report is its name, with "@ phone" for the phone's walk.
+//
+// On the phone's walk each control's touch target is measured too (Unicron contract 6.6: 44 px,
+// counting the hit area a control extends beyond its box). A target under 44 px fails the run
+// when it is in the shell's chrome, or on a screen whose entry has `sean` (a screen built to the
+// 2026-11 design; an entry marked `sean.pending` is one Sean will be sent, not rebuilt yet); on a
+// screen not rebuilt yet it is listed, not gating, for the lane that rebuilds it. On the same
+// screens the phone's layout is checked: no text squeezed into a column a few words wide, and no
+// control running off the right edge (SQUEEZED).
+//
 // A clean run means no violation a machine can detect, never "accessible": automated rules find
 // roughly a third of real problems. Keyboard paths and screen-reader use still need people.
 //
@@ -20,12 +39,12 @@
 //   Without --url it builds the app if needed and serves dist/ with `vite preview`.
 //   CHROME=<path> picks the browser.
 
-import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "vite";
+import { build, preview } from "vite";
+import { findChrome, launch, resize, walk } from "./headless.mjs";
+import { INTERRUPTIONS, SCREENS, THEMES } from "./screens.mjs";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -34,51 +53,97 @@ const opt = (name) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
-/** Every screen, and the states that open over one. */
-const SCREENS = [
-  { name: "Home", route: "/" },
-  { name: "Health: issues", route: "/health" },
-  { name: "Health: an issue's sheet", route: "/health?issue=frontmatter.portable%3A07-projects%2F18-bootstrap-generator%2FSPEC.md" },
-  { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file" },
-  { name: "Health: tools", route: "/health?tab=tools" },
-  { name: "Health: a tool run's sheet", route: "/health?tab=tools&run=run-2" },
-  { name: "Health: create and import", route: "/health?tab=scores" },
-  { name: "Harnesses", route: "/harnesses" },
-  { name: "Harnesses: a harness's sheet", route: "/harnesses?harness=visual-qa.literal" },
-  { name: "Harnesses: a run waiting for a person", route: "/harnesses?run=run-98163414cc31b57a" },
-  { name: "History", route: "/history" },
-  { name: "History: an override's sheet", route: "/history?override=ovr-20261029-1a2b3c" },
-  { name: "Library", route: "/library" },
-  { name: "Library: a file open", route: "/library?file=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
-  { name: "Graph", route: "/graph" },
-  { name: "Graph: a node's sheet", route: "/graph?node=03-skills%2Flead-ui-designer%2FSKILL.md" },
-  { name: "Graph: the list", route: "/graph?view=list" },
-  { name: "Projects", route: "/projects" },
-  { name: "Projects: a link to a status-page item", route: "/projects?item=test-c8" },
-  { name: "Library: a link to a heading", route: "/library?file=03-skills%2Fuid-color-for-ui%2FSKILL.md&item=contrast" },
-  { name: "Domains & skills: a skill's sheet", route: "/skills?skill=03-skills%2Fuid-color-for-ui%2FSKILL.md" },
-  { name: "A skill's page", route: "/skill?path=03-skills%2Fdesign-foundations%2FSKILL.md" },
-  { name: "Settings: general", route: "/settings" },
-  { name: "Settings: an agent app's sheet", route: "/settings?section=apps&app=claude-code" },
-  { name: "Settings: a section for later", route: "/settings?section=plugins" },
-  { name: "Settings: Personas & access", route: "/settings?section=personas" },
-  { name: "Settings: Identities & access, identities", route: "/settings?section=access" },
-  { name: "Settings: Identities & access, rules and the tester", route: "/settings?section=access&tab=rules" },
-  { name: "Settings: Identities & access, activity", route: "/settings?section=access&tab=activity" },
-  { name: "Settings: Workspace setup", route: "/settings?section=setup" },
-  { name: "Settings: About", route: "/settings?section=about" },
-  { name: "Import: ready to scan", route: "/import?id=imp-sample-2" },
-  { name: "Import: the review", route: "/import?id=imp-sample-1" },
-  { name: "Import: a finding's sheet", route: "/import?id=imp-sample-1&finding=f-imp-sample-1-0003" },
-  { name: "Import into this workspace", route: "/merge" },
-  { name: "Create: the first step", route: "/create" },
-  {
-    name: "Command palette",
-    route: "/",
-    open: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }))`,
-  },
+/**
+ * Script: text squeezed into a column too narrow to read, and controls that run off the screen's
+ * right edge, on show now. Squeezed: a run of text of more than 8 characters, under 80 px wide and
+ * taller than three of its lines (a label column a phone left 40 px, so help wraps a word a line).
+ * Run on the phone's walk; it gates on built screens, as the touch targets do.
+ */
+const SQUEEZED = `(() => {
+  const out = [];
+  const top = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].filter((d) => d.getClientRects().length).pop();
+  const root = top ?? document.body;
+  // A control in a row that scrolls sideways (a chip row) is meant to run past the edge.
+  const scrolls = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX)) return true; return false; };
+  for (const el of root.querySelectorAll("*")) {
+    if (el.closest("[inert], [aria-hidden='true'], [data-sonner-toaster], svg")) continue;
+    if (!el.getClientRects().length) continue;
+    const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    if (text.length > 8 && r.width > 0 && r.width < 80) {
+      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+      if (r.height > 3 * lh + 1) out.push({ what: "squeezed", text: text.slice(0, 30), w: Math.round(r.width) });
+    }
+    if (el.matches("input, select, textarea, button, [role=combobox]") && r.width > 0 && r.right > innerWidth + 1 && !scrolls(el)) {
+      out.push({ what: "past the edge", text: (el.getAttribute("aria-label") || el.textContent || el.id || el.tagName).trim().slice(0, 30), w: Math.round(r.right) });
+    }
+  }
+  return out;
+})()`;
+
+/** The two walks: a desktop window, and a phone held upright (touch, so pointers are coarse). */
+const VIEWPORTS = [
+  { name: "desktop", width: 1280, height: 800, mobile: false },
+  { name: "phone", width: 390, height: 844, mobile: true },
 ];
-const THEMES = ["light", "dark"];
+/** The least a touch target measures, each way (Unicron's `--size-touch-min`). */
+const TOUCH_MIN = 44;
+
+/**
+ * Script: every control on show whose touch target is under `TOUCH_MIN` px wide or tall. A
+ * control's target is its own box, or the larger hit area it extends with a pseudo-element
+ * (Unicron's `hit-area`), or the label that wraps it. Left out: controls that can't be pressed
+ * (disabled, hidden, inert, under a modal layer), links inside a sentence (WCAG 2.5.8's inline
+ * exception), and the browser's own controls. `chrome` says the control is the shell's.
+ */
+const TOUCH_TARGETS = `(() => {
+  const MIN = ${TOUCH_MIN};
+  const out = [];
+  const px = (v) => (v.endsWith("px") ? parseFloat(v) : 0);
+  const size = (el) => {
+    const r = el.getBoundingClientRect();
+    let w = r.width, h = r.height;
+    for (const pseudo of ["::before", "::after"]) {
+      const s = getComputedStyle(el, pseudo);
+      if (s.content === "none" || s.position !== "absolute" || s.pointerEvents === "none") continue;
+      w = Math.max(w, px(s.width));
+      h = Math.max(h, px(s.height));
+    }
+    return { w, h, r };
+  };
+  const top = [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].filter((d) => d.getClientRects().length).pop();
+  for (const el of document.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=checkbox], [role=radio], [role=switch], [role=option]")) {
+    if (el.disabled || el.getAttribute("aria-disabled") === "true" || el.getAttribute("aria-hidden") === "true") continue;
+    if (el.closest("[inert], [aria-hidden='true'], [data-sonner-toaster]")) continue;
+    if (top && !top.contains(el)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden" || cs.display === "none" || cs.pointerEvents === "none" || !el.getClientRects().length) continue;
+    let { w, h, r } = size(el);
+    if (w === 0 || h === 0) continue;
+    // A visually hidden input (a switch's, a checkbox's) is pressed through what draws it.
+    if (w <= 1 || h <= 1) continue;
+    // A link or button in a line of text.
+    if (cs.display === "inline" && el.parentElement && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const label = el.closest("label");
+    if (label) {
+      const l = size(label);
+      w = Math.max(w, l.w);
+      h = Math.max(h, l.h);
+    }
+    // A control that fills a row someone else sized (a stretched link over a list row) takes the row's target.
+    if (w >= MIN - 0.5 && h >= MIN - 0.5) continue;
+    const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || el.getAttribute("placeholder") || "").trim().replace(/\\s+/g, " ").slice(0, 40);
+    out.push({
+      what: el.tagName.toLowerCase() + (el.getAttribute("data-slot") ? "[data-slot=" + el.getAttribute("data-slot") + "]" : el.getAttribute("role") ? "[role=" + el.getAttribute("role") + "]" : ""),
+      name,
+      w: Math.round(w), h: Math.round(h),
+      chrome: !!el.closest("[data-slot=app-frame-top-row], [data-slot=app-frame-bottom-row], [data-slot=accessory], [data-slot=tab-bar], [data-slot=page-head], [data-slot=app-frame-page-head], [data-slot=top-bar]"),
+    });
+  }
+  return out;
+})()`;
+
 const GATE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "apca-bronze"];
 /** Rules that report without gating: WCAG's contrast ratio is the fallback; Silver+ is the target. */
 const ADVISORY = new Set(["color-contrast", "color-contrast-apca-silver"]);
@@ -98,97 +163,23 @@ async function apcaBundle() {
   return (Array.isArray(out) ? out[0] : out).output[0].code;
 }
 
-function findChrome() {
-  if (process.env.CHROME) return process.env.CHROME;
-  const mac = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  ];
-  for (const p of mac) if (fs.existsSync(p)) return p;
-  for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
-    const r = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" });
-    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
-  }
-  return null;
-}
-
-/** Waits for a line matching `re` on a stream; resolves with the match. */
-function waitFor(stream, re, ms) {
-  return new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error(`timed out waiting for ${re}`)), ms);
-    stream.on("data", (d) => {
-      buf += d.toString();
-      const m = re.exec(buf);
-      if (m) {
-        clearTimeout(timer);
-        resolve(m);
-      }
-    });
-  });
-}
-
+/**
+ * Serves dist/ from this process, so the server can't outlive the run: a child `npx vite preview`
+ * left its vite grandchild listening after every run. A11Y_PORT picks the first port to try;
+ * a taken port moves to the next free one, and the URL the server reports is the one used.
+ */
 async function serve() {
   if (!fs.existsSync(path.join(APP, "dist", "index.html"))) {
-    const b = spawnSync("npx", ["vite", "build"], { cwd: APP, stdio: "inherit" });
-    if (b.status) throw new Error("the app didn't build");
+    await build({ root: APP, logLevel: "error" });
   }
-  const port = 4300 + Math.floor(Math.random() * 500);
-  const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
-    cwd: APP,
-    env: { ...process.env, NO_COLOR: "1" },
-  });
-  const url = `http://localhost:${port}`;
-  // Ready when it answers (its log is colored on CI, so it isn't parsed).
-  for (let waited = 0; ; waited += 200) {
-    if (await fetch(url).then((r) => r.ok, () => false)) break;
-    if (waited > 30_000 || server.exitCode !== null) throw new Error("vite preview didn't start");
-    await sleep(200);
-  }
-  return { url, stop: () => server.kill() };
+  const port = Number(process.env.A11Y_PORT) || 4300 + Math.floor(Math.random() * 500);
+  const server = await preview({ root: APP, logLevel: "error", preview: { port, strictPort: false } });
+  const url = server.resolvedUrls?.local[0]?.replace(/\/$/, "");
+  if (!url) throw new Error("vite preview didn't start");
+  const stop = () => new Promise((r) => server.httpServer.close(() => r()));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop().finally(() => process.exit(130)));
+  return { url, stop };
 }
-
-/** A minimal DevTools protocol client over Node's built-in WebSocket. */
-async function connect(wsUrl) {
-  const ws = new WebSocket(wsUrl);
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = reject;
-  });
-  let next = 1;
-  const pending = new Map();
-  const listeners = [];
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
-      pending.delete(msg.id);
-      if (msg.error) reject(new Error(`${msg.error.message}`));
-      else resolve(msg.result);
-    } else if (msg.method) {
-      for (const l of listeners) l(msg);
-    }
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = next++;
-      pending.set(id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  const once = (method, sessionId) =>
-    new Promise((resolve) => {
-      const l = (msg) => {
-        if (msg.method === method && msg.sessionId === sessionId) {
-          listeners.splice(listeners.indexOf(l), 1);
-          resolve(msg.params);
-        }
-      };
-      listeners.push(l);
-    });
-  return { send, once, close: () => ws.close() };
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   const chromePath = findChrome();
@@ -197,79 +188,50 @@ async function main() {
     return 2;
   }
   const served = opt("--url") ? { url: opt("--url"), stop: () => {} } : await serve();
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "sy-a11y-"));
-  const chrome = spawn(chromePath, [
-    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--window-size=1280,800",
-    // WebGL in software, for the graph, where there's no GPU (CI).
-    "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank",
-  ]);
   const findings = [];
   const screens = [];
   let unmeasured = 0;
   const unmeasuredWhy = [];
+  /** Screens the walk couldn't reach (a dialog still covered it, or it never rendered): a failed run. */
+  const unreached = [];
+  /** Sample interruptions that never showed: noted, since there was nothing to check. */
+  const missing = new Set();
+  const asked = new Set();
+  /** Every screen state walked, by name and size; and the sizes walked. */
+  const states = new Set();
+  const walked = new Set();
+  /** Touch targets under the least size, from the phone's walk. */
+  const small = [];
+  const squeezed = [];
+  let browser;
   try {
-    const [, wsUrl] = await waitFor(chrome.stderr, /DevTools listening on (ws:\/\/\S+)/, 30_000);
-    const cdp = await connect(wsUrl);
-    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
-    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
-    const page = (method, params) => cdp.send(method, params, sessionId);
-    await page("Page.enable");
-    await page("Runtime.enable");
-    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    browser = await launch(chromePath, { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height, profile: "sy-a11y-" });
+    const { page, evaluate } = browser;
     const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
     const apca = await apcaBundle();
-    const evaluate = async (expression) => {
-      const r = await page("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-      return r.result.value;
-    };
-    for (const theme of THEMES) {
+    for (const viewport of VIEWPORTS) for (const theme of THEMES) {
+      await resize(browser, { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.mobile });
+      await page("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
       await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      for (const screen of SCREENS) {
-        // A new document per screen, so each starts clean. (A query string before the hash would
-        // reach the router as part of the route's own parameters.)
-        let loaded = cdp.once("Page.loadEventFired", sessionId);
-        await page("Page.navigate", { url: "about:blank" });
-        await loaded;
-        loaded = cdp.once("Page.loadEventFired", sessionId);
-        await page("Page.navigate", { url: `${served.url}/#${screen.route}` });
-        await loaded;
-        // Let lazy screens load and sample data render.
-        for (let i = 0; i < 40; i++) {
-          const busy = await evaluate(`!document.querySelector("main") || !!document.querySelector("[data-slot=spinner], .animate-spin")`);
-          if (!busy) break;
-          await sleep(100);
-        }
-        // Icons are a font: until it has loaded, a glyph reads as its name ("contrast"), and axe
-        // judges that text. Check what a person sees, with the fonts in.
-        await evaluate(`document.fonts.ready.then(() => document.fonts.status)`);
-        if (screen.open) {
-          await evaluate(screen.open);
-          await sleep(400);
-        }
-        await sleep(300);
-        // Contrast is measured at rest: a sheet still fading in reads as low contrast. Wait for every
-        // finite animation and transition (spinners and the graph loop run forever), and again for
-        // any that start meanwhile (a sheet can open once its data arrives, after the first wait):
-        // at rest means none running across two quiet checks 100 ms apart, at most 3 s in all.
-        await evaluate(`(async () => {
-          const running = () => document.getAnimations().filter((a) =>
-            a.effect && a.effect.getTiming().iterations !== Infinity && a.playState === "running");
-          const end = Date.now() + 3000;
-          let quiet = 0;
-          while (quiet < 2 && Date.now() < end) {
-            const now = running();
-            if (now.length === 0) quiet++;
-            else {
-              quiet = 0;
-              await Promise.race([Promise.all(now.map((a) => a.finished.catch(() => null))),
-                new Promise((r) => setTimeout(r, Math.max(0, end - Date.now())))]);
-            }
-            await new Promise((r) => setTimeout(r, 100));
-          }
-          return true;
-        })()`);
+      const phone = viewport.name === "phone";
+      // A state that exists only in a wider window (the open sidebar's menu) or a narrower one
+      // (the phone's chrome) is left out of the other walk, as the screenshots leave it out.
+      const widthOf = (sc) => sc.viewport?.width ?? viewport.width;
+      const list = SCREENS.filter((sc) => (!sc.minWidth || widthOf(sc) >= sc.minWidth) && (!sc.maxWidth || widthOf(sc) <= sc.maxWidth));
+      walked.add(viewport.name);
+      for (const sc of list) states.add(`${sc.name}@${viewport.name}`);
+      /** A screen built to the design at this size: its entry has `sean`, not `pending`, and isn't for another size only. */
+      const built = (e) => !!e.sean && !e.sean.pending && (!e.sean.only || e.sean.only.includes(viewport.name));
+      /** The touch targets on show now (the phone's walk only), recorded under `name`. `built`: the screen is one built to the design. */
+      const touch = async (name, built) => {
+        if (!phone) return;
+        if (!(await evaluate(`matchMedia("(pointer: coarse)").matches`))) throw new Error("the phone's walk isn't reporting a touch screen, so touch targets can't be measured");
+        for (const t of await evaluate(TOUCH_TARGETS)) small.push({ ...t, screen: name, theme, gate: t.chrome || built });
+        if (built) for (const t of await evaluate(SQUEEZED)) squeezed.push({ ...t, screen: name, theme });
+      };
+      /** axe on what's on show now, recorded under `name`. */
+      const check = async (plain) => {
+        const name = phone ? `${plain} @ phone` : plain;
         if (!(await evaluate(`typeof window.axe === "object"`))) {
           await evaluate(axe);
           await evaluate(apca);
@@ -284,39 +246,45 @@ async function main() {
         }))`);
         const result = run.violations;
         unmeasured += run.unmeasured;
-        unmeasuredWhy.push(...run.unmeasuredWhy.map(([t, m]) => ({ screen: screen.name, theme, target: t, why: m })));
-        screens.push({ screen: screen.name, theme, violations: result.length });
+        unmeasuredWhy.push(...run.unmeasuredWhy.map(([t, m]) => ({ screen: name, theme, target: t, why: m })));
+        screens.push({ screen: name, theme, violations: result.length });
         for (const v of result) {
           const gate = !ADVISORY.has(v.rule) && v.tags.some((t) => GATE_TAGS.includes(t));
           findings.push({
-            id: `${v.rule}@${screen.name}/${theme}`,
+            id: `${v.rule}@${name}/${theme}`,
             severity: v.impact,
             rule: v.rule,
             selector: v.nodes[0]?.target ?? "",
             message: v.help,
             wcag: v.tags.filter((t) => /^wcag\d/.test(t)),
             gate,
-            screen: screen.name,
+            screen: name,
             theme,
             nodes: v.nodes.length,
             examples: v.nodes,
             url: v.url,
           });
         }
-      }
+      };
+      // Each interruption is checked while it's on show; then it's answered and each screen behind
+      // it is checked (headless.mjs, walk).
+      await walk(browser, served.url, list, INTERRUPTIONS, {
+        interruption: async (it) => {
+          asked.add(`${it.name}@${viewport.name}`);
+          await check(it.name);
+          await touch(`${it.name} @ phone`, built(it));
+        },
+        screen: async (screen) => {
+          await check(screen.name);
+          await touch(`${screen.name} @ phone`, built(screen));
+        },
+        failed: (screen, e) => unreached.push({ screen: phone ? `${screen.name} @ phone` : screen.name, theme, why: e.message }),
+        missing: (name) => missing.add(`"${name}" (${viewport.name}, ${theme})`),
+      });
     }
-    cdp.close();
   } finally {
-    // Chrome writes to its profile while it shuts down: wait for it, then clean up, best effort.
-    const exited = chrome.exitCode !== null ? Promise.resolve() : new Promise((r) => chrome.once("exit", r));
-    chrome.kill();
-    await Promise.race([exited, sleep(5000)]);
-    served.stop();
-    try {
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    } catch {
-      // A leftover temporary folder isn't a failed check.
-    }
+    await browser?.close();
+    await served.stop();
   }
 
   const serious = findings.filter((f) => f.gate && (f.severity === "serious" || f.severity === "critical"));
@@ -327,15 +295,35 @@ async function main() {
     byRule.set(key, [...(byRule.get(key) ?? []), f]);
   }
   const count = (rule) => findings.filter((f) => f.rule === rule).reduce((a, f) => a + f.nodes, 0);
-  console.log(`S10 axe-core: ${SCREENS.length} screens × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
+  const sizes = VIEWPORTS.filter((v) => walked.has(v.name)).map((v) => `${v.name} ${v.width}×${v.height}`).join(" and ");
+  console.log(`S10 axe-core: ${states.size} screen states and ${asked.size} sample interruptions (${sizes}) × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
   console.log(`  contrast: APCA Bronze ${count("color-contrast-apca-bronze")} elements below; Silver+ ${count("color-contrast-apca-silver")}; WCAG fallback ${count("color-contrast")}; ${unmeasured} couldn't be measured`);
   for (const [rule, list] of [...byRule].sort()) {
     const where = [...new Set(list.map((f) => `${f.screen}/${f.theme}`))];
     console.log(`  ${rule}: ${list.reduce((a, f) => a + f.nodes, 0)} elements on ${where.length} screen states, e.g. ${list[0].selector} (${where.slice(0, 3).join("; ")})`);
   }
+  // Touch targets, from the phone's walk: the same control on many screens is one line.
+  const targets = (list) => {
+    const by = new Map();
+    for (const t of list) {
+      const key = `${t.what} "${t.name}" ${t.w}×${t.h}`;
+      by.set(key, [...(by.get(key) ?? []), t.screen]);
+    }
+    return [...by].map(([key, where]) => ({ key, screens: [...new Set(where)] }));
+  };
+  const smallGate = targets(small.filter((t) => t.gate));
+  const smallNoted = targets(small.filter((t) => !t.gate));
+  console.log(`  touch targets (phone, ${TOUCH_MIN} px): ${smallGate.length} under it in the chrome or on a built screen; ${smallNoted.length} on screens not rebuilt yet (listed in --out, not gating)`);
+  for (const t of smallGate) console.log(`  TOUCH ${t.key} on ${t.screens.length} screen states, e.g. ${t.screens.slice(0, 2).join("; ")}`);
+  console.log(`  phone layout: ${squeezed.length} squeezed texts or controls past the edge on built screens`);
+  for (const t of squeezed.slice(0, 20)) console.log(`  LAYOUT ${t.what} "${t.text}" (${t.w} px) on ${t.screen}/${t.theme}`);
+  for (const u of unreached) console.log(`  NOT CHECKED ${u.screen}/${u.theme}: ${u.why}`);
+  for (const m of missing) console.log(`  note: the sample's ${m} never showed; if it no longer has it, take it out of INTERRUPTIONS in screens.mjs`);
   const out = opt("--out");
-  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy }, null, 2));
-  return serious.length ? 1 : 0;
+  if (out) fs.writeFileSync(out, JSON.stringify({ screens, findings, unmeasured, unmeasuredWhy, unreached, touch: { min: TOUCH_MIN, gate: smallGate, advisory: smallNoted }, squeezed }, null, 2));
+  // A screen that couldn't be reached wasn't checked, so the run can't pass; nor can one with a
+  // touch target too small in the chrome or on a built screen.
+  return serious.length || unreached.length || smallGate.length || squeezed.length ? 1 : 0;
 }
 
 main().then(

@@ -89,8 +89,12 @@ export function timed(v: ApprovalsView, before: TimedView | undefined, now: numb
   return { ...v, waiting: v.waiting.map((w) => ({ ...w, deadline: known.get(w.n) ?? now + w.refused_in * 1000 })) };
 }
 
-/** Keeps the view current from the shell's events. `onNew` hears of each call the page hadn't seen. */
-export function followApprovals(queries: QueryClient, onNew: (w: Timed) => void, client: ApprovalsClient = approvals): void {
+/**
+ * Keeps the view current from the shell's events. `onNew` hears of each call the page hadn't
+ * seen. The page raises nothing for one: the needs-you block, or the phone's strip, shows it
+ * (the briefs' Y-26: a call is not finished, so it gets no toast).
+ */
+export function followApprovals(queries: QueryClient, onNew: (w: Timed) => void = () => {}, client: ApprovalsClient = approvals): void {
   void client.onView((v) => {
     const before = queries.getQueryData<TimedView>(approvalsQuery.queryKey);
     const next = timed(v, before, Date.now());
@@ -99,7 +103,7 @@ export function followApprovals(queries: QueryClient, onNew: (w: Timed) => void,
   });
 }
 
-/** Asks for the list to open: a toast's Review, the rail, a click on the notification. */
+/** Asks for the layer to open: the needs-you block's Answer, the strip's, a click on the notification. */
 const openers = new Set<() => void>();
 export function openApprovals(): void {
   for (const o of openers) o();
@@ -108,6 +112,24 @@ export function openApprovals(): void {
 export function onOpenApprovals(handler: () => void): () => void {
   openers.add(handler);
   return () => openers.delete(handler);
+}
+
+/**
+ * Whether the Ask first layer is open. While it is, the layer itself shows the calls, so the
+ * needs-you block and the phone's strip leave them out: one yellow shape for one thing (Y-04).
+ */
+let layerOpen = false;
+const layerListeners = new Set<() => void>();
+export function setApprovalsLayerOpen(open: boolean): void {
+  if (layerOpen === open) return;
+  layerOpen = open;
+  for (const l of layerListeners) l();
+}
+export const approvalsLayerOpen = (): boolean => layerOpen;
+/** Hears each change of `approvalsLayerOpen`; returns the unsubscribe. */
+export function onApprovalsLayerChange(listener: () => void): () => void {
+  layerListeners.add(listener);
+  return () => void layerListeners.delete(listener);
 }
 
 /** The calls in `next` that weren't in `before`. */
@@ -121,26 +143,69 @@ export function secondsLeft(deadline: number, now: number): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
-/** The time left, as the sheet shows it: "1:42 left", "Out of time". */
+/**
+ * A countdown as every app writes one (cross-app decisions 13): `MM:SS` with a leading zero
+ * ("01:42"), and `NN S` under a minute ("45 S"). Unicron's `formatPromptCountdown` writes the same
+ * from milliseconds; this one is here so the words can be tested without a browser.
+ */
+export function countdown(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  if (s < 60) return `${String(s).padStart(2, "0")} S`;
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The time left, as a row shows it: "01:42", "45 S", "Out of time". */
 export function timeLeft(deadline: number, now: number): string {
   const s = secondsLeft(deadline, now);
-  if (s === 0) return "Out of time";
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} left`;
+  return s === 0 ? OUT_OF_TIME : countdown(s);
 }
+
+/** What a call that ran out reads, until the next update takes it off the list. */
+export const OUT_OF_TIME = "Out of time";
 
 /** The same, read aloud: "1 minute 42 seconds left". */
 export function timeLeftSpoken(deadline: number, now: number): string {
   const s = secondsLeft(deadline, now);
-  if (s === 0) return "Out of time";
+  if (s === 0) return OUT_OF_TIME;
   const m = Math.floor(s / 60);
   const parts = [m > 0 ? `${m} ${m === 1 ? "minute" : "minutes"}` : "", s % 60 > 0 ? `${s % 60} ${s % 60 === 1 ? "second" : "seconds"}` : ""];
   return `${parts.filter(Boolean).join(" ")} left`;
 }
 
+/**
+ * The moments a waiting call is said aloud, in seconds left (Y-26; contract 5.1c C7): the timer on
+ * screen is hidden from a screen reader, which hears the call when it arrives and at these three
+ * points, never each second.
+ */
+export const SPOKEN_AT = [60, 30, 10] as const;
+
+/**
+ * The point a call just passed: `before` and `now` are the seconds left on two looks at the
+ * clock, a second or so apart. Null between points, and once time is up. A look that skipped
+ * several points (a tab that slept) says the latest one only.
+ */
+export function spokenPoint(before: number, now: number): (typeof SPOKEN_AT)[number] | null {
+  if (now <= 0 || now >= before) return null;
+  const passed = SPOKEN_AT.filter((p) => before > p && now <= p);
+  return passed.length ? passed[passed.length - 1] : null;
+}
+
+/** What is said at a point: "30 seconds left to answer create_issue on Linear." */
+export function spokenAt(point: (typeof SPOKEN_AT)[number], w: Pick<Waiting, "tool" | "service">): string {
+  return `${point === 60 ? "1 minute" : `${point} seconds`} left to answer ${callSummary(w)}.`;
+}
+
+/** What is said when a call arrives: "An agent asks first: create_issue on Linear. 2 minutes to answer." */
+export function spokenArrival(w: Pick<Waiting, "tool" | "service" | "refused_in">): string {
+  const m = Math.floor(w.refused_in / 60);
+  const time = w.refused_in >= 60 ? `${m} ${m === 1 ? "minute" : "minutes"}` : `${w.refused_in} seconds`;
+  return `An agent asks first: ${callSummary(w)}. ${time} to answer.`;
+}
+
 /** Under 20 seconds: the countdown turns to a warning. */
 export const URGENT_S = 20;
 
-/** How many calls wait, for the rail's count. */
+/** How many calls wait, for the layer's overline. */
 export function waitingCount(v: Pick<ApprovalsView, "waiting"> | undefined): number {
   return v?.waiting.length ?? 0;
 }
@@ -156,13 +221,24 @@ export function callSummary(w: Pick<Waiting, "tool" | "service">): string {
   return `${w.tool} on ${serviceName(w.service)}`;
 }
 
-/** What the agent sent, for the sheet: its words exactly, or a sentence when it sent none. */
+/** The most of an agent's words the layer shows: what the access process itself cuts them to. */
+export const ARGUMENTS_MAX = 400;
+
+/** What the agent sent, for the layer: its words exactly (400 characters at most), or a sentence when it sent none. */
 export function argumentsShown(w: Pick<Waiting, "arguments">): { text: string; empty: boolean } {
-  return w.arguments.trim() === "" ? { text: "The agent sent no arguments.", empty: true } : { text: w.arguments, empty: false };
+  return w.arguments.trim() === "" ? { text: "No arguments.", empty: true } : { text: w.arguments.slice(0, ARGUMENTS_MAX), empty: false };
 }
 
-/** The label over the arguments: they're the agent's, and nothing checked them. */
-export const ARGUMENTS_LABEL = "The agent's words, not checked";
+/** The label over the arguments: they're the agent's, and nothing checked them. The overline role sets the capitals. */
+export const ARGUMENTS_LABEL = "What the agent wrote // not checked";
+
+/** The layer's one line under its title. */
+export const ASK_FIRST_LINE = "Each answer covers one call. No answer in 2 minutes is a no.";
+
+/** The toast after an answer: no full stop, the call named (cross-app decisions 12). */
+export function answeredWords(allow: boolean, w: Pick<Waiting, "tool" | "service">): string {
+  return `${allow ? "Allowed once" : "Denied"}: ${callSummary(w)}`;
+}
 
 /** What the sheet says when the app can't see the list, or null when it can. */
 export function reachMessage(v: Pick<ApprovalsView, "reach" | "reason" | "fix"> | undefined): { title: string; body: string } | null {
@@ -179,13 +255,8 @@ export function reachMessage(v: Pick<ApprovalsView, "reach" | "reason" | "fix"> 
   }
 }
 
-/** The toast's words when a call starts waiting. */
-export function toastText(w: Pick<Waiting, "tool" | "service">): { title: string; description: string } {
-  return { title: "An agent is waiting for your answer", description: `${callSummary(w)}. Review it to allow it once or deny it.` };
-}
-
 /** What an answer that came too late says. */
-export const TOO_LATE = "That call isn't waiting any more. It was answered somewhere else, or ran out of time.";
+export const TOO_LATE = "That call is no longer waiting.";
 
 /** The plain words for a thrown error. */
 export function errorText(e: unknown): string {

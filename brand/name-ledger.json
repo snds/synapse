@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-12",
+ "updated": "2026-11-15",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -39,42 +39,21 @@
   },
   {
    "root": "repo",
+   "path": "app/index.html",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/components/AgentAppsView.tsx",
    "kinds": {
-    "mention": 4
-   }
-  },
-  {
-   "root": "repo",
-   "path": "app/src/components/HealthView.tsx",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
-   "path": "app/src/components/HomeView.tsx",
-   "kinds": {
-    "mention": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "app/src/components/Inspector.tsx",
-   "kinds": {
-    "mention": 2
+    "mention": 3
    }
   },
   {
    "root": "repo",
    "path": "app/src/components/ProjectsView.tsx",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
-   "path": "app/src/components/Rail.tsx",
    "kinds": {
     "mention": 1
    }
@@ -506,6 +485,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/plan/17-redesign-2026-11.md",
+   "kinds": {
+    "mention": 3,
+    "path": 27
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/access/00-overview.md",
    "kinds": {
     "former_mention": 1,
@@ -569,7 +556,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 62
+    "pinned": 76
    }
   },
   {

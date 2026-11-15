@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "@unicron/ui";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { IN_APP, openUrl } from "@/lib/engine";
 import { lead, spans } from "@/lib/rich";
 
@@ -19,13 +19,13 @@ export function Rich({ text, className }: { text: string; className?: string }) 
           case "em":
             return <em key={i}>{s.text}</em>;
           case "code":
-            return <code key={i} className="rounded bg-muted px-1 py-px font-mono text-[0.92em] text-foreground">{s.text}</code>;
+            return <code key={i} className="rounded bg-accent px-1 py-px font-mono text-[0.92em] text-foreground">{s.text}</code>;
           case "link":
             return /^https?:\/\//.test(s.href) ? (
               <a
                 key={i}
                 href={s.href}
-                className="text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="text-primary-text underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={(e) => {
                   if (!IN_APP) return;
                   e.preventDefault();
@@ -60,7 +60,7 @@ export function Lead({ text, className, max }: { text: string; className?: strin
       {rest && (
         <button
           type="button"
-          className="type-meta self-start text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+          className="type-meta self-start text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >

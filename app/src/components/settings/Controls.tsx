@@ -1,6 +1,6 @@
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
-  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, cn,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, cn, AppFrameInset,
 } from "@unicron/ui";
 import { usePersonas, type usePref } from "@/components/settings/store";
 import { scopeLabel, sameScope, SURFACE_LABEL, type Scope } from "@/lib/prefs";
@@ -9,6 +9,10 @@ import { scopeLabel, sameScope, SURFACE_LABEL, type Scope } from "@/lib/prefs";
  * Settings' building blocks (D150): a page with a title and one sentence on what it's for, groups
  * of rows, and in each row a label, what it does, the control, and where the value applies.
  */
+/**
+ * A section's content in Unicron's SettingsFrame, which draws the section's head (its name) itself:
+ * here only its one line and its actions. `title` names the section's region for a screen reader.
+ */
 export function SettingsPage({ title, description, actions, children }: {
   title: string;
   description?: React.ReactNode;
@@ -16,16 +20,18 @@ export function SettingsPage({ title, description, actions, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-7">
-      <header className="flex items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
-        </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      </header>
-      {children}
-    </div>
+    <section aria-label={title} className="flex flex-col gap-7">
+      {(description || actions) && (
+        <AppFrameInset>
+          <header className="flex flex-wrap items-start gap-4">
+            {description && <p className="type-body min-w-0 flex-1 text-text-secondary">{description}</p>}
+            {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+          </header>
+        </AppFrameInset>
+      )}
+      {/* The sections' rows aren't full-bleed rows yet: on a phone they keep the 16 from the edges. */}
+      <AppFrameInset><div className="flex flex-col gap-7">{children}</div></AppFrameInset>
+    </section>
   );
 }
 
@@ -52,7 +58,12 @@ export function Group({ title, description, actions, children, className }: {
   );
 }
 
-/** One setting: label and help on the left, its control on the right, where it applies under the control. */
+/**
+ * One setting: label and help on the left, its control on the right, where it applies under the
+ * control. In a narrow column (a phone's pushed section) the row stacks, as FieldRow's stacked
+ * size does: label and help above, the control full width under them. The row measures its own
+ * width (a container query), so it stacks wherever its column is narrow, not only on a phone.
+ */
 export function Row({ label, description, htmlFor, control, scope, children }: {
   label: React.ReactNode;
   description?: React.ReactNode;
@@ -63,9 +74,9 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="@container flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start @lg:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           {htmlFor ? (
             <label htmlFor={htmlFor} className="font-medium">{label}</label>
           ) : (
@@ -73,7 +84,7 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
           )}
           {description && <span className="text-xs text-muted-foreground">{description}</span>}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex min-w-0 max-w-full flex-col items-start gap-2 @lg:shrink-0 @lg:items-end">
           {control}
           {scope}
         </div>
@@ -108,13 +119,13 @@ export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof use
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-muted-foreground" />}
+        render={<Button variant="ghost" size="sm" />}
         aria-label={`Where ${label ?? "this setting"} applies: ${short(current)}`}
       >
-        <Icon name={current.kind === "everywhere" ? "public" : current.kind === "device" ? "computer" : current.kind === "persona" ? "badge" : "web_asset"} />
+        <Icon name={current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "persona" ? "user--identification" : "gui"} />
         {short(current)}
         {pref.overrides.length > 0 && <span className="rounded border px-1 type-meta">+{pref.overrides.length}</span>}
-        <Icon name="keyboard_arrow_down" />
+        <Icon name="chevron--down" />
       </DropdownMenuTrigger>
       {/* The trigger is a small chip, so the menu fits its items instead of the chip. */}
       <DropdownMenuContent align="end" width="fit">
@@ -163,7 +174,7 @@ export function More({ label, children, defaultOpen }: { label: string; children
   return (
     <details className="group flex flex-col gap-3 rounded-lg border bg-card" open={defaultOpen}>
       <summary className="flex cursor-pointer list-none items-center gap-2 p-4 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <span className="flex transition-transform group-open:rotate-90"><Icon name="chevron_right" /></span>
+        <span className="flex transition-transform group-open:rotate-90"><Icon name="chevron--right" /></span>
         {label}
       </summary>
       <div className="flex flex-col gap-6 border-t p-4">{children}</div>

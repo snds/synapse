@@ -20,17 +20,32 @@ export type Remedy = "waiting" | "automatic" | "agent" | "decision" | "migration
 export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decision", "migration", "upkeep"];
 
 /**
- * Each remedy in words: a heading, what happens when you act on it, and its tone, a tinted band
- * that sets each group apart from the next (Sean's review of round 2: the groups read together).
+ * Each remedy in words (the briefs' Y-07): its group's heading, what happens when you act on it,
+ * and its tone, which Home still uses for its band. `automatic` is headed by the app's own name
+ * where a screen has it (`remedyTitle`); the words here stand without it.
  */
-export const REMEDY: Record<Remedy, { title: string; does: string; icon: "rule" | "build_circle" | "smart_toy" | "person" | "hourglass_top" | "handyman"; tone: Tone }> = {
-  waiting: { title: "Drafted, waiting for your review", does: "A fix for these is ready. Review the change, then accept or reject it.", icon: "rule", tone: "brand" },
-  automatic: { title: "Fixes the app makes", does: "Mechanical fixes, drafted as one change for you to review.", icon: "build_circle", tone: "success" },
-  agent: { title: "Fixes Claude can draft", does: "Edits Claude makes on your OK, checked before and after. Fix them all at once, or draft one kind to review each change.", icon: "smart_toy", tone: "info" },
-  decision: { title: "Needs your decision", does: "Choices only you can make. Pick one, or hand it to an agent; Synapse checks what comes back.", icon: "person", tone: "warning" },
-  migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass_top", tone: "muted" },
-  upkeep: { title: "Upkeep", does: "How the workspace works inside. Synapse looks after these; nothing for you to do.", icon: "handyman", tone: "muted" },
+export const REMEDY: Record<Remedy, { title: string; does: string; icon: "test-tool" | "tools" | "bot" | "user" | "hourglass" | "tool-kit"; tone: Tone }> = {
+  waiting: { title: "Ready to review", does: "A fix for these is ready. Review the change, then approve or reject it.", icon: "test-tool", tone: "brand" },
+  automatic: { title: "The app can fix", does: "Mechanical fixes, drafted as one change for you to review.", icon: "tools", tone: "success" },
+  agent: { title: "An agent can fix", does: "Edits an agent makes on your OK, checked before and after. Fix them all at once, or draft one kind to review each change.", icon: "bot", tone: "info" },
+  decision: { title: "Needs your decision", does: "Choices only you can make. Pick one, or hand it to an agent; Synapse checks what comes back.", icon: "user", tone: "warning" },
+  migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass", tone: "muted" },
+  upkeep: { title: "Upkeep", does: "How the workspace works inside. Synapse looks after these; nothing for you to do.", icon: "tool-kit", tone: "muted" },
 };
+
+/** A remedy's heading with the app's name in it: "{app} can fix" for the fixes the app makes itself (Y-07; the name is brand.json's, D37). */
+export const remedyTitle = (remedy: Remedy, app: string): string => (remedy === "automatic" ? `${app} can fix` : REMEDY[remedy].title);
+
+/** What a fix with an agent covers: all of them, some checks, or some files. */
+export type Scope = { checks?: string[]; paths?: string[] };
+
+/**
+ * A bulk fix: across more than one kind of fix, such as every fix an agent can draft. It's made,
+ * checked, committed and merged with no review of each change (Sean's app feedback, 2026-10-28);
+ * one file or one kind of fix is drafted for review instead. So a group that spans two or more
+ * checks offers "Fix {n}", and one check, or any set of files, "Draft {n}".
+ */
+export const isBulk = (scope: Scope) => !scope.paths?.length && (scope.checks === undefined || scope.checks.length > 1);
 
 /** A remedy's tint: the extension layer's status surfaces, and neutral for the migration. */
 export type Tone = "brand" | "success" | "info" | "warning" | "muted";

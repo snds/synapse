@@ -1,0 +1,138 @@
+// The desktop's navigation column (the briefs' Y-01), as drawn: the lockup, the workspace
+// switcher, "New skill" when creating one is real, Search, then Workspace, Work and Agents, and
+// Settings pinned at the foot beside the collapse control. Collapsed by choice (⌘\), or at
+// medium width, the frame draws the same items as its rail.
+import { AppFrameSidebar, AppFrameSwitcher, AppLockup, NavItem, NavSection, formatNavCount, useAppFrame } from "@unicron/ui";
+import brand from "@brand/brand.json";
+import { useTitleBar } from "@/components/TitleBar";
+import { keys } from "@/lib/keys";
+import { canCreateSkill, useNewSkill } from "@/places/skills/create";
+import { useNavCounts } from "@/shared/hooks";
+import type { Counted, Marked } from "@/shared/nav-counts";
+import { useShellParts } from "./actions";
+import { useCurrentItem } from "./go";
+import { ADDRESS, PLACES, hrefTo, spaced, type Place, type PlaceItem } from "./nav";
+import { WorkspaceMenuRows } from "./WorkspaceMenu";
+import { useWorkspaceList, useWorkspaceSwitch } from "./workspaces";
+
+/** Which count a place shows beside its name. Overview and History show none. */
+const COUNT: Partial<Record<Place, Counted>> = {
+  skills: "skills", library: "knowledge", harnesses: "harnesses", health: "checks", personas: "personas", projects: "projects",
+};
+/** What a rail mark's number means, said with the item's name ("Checks, 03 critical or high"). */
+const MARK: Record<Marked, { place: Place; tone: "neutral" | "needs-you"; words: (n: number) => string }> = {
+  checks: { place: "health", tone: "neutral", words: (n) => `${formatNavCount(n)} critical or high` },
+  harnesses: { place: "harnesses", tone: "needs-you", words: (n) => `${formatNavCount(n)} waiting on you` },
+  projects: { place: "projects", tone: "needs-you", words: (n) => `${formatNavCount(n)} ${n === 1 ? "run" : "runs"} to decide` },
+};
+
+/** Where the macOS window buttons end, and how far down the rail's mark sits under them (Y-01, "macOS"). */
+const WINDOW_BUTTONS = { end: 88, below: 28 };
+
+export function Sidebar() {
+  const current = useCurrentItem();
+  const nav = useNavCounts();
+  const parts = useShellParts();
+  const frame = useAppFrame();
+  const ownTitleBar = useTitleBar();
+  const workspaces = useWorkspaceList();
+  const sw = useWorkspaceSwitch();
+  const newSkill = useNewSkill();
+
+  // The page's gutter is 48 from the wide width and 24 below it: the lockup starts after the window buttons either way.
+  const gutter = frame.width === "wide" || frame.width === "ultrawide" ? 48 : 24;
+
+  /** One place's item: its count in the open sidebar, its mark in the rail. */
+  const item = (p: PlaceItem, rail: boolean) => {
+    const counted = COUNT[p.id];
+    const marked = (Object.keys(MARK) as Marked[]).find((k) => MARK[k].place === p.id);
+    const count = counted ? nav.counts[counted] : undefined;
+    const markN = marked ? nav.marks[marked] : undefined;
+    return (
+      <NavItem
+        key={p.id}
+        label={!rail && count !== undefined ? spaced(p.label) : p.label}
+        icon={p.icon}
+        href={hrefTo(ADDRESS[p.id])}
+        current={current === p.id}
+        // Totals do not show in the rail: there a number means "look here".
+        mark={rail
+          ? (marked && markN ? { count: markN, tone: MARK[marked].tone, label: MARK[marked].words(markN) } : undefined)
+          // The name says the count as it is written (`03`), so what is read out is what is shown.
+          : count === undefined ? undefined : { count, label: formatNavCount(count) }}
+      />
+    );
+  };
+  const places = (group: string, rail: boolean) => PLACES.find((g) => g.group === group)!.items.filter((i) => !i.under).map((p) => item(p, rail));
+  const agents = <NavItem label="Agents" icon="bot" href={hrefTo("/agents")} current={!!current?.startsWith("agents")} />;
+  /**
+   * A group in its two forms. The frame draws these same children in the rail and, at medium
+   * width, in the drawer's open sidebar too, so each form is in the tree and the one that
+   * belongs shows: the rail's inside the rail, the open one everywhere else.
+   */
+  const group = (open: React.ReactNode, rail: React.ReactNode) => (
+    <>
+      <div className="[[data-state=rail]_&]:hidden">{open}</div>
+      <div className="hidden [[data-state=rail]_&]:block">{rail}</div>
+    </>
+  );
+
+  return (
+    <AppFrameSidebar
+      label="Places"
+      lockup={<AppLockup name={brand.name} />}
+      switcher={
+        <>
+          <AppFrameSwitcher
+            overline={workspaces.overline}
+            title={workspaces.name || " "}
+            label="Switch or add a workspace"
+            menu={<WorkspaceMenuRows />}
+          />
+          {/* A switch that failed says so beside the switcher, in the service's words; nothing was opened. */}
+          {sw.failed && (
+            <p role="alert" className="type-caption text-critical-text">
+              Couldn't open {sw.failed.name}: {sw.failed.words}
+            </p>
+          )}
+        </>
+      }
+      action={canCreateSkill ? { label: "New skill", icon: "add", onClick: newSkill } : undefined}
+      footer={
+        <NavItem
+          label="Settings"
+          icon="settings"
+          // With a build ready, the way into Settings lands on About, where the update rows are (decisions 3).
+          href={nav.update ? hrefTo("/settings", { section: "about" }) : hrefTo("/settings")}
+          current={current === "settings"}
+          mark={nav.update ? { square: true, label: "a new build is ready" } : undefined}
+        />
+      }
+      collapsed={parts.collapsed}
+      onCollapsedChange={parts.setCollapsed}
+      drawerOpen={parts.drawer}
+      onDrawerOpenChange={parts.setDrawer}
+      leadingInset={ownTitleBar ? { start: WINDOW_BUTTONS.end - gutter, top: WINDOW_BUTTONS.below } : undefined}
+      // On macOS the app's own top row is the window's title bar: press anywhere here that isn't a control to move the window.
+      data-tauri-drag-region={ownTitleBar ? "deep" : undefined}
+    >
+      <NavItem label="Search" icon="search" href={hrefTo("/search")} current={current === "search"} mark={{ keys: keys("/"), shortcut: "/" }} />
+      {group(<NavSection title="Workspace">{places("Workspace", false)}</NavSection>, <NavSection title="Workspace">{places("Workspace", true)}</NavSection>)}
+      {group(<NavSection title="Work">{places("Work", false)}</NavSection>, <NavSection title="Work">{places("Work", true)}</NavSection>)}
+      {group(
+        // Open: one item per agent app found here, and no Live or Off, which the app can't tell yet. With none found, the place itself.
+        nav.agents.length === 0 ? (
+          <NavSection title="Agents">{agents}</NavSection>
+        ) : (
+          <NavSection title={`Agents // ${formatNavCount(nav.agents.length)} found`}>
+            {nav.agents.map((a) => (
+              <NavItem key={a.id} label={a.label} icon="bot" href={hrefTo("/agents", { app: a.id })} current={current === `agents:${a.id}`} />
+            ))}
+          </NavSection>
+        ),
+        // The rail: one item for the whole group.
+        <NavSection title="Agents">{agents}</NavSection>,
+      )}
+    </AppFrameSidebar>
+  );
+}

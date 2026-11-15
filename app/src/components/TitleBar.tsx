@@ -5,13 +5,15 @@ import { IN_APP } from "@/lib/engine";
 /**
  * Synapse's title bar, on the pattern Fontface proved. It moves into Unicron with the rest of the
  * interface (D89). On macOS the window has no separate title bar (src-tauri/tauri.macos.conf.json):
- * the close, minimize and zoom buttons sit in the rail's top row, and the app's 52px top row (rail,
- * page header, inspector header) is the title bar. Drag it to move the window; double-click it to
- * zoom. Windows keeps its native frame and the plain layout, and so does a plain browser.
+ * the close, minimize and zoom buttons sit over the sidebar's first row, and the app's 64px top row
+ * (the sidebar's lockup row and the status line) is the title bar. The lockup starts after the
+ * buttons, and in the rail the mark sits under them (src/shell/Sidebar.tsx). Drag the row to move
+ * the window; double-click it to zoom. Windows keeps its native frame and the plain layout, and so
+ * does a plain browser.
  *
  * While a dialog, sheet or the palette is open, its backdrop would cover the top row. Each one
  * passes TitleBarDragStrip as Unicron's `beforeContent` (snds/unicron#7, ui 0.5), so the window
- * still moves; popups keep clear of it through --c-dialog-titlebar-inset (app-extension.css).
+ * still moves.
  *
  * Not yet here:
  * - Fontface makes the double-click follow macOS's "Double-click a window's title bar
@@ -78,13 +80,13 @@ export const dragRegion = (on: boolean) => (on ? { "data-tauri-drag-region": "de
 export function TitleBarDragStrip() {
   const own = useTitleBar();
   if (!own) return null;
-  return <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-13" data-tauri-drag-region="deep" />;
+  return <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-16" data-tauri-drag-region="deep" />;
 }
 
 /** For controls Tauri doesn't recognize as clickable, so pressing them never moves the window. */
 export const NO_DRAG = { "data-tauri-drag-region": "false" } as const;
 
-/** The window buttons follow the app's appearance, not only the OS's (null = follow the OS). */
+/** The window buttons follow the app's appearance, not only the OS's: stone is the light window, graphite the dark one (null = follow the OS). */
 export function syncWindowTheme(theme: "light" | "dark" | "system") {
   if (!IN_APP) return;
   getCurrentWindow().setTheme(theme === "system" ? null : theme).catch(() => {});

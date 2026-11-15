@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PATH, validateSearch } from "./route.ts";
+
+test("Harnesses keeps the harness or the run open", () => {
+  assert.equal(PATH, "/harnesses");
+  assert.equal(validateSearch({ harness: "visual-qa.literal" }).harness, "visual-qa.literal");
+  assert.equal(validateSearch({ run: "run-c517c0ba11a5a24b" }).run, "run-c517c0ba11a5a24b");
+});
+
+test("the views: harnesses is the first, then runs, checkers and gates", () => {
+  for (const tab of ["harnesses", undefined, "overview", "nonsense"]) assert.equal(validateSearch({ tab }).tab, undefined, String(tab));
+  for (const tab of ["runs", "checkers", "gates"]) assert.equal(validateSearch({ tab }).tab, tab);
+});
+
+test("today's `checks` lands on checkers", () => {
+  assert.equal(validateSearch({ tab: "checks" }).tab, "checkers");
+});
+
+test("a harness change under review is an address state, with its proposal", () => {
+  assert.deepEqual(validateSearch({ tab: "review", proposal: "002-harness-research-finding-v2" }), {
+    harness: undefined, run: undefined, tab: "review", proposal: "002-harness-research-finding-v2", peek: undefined, focus: undefined,
+  });
+});

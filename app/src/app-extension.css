@@ -1,76 +1,118 @@
 /*
- * This app's extension layer on Unicron (D89, D90). Loaded after "@unicron/ui/styles".
+ * This app's extension layer on Unicron 1.0 (D89, D90). Loaded after "@unicron/ui/styles".
  *
- * Unicron's rules: roles only this app has live here; alias Unicron's tiers (--g-*, --*), swap only
- * in .dark, expose to Tailwind through this file's own @theme inline block. Never edit the core.
+ * Unicron's rules (@unicron/tokens/examples/app-extension.css): roles only this app has live here;
+ * alias a role (--*), never a raw value; a role that only points at core roles is declared once,
+ * on the four selectors that follow the app and the ground at any nesting; a role that differs by
+ * ground swaps on the core's own two ground selectors, copied as they are. Expose them to Tailwind
+ * through this file's own @theme inline block. Never edit the core.
  *
- * Contrast: APCA is primary and WCAG 2 is the fallback (Sean, 2026-10-17). Measured with the
- * reference APCA code (apca-w3 0.1.9) against APCA Bronze, which asks Lc 75 for text under 16px.
- * The status roles are used at 11-12px, so they meet Lc 75:
- *   status text on its own surface, on background and on card: Lc 77 or more light, 81 or more
- *   dark (worst: green and blue light, red dark). `npm run a11y` checks the rendered screens.
+ * The app's theme is not set here: index.html sets data-theme on <html> and Shell keeps it there;
+ * the `dark` class picks graphite, its absence stone.
+ *
+ * Contrast: APCA is primary and WCAG 2 is the fallback (Sean, 2026-10-17). The status roles are
+ * used at 11-13px, so their text meets APCA Bronze's Lc 75 on its own surface, on the ground and
+ * on a raised surface. `npm run a11y` checks the rendered screens on stone and on graphite.
  */
 
-/* ---- Status roles: Health's severities, the project health labels, Home's "next" callout. ---- */
-/* One hue per status, from Unicron's hue angles; lightness and chroma are this app's knobs. */
-:root {
-  --status-surface-l: 0.93;
-  --status-surface-c: 0.035;
-  --status-text-l: 0.4;
-  --status-text-c: 0.09;
-  /* Neutral stays grey: a whisper of chroma, like Unicron's own neutral ramp. */
-  --status-neutral-surface-c: 0.012;
-  --status-neutral-text-c: 0.02;
+/* ---- Roles that only point at core roles: the same on both grounds. ---- */
+:root, .light, .dark, [data-theme] {
+  /* The one callout that carries the app's identity: the selection wash and the identity ink. */
+  --brand-surface: var(--primary-soft);
+  --brand-text: var(--primary-text);
+  /* Critical, failed, refused: Unicron's critical pair. */
+  --danger-surface: var(--critical-soft);
+  --danger-text: var(--critical-text);
+  /* Persona marks (D150): one colour per persona, the same on every screen that names it. Each is
+     the swatch nearest the hue it had (tokens 1.0, twelve swatches solved for both grounds). */
+  --persona-blue: var(--swatch-08);
+  --persona-green: var(--swatch-05);
+  --persona-amber: var(--swatch-02);
+  --persona-violet: var(--swatch-10);
+  --persona-rose: var(--swatch-01);
 
-  --danger-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-red));
-  --danger-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-red));
+  /* ---- Status roles Unicron has no pair for: Health's severities below critical, the project
+     health labels, passed and neutral. One hue per status, from Unicron's hue angles; lightness
+     and chroma are this app's knobs, set per ground below (plan 17, Q19). ---- */
   --warning-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-orange));
   --warning-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-orange));
   --caution-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-yellow));
   --caution-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-yellow));
   --info-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-blue));
   --info-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-blue));
-  --success-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-green));
-  --success-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-green));
+  /* Passed, connected, signed. Not "success": Unicron owns --success-surface since tokens 0.15,
+     and this file loads after Unicron, so a variable of that name here would recolour Unicron's own
+     components. */
+  --positive-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-green));
+  --positive-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-green));
+  /* Neutral stays grey: a whisper of chroma. */
   --neutral-surface: oklch(var(--status-surface-l) var(--status-neutral-surface-c) var(--g-hue-gray));
   --neutral-text: oklch(var(--status-text-l) var(--status-neutral-text-c) var(--g-hue-gray));
-  /* The app's own accent, for the one callout that carries the brand. */
-  --brand-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-purple));
-  --brand-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-purple));
-  /* Persona marks (D150): one colour per persona, the same on every screen that names it. */
-  --persona-mark-l: 0.65;
-  --persona-mark-c: 0.15;
-  --persona-blue: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-blue));
-  --persona-green: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-green));
-  --persona-amber: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-orange));
-  --persona-violet: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-purple));
-  --persona-rose: oklch(var(--persona-mark-l) var(--persona-mark-c) var(--g-hue-red));
 }
 
-.dark {
+/* ---- The status knobs differ by ground. The two selectors are the core's ground blocks, copied
+   as they are, so the roles above turn with the core roles at any nesting the core reaches. ---- */
+:root, .light, [data-theme] {
+  --status-surface-l: 0.93;
+  --status-surface-c: 0.035;
+  /* 0.34, not the 0.4 it was on white: on the tinted ground's selection wash 0.4 measured Lc 70 to 72. */
+  --status-text-l: 0.34;
+  --status-text-c: 0.09;
+  --status-neutral-surface-c: 0.012;
+  --status-neutral-text-c: 0.02;
+}
+.dark,
+.dark [data-theme]:not(.light):not(.dark .light *),
+.dark .light .dark [data-theme]:not(.light):not(.dark .light .dark .light *),
+.dark .light .dark .light .dark [data-theme]:not(.light):not(.dark .light .dark .light .dark .light *) {
   --status-surface-l: 0.22;
   --status-surface-c: 0.05;
   --status-text-l: 0.9;
   --status-text-c: 0.08;
 }
 
-/* ---- Desktop title bar (Unicron docs/05 §9): popups start below the app's own title bar. ---- */
-html[data-own-title-bar] {
-  --c-dialog-titlebar-inset: 3.25rem; /* h-13, the 52px top row */
-}
+/* ==== TEMPORARY: core-role overrides, waiting on Sean (plan 17 §4, Q22). Not part of the design. ====
+   This is the one place the app redefines Unicron core roles (--text-label, --primary-text,
+   --critical-text, --live-text), against this file's own rule. It is a Unicron gap, raised in the
+   review fixes hand-off of 2026-11-14: either Unicron ships inks that meet Lc 75
+   under 16px, or the gate's small-text rule changes. Whichever Sean picks, this whole block and the
+   --text-color-* entries below marked "temporary" go, and nothing else here reads core inks.
 
-/* ---- An open DetailSheet slides over the page; it never pushes it aside (Sean's notes,
-   2026-11-07, f-panel-overlay; this replaces the room-making of i-vqa-sheet-cover). Below 1100px
-   the sheet takes the page's full width and offers a way back. ---- */
-@media (max-width: 1099.98px) {
-  /* The page's full width: the rail (open or collapsed, Shell's --rail-width) stays in view. */
-  [data-slot="sheet-content"][data-detail-sheet] {
-    width: calc(100% - var(--rail-width, 232px));
-    max-width: none;
-  }
+   ---- Small-text inks: what this app's accessibility gate asks of them. ----
+   `npm run a11y` holds text under 16px to APCA Lc 75 (Bronze; Sean, 2026-10-17). The 2026-11
+   direction sets Unicron's label ink and its coloured inks (identity, critical, live) to Lc 60 at
+   any size, and uses them at 11 to 14px, so on their own they fail the gate on every screen. Until
+   Sean says which rule holds (plan 17, section 6), this app points those inks at stronger ones, each
+   solved to Lc 75 or more on the ground, a raised surface, the selection wash and the critical
+   wash, on both grounds:
+     - label ink is the secondary ink;
+     - identity and critical text are their Figma inks mixed with the body ink;
+     - live text is the live colour mixed with the body ink. Only text takes it (the
+       --text-color-* entry below): fills, marks and edges keep Figma's live colour.
+   Delete this block and that entry to get Figma's inks back.
+==== END of the TEMPORARY block's explanation; its rules follow. ==== */
+:root, .light, .dark, [data-theme] {
+  --text-label: var(--text-secondary);
+}
+:root, .light, [data-theme] {
+  --primary-text: color-mix(in oklab, var(--text-body) 50%, var(--g-theme-stone-primary-text));
+  --critical-text: color-mix(in oklab, var(--text-body) 50%, var(--g-critical-text-stone));
+  --live-text: color-mix(in oklab, var(--text-body) 55%, var(--g-theme-stone-live));
+}
+.dark,
+.dark [data-theme]:not(.light):not(.dark .light *),
+.dark .light .dark [data-theme]:not(.light):not(.dark .light .dark .light *),
+.dark .light .dark .light .dark [data-theme]:not(.light):not(.dark .light .dark .light .dark .light *) {
+  --primary-text: color-mix(in oklab, var(--text-body) 55%, var(--g-theme-graphite-primary-text));
+  --critical-text: color-mix(in oklab, var(--text-body) 55%, var(--g-critical-text-graphite));
+  --live-text: color-mix(in oklab, var(--text-body) 55%, var(--g-theme-graphite-live));
 }
 
 @theme inline {
+  /* Temporary (see the TEMPORARY block above): text in the live colour takes the stronger ink;
+     everything else in that colour is unchanged. */
+  --text-color-secondary-live: var(--live-text);
+  --text-color-running-foreground: var(--live-text);
   --color-danger-surface: var(--danger-surface);
   --color-danger-text: var(--danger-text);
   --color-warning-surface: var(--warning-surface);
@@ -79,8 +121,8 @@ html[data-own-title-bar] {
   --color-caution-text: var(--caution-text);
   --color-info-surface: var(--info-surface);
   --color-info-text: var(--info-text);
-  --color-success-surface: var(--success-surface);
-  --color-success-text: var(--success-text);
+  --color-positive-surface: var(--positive-surface);
+  --color-positive-text: var(--positive-text);
   --color-neutral-surface: var(--neutral-surface);
   --color-neutral-text: var(--neutral-text);
   --color-brand-surface: var(--brand-surface);
@@ -95,9 +137,9 @@ html[data-own-title-bar] {
 /* ---- Arrival (D107): what a link pointed at, ringed for a moment, then the ring fades. ---- */
 /* With reduced motion it doesn't fade: it stays still until it's taken away. */
 [data-arrived] {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-md, 6px);
+  outline: var(--stroke-emphasis) solid var(--ring);
+  outline-offset: var(--stroke-emphasis);
+  border-radius: var(--radius);
   animation: sy-arrive 2.4s ease-out forwards;
 }
 @keyframes sy-arrive {
@@ -108,5 +150,5 @@ html[data-own-title-bar] {
   [data-arrived] { animation: none; }
 }
 
-/* ---- Text roles and icon case (round 2, F14, F15) now come from Unicron 0.14 (snds/unicron#51):
-   type-page-title … type-overline, type-measure, and an Icon that never takes the text's case. ---- */
+/* ---- Type comes from Unicron: Geist and Geist Mono, and the 23 type roles (type-title … type-overline,
+   type-measure). Icons are Carbon, drawn as inline SVG, so no icon font loads. ---- */

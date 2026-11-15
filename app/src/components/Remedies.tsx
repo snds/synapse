@@ -3,14 +3,13 @@ import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
-import { toast } from "sonner";
-import { usePref } from "@/components/settings/store";
-import { COST_LIMITS_KEY, DEFAULT_LIMITS, likelyCost, limitsOf, mayStop, usd, type CostLimits } from "@/lib/cost";
+import { toast } from "@unicron/ui";
+import { likelyCost, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
-import { ANY_SCOPE } from "@/lib/prefs";
-import { blindKey, counted, planOf, shortName, type Context, type Hints, type Tone } from "@/lib/remedy";
+import { blindKey, counted, isBulk, planOf, shortName, type Context, type Hints, type Tone } from "@/lib/remedy";
 import { ago } from "@/lib/resume";
 import { useOpenInPlace } from "@/components/InPlace";
+import { runningJob, useCostLimits } from "@/shared/agent-fix";
 import { Progress } from "@/components/Progress";
 
 /**
@@ -68,7 +67,7 @@ export function DraftAutomatic({ checks, label = "Draft the fixes", variant = "d
   });
   return (
     <Button variant={variant} disabled={draft.isPending} onClick={() => draft.mutate()}>
-      {draft.isPending ? <Spinner /> : <Icon name="build_circle" />} {label}
+      {draft.isPending ? <Spinner /> : <Icon name="tools" />} {label}
     </Button>
   );
 }
@@ -76,21 +75,18 @@ export function DraftAutomatic({ checks, label = "Draft the fixes", variant = "d
 /** Each tone's band and ink, spelled out so Tailwind finds the classes. */
 export const TONE_BAND: Record<Tone, string> = {
   brand: "bg-brand-surface",
-  success: "bg-success-surface",
+  success: "bg-positive-surface",
   info: "bg-info-surface",
   warning: "bg-warning-surface",
-  muted: "bg-muted",
+  muted: "bg-accent",
 };
 export const TONE_INK: Record<Tone, string> = {
   brand: "text-brand-text",
-  success: "text-success-text",
+  success: "text-positive-text",
   info: "text-info-text",
   warning: "text-warning-text",
   muted: "text-muted-foreground",
 };
-
-/** The run that's drafting now (or finishing the files it started, after Stop), if any. */
-export const runningJob = (jobs?: AgentFixJob[]) => jobs?.find((j) => j.state === "running" || j.state === "stopping");
 
 /**
  * Where the current run stands, file by file (D192): the files being drafted now, and how each
@@ -114,16 +110,12 @@ export function FixMark({ paths }: { paths: string[] }) {
   if (paths.some((p) => drafting.has(p))) return <Spinner aria-label="Fixing" />;
   const states = paths.map((p) => finished.get(p)).filter(Boolean);
   if (states.length === 0) return null;
-  if (states.every((s) => s === "drafted")) return <span className="flex text-success-text" title="Fixed"><Icon name="check_circle" /><span className="sr-only">Fixed</span></span>;
-  return <span className="flex text-warning-text" title="Needs a look"><Icon name="error" /><span className="sr-only">Needs a look</span></span>;
+  if (states.every((s) => s === "drafted")) return <span className="flex text-positive-text" title="Fixed"><Icon name="checkmark--outline" /><span className="sr-only">Fixed</span></span>;
+  return <span className="flex text-warning-text" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
 }
 
-/**
- * A bulk fix: across more than one kind of fix, such as every fix Claude can draft. It's made,
- * checked, committed and merged with no review of each change (Sean's app feedback, 2026-10-28);
- * one file or one kind of fix is drafted for review instead.
- */
-export const isBulk = (scope: FixScope) => !scope.paths?.length && (scope.checks === undefined || scope.checks.length > 1);
+/** A bulk fix, or one kind drafted for review: the rule is `isBulk` in lib/remedy.ts, where its test is. */
+export { isBulk };
 
 /**
  * Fixes `scope` with Claude (F22, D114). It opens one review, with the files and the likely cost;
@@ -144,7 +136,7 @@ export function AgentFix({ scope, label, variant = "default" }: {
   return (
     <>
       <Button variant={variant} onClick={() => setOpen(true)}>
-        <Icon name={bulk ? "build_circle" : "edit_note"} /> {`${label ?? (bulk ? "Fix" : "Draft")}…`}
+        <Icon name={bulk ? "tools" : "edit"} /> {`${label ?? (bulk ? "Fix" : "Draft")}…`}
       </Button>
       {open && <ConfirmAgentFix scope={scope} bulk={bulk} onClose={() => setOpen(false)} />}
     </>
@@ -170,19 +162,13 @@ function FileNames({ files }: { files: string[] }) {
       {rest > 0 && (
         <>
           {" "}
-          <button type="button" className="text-primary underline-offset-2 outline-none hover:underline focus-visible:underline" aria-expanded={all} onClick={() => setAll(true)}>
+          <button type="button" className="text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline" aria-expanded={all} onClick={() => setAll(true)}>
             and {rest.toLocaleString()} more
           </button>
         </>
       )}
     </p>
   );
-}
-
-/** The cost limits a run uses: Settings' Agent costs, wherever they're set. */
-export function useCostLimits() {
-  const pref = usePref<CostLimits>(COST_LIMITS_KEY, DEFAULT_LIMITS, ANY_SCOPE);
-  return { ...pref, limits: limitsOf(pref.value) };
 }
 
 /** Files left out of a run, once per reason. */
@@ -267,7 +253,7 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
         <DialogFooter sticky>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!e?.files || start.isPending} onClick={() => start.mutate()}>
-            {start.isPending ? <Spinner /> : <Icon name="play_arrow" />} Start
+            {start.isPending ? <Spinner /> : <Icon name="play" />} Start
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -285,7 +271,7 @@ function LikelyCost({ tokens: n, limits, onSettings }: { tokens: number; limits:
   const likely = likelyCost(n);
   const stops = mayStop(n, limits);
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-muted px-3 py-2.5">
+    <div className="flex flex-col gap-1 rounded-md bg-accent px-3 py-2.5">
       <div className="flex items-center gap-2">
         <span className="type-support">Likely cost</span>
         <Tooltip>
@@ -297,7 +283,7 @@ function LikelyCost({ tokens: n, limits, onSettings }: { tokens: number; limits:
         <span className="flex-1" />
         <button
           type="button"
-          className="type-support text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+          className="type-support text-primary-text underline-offset-2 outline-none hover:underline focus-visible:underline"
           onClick={() => {
             onSettings();
             void navigate({ to: "/settings", search: { section: "costs" } });
@@ -376,12 +362,12 @@ export function AgentFixStatus({ className }: { className?: string }) {
       </p>
       {last.commit_failed && last.proposal && (
         <Button variant="ghost" disabled={commit.isPending} onClick={() => commit.mutate(last.proposal!.id)}>
-          {commit.isPending ? <Spinner /> : <Icon name="refresh" />} Commit again
+          {commit.isPending ? <Spinner /> : <Icon name="renew" />} Commit again
         </Button>
       )}
       {last.proposal?.state === "proposed" && (
         <Button variant="ghost" onClick={() => review(last.proposal!.id)}>
-          Review <Icon name="chevron_right" />
+          Review <Icon name="chevron--right" />
         </Button>
       )}
       {why && (

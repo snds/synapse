@@ -16,6 +16,10 @@ import { worstApi, worstCase } from "@/mock/worst";
 import type { ToolInfo, ToolJob } from "@/lib/tools";
 import { importsApi } from "@/mock/imports";
 import { mergeApi } from "@/mock/merge";
+import { noteCall, patch as patchCases, sampleCase, type Patch } from "@/mock/cases";
+import { patch as patchLaneA } from "@/mock/lane-a";
+import { patch as patchLaneB } from "@/mock/lane-b";
+import { patch as patchLaneC } from "@/mock/lane-c";
 
 /** What the sample's agent fixes change, as the engine says it (`sy_check::change`). */
 const SAMPLE_CHANGE: Record<string, string> = {
@@ -171,10 +175,65 @@ function sampleSkillFile(s: GenSkill): { text: string; frontmatter: Record<strin
   return { text, frontmatter: { name: s.name, description: s.description, metadata } };
 }
 
+/** A sample skill's trigger words: its file's `triggers` line, or the ones its built file gives it. */
+function sampleTriggers(s: GenSkill): string[] {
+  const own = sampleFiles[s.path]?.match(/^\s*triggers:\s*\[?([^\]\n]*)\]?\s*$/m)?.[1];
+  const list = own !== undefined ? own.split(",") : (sampleSkillFile(s).frontmatter.metadata as { triggers: string[] }).triggers;
+  return list.map((t) => t.trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * New skill in the browser (the app spec's gap 6): the service has no call that writes a new
+ * SKILL.md yet, so only the sample answers it (`sampleOnly`). It refuses as the writer would: a
+ * name that isn't kebab-case or is taken, a hub that isn't a skill, a trigger another skill has.
+ */
+function sampleSkillCreate(p: Record<string, unknown>): GenSkill {
+  const name = String(p.name ?? "").trim();
+  const tier = String(p.tier ?? "") as GenSkill["tier"];
+  const hub = String(p.hub ?? "").trim() || null;
+  const triggers = (Array.isArray(p.triggers) ? p.triggers : []).map((t) => String(t).trim()).filter(Boolean);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) throw new Error(`name: “${name}” isn't a skill name: lower-case words joined by hyphens`);
+  if (sampleSkills.some((s) => s.name === name)) throw new Error(`name: a skill called ${name} already exists`);
+  if (hub && !sampleSkills.some((s) => s.name === hub)) throw new Error(`hub: no skill called ${hub}`);
+  for (const t of triggers) {
+    const owner = sampleSkills.find((s) => sampleTriggers(s).includes(t.toLowerCase()));
+    if (owner) throw new Error(`triggers: “${t}” already loads ${owner.name}`);
+  }
+  const made: GenSkill = { path: `03-skills/${name}/SKILL.md`, name, description: "", tier, hub, domain: null, triggers: triggers.length };
+  sampleSkills.push(made);
+  const words = triggers.join(", ");
+  sampleFiles[made.path] = ["---", `name: ${name}`, "description: ", "metadata:", `  tier: ${tier}`, ...(hub ? [`  hub: ${hub}`] : []), `  triggers: ${words}`, "---", "", `# ${name}`, ""].join("\n");
+  return made;
+}
+
 /** Runs of agent fixes in the sample: none until one is asked for. */
 const sampleFixJobs: unknown[] = [];
 
+/**
+ * The sample's answer to one call. Each answer then passes through the sample cases' patch files
+ * (mock/cases.ts), in a fixed order: the foundation's, then each lane's. With no case set they
+ * pass it on as it came. A lane adds a state to its own file, never to this one.
+ */
+const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC];
+
 export function sampleApi(method: string, params: unknown): unknown {
+  noteCall(method);
+  const p = (params ?? {}) as Record<string, unknown>;
+  let answer: unknown;
+  let none: unknown;
+  try {
+    answer = baseSample(method, params);
+  } catch (e) {
+    // A method only a patch answers: the error stands unless one does.
+    none = e;
+  }
+  const name = sampleCase();
+  for (const patch of PATCHES) answer = patch(method, p, answer, name);
+  if (answer === undefined && none !== undefined) throw none;
+  return answer;
+}
+
+function baseSample(method: string, params: unknown): unknown {
   if (worstCase()) {
     const w = worstApi(method, (params ?? {}) as Record<string, unknown>, ordinarySample);
     if (w !== undefined) return w;
@@ -196,6 +255,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleProjects;
     case "skills":
       return sampleSkills;
+    case "skill_create":
+      return sampleSkillCreate(p);
     case "history":
       return Array.from({ length: 24 }, (_, i) => ({
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),
@@ -485,7 +546,7 @@ function ordinarySample(method: string, params: unknown): unknown {
             { id: "a-cloud", question: "Try resuming to the cloud once", kind: "do", status: "open", who: "sean", since: "2026-10-12", from: null, blocks: [], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 9, age_days: 4 },
             { id: "a-apple", question: "Apple Developer Program: emailed Apple support", kind: "wait", status: "open", who: "apple", since: "2026-10-08", from: null, blocks: ["i-signing"], goal: null, refs: [], options: [], rec: null, answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 11, age_days: 8 },
             { id: "a-palette", question: "Do the tray's health colors follow the app's palette, or the system's accent colors?", kind: "decide", status: "open", who: "sean", since: "2026-10-15", from: "session:cc-7f3a", blocks: ["i-tray"], goal: null, refs: ["docs/design/tray.md#colors", "decisions.md#d12"], options: ["the app's palette", "the system's accents"], rec: "the app's palette", answer: null, by: null, via: null, answered: null, reason: null, decision: null, copy: null, line: 13, age_days: 1 },
-            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], goal: null, refs: [], options: ["Material Symbols", "SF Symbols"], rec: "Material Symbols", answer: "Material Symbols, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", copy: null, line: 15, age_days: 14 },
+            { id: "a-icons", question: "Which icon set does the tray use?", kind: "decide", status: "answered", who: "sean", since: "2026-10-02", from: null, blocks: [], goal: null, refs: [], options: ["Carbon", "SF Symbols"], rec: "Carbon", answer: "Carbon, same as the app.", by: "sean", via: "app", answered: "2026-10-03", reason: null, decision: "D12", copy: null, line: 15, age_days: 14 },
           ],
         },
         // A harness run the gate recorded for this project, waiting on a person (plan 14 §12.3).

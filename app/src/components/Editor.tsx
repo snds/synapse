@@ -4,7 +4,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { EditorState, type Range } from "@codemirror/state";
+import { Compartment, EditorState, Prec, type Range } from "@codemirror/state";
 import {
   Decoration, type DecorationSet, EditorView, MatchDecorator, ViewPlugin, type ViewUpdate,
   drawSelection, dropCursor, highlightSpecialChars, keymap,
@@ -32,7 +32,7 @@ const look = HighlightStyle.define([
   { tag: t.strong, fontWeight: "700" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
-  { tag: t.link, color: "var(--primary)", textDecoration: "underline" },
+  { tag: t.link, color: "var(--primary-text)", textDecoration: "underline" },
   { tag: t.url, color: "var(--muted-foreground)" },
   { tag: t.monospace, fontFamily: "var(--font-mono)", fontSize: "0.9em" },
   { tag: [t.processingInstruction, t.meta, t.contentSeparator, t.quote], color: "var(--muted-foreground)" },
@@ -199,8 +199,8 @@ function arrivedAt(n: number) {
 
 const theme = EditorView.theme({
   ".cm-arrived": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 14%, transparent)",
-    boxShadow: "inset 3px 0 0 var(--primary)",
+    backgroundColor: "var(--primary-soft)",
+    boxShadow: "inset var(--stroke-emphasis) 0 0 var(--primary-fill)",
   },
   "&": { height: "100%", fontSize: "15px", color: "var(--foreground)", backgroundColor: "var(--background)" },
   "&.cm-focused": { outline: "none" },
@@ -208,26 +208,40 @@ const theme = EditorView.theme({
   ".cm-content": { maxWidth: "56rem", margin: "0 auto", padding: "28px 24px 40vh", caretColor: "var(--foreground)" },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 22%, transparent)",
+    backgroundColor: "var(--primary-soft)",
   },
   ".cm-frontmatter, .cm-frontmatter *": {
     fontFamily: "var(--font-mono)", fontSize: "12.5px", fontWeight: "400", fontStyle: "normal",
     color: "var(--muted-foreground)", textDecoration: "none",
   },
-  ".cm-codeblock": { fontFamily: "var(--font-mono)", fontSize: "13px", backgroundColor: "var(--muted)" },
+  ".cm-codeblock": { fontFamily: "var(--font-mono)", fontSize: "13px", backgroundColor: "var(--accent)" },
   ".cm-fact": { textDecoration: "underline", textDecorationStyle: "dashed", textDecorationColor: "var(--muted-foreground)", textUnderlineOffset: "3px" },
-  ".cm-wikilink": { color: "var(--primary)", textDecoration: "underline", textDecorationStyle: "dotted" },
+  ".cm-wikilink": { color: "var(--primary-text)", textDecoration: "underline", textDecorationStyle: "dotted" },
   ".cm-specialChar": { color: "var(--danger-text)" },
-  ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: "8px" },
+  ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "var(--stroke-rule) solid var(--border)", borderRadius: "var(--radius)" },
   ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--foreground)" },
   ".cm-completionDetail": { color: "var(--muted-foreground)", marginLeft: "8px", fontStyle: "normal" },
 });
 
 /**
+ * A note read as the drawn note (Knowledge, Y-12 and Y-13): the text in the response role on the
+ * reading measure, flush with the column it stands in, as tall as its text (the column scrolls).
+ */
+const flushLook = EditorView.theme({
+  "&": { height: "auto", fontSize: "var(--type-response-size)", backgroundColor: "transparent" },
+  ".cm-scroller": { overflow: "visible", fontFamily: "var(--type-response-family)", lineHeight: "var(--type-response-leading)" },
+  ".cm-content": { maxWidth: "var(--type-measure)", margin: "0", padding: "0" },
+  ".cm-line": { padding: "0" },
+});
+
+/** Whether the text takes edits. A compartment, so turning editing on or off keeps the text and its history. */
+const writable = (readOnly: boolean) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
+
+/**
  * The Library's editor: CodeMirror 6 with the editor spike's rules. The document keeps the file's
  * own line ending, the text read back is exact, and a read-only file can't be changed.
  */
-export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames, highlightLine }: {
+export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, onOpenLink, linkNames, highlightLine, flush }: {
   ref: React.Ref<EditorHandle>;
   path: string;
   text: string;
@@ -239,9 +253,12 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
   linkNames: () => { name: string; detail: string }[];
   /** A line (from 1) to open at and mark, as a reference's anchor (plan 14 §12.5). */
   highlightLine?: number | null;
+  /** The note's own look: response type on the reading measure, no padding, as tall as the text. */
+  flush?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const editing = useRef(new Compartment());
   // The callbacks change on every render; the editor reads the latest through refs.
   const calls = useRef({ onChange, onSave, onOpenLink, linkNames });
   calls.current = { onChange, onSave, onOpenLink, linkNames };
@@ -268,8 +285,7 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
         indentWithTab,
       ]),
       ...(highlightLine ? [arrivedAt(highlightLine)] : []),
-      EditorState.readOnly.of(readOnly),
-      EditorView.editable.of(!readOnly),
+      editing.current.of(writable(readOnly)),
       // tabindex: the editable text is in the tab order already; saying so lets checkers see the
       // scrolling area is reachable by keyboard.
       EditorView.contentAttributes.of({ "aria-label": `Editing ${path}`, spellcheck: "true", tabindex: "0" }),
@@ -277,6 +293,7 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
         if (u.docChanged) calls.current.onChange();
       }),
       theme,
+      ...(flush ? [Prec.highest(flushLook)] : []),
     ]);
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
@@ -288,9 +305,14 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
       v.destroy();
       view.current = null;
     };
-    // A new document is a new editor: the path, the text it opened with, or its writability.
+    // A new document is a new editor: the path or the text it opened with. Writability is
+    // switched in place (below), so the text typed so far and its undo history stay.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ending, readOnly, text, highlightLine]);
+  }, [path, ending, text, highlightLine, flush]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: editing.current.reconfigure(writable(readOnly)) });
+  }, [readOnly]);
 
   useImperativeHandle(ref, () => ({
     text: () => (view.current ? readBack(view.current.state) : text),
@@ -310,5 +332,5 @@ export function Editor({ ref, path, text, ending, readOnly, onChange, onSave, on
     },
   }), [text]);
 
-  return <div ref={host} className="selectable h-full min-h-0" />;
+  return <div ref={host} className={flush ? "selectable" : "selectable h-full min-h-0"} />;
 }

@@ -10,12 +10,12 @@ import type { AccessOverview, Account, Identity } from "@/lib/access";
 /** A source of repos, with as many accounts as you have (two GitHub logins is normal). */
 export type Provider = "github" | "gitlab" | "bitbucket" | "azure" | "other";
 
-export const PROVIDERS: Record<Provider, { label: string; host: string; icon: "code" | "deployed_code" | "cloud" | "dns"; scopes: string }> = {
+export const PROVIDERS: Record<Provider, { label: string; host: string; icon: "code" | "cube" | "cloud" | "bare-metal-server"; scopes: string }> = {
   github: { label: "GitHub", host: "github.com", icon: "code", scopes: "Repos, pull requests, issues and Actions" },
-  gitlab: { label: "GitLab", host: "gitlab.com", icon: "deployed_code", scopes: "Projects, merge requests and pipelines" },
+  gitlab: { label: "GitLab", host: "gitlab.com", icon: "cube", scopes: "Projects, merge requests and pipelines" },
   bitbucket: { label: "Bitbucket", host: "bitbucket.org", icon: "cloud", scopes: "Repos and pull requests" },
   azure: { label: "Azure DevOps", host: "dev.azure.com", icon: "cloud", scopes: "Repos and pull requests" },
-  other: { label: "Self-hosted Git", host: "", icon: "dns", scopes: "Any Git server you reach over HTTPS or SSH" },
+  other: { label: "Self-hosted Git", host: "", icon: "bare-metal-server", scopes: "Any Git server you reach over HTTPS or SSH" },
 };
 
 export function providerOf(host: string): Provider {
@@ -53,11 +53,11 @@ export type Persona = {
   color: "blue" | "green" | "amber" | "violet" | "rose";
 };
 
-export const PERSONA_KINDS: Record<Persona["kind"], { label: string; icon: "person" | "work" | "handshake" | "category" }> = {
-  personal: { label: "Personal", icon: "person" },
-  employer: { label: "Employer", icon: "work" },
-  client: { label: "Client", icon: "handshake" },
-  other: { label: "Other", icon: "category" },
+export const PERSONA_KINDS: Record<Persona["kind"], { label: string; icon: "user" | "portfolio" | "partnership" | "categories" }> = {
+  personal: { label: "Personal", icon: "user" },
+  employer: { label: "Employer", icon: "portfolio" },
+  client: { label: "Client", icon: "partnership" },
+  other: { label: "Other", icon: "categories" },
 };
 
 const kept = (a: Account) => (a.token === "keychain" ? "The system keychain" : a.token === "plain-file" ? "A plain file (move it to the keychain)" : "Not signed in here");

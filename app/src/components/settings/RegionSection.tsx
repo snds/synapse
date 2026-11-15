@@ -2,7 +2,7 @@ import brand from "@brand/brand.json";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Icon, IconButton, NativeSelect, NativeSelectOption } from "@unicron/ui";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@unicron/ui";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { useRegionPrefs } from "@/components/settings/region-prefs";
 import { usePref } from "@/components/settings/store";
@@ -19,7 +19,7 @@ const CURRENCIES = [...new Set(Object.values(REGIONS).map((r) => r.currency))].s
 const REGION_CODES = Object.keys(REGIONS).sort((a, b) => regionName(a).localeCompare(regionName(b)));
 
 /**
- * Region & language (D152): pick where you are and everything follows; change any part on its
+ * Region and language (D152): pick where you are and everything follows; change any part on its
  * own; add the other places you work with. A live preview shows each change before you leave.
  */
 export function RegionSection() {
@@ -64,7 +64,7 @@ export function RegionSection() {
 
   const auto = (what: string) => `Automatic (${what})`;
   return (
-    <SettingsPage title="Region & language" description="Your language, your formats, and where you are can each be different. Choose a region to fill in all three, then change any part.">
+    <SettingsPage title="Region and language" description="Your language, your formats, and where you are can each be different. Choose a region to fill in all three, then change any part.">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex flex-col gap-7">
           <Group>

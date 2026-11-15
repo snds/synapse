@@ -1,0 +1,79 @@
+// The numbers beside the places (the briefs' Y-01): each sidebar item's count, the marks the
+// collapsed rail shows on an icon, the agent apps found here, and whether an update waits.
+// Every number is real, read from what the app already loaded; a list not read yet gives no
+// number. No React and no engine call, so `npm test` runs it directly; `useNavCounts` (hooks.ts)
+// feeds it.
+import { waitingOnYou, type Run } from "./needs-you.ts";
+
+type Severity = "critical" | "high" | "medium" | "low" | "info";
+
+export type NavInput = {
+  /** The workspace as last read. Absent while it is first read, and after a failed read. */
+  overview?: { issues: { check: string; severity: Severity }[]; coverage: { files: number }; upkeep?: Record<string, string> };
+  skills?: unknown[];
+  harnesses?: { harnesses: unknown[]; runs: Run[]; tools: { trusted: boolean }[]; proposals: unknown[] };
+  projects?: { path: string }[];
+  personas?: unknown[];
+  agents?: { id: string; label: string; detected: boolean }[];
+  imports?: { state: string }[];
+  /** A new build is ready (`updateBadge`). */
+  update?: boolean;
+  /**
+   * The Checks place's own "Failing" count (places/checks/model.ts, `chipCounts`), so the item and
+   * the page say one number in one unit: checks that fail and are yours, not their issues.
+   */
+  failing?: number;
+};
+
+export type Counted = "skills" | "knowledge" | "harnesses" | "checks" | "personas" | "projects" | "imports";
+export type Marked = "checks" | "harnesses" | "projects";
+
+export type NavCounts = {
+  /** The count each item shows. A place with no entry shows none (Overview and History never do). */
+  counts: Partial<Record<Counted, number>>;
+  /**
+   * The marks on the collapsed rail's icons, present only above zero. Checks: critical and high
+   * issues that are yours (neutral). Harnesses: changes to review and checkers waiting for your
+   * trust. Projects: runs held for your decision in a project. The last two are in the needs-you tone.
+   */
+  marks: Partial<Record<Marked, number>>;
+  /** The agent apps found on this device, in the catalog's order: one sidebar item each. */
+  agents: { id: string; label: string }[];
+  /** The Settings item's mark. */
+  update: boolean;
+};
+
+/** Upkeep is the app's own (D193): only the other issues are yours. */
+const yours = (o: NonNullable<NavInput["overview"]>) => o.issues.filter((i) => !(i.check in (o.upkeep ?? {})));
+
+export function navCounts(input: NavInput): NavCounts {
+  const out: NavCounts = { counts: {}, marks: {}, agents: (input.agents ?? []).filter((a) => a.detected).map(({ id, label }) => ({ id, label })), update: input.update === true };
+  const o = input.overview;
+  // No counts while the workspace is first read, after a failed read, or in an empty workspace.
+  if (!o || o.coverage.files === 0) return out;
+
+  const mine = yours(o);
+  // Checks, not issues: the page head and its Failing chip count the same (Y-01 row 5, Y-07).
+  out.counts.checks = input.failing ?? new Set(mine.map((i) => i.check)).size;
+  out.counts.knowledge = o.coverage.files;
+  if (input.skills) out.counts.skills = input.skills.length;
+  if (input.personas) out.counts.personas = input.personas.length;
+  if (input.projects) out.counts.projects = input.projects.length;
+  if (input.imports) out.counts.imports = input.imports.filter((i) => i.state !== "written").length;
+
+  const urgent = mine.filter((i) => i.severity === "critical" || i.severity === "high").length;
+  if (urgent > 0) out.marks.checks = urgent;
+
+  const h = input.harnesses;
+  if (h) {
+    out.counts.harnesses = h.harnesses.length;
+    const waiting = h.proposals.length + h.tools.filter((t) => !t.trusted).length;
+    if (waiting > 0) out.marks.harnesses = waiting;
+    if (input.projects) {
+      const known = new Set(input.projects.map((p) => p.path));
+      const held = h.runs.filter((r) => !!r.project && known.has(r.project) && waitingOnYou(r).length > 0).length;
+      if (held > 0) out.marks.projects = held;
+    }
+  }
+  return out;
+}

@@ -1,5 +1,6 @@
-/* Unicron, the shared design system (D89, D90): Tailwind, tokens, Inter, Material Symbols and the
-   primitives' classes. Then this app's own roles, after the core. */
+/* Unicron 1.0, the shared design system (D89, D90): Tailwind, tokens, Geist and Geist Mono (as font
+   files) and the primitives' classes. Icons are Carbon, drawn inline, so no icon font loads. Then
+   this app's own roles, after the core. */
 @import "@unicron/ui/styles";
 @import "./app-extension.css";
 

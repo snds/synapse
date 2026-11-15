@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import type { EditorHandle } from "@/components/Editor";
-import { FileEditor } from "@/components/LibraryView";
+import { FileEditor } from "@/places/knowledge/FileEditor";
 import { filesQuery } from "@/lib/engine";
 
 /**
