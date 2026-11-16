@@ -1,0 +1,224 @@
+# Stage L: the four layers
+
+**Goal:** build [plan 18](../plan/18-workspace-layers.md). Synapse becomes a manager for anyone's
+workspace, made of four layers (Sources, Workspace, Coordination, Onboarding) with an agent spine
+running through all of them. That includes full cross-device sync and a phone surface.
+
+**Status:** **planned 2026-11-16, not started.** Sean approved plan 18 in full on 2026-11-16
+(D232–D267). Before any engineering starts, every screen is designed in Figma ([DESIGN-L.md](DESIGN-L.md),
+Sean, 2026-11-16: "I want to see a full set of Figma designs before we move into engineering").
+Progress is tracked on the [Synapse status page](https://claude.ai/artifact/Hi7e7nZvP19sL2DwW94JBp#stage-l).
+
+**Why a lettered stage:** Stage L runs across the numbered stages. It pulls Stage 5's agent bridge
+forward into L1 and Stage 4's Fleet pieces into L5 (D251, D254). Its phase IDs (L0–L7) come from
+plan 18 §11.
+
+**TL;DR:**
+
+- **Eight phases, L0 to L7.**
+  - L0, the model and contract, comes first.
+  - L1, the spine, comes next: the scoped chat, Synapse's harness, the MCP tools and proposals.
+  - L2 (Sources) and L3 (Directions) then run side by side (D255).
+  - L4 (Harnesses) needs L3. L5 (Coordination and sync) needs L2 and L3. L6 (Onboarding) needs L2
+    and L5.
+  - L7 (Growth) needs L3 and can start early.
+- **Each phase has numbered items** (`L2.4`) and exit tests (`X5`). Each item names its crate or
+  folder, what it depends on, and its size in focused days. The status page links each one as
+  `#l2-4` or `#test-x5`.
+- **Design comes first.** Design track D1–D9 (in [DESIGN-L.md](DESIGN-L.md)) has to be signed off
+  before L1's first app item starts. Engine items in L0 that have no screen may start once Sean says
+  go.
+- **About 40 to 46 focused weeks in all,** with two agent lanes from L2 onward. This replaces
+  plan 18 §11's rough per-phase figures with item sums.
+
+## What earlier stages already give
+
+| Piece | Where | Used by |
+|---|---|---|
+| The index, frontmatter in two dialects, and the router with load chains | `sy-index`, `sy-route` (Stage 1) | L0.3, L3.2, L3.4 |
+| The checks, their ids and fixes; the tool runner | `sy-check` (Stages 1–2) | L3.6, L6.8, L7.2 |
+| Proposals: review, accept, undo; review context (plan 12) | `sy-write`, `sy-service` | L1.5, L2.4, L3.7 |
+| The change evaluator: guess, test, window, verdict (plan 16) | `sy-check`, `sy changes` | L1.5, L2.5, L3.8, L7.1 |
+| The harness model, resolver, gate and compiler (Stage H, plans 09–10) | `sy-harness`, `harnesses/` | L1.4, L4.* |
+| The session registry, claims and collision scoring (plan 13, W0–W2) | `sy-session` | L5.1, L5.4–L5.7 |
+| The Surface installer: marked blocks, records, byte-exact uninstall | `sy-surface` (Stage 3) | L0.5, L5.2, L6.1 |
+| Create, Import, scorecards; corpus T1–T4 | `sy-plan`, `templates/create`, `corpus/` (Stage 3) | L6.* |
+| The app shell, tray and updater | `app/`, `app/src-tauri/` (Stage 2) | every screen item |
+| The Unicron design system and Synapse's 2026-11 look | Unicron, plan 17 | Design track, every screen item |
+
+## Exit tests
+
+These come from plan 18 §11 and were approved with it. The status page lists each as `#test-x1` and
+so on.
+
+| # | Test | Phase |
+|---|---|---|
+| X1 | Sean's workspace and the ten T2 workspaces parse under the dialect layer, losing nothing against today's index | L0 |
+| X2 | The generated contract section adds at most 300 tokens to session start | L0 |
+| X3 | On 20 planted requests, every write arrives as a proposal with review context and an evaluator record | L1 |
+| X4 | A destructive tool never runs without asking | L1 |
+| X5 | On three planted, overlapping skill repos, overlap finds at least 90% of planted duplicates, with no more than 10% false clusters | L2 |
+| X6 | Adopting an item and then reverting it restores the exact bytes | L2 |
+| X7 | A skill with hidden Unicode is stopped at the adopt gate | L2 |
+| X8 | After a file moves, every stale direction fails its check within one parse | L3 |
+| X9 | The routing suite passes on directions in both dialects | L3 |
+| X10 | A cold agent reaches the right file from `directions` in fewer tokens than from today's route files | L3 |
+| X11 | Every harness in Sean's workspace draws with no hand layout | L4 |
+| X12 | A planted PreToolUse block shows at the right gate in the last-run view | L4 |
+| X13 | Two live sessions on different apps, about to edit one skill: the lower-scored one is paused (enforced) or warned (advised), as its app allows | L5 |
+| X14 | A killed session's lease expires on time | L5 |
+| X15 | With the relay down, claims survive through git | L5 |
+| X15a | A phone pairs and shows live sessions in 10 steps or fewer, with no server and no password manager; later opens take one biometric touch | L5 |
+| X15b | A replayed or expired pairing QR is refused; a removed device's leases are refused by epoch | L5 |
+| X15c | Nothing on plan 18 §6.5's "never in the clear" list crosses the relay unencrypted (checked by capturing relay traffic) | L5 |
+| X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file | L5 |
+| X15e | The container updates Warpcore to a new signed release, then rolls it back | L5 |
+| X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone | L5 |
+| X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time | L6 |
+| X17 | Importing T1c promotes only live items; dead ones stay archived with provenance | L6 |
+| X18 | Every generated workspace passes all checks, including `seed.provenance`, and no bundled item lacks a licence that allows use | L6 |
+| X19 | Over two weeks of real use, at least one "make this a skill" proposal is accepted and holds | L7 |
+| XD | Every screen in [DESIGN-L.md](DESIGN-L.md) has a signed-off design in both themes before its build item starts | Design |
+
+## Work items
+
+Sizes are focused days with agent help. "Design" names the screens in [DESIGN-L.md](DESIGN-L.md)
+that an item builds.
+
+### L0 · Model and contract
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L0.1 | **Stage start:** this plan, the threat review (`security-review.md`), the tracker | docs | — | — | 1 |
+| L0.2 | **Schemas:** `source`, `lock-entry`, `overlap`, `summary`, `direction`, `notice`, `session-rule`, `lease`, `dialect`; the `origin` field on `change-effect` | `schemas/v1`, `docs/model` | L0.1 | — | 3 |
+| L0.3 | **Dialect layer:** an adapter trait in the index. Ships three dialects: layered (context, projects, knowledge), PARA and Zettelkasten, plus a neutral fallback | `sy-index`, `sy-model` | L0.2 | — | 6 |
+| L0.4 | **Parity:** the T1c and T2 corpus through the dialect layer against today's index (X1) | `scripts/`, CI | L0.3 | — | 2 |
+| L0.5 | **The contract section and notice block:** a generated, marked `AGENTS.md` section and a session-start block, kept within its token budget (X2) | `sy-surface`, `sy-write` | L0.2 | SY-11 | 3 |
+| L0.6 | **`sources.lock`:** its format, reader and writer, plus a migration from today's settings | `sy-model`, `sy-write` | L0.2 | — | 2 |
+
+### L1 · The spine
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L1.1 | **The MCP tool surface v2:** 12 tools or fewer, each tagged read-only, creates or destructive (D249) | `sy-service` (MCP), `rmcp` | L0.2 | — | 4 |
+| L1.2 | **The agent bridge:** connect Claude Code headless, the Agent SDK, Codex CLI, Ollama and any MCP client, each on its own account (moved from Stage 5) | `sy-service`, `app/src-tauri` | L1.1 | SY-90, SY-91 | 6 |
+| L1.3 | **Chat scoped to an item:** the context packer (the item plus its directions) and the chat panel on every screen | `app/`, `sy-service` | L1.2, L3.4 (stub first) | SY-02, SY-03 | 6 |
+| L1.4 | **Synapse's own harness:** what it reads before acting, the tighten-only policy chain, the six gates | `harnesses/synapse`, `sy-harness` | L1.1 | — | 4 |
+| L1.5 | **Every write as a proposal:** with review context and an evaluator record (X3) | `sy-write`, `sy-check` | L1.4 | SY-04 | 3 |
+| L1.6 | **The destructive-tool guard** (X4) | `sy-service` | L1.1 | SY-05 | 1 |
+| L1.7 | **"Gather what I already know":** local research that drafts a note or skill through the compiler | `sy-harness` (compiler), `sy-service` | L1.3 | SY-03 | 3 |
+
+### L2 · Sources (side by side with L3)
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L2.1 | **Connectors:** git repo, skills.sh, Claude plugin marketplace, `apm.yml`, the MCP registry, a local folder | `sy-source` (new) | L0.6 | SY-21 | 8 |
+| L2.2 | **Switches as tags; order of preference** per kind and per cluster | `sy-source`, `sy-index` | L2.1 | SY-22, SY-23 | 4 |
+| L2.3 | **Mute and listener:** a schedule, change detection by commit, hash and diff; the inbox | `sy-source`, `sy-service` | L2.1 | SY-25 | 4 |
+| L2.4 | **The adopt gate:** preview, hidden-Unicode and skill scans, hook and MCP consent, licence check, placement, pin, ledger (X7) | `sy-source`, `sy-write` | L2.1, L1.5 | SY-26 | 6 |
+| L2.5 | **Lockfile and drift audit:** rebuild in a scratch folder, diff, send to the evaluator | `sy-source`, `sy-check` | L2.4 | SY-22 | 3 |
+| L2.6 | **Provenance stamps and exact revert** (X6) | `sy-write` | L2.4 | SY-26 | 2 |
+| L2.7 | **The overlap detector:** five signals, clustering, ranking, four recommendations, conflicting rules; the planted corpus (X5) | `sy-overlap` (new), `corpus/overlap` | L2.2 | SY-24 | 8 |
+| L2.8 | **Combine through chat:** a merged draft that quotes what it took from each source | `sy-overlap`, L1.3 | L2.7 | SY-24 | 3 |
+| L2.9 | **The Sources place** (D247) | `app/` | L2.1–L2.8 | SY-20 to SY-26 | 6 |
+
+### L3 · Directions and organising (side by side with L2)
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L3.1 | **The watcher:** re-parse only what changed | `sy-service`, `sy-index` | L0.3 | — | 4 |
+| L3.2 | **One index over every source,** tagged with source, switch state and rank | `sy-index` | L3.1, L2.2 | SY-30 | 4 |
+| L3.3 | **Summaries:** L0 lines and L1 overviews, one generated file per folder (D250), with a hash check | `sy-direct` (new) | L3.2, L1.2 | SY-32 | 5 |
+| L3.4 | **`directions(item)` and the route files,** with a hash per step (X8) | `sy-direct`, `sy-route` | L3.3 | SY-31 | 4 |
+| L3.5 | **Routing suite across dialects** (X9) and the token test (X10) | `sy routing`, `scripts/` | L3.4 | — | 3 |
+| L3.6 | **Organising checks on projects:** baton size, wrong layer, dead link, missing next action | `sy-check` | L3.2 | SY-33, SY-50 | 3 |
+| L3.7 | **Course corrections:** a fix, a notice, updated directions, and the name of the rule it serves (D245) | `sy-write`, `sy-direct` | L3.6, L1.5 | SY-11, SY-51 | 4 |
+| L3.8 | **Session rules** with budget, scope and end date; retired by the evaluator | `sy-surface`, `sy-check` | L0.5 | SY-54 | 3 |
+| L3.9 | **Owner-only decisions go to asks** | `sy-plan` | L3.6 | SY-33 | 1 |
+| L3.10 | **The Workspace place:** structure by kind, items, projects | `app/` | L3.2–L3.9 | SY-30 to SY-33 | 6 |
+
+### L4 · Harnesses
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L4.1 | **The catalog:** what each harness controls, gates and supports, grouped by kind | `app/`, `sy-harness` | L3.2 | SY-40 | 3 |
+| L4.2 | **Graph derivation:** nodes, typed ports and edges from the harness model | `sy-harness` | L4.1 | SY-41 | 4 |
+| L4.3 | **The diagram:** Svelte Flow with ELK layout, groups and a minimap (X11) | `app/` | L4.2 | SY-41 | 6 |
+| L4.4 | **The last-run view:** from the hook event stream, with replay (X12) | `app/`, `sy-hub` | L4.3, L5.8 | SY-42 | 5 |
+| L4.5 | **Gates as pause points:** the pulse, the stop, the detail, fix or override | `app/` | L4.4 | SY-43 | 3 |
+| L4.6 | **Create, edit and retire** through chat or a form, using the compiler | `app/`, `sy-harness` | L4.1, L1.3 | SY-44 | 4 |
+| L4.7 | **The node side panel** with "ask about this" | `app/` | L4.3 | SY-41 | 2 |
+
+### L5 · Coordination and sync
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L5.1 | **`sy-hub`:** the registry from `sy-session`, SQLite live state, the git ledger | `sy-hub` (from `sy-session`) | L0.2 | — | 5 |
+| L5.2 | **`sy setup <surface>`** for Claude Code, Codex and Cursor, plus `prime` | `sy-surface`, `sy` | L5.1 | SY-91 | 5 |
+| L5.3 | **Log watching** for apps with no hooks: identity, paths and timings only | `sy-hub` | L5.1 | — | 3 |
+| L5.4 | **Leases:** durations, margins, a fencing counter, the contested state (X14) | `sy-hub` | L5.1 | SY-61 | 4 |
+| L5.5 | **Claims on context items** (D238) | `sy-hub`, `sy-index` | L5.4, L3.2 | SY-61 | 2 |
+| L5.6 | **Scoring and pausing:** enforced or advised per app (D266); the pre-commit guard (X13) | `sy-hub`, `sy-surface` | L5.4 | SY-62 | 5 |
+| L5.7 | **Handoffs and the family tree** | `sy-hub`, `sy-write` | L5.1 | SY-63, SY-64 | 4 |
+| L5.8 | **The event stream:** a signed, per-device log | `sy-hub` | L5.1 | — | 4 |
+| L5.9 | **The transport:** LAN or Tailscale, then iroh, then the relay | `sy-hub` | L5.8 | SY-71 | 6 |
+| L5.10 | **The relay:** encrypted store-and-forward, Web Push, the git bundle store (D256, D257) | `relay/` (new) | L5.9 | — | 8 |
+| L5.11 | **The home-server container:** one image, Unraid and TrueNAS templates, compose, linking by QR or address (X15d) | `relay/`, `deploy/` | L5.10 | SY-72 | 5 |
+| L5.12 | **The update helper for server apps,** Warpcore first, with rollback (U5, X15e) | `relay/updates` | L5.11 | SY-72 | 5 |
+| L5.13 | **Pairing:** QR, key exchange, safety phrase, scoped keys, typed-code fallback, new-device alert and undo (X15b) | `sy-hub`, `pwa/` | L5.9 | SY-73, SY-P1, SY-P2 | 6 |
+| L5.14 | **The phone web app:** sessions, approvals, push, passkey unlock (X15a) | `pwa/` (new) | L5.13 | SY-P3 to SY-P7 | 10 |
+| L5.15 | **The recovery kit for everyone,** and restore (D259, X15f) | `sy-hub`, `app/` | L5.13 | SY-74, SY-P8 | 4 |
+| L5.16 | **The fallback sign-in page:** single sign-on, QR from a paired device, kit upload (D260) | `pwa/`, `relay/` | L5.14, L5.15 | SY-P9 | 5 |
+| L5.17 | **Password-manager hand-offs:** Lockdown over a local channel (keeps the kit, second approval); saving through `op` or `bw` | `app/src-tauri` | L5.15 | SY-74 | 4 |
+| L5.18 | **Device removal:** revoke, rotate, re-wrap | `sy-hub` | L5.13 | SY-70 | 3 |
+| L5.19 | **The Coordination and Devices places;** the sync security review (X15c) | `app/`, `docs/stage-l/security-review.md` | L5.1–L5.18 | SY-60 to SY-74 | 8 |
+
+### L6 · Onboarding
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L6.1 | **Detect agent apps and wire them** | `sy-surface` | L5.2 | SY-81 | 2 |
+| L6.2 | **The interview engine:** a recommended script with limited expansion, a 15-minute budget, a tailored setup with no persona pick (D263, X16) | `sy-plan`, `app/` | L1.3, L6.4 | SY-82, SY-84 | 8 |
+| L6.3 | **Public-work research with safeguards:** given links only, keep or reject each result, cited (D265) | `sy-plan` | L6.2 | SY-83 | 3 |
+| L6.4 | **The starter-persona catalog:** nine personas, pre-indexed at build, licences checked (D253, D261) | `catalog/`, `sy-source` | L2.1 | SY-85 | 6 |
+| L6.5 | **Synapse's defaults** for the gaps in plan 18a §4, written fresh (D252) | `templates/defaults` | L6.4 | — | 5 |
+| L6.6 | **Skip to a persona, or a blank workspace** | `app/`, `sy-plan` | L6.4 | SY-80, SY-85, SY-86 | 2 |
+| L6.7 | **Preview and write** | `app/`, `sy-write` | L6.2 | SY-87, SY-88 | 3 |
+| L6.8 | **The `seed.provenance` check** (X18) | `sy-check` | L6.5 | — | 2 |
+| L6.9 | **Import through the holding area:** live/dead evidence, batch promotion, layout mapping (X17) | `sy-plan`, `sy-source` | L2.4, L0.3 | SY-100 to SY-104 | 8 |
+| L6.10 | **The clean-up scan** (D264) | `sy-check`, `app/` | L6.9 | SY-53 | 3 |
+
+### L7 · Growth
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L7.1 | **Propose → apply → archive** for rules, skills and harnesses | `sy-write`, `sy-check` | L1.5 | SY-52 | 3 |
+| L7.2 | **Scheduled lint; live alerts or a weekly digest** (D267) | `sy-service`, `app/` | L3.6 | SY-50, SY-55 | 3 |
+| L7.3 | **"Make this a skill"** from the route log and the change ledger | `sy-check` | L7.1 | SY-52 | 4 |
+| L7.4 | **Validity dates and "contradicts" links** | `sy-model`, `sy-overlap` | L2.7 | SY-31 | 2 |
+| L7.5 | **The two-week trial** (X19) | — | L7.1–L7.4 | — | — |
+
+### Design track
+
+| # | Item | Depends on | Days |
+|---|---|---|---|
+| D1 | **Unicron published as a library** so the new design file uses its real components (needs Sean) | — | — |
+| D2 | **The design plan:** screen inventory, journeys mapped to screens, component gaps ([DESIGN-L.md](DESIGN-L.md)) | — | 1 |
+| D3 | **Component gaps designed** in Unicron and republished (DESIGN-L §4) | D1, D2 | 4 |
+| D4 | **The desktop shell, chat panel and proposal review** (SY-01 to SY-05, SY-10, SY-11) | D3 | 2 |
+| D5 | **Sources, Workspace, Harnesses** (SY-20 to SY-44) | D4 | 4 |
+| D6 | **Checks and growth, Coordination, Devices** (SY-50 to SY-74) | D4 | 4 |
+| D7 | **Onboarding and import** (SY-80 to SY-104) | D4 | 3 |
+| D8 | **The phone web app** (SY-P1 to SY-P9) | D3 | 2 |
+| D9 | **Both themes, every state, a design QA pass, Sean's sign-off** (XD) | D4–D8 | 2 |
+
+## Threats
+
+Plan 18 §12 lists T1 to T12. This stage adds four that come from building it:
+
+| # | Threat | What we do |
+|---|---|---|
+| T13 | **L5 is the long pole** (about 11 weeks). Sync, the relay and the phone could hold up everything else | L5.10–L5.17 run as their own lane after L5.9. L6 needs only L5.2 |
+| T14 | **Designs drift from the build** | Each item names its screens. A screen changes in Figma first, then in code. XD is checked again at each phase's end |
+| T15 | **A component gap gets built in the app, not in Unicron** | D3 puts every gap in Unicron first (DESIGN-L §4). App code imports, never forks |
+| T16 | **The agent bridge (L1.2) depends on each vendor's CLI flags** | One adapter per agent app, each with fixture tests, as in plan 18 T8 |
