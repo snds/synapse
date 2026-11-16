@@ -6,7 +6,7 @@ The screens come from the user journeys in [18b-journeys.md](../plan/18b-journey
 2026-11-16: "design the entire app based on the user flows/journeys. If there are gaps in the
 design, identify them, plan for them, then design them."
 
-**Status:** planned 2026-11-16. Design track D1–D9 is in [STAGE-L.md](STAGE-L.md#design-track).
+**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Left: the state boards, the flows page, the Unicron fixes in §4a, a design QA pass and Sean's sign-off (D9, XD). Design track D1–D9 is in [STAGE-L.md](STAGE-L.md#design-track).
 
 ## 1. Ground rules
 
@@ -14,6 +14,7 @@ design, identify them, plan for them, then design them."
   Synapse page of "Unicron explorations"). That page stays as a record of the redesign
   exploration; this file is the design Stage L builds from.
 - **Designed for the user, not by default (D268, Sean, 2026-11-16).** Earlier work is allowed, but nothing is reused just because it exists. That covers the 2026-11 redesign frames, plan 17's places and the other apps' pages. Each screen starts from its journey: what the person is trying to do there, and what they need to see. A prior pattern stays only when it still serves that job better than an alternative. Where a screen keeps or departs from an earlier pattern, its design note says why in a line. The 2026-11 direction stands.
+- **macOS window controls at a custom position (D269, Sean, 2026-11-16).** The window uses an overlay title bar with the close, minimise and zoom buttons 20 px in and centred on the 56 px top row (Tauri: `titleBarStyle: Overlay`, `hiddenTitle`, `trafficLightPosition` x 20, y 22). The sidebar's first row is that 56 px title-bar row; full-window screens (onboarding, import) keep the top 56 px clear as the drag area. Anything aligned near the controls centres on y 28. In Figma the buttons are `local/Window Controls`, a layout placeholder for system chrome.
 - **Unicron is the design system,** used as a published library: real component instances, and
   variables from `Unicron / Theme` (mode `synapse / graphite` and `synapse / stone`),
   `Unicron / Space` and the 23 `Unicron Type/` styles. Nothing is hand-drawn where Unicron has a
@@ -224,6 +225,29 @@ Synapse needs that Unicron lacks:
 Parts that only Synapse needs today (Graph Node, Graph Edge, Minimap, Candidate Card) still go in
 Unicron, because Warpcore's task views and Lockdown's device pairing will reuse them. That makes
 it **18 new components and 16 icons.**
+
+## 4a. Unicron fixes found while drawing (backlog)
+
+Seven design agents drew the screens and reported these gaps. None was faked on screen; each was worked around with real parts.
+
+| # | Part | Fix |
+|---|---|---|
+| F1 | **Dialog** | A body slot (instance-swap or slot property), so content goes in without detaching |
+| F2 | **Button `Kind=Critical`** | Its label text isn't wired to the Label property (it shows "Review diff") |
+| F3 | **Table Cell** | A Badge cell variant, a Selected state, and wrapping text |
+| F4 | **Progress Bar** | A value property; the bar's width doesn't follow a resize |
+| F5 | **Step / Stepper** | The number as a property; a Stepper with 2–6 steps |
+| F6 | **Tree Row** | Optional meta and switch; a collapsed chevron; a file icon at leaf level |
+| F7 | **Diff Block** | Any number of lines (it holds five) |
+| F8 | **Safety Phrase** | Fills its width (phone) |
+| F9 | **QR Block** | A small size for phone sign-in |
+| F10 | **Candidate Card** | An optional badge on the default variant |
+| F11 | **Graph Edge / Node** | Bent and vertical edges; a collapsed-group node; longer kind labels |
+| F12 | **Menu Item** | An icon property; a compact palette row (title, source and kind on one line) |
+| F13 | **Segmented Control** | Three or four segments |
+| F14 | **Icons** | `notification` (bell) and a drag handle |
+| F15 | **Phone chrome** | An iOS status bar and home indicator; the scroll-edge fade from the 2026-11 direction §5 |
+| F16 | **Theme** | A row-selected tint for tables |
 
 ## 5. Journeys to screens
 
