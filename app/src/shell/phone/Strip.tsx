@@ -15,7 +15,7 @@ import type { Go } from "../needs-you-words";
 import { useWorkspaceSwitch } from "../workspaces";
 import { goTo, useNow } from "./clock";
 import { NowSheet } from "./NowSheet";
-import { stripOwn, stripWords } from "./strip";
+import { stripOwn, stripWords } from "./stripWords";
 
 export const toolLabel = (tool: string, run: string) => HEALTH_TOOLS.find((t) => t.tool === tool && t.run === run)?.label;
 

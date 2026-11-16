@@ -271,14 +271,14 @@
   },
   {
    "root": "repo",
-   "path": "app/src/shell/phone/strip.test.ts",
+   "path": "app/src/shell/phone/stripWords.test.ts",
    "kinds": {
     "mention": 1
    }
   },
   {
    "root": "repo",
-   "path": "app/src/shell/phone/strip.ts",
+   "path": "app/src/shell/phone/stripWords.ts",
    "kinds": {
     "mention": 1
    }
@@ -771,7 +771,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 89
+    "pinned": 91
    }
   },
   {
@@ -910,7 +910,7 @@
    "root": "repo",
    "path": "docs/stage-l/DESIGN-L.md",
    "kinds": {
-    "mention": 9,
+    "mention": 10,
     "path": 2
    }
   },

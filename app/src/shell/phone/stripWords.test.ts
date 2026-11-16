@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { needsYou, waitingCount, type Run, type Waiting } from "../../shared/needs-you.ts";
 import type { Live } from "../../shared/live.ts";
 import { runningRows, waitingRows } from "./now.ts";
-import { stripMeta, stripWords, type StripWords } from "./strip.ts";
+import { stripMeta, stripWords, type StripWords } from "./stripWords.ts";
 import { createRows, nextTrail, ownCreate, phoneScreen, stepWorkspace, tabOverline, TABS } from "./tabs.ts";
 
 const person = (id: string) => ({ id, level: "must", class: "person", result: "not-run", counted: false });
@@ -206,7 +206,7 @@ test("back knows what is behind the screen: a step on adds, a step back removes"
 });
 
 test("on the place that lists the waiting thing the strip leaves it out and shows the next (Synapse 16)", async () => {
-  const { stripOwn } = await import("./strip.ts");
+  const { stripOwn } = await import("./stripWords.ts");
   const at = (path: string, search: Record<string, unknown> = {}, asking = false) =>
     stripWords({ needs: needsYou({ ...everything, calls: [] }, stripOwn(path, search, asking)), live: [], place: "health", service });
   // Fixes lists the fix: the strip moves on to the harness change, reviewed in Harnesses.
