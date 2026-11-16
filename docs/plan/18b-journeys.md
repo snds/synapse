@@ -133,7 +133,7 @@ people are types of user, never real people._
 Sean answered on the FigJam board on 2026-11-16.
 
 1. **'Research my public work' in J1.** Sean: no problem in principle; the risk is wrong searches
-   and wrong results. Proposed safeguards (D265):
+   and wrong results. Safeguards, approved by Sean (D265):
    - Search only the links the person gives (a site, a GitHub profile, a portfolio). Never search by
      name, which is how a namesake gets mixed in.
    - Show what was found as a list, each item with its source, for the person to keep or reject.
@@ -157,7 +157,7 @@ Sean answered on the FigJam board on 2026-11-16.
      touches someone else's claim.
    - **Option B, "watched only":** Synapse just records what the app does and doesn't give it
      claims.
-   - **Recommendation: A (D266, proposed).** It gives these apps the same context and turns most
+   - **Approved by Sean: A (D266).** It gives these apps the same context and turns most
      collisions into warnings plus a block at commit.
 4. **J6: who confirms a "dead" verdict.** Sean: the user, but they shouldn't be bothered unless dead
    content could seriously damage the workspace's integrity. He also wants a CleanMyMac-style clean-up
@@ -165,6 +165,6 @@ Sean answered on the FigJam board on 2026-11-16.
 5. **J7: digest or live findings.** Sean asked for more detail.
    - A **weekly digest** gathers everything found into one summary.
    - **Live findings** show each one as it is found, as a badge or notification.
-   - **Recommendation (D267, proposed):** live only for findings that block or mislead agents (a
+   - **Approved by Sean (D267):** live only for findings that block or mislead agents (a
      broken route, a failing gate, a collision); everything else in the weekly digest. Seasoned
      users can switch to live for everything.
