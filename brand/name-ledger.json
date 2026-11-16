@@ -496,6 +496,22 @@
   },
   {
    "root": "repo",
+   "path": "design/figma-kit/README.md",
+   "kinds": {
+    "mention": 3,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/figma-kit/kit.js",
+   "kinds": {
+    "mention": 2,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/model-v1.md",
    "kinds": {
     "mention": 14,
@@ -661,7 +677,31 @@
   },
   {
    "root": "repo",
-   "path": "docs/plan/18-decided-changes-2026-11.md",
+   "path": "docs/plan/18-workspace-layers.md",
+   "kinds": {
+    "mention": 73,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/18a-starter-personas.md",
+   "kinds": {
+    "mention": 24,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/18b-journeys.md",
+   "kinds": {
+    "mention": 17,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/19-decided-changes-2026-11.md",
    "kinds": {
     "mention": 15
    }
@@ -731,7 +771,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 76
+    "pinned": 89
    }
   },
   {
@@ -863,6 +903,22 @@
    "root": "repo",
    "path": "docs/stage-h/ci-recipe.md",
    "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/DESIGN-L.md",
+   "kinds": {
+    "mention": 9,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/STAGE-L.md",
+   "kinds": {
+    "mention": 6,
     "path": 1
    }
   },
