@@ -110,6 +110,10 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
               overline={serviceName(current.service)}
               options={OPTIONS}
               expiresAt={current.deadline}
+              // Spoken (below) already says every waiting call at 60, 30 and 10 seconds left, with the
+              // layer open or not. The prompt's own announcement (Unicron 33, from 1.1) would say the
+              // open call twice, so it is off here.
+              announceAt={[]}
               safeAnswer={DENY}
               // The access process refuses a call that ran out by itself; the page answers nothing for it.
               onExpire={() => {}}
