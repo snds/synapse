@@ -47,6 +47,23 @@ because sync is now built up front (D254).
 | 8 | **Personas & access** | Stage 4's module, unchanged; one placeholder screen here |
 | — | **Search** (⌘K), **Settings**, the **chat panel** (on every screen) | |
 
+## 2a. The tray, redesigned (Sean, 2026-11-16)
+
+Sean asked for a more visual tray than the standard macOS menu. Today's tray (`crates/sy-service/src/main.rs`) is a system menu with eight text rows: workspace, checks, needs you, next action, run checks, open, lock, quit. The redesign is a popover window that opens from the menu-bar icon. It is closer in spirit to CleanMyMac's menu, but drawn in Unicron's Industrial Spec look: no gradients, no glass. The richness comes from structure, type and real data.
+
+| Part | Shows | Action |
+|---|---|---|
+| Header | App lockup, the workspace's name, one status word in large type ("Healthy", "2 need you", "1 check failing") | Opens Overview |
+| Needs-you block | The one yellow block (Unicron's rule: never more than one): what waits on the person, such as "2 proposals to review" | Review |
+| Four tiles | **Checks** (errors and warnings), **Sources** (updates waiting, overlaps), **Coordination** (live sessions, paused writes), **Sync** (devices, last sync) | Each opens its place |
+| Live sessions | Up to three rows: app, machine, what it has claimed, time left on the lease | Opens the session |
+| Today's suggestion | One growth-loop proposal, such as "Make release notes a skill: same steps 4 times this month" | Review, or dismiss |
+| Footer | Open Synapse · Ask (the chat, scoped to the workspace) · Run checks · Settings | |
+
+**Menu-bar icon (SY-14):** a mark with one small status dot. Yellow means something needs you, teal means sessions are live, red means a check is failing, and no dot means idle. The tooltip says the same in words, so the dot is never the only signal. A lock glyph shows while locked, and then the popover shows nothing but "Locked" (T3).
+
+**Build:** the popover is a small Tauri window anchored to the tray icon, rendered from the same app code and Unicron components as the main window. It replaces the `tray_icon` menu, which stays as a fallback where popovers aren't supported (some Linux desktops).
+
 ## 3. Screen inventory
 
 Each screen has a permanent ID. Engineering items in [STAGE-L.md](STAGE-L.md) name the screens they
@@ -64,7 +81,8 @@ build. The status page links each screen as `#sy-20`. **J** lists the journeys t
 | SY-10 | Overview | J7 | Needs you, findings by area, notices, activity |
 | SY-11 | Notice: a course correction as the next agent sees it, and its record | J7 | Includes the session-start card preview |
 | SY-12 | Search and command palette | all | |
-| SY-13 | Tray menu | J5 | Live sessions, needs you, open window |
+| SY-13 | Tray popover (redesigned; §2a) | J5, J7 | A visual popover, not the system menu: health, the needs-you block, four status tiles, live sessions, today's suggestion |
+| SY-14 | Menu-bar icon states | J5 | Idle, needs you, live sessions, a failing check, locked |
 
 ### Sources
 
@@ -166,7 +184,7 @@ build. The status page links each screen as `#sy-20`. **J** lists the journeys t
 ### States
 
 Each place also gets an **empty**, a **loading** and an **error** state, as SY-S20, SY-S30 and so on
-(one board per place), plus the phone's scrolled and sheet states. That is 63 desktop screens, 9
+(one board per place), plus the phone's scrolled and sheet states. That is 64 desktop screens, 9
 phone screens and 8 state boards, each in graphite and stone.
 
 ## 4. Component gaps (to design in Unicron first)
@@ -194,6 +212,7 @@ Synapse needs that Unicron lacks:
 | G16 | **Checkbox** | On/Off/Mixed | SY-83, SY-87, SY-103 |
 | G17 | **Progress Bar** | Determinate/Indeterminate | SY-82, SY-101 |
 | G18 | **Menu**: rows with icon and shortcut | — | Overflow menus, SY-13 |
+| — | **Built 2026-11-16** in the personal library "Unicron — Theme Studies v0.2" (`nmLJwY8cugquuZqs8xyZr9`, Components page, below y=3000): G1–G18 and G19's 16 icons; Button gains `Kind=Critical`; theme gains `secondary/soft`, `qr/plate`, `qr/module`; Space gains `size/check`, `size/index`, `size/track`. Bind probe: R1, R2, R3, R5 hug-slot and R7 pass. Three R5 flags ask for `control-height/*` names, which Unicron doesn't use (its sizes are `size/*`), so Unicron's names stand. | — | — |
 | G19 | **Icons** (Carbon, 20 and 16): `qr-code`, `security`, `mobile`, `laptop`, `connect`, `merge`, `undo`, `play`, `package`, `scan`, `tree-view`, `rule`, `catalog`, `upgrade`, `chart--network`, `deploy` | — | Throughout |
 
 **Plan for the gaps:**
