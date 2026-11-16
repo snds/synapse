@@ -6,7 +6,7 @@ The screens come from the user journeys in [18b-journeys.md](../plan/18b-journey
 2026-11-16: "design the entire app based on the user flows/journeys. If there are gaps in the
 design, identify them, plan for them, then design them."
 
-**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Left: the state boards, the flows page, the Unicron fixes in §4a, a design QA pass and Sean's sign-off (D9, XD). Design track D1–D9 is in [STAGE-L.md](STAGE-L.md#design-track).
+**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Also drawn: 25 state screens (page `10 States`: empty, loading and error for each desktop place as SY-S01–S07, and phone states SY-S08 scrolled, S09 status-strip sheet, S10 offline, S11 locked), and the flows page (J1–J7, screen by screen). The Unicron fixes F1–F16 are built in the library and wait for Sean to publish. Left: a design QA pass that moves screens onto the fixed parts, then Sean's sign-off (D9, XD). Design track D1–D9 is in [STAGE-L.md](STAGE-L.md#design-track).
 
 ## 1. Ground rules
 
@@ -185,8 +185,7 @@ build. The status page links each screen as `#sy-20`. **J** lists the journeys t
 
 ### States
 
-Each place also gets an **empty**, a **loading** and an **error** state, as SY-S20, SY-S30 and so on
-(one board per place), plus the phone's scrolled and sheet states. That is 64 desktop screens, 9
+Each place also gets an **empty**, a **loading** and an **error** state, as SY-S01 to SY-S07 (one row per place), plus the phone's scrolled and sheet states. That is 64 desktop screens, 9
 phone screens and 8 state boards, each in graphite and stone.
 
 ## 4. Component gaps (to design in Unicron first)
@@ -248,6 +247,9 @@ Seven design agents drew the screens and reported these gaps. None was faked on 
 | F14 | **Icons** | `notification` (bell) and a drag handle |
 | F15 | **Phone chrome** | An iOS status bar and home indicator; the scroll-edge fade from the 2026-11 direction §5 |
 | F16 | **Theme** | A row-selected tint for tables |
+| F17 | **Button** | A disabled variant (the offline phone's Review button can't show it) |
+
+F1–F16 were built on 2026-11-16 in the library (unpublished at the time). The new properties: Dialog `Body content`; Table Cell `Kind=Badge`, `State`; Progress Bar `Value`; Step `Number`; Stepper `Steps`; Tree Row `Show meta`, `Show switch`, `Expanded`; Diff Block `Lines`, `Path`; Safety Phrase `Layout`; QR Block `Size`; Candidate Card `Show badge`; Graph Edge `Direction`; Graph Node `Kind=Group`; Menu Item `Icon`, `Layout=Palette`; Segmented Control `Segments`; icons `notification`, `draggable`, `chevron--right`; Status Bar, Home Indicator, Scroll Edge Fade; `surface/selected`.
 
 ## 5. Journeys to screens
 
