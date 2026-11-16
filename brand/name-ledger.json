@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-15",
+ "updated": "2026-11-16",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -40,6 +40,13 @@
   {
    "root": "repo",
    "path": "app/index.html",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/app-extension.css",
    "kinds": {
     "path": 1
    }
