@@ -136,7 +136,7 @@ function WorkspaceNumbers({ data }: { data?: OverviewData }) {
     <div className="grid grid-cols-4 gap-6" role="list" aria-label="The workspace in numbers">
       <div role="listitem"><Metric label="Skills" value={n(skills.data?.length)} href={hrefTo("/skills")} /></div>
       <div role="listitem">
-        <Metric label="Knowledge" value={n(data?.coverage.files)} delta={data ? `${count3(data.coverage.typed)} typed // ${count3(data.coverage.unknown)} unknown` : undefined} href={hrefTo("/library")} />
+        <Metric label="Knowledge" value={n(data?.coverage.files)} delta={data ? `${count3(data.coverage.typed)} typed${data.coverage.unknown > 0 ? ` // ${count3(data.coverage.unknown)} unknown` : ""}` : undefined} href={hrefTo("/library")} />
       </div>
       <div role="listitem">
         <Metric label="Harnesses" value={n(harnesses.data?.harnesses.length)} delta={proposed ? `${count3(proposed)} proposed` : undefined} href={hrefTo("/harnesses")} />
