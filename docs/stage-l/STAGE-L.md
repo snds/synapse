@@ -163,7 +163,7 @@ that an item builds.
 | L5.8 | **The event stream:** a signed, per-device log | `sy-hub` | L5.1 | — | 4 |
 | L5.9 | **The transport:** LAN or Tailscale, then iroh, then the relay | `sy-hub` | L5.8 | SY-71 | 6 |
 | L5.10 | **The relay:** encrypted store-and-forward, Web Push, the git bundle store (D256, D257) | `relay/` (new) | L5.9 | — | 8 |
-| L5.11 | **The home-server container:** one image, Unraid and TrueNAS templates, compose. Through a zero-trust tunnel the relay acts as a beacon the app finds; linking is a background sign-in with the device's private key, or a QR scan (D270). Settings chooses the paid relay or a self-hosted one (X15d) | `relay/`, `deploy/` | L5.10 | SY-72 | 5 |
+| L5.11 | **The home-server container:** one image, Unraid and TrueNAS templates, compose. Through a zero-trust tunnel the relay acts as a beacon the app finds; linking is seamless: a background sign-in with the device's private key, with no step for the person; a QR scan from a trusted device appears only when security requires it (D270). Settings chooses the paid relay or a self-hosted one (X15d) | `relay/`, `deploy/` | L5.10 | SY-72 | 5 |
 | L5.12 | **The update helper for server apps,** Warpcore first, with rollback (U5, X15e) | `relay/updates` | L5.11 | SY-72 | 5 |
 | L5.13 | **Pairing:** QR, key exchange, safety phrase, scoped keys, typed-code fallback, new-device alert and undo (X15b) | `sy-hub`, `pwa/` | L5.9 | SY-73, SY-P1, SY-P2 | 6 |
 | L5.14 | **The phone web app:** sessions, approvals, push, passkey unlock (X15a) | `pwa/` (new) | L5.13 | SY-P3 to SY-P7 | 10 |
