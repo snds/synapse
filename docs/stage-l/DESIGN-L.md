@@ -6,7 +6,9 @@ The screens come from the user journeys in [18b-journeys.md](../plan/18b-journey
 2026-11-16: "design the entire app based on the user flows/journeys. If there are gaps in the
 design, identify them, plan for them, then design them."
 
-**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Also drawn: 25 state screens (page `10 States`: empty, loading and error for each desktop place as SY-S01–S07, and phone states SY-S08 scrolled, S09 status-strip sheet, S10 offline, S11 locked), and the flows page (J1–J7, screen by screen). The Unicron fixes F1–F16 are built in the library and wait for Sean to publish. Left: a design QA pass that moves screens onto the fixed parts, then Sean's sign-off (D9, XD). Design track D1–D9 is in [STAGE-L.md](STAGE-L.md#design-track).
+**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Also drawn: 25 state screens (page `10 States`: empty, loading and error for each desktop place as SY-S01–S07, and phone states SY-S08 scrolled, S09 status-strip sheet, S10 offline, S11 locked), and the flows page (J1–J7, screen by screen). The Unicron fixes F1–F16 are built in the library and wait for Sean to publish. The design QA pass is done (2026-11-16): every screen uses the published fixes, the workarounds are replaced with real parts (Dialog bodies through `Body content`, Badge cells, bent graph edges, steppers, phone status bars and home indicators), each screen was screenshotted and fixed, stone copies were rebuilt, and the flows page was rebuilt from the final frames. Left: Sean's sign-off (XD), one more library publish for three small fixes, and the open question below.
+
+**Open question for Sean (SY-72):** is the home server linked by scanning a QR code shown on the container's start page with the phone, or from the desktop app with the address? The screen assumes the phone scan. Design track D1–D9 is in [STAGE-L.md](STAGE-L.md#design-track).
 
 ## 1. Ground rules
 
@@ -248,6 +250,9 @@ Seven design agents drew the screens and reported these gaps. None was faked on 
 | F15 | **Phone chrome** | An iOS status bar and home indicator; the scroll-edge fade from the 2026-11 direction §5 |
 | F16 | **Theme** | A row-selected tint for tables |
 | F17 | **Button** | A disabled variant (the offline phone's Review button can't show it) |
+| F18 | **Table Cell `Kind=Badge`** | Expose the Badge's Tone on the cell (set on the nested Badge today) |
+
+Fixed after the QA pass, waiting for one more publish: Table Cell `State=Selected` and Tree Row `Expanded=false` now follow their text properties; Progress Bar `Value` now steps by 10 (0–100, plus 25, 60 and 75).
 
 F1–F16 were built on 2026-11-16 in the library (unpublished at the time). The new properties: Dialog `Body content`; Table Cell `Kind=Badge`, `State`; Progress Bar `Value`; Step `Number`; Stepper `Steps`; Tree Row `Show meta`, `Show switch`, `Expanded`; Diff Block `Lines`, `Path`; Safety Phrase `Layout`; QR Block `Size`; Candidate Card `Show badge`; Graph Edge `Direction`; Graph Node `Kind=Group`; Menu Item `Icon`, `Layout=Palette`; Segmented Control `Segments`; icons `notification`, `draggable`, `chevron--right`; Status Bar, Home Indicator, Scroll Edge Fade; `surface/selected`.
 
