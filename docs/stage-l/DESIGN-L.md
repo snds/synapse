@@ -13,6 +13,7 @@ design, identify them, plan for them, then design them."
 - **A new Figma file of its own.** It is not part of the 2026-11 Unicron refactor file (the
   Synapse page of "Unicron explorations"). That page stays as a record of the redesign
   exploration; this file is the design Stage L builds from.
+- **A fresh UI, not a reuse (D268, Sean, 2026-11-16).** No layout, composition or screen pattern is copied from the 2026-11 Synapse redesign frames, plan 17's drawings, or the Vale, Warpcore and Lockdown pages. The design system is shared: components, tokens, type and icons. The UI is designed fresh from the journeys: page structure, navigation, density, how each place is composed. The 2026-11 direction's rules on look, type and colour still apply, because they belong to the system, not to any app's screens.
 - **Unicron is the design system,** used as a published library: real component instances, and
   variables from `Unicron / Theme` (mode `synapse / graphite` and `synapse / stone`),
   `Unicron / Space` and the 23 `Unicron Type/` styles. Nothing is hand-drawn where Unicron has a
