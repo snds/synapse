@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@unicron/ui";
 import { Group, SettingsPage } from "@/components/settings/Controls";
 import {
-  ago, policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
+  policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
   type ActivityView, type AuditEntry, type Decision, type IdentitiesView, type IdentityRow, type PolicyState, type RulesView, type TestKind,
 } from "@/lib/access-screens";
 import { api } from "@/lib/engine";
@@ -18,6 +18,7 @@ import {
   connectLabel, identities, identitiesStateQuery, removable, removeText, sshWords, tokenWords, type Attempt, type IdentityState,
 } from "@/lib/identities";
 import { counted } from "@/lib/remedy";
+import { ClockTime } from "@/shared/ClockTime";
 
 type Tab = "identities" | "rules" | "activity";
 const TABS: { id: Tab; label: string }[] = [
@@ -130,7 +131,7 @@ function IdentitiesTab() {
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 <StatusLine i={i} />
                 <span className="text-muted-foreground">
-                  {i.last_used ? <>Last used {ago(i.last_used)} for <span className="break-all font-mono">{i.last_target}</span></> : "Not used yet"}
+                  {i.last_used ? <><ClockTime at={i.last_used} prefix="Last used" /> for <span className="break-all font-mono">{i.last_target}</span></> : "Not used yet"}
                 </span>
                 {byId.get(i.id) && <HereLine s={byId.get(i.id)!} />}
               </div>
@@ -475,7 +476,7 @@ function EntryRow({ e }: { e: AuditEntry }) {
         <span className="text-xs text-muted-foreground">{e.why}</span>
       </div>
       <span className="shrink-0 text-right text-xs text-muted-foreground">
-        {programName(e.caller)}{e.surface && ` · ${e.surface}`}<br />{ago(e.at)} · #{e.n}
+        {programName(e.caller)}{e.surface && ` · ${e.surface}`}<br /><ClockTime at={e.at * 1000} /> · #{e.n}
       </span>
     </li>
   );

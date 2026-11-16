@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-15",
+ "updated": "2026-11-16",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -33,7 +33,7 @@
    "root": "repo",
    "path": "app/README.md",
    "kinds": {
-    "mention": 6,
+    "mention": 7,
     "path": 3
    }
   },
@@ -42,6 +42,27 @@
    "path": "app/index.html",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/scripts/screens/personas.mjs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/scripts/screens/shell.mjs",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/app-extension.css",
+   "kinds": {
+    "path": 3
    }
   },
   {
@@ -88,6 +109,48 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/app-extension.test.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/approvals.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/approvals.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/controls.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/prefs-words.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/prefs.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/prefs.ts",
    "kinds": {
     "mention": 1
@@ -113,6 +176,111 @@
    "kinds": {
     "mention": 6,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/overview/OverviewView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/nav-counts.test.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/nav-counts.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/needs-you.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/needs-you.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/review/model.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/review/model.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/row-actions/model.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/row-actions/model.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/Sidebar.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/WaitingBlock.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/ask-first/AskFirst.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/phone/NowSheet.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/phone/stripWords.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/phone/stripWords.ts",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -328,6 +496,22 @@
   },
   {
    "root": "repo",
+   "path": "design/figma-kit/README.md",
+   "kinds": {
+    "mention": 3,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/figma-kit/kit.js",
+   "kinds": {
+    "mention": 2,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/model-v1.md",
    "kinds": {
     "mention": 14,
@@ -493,6 +677,37 @@
   },
   {
    "root": "repo",
+   "path": "docs/plan/18-workspace-layers.md",
+   "kinds": {
+    "mention": 73,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/18a-starter-personas.md",
+   "kinds": {
+    "mention": 24,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/18b-journeys.md",
+   "kinds": {
+    "mention": 17,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/19-decided-changes-2026-11.md",
+   "kinds": {
+    "mention": 15
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/access/00-overview.md",
    "kinds": {
     "former_mention": 1,
@@ -556,7 +771,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 76
+    "pinned": 91
    }
   },
   {
@@ -688,6 +903,22 @@
    "root": "repo",
    "path": "docs/stage-h/ci-recipe.md",
    "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/DESIGN-L.md",
+   "kinds": {
+    "mention": 10,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/STAGE-L.md",
+   "kinds": {
+    "mention": 6,
     "path": 1
    }
   },

@@ -19,7 +19,7 @@ import { hrefTo } from "@/shell/nav";
 import { usePlaceFact } from "@/shell/Shell";
 import { DetailColumn, Gone, useAddressFocus, useCopyItemLink } from "@/shared/list-detail";
 import { usePhoneActions } from "@/shared/phone-actions";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 import { FileEditor, saveFact, type SaveState } from "./FileEditor";
 import { Checks, factCount, Facts, NoteLinks, Outline, Properties } from "./NoteParts";
 
@@ -212,13 +212,13 @@ function FlyoutButton({ id, count, open, onOpenChange, side = "bottom", children
       side={side}
       align="start"
       title={FLYOUT_TITLE[id]}
-      overline={count !== undefined ? `${FLYOUT_TITLE[id]} // ${two(count)}` : undefined}
+      overline={count !== undefined ? `${FLYOUT_TITLE[id]} // ${count3(count)}` : undefined}
       showCloseButton
       closeLabel={`Close ${FLYOUT_TITLE[id].toLowerCase()}`}
       trigger={
         <Button variant="ghost" size="sm">
           {FLYOUT_TITLE[id]}
-          {count !== undefined && <span className="tabular-nums text-text-label">{two(count)}</span>}
+          {count !== undefined && <span className="tabular-nums text-text-label">{count3(count)}</span>}
         </Button>
       }
     >

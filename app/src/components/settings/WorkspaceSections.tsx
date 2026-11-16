@@ -16,10 +16,10 @@ import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ruleFiles, SCHEDULES, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { api, filesQuery, importsQuery, sampleOnly } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
-import { ago } from "@/lib/resume";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
 import type { SetupStatus } from "@/lib/setup";
+import { ClockTime } from "@/shared/ClockTime";
 
 /** A moment in this device's own words. */
 const when = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
@@ -107,10 +107,8 @@ export function WorkspacesSection() {
           action={<FieldRowAction onClick={details}>Details</FieldRowAction>}
         >
           <FieldRowValue truncate="wrap">
-            {[
-              waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you` : "All set up",
-              last ? `Last checked ${ago(last.at)} // found ${two(last.found)} // fixed ${two(last.fixed)}` : null,
-            ].filter(Boolean).join(". ")}
+            {waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you` : "All set up"}
+            {last && <>. <ClockTime at={last.at} prefix="Last checked" /> // found {count3(last.found)} // fixed {count3(last.fixed)}</>}
           </FieldRowValue>
         </FieldRow>
         <FieldRow size={size} label="Runs">
@@ -148,7 +146,7 @@ export function WorkspacesSection() {
             </FieldRow>
             {here.files !== null && <FieldRow size={size} label="Files">{here.files.toLocaleString("en-US")}</FieldRow>}
             <FieldRow size={size} label="Imports" action={<FieldRowAction href={hrefTo("/import", {})}>Open</FieldRowAction>}>
-              {imports ? `${two(imports)} not yet written` : "None"}
+              {imports ? `${count3(imports)} not yet written` : "None"}
             </FieldRow>
           </>
         ) : (

@@ -42,13 +42,13 @@ test("a full swipe never runs an action that isn't reversible: the row only open
 
 test("a confirm action is never run by the row: a full swipe opens its review", () => {
   const s = spy();
-  const a = toSwipe(s.confirm("Agent"));
+  const a = toSwipe(s.confirm("Fix"));
   assert.equal(a.confirm, true);
   // It carries no action to run at all, so no path through SwipeRow can run one.
   assert.equal("onAction" in a, false);
   assert.equal(fullSwipe(a), "review");
   swipeFully(a);
-  assert.deepEqual(s.ran, ["review Agent"]);
+  assert.deepEqual(s.ran, ["review Fix"]);
 });
 
 test("a confirm action stays confirm even if it is also called reversible", () => {
@@ -79,17 +79,28 @@ test("the menu lists every swipe action, leading first, then trailing inside out
   const s = spy();
   const d: RowActions = {
     leading: s.run("Open", true),
-    trailing: [s.run("Ignore"), s.confirm("Agent")],
+    trailing: [s.run("Ignore"), s.confirm("Fix")],
     menu: [{ label: "Copy link", run: () => s.ran.push("run Copy link") }],
   };
-  assert.deepEqual(menuOrder(d).map((m) => m.label), ["Open", "Ignore", "Agent", "Copy link"]);
+  assert.deepEqual(menuOrder(d).map((m) => m.label), ["Open", "Ignore", "Fix", "Copy link"]);
   // From the menu a confirm action opens its review too; nothing approves from a row.
   for (const m of menuOrder(d)) m.activate();
-  assert.deepEqual(s.ran, ["run Open", "run Ignore", "review Agent", "run Copy link"]);
+  assert.deepEqual(s.ran, ["run Open", "run Ignore", "review Fix", "run Copy link"]);
 });
 
 test("a row with no actions has nothing to swipe and no menu", () => {
   assert.equal(hasActions({}), false);
   assert.equal(hasActions({ trailing: [] }), false);
   assert.equal(hasActions({ menu: [{ label: "Copy link", run: () => {} }] }), true);
+});
+
+test("a short tile word carries its full words for the menu and a screen reader (Synapse 21)", () => {
+  const s = spy();
+  const fix = { ...s.confirm("Fix"), long: "Fix with Claude Code" };
+  const a = toSwipe(fix);
+  assert.equal(a.label, "Fix");
+  assert.equal((a as { menuLabel?: string }).menuLabel, "Fix with Claude Code");
+  assert.equal(menuOrder({ trailing: [fix] })[0].label, "Fix with Claude Code");
+  // An action whose word is already whole carries no second one.
+  assert.equal((toSwipe(s.run("Draft")) as { menuLabel?: string }).menuLabel, undefined);
 });

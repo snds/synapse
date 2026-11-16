@@ -5,6 +5,7 @@
 //
 // No React and no @unicron/ui at run time, so `npm test` runs it directly.
 import type { DiffFile, DiffFileState, DiffLine } from "@unicron/ui";
+import { count3 } from "../../shell/status.ts";
 
 /** A proposal's state, as the service names it (`SavedProposal.state`). */
 export type ProposalState = "proposed" | "applied" | "undone" | "dismissed" | "superseded";
@@ -50,8 +51,8 @@ export function byReviewOrder<T extends { state: string; created: string; id: st
   return [...list].sort((a, b) => ORDER[asState(a.state)] - ORDER[asState(b.state)] || b.created.localeCompare(a.created) || b.id.localeCompare(a.id));
 }
 
-/** A count in mono: two digits, three from 100, a comma from 1,000 (cross-app decisions 13). */
-export const two = (n: number): string => (n < 100 ? String(n).padStart(2, "0") : n.toLocaleString("en-US"));
+/** Counts in mono: the shell's one formatter, three digits as Unicron 1.1 draws them. */
+export { count3 };
 
 /** How many lines a file adds and removes, counted from its lines. */
 export function diffStats(lines: readonly Pick<DiffLine, "kind">[]): { added: number; removed: number } {
@@ -189,7 +190,7 @@ export function replacementOf<T extends { id: string; created: string; files: st
 export function overlineParts(input: { id?: string; files?: number; drafted?: string; by?: string | null }): { text: string; asWritten: boolean }[] {
   const out: { text: string; asWritten: boolean }[] = [];
   if (input.id) out.push({ text: input.id, asWritten: true });
-  if (input.files !== undefined && input.files > 0) out.push({ text: `${two(input.files)} ${input.files === 1 ? "file" : "files"}`, asWritten: false });
+  if (input.files !== undefined && input.files > 0) out.push({ text: `${count3(input.files)} ${input.files === 1 ? "file" : "files"}`, asWritten: false });
   if (input.drafted) out.push({ text: `Drafted ${input.drafted}`, asWritten: false });
   if (input.by) out.push({ text: input.by, asWritten: false });
   return out;
@@ -197,7 +198,7 @@ export function overlineParts(input: { id?: string; files?: number; drafted?: st
 
 /** A row's meta (Y-09, the Fixes list): `{n} FILES // {ago}`, then `CLAUDE CODE` when an agent filed it. */
 export function rowMeta(input: { files: number; ago?: string; by?: string | null }): string {
-  return [`${two(input.files)} ${input.files === 1 ? "file" : "files"}`, input.ago, input.by].filter(Boolean).join(" // ");
+  return [`${count3(input.files)} ${input.files === 1 ? "file" : "files"}`, input.ago, input.by].filter(Boolean).join(" // ");
 }
 
 // Fixes and harness changes, told apart once: the harness changes are the ones Harnesses lists
@@ -215,3 +216,10 @@ export function harnessChangesOf<T extends { id: string }>(all: readonly T[], ha
   const changes = new Set((harnessChanges ?? []).map((c) => c.id));
   return all.filter((p) => changes.has(p.id));
 }
+
+/**
+ * A decision's toast names the thing (cross-app decisions §12; Synapse 23): "Approved Fix 1 issue
+ * in 1 file", "Rejected Harness research.finding v2". No full stop.
+ */
+export const decidedWords = (decision: "approved" | "rejected", title: string): string =>
+  `${decision === "approved" ? "Approved" : "Rejected"} ${title.trim().replace(/\.+$/, "")}`.trim();

@@ -10,16 +10,13 @@
 // made the prompt. Nothing here runs from a swipe, a link or a notification.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AdaptiveDialog, AgentPrompt, Button, CodeBlock, EmptyState, ListRow, SectionHeader, agentPromptStateCopy, toast } from "@unicron/ui";
+import { AdaptiveDialog, AgentPrompt, Button, CodeBlock, EmptyState, ListRow, SectionHeader, toast } from "@unicron/ui";
 import {
-  answeredWords, approvals, approvalsQuery, argumentsShown, ARGUMENTS_LABEL, ASK_FIRST_LINE, callSummary, errorText, onOpenApprovals, OUT_OF_TIME,
+  answeredWords, approvals, approvalsQuery, argumentsShown, ARGUMENTS_LABEL, ASK_FIRST_LINE, callSummary, errorText, onOpenApprovals,
   reachMessage, secondsLeft, serviceName, setApprovalsLayerOpen, spokenAt, spokenPoint, timeLeft, TOO_LATE, type Timed,
 } from "@/lib/approvals";
-import { two } from "../status";
+import { count3 } from "../status";
 import { useNow } from "../phone/clock";
-
-// The prompt's own word for a call that ran out is this app's (Unicron keeps its words in a table to swap).
-agentPromptStateCopy.timedOut = OUT_OF_TIME;
 
 const DENY = "deny";
 const ALLOW = "allow";
@@ -90,7 +87,7 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
       size="review"
       // Focus starts on the safe answer; with nothing to answer, on the close button.
       initialFocus={{ get current() { return body.current?.querySelector<HTMLElement>("button[data-safe]") ?? null; } }}
-      overline={`Ask first // ${two(waiting.length)} waiting`}
+      overline={`Ask first // ${count3(waiting.length)} waiting`}
       title="Waiting for your answer"
       description={ASK_FIRST_LINE}
     >
@@ -98,7 +95,7 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
         {problem ? (
           <EmptyState overline="Ask first" title={problem.title} body={problem.body} />
         ) : !current ? (
-          <EmptyState overline="Ask first // 00" title="Nothing is waiting." />
+          <EmptyState overline="Ask first // 000" title="Nothing is waiting." />
         ) : (
           <>
             <AgentPrompt
@@ -110,6 +107,10 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
               overline={serviceName(current.service)}
               options={OPTIONS}
               expiresAt={current.deadline}
+              // Spoken (below) already says every waiting call at 60, 30 and 10 seconds left, with the
+              // layer open or not. The prompt's own announcement (Unicron 33, from 1.1) would say the
+              // open call twice, so it is off here.
+              announceAt={[]}
               safeAnswer={DENY}
               // The access process refuses a call that ran out by itself; the page answers nothing for it.
               onExpire={() => {}}
@@ -117,6 +118,8 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
               answer={mine && answer.isPending ? (sent.allow ? ALLOW : DENY) : undefined}
               pending={!!mine && answer.isPending}
               error={answer.isError && answer.variables?.w.n === current.n ? `Couldn't answer: ${errorText(answer.error)}` : undefined}
+              // What the agent wrote, between the question and the answers, so it is read before choosing (Synapse 18).
+              details={<Written w={current} />}
             >
               <p>
                 <code className="type-code-inline">{current.tool}</code> on {serviceName(current.service)}
@@ -125,7 +128,6 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
                 As <code className="type-code-inline">{current.identity}</code>, the identity your rules chose.
               </p>
             </AgentPrompt>
-            <Written w={current} />
           </>
         )}
         {gone && <p role="status" className="type-caption text-text-secondary">{TOO_LATE}</p>}
@@ -141,7 +143,7 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
                   title={callSummary(w)}
                   meta={`As ${w.identity}`}
                   // The time left is for the eye: a call is said aloud when it arrives and at three points.
-                  status={<span aria-hidden>{secondsLeft(w.deadline, now) === 0 ? OUT_OF_TIME : timeLeft(w.deadline, now)}</span>}
+                  status={<span aria-hidden>{timeLeft(w.deadline, now)}</span>}
                   action={
                     <Button variant="ghost" size="sm" aria-label={`Answer: ${callSummary(w)}`} onClick={() => setPicked(w.n)}>
                       Answer

@@ -12,7 +12,8 @@ import { TitleBarDragStrip } from "@/components/TitleBar";
 import { filesQuery, overviewQuery, projectsQuery, proposalsQuery, skillsQuery, severityCounts, SOURCE } from "@/lib/engine";
 import { setWorstCase, worstCase } from "@/mock/worst";
 import { recents, top } from "@/lib/palette";
-import { ago, says } from "@/lib/resume";
+import { says } from "@/lib/resume";
+import { rowTime } from "@/lib/clock-time";
 import { keys } from "@/lib/keys";
 import { toast } from "@unicron/ui";
 import { errorText, runUpdate, updateOffers, updates, updateStatusQuery, type UpdateOffer } from "@/lib/updates";
@@ -111,7 +112,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   const projectOffer = (p: NonNullable<typeof projects.data>[number]): Offer => ({
     id: `project:${p.path}`,
     label: p.title,
-    detail: says(p.fields.next_action) ? p.fields.next_action : ago(new Date(p.modified * 1000).toISOString()),
+    detail: says(p.fields.next_action) ? p.fields.next_action : rowTime(p.modified * 1000),
     icon: "roadmap",
     run: () => openProject(p.path),
     action: { label: "Resume", icon: "play", run: () => openProject(p.path, true) },

@@ -18,6 +18,10 @@ export type NavInput = {
   imports?: { state: string }[];
   /** A new build is ready (`updateBadge`). */
   update?: boolean;
+  /** The saved proposals (fixes and harness changes), in the service's order. Only those still proposed wait. */
+  proposals?: { id: string; state?: string }[];
+  /** The setup changes agents asked for. Only those still waiting wait. */
+  setup?: { state: string }[];
   /**
    * The Checks place's own "Failing" count (places/checks/model.ts, `chipCounts`), so the item and
    * the page say one number in one unit: checks that fail and are yours, not their issues.
@@ -33,21 +37,34 @@ export type NavCounts = {
   counts: Partial<Record<Counted, number>>;
   /**
    * The marks on the collapsed rail's icons, present only above zero. Checks: critical and high
-   * issues that are yours (neutral). Harnesses: changes to review and checkers waiting for your
-   * trust. Projects: runs held for your decision in a project. The last two are in the needs-you tone.
+   * issues that are yours (neutral). Harnesses: changes to review, checkers waiting for your
+   * trust, and held runs with no project here. Projects: runs held for your decision in a project. The last two are in the needs-you tone.
    */
   marks: Partial<Record<Marked, number>>;
   /** The agent apps found on this device, in the catalog's order: one sidebar item each. */
   agents: { id: string; label: string }[];
   /** The Settings item's mark. */
   update: boolean;
+  /**
+   * What waits on you, by the place that lists it (Synapse 4, cross-app §2 as amended 2026-11-16):
+   * things that can wait show here as a count in the needs-you tone, on every place, and their
+   * block shows on the Overview only. Checks: fixes to review. Harnesses: changes to review,
+   * checkers waiting for your trust, and runs held for you with no project here. Projects: runs held for your decision in a project. Settings:
+   * setup changes an agent asked for. Present only above zero, and in the open sidebar too.
+   */
+  waiting: Partial<Record<Waited, number>>;
 };
+
+export type Waited = "checks" | "harnesses" | "projects" | "settings";
 
 /** Upkeep is the app's own (D193): only the other issues are yours. */
 const yours = (o: NonNullable<NavInput["overview"]>) => o.issues.filter((i) => !(i.check in (o.upkeep ?? {})));
 
 export function navCounts(input: NavInput): NavCounts {
-  const out: NavCounts = { counts: {}, marks: {}, agents: (input.agents ?? []).filter((a) => a.detected).map(({ id, label }) => ({ id, label })), update: input.update === true };
+  const out: NavCounts = { counts: {}, marks: {}, agents: (input.agents ?? []).filter((a) => a.detected).map(({ id, label }) => ({ id, label })), update: input.update === true, waiting: {} };
+  // Setup changes wait whatever the workspace holds: they are the app's own upkeep.
+  const setup = (input.setup ?? []).filter((r) => r.state === "waiting").length;
+  if (setup > 0) out.waiting.settings = setup;
   const o = input.overview;
   // No counts while the workspace is first read, after a failed read, or in an empty workspace.
   if (!o || o.coverage.files === 0) return out;
@@ -67,13 +84,20 @@ export function navCounts(input: NavInput): NavCounts {
   const h = input.harnesses;
   if (h) {
     out.counts.harnesses = h.harnesses.length;
-    const waiting = h.proposals.length + h.tools.filter((t) => !t.trusted).length;
-    if (waiting > 0) out.marks.harnesses = waiting;
-    if (input.projects) {
-      const known = new Set(input.projects.map((p) => p.path));
-      const held = h.runs.filter((r) => !!r.project && known.has(r.project) && waitingOnYou(r).length > 0).length;
-      if (held > 0) out.marks.projects = held;
-    }
+    // Held runs count where their Decide goes: a run in a project that is here, on Projects; a run
+    // with no project, or one that isn't here, on Harnesses (the block opens it at /harnesses?run=).
+    // Until the projects are read, only the runs with no project are counted.
+    const known = input.projects ? new Set(input.projects.map((p) => p.path)) : null;
+    const held = h.runs.filter((r) => waitingOnYou(r).length > 0);
+    const inProject = held.filter((r) => !!r.project && !!known?.has(r.project)).length;
+    const homeless = held.filter((r) => !r.project || (known !== null && !known.has(r.project))).length;
+    const waiting = h.proposals.length + h.tools.filter((t) => !t.trusted).length + homeless;
+    if (waiting > 0) out.marks.harnesses = out.waiting.harnesses = waiting;
+    // Fixes: the proposals that aren't harness changes, still proposed.
+    const harnessIds = new Set((h.proposals as { id?: string }[]).map((p) => p?.id).filter(Boolean));
+    const fixes = (input.proposals ?? []).filter((p) => (p.state === undefined || p.state === "proposed") && !harnessIds.has(p.id)).length;
+    if (fixes > 0) out.waiting.checks = fixes;
+    if (inProject > 0) out.marks.projects = out.waiting.projects = inProject;
   }
   return out;
 }

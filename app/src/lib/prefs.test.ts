@@ -107,3 +107,15 @@ test("a stored preference reads in the screen's words, never as a raw value or i
   assert.equal(scopeWords({ kind: "device", id: "mac-2" }, { device: "mac-1" }), "Only on another device");
   assert.equal(scopeWords({ kind: "surface", id: "tray" }), "Only in the menu bar");
 });
+
+test("a persona's colour reads as its swatch's own name; rose is Plum (Synapse 11)", async () => {
+  const { PERSONA_COLOR_WORDS } = await import("./prefs-words.ts");
+  assert.deepEqual(PERSONA_COLOR_WORDS, { blue: "Blue", green: "Green", amber: "Orange", violet: "Violet", rose: "Plum" });
+});
+
+test("the persona detail names its colour with the menu's words, so one colour has one name", async () => {
+  const { readFileSync } = await import("node:fs");
+  const view = readFileSync(new URL("../places/personas/PersonasView.tsx", import.meta.url), "utf8");
+  assert.match(view, /label="Colour">\{PERSONA_COLOR_WORDS\[p\.color\]/);
+  assert.doesNotMatch(view, /"Rose"|"Amber"/);
+});

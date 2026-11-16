@@ -41,8 +41,9 @@ test("every count is what the app read", () => {
 
 test("the rail's marks: urgent checks that are yours, harness changes and checkers, runs held in a project", () => {
   // Checks: critical and high, without upkeep's high. Harnesses: 1 change + 1 checker waiting for
-  // trust. Projects: the two runs held in a project that is here (not the one with none, nor the one gone).
-  assert.deepEqual(navCounts(full).marks, { checks: 2, harnesses: 2, projects: 2 });
+  // trust + the two held runs with no project here (the one with none, the one gone). Projects: the
+  // two runs held in a project that is here.
+  assert.deepEqual(navCounts(full).marks, { checks: 2, harnesses: 4, projects: 2 });
 });
 
 test("a mark at zero is absent, not a 0", () => {
@@ -84,4 +85,40 @@ test("the Checks item says the Checks page's own Failing count when it is known"
   assert.equal(navCounts({ ...full, failing: 6 }).counts.checks, 6);
   // Still none while the workspace is read.
   assert.equal(navCounts({ failing: 6 }).counts.checks, undefined);
+});
+
+test("what can wait is a needs-you count beside the place that lists it (Synapse 4)", () => {
+  const harnessChange = { id: "002-harness", state: "proposed" };
+  const n = navCounts({
+    ...full,
+    harnesses: { ...full.harnesses!, proposals: [harnessChange] },
+    proposals: [{ id: "001-fix", state: "proposed" }, { id: "003-fix" }, { id: "004-fix", state: "applied" }, harnessChange],
+    setup: [{ state: "waiting" }, { state: "applied" }],
+  });
+  // Two fixes still proposed; the harness change is Harnesses' own, the applied fix waits on nobody.
+  // Harnesses: the change, the checker, and the two held runs no project here holds.
+  assert.deepEqual(n.waiting, { checks: 2, harnesses: 4, projects: 2, settings: 1 });
+  // Nothing waits: no needs-you count anywhere.
+  assert.deepEqual(navCounts({ overview: full.overview }).waiting, {});
+  // Setup changes are the app's own upkeep: they wait even before the workspace is read.
+  assert.deepEqual(navCounts({ setup: [{ state: "waiting" }] }).waiting, { settings: 1 });
+});
+
+test("a held run with no project here is counted on Harnesses, where its Decide goes (Synapse 4)", () => {
+  const only = (runs: ReturnType<typeof held>[]) => ({ ...full.harnesses!, runs, tools: [], proposals: [] });
+  // No project: Harnesses, never Projects.
+  const none = navCounts({ ...full, harnesses: only([held(null)]) });
+  assert.equal(none.waiting.harnesses, 1);
+  assert.equal(none.marks.harnesses, 1);
+  assert.equal(none.waiting.projects, undefined);
+  // A project that isn't here: Harnesses too.
+  assert.equal(navCounts({ ...full, harnesses: only([held("07-projects/gone/SESSION-STATE.md")]) }).waiting.harnesses, 1);
+  // A project that is here: Projects only.
+  const here = navCounts({ ...full, harnesses: only([held("07-projects/a/SESSION-STATE.md")]) });
+  assert.equal(here.waiting.projects, 1);
+  assert.equal(here.waiting.harnesses, undefined);
+  // Before the projects are read: a run with no project still counts; one with a project waits for the list.
+  const early = navCounts({ overview: full.overview, harnesses: only([held(null), held("07-projects/a/SESSION-STATE.md")]) });
+  assert.equal(early.waiting.harnesses, 1);
+  assert.equal(early.waiting.projects, undefined);
 });

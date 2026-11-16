@@ -10,14 +10,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AppFrameInset, FilterChip, FilterChipGroup, TruncatedText, useAppFrame } from "@unicron/ui";
 import { proposalsQuery, type SavedProposal } from "@/lib/engine";
-import { ago } from "@/lib/resume";
 import { Gone, ListDetail, NothingChosen, choosesFirst, useAddressSelection, useCopyItemLink } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { harnessesQuery } from "@/shared/queries";
-import { ProposalReview, STATUS_WORD, asState, byReviewOrder, chipOf, fixesOf, reviewAddress, rowMeta, two, useFiledBy, type Chip } from "@/shared/review";
+import { ProposalReview, STATUS_WORD, asState, byReviewOrder, chipOf, fixesOf, reviewAddress, rowMeta, count3, useFiledBy, type Chip } from "@/shared/review";
 import { RowWithActions } from "@/shared/row-actions";
 import { usePlaceFact } from "@/shell/Shell";
 import { ChecksHead } from "../ChecksView";
+import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 const CHIP_WORD: Record<Chip, string> = { waiting: "Waiting", applied: "Applied", closed: "Closed" };
 
@@ -28,7 +28,7 @@ function FixRow({ p, selected, onOpen }: { p: SavedProposal; selected: boolean; 
   return (
     <RowWithActions
       title={<TruncatedText lines={2}>{p.title}</TruncatedText>}
-      meta={rowMeta({ files: p.files.length, ago: ago(p.created), by })}
+      meta={metaLine(rowMeta({ files: p.files.length }), <ClockTime at={p.created} />, by)}
       status={STATUS_WORD[asState(p.state)]}
       selected={selected}
       onClick={onOpen}
@@ -65,11 +65,11 @@ export function FixesView({ fix }: { fix?: string }) {
   const open = named ?? (first ? rows[0] : undefined);
   const lost = !!fix && !named && !harnessChange && !!proposals.data && !!harnesses.data;
   const known = !!proposals.data;
-  usePlaceFact(known ? `${two(waiting)} waiting` : null);
+  usePlaceFact(known ? `${count3(waiting)} waiting` : null);
 
   const list = (
     <>
-      <ChecksHead overline={known ? `Fixes // ${two(waiting)} waiting` : "Fixes"} title="Fixes" count={known ? waiting : undefined} />
+      <ChecksHead overline={known ? `Fixes // ${count3(waiting)} waiting` : "Fixes"} title="Fixes" count={known ? waiting : undefined} />
       {known && fixes.length > 0 && (
         <AppFrameInset>
           <div className="flex flex-wrap items-center gap-2 pb-6">
@@ -89,8 +89,8 @@ export function FixesView({ fix }: { fix?: string }) {
           empty={rows.length === 0}
           emptyWords={
             fixes.length === 0 || chip === "waiting"
-              ? { overline: "Fixes // 00", title: "No fixes to review.", body: "When a check has a fix, it shows here as a change to approve or reject." }
-              : { overline: `${CHIP_WORD[chip]} // 00`, title: chip === "applied" ? "No fixes applied." : "No closed fixes." }
+              ? { overline: "Fixes // 000", title: "No fixes to review.", body: "When a check has a fix, it shows here as a change to approve or reject." }
+              : { overline: `${CHIP_WORD[chip]} // 000`, title: chip === "applied" ? "No fixes applied." : "No closed fixes." }
           }
           failedTitle="Couldn't read the fixes"
         >

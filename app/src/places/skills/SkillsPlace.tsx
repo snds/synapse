@@ -15,7 +15,7 @@ import { hrefTo } from "@/shell/nav";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { ListRead } from "@/shared/list-states";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 
 /** The chips: all, each tier the workspace has, and the skills a check fails on. */
 type Chip = "all" | "foundation" | "hub" | "spoke" | "cross-cutting" | "failing";
@@ -63,7 +63,7 @@ export function SkillsPlace() {
 
   const listPart = (
     <>
-      <PlaceHead overline={skills.data ? `Skills // ${two(list.length)}` : "Skills"} title="Skills" count={skills.data ? list.length : undefined} waiting={blockHere} />
+      <PlaceHead overline={skills.data ? `Skills // ${count3(list.length)}` : "Skills"} title="Skills" count={skills.data ? list.length : undefined} waiting={blockHere} />
       {skills.data && (
         <AppFrameInset>
           <div className="pb-6">
@@ -80,7 +80,7 @@ export function SkillsPlace() {
         loadingLabel="Reading the skills"
         read={skills}
         empty={shown.length === 0}
-        emptyWords={{ overline: `${CHIP_WORD[chip]} // 00`, title: chip === "all" ? "No skills in this workspace." : `No ${CHIP_WORD[chip].toLowerCase()} here.` }}
+        emptyWords={{ overline: `${CHIP_WORD[chip]} // 000`, title: chip === "all" ? "No skills in this workspace." : `No ${CHIP_WORD[chip].toLowerCase()} here.` }}
         failedTitle="Couldn't read the skills"
       >
         <ul aria-label="Skills" className="flex flex-col pb-8">
@@ -153,7 +153,7 @@ function SkillDetail({ skill, byName, issues, onPick }: { skill: Skill; byName: 
               <ListRow
                 key={s.path}
                 render={<li />}
-                index={two(n + 1)}
+                index={count3(n + 1)}
                 title={s.name}
                 status={s.path === skill.path ? "This skill" : s.tier ?? undefined}
                 metaStyle="label"

@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { usePref } from "@/components/settings/store";
 import { laterWhy, useAccounts, usePersonas } from "@/components/settings/store";
 import { PERSONA_KINDS, PROVIDERS, type GitAccount, type Persona } from "@/lib/connections";
-import { two } from "@/places/checks/model";
+import { PERSONA_COLOR_WORDS } from "@/lib/prefs-words";
+import { count3 } from "@/places/checks/model";
 import { PersonaDialog } from "@/places/personas/PersonaDialog";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
@@ -19,7 +20,6 @@ import { PlaceHead } from "@/shared/PlaceHead";
 const letter = (n: number) => String.fromCharCode(65 + (n % 26));
 
 const PUBLISH: Record<Persona["conduct"], string> = { reviewed: "On a branch, for review", direct: "Straight to the main branch" };
-const COLOUR: Record<Persona["color"], string> = { blue: "Blue", green: "Green", amber: "Amber", violet: "Violet", rose: "Rose" };
 
 export function PersonasView() {
   const { persona } = useSearch({ from: "/personas" });
@@ -42,7 +42,7 @@ export function PersonasView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={["Personas", personas.data && two(list.length), accountCount !== undefined && `${two(accountCount)} accounts`].filter(Boolean).join(" // ")}
+        overline={["Personas", personas.data && count3(list.length), accountCount !== undefined && `${count3(accountCount)} accounts`].filter(Boolean).join(" // ")}
         title="Personas"
         count={personas.data ? list.length : undefined}
         meta={personas.data ? (focused ? `Focus // ${focused.label}` : "No focus") : undefined}
@@ -66,7 +66,7 @@ export function PersonasView() {
                 render={<li />}
                 index={letter(n)}
                 title={p.label}
-                meta={`${two(mine.length)} accounts // ${PUBLISH[p.conduct]}`}
+                meta={`${count3(mine.length)} accounts // ${PUBLISH[p.conduct]}`}
                 metaStyle="label"
                 status={p.id === focus.value ? "Active" : undefined}
                 selected={frame.split && chosen?.id === p.id}
@@ -79,7 +79,7 @@ export function PersonasView() {
         <AppFrameInset>
           <div className="pb-8">
             <FieldRow label="Accounts" action={<FieldRowAction render={<Link to="/settings" search={{ section: "accounts" }} />}>Open</FieldRowAction>}>
-              {accountCount === undefined ? "—" : accounts.data?.some((a) => !a.persona) ? `${two(accountCount)} // some belong to no persona` : two(accountCount)}
+              {accountCount === undefined ? "—" : accounts.data?.some((a) => !a.persona) ? `${count3(accountCount)} // some belong to no persona` : count3(accountCount)}
             </FieldRow>
           </div>
         </AppFrameInset>
@@ -158,9 +158,9 @@ function PersonaDetail({ persona: p, index, accounts, focused, onFocus, onEdit }
           </FieldRow>
           <FieldRow size={size} label="Agents publish">{PUBLISH[p.conduct]}</FieldRow>
           <FieldRow size={size} label="Accounts" action={accounts.length ? <FieldRowAction onClick={() => setShowAccounts((v) => !v)}>{showAccounts ? "Hide" : "Show"}</FieldRowAction> : undefined}>
-            {two(accounts.length)}
+            {count3(accounts.length)}
           </FieldRow>
-          <FieldRow size={size} label="Colour">{COLOUR[p.color]}</FieldRow>
+          <FieldRow size={size} label="Colour">{PERSONA_COLOR_WORDS[p.color] ?? p.color}</FieldRow>
         </div>
         {showAccounts && accounts.length > 0 && (
           <section aria-labelledby="persona-accounts" className="flex flex-col">

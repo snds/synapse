@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import brand from "@brand/brand.json";
 import "./index.css";
+import "./app-icons";
 import { router } from "./router";
 import { followEngine, followLinks } from "./lib/engine";
 import { arrive } from "./lib/arrive";

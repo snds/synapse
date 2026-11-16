@@ -5,8 +5,9 @@
 import type { Live } from "../../shared/live.ts";
 import type { NeedsYou } from "../../shared/needs-you.ts";
 import type { Place } from "../nav.ts";
-import type { Go } from "../needs-you-words.ts";
-import { liveWords, two, type StatusInput } from "../status.ts";
+import { ownAt, type Go } from "../needs-you-words.ts";
+import type { Own } from "../../shared/needs-you.ts";
+import { liveWords, count3, type StatusInput } from "../status.ts";
 
 export type StripWords = {
   /** Yellow for what waits on you, the live colour for what runs, plain for a count. */
@@ -75,7 +76,7 @@ export function stripWords(input: StripInput): StripWords | null {
       }
       case "proposals":
         return {
-          tone: "needs-you", meta: `Awaiting your review // ${two(first.count)}`, more, title: first.first.title,
+          tone: "needs-you", meta: `Awaiting your review // ${count3(first.count)}`, more, title: first.first.title,
           action: {
             label: "Review",
             go: first.first.harness
@@ -86,13 +87,13 @@ export function stripWords(input: StripInput): StripWords | null {
         };
       case "setup":
         return {
-          tone: "needs-you", meta: `Setup changes // ${two(first.count)}`, more, title: "An agent asked for setup changes",
+          tone: "needs-you", meta: `Setup changes // ${count3(first.count)}`, more, title: "An agent asked for setup changes",
           action: { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } },
           announce: `An agent asked for ${first.count} setup ${plural(first.count, "change", "changes")}.`,
         };
       case "runs":
         return {
-          tone: "needs-you", meta: `Runs to decide // ${two(first.count)}`, more, title: first.run.task,
+          tone: "needs-you", meta: `Runs to decide // ${count3(first.count)}`, more, title: first.run.task,
           action: { label: "Decide", go: { to: "/harnesses", search: { run: first.run.run } } },
           announce: `${first.count} ${plural(first.count, "run waits", "runs wait")} for your decision.`,
         };
@@ -108,7 +109,7 @@ export function stripWords(input: StripInput): StripWords | null {
   if ((input.place === "home" || input.place === "health") && input.failing !== undefined) {
     const n = input.failing;
     return {
-      tone: "neutral", meta: `Checks // ${two(n)} failing`, title: n === 0 ? "Nothing needs a fix" : `${n} ${plural(n, "check needs", "checks need")} a fix`,
+      tone: "neutral", meta: `Checks // ${count3(n)} failing`, title: n === 0 ? "Nothing needs a fix" : `${n} ${plural(n, "check needs", "checks need")} a fix`,
       announce: `${n} ${plural(n, "check fails", "checks fail")}.`, scrolledOnly: true,
     };
   }
@@ -118,4 +119,16 @@ export function stripWords(input: StripInput): StripWords | null {
 /** The meta line as text, the count of other kinds last: `Agent asks // 01:42 // +2`. */
 export function stripMeta(w: Pick<StripWords, "meta" | "more">, time?: string): string {
   return [w.meta, time, w.more ? `+${w.more}` : undefined].filter(Boolean).join(" // ");
+}
+
+/**
+ * What the strip leaves out on the screen it sits on (Synapse 16): what that place lists itself,
+ * by the desktop block's own rule (ownAt), so Fixes never shows its own fix again in yellow; the
+ * strip shows the next thing, or nothing. An agent's call always shows, unless the Ask first layer
+ * that answers it is open.
+ */
+export function stripOwn(path: string, search: Record<string, unknown> = {}, asking = false): Own {
+  const own: Own = { ...ownAt(path, search), calls: undefined };
+  if (asking) own.calls = true;
+  return own;
 }

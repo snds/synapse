@@ -2,6 +2,7 @@
 // screen it is, so the chrome draws the right rows. Plain functions, no React, so `npm test`
 // runs them directly; Chrome.tsx draws them.
 import type { IconName } from "@unicron/ui";
+import { count3 } from "../status.ts";
 
 export type Tab = "overview" | "skills" | "knowledge" | "harnesses";
 
@@ -89,8 +90,6 @@ export function stepWorkspace<W extends { open: boolean }>(all: W[], direction: 
   return all[(at + (direction === "next" ? 1 : -1) + all.length) % all.length];
 }
 
-/** A count as mono text writes one: two digits, three from 100, a comma from 1,000. */
-const two = (n: number): string => (n < 100 ? String(n).padStart(2, "0") : n.toLocaleString("en-US"));
 
 /**
  * A tab root's overline, as each frame draws it, with real values (Y-02). The drawn "+3 this
@@ -101,9 +100,9 @@ export function tabOverline(tab: Tab, facts: { workspace?: string; skills?: numb
   const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" // ");
   switch (tab) {
     case "overview": return join(facts.workspace, "Overview");
-    case "skills": return join("Skills", facts.skills !== undefined && two(facts.skills));
-    case "knowledge": return join("Knowledge", facts.files !== undefined && `${two(facts.files)} notes`);
-    case "harnesses": return join("Harnesses", facts.harnesses !== undefined && two(facts.harnesses), !!facts.proposed && `${two(facts.proposed)} proposed`);
+    case "skills": return join("Skills", facts.skills !== undefined && count3(facts.skills));
+    case "knowledge": return join("Knowledge", facts.files !== undefined && `${count3(facts.files)} notes`);
+    case "harnesses": return join("Harnesses", facts.harnesses !== undefined && count3(facts.harnesses), !!facts.proposed && `${count3(facts.proposed)} proposed`);
   }
 }
 

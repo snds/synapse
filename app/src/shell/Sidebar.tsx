@@ -8,7 +8,7 @@ import { useTitleBar } from "@/components/TitleBar";
 import { keys } from "@/lib/keys";
 import { canCreateSkill, useNewSkill } from "@/places/skills/create";
 import { useNavCounts } from "@/shared/hooks";
-import type { Counted, Marked } from "@/shared/nav-counts";
+import type { Counted, Marked, Waited } from "@/shared/nav-counts";
 import { useShellParts } from "./actions";
 import { useCurrentItem } from "./go";
 import { ADDRESS, PLACES, hrefTo, spaced, type Place, type PlaceItem } from "./nav";
@@ -25,6 +25,20 @@ const MARK: Record<Marked, { place: Place; tone: "neutral" | "needs-you"; words:
   harnesses: { place: "harnesses", tone: "needs-you", words: (n) => `${formatNavCount(n)} waiting on you` },
   projects: { place: "projects", tone: "needs-you", words: (n) => `${formatNavCount(n)} ${n === 1 ? "run" : "runs"} to decide` },
 };
+
+/**
+ * What a needs-you count means, said with the item's name ("Checks, 002 fixes to review"). Things
+ * that can wait show here, in the needs-you tone, on every place (Synapse 4); their block shows on
+ * the Overview only. In the open sidebar the count takes the place of the item's total while
+ * something waits; in the rail it takes the place of the plain mark.
+ */
+const WAITED: Record<Waited, { place: Place; words: (n: number) => string }> = {
+  checks: { place: "health", words: (n) => `${formatNavCount(n)} ${n === 1 ? "fix" : "fixes"} to review` },
+  harnesses: { place: "harnesses", words: (n) => `${formatNavCount(n)} waiting on you` },
+  projects: { place: "projects", words: (n) => `${formatNavCount(n)} ${n === 1 ? "run" : "runs"} to decide` },
+  settings: { place: "settings", words: (n) => `${formatNavCount(n)} setup ${n === 1 ? "change" : "changes"} to review` },
+};
+const waitedAt = (place: Place) => (Object.keys(WAITED) as Waited[]).find((k) => WAITED[k].place === place);
 
 /** Where the macOS window buttons end, and how far down the rail's mark sits under them (Y-01, "macOS"). */
 const WINDOW_BUTTONS = { end: 88, below: 28 };
@@ -48,18 +62,21 @@ export function Sidebar() {
     const marked = (Object.keys(MARK) as Marked[]).find((k) => MARK[k].place === p.id);
     const count = counted ? nav.counts[counted] : undefined;
     const markN = marked ? nav.marks[marked] : undefined;
+    const waited = waitedAt(p.id);
+    const waitN = waited ? nav.waiting[waited] : undefined;
+    const waiting = waited && waitN ? { count: waitN, tone: "needs-you" as const, label: WAITED[waited].words(waitN) } : undefined;
     return (
       <NavItem
         key={p.id}
-        label={!rail && count !== undefined ? spaced(p.label) : p.label}
+        label={!rail && (count !== undefined || waiting) ? spaced(p.label) : p.label}
         icon={p.icon}
         href={hrefTo(ADDRESS[p.id])}
         current={current === p.id}
         // Totals do not show in the rail: there a number means "look here".
-        mark={rail
+        mark={waiting ?? (rail
           ? (marked && markN ? { count: markN, tone: MARK[marked].tone, label: MARK[marked].words(markN) } : undefined)
           // The name says the count as it is written (`03`), so what is read out is what is shown.
-          : count === undefined ? undefined : { count, label: formatNavCount(count) }}
+          : count === undefined ? undefined : { count, label: formatNavCount(count) })}
       />
     );
   };
@@ -100,12 +117,15 @@ export function Sidebar() {
       action={canCreateSkill ? { label: "New skill", icon: "add", onClick: newSkill } : undefined}
       footer={
         <NavItem
-          label="Settings"
+          // With a count beside it, the name holds the text as shown ("Settings 001"; label in name).
+          label={nav.waiting.settings ? spaced("Settings") : "Settings"}
           icon="settings"
           // With a build ready, the way into Settings lands on About, where the update rows are (decisions 3).
           href={nav.update ? hrefTo("/settings", { section: "about" }) : hrefTo("/settings")}
           current={current === "settings"}
-          mark={nav.update ? { square: true, label: "a new build is ready" } : undefined}
+          mark={nav.waiting.settings
+            ? { count: nav.waiting.settings, tone: "needs-you", label: WAITED.settings.words(nav.waiting.settings) }
+            : nav.update ? { square: true, label: "a new build is ready" } : undefined}
         />
       }
       collapsed={parts.collapsed}

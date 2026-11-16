@@ -82,7 +82,7 @@ export default [
   // The list while the workspace is first read (States / 04): the real head, Skeleton rows, and
   // "Checking // {workspace}" in the status line or the strip. No count and no progress invented.
   { name: "Checks: loading", route: "/health", sample: "loading", open: until(SKELETONS), sean: sean("loading", { drawn: ["phone"] }) },
-  // Nothing fails: CHECKS // 00, when it was checked, and Check again.
+  // Nothing fails: CHECKS // 000, when it was checked, and Check again.
   { name: "Checks: nothing failing", route: "/health", sample: "checks:none", open: until(EMPTY("Nothing is failing.")), sean: sean("nothing-failing") },
   // The read failed and a list is held: the list stays, under a critical banner with Try again.
   { name: "Checks: a failed read", route: "/health", sample: "checks:stale", open: steps(until(HEAD), REREAD, until(BANNER)), sean: sean("failed-read") },
@@ -111,6 +111,6 @@ export default [
   { name: "Fixes: reject asks first", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", open: steps(until(DIFF), PRESS("Reject"), until(`[...document.querySelectorAll("[role=dialog], [role=alertdialog]")].some((d) => d.textContent.includes("Reject this fix?"))`)), sean: fixes("reject-confirm") },
   // An applied fix: its state, and one secondary Undo.
   { name: "Fixes: applied", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", sample: "fixes:applied", open: until(`${HAS_BUTTON("Undo")} && ${DIFF}`), sean: fixes("applied") },
-  // Nothing waits: FIXES // 00.
+  // Nothing waits: FIXES // 000.
   { name: "Fixes: nothing waiting", route: "/health?tab=fixes", sample: "fixes:none", open: until(EMPTY("No fixes to review.")), sean: fixes("nothing-waiting") },
 ];

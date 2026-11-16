@@ -152,6 +152,9 @@ jobs:
         working-directory: app
         # The runner's Chrome, headless; WebGL in software for the graph.
         run: npm run a11y
+      - name: The app's theme, measured (Unicron's unicron-contrast; misses named in src/contrast-exceptions.json)
+        working-directory: app
+        run: npm run contrast
       - name: App tests (value round trip, S7)
         working-directory: app
         run: npm test

@@ -12,7 +12,7 @@ import { Connect, ENTRY_STATE, EntriesPanel, agentEntriesQuery, entryDoes, place
 import type { AgentApp } from "@/generated/AgentApp";
 import { api } from "@/lib/engine";
 import { mixed, ordered, stateWords, summary, type Hosted, type HostedItem } from "@/lib/hosted";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
@@ -20,7 +20,7 @@ import { PlaceHead } from "@/shared/PlaceHead";
 type Records = Record<string, { records: { path: string }[]; reach: { path: string; state: string }[] }>;
 
 const versionOf = (a: AgentApp) => a.detect.find((d) => d.version)?.version ?? undefined;
-const placesMeta = (a: AgentApp) => `${two(a.locations.filter((l) => l.exists).length)} of ${two(a.locations.length)} places${versionOf(a) ? ` // ${versionOf(a)}` : ""}`;
+const placesMeta = (a: AgentApp) => `${count3(a.locations.filter((l) => l.exists).length)} of ${count3(a.locations.length)} places${versionOf(a) ? ` // ${versionOf(a)}` : ""}`;
 
 export function AgentsView() {
   const { app } = useSearch({ from: "/agents" });
@@ -54,7 +54,7 @@ export function AgentsView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={apps.data ? `Agents // ${two(found.length)} found` : "Agents"}
+        overline={apps.data ? `Agents // ${count3(found.length)} found` : "Agents"}
         title="Agents"
         count={apps.data ? list.length : undefined}
         actions={<Button variant="secondary" disabled={endpoints || apps.isFetching} onClick={() => setEndpoints(true)}>Check local model ports</Button>}
@@ -146,7 +146,7 @@ function AppDetail({ app }: { app: AgentApp }) {
     >
       <div className="flex flex-col gap-8">
         {over > 0 && (
-          <Banner tone="warning" size="compact" title={`${two(over)} ${over === 1 ? "place is" : "places are"} over the app's size limit`} body="It may not read all of it." />
+          <Banner tone="warning" size="compact" title={`${count3(over)} ${over === 1 ? "place is" : "places are"} over the app's size limit`} body="It may not read all of it." />
         )}
         <section aria-labelledby="agent-reads" className="flex flex-col">
           <SectionHeader id="agent-reads" title="What it reads" count={app.locations.length} />

@@ -25,6 +25,8 @@ export function useNavCounts(): NavCounts {
   const agents = useQuery(agentAppsQuery);
   const imports = useQuery(importsQuery);
   const update = useQuery(updateStatusQuery);
+  const proposals = useQuery(proposalsQuery);
+  const setup = useQuery(setupQuery);
   // The same sections the Checks list draws, so its Failing chip and this item agree.
   const remedies = useRemedyContext();
   const checks = { data: remedies.overview.data, hints: remedies.hints, ctx: remedies.ctx };
@@ -38,6 +40,8 @@ export function useNavCounts(): NavCounts {
     agents: agents.data,
     imports: imports.data,
     update: updateBadge(update.data),
+    proposals: proposals.data,
+    setup: setup.data?.requests,
     failing: checks.data ? chipCounts(sectionsOf(checks.data.issues, checks.hints, checks.ctx)).failing : undefined,
   });
 }

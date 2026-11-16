@@ -6,7 +6,7 @@ import {
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
   DropdownMenuSubTrigger, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyState, EmptyTitle, FloatButton, Icon, IconButton, NativeSelect,
   NativeSelectOption, Separator, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Spinner, Toggle, ToggleGroup, ToggleGroupItem, cn,
-  AppFrameColumn, AppFrameInset, ListRow, SearchField, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useAppFrame,
+  AppFrameColumn, AppFrameInset, ListRow, SearchField, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useAppFrame, formatNavCount,
 } from "@unicron/ui";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
 import { Graph3D, type Graph3DHandle, type Palette3D } from "@/components/Graph3D";
@@ -179,7 +179,7 @@ export function GraphView() {
           <DropdownMenuTrigger
             render={<Button variant="ghost" size="sm" aria-label={active > 0 ? `Filters: ${active} on` : "Filters"} />}
           >
-            <Icon name="filter" /> Filters{active > 0 && <span aria-hidden className="tabular-nums">{String(active).padStart(2, "0")}</span>}
+            <Icon name="filter" /> Filters{active > 0 && <span aria-hidden className="tabular-nums">{formatNavCount(active)}</span>}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" width="auto">
             <DropdownMenuSub>
@@ -250,11 +250,11 @@ export function GraphView() {
         </AppFrameInset>
       ) : nodes.length === 0 ? (
         <AppFrameInset>
-          <EmptyState overline="Graph // 00" title="Nothing to draw yet." body="The graph draws the files the index could type." />
+          <EmptyState overline="Graph // 000" title="Nothing to draw yet." body="The graph draws the files the index could type." />
         </AppFrameInset>
       ) : (view === "graph" ? drawn : shown).length === 0 && active > 0 ? (
         <AppFrameInset>
-          <EmptyState overline="Graph // 00" title="No file matches these filters." actionLabel="Clear filters" onAction={() => setFilters({ query: filters.query, types: [] })} />
+          <EmptyState overline="Graph // 000" title="No file matches these filters." actionLabel="Clear filters" onAction={() => setFilters({ query: filters.query, types: [] })} />
         </AppFrameInset>
       ) : view === "graph" ? (
         <div className="relative min-h-0 flex-1">

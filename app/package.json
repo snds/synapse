@@ -13,6 +13,7 @@
     "ds:ratchet": "dsa ratchet",
     "test": "node --import ./scripts/test-resolve.mjs --test \"src/lib/*.test.ts\" \"src/shared/**/*.test.ts\" \"src/places/**/*.test.ts\" \"src/shell/**/*.test.ts\"",
     "a11y": "node scripts/a11y.mjs",
+    "contrast": "unicron-contrast src/app-extension.css --exceptions src/contrast-exceptions.json",
     "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
@@ -27,8 +28,8 @@
     "@tanstack/react-query": "^5.104.3",
     "@tanstack/react-router": "^1.170.44",
     "@tauri-apps/api": "^2.12.4",
-    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz",
-    "@unicron/ui": "file:vendor/unicron/unicron-ui-1.0.0-pre.2.tgz",
+    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.1.0-pre.1.tgz",
+    "@unicron/ui": "file:vendor/unicron/unicron-ui-1.1.0-pre.1.tgz",
     "graphology-types": "^0.24.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -50,6 +51,6 @@
     "vite": "^6.3.0"
   },
   "overrides": {
-    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz"
+    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.1.0-pre.1.tgz"
   }
 }
