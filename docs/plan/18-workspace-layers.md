@@ -2,8 +2,8 @@
 title: Synapse — The four layers (the 2026-11 rework)
 type: plan
 project: 26-synapse
-status: draft for Sean's review. Nothing here is built. Rows D232–D245 and D252–D267 record what Sean set on 2026-11-15; rows D246–D251 are proposals waiting for him.
-updated: 2026-11-15
+status: approved by Sean 2026-11-16. Nothing here is built. Every row D232–D267 is set.
+updated: 2026-11-16
 ---
 
 # The four layers
@@ -823,8 +823,8 @@ coordinate. That makes this the first real test of the Coordination layer.
 
 ## 13. Decisions
 
-**Set by Sean on 2026-11-15** ("All nine", his answers that day, and his answers to §14). They are
-rows D232–D245 and D252–D267 of [decisions.md](decisions.md).
+**Set by Sean on 2026-11-15 and 2026-11-16** ("All nine", his answers that day, and his answers to §14). They are
+rows D232–D267 of [decisions.md](decisions.md).
 
 | # | Decision |
 |---|---|
@@ -857,18 +857,15 @@ rows D232–D245 and D252–D267 of [decisions.md](decisions.md).
 | D265 | "Research my public work" searches only links the person gives, shows each result with its source for them to keep or reject, cites every fact, and can be skipped or replaced with a pasted bio |
 | D266 | Apps with no hooks join Coordination as "advised": directions, claims and warnings, with the git pre-commit hook as the hard stop |
 | D267 | Findings that block or mislead agents arrive live; everything else goes in a weekly digest; seasoned users can switch to all-live |
+| D246 | Adopting **copies** the item with a provenance stamp by default; linking in place is an option per item |
+| D247 | Plan 17's places gain **Sources** and **Coordination**; Agents folds into Coordination |
+| D248 | The harness diagram is **derived** from files, never drawn by hand, and has a design view plus a last-run view from real events |
+| D249 | Synapse's MCP surface stays at **≤12 tools**, each tagged read-only, creates or destructive |
+| D250 | L0/L1 summaries live in **one generated file per folder** rather than beside every item |
+| D251 | Stage 5's **plugin system and 3D graph are deferred** until after Stage L; its agent bridge moves into L1 |
 | D262 | The developer starter persona uses superpowers as its method by default, with spec-kit as the one-click alternative; superpowers' session-start hook counts against the session-start budget |
 
-**Proposed, waiting for Sean** (work would proceed on the recommendation):
-
-| # | Proposal | Why | Alternatives |
-|---|---|---|---|
-| D246 | Adopting **copies** the item with a provenance stamp by default; linking in place is an option per item | A copy survives the source vanishing, and it diffs in the workspace's own git | Link by default; always link |
-| D247 | Plan 17's places gain **Sources** and **Coordination**; Agents folds into Coordination | Each layer needs a home; plan 17 has none for either | Put Sources inside Skills; put Coordination inside Projects |
-| D248 | The harness diagram is **derived** from files, never drawn by hand, and has a design view plus a last-run view from real events | Hand-drawn graphs drift and turn to spaghetti; inferred run paths mislead | A hand-editable canvas; a single combined view |
-| D249 | Synapse's MCP surface stays at **≤12 tools**, each tagged read-only, creates or destructive | Every tool costs context on every call | Expose the full CLI over MCP |
-| D250 | L0/L1 summaries live in **one generated file per folder** rather than beside every item | Fewer files, one diff per folder, easy to regenerate | A sidecar per item; frontmatter fields on the item itself |
-| D251 | Stage 5's **plugin system and 3D graph are deferred** until after Stage L; its agent bridge moves into L1 | The harness diagram is the visual that matters; the bridge is needed first | Keep Stage 5 as planned after Stage L |
+All proposals were approved by Sean on 2026-11-16 ("All recommendations approved"); none are open.
 
 ## 14. Questions for Sean
 
@@ -895,7 +892,7 @@ Then on 2026-11-15, in a second round:
 **The developer default:** superpowers, with spec-kit as the one-click alternative (D262, Sean:
 "Yes, superpowers").
 
-**Still open:** D246–D251 in §13.
+**Still open:** nothing. Sean approved D246–D251 on 2026-11-16.
 
 ## 15. Next: the review, then FigJam journeys
 
