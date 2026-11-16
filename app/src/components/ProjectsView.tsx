@@ -679,7 +679,6 @@ function HarnessChanges({ proposals, section }: { proposals: HarnessProposal[]; 
  */
 function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boolean; error?: string }) {
   const [openRun, setOpenRun] = useState<string | null>(null);
-  const when = (iso: string) => ago(iso);
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-1">
@@ -700,7 +699,7 @@ function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boole
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <p>
                     <span className={cn("break-words", !r.task && "italic")}>{r.task || "A run with no task given"}</span>
-                    <span className="block text-xs text-muted-foreground">Decide · {criteria.length === 1 ? "1 criterion" : `${criteria.length} criteria`} of {r.harness} · {when(r.at)}</span>
+                    <span className="block text-xs text-muted-foreground">Decide · {criteria.length === 1 ? "1 criterion" : `${criteria.length} criteria`} of {r.harness} · <ClockTime at={r.at} /></span>
                   </p>
                   <div><Button variant="outline" onClick={() => setOpenRun(r.run)}><Icon name="scales" /> Decide</Button></div>
                 </div>
@@ -1343,7 +1342,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
           <ul className="mt-1 flex flex-col gap-0.5">
             {events.map((e, i) => (
               <li key={`${e.at}-${i}`} className="break-words">
-                <span className="text-muted-foreground tabular-nums">{ago(new Date(e.at * 1000).toISOString())}</span> · {e.what}
+                <span className="text-muted-foreground tabular-nums"><ClockTime at={e.at * 1000} /></span> · {e.what}
               </li>
             ))}
           </ul>
@@ -1426,7 +1425,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
                     {` · ${p.ahead} ahead, ${p.behind} behind`}
                     {p.changed.length > 0 && ` · ${p.changed.length} ${p.changed.length === 1 ? "file" : "files"} changed`}
                     {p.uncommitted.length > 0 && ` (${p.uncommitted.length} not committed)`}
-                    {p.last_commit && ` · last commit ${ago(p.last_commit)}`}
+                    {p.last_commit && <> · <ClockTime at={p.last_commit} prefix="last commit" /></>}
                   </span>
                 </span>
               </li>
@@ -1513,7 +1512,7 @@ function Tickets({ repo, chosen, onTicket }: { repo: string; chosen: Ticket[]; o
                       </span>
                     </Label>
                     <span className="text-xs text-muted-foreground">
-                      updated {ago(t.updated)}
+                      <ClockTime at={t.updated} prefix="updated" />
                       {t.labels.length > 0 && ` · ${t.labels.join(", ")}`}
                     </span>
                   </span>

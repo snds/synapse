@@ -37,8 +37,8 @@ export type NavCounts = {
   counts: Partial<Record<Counted, number>>;
   /**
    * The marks on the collapsed rail's icons, present only above zero. Checks: critical and high
-   * issues that are yours (neutral). Harnesses: changes to review and checkers waiting for your
-   * trust. Projects: runs held for your decision in a project. The last two are in the needs-you tone.
+   * issues that are yours (neutral). Harnesses: changes to review, checkers waiting for your
+   * trust, and held runs with no project here. Projects: runs held for your decision in a project. The last two are in the needs-you tone.
    */
   marks: Partial<Record<Marked, number>>;
   /** The agent apps found on this device, in the catalog's order: one sidebar item each. */
@@ -48,8 +48,8 @@ export type NavCounts = {
   /**
    * What waits on you, by the place that lists it (Synapse 4, cross-app §2 as amended 2026-11-16):
    * things that can wait show here as a count in the needs-you tone, on every place, and their
-   * block shows on the Overview only. Checks: fixes to review. Harnesses: changes to review and
-   * checkers waiting for your trust. Projects: runs held for your decision in a project. Settings:
+   * block shows on the Overview only. Checks: fixes to review. Harnesses: changes to review,
+   * checkers waiting for your trust, and runs held for you with no project here. Projects: runs held for your decision in a project. Settings:
    * setup changes an agent asked for. Present only above zero, and in the open sidebar too.
    */
   waiting: Partial<Record<Waited, number>>;
@@ -84,17 +84,20 @@ export function navCounts(input: NavInput): NavCounts {
   const h = input.harnesses;
   if (h) {
     out.counts.harnesses = h.harnesses.length;
-    const waiting = h.proposals.length + h.tools.filter((t) => !t.trusted).length;
+    // Held runs count where their Decide goes: a run in a project that is here, on Projects; a run
+    // with no project, or one that isn't here, on Harnesses (the block opens it at /harnesses?run=).
+    // Until the projects are read, only the runs with no project are counted.
+    const known = input.projects ? new Set(input.projects.map((p) => p.path)) : null;
+    const held = h.runs.filter((r) => waitingOnYou(r).length > 0);
+    const inProject = held.filter((r) => !!r.project && !!known?.has(r.project)).length;
+    const homeless = held.filter((r) => !r.project || (known !== null && !known.has(r.project))).length;
+    const waiting = h.proposals.length + h.tools.filter((t) => !t.trusted).length + homeless;
     if (waiting > 0) out.marks.harnesses = out.waiting.harnesses = waiting;
     // Fixes: the proposals that aren't harness changes, still proposed.
     const harnessIds = new Set((h.proposals as { id?: string }[]).map((p) => p?.id).filter(Boolean));
     const fixes = (input.proposals ?? []).filter((p) => (p.state === undefined || p.state === "proposed") && !harnessIds.has(p.id)).length;
     if (fixes > 0) out.waiting.checks = fixes;
-    if (input.projects) {
-      const known = new Set(input.projects.map((p) => p.path));
-      const held = h.runs.filter((r) => !!r.project && known.has(r.project) && waitingOnYou(r).length > 0).length;
-      if (held > 0) out.marks.projects = out.waiting.projects = held;
-    }
+    if (inProject > 0) out.marks.projects = out.waiting.projects = inProject;
   }
   return out;
 }

@@ -112,3 +112,10 @@ test("a persona's colour reads as its swatch's own name; rose is Plum (Synapse 1
   const { PERSONA_COLOR_WORDS } = await import("./prefs-words.ts");
   assert.deepEqual(PERSONA_COLOR_WORDS, { blue: "Blue", green: "Green", amber: "Orange", violet: "Violet", rose: "Plum" });
 });
+
+test("the persona detail names its colour with the menu's words, so one colour has one name", async () => {
+  const { readFileSync } = await import("node:fs");
+  const view = readFileSync(new URL("../places/personas/PersonasView.tsx", import.meta.url), "utf8");
+  assert.match(view, /label="Colour">\{PERSONA_COLOR_WORDS\[p\.color\]/);
+  assert.doesNotMatch(view, /"Rose"|"Amber"/);
+});

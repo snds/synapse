@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { usePref } from "@/components/settings/store";
 import { laterWhy, useAccounts, usePersonas } from "@/components/settings/store";
 import { PERSONA_KINDS, PROVIDERS, type GitAccount, type Persona } from "@/lib/connections";
+import { PERSONA_COLOR_WORDS } from "@/lib/prefs-words";
 import { count3 } from "@/places/checks/model";
 import { PersonaDialog } from "@/places/personas/PersonaDialog";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
@@ -19,7 +20,6 @@ import { PlaceHead } from "@/shared/PlaceHead";
 const letter = (n: number) => String.fromCharCode(65 + (n % 26));
 
 const PUBLISH: Record<Persona["conduct"], string> = { reviewed: "On a branch, for review", direct: "Straight to the main branch" };
-const COLOUR: Record<Persona["color"], string> = { blue: "Blue", green: "Green", amber: "Amber", violet: "Violet", rose: "Rose" };
 
 export function PersonasView() {
   const { persona } = useSearch({ from: "/personas" });
@@ -160,7 +160,7 @@ function PersonaDetail({ persona: p, index, accounts, focused, onFocus, onEdit }
           <FieldRow size={size} label="Accounts" action={accounts.length ? <FieldRowAction onClick={() => setShowAccounts((v) => !v)}>{showAccounts ? "Hide" : "Show"}</FieldRowAction> : undefined}>
             {count3(accounts.length)}
           </FieldRow>
-          <FieldRow size={size} label="Colour">{COLOUR[p.color]}</FieldRow>
+          <FieldRow size={size} label="Colour">{PERSONA_COLOR_WORDS[p.color] ?? p.color}</FieldRow>
         </div>
         {showAccounts && accounts.length > 0 && (
           <section aria-labelledby="persona-accounts" className="flex flex-col">

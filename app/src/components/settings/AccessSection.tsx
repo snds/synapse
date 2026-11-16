@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@unicron/ui";
 import { Group, SettingsPage } from "@/components/settings/Controls";
 import {
-  ago, policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
+  policyMessage, programName, providerLabel, STEP_LABEL, WALL_LABEL,
   type ActivityView, type AuditEntry, type Decision, type IdentitiesView, type IdentityRow, type PolicyState, type RulesView, type TestKind,
 } from "@/lib/access-screens";
 import { api } from "@/lib/engine";
@@ -476,7 +476,7 @@ function EntryRow({ e }: { e: AuditEntry }) {
         <span className="text-xs text-muted-foreground">{e.why}</span>
       </div>
       <span className="shrink-0 text-right text-xs text-muted-foreground">
-        {programName(e.caller)}{e.surface && ` · ${e.surface}`}<br />{ago(e.at)} · #{e.n}
+        {programName(e.caller)}{e.surface && ` · ${e.surface}`}<br /><ClockTime at={e.at * 1000} /> · #{e.n}
       </span>
     </li>
   );

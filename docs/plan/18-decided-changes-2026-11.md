@@ -25,7 +25,7 @@ plus the three rules the four apps settled together.
 | Ref | What was built | Where | Test |
 |---|---|---|---|
 | Synapse 1 | Small text takes Unicron 1.1's small-text inks; the TEMPORARY block and its mixes are gone | `app/src/app-extension.css` | `lib/app-extension.test.ts`; `npm run a11y` (Lc 75 under 16px) |
-| Synapse 4 | The desktop block shows on every place only for an agent's call; what can wait shows its block on the Overview and a needs-you count beside its place (Checks, Harnesses, Projects, Settings) | `shared/needs-you.ts` (`blockShows`), `shared/nav-counts.ts` (`waiting`), `shell/WaitingBlock.tsx`, `shell/Sidebar.tsx` | `needs-you.test.ts`, `nav-counts.test.ts`; screens "Shell: needs-you block" and "Shell: needs-you counts" |
+| Synapse 4 | The desktop block shows on every place only for an agent's call; what can wait shows its block on the Overview and a needs-you count beside its place (Checks, Harnesses, Projects, Settings). A held run counts where its Decide goes: in a project that is here, on Projects; with no project, or one not here, on Harnesses | `shared/needs-you.ts` (`blockShows`), `shared/nav-counts.ts` (`waiting`), `shell/WaitingBlock.tsx`, `shell/Sidebar.tsx` | `needs-you.test.ts`, `nav-counts.test.ts`; screens "Shell: needs-you block" and "Shell: needs-you counts" |
 | Synapse 10 | Toasts on a phone sit 8 above the strip (Unicron's toaster) | no app code | screen "Phone: a toast above the strip" |
 | Synapse 11 | Persona blue is swatch 09, rose is plum 11; the colour menu names each swatch ("Plum") | `app-extension.css`, `lib/prefs-words.ts`, `places/personas/PersonaDialog.tsx` | `lib/prefs.test.ts`, `lib/app-extension.test.ts` |
 | Synapse 16 | The phone strip leaves out what the place on screen lists, as the desktop block does; a call always shows | `shell/phone/strip.ts` (`stripOwn`), `Strip.tsx` | `strip.test.ts` |
@@ -39,9 +39,13 @@ plus the three rules the four apps settled together.
 - **Clock time in rows.** Today the time (`14:26`), this week the weekday (`Mon 14:26`), older
   the date (`Nov 3`); how long ago is the time's tooltip. `lib/clock-time.ts`,
   `shared/ClockTime.tsx`; used in the rows of Fixes, Harnesses' Review and Proposed, Projects,
-  the Overview's projects, Knowledge's recent files, Imports, Scorecards, Tools, identities and
-  upkeep. Test: `lib/clock-time.test.ts`.
-- **Counts in three digits** (`012`) in overlines, chips, badges and meta lines, as Unicron 1.1's
+  the Overview's projects, Knowledge's recent files, Imports, Scorecards, Tools, identities, the
+  access log, upkeep, and Projects' held runs, session events, worktrees and tickets. The command
+  palette's project rows show the clock time without the tooltip: an option in a listbox can't hold
+  one. Projects' "Last time" line keeps "today" and "yesterday": the session log gives a date
+  without a time, and a clock time would make one up. Test: `lib/clock-time.test.ts`.
+- **Counts in three digits** (`012`) in overlines, chips, badges and meta lines (the Overview's
+  metric lines too: `1,899 TYPED // 000 UNKNOWN`, `003 ACCOUNTS`), as Unicron 1.1's
   `formatCount` writes them; sentences keep plain numbers. `count3` in `shell/status.ts` (the
   pure files) and `formatNavCount` (the screens). Test: `shell/nav.test.ts` holds `count3` equal
   to the core's own.
