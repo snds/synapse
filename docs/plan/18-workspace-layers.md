@@ -341,6 +341,7 @@ The answer to "tools help on day one and not after" (D237):
 
 - **Propose → apply → archive** for every change to a rule, skill or harness (from OpenSpec). Each
   change has a reason, and the change evaluator later rules on whether it helped.
+- **How findings arrive (D267, proposed).** Live for anything that blocks or misleads agents; everything else in a weekly digest. Seasoned users can switch everything to live.
 - **Recurring lint** on the user's schedule: dead links, orphan notes, stale claims, oversized
   batons, summaries out of date.
 - **"Make this a skill."** When the route log and the change ledger show the same steps repeated
@@ -384,6 +385,7 @@ any surface that is connected and running. It doesn't run their work.
   all be claimed. This is the difference from every tool in the review.
 - **Collision scoring before the merge.** Plan 13's scoring decides which of two sessions about to
   touch the same thing continues. The other's writes to those paths pause.
+- **Apps with no hooks join as "advised" (D266, proposed).** They get directions and see claims. Synapse warns about collisions, and the git pre-commit hook still blocks a commit that touches someone else's claim.
 - **Advisory by default, enforced at the choke points (D239).** Hard locks across vendor tools aren't
   possible, because nothing can stop Cursor's own writes. So:
   - the pause is **enforced** wherever there is a hook: Claude Code's PreToolUse hook, git's
@@ -603,6 +605,12 @@ it keeps the interview short. It always reaches the **baseline** a workspace nee
 routing map, a handoff file, a session-start card, the checks, and the change ledger. It is
 written in plain markdown, in git.
 
+**Three ways in (D263).** Completing the interview builds a setup tailored from the answers, so
+someone who finishes it doesn't pick from the persona list. Anyone can skip the interview and
+choose a starter persona, or ask for a blank workspace. The interview stays within about 15
+minutes. "Research my public work" follows the safeguards in D265: it searches only links the
+person gives, they confirm each result, and every fact cites its source.
+
 ### 7.3 A blank workspace
 
 One click: a blank workspace that still meets the baseline's skeleton, with nothing else. You fill
@@ -618,6 +626,10 @@ it in at your own pace, and the chat is there when you want it.
 3. **Promote with consent.** Items move from the holding area into the workspace one at a time or in
    groups, each through the adopt gate. Dead items stay in the holding area, archived with
    provenance.
+   The user isn't asked about each dead item (D264). They are warned only when dead content could
+   seriously damage the workspace. A **clean-up scan**, styled like CleanMyMac, lists everything
+   dead or safe to remove, with why, and removes it in one step. The removed items are archived
+   with provenance.
 4. **The same overlap view.** An imported workspace that overlaps your sources shows up in Overlaps,
    like any other source.
 
@@ -840,6 +852,8 @@ rows D232–D245 and D252–D262 of [decisions.md](decisions.md).
 | D259 | Every user gets a printable recovery kit, with or without a password manager; it is the last way back in |
 | D260 | A fallback sign-in page: Cloudflare Access or other single sign-on, sign in with another device by QR, or upload the recovery kit |
 | D261 | Founder is its own starter persona, separate from the small-business operator (nine personas) |
+| D263 | Onboarding has three ways in: the interview, which builds a tailored setup with no persona pick; skip to choose a starter persona; or a blank workspace. The interview stays within about 15 minutes |
+| D264 | Dead content: the user is asked only when it could seriously damage the workspace; a CleanMyMac-style clean-up scan lists everything dead or safe to remove and removes it in one step, archived with provenance |
 | D262 | The developer starter persona uses superpowers as its method by default, with spec-kit as the one-click alternative; superpowers' session-start hook counts against the session-start budget |
 
 **Proposed, waiting for Sean** (work would proceed on the recommendation):
@@ -851,6 +865,9 @@ rows D232–D245 and D252–D262 of [decisions.md](decisions.md).
 | D248 | The harness diagram is **derived** from files, never drawn by hand, and has a design view plus a last-run view from real events | Hand-drawn graphs drift and turn to spaghetti; inferred run paths mislead | A hand-editable canvas; a single combined view |
 | D249 | Synapse's MCP surface stays at **≤12 tools**, each tagged read-only, creates or destructive | Every tool costs context on every call | Expose the full CLI over MCP |
 | D250 | L0/L1 summaries live in **one generated file per folder** rather than beside every item | Fewer files, one diff per folder, easy to regenerate | A sidecar per item; frontmatter fields on the item itself |
+| D265 | "Research my public work" searches only links the person gives, shows each result with its source for them to keep or reject, cites every fact, and can be skipped or replaced with a pasted bio | Sean's concern is wrong searches and results; a name search pulls in namesakes | Name search; no research step |
+| D266 | Apps with no hooks join Coordination as "advised": directions, claims and warnings, with the git pre-commit hook as the hard stop | They get the same context, and most collisions become a warning plus a block at commit | Watched only |
+| D267 | Findings that block or mislead agents arrive live; everything else goes in a weekly digest; seasoned users can switch to all-live | Avoids alert fatigue without hiding what matters | All live; digest only |
 | D251 | Stage 5's **plugin system and 3D graph are deferred** until after Stage L; its agent bridge moves into L1 | The harness diagram is the visual that matters; the bridge is needed first | Keep Stage 5 as planned after Stage L |
 
 ## 14. Questions for Sean
@@ -878,7 +895,7 @@ Then on 2026-11-15, in a second round:
 **The developer default:** superpowers, with spec-kit as the one-click alternative (D262, Sean:
 "Yes, superpowers").
 
-**Still open:** D246–D251 in §13.
+**Still open:** D246–D251 and D265–D267 in §13.
 
 ## 15. Next: the review, then FigJam journeys
 
