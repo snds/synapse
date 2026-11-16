@@ -1,5 +1,5 @@
 // A list's states, drawn (the briefs' 4.0, "Lists"; cross-app decisions 9; States / 04 Loading):
-// Skeleton rows while it is first read, EmptyState `{NAME} // 00` when it holds nothing, and a
+// Skeleton rows while it is first read, EmptyState `{NAME} // 000` when it holds nothing, and a
 // failed read either as a critical Banner over the last good list or as EmptyState tone critical.
 // Each place gives its read, its name and what its empty list says; the rules are in state.ts.
 import type { ReactNode } from "react";
@@ -21,7 +21,7 @@ export type EmptyWords = {
   body?: ReactNode;
   actionLabel?: string;
   onAction?: () => void;
-  /** Default `{NAME} // 00`. A filtered list that matches nothing says the same. */
+  /** Default `{NAME} // 000`. A filtered list that matches nothing says the same. */
   overline?: string;
 };
 

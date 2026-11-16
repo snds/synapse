@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CopyBlock } from "@/components/CopyBlock";
-import { Badge, buttonVariants, Icon, type IconName, Spinner, cn } from "@unicron/ui";
+import { Badge, buttonVariants, Icon, type IconName, Spinner, cn, formatNavCount } from "@unicron/ui";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSheet";
@@ -322,12 +322,12 @@ function Domain({ t, selected, onSelect }: { t: DomainTree; selected?: string; o
           ))}
           {t.crossCutting.length > 0 && (
             <li>
-              <SkillGroup icon="filter" title="Cross-cutting" count={String(t.crossCutting.length)} skills={t.crossCutting} selected={selected} onSelect={onSelect} domain={t.domain} />
+              <SkillGroup icon="filter" title="Cross-cutting" count={formatNavCount(t.crossCutting.length)} skills={t.crossCutting} selected={selected} onSelect={onSelect} domain={t.domain} />
             </li>
           )}
           {t.other.length > 0 && (
             <li>
-              <SkillGroup icon="overflow-menu--horizontal" title={t.hubs.length || t.crossCutting.length ? "Other skills" : "Skills"} count={String(t.other.length)} skills={t.other} selected={selected} onSelect={onSelect} domain={t.domain} />
+              <SkillGroup icon="overflow-menu--horizontal" title={t.hubs.length || t.crossCutting.length ? "Other skills" : "Skills"} count={formatNavCount(t.other.length)} skills={t.other} selected={selected} onSelect={onSelect} domain={t.domain} />
             </li>
           )}
         </ul>

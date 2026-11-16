@@ -3,7 +3,7 @@
 // block never shows a thing twice. Plain functions over shared/needs-you.ts, so `npm test` runs
 // them directly; NeedsYouSlot.tsx draws them.
 import type { Need, Own } from "../shared/needs-you.ts";
-import { two } from "./status.ts";
+import { count3 } from "./status.ts";
 
 /** Where an action goes: an address, or the Ask first layer. */
 export type Go = { to: string; search?: Record<string, string> } | { ask: true };
@@ -39,7 +39,7 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
         : need.fixes === 0 ? plural(need.harnessChanges, "harness change", "harness changes")
         : "changes";
       return {
-        title: `Awaiting your review // ${two(need.count)} ${noun}`,
+        title: `Awaiting your review // ${count3(need.count)} ${noun}`,
         body: need.titles.join(" · "),
         action: {
           label: "Review",
@@ -52,14 +52,14 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
     }
     case "setup":
       return {
-        title: `Setup changes // ${two(need.count)}`,
+        title: `Setup changes // ${count3(need.count)}`,
         body: "An agent asked for these. Nothing changes until you approve exactly what will change.",
         action: { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } },
       };
     case "runs": {
       const project = need.run.project;
       return {
-        title: `Runs to decide // ${two(need.count)}`,
+        title: `Runs to decide // ${count3(need.count)}`,
         body: project ? `${need.run.task} · ${projectName(project)}` : need.run.task,
         action: { label: "Decide", go: { to: "/harnesses", search: { run: need.run.run } } },
         secondary: { label: "See all", go: project ? { to: "/projects", search: { project } } : { to: "/harnesses", search: { tab: "runs" } } },

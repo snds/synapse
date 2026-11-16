@@ -4,8 +4,16 @@
 import type { Live } from "../shared/live.ts";
 import type { Place } from "./nav.ts";
 
-/** A count as mono text writes one: two digits (`07`), three from 100, a comma from 1,000 (cross-app decisions 13). */
-export const two = (n: number): string => (n < 100 ? String(n).padStart(2, "0") : n.toLocaleString("en-US"));
+/**
+ * A count in mono (an overline, a chip, a badge, a meta line), as Unicron 1.1's `formatCount` writes
+ * one: three digits (`007`, `012`, `248`), a comma from 1,000 (Unicron 13; the cross-app settlement).
+ * A count inside a sentence stays a plain number. Plain here so `npm test` runs it without React;
+ * status.test's parity test holds it to Unicron's own.
+ */
+export const count3 = (n: number): string => {
+  const v = Math.max(0, Math.floor(n));
+  return v >= 1000 ? v.toLocaleString("en-US") : String(v).padStart(3, "0");
+};
 
 export type StatusWords =
   | {
@@ -44,10 +52,10 @@ export function liveWords(l: Live, toolLabel?: StatusInput["toolLabel"]): Extrac
     case "fix":
       // Asked to stop, it finishes the files in hand and starts no more (D192): nothing left to stop.
       return l.stopping
-        ? { kind: "live", text: `Stopping // ${two(l.left)} in hand`, progress: { value: l.done, max: Math.max(l.of, 1) }, announce: "The agent is stopping. It finishes the files in hand." }
-        : { kind: "live", text: `Fixing // ${two(l.done)} of ${two(l.of)}`, progress: { value: l.done, max: Math.max(l.of, 1) }, stop: l.id, announce: `An agent is fixing ${l.of} ${l.of === 1 ? "file" : "files"}.` };
+        ? { kind: "live", text: `Stopping // ${count3(l.left)} in hand`, progress: { value: l.done, max: Math.max(l.of, 1) }, announce: "The agent is stopping. It finishes the files in hand." }
+        : { kind: "live", text: `Fixing // ${count3(l.done)} of ${count3(l.of)}`, progress: { value: l.done, max: Math.max(l.of, 1) }, stop: l.id, announce: `An agent is fixing ${l.of} ${l.of === 1 ? "file" : "files"}.` };
     case "scan":
-      return { kind: "live", text: `Scanning // pass ${two(l.pass)} of ${two(l.of)}`, progress: { value: l.pass - 1, max: Math.max(l.of, 1) }, announce: `Scanning ${l.name}.` };
+      return { kind: "live", text: `Scanning // pass ${count3(l.pass)} of ${count3(l.of)}`, progress: { value: l.pass - 1, max: Math.max(l.of, 1) }, announce: `Scanning ${l.name}.` };
     case "tool": {
       const label = toolLabel?.(l.tool, l.run) ?? l.tool;
       return { kind: "live", text: `Running // ${label}`, announce: `Running ${label}.` };

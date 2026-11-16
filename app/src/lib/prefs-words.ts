@@ -10,6 +10,13 @@ import { SURFACE_LABEL, type PrefEntry, type Scope } from "./prefs.ts";
 /** The theme choices' names. The stored values stay `system`, `light` and `dark`. */
 export const THEME_WORDS: Record<string, string> = { system: "System", light: "Stone", dark: "Graphite" };
 
+/**
+ * A persona's colour by its swatch's own name (Synapse 11). The stored values stay `blue`, `green`,
+ * `amber`, `violet` and `rose`; each is drawn with a Unicron swatch (app-extension.css), and the
+ * menu names the swatch: blue 09, green 05, orange 02, violet 10, plum 11.
+ */
+export const PERSONA_COLOR_WORDS: Record<string, string> = { blue: "Blue", green: "Green", amber: "Orange", violet: "Violet", rose: "Plum" };
+
 /** Keys whose value is a language or locale tag. */
 const TAGS = new Set(["region.language", "region.formats"]);
 

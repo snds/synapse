@@ -13,7 +13,7 @@ import { type AgentFixJob, IN_APP, agentFixJobsQuery, historyQuery, openUrl, ove
 import { confirmWords, gateLabel, whoLine } from "@/lib/overrides";
 import { counted } from "@/lib/remedy";
 import { HEALTH_TOOLS, outcome, type ToolJob } from "@/lib/tools";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 import type { Kind } from "@/places/history/route";
 import { hrefTo } from "@/shell/nav";
 import { usePlaceFact } from "@/shell/Shell";
@@ -46,7 +46,7 @@ function rowParts(r: Row): { title: string; meta?: string; status?: string; badg
       const o = r.override;
       return {
         title: o.reason,
-        meta: [gateLabel(o.gate), `${two(o.items.length)} files`, o.device, o.surface].join(" // "),
+        meta: [gateLabel(o.gate), `${count3(o.items.length)} files`, o.device, o.surface].join(" // "),
         status: o.verified ? "Signed" : undefined,
         badge: o.verified ? undefined : <Badge tone="critical">Not verified</Badge>,
       };
@@ -56,7 +56,7 @@ function rowParts(r: Row): { title: string; meta?: string; status?: string; badg
       const live = j.state === "running" || j.state === "stopping";
       return {
         title: `Agent fixes: ${counted(j.files, "file")}`,
-        meta: j.error ?? (j.drafted ? `${two(j.drafted)} drafted` : undefined),
+        meta: j.error ?? (j.drafted ? `${count3(j.drafted)} drafted` : undefined),
         status: live ? undefined : j.state === "done" ? "Done" : j.state === "failed" ? "Failed" : "Stopped",
         badge: live ? <Badge tone="live">Running</Badge> : undefined,
         tone: live ? "live" : undefined,
@@ -75,7 +75,7 @@ function rowParts(r: Row): { title: string; meta?: string; status?: string; badg
     }
     case "check": {
       const c = r.run;
-      return { title: "Checks ran", meta: SEVERITY_ORDER.map((k) => `${two(c[k])} ${k}`).join(" // ") };
+      return { title: "Checks ran", meta: SEVERITY_ORDER.map((k) => `${count3(c[k])} ${k}`).join(" // ") };
     }
   }
 }
@@ -109,7 +109,7 @@ export function HistoryView() {
 
   const listPart = (
     <>
-      <PlaceHead overline={all.reading ? "History" : `History // ${two(rows.length)}`} title="History" waiting={blockHere} />
+      <PlaceHead overline={all.reading ? "History" : `History // ${count3(rows.length)}`} title="History" waiting={blockHere} />
       {!all.reading && rows.length > 0 && (
         <AppFrameInset>
           <div className="pb-6">
@@ -205,7 +205,7 @@ function FixRunDetail({ j, id }: { j: AgentFixJob; id: string }) {
     >
       <div className="flex flex-col">
         <FieldRow size={size} label="State">{live ? "Running" : j.state === "done" ? "Done" : j.state === "failed" ? "Failed" : j.state === "interrupted" ? "Interrupted" : "Stopped"}</FieldRow>
-        <FieldRow size={size} label="Drafted">{`${two(j.drafted)} of ${two(j.files)}`}</FieldRow>
+        <FieldRow size={size} label="Drafted">{`${count3(j.drafted)} of ${count3(j.files)}`}</FieldRow>
         {j.cost_usd > 0 && <FieldRow size={size} label="Cost">{`$${j.cost_usd.toFixed(2)}`}</FieldRow>}
         {j.commit && <FieldRow size={size} label="Commit">{j.commit.slice(0, 12)}</FieldRow>}
         {j.error && <FieldRow size={size} label="Error"><FieldRowValue truncate="wrap">{j.error}</FieldRowValue></FieldRow>}
@@ -260,7 +260,7 @@ function CheckRunDetail({ c, id }: { c: Run; id: string }) {
     >
       <div className="flex flex-col">
         {SEVERITY_ORDER.map((k) => (
-          <FieldRow key={k} size={size} label={k}>{two(c[k])}</FieldRow>
+          <FieldRow key={k} size={size} label={k}>{count3(c[k])}</FieldRow>
         ))}
       </div>
     </DetailColumn>

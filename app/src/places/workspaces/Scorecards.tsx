@@ -7,8 +7,8 @@ import { Badge, Banner, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
 import { importScoresQuery } from "@/lib/engine";
 import { withTrend } from "@/lib/imports";
 import { counted } from "@/lib/remedy";
-import { ago } from "@/lib/resume";
 import { hrefTo } from "@/shell/nav";
+import { ClockTime } from "@/shared/ClockTime";
 
 /** How a write's failed gates compare with the write before it from the same source. */
 function change(failed: number, before: number | undefined): string | undefined {
@@ -47,7 +47,7 @@ export function Scorecards() {
                 meta={r.output}
                 metaStyle="plain"
                 detail={facts.join(". ")}
-                status={ago(r.at)}
+                status={<ClockTime at={r.at} />}
                 badge={failed ? <Badge tone="critical">{`${failed} failed`}</Badge> : <Badge tone="success">All pass</Badge>}
               />
             );

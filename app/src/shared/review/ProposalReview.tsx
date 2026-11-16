@@ -8,7 +8,7 @@ import { Badge, Banner, Button, toast } from "@unicron/ui";
 import { agentFixJobsQuery, api, proposalQuery, type SavedProposal } from "@/lib/engine";
 import { ago } from "@/lib/resume";
 import { harnessesQuery } from "@/shared/queries";
-import { asState, overlineParts, replacementOf, reviewRow, splitDiff, STATE_WORDS, STATUS_WORD } from "./model";
+import { asState, decidedWords, overlineParts, replacementOf, reviewRow, splitDiff, STATE_WORDS, STATUS_WORD } from "./model";
 import { REJECT_CHANGE, REJECT_FIX } from "./RejectConfirm";
 import { ReviewLayout, ReviewOverline, type ReviewDecision, type ReviewFact } from "./ReviewLayout";
 
@@ -32,7 +32,7 @@ const drafted = (iso: string) => {
 };
 
 /** The calls behind the buttons, and what each says when it is done (cross-app decisions 1 and 12). */
-function useProposalCalls(id: string) {
+function useProposalCalls(id: string, title: string) {
   const queries = useQueryClient();
   const refresh = () => Promise.all(["proposals", "proposal", "overview", "harnesses"].map((key) => queries.invalidateQueries({ queryKey: [key] })));
   const call = async (method: "apply" | "dismiss" | "undo") => {
@@ -46,11 +46,11 @@ function useProposalCalls(id: string) {
   return {
     approve: async () => {
       await call("apply");
-      toast("Approved", { action: { label: "Undo", onClick: () => void undo().catch((e) => toast.error(`Nothing was put back: ${String(e)}`)) } });
+      toast(decidedWords("approved", title), { action: { label: "Undo", onClick: () => void undo().catch((e) => toast.error(`Nothing was put back: ${String(e)}`)) } });
     },
     reject: async () => {
       await call("dismiss");
-      toast("Rejected");
+      toast(decidedWords("rejected", title));
     },
     undo,
   };
@@ -68,7 +68,7 @@ export function ProposalReview({ proposal: p, all, kind, as, onOpen }: {
   const detail = useQuery(proposalQuery(p.id));
   const harnesses = useQuery(harnessesQuery);
   const by = useFiledBy(p.id);
-  const calls = useProposalCalls(p.id);
+  const calls = useProposalCalls(p.id, p.title);
   const state = asState(p.state);
   const row = reviewRow(state);
 

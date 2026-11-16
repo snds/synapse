@@ -107,7 +107,7 @@ export function MergeView() {
             />
           ) : (
             <EmptyState
-              overline="Import // 00"
+              overline="Import // 000"
               title="Bring another workspace into this one."
               body="Skills, knowledge, projects and notes from another workspace or vault go where this workspace keeps each kind. You see every item first, and it all arrives as one change you can undo."
               actionLabel="Pick a folder"

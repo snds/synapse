@@ -38,7 +38,7 @@ test("the time left of the 2 minutes, shown and read aloud", () => {
   assert.equal(timeLeft(now + 102_000, now), "01:42");
   assert.equal(timeLeft(now + 45_000, now), "45 S");
   assert.equal(timeLeft(now + 9_400, now), "10 S");
-  assert.equal(timeLeft(now - 1, now), "Out of time");
+  assert.equal(timeLeft(now - 1, now), "Timed out");
   assert.equal(secondsLeft(now - 5000, now), 0);
   assert.equal(timeLeftSpoken(now + 102_000, now), "1 minute 42 seconds left");
   assert.equal(timeLeftSpoken(now + 120_000, now), "2 minutes left");
@@ -194,4 +194,12 @@ test("the layer says when it is open, once per change, so the block and the stri
   setApprovalsLayerOpen(true);
   setApprovalsLayerOpen(false);
   assert.equal(heard, 2);
+});
+
+test("a call that ran out reads Unicron's own word, as in every app (Synapse 18)", async () => {
+  const { TIMED_OUT } = await import("./approvals.ts");
+  // The core's word table, read from the installed package's source (no React needed for this line).
+  const { readFileSync } = await import("node:fs");
+  const core = readFileSync(new URL("../../node_modules/@unicron/ui/dist/components/security/agent-prompt.js", import.meta.url), "utf8");
+  assert.equal(/timedOut: "([^"]*)"/.exec(core)?.[1], TIMED_OUT);
 });

@@ -28,7 +28,7 @@ import { CheckDetail } from "./CheckDetail";
 import { FixesView } from "./fixes/FixesView";
 import { fixesOf } from "@/shared/review/model";
 import { harnessesQuery } from "@/shared/queries";
-import { actionWords, chipCounts, findRow, headerAction, metaLine, rowAction, sectionsOf, shownBy, two, type HeaderAction, type Row, type Section, type Show } from "./model";
+import { actionWords, chipCounts, findRow, headerAction, metaLine, rowAction, sectionsOf, shownBy, count3, type HeaderAction, type Row, type Section, type Show } from "./model";
 import type { Search, Severity } from "./route";
 import { ToolsView } from "./Tools";
 
@@ -133,7 +133,7 @@ function useRowRemedy(action: HeaderAction | null, onReview: () => void) {
 
 /**
  * The row's actions, declared once (shared/row-actions; States / 01): a right swipe opens the
- * check; a left swipe reveals the remedy's own action. Agent opens the cost check and stops
+ * check; a left swipe reveals the remedy's own action. Fix opens the cost check and stops
  * (nothing that spends runs from a swipe); Draft drafts, which writes only a proposal to review,
  * so a full swipe may run it; Review opens the review, where the person approves. A decision has
  * none. "Ignore" is left out until the service can record and undo it (app spec, gap 4).
@@ -145,7 +145,7 @@ function checkRowActions({ action, open, copyLink, remedy }: {
   remedy: ReturnType<typeof useRowRemedy>;
 }): RowActions {
   const trailing: RowAction[] = [];
-  if (action?.kind === "agent") trailing.push({ label: "Agent", long: "Fix with Claude Code", icon: "bot", confirm: true, review: remedy.cost.open, disabled: remedy.running });
+  if (action?.kind === "agent") trailing.push({ label: "Fix", long: "Fix with Claude Code", icon: "bot", confirm: true, review: remedy.cost.open, disabled: remedy.running });
   else if (action?.kind === "draft") trailing.push({ label: "Draft", long: "Draft fix", icon: "tools", reversible: true, run: () => remedy.draft.mutate(action.checks), disabled: remedy.draft.isPending });
   else if (action?.kind === "review") trailing.push({ label: "Review", long: "Review fix", icon: "test-tool", confirm: true, review: remedy.onReview });
   return {
@@ -302,13 +302,13 @@ function ChecksList({ s }: { s: Search }) {
           actionLabel: "Check again",
           onAction: checkAgain,
         }
-      : { overline: `${SHOW_WORD[show]} // 00`, title: show === "upkeep" ? "Nothing in upkeep." : "Nothing waits on the migration." };
+      : { overline: `${SHOW_WORD[show]} // 000`, title: show === "upkeep" ? "Nothing in upkeep." : "Nothing waits on the migration." };
   // Until the workspace is read the head says only where this is: no count is invented.
   const known = !!overview.data;
 
   const list = (
     <>
-      <ChecksHead overline={known ? `Checks // ${two(chips.failing)} failing` : "Checks"} title="Checks" count={known ? chips.failing : undefined} />
+      <ChecksHead overline={known ? `Checks // ${count3(chips.failing)} failing` : "Checks"} title="Checks" count={known ? chips.failing : undefined} />
       {known && (
         <AppFrameInset>
           <div className="flex flex-wrap items-center gap-2 pb-6">

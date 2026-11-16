@@ -54,7 +54,7 @@ export function FirstRunView() {
       ) : apps.isError ? (
         <EmptyState tone="critical" overline="Agents // not read" title="Couldn't look for agent apps." body={String(apps.error)} actionLabel="Try again" onAction={() => void apps.refetch()} />
       ) : found.length === 0 ? (
-        <EmptyState overline="Agents // 00" title="No agent apps on this computer." body="Agents holds the same step for when you install one." actionLabel="Continue" onAction={finish} />
+        <EmptyState overline="Agents // 000" title="No agent apps on this computer." body="Agents holds the same step for when you install one." actionLabel="Continue" onAction={finish} />
       ) : (
         <>
           <p className="type-body text-text-secondary">{brand.name} found these on this computer. Connecting lets each one read this workspace's rules and skills.</p>

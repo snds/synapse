@@ -18,6 +18,7 @@ import {
   connectLabel, identities, identitiesStateQuery, removable, removeText, sshWords, tokenWords, type Attempt, type IdentityState,
 } from "@/lib/identities";
 import { counted } from "@/lib/remedy";
+import { ClockTime } from "@/shared/ClockTime";
 
 type Tab = "identities" | "rules" | "activity";
 const TABS: { id: Tab; label: string }[] = [
@@ -130,7 +131,7 @@ function IdentitiesTab() {
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 <StatusLine i={i} />
                 <span className="text-muted-foreground">
-                  {i.last_used ? <>Last used {ago(i.last_used)} for <span className="break-all font-mono">{i.last_target}</span></> : "Not used yet"}
+                  {i.last_used ? <><ClockTime at={i.last_used} prefix="Last used" /> for <span className="break-all font-mono">{i.last_target}</span></> : "Not used yet"}
                 </span>
                 {byId.get(i.id) && <HereLine s={byId.get(i.id)!} />}
               </div>

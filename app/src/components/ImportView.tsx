@@ -13,7 +13,7 @@ import { DetailSheet, Fact, MoreList, SheetSection } from "@/components/DetailSh
 import { PlaceHead } from "@/shared/PlaceHead";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 import { RunBadge, SeverityBadge, type RunState } from "@/components/Status";
 import { SeverityMark as SeverityIcon } from "@/shared/severity";
 import { api, importFindingsQuery, importsQuery } from "@/lib/engine";
@@ -25,6 +25,7 @@ import { ago } from "@/lib/resume";
 import { Scorecards } from "@/places/workspaces/Scorecards";
 import { useWorkspaceList } from "@/shell/workspaces";
 import type { Severity } from "@/mock/data";
+import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 /**
  * Imports (Stage 3 item 6, journey 3; the briefs' Y-23): the imports on the left, one open beside
@@ -52,7 +53,7 @@ export function ImportView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={list.data ? `Imports // ${two(all.length)}` : "Imports"}
+        overline={list.data ? `Imports // ${count3(all.length)}` : "Imports"}
         title="Imports"
         waiting={blockHere}
         actions={<Button variant="secondary" onClick={() => setStarting(true)}><Icon name="folder" /> Import a folder</Button>}
@@ -71,7 +72,7 @@ export function ImportView() {
               key={i.id}
               render={<li />}
               title={i.name}
-              meta={[i.source, ago(i.created)].join(" // ")}
+              meta={metaLine(i.source, <ClockTime at={i.created} />)}
               metaStyle="label"
               status={i.state === "scanning" ? undefined : STATE_WORDS[i.state]}
               badge={i.state === "scanning" ? <Badge tone="live">Scanning</Badge> : i.state === "failed" ? <Badge tone="critical">Failed</Badge> : undefined}

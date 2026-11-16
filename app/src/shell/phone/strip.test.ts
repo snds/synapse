@@ -34,7 +34,7 @@ test("the strip's priority: a call, proposals, setup changes, runs, then what ru
   assert.equal(s1.more, 4);
   // 2. Proposals: the first one's title, and Review opens it.
   const s2 = strip({ ...everything, calls: [] }, [fixing])!;
-  assert.equal(s2.meta, "Awaiting your review // 02");
+  assert.equal(s2.meta, "Awaiting your review // 002");
   assert.equal(s2.title, "Fix 1 issue in 1 file");
   assert.deepEqual(s2.action, { label: "Review", go: { to: "/health", search: { tab: "fixes", fix: "001-fix" } } });
   assert.equal(s2.more, 2);
@@ -42,20 +42,20 @@ test("the strip's priority: a call, proposals, setup changes, runs, then what ru
   assert.deepEqual(strip({ proposals: [harness], harnessChanges: [harness] })!.action?.go, { to: "/harnesses", search: { tab: "review", proposal: "002-harness" } });
   // 3. Setup changes.
   const s3 = strip({ setup: [setup], runs: everything.runs }, [fixing])!;
-  assert.equal(s3.meta, "Setup changes // 01");
+  assert.equal(s3.meta, "Setup changes // 001");
   assert.equal(s3.title, "An agent asked for setup changes");
   assert.deepEqual(s3.action, { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } });
   assert.equal(s3.more, 1);
   // 4. Runs to decide: the first run's task.
   const s4 = strip({ runs: everything.runs }, [fixing])!;
-  assert.equal(s4.meta, "Runs to decide // 01");
+  assert.equal(s4.meta, "Runs to decide // 001");
   assert.equal(s4.title, "task run-a");
   assert.deepEqual(s4.action, { label: "Decide", go: { to: "/harnesses", search: { run: "run-a" } } });
   assert.equal(s4.more, undefined);
   // 5. What is running, in the live tone, with no action.
   const s5 = strip({}, [fixing, reading])!;
   assert.equal(s5.tone, "live");
-  assert.equal(s5.meta, "Fixing // 12 of 55");
+  assert.equal(s5.meta, "Fixing // 012 of 055");
   assert.equal(s5.title, "An agent is fixing 55 files");
   assert.deepEqual(s5.progress, { value: 12, max: 55 });
   assert.equal(s5.action, undefined);
@@ -77,11 +77,11 @@ test("with nothing waiting or running, the scrolled Overview and Checks show the
   for (const place of ["home", "health"] as const) {
     const s = strip({}, [], { place, failing: 6 })!;
     assert.equal(s.tone, "neutral", "a count is not an agent at work");
-    assert.equal(s.meta, "Checks // 06 failing");
+    assert.equal(s.meta, "Checks // 006 failing");
     assert.equal(s.scrolledOnly, true);
     assert.equal(s.action, undefined);
   }
-  assert.equal(strip({}, [], { place: "home", failing: 0 })!.meta, "Checks // 00 failing");
+  assert.equal(strip({}, [], { place: "home", failing: 0 })!.meta, "Checks // 000 failing");
   assert.equal(strip({}, [], { place: "home", failing: 1 })!.title, "1 check needs a fix");
   // Not before the workspace is read, and not on other places.
   assert.equal(strip({}, [], { place: "home" }), null);
@@ -100,8 +100,8 @@ test("a workspace being opened comes before anything else running", () => {
 test("the meta line ends with how many things of another kind wait", () => {
   assert.equal(stripMeta({ meta: "Agent asks", more: 2 }, "01:42"), "Agent asks // 01:42 // +2");
   assert.equal(stripMeta({ meta: "Agent asks" }, "45 S"), "Agent asks // 45 S");
-  assert.equal(stripMeta({ meta: "Awaiting your review // 02", more: 1 }), "Awaiting your review // 02 // +1");
-  assert.equal(stripMeta({ meta: "Runs to decide // 03" }), "Runs to decide // 03");
+  assert.equal(stripMeta({ meta: "Awaiting your review // 002", more: 1 }), "Awaiting your review // 002 // +1");
+  assert.equal(stripMeta({ meta: "Runs to decide // 003" }), "Runs to decide // 003");
 });
 
 test("the Now sheet lists every waiting thing once, calls first, each with its own action", () => {
@@ -121,7 +121,7 @@ test("the Now sheet lists every waiting thing once, calls first, each with its o
 
 test("the Now sheet's running rows: a fix can be stopped until it is asked to", () => {
   const rows = runningRows([fixing, { kind: "scan", id: "imp-1", name: "notes", pass: 2, of: 5 }, reading]);
-  assert.deepEqual(rows.map((r) => r.title), ["Fixing // 12 of 55", "Scanning // pass 02 of 05", "Checking // Personal"]);
+  assert.deepEqual(rows.map((r) => r.title), ["Fixing // 012 of 055", "Scanning // pass 002 of 005", "Checking // Personal"]);
   assert.equal(rows[0].stop, "job-1");
   assert.equal(rows[1].stop, undefined);
   assert.equal(runningRows([{ ...fixing, stopping: true }])[0].stop, undefined);
@@ -188,8 +188,8 @@ test("each tab root's overline, with real values and nothing invented", () => {
   assert.equal(tabOverline("skills", { skills: 145 }), "Skills // 145");
   assert.equal(tabOverline("skills", {}), "Skills");
   assert.equal(tabOverline("knowledge", { files: 1204 }), "Knowledge // 1,204 notes");
-  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 2 }), "Harnesses // 09 // 02 proposed");
-  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 0 }), "Harnesses // 09");
+  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 2 }), "Harnesses // 009 // 002 proposed");
+  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 0 }), "Harnesses // 009");
 });
 
 test("back knows what is behind the screen: a step on adds, a step back removes", () => {
@@ -203,4 +203,22 @@ test("back knows what is behind the screen: a step on adds, a step back removes"
   assert.deepEqual(trail, ["/", "/search"]);
   // Opened on a pushed screen: nothing behind it.
   assert.deepEqual(nextTrail([], "/settings"), ["/settings"]);
+});
+
+test("on the place that lists the waiting thing the strip leaves it out and shows the next (Synapse 16)", async () => {
+  const { stripOwn } = await import("./strip.ts");
+  const at = (path: string, search: Record<string, unknown> = {}, asking = false) =>
+    stripWords({ needs: needsYou({ ...everything, calls: [] }, stripOwn(path, search, asking)), live: [], place: "health", service });
+  // Fixes lists the fix: the strip moves on to the harness change, reviewed in Harnesses.
+  assert.equal(at("/health", { tab: "fixes" })!.title, "Harness research.finding v2");
+  // Harnesses' Review lists its changes and Fixes is elsewhere: the fix shows.
+  assert.equal(at("/harnesses", { tab: "review" })!.title, "Fix 1 issue in 1 file");
+  // Upkeep lists the setup changes.
+  assert.equal(stripOwn("/settings", { section: "upkeep" }).setup, true);
+  // Elsewhere nothing is left out.
+  assert.deepEqual(stripOwn("/library"), { calls: undefined });
+  // An agent's call always shows, on its own place too; only the open Ask first layer takes it.
+  const withCall = (asking: boolean) => stripWords({ needs: needsYou(everything, stripOwn("/health", { tab: "fixes" }, asking)), live: [], place: "health", service });
+  assert.equal(withCall(false)!.meta, "Agent asks");
+  assert.equal(withCall(true)!.meta, "Awaiting your review // 001");
 });

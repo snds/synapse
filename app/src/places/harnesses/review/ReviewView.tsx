@@ -14,9 +14,10 @@ import { Gone, ListDetail, NothingChosen, choosesFirst, useAddressSelection, use
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { harnessesQuery } from "@/shared/queries";
-import { ProposalReview, STATUS_WORD, asState, byReviewOrder, harnessChangesOf, reviewAddress, rowMeta, two, useFiledBy } from "@/shared/review";
+import { ProposalReview, STATUS_WORD, asState, byReviewOrder, harnessChangesOf, reviewAddress, rowMeta, count3, useFiledBy } from "@/shared/review";
 import { RowWithActions } from "@/shared/row-actions";
 import { usePlaceFact } from "@/shell/Shell";
+import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 /** One harness change: its title, `{n} FILES // {ago}` (and who filed it), its state's word. Tap or swipe right to open. */
 function ChangeRow({ p, selected, onOpen }: { p: SavedProposal; selected: boolean; onOpen: () => void }) {
@@ -25,7 +26,7 @@ function ChangeRow({ p, selected, onOpen }: { p: SavedProposal; selected: boolea
   return (
     <RowWithActions
       title={<TruncatedText lines={2}>{p.title}</TruncatedText>}
-      meta={rowMeta({ files: p.files.length, ago: ago(p.created), by })}
+      meta={metaLine(rowMeta({ files: p.files.length }), <ClockTime at={p.created} />, by)}
       status={STATUS_WORD[asState(p.state)]}
       selected={selected}
       onClick={onOpen}
@@ -63,14 +64,14 @@ export function ReviewView({ proposal }: { proposal?: string }) {
 
   const list = (
     <>
-      <PlaceHead overline={known ? `Proposed // ${two(waiting.length)}` : "Proposed"} title="Review" count={known ? waiting.length : undefined} waiting={!frame.split} own={{ harnessChanges: true }} />
+      <PlaceHead overline={known ? `Proposed // ${count3(waiting.length)}` : "Proposed"} title="Review" count={known ? waiting.length : undefined} waiting={!frame.split} own={{ harnessChanges: true }} />
       <div className="flex flex-col gap-8 pb-8">
         <ListRead
           name="Review"
           loadingLabel="Reading the harness changes"
           read={read}
           empty={changes.length === 0}
-          emptyWords={{ overline: "Proposed // 00", title: "No harness changes to review.", body: "When an agent proposes a change to a harness, it shows here to approve or reject." }}
+          emptyWords={{ overline: "Proposed // 000", title: "No harness changes to review.", body: "When an agent proposes a change to a harness, it shows here to approve or reject." }}
           failedTitle="Couldn't read the harness changes"
         >
           {waiting.length > 0 && <ul aria-label="Proposed harness changes" className="flex flex-col">{waiting.map(row)}</ul>}

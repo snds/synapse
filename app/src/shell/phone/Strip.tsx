@@ -15,7 +15,7 @@ import type { Go } from "../needs-you-words";
 import { useWorkspaceSwitch } from "../workspaces";
 import { goTo, useNow } from "./clock";
 import { NowSheet } from "./NowSheet";
-import { stripWords } from "./strip";
+import { stripOwn, stripWords } from "./strip";
 
 export const toolLabel = (tool: string, run: string) => HEALTH_TOOLS.find((t) => t.tool === tool && t.run === run)?.label;
 
@@ -23,10 +23,11 @@ export const toolLabel = (tool: string, run: string) => HEALTH_TOOLS.find((t) =>
 export const follow = (go: Go) => ("ask" in go ? openApprovals() : goTo(hrefTo(go.to, go.search)));
 
 export function Strip() {
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  // While the Ask first layer is open the calls are its own: the strip shows the next thing.
+  const location = useRouterState({ select: (s) => s.location });
+  const path = location.pathname;
+  // What this place lists itself, and while the Ask first layer is open its calls, stay out of the strip.
   const asking = useAskFirstOpen();
-  const needs = useNeedsYou(asking ? { calls: true } : undefined);
+  const needs = useNeedsYou(stripOwn(path, location.search as Record<string, unknown>, asking));
   const live = useLive();
   const nav = useNavCounts();
   const sw = useWorkspaceSwitch();

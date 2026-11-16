@@ -78,11 +78,11 @@ test("a replaced proposal names the newer one that touches its files", () => {
 });
 
 test("the overline and the row's meta leave out a fact with nothing to say", () => {
-  assert.deepEqual(overlineParts({ id: "001-fix", files: 3, drafted: "today", by: "Claude Code" }).map((p) => p.text), ["001-fix", "03 files", "Drafted today", "Claude Code"]);
+  assert.deepEqual(overlineParts({ id: "001-fix", files: 3, drafted: "today", by: "Claude Code" }).map((p) => p.text), ["001-fix", "003 files", "Drafted today", "Claude Code"]);
   assert.deepEqual(overlineParts({ id: "001-fix", files: 0 }).map((p) => p.text), ["001-fix"]);
   assert.equal(overlineParts({ id: "001-fix" })[0].asWritten, true, "the id keeps its case");
-  assert.equal(rowMeta({ files: 1, ago: "today" }), "01 file // today");
-  assert.equal(rowMeta({ files: 12, ago: "today", by: "Claude Code" }), "12 files // today // Claude Code");
+  assert.equal(rowMeta({ files: 1, ago: "today" }), "001 file // today");
+  assert.equal(rowMeta({ files: 12, ago: "today", by: "Claude Code" }), "012 files // today // Claude Code");
 });
 
 const all = [{ id: "001-fix" }, { id: "002-harness" }, { id: "003-fix" }];
@@ -95,4 +95,11 @@ test("a harness change is listed under Harnesses, never among the fixes", () => 
 test("before the harnesses are read, every proposal is a fix", () => {
   assert.equal(fixesOf(all, undefined).length, 3);
   assert.equal(harnessChangesOf(all, undefined).length, 0);
+});
+
+test("a decision's toast names the thing, with no full stop (Synapse 23)", async () => {
+  const { decidedWords } = await import("./model.ts");
+  assert.equal(decidedWords("approved", "Fix 1 issue in 1 file"), "Approved Fix 1 issue in 1 file");
+  assert.equal(decidedWords("rejected", "Harness research.finding v2"), "Rejected Harness research.finding v2");
+  assert.equal(decidedWords("approved", "Tidy the index."), "Approved Tidy the index");
 });

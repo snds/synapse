@@ -14,7 +14,7 @@ import { Peek, useOpenPeek } from "@/shared/peek";
 import { SEVERITY_MARK } from "@/shared/severity-marks";
 import { hrefTo } from "@/shell/nav";
 import { PROMPT_CAPTION, useCopyPrompt, useCostCheck, useDraftFixes } from "./actions";
-import { filesOf, fixKind, isFile, phoneWord, shared, two, type Row } from "./model";
+import { filesOf, fixKind, isFile, phoneWord, shared, count3, type Row } from "./model";
 
 const PAGE = 20;
 
@@ -28,7 +28,7 @@ function Files({ paths, more }: { paths: string[]; more: number }) {
       <ul aria-label="Files" className="flex flex-col">
         {paths.slice(0, shown).map((p, n) => (
           <li key={p}>
-            <FieldRow label={two(n + 1)} action={isFile(p) ? <FieldRowAction onClick={() => peek("file", p)}>Open</FieldRowAction> : undefined}>
+            <FieldRow label={count3(n + 1)} action={isFile(p) ? <FieldRowAction onClick={() => peek("file", p)}>Open</FieldRowAction> : undefined}>
               {p}
             </FieldRow>
           </li>

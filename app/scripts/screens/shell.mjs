@@ -54,8 +54,19 @@ export default [
   },
   // The sidebar as drawn, on the Overview.
   { name: "Shell: sidebar", route: "/", sean: desktop("sidebar", true) },
-  // What waits on you, under a place's head (it is on every screen; History has nothing else at its top).
-  { name: "Shell: needs-you block", route: "/history", sean: desktop("needs-you") },
+  // What waits on you (Synapse 4, cross-app §2 as amended): what can wait shows its block on the
+  // Overview only; on every other place it is a count in the needs-you tone beside the place that
+  // lists it (the sample's fixes beside Checks, its harness change beside Harnesses). History has
+  // nothing else at its top, so it shows the block's absence and the counts. An agent's call shows
+  // the block everywhere: the Ask first interruption pictures that.
+  { name: "Shell: needs-you block", route: "/", sean: desktop("needs-you") },
+  {
+    name: "Shell: needs-you counts",
+    route: "/history",
+    minWidth: 1024,
+    open: until(`!document.querySelector("main [data-slot=needs-you]") && [...document.querySelectorAll("[data-slot=app-frame-sidebar] a")].some((a) => /to review|waiting on you/.test(a.getAttribute("aria-label") ?? a.textContent))`),
+    sean: desktop("needs-you-counts"),
+  },
   { name: "Shell: workspace menu", route: "/", minWidth: 1024, open: steps(press(SWITCHER), until(`!!${menuItem("Imports")}`)), sean: desktop("workspace-menu") },
   {
     name: "Shell: add a workspace",
@@ -110,6 +121,22 @@ export default [
       SHEET_AT_REST,
     ),
     sean: phone("add-workspace-sheet"),
+  },
+  // A toast on a phone while the needs-you strip shows (Synapse 10, Unicron C6): it stacks 8 above
+  // the strip, never under the top row. Saving a setting gives the toast: the name is changed to
+  // "Sam Sample" and Return saves it (the sample's settings live in this window only).
+  {
+    name: "Phone: a toast above the strip",
+    route: "/settings?section=profile",
+    maxWidth: PHONE,
+    open: steps(
+      until(`!!document.getElementById("profile-name") && !!document.querySelector("[data-slot=accessory-open]")`),
+      `(() => { const i = document.getElementById("profile-name"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "Sam Sample"); i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`,
+      `(() => { document.getElementById("profile-name").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`,
+      until(`[...document.querySelectorAll("[data-sonner-toast]")].some((t) => t.textContent.includes("Saved"))`),
+      AT_REST,
+    ),
+    sean: phone("toast-above-strip"),
   },
   // The Now sheet: a press on the strip's text.
   {

@@ -120,3 +120,14 @@ test("a run held because its harness changed asks nothing of you", () => {
   assert.equal(heldReason(run("r", "2026-10-28T10:00:00Z", { result: "pass" })), null);
   assert.equal(needsYou({ runs: [r] }).first, null);
 });
+
+test("the desktop block shows everywhere for a call, and on the Overview only for what can wait (Synapse 4)", async () => {
+  const { blockShows } = await import("./needs-you.ts");
+  const call = { kind: "call", count: 1, call: { n: 1, service: "linear", identity: "me", tool: "create_issue", deadline: 1 } } as const;
+  const setup = { kind: "setup", count: 1, first: { id: "r", installer: "i", state: "waiting", created: 1 } } as const;
+  assert.equal(blockShows(call, false), true);
+  assert.equal(blockShows(call, true), true);
+  assert.equal(blockShows(setup, false), false);
+  assert.equal(blockShows(setup, true), true);
+  assert.equal(blockShows(null, true), false);
+});

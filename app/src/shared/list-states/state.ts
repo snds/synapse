@@ -2,7 +2,7 @@
 // "Lists"; cross-app decisions 9). One rule for every list in the app:
 //
 //   loading      Skeleton rows under the real head; never the agent motion.
-//   empty        EmptyState, overline `{NAME} // 00`, a title, one line, at most one action.
+//   empty        EmptyState, overline `{NAME} // 000`, a title, one line, at most one action.
 //   failed-kept  the read failed but an older answer is held: keep that list, with a critical
 //                Banner and "Try again" above it.
 //   failed       the read failed and there is nothing to show: EmptyState tone critical, "Try again".
@@ -31,7 +31,7 @@ export function listState(r: ReadLike): ListState {
 }
 
 /** An empty list's overline (decisions 9): the place's name and `00`. The overline role sets the capitals. */
-export const emptyOverline = (name: string): string => `${name} // 00`;
+export const emptyOverline = (name: string): string => `${name} // 000`;
 
 /** A list that couldn't be read and has nothing to show: its overline says so (the briefs' 5.4, Y-35). */
 export const failedOverline = (name: string): string => `${name} // Not read`;

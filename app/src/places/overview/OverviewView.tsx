@@ -17,10 +17,10 @@ import { openApprovals, serviceName } from "@/lib/approvals";
 import { profileQuery, projectsQuery, skillsQuery, type OverviewData, type Project } from "@/lib/engine";
 import { harnessesQuery } from "@/lib/harnesses";
 import { counted, groupTitle } from "@/lib/remedy";
-import { ago, says } from "@/lib/resume";
+import { says } from "@/lib/resume";
 import { lead, ownerKind, plain, steps } from "@/lib/rich";
 import { HEALTH_TOOLS } from "@/lib/tools";
-import { chipCounts, metaLine, sectionsOf, shownBy, two, type Row } from "@/places/checks/model";
+import { chipCounts, metaLine, sectionsOf, shownBy, count3, type Row } from "@/places/checks/model";
 import { since, startOfDay, type Activity } from "@/shared/activity";
 import { changedOn } from "@/shared/format";
 import { useActivity, useNeedsYou } from "@/shared/hooks";
@@ -31,6 +31,7 @@ import { useShellActions } from "@/shell/actions";
 import { hrefTo } from "@/shell/nav";
 import { blockWords } from "@/shell/needs-you-words";
 import { WaitingBlock } from "@/shell/WaitingBlock";
+import { ClockTime } from "@/shared/ClockTime";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -104,7 +105,9 @@ function Hero({ data, phone }: { data?: OverviewData; phone: boolean }) {
   ].filter(Boolean).join(" ");
   return (
     <section aria-label="Workspace health" className="flex flex-wrap items-end gap-x-8 gap-y-4">
-      <Metric size="hero" valueTone="primary" label="Failing checks" value={two(failing)} href={hrefTo("/health")} />
+      {/* The hero keeps the two digits Figma draws it with: a display number, not a count in mono (the
+          three-digit settlement covers overlines, chips, badges and meta lines). */}
+      <Metric size="hero" valueTone="primary" label="Failing checks" value={String(failing).padStart(2, "0")} href={hrefTo("/health")} />
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
         <p className="type-lead">{failing ? `${counted(failing, "check")} ${failing === 1 ? "fails" : "fail"}.` : "Every check passes."}</p>
         <p className="type-caption text-text-secondary">
@@ -136,7 +139,7 @@ function WorkspaceNumbers({ data }: { data?: OverviewData }) {
         <Metric label="Knowledge" value={n(data?.coverage.files)} delta={data ? `${n(data.coverage.typed)} typed // ${n(data.coverage.unknown)} unknown` : undefined} href={hrefTo("/library")} />
       </div>
       <div role="listitem">
-        <Metric label="Harnesses" value={n(harnesses.data?.harnesses.length)} delta={proposed ? `${two(proposed)} proposed` : undefined} href={hrefTo("/harnesses")} />
+        <Metric label="Harnesses" value={n(harnesses.data?.harnesses.length)} delta={proposed ? `${count3(proposed)} proposed` : undefined} href={hrefTo("/harnesses")} />
       </div>
       <div role="listitem">
         <Metric label="Personas" value={n(personas.data?.length)} delta={accounts.data ? counted(accounts.data.length, "account") : undefined} href={hrefTo("/personas")} />
@@ -147,7 +150,6 @@ function WorkspaceNumbers({ data }: { data?: OverviewData }) {
 
 /** What waits besides the block's own thing (decisions §2): ordinary rows with secondary buttons. */
 function WaitingRows() {
-  const frame = useAppFrame();
   const needs = useNeedsYou();
   // On a phone the strip shows the first thing; on a desktop the block does. Either way the rest are rows.
   const rows: Need[] = needs.rest;
@@ -172,7 +174,8 @@ function WaitingRows() {
               title={<TruncatedText lines={2}>{words.body}</TruncatedText>}
               meta={words.title}
               metaStyle="label"
-              action={frame.phone ? undefined : button}
+              // A secondary button at the default 40 on every width (cross-app §2; Synapse 17).
+              action={button}
               href={"ask" in go ? undefined : hrefTo(go.to, go.search)}
               onClick={"ask" in go ? openApprovals : undefined}
             />
@@ -191,7 +194,7 @@ function FailingChecks() {
   const all = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/health" />}>All</Button>;
   return (
     <section aria-labelledby="overview-failing" className="flex flex-col">
-      <AppFrameInset><SectionHeader id="overview-failing" title="Failing checks" count={data ? (rows.length > 3 ? `${two(3)} of ${two(rows.length)}` : rows.length) : undefined} action={all} /></AppFrameInset>
+      <AppFrameInset><SectionHeader id="overview-failing" title="Failing checks" count={data ? (rows.length > 3 ? `${count3(3)} of ${count3(rows.length)}` : rows.length) : undefined} action={all} /></AppFrameInset>
       {!data ? (
         <LoadingRows n={3} />
       ) : rows.length === 0 ? (
@@ -386,10 +389,10 @@ function Projects() {
           {list.slice(0, 5).map((p) =>
             // A log line on a desktop, as the column draws Activity; a row a finger can hit on a phone.
             phone ? (
-              <ListRow key={p.path} render={<li />} title={p.title} meta={ago(new Date(p.modified * 1000).toISOString())} metaStyle="label" mainRender={<Link to="/projects" search={{ project: p.path }} />} />
+              <ListRow key={p.path} render={<li />} title={p.title} meta={<ClockTime at={p.modified * 1000} />} metaStyle="label" mainRender={<Link to="/projects" search={{ project: p.path }} />} />
             ) : (
               <li key={p.path}>
-                <LogRow render={<Link to="/projects" search={{ project: p.path }} />} link time={ago(new Date(p.modified * 1000).toISOString())}>
+                <LogRow render={<Link to="/projects" search={{ project: p.path }} />} link time={<ClockTime at={p.modified * 1000} />}>
                   {p.title}
                 </LogRow>
               </li>

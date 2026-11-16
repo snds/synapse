@@ -154,19 +154,22 @@ export function countdown(seconds: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The time left, as a row shows it: "01:42", "45 S", "Out of time". */
+/** The time left, as a row shows it: "01:42", "45 S", "Timed out". */
 export function timeLeft(deadline: number, now: number): string {
   const s = secondsLeft(deadline, now);
-  return s === 0 ? OUT_OF_TIME : countdown(s);
+  return s === 0 ? TIMED_OUT : countdown(s);
 }
 
-/** What a call that ran out reads, until the next update takes it off the list. */
-export const OUT_OF_TIME = "Out of time";
+/**
+ * What a call that ran out reads, until the next update takes it off the list: Unicron's own word
+ * (`agentPromptStateCopy.timedOut`), the same in all four apps (Synapse 18). A test holds the two equal.
+ */
+export const TIMED_OUT = "Timed out";
 
 /** The same, read aloud: "1 minute 42 seconds left". */
 export function timeLeftSpoken(deadline: number, now: number): string {
   const s = secondsLeft(deadline, now);
-  if (s === 0) return OUT_OF_TIME;
+  if (s === 0) return TIMED_OUT;
   const m = Math.floor(s / 60);
   const parts = [m > 0 ? `${m} ${m === 1 ? "minute" : "minutes"}` : "", s % 60 > 0 ? `${s % 60} ${s % 60 === 1 ? "second" : "seconds"}` : ""];
   return `${parts.filter(Boolean).join(" ")} left`;

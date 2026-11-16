@@ -85,3 +85,19 @@ test("the Checks item says the Checks page's own Failing count when it is known"
   // Still none while the workspace is read.
   assert.equal(navCounts({ failing: 6 }).counts.checks, undefined);
 });
+
+test("what can wait is a needs-you count beside the place that lists it (Synapse 4)", () => {
+  const harnessChange = { id: "002-harness", state: "proposed" };
+  const n = navCounts({
+    ...full,
+    harnesses: { ...full.harnesses!, proposals: [harnessChange] },
+    proposals: [{ id: "001-fix", state: "proposed" }, { id: "003-fix" }, { id: "004-fix", state: "applied" }, harnessChange],
+    setup: [{ state: "waiting" }, { state: "applied" }],
+  });
+  // Two fixes still proposed; the harness change is Harnesses' own, the applied fix waits on nobody.
+  assert.deepEqual(n.waiting, { checks: 2, harnesses: 2, projects: 2, settings: 1 });
+  // Nothing waits: no needs-you count anywhere.
+  assert.deepEqual(navCounts({ overview: full.overview }).waiting, {});
+  // Setup changes are the app's own upkeep: they wait even before the workspace is read.
+  assert.deepEqual(navCounts({ setup: [{ state: "waiting" }] }).waiting, { settings: 1 });
+});

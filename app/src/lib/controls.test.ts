@@ -124,3 +124,18 @@ test("links drawn as buttons merge their classes", () => {
   }
   assert.deepEqual(found, []);
 });
+
+// Synapse 17 (cross-app §2): a row that waits on you has a secondary button at the default 40, on
+// the Overview's "Waiting on you" and in the phone's Now sheet (Answer, Review, Decide, Stop).
+test("rows that wait on you use secondary buttons at the default size", () => {
+  for (const file of ["shell/phone/NowSheet.tsx", "places/overview/OverviewView.tsx"]) {
+    const text = read(file);
+    const section = file.endsWith("NowSheet.tsx") ? text : text.slice(text.indexOf("function WaitingRows"), text.indexOf("function FailingChecks"));
+    const buttons = [...section.matchAll(/<Button\b((?:[^>"{]|"[^"]*"|\{[^}]*\})*)>/g)].map((m) => m[1]);
+    assert.ok(buttons.length >= 2, `${file}: no row buttons found`);
+    for (const b of buttons) {
+      assert.match(b, /variant="secondary"/, `${file}: ${b.trim()}`);
+      assert.doesNotMatch(b, /\bsize=/, `${file}: ${b.trim()}`);
+    }
+  }
+});

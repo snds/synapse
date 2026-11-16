@@ -4,6 +4,7 @@ import {
 } from "@unicron/ui";
 import { useEffect, useState } from "react";
 import { PersonaDot } from "@/components/settings/Controls";
+import { PERSONA_COLOR_WORDS } from "@/lib/prefs-words";
 import { Later } from "@/components/settings/Later";
 import { useWrite } from "@/components/settings/store";
 import { TitleBarDragStrip } from "@/components/TitleBar";
@@ -69,13 +70,15 @@ export function PersonaDialog({ persona, open, onOpenChange }: { persona: Person
           </Field>
           <Field>
             <FieldLabel>Colour</FieldLabel>
-            <div className="flex gap-2" role="radiogroup" aria-label="Colour">
+            <div className="flex gap-2 pointer-coarse:gap-3" role="radiogroup" aria-label="Colour">
               {COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={p.color === c} aria-label={c} onClick={() => set("color", c)}
-                  className="flex size-8 items-center justify-center rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:ring-2 aria-checked:ring-foreground">
+                <button key={c} type="button" role="radio" aria-checked={p.color === c} aria-label={PERSONA_COLOR_WORDS[c]} title={PERSONA_COLOR_WORDS[c]} onClick={() => set("color", c)}
+                  className="hit-area flex size-8 items-center justify-center rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:ring-2 aria-checked:ring-foreground">
                   <PersonaDot color={c} className="size-4" />
                 </button>
               ))}
+              {/* The chosen swatch by its own name, for the eye (each radio already says it), so a colour is never only a colour. */}
+              <span aria-hidden className="type-ui self-center text-text-secondary">{PERSONA_COLOR_WORDS[p.color]}</span>
             </div>
             <FieldDescription>Marks this persona's workspaces, accounts and windows, so you always know which side you're on.</FieldDescription>
           </Field>

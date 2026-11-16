@@ -7,11 +7,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppFrameInset, Badge, Button, CodeBlock, ConfirmDialog, EmptyState, ListRow, Skeleton, toast, useAppFrame } from "@unicron/ui";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { api, toolJobsQuery, toolsQuery } from "@/lib/engine";
-import { ago } from "@/lib/resume";
 import { busy, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolJob } from "@/lib/tools";
 import { Gone, ListDetail, useAddressSelection } from "@/shared/list-detail";
 import { ChecksHead } from "./ChecksView";
-import { two } from "./model";
+import { count3 } from "./model";
+import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 type RunState = "passed" | "failed" | "running" | "never";
 export const stateOf = (j?: ToolJob): RunState => (!j ? "never" : j.state === "running" ? "running" : j.passed ? "passed" : "failed");
@@ -106,7 +106,7 @@ export function ToolsView({ run }: { run?: string }) {
       onBack={() => select(undefined)}
       list={
         <>
-          <ChecksHead overline={`Tools // ${two(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
+          <ChecksHead overline={`Tools // ${count3(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
           {tools.isPending ? (
             <AppFrameInset>
               <div className="flex flex-col gap-5" aria-busy aria-label="Reading the workspace's tools">
@@ -121,7 +121,7 @@ export function ToolsView({ run }: { run?: string }) {
             </AppFrameInset>
           ) : list.length === 0 ? (
             <AppFrameInset>
-              <EmptyState overline="Tools // 00" title="No workspace tools." body="Doctor, the harness and the nightly rebuild show here once the workspace has a tool.json for each." />
+              <EmptyState overline="Tools // 000" title="No workspace tools." body="Doctor, the harness and the nightly rebuild show here once the workspace has a tool.json for each." />
             </AppFrameInset>
           ) : (
             <ul aria-label="Workspace tools" className="flex flex-col pb-8">
@@ -129,13 +129,13 @@ export function ToolsView({ run }: { run?: string }) {
                 const last = lastRun(all, o.tool, o.run);
                 const going = busy(all, o.tool);
                 const writes = o.info.safety !== "read-only";
-                const facts = [`${o.tool} ${o.run}`, last ? `${outcome(last)} ${ago(last.started)}` : "not run yet", o.info.network && "uses the network", writes && "writes files"].filter(Boolean);
+                const facts = metaLine(`${o.tool} ${o.run}`, last ? <ClockTime at={last.started} prefix={outcome(last)} /> : "not run yet", o.info.network && "uses the network", writes && "writes files");
                 return (
                   <ListRow
                     key={`${o.tool} ${o.run}`}
                     render={<li />}
                     title={o.label}
-                    meta={facts.join(" // ")}
+                    meta={facts}
                     metaStyle="plain"
                     detail={o.does}
                     badge={<RunState job={last} />}

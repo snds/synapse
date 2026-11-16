@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AdaptiveMenuItem, AppFrameColumn, AppFrameInset, Banner, EmptyState, FieldRow, ListRow, SearchField, SectionHeader, Skeleton, toast, useAppFrame } from "@unicron/ui";
 import { DetailActions, DetailColumn, ListDetail, NothingChosen, useBlockInHead, useCopyItemLink } from "@/shared/list-detail";
-import { two } from "@/places/checks/model";
+import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
 import { BATON_ORDER } from "@/components/Inspector";
 import { PlaceHead } from "@/shared/PlaceHead";
@@ -32,6 +32,7 @@ import { isWeb, linkWords, refLabel } from "@/lib/refs";
 import { harnessesQuery, type HarnessProposal, type RunRow } from "@/lib/harnesses";
 import { type Home, homeCount, homes, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { lead, plain } from "@/lib/rich";
+import { ClockTime } from "@/shared/ClockTime";
 
 /** Days after which a baton counts as stale. */
 const STALE_DAYS = 14;
@@ -61,7 +62,7 @@ export function ProjectsView() {
     if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
   }, [selected]);
   const pick = (p: string) => void navigate({ search: { project: p }, replace: frame.split });
-  const head = <PlaceHead overline={batons.data ? `Projects // ${two(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
+  const head = <PlaceHead overline={batons.data ? `Projects // ${count3(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
   if (list.length === 0) {
     return (
       <AppFrameColumn>
@@ -70,7 +71,7 @@ export function ProjectsView() {
           {batons.isPending ? (
             <Skeleton variant="row" />
           ) : (
-            <EmptyState overline="Projects // 00" title="No baton found in this workspace." body="A project appears here once its folder has a SESSION-STATE.md." />
+            <EmptyState overline="Projects // 000" title="No baton found in this workspace." body="A project appears here once its folder has a SESSION-STATE.md." />
           )}
         </AppFrameInset>
       </AppFrameColumn>
@@ -138,9 +139,9 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
           <ListRow
             render={<li />}
             title="Workspace"
-            meta={workspace ? `${two(workspace)} waiting for you, not tied to one project` : "What waits outside any one project shows here"}
+            meta={workspace ? `${count3(workspace)} waiting for you, not tied to one project` : "What waits outside any one project shows here"}
             metaStyle="label"
-            status={workspace ? two(workspace) : undefined}
+            status={workspace ? count3(workspace) : undefined}
             selected={frame.split && selected === WORKSPACE_ENTRY}
             onClick={() => onPick(WORKSPACE_ENTRY)}
           />
@@ -164,7 +165,7 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
                     render={<li />}
                     title={p.title}
                     detail={next ? plain(lead(next, 160).lead) : undefined}
-                    status={ago(new Date(p.modified * 1000).toISOString())}
+                    status={<ClockTime at={p.modified * 1000} />}
                     badge={stale ? <Badge tone="warning">Stale</Badge> : undefined}
                     selected={frame.split && selected === p.path}
                     onClick={() => onPick(p.path)}
@@ -177,7 +178,7 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
       </div>
       {shown.length === 0 && (
         <AppFrameInset>
-          <EmptyState overline="Projects // 00" title="No project matches." body={`Nothing is called “${find.trim()}”.`} />
+          <EmptyState overline="Projects // 000" title="No project matches." body={`Nothing is called “${find.trim()}”.`} />
         </AppFrameInset>
       )}
     </nav>

@@ -7,6 +7,7 @@
 import type { Issue } from "../../generated/Issue.ts";
 import { byRemedy, isBulk, REMEDY_ORDER, type CheckGroup, type Context, type Hints, type Remedy } from "../../lib/remedy.ts";
 import { SEVERITY_MARK } from "../../shared/severity-marks.ts";
+import { count3 } from "../../shell/status.ts";
 
 type WithId = Issue & { id: string };
 
@@ -100,8 +101,8 @@ export function rowAction(row: Row): HeaderAction | null {
   return null;
 }
 
-/** An action's words: "Review", "Draft 03", "Fix 12". Counts in two digits, as mono writes them. */
-export const actionWords = (a: HeaderAction): string => (a.kind === "review" ? "Review" : `${a.kind === "draft" ? "Draft" : a.verb} ${two(a.n)}`);
+/** An action's words: "Review", "Draft 003", "Fix 012". Counts in three digits, as mono writes them. */
+export const actionWords = (a: HeaderAction): string => (a.kind === "review" ? "Review" : `${a.kind === "draft" ? "Draft" : a.verb} ${count3(a.n)}`);
 
 /** The word on the phone's primary button for a check's detail. */
 export function phoneWord(remedy: Remedy): string | null {
@@ -112,14 +113,14 @@ export function phoneWord(remedy: Remedy): string | null {
   return null;
 }
 
-/** A count as mono text writes one: two digits, three from 100, a comma from 1,000. */
-export const two = (n: number): string => (n < 100 ? String(n).padStart(2, "0") : n.toLocaleString("en-US"));
+/** Counts in mono: the shell's one formatter, three digits as Unicron 1.1 draws them. */
+export { count3 };
 
 /** A row's meta line: `03 ISSUES OVER 52 FILES // skills.description-length`. The check's name stays as written. */
 export function metaLine(g: CheckGroup<Issue>): string {
   const n = g.issues.length;
-  const issues = `${two(n)} ${n === 1 ? "ISSUE" : "ISSUES"}`;
-  const files = g.files > n ? ` OVER ${two(g.files)} ${g.files === 1 ? "FILE" : "FILES"}` : "";
+  const issues = `${count3(n)} ${n === 1 ? "ISSUE" : "ISSUES"}`;
+  const files = g.files > n ? ` OVER ${count3(g.files)} ${g.files === 1 ? "FILE" : "FILES"}` : "";
   return `${issues}${files} // ${g.check}`;
 }
 

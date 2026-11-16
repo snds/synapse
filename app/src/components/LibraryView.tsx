@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AppFrameInset, EmptyState, ListRow, NavItem, NavSection, SearchField, SectionHeader, Skeleton, toast, useAppFrame } from "@unicron/ui";
+import { AppFrameInset, EmptyState, ListRow, NavItem, NavSection, SearchField, SectionHeader, Skeleton, formatNavCount, toast, useAppFrame } from "@unicron/ui";
 import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { KnowledgeViews } from "@/places/knowledge/KnowledgeViews";
 import type { Graph as GraphData } from "@/generated/Graph";
-import { ago } from "@/lib/resume";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { forYou } from "@/lib/remedy";
 import { type EditorHandle } from "@/components/Editor";
@@ -15,6 +14,7 @@ import { counted } from "@/lib/remedy";
 import { type Folder, buildTree, resolveLink } from "@/lib/doc";
 import { type Entry, api, filesQuery, overviewQuery } from "@/lib/engine";
 import { NoteDetail } from "@/places/knowledge/NoteDetail";
+import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 /** The Library (Stage 2 item 9): the workspace's files in its own layout, an editor, and each file's details. */
 export function LibraryView() {
@@ -123,7 +123,7 @@ function NeedsAFix({ selected, onOpen }: { selected?: string; onOpen: (path: str
   return (
     <section aria-labelledby="knowledge-fix" className="flex flex-col pb-6">
       <AppFrameInset>
-        <SectionHeader id="knowledge-fix" title="Needs a fix" count={byFile.length > 5 ? `${String(5).padStart(2, "0")} of ${String(byFile.length).padStart(2, "0")}` : byFile.length} />
+        <SectionHeader id="knowledge-fix" title="Needs a fix" count={byFile.length > 5 ? `${formatNavCount(5)} of ${formatNavCount(byFile.length)}` : byFile.length} />
       </AppFrameInset>
       <ul className="flex flex-col">
         {byFile.slice(0, 5).map(([path, checks]) => (
@@ -172,7 +172,7 @@ function Recent({ selected, onOpen }: { selected?: string; onOpen: (path: string
             key={n.path}
             render={<li />}
             title={n.path}
-            meta={[`Edited ${ago(new Date(n.modified * 1000).toISOString())}`, n.node_type].filter(Boolean).join(" // ")}
+            meta={metaLine(<ClockTime at={n.modified * 1000} prefix="Edited" />, n.node_type)}
             metaStyle="label"
             selected={frame.split && selected === n.path}
             onClick={() => onOpen(n.path)}
@@ -265,7 +265,7 @@ function FileTree({ entries, loading, selected, onOpen }: {
           <Skeleton variant="row" />
         ) : matches ? (
           matches.length === 0 ? (
-            <EmptyState overline="Files // 00" title="No file matches." body={`Nothing is named like “${filter.trim()}”.`} />
+            <EmptyState overline="Files // 000" title="No file matches." body={`Nothing is named like “${filter.trim()}”.`} />
           ) : (
             <NavSection title="Matches" count={matches.length}>
               {matches.map((e) => fileItem(e, 0, true))}

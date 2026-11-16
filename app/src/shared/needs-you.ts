@@ -129,3 +129,11 @@ export function needsYou(w: Waiting, own: Own = {}): NeedsYou {
 
 /** How many things wait in all, whatever their kind. */
 export const waitingCount = (n: NeedsYou): number => (n.first?.count ?? 0) + n.more;
+
+/**
+ * Whether the desktop block shows (Synapse 4; cross-app decisions §2 as amended 2026-11-16): on
+ * every place for an agent's call, which runs out in two minutes; on the Overview only for what
+ * can wait (proposals, setup changes, runs to decide), which every place shows instead as a count
+ * in the needs-you tone beside the place that lists it (nav-counts.ts, `waiting`).
+ */
+export const blockShows = (first: Need | null, home: boolean): boolean => !!first && (first.kind === "call" || home);

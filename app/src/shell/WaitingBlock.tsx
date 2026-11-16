@@ -1,13 +1,14 @@
-// The needs-you block on desktop (the briefs' Y-04; cross-app decisions 1 and 2): one yellow
-// block at the top of the content on every screen, for the first thing that waits, with `// +n`
-// when things of another kind wait too. A place that lists that kind itself leaves it out, so
-// nothing is shown twice.
+// The needs-you block on desktop (the briefs' Y-04; cross-app decisions 1 and 2, §2 as amended
+// by Synapse 4): one yellow block at the top of the content, for the first thing that waits, with
+// `// +n` when things of another kind wait too. An agent's call shows it on every screen; what can
+// wait shows it on the Overview only, and as a count beside its place everywhere. A place that
+// lists that kind itself leaves it out, so nothing is shown twice.
 import { useEffect, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Button, NeedsYou, formatCountdown } from "@unicron/ui";
 import { openApprovals, serviceName } from "@/lib/approvals";
 import { useNeedsYou } from "@/shared/hooks";
-import type { Own } from "@/shared/needs-you";
+import { blockShows, type Own } from "@/shared/needs-you";
 import { useAskFirstOpen } from "./ask-first/open";
 import { hrefTo } from "./nav";
 import { blockWords, ownAt, type Go } from "./needs-you-words";
@@ -42,7 +43,7 @@ export function WaitingBlock({ own }: { own?: Own }) {
   // While the Ask first layer is open the calls are its own: the block shows the next kind, or nothing.
   const asking = useAskFirstOpen();
   const needs = useNeedsYou({ ...ownAt(location.pathname, location.search as Record<string, unknown>), ...(asking ? { calls: true } : {}), ...own });
-  const words = needs.first ? blockWords(needs.first, serviceName) : null;
+  const words = blockShows(needs.first, location.pathname === "/") ? blockWords(needs.first!, serviceName) : null;
   const left = useSecondsLeft(words?.deadline);
   if (!words) return null;
   return (

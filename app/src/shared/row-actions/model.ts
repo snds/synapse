@@ -24,7 +24,10 @@ export type IconId = string;
 type Base = {
   /** The tile's word and the menu item's, in sentence case ("Draft"). The tile sets the capitals. */
   label: string;
-  /** The menu item's fuller words where the tile's are short ("Fix with Claude Code" for "Agent"). Wider than a phone the menu uses them; on a phone the swipe's own menu shows `label`. */
+  /**
+   * The fuller words where the tile's are short ("Fix with Claude Code" for "Fix"): every menu shows
+   * them, and they are the tile's name for a screen reader (Unicron's `menuLabel`; Synapse 21).
+   */
   long?: string;
   icon: IconId;
   /** Default: primary for the outermost trailing action and the leading one, neutral for the rest. */
@@ -60,7 +63,7 @@ export type SwipeAction =
 
 /** One declared action as SwipeRow takes it. A confirm action carries no `onAction` at all. */
 export function toSwipe(a: RowAction): SwipeAction {
-  const base = { label: a.label, icon: a.icon, tone: a.tone, disabled: a.disabled };
+  const base = { label: a.label, menuLabel: a.long, icon: a.icon, tone: a.tone, disabled: a.disabled };
   if (a.confirm) return { ...base, confirm: true, onReview: a.review };
   return { ...base, onAction: a.run, reversible: a.reversible === true };
 }

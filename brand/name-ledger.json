@@ -33,7 +33,7 @@
    "root": "repo",
    "path": "app/README.md",
    "kinds": {
-    "mention": 6,
+    "mention": 7,
     "path": 3
    }
   },
@@ -46,9 +46,23 @@
   },
   {
    "root": "repo",
-   "path": "app/src/app-extension.css",
+   "path": "app/scripts/screens/personas.mjs",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/scripts/screens/shell.mjs",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/app-extension.css",
+   "kinds": {
+    "path": 3
    }
   },
   {
@@ -95,6 +109,48 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/app-extension.test.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/approvals.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/approvals.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/controls.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/prefs-words.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/prefs.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/prefs.ts",
    "kinds": {
     "mention": 1
@@ -120,6 +176,111 @@
    "kinds": {
     "mention": 6,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/overview/OverviewView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/nav-counts.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/nav-counts.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/needs-you.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/needs-you.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/review/model.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/review/model.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/row-actions/model.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/row-actions/model.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/Sidebar.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/WaitingBlock.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/ask-first/AskFirst.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/phone/NowSheet.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/phone/strip.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shell/phone/strip.ts",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -496,6 +657,13 @@
    "kinds": {
     "mention": 3,
     "path": 27
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/plan/18-decided-changes-2026-11.md",
+   "kinds": {
+    "mention": 15
    }
   },
   {

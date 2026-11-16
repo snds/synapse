@@ -134,7 +134,7 @@ export function SearchView() {
           </div>
         )}
         {asked && !reading && count === 0 && (
-          <EmptyState overline="Search // 00" title="Nothing matches." body={kind && all > 0 ? `Nothing in ${KIND_LABEL[kind]}. Pick All to see the ${counted(all, "result")}.` : "Try fewer words."} />
+          <EmptyState overline="Search // 000" title="Nothing matches." body={kind && all > 0 ? `Nothing in ${KIND_LABEL[kind]}. Pick All to see the ${counted(all, "result")}.` : "Try fewer words."} />
         )}
       </div>
     </Page>
