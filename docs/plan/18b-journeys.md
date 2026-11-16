@@ -130,8 +130,41 @@ people are types of user, never real people._
 
 ## Questions for Sean
 
-1. Should J1's interview offer 'research my public work', or keep that for later?
-2. Is 15 minutes the right ceiling for a first workspace?
-3. J5: should an app with no hooks be allowed to join Coordination at all, or only be watched?
-4. J6: who confirms a 'dead' verdict, the user each time or a batch rule?
-5. J7: weekly digest or live findings by default for first-timers?
+Sean answered on the FigJam board on 2026-11-16.
+
+1. **'Research my public work' in J1.** Sean: no problem in principle; the risk is wrong searches
+   and wrong results. Proposed safeguards (D265):
+   - Search only the links the person gives (a site, a GitHub profile, a portfolio). Never search by
+     name, which is how a namesake gets mixed in.
+   - Show what was found as a list, each item with its source, for the person to keep or reject.
+     Nothing is used until it is kept.
+   - Every fact Synapse draws from it cites its source. Anything it couldn't confirm is marked
+     unsure.
+   - The step can be skipped, and pasting a short bio instead is always offered.
+2. **The 15-minute ceiling.** Sean: it feels right. He added that onboarding has three ways in
+   (D263):
+   - **the interview**, which builds a setup tailored from the answers. Someone who completes the
+     interview doesn't pick a persona from the list;
+   - **skip to choose a starter persona**;
+   - **a blank workspace.**
+3. **J5: apps with no hooks.** Sean asked for an explanation.
+   - **The problem.** Some agent apps let Synapse step in before a write happens, through a hook:
+     Claude Code does, and so does Codex's runner. Others don't, such as Cursor's editor agent,
+     Ollama clients and chat apps. For those, Synapse can't pause a write. It can only see the
+     write after it happens.
+   - **Option A, "advised":** the app joins Coordination. It gets its directions and sees claims.
+     Synapse warns it (and you) about a collision. The git pre-commit hook still stops a commit that
+     touches someone else's claim.
+   - **Option B, "watched only":** Synapse just records what the app does and doesn't give it
+     claims.
+   - **Recommendation: A (D266, proposed).** It gives these apps the same context and turns most
+     collisions into warnings plus a block at commit.
+4. **J6: who confirms a "dead" verdict.** Sean: the user, but they shouldn't be bothered unless dead
+   content could seriously damage the workspace's integrity. He also wants a CleanMyMac-style clean-up
+   scan that highlights anything dead or safe to remove (D264).
+5. **J7: digest or live findings.** Sean asked for more detail.
+   - A **weekly digest** gathers everything found into one summary.
+   - **Live findings** show each one as it is found, as a badge or notification.
+   - **Recommendation (D267, proposed):** live only for findings that block or mislead agents (a
+     broken route, a failing gate, a collision); everything else in the weekly digest. Seasoned
+     users can switch to live for everything.
