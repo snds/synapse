@@ -882,7 +882,7 @@ Then on 2026-11-15, in a second round:
 
 ## 15. Next: the review, then FigJam journeys
 
-After Sean reviews this page, the next step is FigJam user journeys. Each journey shows what the
+The journeys are drafted in [18b-journeys.md](18b-journeys.md) and drawn on the [FigJam board](https://www.figma.com/board/gS9Ikpr5nT8OE2j6rhC5Jx) (2026-11-15). Each journey shows what the
 person wants, what they need to see, and what the chat does at each step.
 
 | Journey | From → to |
