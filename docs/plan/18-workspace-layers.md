@@ -768,6 +768,8 @@ The decisions D1–D231 stand unless a row in §13 says it replaces one.
 
 ## 11. Order of work: Stage L
 
+The full engineering plan is [STAGE-L.md](../stage-l/STAGE-L.md), with numbered items for every phase. The design plan is [DESIGN-L.md](../stage-l/DESIGN-L.md): the screen inventory and the parts Unicron still lacks. Both were written 2026-11-16, and every screen is designed before engineering starts.
+
 ```mermaid
 flowchart LR
   L0["L0 Model + contract"] --> L1["L1 Spine: chat, Synapse harness"]
