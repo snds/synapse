@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { needsYou, waitingCount, type Run, type Waiting } from "../../shared/needs-you.ts";
 import type { Live } from "../../shared/live.ts";
 import { runningRows, waitingRows } from "./now.ts";
-import { stripMeta, stripWords, type StripWords } from "./strip.ts";
+import { stripMeta, stripWords, type StripWords } from "./stripWords.ts";
 import { createRows, nextTrail, ownCreate, phoneScreen, stepWorkspace, tabOverline, TABS } from "./tabs.ts";
 
 const person = (id: string) => ({ id, level: "must", class: "person", result: "not-run", counted: false });
