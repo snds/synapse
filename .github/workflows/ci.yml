@@ -115,6 +115,8 @@ jobs:
             target/debug/sy harness intent-diff /tmp/before.json "$f" || status=1
           done
           exit $status
+      - name: Planted overlaps (X5, Stage L item L2.7, against its answer key)
+        run: cargo test -q -p sy-overlap --test x5 -- --nocapture
       - name: Scorecard on the other formats (T4, Stage 3 item 7)
         run: target/debug/sy score --corpus T4
       - name: Generated workspaces (T2) and seeded breakage on them (T3 on T2, Stage 3 item 8)

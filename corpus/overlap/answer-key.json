@@ -1,0 +1,48 @@
+{
+  "about": "The answer key for exit test X5 (Stage L item L2.7): three planted skill repos, the clusters overlap must find, and the near-misses it must not put together. An item is <source>:<key>, where the key is its path in the source.",
+  "sources": [
+    { "id": "team-handbook", "folder": "team-handbook", "rank": 1 },
+    { "id": "dev-practices", "folder": "dev-practices", "rank": 2 },
+    { "id": "doc-tools", "folder": "doc-tools", "rank": 3 }
+  ],
+  "planted": [
+    { "id": "d01", "kind": "duplicate", "why": "Test first: red, green, refactor.", "members": ["team-handbook:skills/test-first", "dev-practices:skills/test-driven-development"] },
+    { "id": "d02", "kind": "duplicate", "why": "Find the root cause before fixing a bug.", "members": ["team-handbook:skills/root-cause-debugging", "dev-practices:skills/systematic-debugging"] },
+    { "id": "d03", "kind": "duplicate", "why": "Shape an idea into a design, one question at a time.", "members": ["team-handbook:skills/idea-shaping", "dev-practices:skills/brainstorming"] },
+    { "id": "d04", "kind": "duplicate", "why": "Write a bite-sized implementation plan for a reader with no context.", "members": ["team-handbook:skills/implementation-plan", "dev-practices:skills/writing-plans"] },
+    { "id": "d05", "kind": "duplicate", "why": "Start work in an ignored git worktree and run a baseline.", "members": ["team-handbook:skills/parallel-worktrees", "dev-practices:skills/using-git-worktrees"] },
+    { "id": "d06", "kind": "duplicate", "why": "Run the proof before claiming done.", "members": ["team-handbook:skills/check-before-done", "dev-practices:skills/verification-before-completion"] },
+    { "id": "d07", "kind": "duplicate", "why": "PDF extraction, merging, forms and OCR.", "members": ["team-handbook:skills/pdf-toolkit", "doc-tools:skills/pdf"] },
+    { "id": "d08", "kind": "duplicate", "why": "Excel workbooks with live formulas and recalculation.", "members": ["team-handbook:skills/spreadsheets", "doc-tools:skills/xlsx"] },
+    { "id": "d09", "kind": "duplicate", "why": "Word documents with tracked changes and comments.", "members": ["team-handbook:skills/word-documents", "doc-tools:skills/docx"] },
+    { "id": "d10", "kind": "duplicate", "why": "Write a skill; three sources each have one.", "members": ["team-handbook:skills/write-a-skill", "dev-practices:skills/writing-skills", "doc-tools:skills/skill-creator"] },
+    { "id": "d11", "kind": "duplicate", "why": "Conventional commit messages.", "members": ["team-handbook:skills/commit-messages", "dev-practices:skills/conventional-commits"] },
+    { "id": "d12", "kind": "duplicate", "why": "A user-facing changelog from the commits since the last release.", "members": ["team-handbook:skills/changelog-update", "doc-tools:skills/changelog-generator"] },
+    { "id": "d13", "kind": "duplicate", "why": "Test a local web app in a browser with Playwright.", "members": ["dev-practices:skills/browser-testing", "doc-tools:skills/webapp-testing"] },
+    { "id": "d14", "kind": "duplicate", "why": "Build an MCP server for an outside API.", "members": ["team-handbook:skills/mcp-server-guide", "doc-tools:skills/mcp-builder"] },
+    { "id": "d15", "kind": "duplicate", "why": "The same plain-language rule, reworded.", "members": ["team-handbook:rules/plain-language.md", "doc-tools:rules/writing-style.md"] },
+    { "id": "s01", "kind": "duplicate", "expect": "split-triggers", "why": "Both code review by name and description, but one answers a review and the other asks for one.", "members": ["team-handbook:skills/code-review", "dev-practices:skills/requesting-code-review"] },
+    { "id": "s02", "kind": "duplicate", "expect": "split-triggers", "why": "The same name, frontend-design, but one reviews a built page for accessibility and the other sets a new page's look.", "members": ["team-handbook:skills/frontend-design", "doc-tools:skills/frontend-design"] },
+    { "id": "s03", "kind": "duplicate", "expect": "split-triggers", "why": "Both about writing docs by name and description, but one is a house style and the other a co-writing workflow.", "members": ["team-handbook:skills/doc-writing", "doc-tools:skills/doc-coauthoring"] },
+    { "id": "c01", "kind": "conflicting-rules", "why": "Always squash on merge, against never squash on merge.", "members": ["team-handbook:rules/merging.md", "dev-practices:rules/history.md"] },
+    { "id": "c02", "kind": "conflicting-rules", "why": "Always write the failing test first, against don't while prototyping.", "members": ["team-handbook:rules/testing.md", "doc-tools:rules/prototyping.md"] }
+  ],
+  "near_misses": [
+    { "id": "n01", "why": "Both git, different jobs.", "members": ["team-handbook:skills/git-bisect", "dev-practices:skills/using-git-worktrees"] },
+    { "id": "n02", "why": "Both hunt bugs, but bisect finds a commit, not a cause.", "members": ["team-handbook:skills/git-bisect", "dev-practices:skills/systematic-debugging"] },
+    { "id": "n03", "why": "Both tables in pandas; one cleans CSV, the other builds workbooks.", "members": ["team-handbook:skills/csv-cleanup", "doc-tools:skills/xlsx"] },
+    { "id": "n04", "why": "Both presentations; one coaches a talk, the other edits .pptx files.", "members": ["team-handbook:skills/presentation-feedback", "doc-tools:skills/pptx"] },
+    { "id": "n05", "why": "Both tests; unit-level TDD against browser checks.", "members": ["dev-practices:skills/test-driven-development", "doc-tools:skills/webapp-testing"] },
+    { "id": "n06", "why": "Both APIs; designing HTTP endpoints against building an MCP server.", "members": ["dev-practices:skills/api-design", "doc-tools:skills/mcp-builder"] },
+    { "id": "n07", "why": "Both creative; naming against designing.", "members": ["team-handbook:skills/naming-things", "dev-practices:skills/brainstorming"] },
+    { "id": "n08", "why": "Both read commits; one writes a commit, the other a changelog.", "members": ["team-handbook:skills/commit-messages", "doc-tools:skills/changelog-generator"] },
+    { "id": "n09", "why": "Writing a plan against carrying one out.", "members": ["team-handbook:skills/implementation-plan", "dev-practices:skills/executing-plans"] },
+    { "id": "n10", "why": "Two git rules that both say never, about different things.", "members": ["team-handbook:rules/secrets.md", "dev-practices:rules/history.md"] },
+    { "id": "n11", "why": "Both tests; browser checks against test-first.", "members": ["dev-practices:skills/browser-testing", "team-handbook:skills/test-first"] },
+    { "id": "n12", "why": "A plan for code against a document written with a person.", "members": ["dev-practices:skills/writing-plans", "doc-tools:skills/doc-coauthoring"] },
+    { "id": "n13", "why": "Both mention pull requests; merging against reviewing.", "members": ["team-handbook:rules/merging.md", "dev-practices:rules/review-etiquette.md"] },
+    { "id": "n14", "why": "Both git workflow skills; writing a commit against finishing a branch.", "members": ["team-handbook:skills/commit-messages", "dev-practices:skills/finishing-a-development-branch"] },
+    { "id": "n15", "why": "Both finish up, but one writes the handoff note and the other merges a branch; they share no wording.", "members": ["team-handbook:skills/session-wrap-up", "dev-practices:skills/finishing-a-development-branch"] }
+  ],
+  "scoring": "A planted cluster is found when one reported cluster holds exactly its members. A reported cluster is false when it matches no planted cluster. A near-miss fails when both its items land in one cluster. X5 passes at recall of at least 0.9 and a false-cluster rate of at most 0.1."
+}
