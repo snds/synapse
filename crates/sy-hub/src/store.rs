@@ -47,6 +47,19 @@ pub const STEPS: &[&str] = &[
                           repo TEXT NOT NULL, kind TEXT NOT NULL, session TEXT, what TEXT NOT NULL,
                           ledger INTEGER NOT NULL DEFAULT 0, taken TEXT, taken_at INTEGER);
      CREATE INDEX events_pending ON events (ledger, seq);",
+    // 2 (L5.4): leases, the grant counter per target, the lease ids seen (to refuse a replay), the
+    // trusted lease keys, and the key epoch.
+    "CREATE TABLE leases (id TEXT PRIMARY KEY, target TEXT NOT NULL, grant_n INTEGER NOT NULL,
+                         session TEXT NOT NULL, device TEXT NOT NULL, repo TEXT NOT NULL,
+                         state TEXT NOT NULL, mono_ms INTEGER NOT NULL, boot_ms INTEGER NOT NULL,
+                         holder_over INTEGER NOT NULL DEFAULT 0, ended_at INTEGER,
+                         json TEXT NOT NULL);
+     CREATE INDEX leases_state ON leases (state);
+     CREATE TABLE lease_grants (target TEXT PRIMARY KEY, grant_n INTEGER NOT NULL);
+     CREATE TABLE lease_seen (id TEXT PRIMARY KEY, target TEXT NOT NULL, grant_n INTEGER NOT NULL);
+     CREATE TABLE lease_keys (key TEXT PRIMARY KEY, device TEXT NOT NULL, public TEXT NOT NULL,
+                              removed INTEGER NOT NULL DEFAULT 0);
+     INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', '1');",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

@@ -736,11 +736,14 @@ pub fn render(r: &SessionReport) -> String {
 pub mod asks;
 pub mod copies;
 pub mod home;
+pub mod lease;
+mod lease_key;
 pub mod ledger;
 pub mod logwatch;
 pub mod order;
 pub mod registry;
 pub mod score;
+pub mod steady;
 pub mod store;
 pub mod work;
 
