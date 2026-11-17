@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// A Synapse default: written fresh for this repository (`templates/defaults/`, D252).
-pub const ORIGIN_DEFAULT: &str = "synapse-default";
+pub const ORIGIN_DEFAULT: &str = "starter-default";
 /// A copy of a public catalog item, pinned in the workspace's `sources.lock`.
 pub const ORIGIN_CATALOG: &str = "catalog";
 /// The licence every Synapse default carries: CC0-1.0, a public-domain dedication.
@@ -124,11 +124,11 @@ mod tests {
 
     #[test]
     fn a_stamp_is_read_at_the_top_or_under_metadata() {
-        let note = json!({"origin": "synapse-default", "default": "para", "license": "CC0-1.0"});
+        let note = json!({"origin": "starter-default", "default": "para", "license": "CC0-1.0"});
         assert_eq!(stamped_origin(&note), Some(ORIGIN_DEFAULT));
         assert_eq!(stamped_default(&note), Some("para"));
         assert_eq!(stamped_licence(&note), Some(DEFAULTS_LICENCE));
-        let skill = json!({"license": "CC0-1.0", "metadata": {"origin": "synapse-default", "default": "done-gate"}});
+        let skill = json!({"license": "CC0-1.0", "metadata": {"origin": "starter-default", "default": "done-gate"}});
         assert_eq!(stamped_origin(&skill), Some(ORIGIN_DEFAULT));
         assert_eq!(stamped_default(&skill), Some("done-gate"));
         assert_eq!(stamped_origin(&json!({})), None);

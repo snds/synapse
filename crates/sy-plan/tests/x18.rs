@@ -245,7 +245,7 @@ fn x18_the_check_catches_a_generated_item_without_an_allowed_origin() {
 
     let gate = dest.join("03-skills/done-gate/SKILL.md");
     let text = std::fs::read_to_string(&gate).unwrap();
-    std::fs::write(&gate, text.replace("  origin: synapse-default\n", "")).unwrap();
+    std::fs::write(&gate, text.replace("  origin: starter-default\n", "")).unwrap();
     let copy = spec
         .adopted
         .iter_mut()

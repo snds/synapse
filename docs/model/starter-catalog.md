@@ -75,7 +75,7 @@ cd /Users/snds/Projects/synapse && cargo run -p sy -- catalog pin --today 2026-1
 `sy catalog show [<persona>]` prints a persona's bundle: the base plus its own items.
 An item is bundled only when it is pinned and its pinned licence fits its offer.
 Every bundled item carries its **provenance**: origin `catalog`, source, location, commit, path, hash and licence.
-Every default carries origin `synapse-default`.
+Every default carries origin `starter-default`.
 These are the two origins `seed.provenance` allows (18a §5).
 
 ## What later items build on

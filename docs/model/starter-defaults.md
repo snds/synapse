@@ -49,7 +49,7 @@ Without any defaults, Create writes exactly what it wrote before.
 Every placed file is listed in `workspace.json`'s seed record with its origin ([seed-provenance.md](seed-provenance.md)).
 Every placed file but a template also says where it came from, in two ways.
 
-- **In the frontmatter:** `origin: synapse-default`, `default: <id>` and `license: CC0-1.0`. A skill keeps `license` at the top (the Agent Skills spec has that field) and puts the other two under `metadata`, where custom fields belong.
+- **In the frontmatter:** `origin: starter-default`, `default: <id>` and `license: CC0-1.0`. A skill keeps `license` at the top (the Agent Skills spec has that field) and puts the other two under `metadata`, where custom fields belong.
 - **On the page:** a line under the title says it's a default, set up with the workspace, and the person's to change or replace.
 
 Templates aren't stamped (L6.8): a note made from one would copy the stamp, and it would be wrong for the note.

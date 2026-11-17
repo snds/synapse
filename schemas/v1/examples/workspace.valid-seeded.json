@@ -13,6 +13,11 @@
     "date": "2026-11-16",
     "files": [
       {
+        "path": "03-skills/done-gate/SKILL.md",
+        "origin": "starter-default",
+        "default": "done-gate"
+      },
+      {
         "path": "03-skills/pdf/SKILL.md",
         "origin": "catalog"
       },

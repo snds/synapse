@@ -20,7 +20,7 @@ const LAYOUT: &str = r#"{
   "exclude": []
 }"#;
 
-const DEFAULT_SKILL: &str = "---\nname: done-gate\ndescription: Checks work before it's called done.\nlicense: CC0-1.0\nmetadata:\n  origin: synapse-default\n  default: done-gate\n---\n\n# Done gate\n";
+const DEFAULT_SKILL: &str = "---\nname: done-gate\ndescription: Checks work before it's called done.\nlicense: CC0-1.0\nmetadata:\n  origin: starter-default\n  default: done-gate\n---\n\n# Done gate\n";
 const CATALOG_SKILL: &str =
     "---\nname: pdf\ndescription: Reads and writes PDF files.\n---\n\n# PDF\n";
 const OWN_SKILL: &str =
@@ -66,8 +66,8 @@ fn seed(files: &str) -> String {
 }
 
 const RECORD: &str = r#"
-  {"path": "00-bootstrap/templates/decision.md", "origin": "synapse-default", "default": "decision-log"},
-  {"path": "03-skills/done-gate/SKILL.md", "origin": "synapse-default", "default": "done-gate"},
+  {"path": "00-bootstrap/templates/decision.md", "origin": "starter-default", "default": "decision-log"},
+  {"path": "03-skills/done-gate/SKILL.md", "origin": "starter-default", "default": "done-gate"},
   {"path": "03-skills/pdf/SKILL.md", "origin": "catalog"}"#;
 
 /// A workspace Create made: a default skill, a catalog copy, a template, and the person's own
@@ -193,7 +193,7 @@ fn a_copied_stamp_is_wrong_for_its_new_file() {
     write(
         ws.path(),
         note,
-        "---\norigin: synapse-default\ndefault: decision-log\nlicense: CC0-1.0\n---\n\n# My decision\n",
+        "---\norigin: starter-default\ndefault: decision-log\nlicense: CC0-1.0\n---\n\n# My decision\n",
     );
     assert_eq!(found(ws.path()), vec![(Severity::Medium, note.to_owned())]);
     // A template is exempt, stamped or not.
@@ -201,7 +201,7 @@ fn a_copied_stamp_is_wrong_for_its_new_file() {
     write(
         ws.path(),
         "00-bootstrap/templates/other.md",
-        "---\norigin: synapse-default\ndefault: para\n---\n\n# T\n",
+        "---\norigin: starter-default\ndefault: para\n---\n\n# T\n",
     );
     assert_eq!(found(ws.path()), vec![]);
 }

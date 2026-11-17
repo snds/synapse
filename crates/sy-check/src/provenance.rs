@@ -6,7 +6,7 @@
 //! files the person writes later are theirs and never checked.
 //!
 //! - A skill, tool, plugin, framework or knowledge file Create placed must have an allowed origin:
-//!   a **Synapse default** (stamped in its frontmatter with `origin: synapse-default`, its
+//!   a **Synapse default** (stamped in its frontmatter with `origin: starter-default`, its
 //!   default's id and `license: CC0-1.0`), or a **catalog** copy (pinned in `sources.lock` with a
 //!   commit and a licence that allows use). Anything else fails.
 //! - Every item in `sources.lock` carries a licence that allows use (X18).
@@ -103,10 +103,10 @@ fn placed(snap: &Snapshot, seed: &Seed, lock: Option<&SourcesLock>, issues: &mut
         match entry.origin.as_str() {
             ORIGIN_DEFAULT => {
                 let id = entry.default.as_deref().unwrap_or("");
-                let restamp = "Put back its stamp: `origin: synapse-default`, `default: <id>` and `license: CC0-1.0` (a skill keeps `license` at the top and the other two under `metadata`). If it's now your own, take it out of workspace.json's seed record.";
+                let restamp = "Put back its stamp: `origin: starter-default`, `default: <id>` and `license: CC0-1.0` (a skill keeps `license` at the top and the other two under `metadata`). If it's now your own, take it out of workspace.json's seed record.";
                 if stamped_origin(&fm) != Some(ORIGIN_DEFAULT) {
                     issues.push(fail(
-                        format!("Create placed this as the Synapse default `{id}`, but the file doesn't say so: it has no `origin: synapse-default`."),
+                        format!("Create placed this as the Synapse default `{id}`, but the file doesn't say so: it has no `origin: starter-default`."),
                         restamp,
                     ));
                 } else if stamped_default(&fm) != Some(id) {

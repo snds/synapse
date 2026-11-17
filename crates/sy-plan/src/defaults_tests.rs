@@ -158,7 +158,7 @@ fn a_stamp_says_where_a_file_came_from() {
     let s = stamp("03-skills/done-gate/SKILL.md", skill, "done-gate");
     assert!(s.starts_with("---\nname: done-gate\n"), "{s}");
     assert!(
-        s.contains("\nlicense: CC0-1.0\nmetadata:\n  origin: synapse-default\n  default: done-gate\n  tier: cross-cutting\n"),
+        s.contains("\nlicense: CC0-1.0\nmetadata:\n  origin: starter-default\n  default: done-gate\n  tier: cross-cutting\n"),
         "{s}"
     );
     assert!(s.contains("# Done means checked\n\n> **"), "{s}");
@@ -172,7 +172,7 @@ fn a_stamp_says_where_a_file_came_from() {
     let note = stamp("06-context/x.md", "# A note\n\nText.\n", "para");
     assert!(
         note.starts_with(
-            "---\norigin: synapse-default\ndefault: para\nlicense: CC0-1.0\n---\n\n# A note\n\n> **"
+            "---\norigin: starter-default\ndefault: para\nlicense: CC0-1.0\n---\n\n# A note\n\n> **"
         ),
         "{note}"
     );
@@ -181,7 +181,7 @@ fn a_stamp_says_where_a_file_came_from() {
         "---\ntitle: \"\"\n---\n\n# T\n",
         "adr-folder",
     );
-    assert!(fm.starts_with("---\norigin: synapse-default\ndefault: adr-folder\nlicense: CC0-1.0\ntitle: \"\"\n---\n"), "{fm}");
+    assert!(fm.starts_with("---\norigin: starter-default\ndefault: adr-folder\nlicense: CC0-1.0\ntitle: \"\"\n---\n"), "{fm}");
     // A template isn't stamped: a note made from it would copy the stamp (L6.8).
     let template = "---\ntitle: \"\"\n---\n\n# T\n";
     assert_eq!(

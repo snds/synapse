@@ -94,14 +94,17 @@
             "properties": {
               "path": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" },
               "origin": {
-                "$ref": "urn:sy:schema:v1:common#/$defs/slug",
-                "description": "A Synapse default or a catalog copy: the only two origins plan 18a §5 allows. The seed.provenance check holds the exact values (sy_model::seed), so the app's name stays out of identifiers here."
+                "enum": ["starter-default", "catalog"],
+                "description": "A starter default written fresh by Synapse, or a catalog copy pinned in sources.lock: the only two origins plan 18a §5 allows."
               },
               "default": {
                 "$ref": "urn:sy:schema:v1:common#/$defs/slug",
-                "description": "The default's id (templates/defaults/defaults.json), for a Synapse default."
+                "description": "The default's id (templates/defaults/defaults.json); only for a starter default."
               }
-            }
+            },
+            "if": { "properties": { "origin": { "const": "starter-default" } } },
+            "then": { "required": ["default"] },
+            "else": { "not": { "required": ["default"] } }
           }
         }
       }

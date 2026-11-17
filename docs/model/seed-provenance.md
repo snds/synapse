@@ -10,7 +10,7 @@ The check is in `sy-check` (`provenance.rs`); the record it reads is `sy_model::
 Create writes a record of what it placed, once, in `workspace.json` under `seed`.
 Each entry is a file's path and its origin.
 
-- **`synapse-default`:** one of Synapse's defaults, written fresh (`templates/defaults/`, [starter-defaults.md](starter-defaults.md)). The entry names the default's id.
+- **`starter-default`:** one of Synapse's defaults, written fresh (`templates/defaults/`, [starter-defaults.md](starter-defaults.md)). The entry names the default's id.
 - **`catalog`:** a copy of a public catalog item ([starter-catalog.md](starter-catalog.md)). The workspace's `sources.lock` pins it: source, commit, hash and licence.
 
 These are the only two origins 18a §5 allows.
@@ -20,7 +20,7 @@ These are the only two origins 18a §5 allows.
   "by": "create",
   "date": "2026-11-16",
   "files": [
-    { "path": "03-skills/done-gate/SKILL.md", "origin": "synapse-default", "default": "done-gate" },
+    { "path": "03-skills/done-gate/SKILL.md", "origin": "starter-default", "default": "done-gate" },
     { "path": "03-skills/pdf/SKILL.md", "origin": "catalog" }
   ]
 }
@@ -50,7 +50,7 @@ Non-commercial, no-derivatives, source-available, unknown and missing licences n
 
 ## The stamp in the file
 
-A default's markdown file says where it came from in its frontmatter: `origin: synapse-default`, `default: <id>` and `license: CC0-1.0`.
+A default's markdown file says where it came from in its frontmatter: `origin: starter-default`, `default: <id>` and `license: CC0-1.0`.
 A skill keeps `license` at the top and the other two under `metadata`.
 A line under the title tells the person it's a default and theirs to change.
 

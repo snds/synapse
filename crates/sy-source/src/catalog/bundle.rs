@@ -8,7 +8,7 @@
 //! - **Every bundled item carries its provenance**: source, location, commit, path, hash and
 //!   licence. [`Provenance::lock_entry`] turns it into the workspace's own `sources.lock` entry,
 //!   and the `seed.provenance` check (L6.8) reads it back.
-//! - **Every default is stamped** `synapse-default`, the one other origin `seed.provenance`
+//! - **Every default is stamped** `starter-default`, the one other origin `seed.provenance`
 //!   allows (18a §5).
 
 use serde::Serialize;
@@ -85,7 +85,7 @@ pub struct BundleItem {
 pub struct BundleDefault {
     pub id: String,
     pub part: Part,
-    /// Always `synapse-default`.
+    /// Always `starter-default`.
     pub origin: &'static str,
     pub base: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -222,7 +222,7 @@ fn default_of(d: &DefaultRef, base: bool) -> BundleDefault {
     BundleDefault {
         id: d.id.clone(),
         part: d.part,
-        origin: "synapse-default",
+        origin: sy_model::seed::ORIGIN_DEFAULT,
         base,
         note: d.note.clone(),
     }
@@ -283,7 +283,7 @@ fn place(catalog: &Catalog, i: &PersonaItem, base: bool, out: &mut Bundle) {
         base,
         note: i.note.clone(),
         provenance: Provenance {
-            origin: "catalog",
+            origin: sy_model::seed::ORIGIN_CATALOG,
             source: i.source.clone(),
             location: source.location.clone(),
             commit,

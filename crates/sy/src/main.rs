@@ -3138,7 +3138,7 @@ fn catalog(args: &[String]) -> (u8, String) {
                         ));
                     }
                     for d in &b.defaults {
-                        out.push_str(&format!("   on  {:<28} synapse-default\n", d.id));
+                        out.push_str(&format!("   on  {:<28} starter-default\n", d.id));
                     }
                     for l in &b.links {
                         out.push_str(&format!("   link {}: {}\n", l.name, l.why));
@@ -12860,7 +12860,7 @@ mod tests {
         let (code, out) = run(&args(&["catalog", "show", "writer", "--dir", &d]));
         assert_eq!(code, 0, "{out}");
         assert!(
-            out.contains("synapse-default") && out.contains("link doc-coauthoring"),
+            out.contains("starter-default") && out.contains("link doc-coauthoring"),
             "{out}"
         );
         let (code, _) = run(&args(&["catalog", "show", "nobody", "--dir", &d]));
