@@ -131,6 +131,17 @@ pub const DIALECTS: &[Dialect] = &[
     },
 ];
 
+/// How Synapse's pauses reach an app's sessions (D266): `enforced` when its hooks can stop a
+/// write, else `advised` (a warning, with the git commit guard as the hard stop). Apps with no
+/// connector are advised.
+pub fn coordination(surface: &str) -> &'static str {
+    if dialect(surface).is_some_and(|d| d.enforced) {
+        "enforced"
+    } else {
+        "advised"
+    }
+}
+
 /// The connector for an app, if it has one.
 pub fn dialect(surface: &str) -> Option<&'static Dialect> {
     DIALECTS.iter().find(|d| d.surface == surface)
@@ -195,7 +206,7 @@ impl Dialect {
 }
 
 /// A word for the shell the app runs hooks with.
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     if !s.is_empty()
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "/._-:+@%".contains(c))

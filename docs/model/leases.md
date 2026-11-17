@@ -54,7 +54,7 @@ The holder adds a trailer to its commits: `Sy-Lease: <id> grant=<n>`.
 - `contested`: see below;
 - `unknown`: this hub never saw that lease. The hub is advisory, so this doesn't block.
 
-The pre-commit guard (L5.6) decides what to do with a stale commit.
+The commit guard (L5.6) stops a stale commit and says a contested one ([scoring.md](scoring.md#the-commit-guard)).
 
 ## Leases from other machines
 
@@ -73,7 +73,7 @@ The same lease arriving again while it is still live changes nothing.
 
 **Contested, not locked.** Two hubs may grant clashing leases while they can't reach each other.
 When one receives the other's, both leases are marked `contested` and both carry on.
-Collision scoring (L5.6) flags the pair, and git's merge stays the judge.
+Collision scoring (L5.6) flags the pair, and git's merge stays the judge. `sy sessions lease list` shows each pair with its verdict.
 
 ## Keys and epochs: interim
 
@@ -99,7 +99,7 @@ What happened goes to the git ledger as entries of kind `lease`, `lease-released
 | Item | What it finds here |
 |---|---|
 | L5.5 claims on context items | `LeaseTarget::item`, and `grant` for each claim |
-| L5.6 scoring and the pre-commit guard | `fence` on the commit message; contested pairs from `list` |
+| L5.6 scoring and the pre-commit guard | `fence` on the commit message; contested pairs from `list`. Built: [scoring.md](scoring.md) |
 | L5.7 handoffs | Built: a lease named in a handoff is kept for the next session and passed as a new grant ([handoffs.md](handoffs.md)) |
 | L5.8 the event stream | Lease entries in the ledger; signed leases to send |
 | L5.9 the transport | `receive` for each lease that arrives |

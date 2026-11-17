@@ -1928,6 +1928,7 @@ fn a_copy_link_is_written_once_and_kept_through_an_answer() {
     );
 }
 
+mod contend;
 mod handoff;
 mod hub;
 mod lease;

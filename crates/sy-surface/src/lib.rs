@@ -12,6 +12,7 @@ use std::time::Duration;
 
 pub mod connect;
 pub mod contract;
+pub mod guard;
 pub mod install;
 pub mod instances;
 #[cfg(test)]

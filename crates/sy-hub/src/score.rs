@@ -16,12 +16,17 @@
 //!
 //! Only a registered session's writes can be paused. It fails open: any error lets the write
 //! through, which the hook says in its message.
+//!
+//! Since L5.6 a live exclusive lease (L5.4) counts as wanting its target: its holder is weighed
+//! like a session that changed or claimed the file, and a holder on another device like a place
+//! out of reach. A lease is the right to an item; the score decides who yields when two want it.
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::lease::{LeaseMode, LeaseState, LeaseTarget, LeaseView};
 use crate::registry::{Paused, Rank, Registry, Session, Store, now, overlaps, rank_of, read_work};
 use crate::{Options, Place, git, places};
 
@@ -155,6 +160,26 @@ pub fn of_place(p: &Place, paths: &[String]) -> Score {
                 },
             ),
             f("first", p.when, format!("last commit {}", clock(p.when))),
+        ],
+    }
+}
+
+/// The score of a lease holder on another device (L5.6): Synapse can't pause it from here.
+pub fn of_remote(device: &str, surface: &str) -> Score {
+    Score {
+        factors: vec![
+            f("word", 0, "no".into()),
+            f("attended", 0, "unknown".into()),
+            f("critical", 0, "unknown: a session on another device".into()),
+            f("goal", 0, "unknown: a session on another device".into()),
+            f("done", 0, "unknown".into()),
+            f("risk", 0, "unknown".into()),
+            f(
+                "unreachable",
+                1,
+                format!("a {surface} session on {device}, out of reach"),
+            ),
+            f("first", 0, "unknown".into()),
         ],
     }
 }
@@ -393,6 +418,16 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
         })
         .filter(|p| !p.uncommitted.is_empty() || at.saturating_sub(p.when) <= UNREGISTERED_RECENT_S)
         .collect();
+    // Live exclusive leases of others in this repo (L5.6). A hub that can't list them goes on
+    // without them (LS11).
+    let leases: Vec<LeaseView> = crate::lease::list(store)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|v| matches!(v.state, LeaseState::Held | LeaseState::Contested))
+        .filter(|v| v.lease.mode == LeaseMode::Exclusive)
+        .filter(|v| v.repo == me.repo && v.lease.holder.session != me.id)
+        .collect();
+    let covers = |v: &LeaseView, p: &str| v.lease.target.overlaps(&LeaseTarget::item("file", p));
 
     let mut verdict = Verdict {
         session: id.to_owned(),
@@ -409,7 +444,10 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
             let claimed = r
                 .claims_of(&o.id)
                 .any(|c| c.kind == "paths" && c.values.iter().any(|v| overlaps(v, p)));
-            if !(changed || claimed) {
+            let leased = leases
+                .iter()
+                .any(|v| v.lease.holder.session == o.id && covers(v, p));
+            if !(changed || claimed || leased) {
                 continue;
             }
             let theirs = of_session(o, &r, at, one);
@@ -444,6 +482,25 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
                 verdict.notices.push(format!(
                     "{p}: {says} {} can't be reached, so it may still change it; whichever merges second rebases.",
                     pl.name
+                ));
+            }
+        }
+        // A lease held on another device: its session can't be paused from here.
+        for v in leases.iter().filter(|v| !v.local && covers(v, p)) {
+            let holder = &v.lease.holder;
+            let theirs = of_remote(&holder.device, &holder.surface);
+            let (continues, says) = decide(&me.id, &mine, &holder.session, &theirs);
+            if !continues {
+                stopped.get_or_insert(Paused {
+                    session: me.id.clone(),
+                    path: p.clone(),
+                    holder: holder.session.clone(),
+                    why: says,
+                });
+            } else {
+                verdict.notices.push(format!(
+                    "{p}: {says} {} is on another device, so it may still change it; git's merge decides.",
+                    holder.session
                 ));
             }
         }
