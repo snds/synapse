@@ -240,6 +240,7 @@ fn meta_of(
         fence: Some(fence),
         review: Some(crate::reviewed::review(root, &layout, None, p, now)),
         record: Some(record),
+        notice: None,
     })
 }
 

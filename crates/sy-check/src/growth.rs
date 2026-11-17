@@ -224,6 +224,7 @@ impl Loop<'_> {
                 parts: json!([{"title": "The verdict", "items": [line]}]),
             }),
             record: Some(record),
+            notice: None,
         }
     }
 

@@ -261,7 +261,7 @@ impl Surface {
             Answer::Yes => {}
             Answer::No(why) => return Err(why),
         }
-        let meta = self.meta(&proposal, args, passed, agent);
+        let meta = self.meta(&proposal, args, passed, agent)?;
         let saved = self.store.save_with(&proposal, &(self.now)(), &meta)?;
         Ok(format!(
             "A person confirmed it, and it is saved for review as {}: {}.\n{}\nNothing was written yet; it changes the workspace only when they accept it.",
@@ -568,16 +568,29 @@ impl Surface {
     }
 
     /// What a proposal that passed Synapse's harness is saved with (L1.5, X3): the fence, the
-    /// review context (plan 12) and the evaluator record built from its `effect` (plan 16).
+    /// review context (plan 12) and the evaluator record built from its `effect` (plan 16). A
+    /// course correction (origin `correct`, L3.7) also carries its notice, which must fit session
+    /// start beside the notices and rules already there.
     fn meta(
         &self,
         proposal: &Proposal,
         args: &Value,
         passed: sy_harness::steward::Passed,
         agent: Option<&str>,
-    ) -> sy_write::store::Meta {
+    ) -> Result<sy_write::store::Meta, String> {
         let effect = args.get("effect").cloned().unwrap_or(Value::Null);
-        sy_write::store::Meta {
+        let record = sy_harness::steward::record(&effect, &crate::reviewed::who(agent));
+        let notice = match &record {
+            Some(r) if r.origin == "correct" => Some(crate::corrections::notice(
+                proposal,
+                args["rule"].as_str().unwrap_or_default(),
+                &args["notice"],
+                self.records.as_deref(),
+                &(self.now)(),
+            )?),
+            _ => None,
+        };
+        Ok(sy_write::store::Meta {
             fence: Some(passed.fence),
             review: Some(crate::reviewed::review(
                 &self.root,
@@ -586,8 +599,9 @@ impl Surface {
                 proposal,
                 &(self.now)(),
             )),
-            record: sy_harness::steward::record(&effect, &crate::reviewed::who(agent)),
-        }
+            record,
+            notice,
+        })
     }
 
     fn harness(&self, args: &Value) -> Result<String, String> {
@@ -655,6 +669,10 @@ impl Surface {
         if let Some(r) = &saved.record {
             v["record"] = json!(r);
         }
+        // A correction's notice: what the next agent is told once it is applied (L3.7).
+        if let Some(n) = &saved.notice {
+            v["notice"] = json!(n);
+        }
         serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
     }
 
@@ -704,7 +722,7 @@ impl Surface {
             proposal.why = from_agent(&proposal.why, agent);
             // An issue's fix passes Synapse's harness like any other change (L1.5).
             let passed = self.steward_gate(&proposal, args, sy_harness::steward::Kind::Change)?;
-            let meta = self.meta(&proposal, args, passed, agent);
+            let meta = self.meta(&proposal, args, passed, agent)?;
             let saved = self.store.save_with(&proposal, &(self.now)(), &meta)?;
             return Ok(saved_text(&saved, "Synapse checked it: the issue is gone."));
         }
@@ -767,7 +785,7 @@ impl Surface {
         }
         let passed = self.steward_gate(&proposal, args, sy_harness::steward::Kind::Change)?;
         let run = passed.run.clone();
-        let meta = self.meta(&proposal, args, passed, agent);
+        let meta = self.meta(&proposal, args, passed, agent)?;
         let reason = meta
             .review
             .as_ref()
@@ -793,7 +811,7 @@ impl Surface {
             let mut p = p.clone();
             p.why = from_agent(&p.why, agent);
             let passed = self.steward_gate(&p, args, sy_harness::steward::Kind::Change)?;
-            Ok(self.meta(&p, args, passed, agent))
+            self.meta(&p, args, passed, agent)
         };
         let filing = sy_harness::propose::file_with(
             &f,
@@ -959,8 +977,14 @@ fn from_agent(why: &str, agent: Option<&str>) -> String {
 }
 
 fn saved_text(saved: &Saved, note: &str) -> String {
+    let told = saved.notice.as_ref().map_or_else(String::new, |n| {
+        format!(
+            " Once accepted, the next agent is told: {} From now on: {}",
+            n.changed, n.todo
+        )
+    });
     format!(
-        "Saved for review as {}: {}. {note} Nothing was written to the workspace; a person accepts it in Synapse.",
+        "Saved for review as {}: {}. {note} Nothing was written to the workspace; a person accepts it in Synapse.{told}",
         saved.id, saved.title
     )
 }

@@ -12,6 +12,8 @@
 //! - **Every proposal from Synapse's agent** carries its review context and an evaluator record,
 //!   which becomes a change-ledger row when it is applied (`ledger`, Stage L L1.5).
 //! - **A baton's Live handoff fields** change in place, one line each (`baton`, Stage L L5.7).
+//! - **A course correction** carries a notice, written beside its change when it is applied
+//!   (`correction`, Stage L L3.7).
 //! - **Retiring an item** moves it to the archive with its provenance (`archive`, Stage L L7.1).
 //! - **Where an adopted item came from** (`provenance`, Stage L L2.6): its lock entry and its
 //!   change-ledger row, and the proposal that adopted it, which `ledger::revert` takes back.
@@ -22,6 +24,7 @@
 
 pub mod archive;
 pub mod baton;
+pub mod correction;
 pub mod editor;
 pub mod edits;
 pub mod encoding;

@@ -162,6 +162,7 @@ fn current(root: &Path) -> Result<Vec<u8>, Refused> {
 /// (Stage L L1.5). The row is appended to the ledger as it is now; a proposal that already
 /// changes the ledger (a session rule's own row, L3.8) gets the row after its own. On success
 /// the record names its row (`ledger_id`); the caller saves the proposal's new state.
+/// A course correction (L3.7) writes its notice in the same write, and keeps it among its changes.
 ///
 /// `ts` is the time in the ledger's form, `YYYY-MM-DDTHH:MM:SSZ`.
 pub fn apply(
@@ -171,46 +172,56 @@ pub fn apply(
     ts: &str,
 ) -> Result<Applied, Refused> {
     let mut proposal = saved.proposal().map_err(Refused::Io)?;
-    let Some(record) = saved.record.clone().filter(|r| r.ledger_id.is_none()) else {
-        return crate::apply(root, &proposal, quiet);
-    };
-    check_record(&record).map_err(Refused::Io)?;
-    let reference = proposal
-        .effective()
-        .map(|c| c.path.clone())
-        .find(|p| p != LEDGER)
-        .unwrap_or_else(|| LEDGER.to_owned());
-    match proposal.changes.iter().position(|c| c.path == LEDGER) {
-        Some(i) => {
-            let own = &proposal.changes[i];
-            let text = String::from_utf8_lossy(&own.after).into_owned();
-            let id = row_id(&saved.id, &text);
-            let after = appended(&text, &[row(&record, &id, ts, &reference)]);
-            proposal.changes[i] = Change::new(LEDGER, own.before.clone(), after.into_bytes());
-            stamp_lock(&mut proposal.changes, &id);
-            let done = crate::apply(root, &proposal, quiet)?;
-            let r = saved.record.as_mut().expect("a record");
-            r.ledger_id = Some(id);
-            r.ledger_ts = Some(ts.to_owned());
-            Ok(done)
-        }
-        None => {
-            let before = current(root)?;
-            let text = String::from_utf8(before.clone())
-                .map_err(|_| Refused::Io(format!("{LEDGER} isn't UTF-8 text")))?;
-            let id = row_id(&saved.id, &text);
-            let after = appended(&text, &[row(&record, &id, ts, &reference)]);
-            proposal
-                .changes
-                .push(Change::new(LEDGER, before, after.into_bytes()));
-            stamp_lock(&mut proposal.changes, &id);
-            let done = crate::apply(root, &proposal, quiet)?;
-            let r = saved.record.as_mut().expect("a record");
-            r.ledger_id = Some(id);
-            r.ledger_ts = Some(ts.to_owned());
-            Ok(done)
+    let mut new_row = None;
+    if let Some(record) = saved.record.clone().filter(|r| r.ledger_id.is_none()) {
+        check_record(&record).map_err(Refused::Io)?;
+        let reference = proposal
+            .effective()
+            .map(|c| c.path.clone())
+            .find(|p| p != LEDGER)
+            .unwrap_or_else(|| LEDGER.to_owned());
+        match proposal.changes.iter().position(|c| c.path == LEDGER) {
+            Some(i) => {
+                let own = &proposal.changes[i];
+                let text = String::from_utf8_lossy(&own.after).into_owned();
+                let id = row_id(&saved.id, &text);
+                let after = appended(&text, &[row(&record, &id, ts, &reference)]);
+                proposal.changes[i] = Change::new(LEDGER, own.before.clone(), after.into_bytes());
+                stamp_lock(&mut proposal.changes, &id);
+                new_row = Some(id);
+            }
+            None => {
+                let before = current(root)?;
+                let text = String::from_utf8(before.clone())
+                    .map_err(|_| Refused::Io(format!("{LEDGER} isn't UTF-8 text")))?;
+                let id = row_id(&saved.id, &text);
+                let after = appended(&text, &[row(&record, &id, ts, &reference)]);
+                proposal
+                    .changes
+                    .push(Change::new(LEDGER, before, after.into_bytes()));
+                stamp_lock(&mut proposal.changes, &id);
+                new_row = Some(id);
+            }
         }
     }
+    // A course correction's notice, in the same write (Stage L L3.7).
+    let ledger_id = new_row
+        .clone()
+        .or_else(|| saved.record.as_ref().and_then(|r| r.ledger_id.clone()));
+    let notice = crate::correction::written(root, saved, &proposal, ts, ledger_id.as_deref())?;
+    if let Some((_, c)) = &notice {
+        proposal.changes.push(c.clone());
+    }
+    let done = crate::apply(root, &proposal, quiet)?;
+    if let Some(id) = new_row {
+        let r = saved.record.as_mut().expect("a record");
+        r.ledger_id = Some(id);
+        r.ledger_ts = Some(ts.to_owned());
+    }
+    if let Some((n, c)) = notice {
+        crate::correction::keep(saved, n, &c);
+    }
+    Ok(done)
 }
 
 /// The lock change among `changes`, if any, with its new and changed entries naming the ledger

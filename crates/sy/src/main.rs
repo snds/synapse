@@ -1558,6 +1558,7 @@ fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool)
                 note: Some("A sources switch, order or mute (L2.2, L2.3).".to_owned()),
                 ..sy_source::listen::adopt_record(p, "synapse", device)
             }),
+            notice: None,
         }
     } else {
         sy_write::store::Meta::default()
@@ -2449,6 +2450,7 @@ fn sources_adopt(
             note: Some("Adopted through the gate (L2.4).".to_owned()),
             ..sy_source::listen::adopt_record(&a.proposal, "synapse", device)
         }),
+        notice: None,
     };
     match store.save_with(&a.proposal, &now(), &meta) {
         Ok(saved) if json => (
@@ -2563,6 +2565,7 @@ fn sources_listen(
                 fence: None,
                 review: Some(review_of(root, p)),
                 record: Some(listen::adopt_record(p, "synapse", &device)),
+                notice: None,
             };
             let with = listen::WithMeta {
                 store: &store,
@@ -3138,20 +3141,47 @@ fn apply_saved(args: &[String]) -> (u8, String) {
             format!("sy apply: applied, but the harness approval wasn't recorded: {e}"),
         );
     }
+    // A course correction (Stage L L3.7): its notice was written with it; its directions are
+    // proposed again from where its files are now, as a linked proposal.
+    let follow = if sy_write::correction::is_correction(&saved) {
+        Some(sy_direct::corrections::save_follow_up(
+            &store,
+            &root,
+            &saved,
+            &now(),
+        ))
+    } else {
+        None
+    };
     if args.iter().any(|a| a == "--json") {
-        return (
-            0,
-            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
-        );
+        let mut v = saved_json(&saved);
+        match &follow {
+            Some(Ok(Some(f))) => v["follow_up"] = serde_json::json!(f.id),
+            Some(Err(e)) => v["follow_up_error"] = serde_json::json!(e),
+            _ => {}
+        }
+        return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
     }
     let ws = args.first().map_or("<workspace>", String::as_str);
-    (
-        0,
-        format!(
-            "Applied {id}: {} files written. Undo: sy undo {ws} {id}",
-            saved.written.len()
-        ),
-    )
+    let mut out = format!(
+        "Applied {id}: {} files written. Undo: sy undo {ws} {id}",
+        saved.written.len()
+    );
+    if let Some(n) = &saved.notice {
+        out.push_str(&format!(
+            "\nNotice {} written: the next agent is told what changed.",
+            n.id
+        ));
+    }
+    match follow {
+        Some(Ok(Some(f))) => out.push_str(&format!(
+            "\nIts directions are proposed again as {}: sy apply {ws} {}",
+            f.id, f.id
+        )),
+        Some(Err(e)) => out.push_str(&format!("\nIts directions couldn't be proposed: {e}")),
+        _ => {}
+    }
+    (0, out)
 }
 
 /// `sy undo <workspace> [<proposal>] [--db <file>] [--json]`: puts back what an applied proposal

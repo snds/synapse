@@ -690,3 +690,64 @@ fn l1_5_issue_fixes_and_harness_proposals_pass_synapses_harness_first() {
             .all(|p| sy_check::proposals::missing(p).is_empty())
     );
 }
+
+#[test]
+fn l3_7_a_correction_is_announced_and_never_reaches_a_project() {
+    // L3.7 (D245): a correction carries a notice naming its rule; applied, the notice is written
+    // beside it. LS7: one aimed at a project file is refused, and no notice is written.
+    let w = world();
+    let s = &w.surface;
+    let p = w.ws.path().join("projects/warpcore");
+    std::fs::create_dir_all(&p).unwrap();
+    std::fs::write(p.join("README.md"), "# Warpcore\n").unwrap();
+    std::fs::write(p.join("plan.md"), "# Plan\n\nShip on Friday.\n").unwrap();
+    let notice = json!({"do": "Put the day in notes/plan.md.", "scope": "project:warpcore"});
+    let mut aimed = gated(json!({"title": "t", "why": "w",
+        "edits": [{"path": "projects/warpcore/plan.md", "find": "Friday", "replace": "Monday"}]}));
+    aimed["notice"] = notice.clone();
+    refused(s, "propose_change", aimed);
+    assert!(s.store.list().unwrap().is_empty());
+
+    let mut args = gated(
+        json!({"title": "Say the day in the plan", "why": "The plan names its day. It didn't.",
+        "edits": [{"path": "notes/plan.md", "find": "on Friday", "replace": "on Monday"}]}),
+    );
+    args["notice"] = notice;
+    let text = ok(s, "propose_change", args);
+    assert!(text.contains("the next agent is told"), "{text}");
+    let mut saved = s.store.list().unwrap().remove(0);
+    let n = saved.notice.clone().expect("a notice");
+    assert_eq!(n.rule, "AGENTS.md#rules");
+    assert_eq!(n.todo, "Put the day in notes/plan.md.");
+    assert!(!w.ws.path().join(".sy").exists(), "nothing written yet");
+    let shown = ok(s, "proposals", json!({"id": saved.id}));
+    assert!(shown.contains("\"notice\""), "{shown}");
+
+    crate::reviewed::apply(w.ws.path(), &mut saved, std::time::Duration::ZERO).unwrap();
+    let n = saved.notice.clone().unwrap();
+    let (_, notices) = sy_surface::contract::load(&w.ws.path().join(".sy")).unwrap();
+    assert_eq!(notices, std::slice::from_ref(&n));
+    assert_eq!(n.change, saved.record.as_ref().unwrap().ledger_id);
+    // The next session on warpcore is told; one on another project isn't.
+    let start =
+        sy_surface::contract::session_start(&[], &notices, Some("warpcore"), None, "2026-11-16")
+            .unwrap();
+    assert!(
+        start
+            .notices
+            .unwrap()
+            .contains("Put the day in notes/plan.md.")
+    );
+    let other =
+        sy_surface::contract::session_start(&[], &notices, Some("other"), None, "2026-11-16")
+            .unwrap();
+    assert!(other.notices.is_none());
+
+    // A change with another origin isn't a correction, so it carries no notice.
+    let mut grow = gated(
+        json!({"title": "Grow", "why": "w", "files": [{"path": "notes/grow.md", "text": "# Grow\n"}]}),
+    );
+    grow["effect"]["origin"] = json!("grow");
+    ok(s, "propose_change", grow);
+    assert!(s.store.list().unwrap()[1].notice.is_none());
+}

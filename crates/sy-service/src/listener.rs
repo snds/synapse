@@ -48,6 +48,7 @@ pub fn meta_for(
             crate::reviewed::SURFACE,
             &crate::reviewed::device(),
         )),
+        notice: None,
     }
 }
 

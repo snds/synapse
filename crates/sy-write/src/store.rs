@@ -79,6 +79,15 @@ pub struct Saved {
     /// becomes a change-ledger row when the proposal is applied ([`crate::ledger`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
+    /// A course correction's notice (Stage L L3.7, D245): what changed, why, what to do now and
+    /// the rule it serves. Written to `.sy/notices/` in the same write as the change when the
+    /// proposal is applied ([`crate::correction`]), so the next agent in its scope is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<sy_model::notice::Notice>,
+    /// The proposal this one follows from: a correction's directions refresh names the
+    /// correction it keeps the directions in line with (Stage L L3.7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<String>,
 }
 
 /// A proposal's review context, as it was when the proposal was made (plan 12). The service
@@ -144,6 +153,8 @@ pub struct Meta {
     pub fence: Option<Fence>,
     pub review: Option<Review>,
     pub record: Option<Record>,
+    /// A course correction's notice (Stage L L3.7), checked when the proposal is saved.
+    pub notice: Option<sy_model::notice::Notice>,
 }
 
 /// The paths a proposal's maker may never write: globs over workspace-relative paths, matched as
@@ -393,6 +404,9 @@ impl Store {
         if let Some(r) = &meta.record {
             crate::ledger::check_record(r)?;
         }
+        if let Some(n) = &meta.notice {
+            crate::correction::check(p, n, meta.fence.as_ref(), meta.record.as_ref())?;
+        }
         let changes = Self::changes_of(p)?;
         let n = self.list()?.len() + 1;
         let saved = Saved {
@@ -410,6 +424,8 @@ impl Store {
             fence: meta.fence.clone(),
             review: meta.review.clone(),
             record: meta.record.clone(),
+            notice: meta.notice.clone(),
+            follows: None,
         };
         self.write(&saved)?;
         Ok(saved)
@@ -436,12 +452,17 @@ impl Store {
         if let Some(r) = &meta.record {
             crate::ledger::check_record(r)?;
         }
+        if let Some(n) = &meta.notice {
+            let fence = meta.fence.as_ref().or(saved.fence.as_ref());
+            crate::correction::check(p, n, fence, meta.record.as_ref())?;
+        }
         let mut out = saved.clone();
         if meta.fence.is_some() {
             out.fence.clone_from(&meta.fence);
         }
         out.review.clone_from(&meta.review);
         out.record.clone_from(&meta.record);
+        out.notice.clone_from(&meta.notice);
         self.resave(&out, p)
     }
 

@@ -51,3 +51,8 @@ test("Findings and the weekly digest are views, and a digest is named by its wee
   assert.equal(validateSearch({ tab: "findings" }).tab, "findings");
   assert.deepEqual(only({ tab: "digest", digest: "2026-11-02" }), { tab: "digest", digest: "2026-11-02" });
 });
+
+test("Course corrections is a view, and a correction is named by its notice's id (L3.7)", () => {
+  assert.equal(validateSearch({ tab: "corrections" }).tab, "corrections");
+  assert.deepEqual(only({ tab: "corrections", correction: "20261116-move-notes" }), { tab: "corrections", correction: "20261116-move-notes" });
+});

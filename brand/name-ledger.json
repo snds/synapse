@@ -221,6 +221,14 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/corrections.ts",
+   "kinds": {
+    "mention": 2,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/data.ts",
    "kinds": {
     "mention": 6,
@@ -246,6 +254,21 @@
    "path": "app/src/mock/harnesses.ts",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/checks/corrections/CorrectionsView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/checks/corrections/model.test.ts",
+   "kinds": {
+    "mention": 1,
+    "path": 7
    }
   },
   {
@@ -888,6 +911,21 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/corrections.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/corrections/tests.rs",
+   "kinds": {
+    "mention": 1,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/gather.rs",
    "kinds": {
     "mention": 3
@@ -927,7 +965,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/mcp/catalog.rs",
    "kinds": {
-    "mention": 11,
+    "mention": 12,
     "path": 1
    }
   },
@@ -1083,6 +1121,14 @@
    "path": "crates/sy-surface/src/wire.rs",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-write/src/correction.rs",
+   "kinds": {
+    "mention": 9,
+    "path": 1
    }
   },
   {
@@ -1756,6 +1802,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-l/corrections.md",
+   "kinds": {
+    "mention": 5,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-l/gather.md",
    "kinds": {
     "mention": 3
@@ -1808,7 +1862,7 @@
    "root": "repo",
    "path": "docs/stage-l/security-review.md",
    "kinds": {
-    "mention": 14,
+    "mention": 15,
     "path": 1
    }
   },
