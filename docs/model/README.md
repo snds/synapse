@@ -25,6 +25,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [handoffs.md](handoffs.md) | Handoffs and the family tree (`sy_hub::handoff`, `sy_hub::family`, Stage L L5.7): the baton through the writer, the ready prompt, the notice, leases passed with no gap, and which session started which. |
 | [watcher.md](watcher.md) | The watcher and live parser (`sy_service::parser`, Stage L L3.1): what each kind of change costs, bursts and git checkouts, and how a move is seen as a move (X8). |
 | [scoring.md](scoring.md) | Scoring and pausing (`sy_hub::contend`, Stage L L5.6): who yields when two sessions want one file, enforced or advised per app, `sy sessions lease`, and the git commit guard (X13). |
+| [transport.md](transport.md) | The transport (`sy_hub::transport`, Stage L L5.9): the network or Tailscale, then iroh, then the relay, then git; every frame sealed end to end; the persona walls; the read view per device; claims surviving through git (X15). |
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
 | [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
 

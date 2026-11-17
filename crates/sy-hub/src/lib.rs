@@ -737,19 +737,23 @@ pub mod asks;
 pub mod contend;
 pub mod copies;
 pub mod family;
+pub mod gitdrop;
 pub mod handoff;
 pub mod home;
 pub mod lease;
 mod lease_key;
 pub mod ledger;
+pub mod links;
 pub mod logwatch;
 pub mod order;
 pub mod registry;
 pub mod score;
+pub mod seal;
 pub mod seen;
 pub mod steady;
 pub mod store;
 pub mod stream;
+pub mod transport;
 pub mod work;
 
 #[cfg(test)]

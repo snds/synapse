@@ -64,6 +64,7 @@ pub mod server;
 pub mod sessions;
 pub mod settings;
 pub mod status;
+pub mod transport;
 pub mod uninstall;
 pub mod upkeep;
 pub mod views;

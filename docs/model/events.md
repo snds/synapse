@@ -73,7 +73,7 @@ The hub holds no policy. The caller passes the classing in:
 - `ByRemotes::new(f)` reads each repository's remotes and asks `f` for the class. The service passes `sy_access`'s `engine::classify` over the access policy (D145), the same rule the gateway uses.
 - `Closed` classes nothing, so nothing leaves. It is the safe default.
 
-Encryption is the transport's job (L5.9, L5.10; security review LS12).
+Encryption is the transport's job (L5.9, L5.10; security review LS12). Built: [transport.md](transport.md#never-in-the-clear-ls12).
 
 ### The signing seam
 
@@ -91,7 +91,7 @@ Encryption is the transport's job (L5.9, L5.10; security review LS12).
 - an event is out of order, outside the range, from another device, or carries more than the stream allows;
 - it claims to be from this machine.
 
-Keeping the read view, and asking again after a gap, is the transport's job (L5.9).
+Keeping the read view, and asking again after a gap, is the transport's job (L5.9). Built: [transport.md](transport.md).
 
 ## Never in the clear
 

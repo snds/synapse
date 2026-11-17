@@ -116,6 +116,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/RelayKind.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/app-extension.test.ts",
    "kinds": {
     "mention": 2
@@ -444,9 +451,23 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-hub/src/links.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-hub/src/score.rs",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/seal.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -476,6 +497,13 @@
    "path": "crates/sy-hub/src/tests/stream.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/transport.rs",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -804,6 +832,13 @@
    "kinds": {
     "mention": 1,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/transport.md",
+   "kinds": {
+    "mention": 1
    }
   },
   {

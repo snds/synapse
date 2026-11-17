@@ -416,6 +416,46 @@ pub fn trailer(lease: &Lease) -> String {
     format!("{TRAILER}: {} grant={}", lease.id, lease.grant)
 }
 
+/// Ends a lease another hub granted, when that hub says it ended (the transport, L5.9). Only the
+/// holder's own device can end its lease here; the caller has checked that the word came from it.
+/// Returns whether the lease was live here.
+pub fn ended_remote(store: &Store, device: &str, id: &str) -> Result<bool, String> {
+    change(store, steady::now(), |tx, me, at| {
+        let Some(r) = row_by_id(tx, id)? else {
+            return Ok((false, false));
+        };
+        if device == me || r.lease.holder.device != device || !live(r.state) {
+            return Ok((false, false));
+        }
+        end_row(tx, id, LeaseState::Released, at)?;
+        note(
+            tx,
+            at,
+            &r.repo,
+            "lease-released",
+            Some(&r.lease.holder.session),
+            format!("{id} was released on {device}"),
+        )?;
+        Ok((true, true))
+    })
+}
+
+/// Whether this hub has seen a lease id, live, ended or refused as a replay.
+pub fn seen(store: &Store, id: &str) -> Result<bool, String> {
+    let conn = store.open()?;
+    Ok(row_by_id(&conn, id)?.is_some()
+        || conn
+            .query_row("SELECT 1 FROM lease_seen WHERE id = ?1", [id], |_| Ok(()))
+            .optional()
+            .map_err(err)?
+            .is_some())
+}
+
+/// Whether a lease state is live: held or contested.
+pub fn is_live(s: LeaseState) -> bool {
+    live(s)
+}
+
 // ---- Keys and epochs (stand-ins for pairing, L5.13, and device removal, L5.18).
 
 /// This hub's lease key: its id and public half, base64.
