@@ -416,84 +416,57 @@ impl Surface {
             .collect())
     }
 
-    fn directions(&self, args: &Value) -> Result<String, String> {
-        let item = args["item"].as_str().unwrap_or("").trim();
-        let request = args["request"].as_str().unwrap_or("").trim();
-        if item.is_empty() == request.is_empty() {
-            return Err("give an item or a request (one of them)".to_owned());
-        }
+    /// An item's directions (Stage L L3.4, `sy_direct::directions`): its ordered read path from
+    /// one index refresh, each step hashed, what only loads before it read at L1 from its
+    /// summary where that is fresh. `item` is a path or a skill's name; `request` what someone
+    /// asked for. Only indexed, non-excluded workspace files are ever named.
+    pub fn item_directions(
+        &self,
+        item: Option<&str>,
+        request: Option<&str>,
+    ) -> Result<sy_direct::directions::ItemDirections, String> {
+        let mut ix = self.index()?;
+        ix.sync_items(None).map_err(|e| e.to_string())?;
+        let items = ix
+            .items(&sy_index::ItemQuery::default())
+            .map_err(|e| e.to_string())?;
+        let files = ix.files().map_err(|e| e.to_string())?;
         let router = sy_route::Router::load(&self.root);
-        // Until L3.4's summaries land, a direction is the router's: the load chain of a skill,
-        // or of the skills a request loads, foundations first, then the item itself.
-        let (item_ref, mut paths): (Value, Vec<(String, &str)>) = if !request.is_empty() {
-            let set = router.load_set(request);
-            (
-                json!({"source": "workspace", "path": ".", "name": request}),
-                set.paths
-                    .into_iter()
-                    .map(|p| (p, "the request loads it"))
-                    .collect(),
-            )
-        } else {
-            let rel = item.trim_end_matches('/');
-            let name = skill_name(rel);
-            let chain = router.load_chain(&name);
-            let known = router.skill_views().iter().any(|v| v.name == name);
-            let mut steps: Vec<(String, &str)> = Vec::new();
-            if known {
-                for step in &chain {
-                    let why = if *step == name {
-                        "the skill itself"
-                    } else {
-                        "loads before it"
-                    };
-                    steps.push((format!("03-skills/{step}/SKILL.md"), why));
-                }
-            } else {
-                steps.push((rel.to_owned(), "the item itself"));
-            }
-            let path = if known {
-                format!("03-skills/{name}")
-            } else {
-                rel.to_owned()
-            };
-            let mut r = json!({"source": "workspace", "path": path});
-            if known {
-                r["kind"] = json!("skill");
-                r["name"] = json!(name);
-            }
-            (r, steps)
+        let inputs = sy_direct::directions::Inputs {
+            root: &self.root,
+            items: &items,
+            files: &files,
+            router: &router,
         };
-        paths.dedup_by(|a, b| a.0 == b.0);
-        let mut steps = Vec::new();
-        let mut missing = Vec::new();
-        for (p, why) in paths {
-            let full = self.root.join(&p);
-            match self
-                .plain_path(&p)
-                .ok()
-                .and_then(|_| sy_model::sources::content_hash(&full).ok())
-            {
-                Some(hash) if full.is_file() => {
-                    let tokens = std::fs::metadata(&full).map_or(0, |m| m.len().div_ceil(4));
-                    steps.push(json!({"path": p, "hash": hash, "depth": "full", "tokens": tokens, "why": why}));
-                }
-                _ => missing.push(p),
-            }
+        let now = (self.now)();
+        match (item, request) {
+            (Some(i), None) => sy_direct::directions::for_item(inputs, i, &now),
+            (None, Some(r)) => sy_direct::directions::for_request(inputs, r, &now),
+            _ => Err("give an item or a request (one of them)".to_owned()),
         }
-        if steps.is_empty() {
-            return Err(format!(
-                "No directions for {}: nothing in the workspace answers it",
-                if request.is_empty() { item } else { request }
-            ));
-        }
-        let direction = json!({"item": item_ref, "steps": steps, "generated": (self.now)()});
-        let mut out = serde_json::to_string_pretty(&direction).map_err(|e| e.to_string())?;
-        if !missing.is_empty() {
+    }
+
+    fn directions(&self, args: &Value) -> Result<String, String> {
+        let item = args["item"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let request = args["request"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let d = self.item_directions(item, request)?;
+        // One JSON value in `direction.schema.json`'s shape first, so a reader can take it alone.
+        let mut out = serde_json::to_string_pretty(&d.direction).map_err(|e| e.to_string())?;
+        if !d.missing.is_empty() {
             out.push_str(&format!(
                 "\nNamed but not in the workspace: {}",
-                missing.join(", ")
+                d.missing.join(", ")
             ));
+        }
+        // The summaries the L0 and L1 steps read, as data (LS1), so no file need be opened for them.
+        for (path, text) in &d.summaries {
+            out.push_str(&format!("\n\nSummary of {path}:\n{}", bounded(path, text)));
         }
         Ok(out)
     }
@@ -958,11 +931,6 @@ fn hidden(c: char) -> bool {
 }
 
 /// A skill's name from a path or a name: `03-skills/x/SKILL.md`, `03-skills/x` or `x`.
-fn skill_name(item: &str) -> String {
-    let item = item.strip_suffix("/SKILL.md").unwrap_or(item);
-    item.rsplit('/').next().unwrap_or(item).to_owned()
-}
-
 fn state(s: &Saved) -> String {
     serde_json::to_value(s.state)
         .ok()

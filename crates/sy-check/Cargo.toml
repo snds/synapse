@@ -14,6 +14,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sy-direct = { path = "../sy-direct" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-write = { path = "../sy-write" }

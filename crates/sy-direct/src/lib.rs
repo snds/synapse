@@ -3,7 +3,10 @@
 //! - **Summaries** (item L3.3, D235, D250) are [`summaries`]: an L0 line and an L1 overview for
 //!   every workspace item and every folder that holds one, kept in one generated file per folder
 //!   with the hash of each source, so a stale summary is caught instead of quietly drifting.
+//! - **Directions** (item L3.4) are [`directions`]: an item's ordered read path, each step with its
+//!   hash and depth, answered one item at a time or written into one route file per folder.
 //!
-//! Reference: `docs/model/summaries.md`.
+//! Reference: `docs/model/summaries.md`, `docs/model/directions.md`.
 
+pub mod directions;
 pub mod summaries;

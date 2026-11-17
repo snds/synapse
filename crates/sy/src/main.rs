@@ -170,6 +170,16 @@ Commands:
                         fresh, stale, missing or orphan; check fails (exit 1) when one is stale or
                         orphan. propose saves a proposal that drafts only the stale and missing
                         ones from frontmatter, headings and first paragraphs; fresh ones are kept
+  directions show <workspace> <item> [--json]
+  directions show <workspace> --request \"<request>\" [--json]
+  directions check <workspace> [--json]
+  directions propose <workspace> [--folder <folder>]... [--db <file>] [--json]
+                        directions (plan 18 §5.2, L3.4): what an agent reads, in order, for an
+                        item (a path or a skill's name) or a request, each step with its file's
+                        hash; what only loads before it is read at L1 from a fresh summary. show
+                        prints one; check fails (exit 1) when a step in a _directions.json route
+                        file moved, went or changed (X8); propose saves a proposal that writes one
+                        route file per folder for every skill, tool and project
   rules list <workspace> [--today <YYYY-MM-DD>] [--json]
   rules add <workspace> <id> --text <rule> --budget <tokens> --scope <workspace|project:NAME|
             surface:NAME> --ends <YYYY-MM-DD> --guess <sentence> [--pattern <slug>]
@@ -581,6 +591,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("catalog") => catalog(&args[1..]),
         Some("rules") => rules(&args[1..]),
         Some("summaries") => summaries_cmd(&args[1..]),
+        Some("directions") => directions_cmd(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -11068,6 +11079,159 @@ fn main() -> ExitCode {
         eprintln!("{text}");
     }
     ExitCode::from(code)
+}
+
+/// `sy directions show|check|propose <workspace>` (Stage L item L3.4): an item's read path, the
+/// route files' hash check (X8), and a proposal for the route files, from the one index read in
+/// memory with the workspace's own dialect.
+fn directions_cmd(args: &[String]) -> (u8, String) {
+    use sy_direct::directions::{self, routes};
+    let Some((sub, rest)) = args.split_first() else {
+        return (
+            2,
+            "sy directions: show, check or propose. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let json = rest.iter().any(|a| a == "--json");
+    let Some(root) = rest.first().filter(|a| !a.starts_with("--")) else {
+        return (
+            2,
+            "sy directions: name the workspace folder. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let (dialect, _) = sy_index::Dialects::builtin().detect(root);
+    let read = sy_index::Index::open_in_memory(root, dialect).and_then(|mut ix| {
+        ix.refresh()?;
+        ix.sync_items(None)?;
+        Ok((
+            ix.items(&sy_index::ItemQuery::default())?,
+            ix.files()?,
+            ix.paths()?,
+        ))
+    });
+    let (items, files, paths) = match read {
+        Ok(x) => x,
+        Err(e) => return (1, format!("sy directions: {e}")),
+    };
+    let router = sy_route::Router::load(root);
+    let inputs = || directions::Inputs {
+        root,
+        items: &items,
+        files: &files,
+        router: &router,
+    };
+    match sub.as_str() {
+        "show" => {
+            let request = flag(rest, "--request");
+            let item = rest
+                .get(1)
+                .filter(|a| !a.starts_with("--"))
+                .map(String::as_str);
+            let d = match (item, request) {
+                (Some(i), None) => directions::for_item(inputs(), i, &now()),
+                (None, Some(q)) => directions::for_request(inputs(), q, &now()),
+                _ => {
+                    return (
+                        2,
+                        "sy directions show: name an item or give --request, not both".to_owned(),
+                    );
+                }
+            };
+            let d = match d {
+                Ok(d) => d,
+                Err(e) => return (1, format!("sy directions: {e}")),
+            };
+            if json {
+                return (0, serde_json::to_string_pretty(&d).unwrap_or_default());
+            }
+            let mut out = format!("Directions for {}:\n", d.direction.item.path);
+            for (n, s) in d.direction.steps.iter().enumerate() {
+                let depth = serde_json::to_value(s.depth).unwrap_or_default();
+                out.push_str(&format!(
+                    "{}. {} [{}] about {} tokens — {}\n",
+                    n + 1,
+                    s.path,
+                    depth.as_str().unwrap_or_default(),
+                    s.tokens.unwrap_or(0),
+                    s.why.as_deref().unwrap_or("")
+                ));
+                if let Some(t) = d.summaries.get(&s.path) {
+                    for line in t.lines() {
+                        out.push_str(&format!("     {line}\n"));
+                    }
+                }
+            }
+            if !d.missing.is_empty() {
+                out.push_str(&format!(
+                    "Named but not in the workspace: {}\n",
+                    d.missing.join(", ")
+                ));
+            }
+            out.push_str(&format!("About {} tokens in all.", d.direction.tokens()));
+            (0, out)
+        }
+        "check" => {
+            let v = routes::verify(root, &paths);
+            let code = u8::from(v.fails());
+            if json {
+                let mut j = serde_json::to_value(&v).unwrap_or_default();
+                j["fails"] = serde_json::json!(v.fails());
+                return (code, serde_json::to_string_pretty(&j).unwrap_or_default());
+            }
+            let mut out = String::new();
+            for p in &v.problems {
+                out.push_str(&format!("! {}: {}\n", p.file, p.why));
+            }
+            for d in &v.stale {
+                out.push_str(&format!("stale  {}  ({})\n", d.item, d.file));
+                for s in &d.steps {
+                    let fault = serde_json::to_value(s.fault).unwrap_or_default();
+                    out.push_str(&format!(
+                        "  {:<8} {}\n",
+                        fault.as_str().unwrap_or_default(),
+                        s.path
+                    ));
+                }
+            }
+            out.push_str(&format!(
+                "{} route files, {} directions, {} steps; {} stale",
+                v.files.len(),
+                v.directions,
+                v.steps,
+                v.stale.len()
+            ));
+            if code == 1 {
+                out.push_str("\nThe check fails: a direction would send an agent to the wrong place. Run 'sy directions propose'.");
+            }
+            (code, out)
+        }
+        "propose" => {
+            let only: Vec<String> = rest
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| *a == "--folder")
+                .filter_map(|(i, _)| rest.get(i + 1).cloned())
+                .collect();
+            let only = (!only.is_empty()).then_some(only);
+            match routes::propose(inputs(), &paths, only.as_deref(), &now()) {
+                Ok(Some(p)) => save_and_show("directions", rest, &p, json),
+                Ok(None) => (
+                    0,
+                    if json {
+                        "null".to_owned()
+                    } else {
+                        "Nothing to change.".to_owned()
+                    },
+                ),
+                Err(e) => (1, format!("sy directions: {e}")),
+            }
+        }
+        other => (
+            2,
+            format!("sy directions: '{other}' isn't show, check or propose"),
+        ),
+    }
 }
 
 /// `sy summaries list|check|propose <workspace>` (Stage L item L3.3): each folder's summaries

@@ -34,6 +34,7 @@ Until L3.4 builds `directions(item)` with summaries, `pack::ToolDirections` asks
 That follows the router's load chain and hashes each step.
 L3.4 swaps in its own `Directions`; nothing else in the packer changes.
 The test `directions_are_a_seam_for_l3_4` shows the swap.
+L3.4 built it: `pack::SummaryDirections` is the default ([directions.md](../model/directions.md)). A step read at L1 packs its summary, inside the same bounds, in place of the file (`l3_4_directions_pack_a_fresh_summary_in_place_of_the_file`).
 
 ## The chat panel
 

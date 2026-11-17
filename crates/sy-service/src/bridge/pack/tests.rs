@@ -245,12 +245,14 @@ fn directions_are_a_seam_for_l3_4() {
                     hash: "b3:abc".into(),
                     why: "the workspace contract".into(),
                     tokens: 9,
+                    summary: None,
                 },
                 Step {
                     path: item.into(),
                     hash: "b3:def".into(),
                     why: "this item".into(),
                     tokens: 3,
+                    summary: None,
                 },
             ])
         }
@@ -295,4 +297,48 @@ pub(crate) fn snapshot(root: &Path) -> std::collections::BTreeMap<String, Vec<u8
     let mut out = std::collections::BTreeMap::new();
     walk(root, root, &mut out);
     out
+}
+
+#[test]
+fn l3_4_directions_pack_a_fresh_summary_in_place_of_the_file() {
+    let w = world();
+    let root = w.ws.path();
+    // The workspace's summaries, written through a proposal as `sy summaries propose` does.
+    let mut ix = sy_index::Index::open_in_memory(root, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    ix.sync_items(None).unwrap();
+    let items = ix.items(&sy_index::ItemQuery::default()).unwrap();
+    let p = sy_direct::summaries::propose(root, &items, &ix.paths().unwrap(), None, "now")
+        .unwrap()
+        .unwrap();
+    sy_write::apply(root, &p, std::time::Duration::ZERO).unwrap();
+
+    let mut c = context(&w, BUDGET);
+    c.directions = Box::new(SummaryDirections);
+    let text = c.pack(root, &scope(TIDY, Some("this skill")));
+    assert!(
+        text.contains("1. 03-skills/base (loads before it)"),
+        "{text}"
+    );
+    assert!(text.contains("2. 03-skills/tidy/SKILL.md (the skill itself)"));
+    // The foundation's L1 is packed as data; its file isn't.
+    let inside = inside_bounds(&text);
+    assert!(
+        inside.contains("<item-data path=\"03-skills/base\">"),
+        "{text}"
+    );
+    assert!(inside.contains("L0: The basics. Use first."), "{text}");
+    assert!(
+        !text.contains(&format!("<item-data path=\"{BASE}\">")),
+        "{text}"
+    );
+    // And the default packer is this one.
+    assert!(
+        Context::default()
+            .directions
+            .steps(&surface(root, w.data.path()), TIDY)
+            .unwrap()[0]
+            .summary
+            .is_some()
+    );
 }

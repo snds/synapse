@@ -43,6 +43,7 @@ pub mod combine;
 pub mod commit;
 pub mod conform;
 pub mod creates;
+pub mod directions;
 pub mod externals;
 pub mod guard;
 pub mod icon;

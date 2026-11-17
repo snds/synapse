@@ -87,6 +87,7 @@ The context packer (L1.3) packs items the same way.
 - **L1.5** (built) adds review context and the change-evaluator record to every proposal, and gates issue fixes and harness proposals too (X3): [proposals.md](proposals.md).
 - **L1.6** gave the guard its in-app ask (X4): [guard.md](guard.md).
 - **L3.4** replaces the body of `directions` with summaries and route files. Its answer already has the `direction` schema's shape. Until then a direction is the router's load chain.
+  Done: the body is `sy_direct::directions` ([directions.md](../model/directions.md)). Steps that only load before the item are read at L1 from fresh summaries, and those summaries follow the JSON as bounded data.
 
 ## The older servers
 

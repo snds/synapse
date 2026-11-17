@@ -242,6 +242,7 @@ pub fn folders(items: &[IndexItem]) -> Folders {
         .iter()
         .filter(|i| i.source_kind == SourceKind::Workspace)
         .filter(|i| i.path != SELF && folder_of_file(&i.path).is_none())
+        .filter(|i| crate::directions::routes::folder_of_file(&i.path).is_none())
         .collect();
     let skills: BTreeSet<&str> = ws
         .iter()
