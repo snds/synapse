@@ -21,6 +21,11 @@
 //!   (`templates/defaults/`, [`crate::defaults`]), such as a starter persona's. The starter
 //!   contract replaces `AGENTS.md`; skills join the registry; every placed file is stamped with
 //!   its origin and its template is recorded as its source.
+//! - **Catalog copies and the seed record** (L6.8): a spec's `adopted` lists catalog items to copy
+//!   in, each with its `sources.lock` entry, and Create writes the lock. `workspace.json`'s `seed`
+//!   records every file Create placed from a default or the catalog, with its origin, so
+//!   `seed.provenance` can check them (docs/model/seed-provenance.md). Create always places and
+//!   stamps the five pattern skills as Synapse defaults.
 
 use std::collections::BTreeMap;
 
@@ -83,6 +88,79 @@ pub struct NoteSpec {
     pub body: String,
 }
 
+/// A catalog item copied (or linked) into the new workspace (L6.8). The persona pick and the
+/// write (L6.6, L6.7) fill these from a bundle's items: `sy_source::catalog::bundle`, with
+/// `Provenance::lock_entry` making the entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Adopted {
+    /// Where the copy goes: a folder, or one file. None for a linked item, which is read in place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// The copy's files, by path under `place` (empty for a one-file item placed at `place`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<AdoptedFile>,
+    /// Its `sources.lock` entry: source, commit, hash and licence. A copy's `path` is `place`.
+    pub entry: sy_model::sources::LockEntry,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdoptedFile {
+    pub path: String,
+    pub text: String,
+}
+
+impl Adopted {
+    /// Each file's place in the workspace, with its text.
+    fn placed(&self) -> Vec<(String, &str)> {
+        let Some(place) = self.place.as_deref() else {
+            return Vec::new();
+        };
+        self.files
+            .iter()
+            .map(|f| {
+                let p = if f.path.is_empty() {
+                    place.to_owned()
+                } else {
+                    format!("{}/{}", place.trim_end_matches('/'), f.path)
+                };
+                (p, f.text.as_str())
+            })
+            .collect()
+    }
+
+    /// Why Create refuses it, if it does: a copy needs a place, files, a commit and a licence that
+    /// allows use; a link has none of the first two.
+    fn refused(&self) -> Option<String> {
+        use sy_model::sources::Mode;
+        let e = &self.entry;
+        let name = format!("{}/{}", e.item.source, e.item.path);
+        if !sy_model::licence::allows_use(&e.licence) {
+            return Some(format!(
+                "{name}: its licence {} doesn't allow use",
+                e.licence
+            ));
+        }
+        match e.mode {
+            Mode::Copy => {
+                if self.place.is_none() || self.files.is_empty() || e.path != self.place {
+                    return Some(format!(
+                        "{name}: a copy needs a place, its files, and a lock entry whose path is that place"
+                    ));
+                }
+                if e.commit.is_none() {
+                    return Some(format!("{name}: a copy needs the commit it came from"));
+                }
+            }
+            Mode::Link => {
+                if self.place.is_some() || !self.files.is_empty() {
+                    return Some(format!("{name}: a linked item has no place and no files"));
+                }
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spec {
     pub id: String,
@@ -101,6 +179,9 @@ pub struct Spec {
     /// base and own defaults, for example. Empty for a plain Create.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub defaults: Vec<String>,
+    /// Catalog items to copy in or link, each with its `sources.lock` entry (L6.8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub adopted: Vec<Adopted>,
 }
 
 /// One spec, or every spec in a `{"profiles": […]}` file such as T2's.
@@ -492,7 +573,13 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         ("date", date.to_owned()),
         ("walls", walls),
     ];
-    let chosen = crate::defaults::resolve(&spec.defaults)?;
+    // The pattern skills are in every workspace, so they're always placed as defaults (L6.8).
+    let mut asked = spec.defaults.clone();
+    asked.extend(PATTERN_SKILLS.iter().map(|(n, _)| (*n).to_owned()));
+    let chosen = crate::defaults::resolve(&asked)?;
+    if let Some(why) = spec.adopted.iter().find_map(Adopted::refused) {
+        return Err(why);
+    }
     let mut files: Vec<PlanFile> = Vec::new();
     let mut add = |path: &str, text: String, purpose: &str| files.push(file(path, text, purpose));
 
@@ -716,6 +803,33 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
             }
         }
     }
+    // Catalog copies: a skill at the top of its folder joins the registry like any other.
+    let mut copied: Vec<(String, String, String)> = Vec::new();
+    for a in &spec.adopted {
+        let reference = format!(
+            "catalog: {}/{}@{}",
+            a.entry.item.source,
+            a.entry.item.path,
+            a.entry.commit.as_deref().unwrap_or("")
+        );
+        for (path, text) in a.placed() {
+            match path
+                .strip_prefix("03-skills/")
+                .and_then(|p| p.strip_suffix("/SKILL.md"))
+                .filter(|n| !n.contains('/'))
+            {
+                Some(name) => {
+                    if skill_meta(text).0 != name {
+                        return Err(format!(
+                            "{reference}: its SKILL.md isn't named {name}, the folder it goes in"
+                        ));
+                    }
+                    skill_texts.push((name.to_owned(), text.to_owned()));
+                }
+                None => copied.push((path, text.to_owned(), reference.clone())),
+            }
+        }
+    }
     for s in &spec.skills {
         if PATTERN_SKILLS.iter().any(|(n, _)| *n == s.name) {
             return Err(format!(
@@ -800,6 +914,28 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     for (path, text) in placed {
         add(&path, text, "a starter default");
     }
+    for (path, text, reference) in copied {
+        files.push(PlanFile {
+            path,
+            content: Content::Text { text },
+            source: Source {
+                kind: "import".to_owned(),
+                reference,
+            },
+            purpose: Some("a catalog copy".to_owned()),
+        });
+    }
+    if !spec.adopted.is_empty() {
+        let lock = sy_model::sources::SourcesLock {
+            entries: spec.adopted.iter().map(|a| a.entry.clone()).collect(),
+            ..Default::default()
+        };
+        files.push(file(
+            sy_model::sources::FILE,
+            lock.sorted().to_text(),
+            "where the copied items came from",
+        ));
+    }
 
     // Every starter default's files carry its stamp, and their source is the template.
     for d in &chosen {
@@ -829,6 +965,25 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         }
     }
 
+    // Catalog skills were written as skills above; give them their catalog source.
+    for a in &spec.adopted {
+        for (path, _) in a.placed() {
+            if let Some(pf) = files.iter_mut().find(|x| x.path == path) {
+                pf.source = Source {
+                    kind: "import".to_owned(),
+                    reference: format!(
+                        "catalog: {}/{}@{}",
+                        a.entry.item.source,
+                        a.entry.item.path,
+                        a.entry.commit.as_deref().unwrap_or("")
+                    ),
+                };
+                pf.purpose = Some("a catalog copy".to_owned());
+            }
+        }
+    }
+    let seed = seed_record(&chosen, &spec.adopted, date);
+
     // Permanent IDs from the first write: every note but an app's pointer, the same every time
     // for the same profile and path (so Create is deterministic), and a workspace.json declaring
     // model v1, so the workspace is checked as migrated (D88).
@@ -855,6 +1010,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         "default_persona": if work { "work" } else { "personal" },
         "layout": layout["layout"],
         "exclude": layout["exclude"],
+        "seed": seed,
     });
     files.push(file(
         "workspace.json",
@@ -885,6 +1041,42 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         return Err(problems.join("; "));
     }
     Ok(crate::normalize(plan))
+}
+
+/// `workspace.json`'s seed record: every file placed from a default or the catalog, with its
+/// origin, sorted by path. A file two defaults write (the contract) keeps the first, as its stamp
+/// does.
+fn seed_record(
+    chosen: &[&crate::defaults::StarterDefault],
+    adopted: &[Adopted],
+    date: &str,
+) -> sy_model::seed::Seed {
+    use sy_model::seed::{ORIGIN_CATALOG, ORIGIN_DEFAULT, Seed, SeedFile};
+    let mut files: BTreeMap<String, SeedFile> = BTreeMap::new();
+    for d in chosen {
+        for f in &d.files {
+            let Some(target) = f.target() else { continue };
+            files.entry(target.to_owned()).or_insert_with(|| SeedFile {
+                path: target.to_owned(),
+                origin: ORIGIN_DEFAULT.to_owned(),
+                default: Some(d.id.clone()),
+            });
+        }
+    }
+    for a in adopted {
+        for (path, _) in a.placed() {
+            files.entry(path.clone()).or_insert(SeedFile {
+                path,
+                origin: ORIGIN_CATALOG.to_owned(),
+                default: None,
+            });
+        }
+    }
+    Seed {
+        by: "create".to_owned(),
+        date: date.to_owned(),
+        files: files.into_values().collect(),
+    }
 }
 
 /// Makes a new workspace a git repository with a first commit, as `wsx init` does. Returns the

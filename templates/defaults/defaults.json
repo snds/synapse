@@ -103,6 +103,42 @@
       ]
     },
     {
+      "id": "close-out",
+      "name": "Close out",
+      "part": "skill",
+      "personas": "all",
+      "gap": "The common base: checking finished work against what was asked before saying it's done. Create's own pattern skill, written fresh for this repository (L6.8)",
+      "files": [
+        {
+          "create": "03-skills/close-out/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "plan-ahead",
+      "name": "Plan ahead",
+      "part": "skill",
+      "personas": "all",
+      "gap": "The common base: putting multi-step work in order before starting. Create's own pattern skill, written fresh for this repository (L6.8)",
+      "files": [
+        {
+          "create": "03-skills/plan-ahead/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "self-improve",
+      "name": "Self-improve",
+      "part": "skill",
+      "personas": "all",
+      "gap": "The common base: recording a gap the workspace showed so the next session inherits the fix. Create's own pattern skill, written fresh for this repository (L6.8)",
+      "files": [
+        {
+          "create": "03-skills/self-improve/SKILL.md"
+        }
+      ]
+    },
+    {
       "id": "side-effects-safety",
       "name": "Ask before send, pay or delete",
       "part": "check",

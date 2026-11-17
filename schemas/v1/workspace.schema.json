@@ -76,6 +76,35 @@
     },
     "default_persona": {
       "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "seed": {
+      "description": "What Create placed in the new workspace from somewhere other than the person's own answers, and where each file came from (docs/model/seed-provenance.md). Written once, by Create.",
+      "type": "object",
+      "required": ["by", "date", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "by": { "const": "create" },
+        "date": { "type": "string", "format": "date" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "origin"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" },
+              "origin": {
+                "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+                "description": "A Synapse default or a catalog copy: the only two origins plan 18a §5 allows. The seed.provenance check holds the exact values (sy_model::seed), so the app's name stays out of identifiers here."
+              },
+              "default": {
+                "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+                "description": "The default's id (templates/defaults/defaults.json), for a Synapse default."
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

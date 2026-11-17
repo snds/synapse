@@ -26,6 +26,7 @@ pub mod names;
 pub mod portable;
 pub mod projects;
 pub mod proposals;
+mod provenance;
 pub mod rules;
 mod skills;
 pub mod sources;
@@ -278,6 +279,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     validity::check(snap, &mut issues);
     directions::check(snap, &mut issues);
     sources::check(snap, &mut issues);
+    provenance::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);
@@ -297,9 +299,14 @@ fn is_markdown(path: &str) -> bool {
 /// A template holds placeholders until it's filled, so value and identity rules don't apply.
 /// The same names `validate-integrity.py` treats as templates, plus the layout's `template` type.
 pub(crate) fn is_template(f: &FileRow) -> bool {
-    let name = f.path.rsplit('/').next().unwrap_or(&f.path);
-    f.node_type.as_deref() == Some("template")
-        || f.path.contains("templates/")
+    f.node_type.as_deref() == Some("template") || is_template_path(&f.path)
+}
+
+/// A template by its path alone: under a `templates/` folder, or named as one. Create uses it
+/// too, so it never stamps a template (a note made from one would copy the stamp; L6.8).
+pub fn is_template_path(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    path.contains("templates/")
         || name.starts_with("_template")
         || name.ends_with("-template.md")
         || name == "_ADAPTER-TEMPLATE.md"
