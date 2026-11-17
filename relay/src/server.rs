@@ -74,6 +74,15 @@ pub struct Config {
     pub challenge_secs: u64,
     /// Threads answering requests.
     pub threads: usize,
+    /// A home relay's address from outside, through a tunnel (`https://…`), told to the desktop
+    /// when it links so it can reach the relay away from home (L5.11).
+    pub public_url: Option<String>,
+    /// How long after starting a home relay that isn't linked yet may be linked from the local
+    /// network with no code (L5.11, D270). 0 turns this off, so linking always needs the code.
+    pub lan_link_secs: u64,
+    /// Count loopback as the local network for linking (tests only: on a server, loopback can be a
+    /// tunnel's own end).
+    pub lan_loopback: bool,
 }
 
 impl Default for Config {
@@ -99,6 +108,9 @@ impl Default for Config {
             push_insecure: false,
             challenge_secs: proto::CHALLENGE_SECS,
             threads: 8,
+            public_url: None,
+            lan_link_secs: 30 * 60,
+            lan_loopback: false,
         }
     }
 }
@@ -168,6 +180,10 @@ struct State {
     creates: Buckets,
     push_tx: SyncSender<Job>,
     swept: Mutex<Instant>,
+    /// When the relay started: a home relay's local-network linking window counts from here.
+    started: Instant,
+    /// Held while a home relay is being linked, so two devices can't both link it.
+    linking: Mutex<()>,
 }
 
 /// A refusal: a status and a sentence.
@@ -210,6 +226,7 @@ pub struct Relay {
     pusher: Option<JoinHandle<()>>,
     state: Option<Arc<State>>,
     push_key: String,
+    link_code: Option<String>,
 }
 
 impl Relay {
@@ -231,6 +248,11 @@ impl Relay {
             }
         };
         let push_key = vapid.public_b64u();
+        let link_code = if cfg.hosted {
+            None
+        } else {
+            home_link_code(&db, cfg.invite.as_deref())?
+        };
         let server = Arc::new(
             Server::http(cfg.listen).map_err(|e| format!("listen on {}: {e}", cfg.listen))?,
         );
@@ -250,6 +272,8 @@ impl Relay {
             challenges: Mutex::default(),
             push_tx,
             swept: Mutex::new(Instant::now()),
+            started: Instant::now(),
+            linking: Mutex::default(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let workers = (0..state.cfg.threads.max(1))
@@ -283,7 +307,15 @@ impl Relay {
             pusher,
             state: Some(state),
             push_key,
+            link_code,
         })
+    }
+
+    /// A home relay's link code while it isn't linked to a workspace: the one thing a person
+    /// copies from the server when the desktop can't link it by itself. None once linked, and for
+    /// the hosted relay.
+    pub fn link_code(&self) -> Option<&str> {
+        self.link_code.as_deref()
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -428,6 +460,7 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
     match (method.as_str(), parts.as_slice()) {
         ("GET", ["healthz"]) => Ok(Reply::Json(200, b"{\"ok\":true}".to_vec())),
         ("GET", ["v1", "about"]) => json(200, &about(state)),
+        ("GET", ["v1", "link"]) => json(200, &link_info(state, req)?),
         ("GET", ["v1", "push", "key"]) => json(
             200,
             &serde_json::json!({ "key": state.vapid.public_b64u() }),
@@ -661,10 +694,29 @@ fn create(state: &State, req: &Request, ip: &str, url: &str, body: &[u8]) -> Res
     let vk = peer_key(&n.key).map_err(|e| Fail::new(400, e))?;
     // Proof that the caller holds the key it names.
     verify(&vk, &sig, "POST", url, "", &dev, &ch, body)?;
-    if let Some(code) = &state.cfg.invite
-        && n.invite.as_deref() != Some(code.as_str())
-    {
-        return Err(Fail::new(403, "this relay needs an invite code"));
+    // A home relay belongs to one workspace: the first device to link it, with its link code or
+    // from the local network while the window is open (L5.11, D270).
+    let _linking = (!state.cfg.hosted).then(|| lock(&state.linking));
+    if state.cfg.hosted {
+        if let Some(code) = &state.cfg.invite
+            && n.invite.as_deref() != Some(code.as_str())
+        {
+            return Err(Fail::new(403, "this relay needs an invite code"));
+        }
+    } else {
+        if state.db.meta(OWNER)?.is_some() {
+            return Err(Fail::new(
+                409,
+                "this relay is already linked: pair with a trusted device",
+            ));
+        }
+        let code_ok = match (state.db.meta(LINK_CODE)?, n.invite.as_deref()) {
+            (Some(code), Some(given)) => same(&code, &proto::link_code_norm(given)),
+            _ => false,
+        };
+        if !code_ok && !nearby(state, req) {
+            return Err(Fail::new(403, "this relay needs its link code"));
+        }
     }
     state
         .creates
@@ -677,7 +729,112 @@ fn create(state: &State, req: &Request, ip: &str, url: &str, body: &[u8]) -> Res
     getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
     let ws = format!("w{}", hex(&raw));
     state.db.create(&ws, &dev, &n.key, now())?;
+    if !state.cfg.hosted {
+        state.db.set_meta(OWNER, &ws)?;
+        state.db.del_meta(LINK_CODE)?;
+    }
     json(201, &Created { workspace: ws })
+}
+
+/// Meta keys of a home relay: its link code until it is linked, then the workspace that owns it.
+const LINK_CODE: &str = "link_code";
+const OWNER: &str = "owner";
+
+/// The link code's alphabet: Crockford's base32, without letters people misread.
+const CODE_ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// A home relay's link code: the operator's own (`--invite`), else one made on first start and
+/// kept until the relay is linked. None once linked.
+fn home_link_code(db: &Db, given: Option<&str>) -> Result<Option<String>, String> {
+    if db.meta(OWNER)?.is_some() {
+        return Ok(None);
+    }
+    if let Some(code) = given {
+        let code = proto::link_code_norm(code);
+        if code.len() < 8 {
+            return Err("a link code needs at least 8 letters or digits".to_owned());
+        }
+        db.set_meta(LINK_CODE, &code)?;
+        return Ok(Some(code));
+    }
+    if let Some(code) = db.meta(LINK_CODE)? {
+        return Ok(Some(code));
+    }
+    // 20 characters of base32: 100 bits.
+    let mut raw = [0u8; 20];
+    getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
+    let code: String = raw
+        .iter()
+        .map(|b| char::from(CODE_ALPHABET[usize::from(b % 32)]))
+        .collect();
+    db.set_meta(LINK_CODE, &code)?;
+    Ok(Some(code))
+}
+
+/// Compares two codes in time that doesn't depend on where they differ.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+/// Headers a proxy or tunnel adds. A request with any of them came from somewhere else, whatever
+/// address it arrives from.
+const FORWARDED: &[&str] = &[
+    "forwarded",
+    "x-forwarded-",
+    "x-real-ip",
+    "x-client-ip",
+    "x-original-forwarded-for",
+    "true-client-ip",
+    "cf-",
+    "tailscale-",
+    "fly-",
+    "via",
+];
+
+/// Whether this request may link a home relay with no code (D270): the relay isn't linked yet, its
+/// first-start window is open, and the request comes straight from the local network, with no sign
+/// of a proxy or tunnel in between.
+fn nearby(state: &State, req: &Request) -> bool {
+    let c = &state.cfg;
+    if c.hosted || c.lan_link_secs == 0 {
+        return false;
+    }
+    if state.started.elapsed() >= Duration::from_secs(c.lan_link_secs) {
+        return false;
+    }
+    if !matches!(state.db.meta(OWNER), Ok(None)) {
+        return false;
+    }
+    let proxied = req.headers().iter().any(|h| {
+        let name = h.field.as_str().as_str().to_ascii_lowercase();
+        FORWARDED
+            .iter()
+            .any(|f| name == *f || (f.ends_with('-') && name.starts_with(f)))
+    });
+    if proxied {
+        return false;
+    }
+    // The socket's own peer, never a forwarded address.
+    req.remote_addr().is_some_and(|a| {
+        let ip = a.ip().to_canonical();
+        proto::private_ip(&ip) || (c.lan_loopback && ip.is_loopback())
+    })
+}
+
+fn link_info(state: &State, req: &Request) -> Result<proto::LinkInfo, Fail> {
+    let home = !state.cfg.hosted;
+    Ok(proto::LinkInfo {
+        v: proto::VERSION,
+        kind: if home { "home" } else { "hosted" }.to_owned(),
+        linked: home && state.db.meta(OWNER)?.is_some(),
+        nearby: home && nearby(state, req),
+        relay: state.vapid.public_b64u(),
+        public_url: state.cfg.public_url.clone(),
+    })
 }
 
 /// The one query a mail call takes: `notify=<kind>`, from a closed list.

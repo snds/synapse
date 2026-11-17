@@ -1,0 +1,12 @@
+# What the image's build doesn't need (the build's context is the repository's root folder).
+**/target
+**/node_modules
+.git
+app
+corpus
+site
+spikes
+brand
+design
+harnesses
+docs

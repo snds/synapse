@@ -6,7 +6,8 @@
 //!   word the sender asked for. Taken frames are deleted.
 //! - **bundles**: the latest sealed git bundle per sender, receiver and name.
 //! - **push**: a device's push subscription.
-//! - **meta**: the relay's own VAPID key.
+//! - **meta**: the relay's own VAPID key; on a home relay, its link code until it is linked, then
+//!   the workspace that owns it (L5.11).
 //!
 //! Everything a frame or a bundle says is sealed for one device before it arrives, so nothing here
 //! can be read by the relay, its operator or anyone who copies the file.
@@ -109,6 +110,13 @@ impl Db {
                  ON CONFLICT (key) DO UPDATE SET value = excluded.value",
                 params![key, value],
             )
+            .map(|_| ())
+            .map_err(err)
+    }
+
+    pub fn del_meta(&self, key: &str) -> Result<(), String> {
+        self.c()
+            .execute("DELETE FROM meta WHERE key = ?1", [key])
             .map(|_| ())
             .map_err(err)
     }

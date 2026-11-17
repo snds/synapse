@@ -13,9 +13,12 @@
 //!   [`sy_hub::links::Mailbox`] seam.
 //! - [`proto`]: the wire protocol both share. Written up in `docs/model/relay.md`.
 //! - [`push`]: Web Push (VAPID and RFC 8291 encryption).
+//! - [`link`]: the desktop's side of linking a relay (L5.11, D270): finding a home relay, the
+//!   background sign-in with the device key, and the saved choice of hosted or home relay.
 
 pub mod client;
 mod db;
+pub mod link;
 pub mod proto;
 pub mod push;
 pub mod server;

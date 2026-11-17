@@ -1,0 +1,41 @@
+# The Synapse home-server container as one file for `docker compose` (L5.11, D258).
+#
+#   docker compose up -d
+#
+# Then open Synapse on a computer on the same network: it finds the relay and links it by itself.
+# Elsewhere, Synapse asks for the link code that `docker compose logs relay` shows.
+name: synapse
+
+services:
+  relay:
+    image: ghcr.io/snds/synapse-relay:0.1
+    # To build it yourself instead, from the repository's root folder:
+    # build:
+    #   context: ..
+    #   dockerfile: deploy/Dockerfile
+    container_name: synapse-relay
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - relay-data:/data
+    environment:
+      # Optional: the https:// address a tunnel (Cloudflare Tunnel, Tailscale Funnel) gives the
+      # relay, so your devices reach it away from home too.
+      SY_RELAY_PUBLIC_URL: ""
+      # Optional: set this behind a tunnel, so rate limits count each caller, not the tunnel.
+      SY_RELAY_TRUST_FORWARDED: "0"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sy-relay", "--health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  relay-data:

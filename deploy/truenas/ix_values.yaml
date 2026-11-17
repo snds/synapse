@@ -1,0 +1,9 @@
+images:
+  image:
+    repository: ghcr.io/snds/synapse-relay
+    tag: "0.1"
+
+consts:
+  relay_container_name: synapse-relay
+  perms_container_name: permissions
+  data_path: /data
