@@ -68,6 +68,79 @@ pub struct Saved {
     /// never applies one, whatever path brought it here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fence: Option<Fence>,
+    /// The review context it was proposed with (plan 12; Stage L L1.5): what a reviewer needs
+    /// beside the diff, or the one line saying why nothing is needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+    /// The change evaluator's record (plan 16; Stage L L1.5): the guess, test and window. It
+    /// becomes a change-ledger row when the proposal is applied ([`crate::ledger`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<Record>,
+}
+
+/// A proposal's review context, as it was when the proposal was made (plan 12). The service
+/// builds it (`sy_route::review`, and `sy_harness::review` for a harness); the writer only keeps it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Review {
+    /// Whether judging the change needs more than the diff.
+    pub needed: bool,
+    /// Why, or why not, in one line.
+    pub reason: String,
+    /// The parts that bear on the decision: `[{title, items}]`.
+    #[serde(default)]
+    pub parts: serde_json::Value,
+}
+
+impl Review {
+    /// A review context from its JSON form (`{needed, reason, parts}`).
+    pub fn from_value(v: serde_json::Value) -> Option<Review> {
+        serde_json::from_value(v).ok()
+    }
+}
+
+/// Where a change came from, so the evaluator can judge each Stage L layer apart (plan 18 §8).
+pub const ORIGINS: [&str; 5] = ["adopt", "combine", "correct", "drift", "grow"];
+
+/// The change evaluator's record for one proposal (plan 16 §2): the fields of the change-ledger
+/// row the proposal writes when it is applied. The row's `id`, `ts` and `ref` are set then.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Record {
+    /// `adopt`, `combine`, `correct`, `drift` or `grow` ([`ORIGINS`]).
+    pub origin: String,
+    /// `route`, `detector`, `knowledge`, `spoke`, `hub`, `rule`, `preference` or `other`.
+    pub class: String,
+    /// The decision rule, word for word.
+    pub guess: String,
+    /// The ledger test that proves it: `{type: route|check|repeat|cost|none, ..}`.
+    pub test: serde_json::Value,
+    pub window_days: u32,
+    /// Who recorded it: the ledger's `surface`, `family` and `device`.
+    pub surface: String,
+    pub family: String,
+    pub device: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fires: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_sessions: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The change-ledger row's id, once applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger_id: Option<String>,
+    /// When the row was written (its `ts`), so the verdict's due date can be shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger_ts: Option<String>,
+}
+
+/// What a proposal is saved with beside its changes: its maker's fence, its review context and
+/// its evaluator record. Every write Synapse's agent makes carries all three (Stage L L1.5, X3).
+#[derive(Debug, Clone, Default)]
+pub struct Meta {
+    pub fence: Option<Fence>,
+    pub review: Option<Review>,
+    pub record: Option<Record>,
 }
 
 /// The paths a proposal's maker may never write: globs over workspace-relative paths, matched as
@@ -283,17 +356,32 @@ impl Store {
 
     /// Saves a new proposal. IDs count up (`001-…`), so the newest sorts last.
     pub fn save(&self, p: &Proposal, created: &str) -> Result<Saved, String> {
-        self.save_as(p, created, None)
+        self.save_with(p, created, &Meta::default())
     }
 
     /// Saves a new proposal that carries its maker's fence (LS7): refused now if it changes a
     /// fenced path, and refused again by [`Saved::proposal`] if the saved file is edited later.
     pub fn save_fenced(&self, p: &Proposal, created: &str, fence: &Fence) -> Result<Saved, String> {
-        fence.check(p.effective().map(|c| &c.path))?;
-        self.save_as(p, created, Some(fence.clone()))
+        self.save_with(
+            p,
+            created,
+            &Meta {
+                fence: Some(fence.clone()),
+                ..Meta::default()
+            },
+        )
     }
 
-    fn save_as(&self, p: &Proposal, created: &str, fence: Option<Fence>) -> Result<Saved, String> {
+    /// Saves a new proposal with its fence, review context and evaluator record (Stage L L1.5).
+    /// A fence refuses a fenced path now, as [`Store::save_fenced`] does; a record the change
+    /// ledger would refuse is refused now, not when the proposal is applied.
+    pub fn save_with(&self, p: &Proposal, created: &str, meta: &Meta) -> Result<Saved, String> {
+        if let Some(fence) = &meta.fence {
+            fence.check(p.effective().map(|c| &c.path))?;
+        }
+        if let Some(r) = &meta.record {
+            crate::ledger::check_record(r)?;
+        }
         let changes = Self::changes_of(p)?;
         let n = self.list()?.len() + 1;
         let saved = Saved {
@@ -307,7 +395,9 @@ impl Store {
             sealed: None,
             commit: None,
             commit_error: None,
-            fence,
+            fence: meta.fence.clone(),
+            review: meta.review.clone(),
+            record: meta.record.clone(),
         };
         self.write(&saved)?;
         Ok(saved)
@@ -323,6 +413,24 @@ impl Store {
         out.sealed = None;
         self.write(&out)?;
         Ok(out)
+    }
+
+    /// [`Store::resave`] with a new review context and record: a listener's proposal that grows
+    /// keeps both current with its content.
+    pub fn resave_with(&self, saved: &Saved, p: &Proposal, meta: &Meta) -> Result<Saved, String> {
+        if let Some(fence) = meta.fence.as_ref().or(saved.fence.as_ref()) {
+            fence.check(p.effective().map(|c| &c.path))?;
+        }
+        if let Some(r) = &meta.record {
+            crate::ledger::check_record(r)?;
+        }
+        let mut out = saved.clone();
+        if meta.fence.is_some() {
+            out.fence.clone_from(&meta.fence);
+        }
+        out.review.clone_from(&meta.review);
+        out.record.clone_from(&meta.record);
+        self.resave(&out, p)
     }
 
     fn changes_of(p: &Proposal) -> Result<Vec<SavedChange>, String> {

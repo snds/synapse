@@ -103,6 +103,6 @@ Otherwise the library's harness runs, and `rules` says why.
 ## What later items build on
 
 - **L1.3** can pass the project Synapse works on, so its layer joins the chain.
-- **L1.5** adds the change-evaluator record to each proposal from the `effect` this harness already checks.
+- **L1.5** (built) adds the change-evaluator record to each proposal from the `effect` this harness already checks, with its `origin`; issue fixes and harness proposals now pass the gate too ([proposals.md](proposals.md)).
 - **L2** passes each enabled source's policy layer.
 - **L3.7** writes notices for corrections that pass.

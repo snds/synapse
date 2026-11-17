@@ -835,6 +835,58 @@ impl Proposals for sy_write::store::Store {
     }
 }
 
+/// A proposal store that saves each of the listener's proposals with what `meta` gives it: its
+/// review context and its evaluator record (Stage L L1.5, X3). The service and `sy sources check`
+/// pass one, so an upstream update arrives like every other write Synapse makes.
+pub struct WithMeta<'a> {
+    pub store: &'a sy_write::store::Store,
+    pub meta: &'a dyn Fn(&Proposal) -> sy_write::store::Meta,
+}
+
+impl Proposals for WithMeta<'_> {
+    fn save(&self, p: &Proposal) -> Result<String, String> {
+        let created = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        self.store
+            .save_with(p, &created, &(self.meta)(p))
+            .map(|s| s.id)
+    }
+
+    fn resave(&self, id: &str, p: &Proposal) -> Result<(), String> {
+        let saved = self.store.load(id)?;
+        self.store
+            .resave_with(&saved, p, &(self.meta)(p))
+            .map(|_| ())
+    }
+
+    fn waiting(&self, id: &str) -> bool {
+        Proposals::waiting(self.store, id)
+    }
+}
+
+/// The evaluator record for an upstream update (plan 16; origin `adopt`, plan 18 §8). No test
+/// can prove an upstream's change from here, so its test is `none` and only the owner closes it.
+pub fn adopt_record(p: &Proposal, family: &str, device: &str) -> sy_write::store::Record {
+    sy_write::store::Record {
+        origin: "adopt".to_owned(),
+        class: "other".to_owned(),
+        guess: format!(
+            "{}: the updated item still serves what the adopted copy did, with nothing lost.",
+            p.title
+        ),
+        test: serde_json::json!({"type": "none"}),
+        window_days: 14,
+        surface: "synapse".to_owned(),
+        family: family.to_owned(),
+        device: device.to_owned(),
+        fires: None,
+        window_sessions: None,
+        baseline: None,
+        note: Some("An upstream update the listener found (L2.3).".to_owned()),
+        ledger_id: None,
+        ledger_ts: None,
+    }
+}
+
 /// What one pass did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Pass {

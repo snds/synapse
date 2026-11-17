@@ -1476,6 +1476,28 @@ fn saved_json(s: &sy_write::store::Saved) -> serde_json::Value {
         "state": s.state, "files": files, "written": s.written, "diff": diff})
 }
 
+/// Plan 12's review context for a proposal, kept with it (Stage L L1.5).
+fn review_of(root: &std::path::Path, p: &sy_write::Proposal) -> sy_write::store::Review {
+    let edits: Vec<sy_route::review::Edit> = p
+        .effective()
+        .map(|c| sy_route::review::Edit {
+            path: &c.path,
+            before: &c.before,
+            after: &c.after,
+        })
+        .collect();
+    let mut context = sy_route::review::context(root, &edits);
+    if sy_harness::review::touches_harness(&edits) {
+        context = harness_review_context(root, &edits, context);
+    }
+    sy_write::store::Review::from_value(serde_json::to_value(&context).unwrap_or_default())
+        .unwrap_or(sy_write::store::Review {
+            needed: context.needed,
+            reason: context.reason,
+            parts: serde_json::Value::Array(vec![]),
+        })
+}
+
 /// Saves a proposal and shows it: the diff, its ID and how to apply it.
 fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool) -> (u8, String) {
     if p.changes.is_empty() {
@@ -1492,7 +1514,28 @@ fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool)
         Ok(x) => x,
         Err(e) => return e,
     };
-    let saved = match store.save(p, &now()) {
+    // A sources proposal (a switch, an order, a preference, a mute) is a write of the sources
+    // layer: it arrives with its review context and an `adopt` record (Stage L L1.5, X3).
+    let meta = if cmd == "sources" {
+        let ws = std::path::Path::new(args.first().map_or(".", String::as_str));
+        let device = flag(args, "--device").unwrap_or("unknown");
+        sy_write::store::Meta {
+            fence: None,
+            review: Some(review_of(ws, p)),
+            record: Some(sy_write::store::Record {
+                class: "preference".to_owned(),
+                guess: format!(
+                    "{}: the items agents load follow the sources' switches and order as set here.",
+                    p.title
+                ),
+                note: Some("A sources switch, order or mute (L2.2, L2.3).".to_owned()),
+                ..sy_source::listen::adopt_record(p, "synapse", device)
+            }),
+        }
+    } else {
+        sy_write::store::Meta::default()
+    };
+    let saved = match store.save_with(p, &now(), &meta) {
         Ok(s) => s,
         Err(e) => return (1, format!("sy {cmd}: {e}")),
     };
@@ -2330,7 +2373,18 @@ fn sources_listen(
                 Err(e) => return e,
             };
             let cx = sy_source::Context::new(root, cache);
-            let pass = match listen::run(root, &cx, &state, &store, chrono::Utc::now(), true) {
+            // Each update arrives with its review context and an `adopt` record (L1.5, X3).
+            let device = flag(rest, "--device").unwrap_or("unknown").to_owned();
+            let meta = |p: &sy_write::Proposal| sy_write::store::Meta {
+                fence: None,
+                review: Some(review_of(root, p)),
+                record: Some(listen::adopt_record(p, "synapse", &device)),
+            };
+            let with = listen::WithMeta {
+                store: &store,
+                meta: &meta,
+            };
+            let pass = match listen::run(root, &cx, &state, &with, chrono::Utc::now(), true) {
                 Ok(p) => p,
                 Err(e) => return (1, format!("sy sources: {e}")),
             };
@@ -2875,11 +2929,9 @@ fn apply_saved(args: &[String]) -> (u8, String) {
     if saved.state == sy_write::store::State::Applied {
         return (2, format!("sy apply: {id} is already applied"));
     }
-    let proposal = match saved.proposal() {
-        Ok(p) => p,
-        Err(e) => return (1, format!("sy apply: {e}")),
-    };
-    let done = match sy_write::apply(&root, &proposal, sy_write::proposal::QUIET) {
+    // With its change-ledger row, when it carries an evaluator record (Stage L L1.5).
+    let ts = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let done = match sy_write::ledger::apply(&root, &mut saved, sy_write::proposal::QUIET, &ts) {
         Ok(d) => d,
         Err(e) => return (1, format!("sy apply: nothing written: {e}")),
     };
@@ -2943,11 +2995,9 @@ fn undo_saved(args: &[String]) -> (u8, String) {
     if saved.state != sy_write::store::State::Applied {
         return (2, format!("sy undo: {} isn't applied", saved.id));
     }
-    let applied = match saved.applied() {
-        Ok(a) => a,
-        Err(e) => return (1, format!("sy undo: {e}")),
-    };
-    if let Err(e) = sy_write::undo(&root, &applied) {
+    // The ledger is append-only: a row the proposal wrote gets a closing verdict (L1.5).
+    let ts = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    if let Err(e) = sy_write::ledger::undo(&root, &saved, &ts) {
         return (1, format!("sy undo: nothing written: {e}"));
     }
     saved.state = sy_write::store::State::Undone;

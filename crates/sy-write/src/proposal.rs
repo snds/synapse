@@ -238,6 +238,12 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
 /// and the undo is refused. A file the proposal created (it had no bytes before) is removed, not
 /// left empty.
 pub fn undo(root: &Path, applied: &Applied) -> Result<(), Refused> {
+    undo_with(root, applied, Vec::new())
+}
+
+/// [`undo`], with more changes written in the same all-or-nothing write: the change ledger's
+/// closing verdict for the undone proposal (Stage L L1.5, [`crate::ledger::undo`]).
+pub fn undo_with(root: &Path, applied: &Applied, extra: Vec<Change>) -> Result<(), Refused> {
     let reverse = Proposal {
         title: format!("Undo: {}", applied.title),
         why: "undo".to_owned(),
@@ -245,6 +251,7 @@ pub fn undo(root: &Path, applied: &Applied) -> Result<(), Refused> {
             .written
             .iter()
             .map(|c| Change::new(&c.path, c.after.clone(), c.before.clone()))
+            .chain(extra)
             .collect(),
     };
     apply(root, &reverse, Duration::ZERO)?;

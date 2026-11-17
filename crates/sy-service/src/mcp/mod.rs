@@ -261,9 +261,8 @@ impl Surface {
             Answer::Yes => {}
             Answer::No(why) => return Err(why),
         }
-        let saved = self
-            .store
-            .save_fenced(&proposal, &(self.now)(), &passed.fence)?;
+        let meta = self.meta(&proposal, args, passed, agent);
+        let saved = self.store.save_with(&proposal, &(self.now)(), &meta)?;
         Ok(format!(
             "A person confirmed it, and it is saved for review as {}: {}.\n{}\nNothing was written yet; it changes the workspace only when they accept it.",
             saved.id,
@@ -595,6 +594,29 @@ impl Surface {
             .gate(proposal, &said, &runs, &approvals, &(self.now)())
     }
 
+    /// What a proposal that passed Synapse's harness is saved with (L1.5, X3): the fence, the
+    /// review context (plan 12) and the evaluator record built from its `effect` (plan 16).
+    fn meta(
+        &self,
+        proposal: &Proposal,
+        args: &Value,
+        passed: sy_harness::steward::Passed,
+        agent: Option<&str>,
+    ) -> sy_write::store::Meta {
+        let effect = args.get("effect").cloned().unwrap_or(Value::Null);
+        sy_write::store::Meta {
+            fence: Some(passed.fence),
+            review: Some(crate::reviewed::review(
+                &self.root,
+                &self.layout,
+                Some(&self.runs),
+                proposal,
+                &(self.now)(),
+            )),
+            record: sy_harness::steward::record(&effect, &crate::reviewed::who(agent)),
+        }
+    }
+
     fn harness(&self, args: &Value) -> Result<String, String> {
         let (tool, a) = match (args["id"].as_str(), args["criterion"].as_str()) {
             (Some(_), Some(_)) => ("harness_open", args.clone()),
@@ -653,6 +675,13 @@ impl Surface {
             }
             Err(e) => v["diff"] = json!(e),
         }
+        // As it was proposed, and the evaluator record its ledger row comes from (L1.5).
+        if let Some(r) = &saved.review {
+            v["proposed_with"] = json!(r);
+        }
+        if let Some(r) = &saved.record {
+            v["record"] = json!(r);
+        }
         serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
     }
 
@@ -697,21 +726,17 @@ impl Surface {
                 self.steward()?.fence().check(&i.nodes)?;
             }
             let note = args["why"].as_str().unwrap_or("");
-            let saved = sy_plan::handoff::submit(
-                &self.root,
-                &self.layout,
-                &report,
-                &self.store,
-                id,
-                &edits,
-                note,
-                &(self.now)(),
-            )?;
+            let mut proposal =
+                sy_plan::handoff::draft(&self.root, &self.layout, &report, id, &edits, note)?;
+            proposal.why = from_agent(&proposal.why, agent);
+            // An issue's fix passes Synapse's harness like any other change (L1.5).
+            let passed = self.steward_gate(&proposal, args, sy_harness::steward::Kind::Change)?;
+            let meta = self.meta(&proposal, args, passed, agent);
+            let saved = self.store.save_with(&proposal, &(self.now)(), &meta)?;
             return Ok(saved_text(&saved, "Synapse checked it: the issue is gone."));
         }
         if has("harness") {
-            let a = json!({"proposal": args["harness"]});
-            return result(self.harness_server(|m| m.call("harness_propose", &a))?);
+            return self.propose_harness(args, agent);
         }
         let title = text_arg(args, "title", 120)?;
         let why = text_arg(args, "why", 500)?;
@@ -768,17 +793,61 @@ impl Surface {
             return Err("nothing would change".to_owned());
         }
         let passed = self.steward_gate(&proposal, args, sy_harness::steward::Kind::Change)?;
-        let context = self.review(&proposal);
-        let saved = self
-            .store
-            .save_fenced(&proposal, &(self.now)(), &passed.fence)?;
+        let run = passed.run.clone();
+        let meta = self.meta(&proposal, args, passed, agent);
+        let reason = meta
+            .review
+            .as_ref()
+            .map(|r| r.reason.clone())
+            .unwrap_or_default();
+        let saved = self.store.save_with(&proposal, &(self.now)(), &meta)?;
         Ok(saved_text(
             &saved,
-            &format!(
-                "Review context: {}. Synapse's harness passed it (run {}).",
-                context.reason, passed.run
-            ),
+            &format!("Review context: {reason}. Synapse's harness passed it (run {run})."),
         ))
+    }
+
+    /// A harness proposal (plan 09 §4.1), filed the way every surface files one, and gated by
+    /// Synapse's harness before it is saved, with its review context and record (L1.5). L1.4 left
+    /// this path ungated.
+    fn propose_harness(&self, args: &Value, agent: Option<&str>) -> Result<String, String> {
+        let f: sy_harness::propose::Filed = serde_json::from_value(args["harness"].clone())
+            .map_err(|e| format!("the harness proposal: {e}"))?;
+        let (h, _) = sy_harness::gate::harness_for(&self.root, &f.harness)?;
+        let ws = sy_harness::Workspace::open(&self.root, self.layout.clone())?;
+        let runs = sy_harness::gate::Runs::at(&self.runs);
+        let gate = |p: &Proposal| {
+            let mut p = p.clone();
+            p.why = from_agent(&p.why, agent);
+            let passed = self.steward_gate(&p, args, sy_harness::steward::Kind::Change)?;
+            Ok(self.meta(&p, args, passed, agent))
+        };
+        let filing = sy_harness::propose::file_with(
+            &f,
+            &h,
+            &ws,
+            &self.root,
+            &runs,
+            &self.store,
+            &(self.now)(),
+            &gate,
+        )?;
+        match filing {
+            sy_harness::propose::Filing::Returned(missing) => {
+                Err(format!("Returned, not queued: {}", missing.join("; ")))
+            }
+            sy_harness::propose::Filing::Held(why) => Ok(format!("Held: {why}")),
+            sy_harness::propose::Filing::Saved {
+                id, title, flags, ..
+            } => Ok(format!(
+                "Saved {id} for review: {title}\nFlags: {}\nSynapse's harness passed it. The run keeps its verdict; a person applies or rejects the change.",
+                if flags.is_empty() {
+                    "none".to_owned()
+                } else {
+                    flags.join("; ")
+                }
+            )),
+        }
     }
 
     /// `propose_retire`'s proposal and what it asks the person, checked before anyone is asked.

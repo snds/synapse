@@ -21,6 +21,7 @@ mod integrity;
 pub mod names;
 pub mod portable;
 pub mod projects;
+pub mod proposals;
 pub mod rules;
 mod skills;
 pub mod tools;

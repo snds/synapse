@@ -60,6 +60,8 @@ export type ReviewLayoutProps = {
   /** Messages about this change, at the top of the detail: a replacement, the run that filed it being blocked. */
   notices?: ReactNode;
   change: ChangeRead;
+  /** What sits under the change, beside it in the reading order: SY-04's review context and change record (Stage L L1.5). */
+  afterChange?: ReactNode;
   decision: ReviewDecision;
   /** One line under the action row. */
   caption?: ReactNode;
@@ -158,7 +160,7 @@ function PhoneActions({ decision, d }: { decision: ReviewDecision; d: ReturnType
   return null;
 }
 
-export function ReviewLayout({ as, overline, title, status, link, webPath, facts, notices, change, decision, caption }: ReviewLayoutProps) {
+export function ReviewLayout({ as, overline, title, status, link, webPath, facts, notices, change, afterChange, decision, caption }: ReviewLayoutProps) {
   const frame = useAppFrame();
   const d = useDecision(decision);
   const words = d.failed ? serviceWords(d.failed.error) : "";
@@ -191,6 +193,7 @@ export function ReviewLayout({ as, overline, title, status, link, webPath, facts
         </div>
       )}
       <FileDiffs change={change} title={title} />
+      {afterChange}
     </div>
   );
 

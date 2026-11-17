@@ -117,6 +117,8 @@ jobs:
           exit $status
       - name: Planted overlaps (X5, Stage L item L2.7, against its answer key)
         run: cargo test -q -p sy-overlap --test x5 -- --nocapture
+      - name: Every write as a proposal (X3, Stage L item L1.5, 20 planted requests)
+        run: cargo test -q -p sy-service --test x3 -- --nocapture
       - name: Scorecard on the other formats (T4, Stage 3 item 7)
         run: target/debug/sy score --corpus T4
       - name: Generated workspaces (T2) and seeded breakage on them (T3 on T2, Stage 3 item 8)
