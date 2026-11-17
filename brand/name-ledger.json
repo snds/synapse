@@ -495,6 +495,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/defaults.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/defaults_tests.rs",
+   "kinds": {
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/handoff.rs",
    "kinds": {
     "mention": 16
@@ -782,6 +796,14 @@
    "kinds": {
     "mention": 1,
     "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/starter-defaults.md",
+   "kinds": {
+    "mention": 1,
+    "path": 2
    }
   },
   {

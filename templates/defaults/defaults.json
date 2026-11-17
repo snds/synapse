@@ -1,0 +1,425 @@
+{
+  "version": 1,
+  "description": "The starter defaults for the gaps in plan 18a §4, written fresh (Stage L item L6.5; D252). Each default's files are templates in this folder. Create places them in a new workspace (sy_plan::defaults) and stamps each one with the default's origin.",
+  "licence": "CC0-1.0",
+  "defaults": [
+    {
+      "id": "starter-contract",
+      "name": "The starter contract",
+      "part": "contract",
+      "personas": "all",
+      "gap": "No neutral starter contract for people who don't write code",
+      "files": [
+        {
+          "template": "starter-contract/AGENTS.md",
+          "place": "AGENTS.md"
+        }
+      ]
+    },
+    {
+      "id": "contract-section",
+      "name": "The workspace's own section of the contract",
+      "part": "contract",
+      "personas": "all",
+      "gap": "The common base: how the workspace runs (sessions, skills, checks, the change ledger)",
+      "files": [
+        {
+          "template": "contract-section/section.md",
+          "into": "AGENTS.md"
+        }
+      ]
+    },
+    {
+      "id": "done-gate",
+      "name": "Done means checked",
+      "part": "check",
+      "personas": "all",
+      "gap": "No licensed, general \"done means checked\" gate for work that isn't code",
+      "before_done": "`done-gate`: does it meet the brief, are sources cited, is anything unverified listed?",
+      "files": [
+        {
+          "template": "done-gate/SKILL.md",
+          "place": "03-skills/done-gate/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "learning-routing",
+      "name": "Where learnings go",
+      "part": "filing",
+      "personas": "all",
+      "gap": "Nowhere set for learnings to go",
+      "files": [
+        {
+          "template": "learning-routing/learning-routing.md",
+          "place": "01-frameworks/learning-routing.md"
+        },
+        {
+          "template": "learning-routing/inbox-README.md",
+          "place": "06-context/inbox/README.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "06-context/inbox/",
+          "means": "New learnings, rough, waiting to be sorted (see `01-frameworks/learning-routing.md`)"
+        }
+      ]
+    },
+    {
+      "id": "change-ledger",
+      "name": "The change ledger",
+      "part": "check",
+      "personas": "all",
+      "gap": "The common base: the record of every change to how the workspace works",
+      "files": [
+        {
+          "create": "06-context/change-ledger.jsonl"
+        }
+      ]
+    },
+    {
+      "id": "session-start",
+      "name": "Session start",
+      "part": "skill",
+      "personas": "all",
+      "gap": "The common base: how a session opens",
+      "files": [
+        {
+          "create": "03-skills/session-start/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "session-end",
+      "name": "Session end",
+      "part": "skill",
+      "personas": "all",
+      "gap": "The common base: how a session closes and hands off",
+      "files": [
+        {
+          "create": "03-skills/session-end/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "side-effects-safety",
+      "name": "Ask before send, pay or delete",
+      "part": "check",
+      "personas": "1, 8, 9",
+      "gap": "No standard way to keep side effects safe",
+      "files": [
+        {
+          "template": "side-effects-safety/SKILL.md",
+          "place": "03-skills/side-effects-safety/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "para",
+      "name": "PARA folders",
+      "part": "filing",
+      "personas": "1, 4, 8, 9",
+      "gap": "No PARA template with a licence",
+      "files": [
+        {
+          "template": "para/Projects/README.md",
+          "place": "07-projects/README.md"
+        },
+        {
+          "template": "para/Areas/README.md",
+          "place": "06-context/areas/README.md"
+        },
+        {
+          "template": "para/Resources/README.md",
+          "place": "08-knowledge/resources/README.md"
+        },
+        {
+          "template": "para/Archive/README.md",
+          "place": "_archive/README.md"
+        },
+        {
+          "template": "para/note-template.md",
+          "place": "00-bootstrap/templates/note.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "06-context/areas/",
+          "means": "Areas: things I look after with no end date"
+        },
+        {
+          "path": "08-knowledge/resources/",
+          "means": "Resources: topics and references I may want again"
+        },
+        {
+          "path": "_archive/",
+          "means": "Finished or inactive work, moved here instead of deleted"
+        },
+        {
+          "path": "00-bootstrap/templates/",
+          "means": "Templates to copy when starting a new note"
+        }
+      ]
+    },
+    {
+      "id": "one-method-check",
+      "name": "One method per workspace",
+      "part": "check",
+      "personas": "2",
+      "gap": "Competing whole methods",
+      "files": [
+        {
+          "template": "one-method-check/SKILL.md",
+          "place": "03-skills/one-method-check/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "adr-folder",
+      "name": "An ADR folder",
+      "part": "filing",
+      "personas": "2",
+      "gap": "18a §3 names an ADR folder for the solo developer; §4 has no row, and no licensed ADR template was named",
+      "files": [
+        {
+          "template": "adr-folder/README.md",
+          "place": "06-context/adr/README.md"
+        },
+        {
+          "template": "adr-folder/adr-template.md",
+          "place": "00-bootstrap/templates/adr.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "06-context/adr/",
+          "means": "Architecture decision records for the whole workspace"
+        },
+        {
+          "path": "00-bootstrap/templates/",
+          "means": "Templates to copy when starting a new note"
+        }
+      ]
+    },
+    {
+      "id": "design-tokens",
+      "name": "Design tokens and the component checklist",
+      "part": "skill",
+      "personas": "3",
+      "gap": "No licensed starter for design-token naming or component checklists",
+      "before_done": "`design-tokens`: the component checklist, accessibility included",
+      "files": [
+        {
+          "template": "design-tokens/SKILL.md",
+          "place": "03-skills/design-tokens/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "writing-harness",
+      "name": "The writing method",
+      "part": "method",
+      "personas": "4",
+      "gap": "No editorial method",
+      "files": [
+        {
+          "template": "writing-harness/SKILL.md",
+          "place": "03-skills/writing-harness/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "style-guide",
+      "name": "Your style guide",
+      "part": "skill",
+      "personas": "4",
+      "gap": "No voice or style-guide skill",
+      "before_done": "`style-guide`: does the draft sound like me?",
+      "files": [
+        {
+          "template": "style-guide/SKILL.md",
+          "place": "03-skills/style-guide/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "coauthoring",
+      "name": "Writing together",
+      "part": "skill",
+      "personas": "4",
+      "gap": "The only coauthoring skill has no licence",
+      "files": [
+        {
+          "template": "coauthoring/SKILL.md",
+          "place": "03-skills/coauthoring/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "claim-ledger",
+      "name": "The claim ledger",
+      "part": "skill",
+      "personas": "5",
+      "gap": "No licensed claim ledger",
+      "before_done": "`claim-ledger`: every claim has a source",
+      "files": [
+        {
+          "template": "claim-ledger/SKILL.md",
+          "place": "03-skills/claim-ledger/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "research-harness",
+      "name": "The research method",
+      "part": "method",
+      "personas": "5",
+      "gap": "No licensed research method",
+      "files": [
+        {
+          "template": "research-harness/SKILL.md",
+          "place": "03-skills/research-harness/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "decision-log",
+      "name": "The decision log",
+      "part": "filing",
+      "personas": "6, 8",
+      "gap": "The best PM frameworks are non-commercial",
+      "files": [
+        {
+          "template": "decision-log/log.md",
+          "place": "06-context/decisions/log.md"
+        },
+        {
+          "template": "decision-log/decision-template.md",
+          "place": "00-bootstrap/templates/decision.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "00-bootstrap/templates/",
+          "means": "Templates to copy when starting a new note"
+        }
+      ]
+    },
+    {
+      "id": "prd-template",
+      "name": "The spec template",
+      "part": "filing",
+      "personas": "6",
+      "gap": "The best PM frameworks are non-commercial",
+      "files": [
+        {
+          "template": "prd-template/prd-template.md",
+          "place": "00-bootstrap/templates/prd.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "00-bootstrap/templates/",
+          "means": "Templates to copy when starting a new note"
+        }
+      ]
+    },
+    {
+      "id": "spec-completeness",
+      "name": "Is the spec complete?",
+      "part": "check",
+      "personas": "6",
+      "gap": "The best PM frameworks are non-commercial",
+      "before_done": "`spec-completeness`: goals, non-goals and measures are all there",
+      "files": [
+        {
+          "template": "spec-completeness/SKILL.md",
+          "place": "03-skills/spec-completeness/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "reproducibility-check",
+      "name": "The reproducibility check",
+      "part": "check",
+      "personas": "7",
+      "gap": "No reproducibility gate",
+      "before_done": "`reproducibility-check`: the code is saved, the data dated, and the numbers re-run",
+      "files": [
+        {
+          "template": "reproducibility-check/SKILL.md",
+          "place": "03-skills/reproducibility-check/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "analysis-log",
+      "name": "The analysis log",
+      "part": "filing",
+      "personas": "7",
+      "gap": "18a §3 names an analysis log for data and analytics; §4 has no row, and no licensed template was named",
+      "files": [
+        {
+          "template": "analysis-log/analysis-log.md",
+          "place": "06-context/analysis-log.md"
+        },
+        {
+          "template": "analysis-log/analysis-template.md",
+          "place": "00-bootstrap/templates/analysis.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "00-bootstrap/templates/",
+          "means": "Templates to copy when starting a new note"
+        }
+      ]
+    },
+    {
+      "id": "founder-harness",
+      "name": "The founder method",
+      "part": "method",
+      "personas": "8",
+      "gap": "No licensed fundraising or investor-relations material",
+      "files": [
+        {
+          "template": "founder-harness/SKILL.md",
+          "place": "03-skills/founder-harness/SKILL.md"
+        }
+      ]
+    },
+    {
+      "id": "investor-update",
+      "name": "The investor update",
+      "part": "filing",
+      "personas": "8",
+      "gap": "No licensed fundraising or investor-relations material",
+      "files": [
+        {
+          "template": "investor-update/investor-update-template.md",
+          "place": "00-bootstrap/templates/investor-update.md"
+        }
+      ],
+      "folders": [
+        {
+          "path": "00-bootstrap/templates/",
+          "means": "Templates to copy when starting a new note"
+        }
+      ]
+    },
+    {
+      "id": "fundraising-tracker",
+      "name": "The fundraising tracker",
+      "part": "filing",
+      "personas": "8",
+      "gap": "No licensed fundraising or investor-relations material",
+      "files": [
+        {
+          "template": "fundraising-tracker/fundraising-tracker.md",
+          "place": "06-context/fundraising-tracker.md"
+        }
+      ]
+    }
+  ]
+}

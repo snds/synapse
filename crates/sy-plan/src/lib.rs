@@ -17,6 +17,7 @@
 
 pub mod author;
 pub mod create;
+pub mod defaults;
 pub mod dialect;
 pub mod fixback;
 pub mod fixer;

@@ -17,6 +17,10 @@
 //!   grants, example links in fenced code, the personal file walled off in `.gitignore`.
 //! - **The registry** (`03-skills/skills.registry.json`) is this workspace's shape, so the
 //!   engine's router (load chains, hub first) answers for it.
+//! - **Starter defaults** (L6.5): a spec's `defaults` names the starter defaults to place
+//!   (`templates/defaults/`, [`crate::defaults`]), such as a starter persona's. The starter
+//!   contract replaces `AGENTS.md`; skills join the registry; every placed file is stamped with
+//!   its origin and its template is recorded as its source.
 
 use std::collections::BTreeMap;
 
@@ -93,6 +97,10 @@ pub struct Spec {
     pub projects: Vec<String>,
     #[serde(default)]
     pub knowledge: Vec<NoteSpec>,
+    /// Starter defaults to place, by id (`templates/defaults/defaults.json`): a starter persona's
+    /// base and own defaults, for example. Empty for a plain Create.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub defaults: Vec<String>,
 }
 
 /// One spec, or every spec in a `{"profiles": […]}` file such as T2's.
@@ -380,6 +388,90 @@ fn file(path: &str, text: String, purpose: &str) -> PlanFile {
     }
 }
 
+/// The contract: Create's own, or the starter contract when it's chosen, with the workspace's
+/// section in it when that's chosen.
+fn contract(
+    spec: &Spec,
+    vars: &[(&str, String)],
+    chosen: &[&crate::defaults::StarterDefault],
+) -> String {
+    let has = |id: &str| chosen.iter().any(|d| d.id == id);
+    let section = if has("contract-section") {
+        crate::defaults::template("contract-section/section.md")
+            .map(|t| render(t, vars))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    if !has("starter-contract") {
+        let base = render(AGENTS, vars);
+        return if section.is_empty() {
+            base
+        } else {
+            format!("{}\n\n{section}", base.trim_end())
+        };
+    }
+    let mut folders: Vec<String> = Vec::new();
+    for d in chosen {
+        for f in &d.folders {
+            let row = format!("| `{}` | {} |", f.path, f.means);
+            if !folders
+                .iter()
+                .any(|r| r.starts_with(&format!("| `{}` |", f.path)))
+            {
+                folders.push(row);
+            }
+        }
+    }
+    let gates: Vec<String> = chosen
+        .iter()
+        .filter_map(|d| d.before_done.as_ref().map(|b| format!("- {b}")))
+        .collect();
+    let methods: Vec<String> = chosen
+        .iter()
+        .filter(|d| d.part == "method")
+        .map(|d| format!("`{}`", d.id))
+        .collect();
+    let mut checks = String::new();
+    if !methods.is_empty() {
+        checks.push_str(&format!(
+            "Work here follows one method: {}. Its skill says how.\n\n",
+            methods.join(" and ")
+        ));
+    }
+    if gates.is_empty() {
+        checks.push_str("Check the work against what was asked. Say plainly what you checked and what you didn't.");
+    } else {
+        checks.push_str("Run each check that fits the work, and say what it found:\n\n");
+        checks.push_str(&gates.join("\n"));
+    }
+    let tone = get(spec, "preferences.tone").unwrap_or_default().to_owned();
+    let role = get(spec, "contexts.work.role")
+        .unwrap_or("not written down yet")
+        .to_owned();
+    let mut v: Vec<(&str, String)> = vars.to_vec();
+    v.extend([
+        ("role", role),
+        ("tone", tone),
+        ("folders", folders.join("\n")),
+        ("checks", checks),
+        ("workspace_section", section),
+    ]);
+    let text = crate::defaults::template("starter-contract/AGENTS.md")
+        .map(|t| render(t, &v))
+        .unwrap_or_default();
+    // No blank runs where a part was empty.
+    let mut out = String::new();
+    for line in text.lines() {
+        if line.is_empty() && out.ends_with("\n\n") {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.trim_end().to_owned() + "\n"
+}
+
 /// The workspace a spec asks for, as a plan.
 pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     let first = spec
@@ -406,10 +498,11 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         ("date", date.to_owned()),
         ("walls", walls),
     ];
+    let chosen = crate::defaults::resolve(&spec.defaults)?;
     let mut files: Vec<PlanFile> = Vec::new();
     let mut add = |path: &str, text: String, purpose: &str| files.push(file(path, text, purpose));
 
-    add("AGENTS.md", render(AGENTS, &vars), "the contract");
+    add("AGENTS.md", contract(spec, &vars, &chosen), "the contract");
     for (path, app) in [
         ("CLAUDE.md", "Claude"),
         ("GEMINI.md", "Gemini"),
@@ -608,10 +701,41 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         .iter()
         .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
         .collect();
+    // The starter defaults' skills, beside the patterns.
+    let mut placed: Vec<(String, String)> = Vec::new();
+    for d in &chosen {
+        for f in &d.files {
+            let (Some(t), Some(place)) = (&f.template, &f.place) else {
+                continue;
+            };
+            if place == "AGENTS.md" {
+                continue; // the starter contract: written by `contract` above
+            }
+            let text = crate::defaults::template(t)
+                .ok_or_else(|| format!("starter default {}: no template {t}", d.id))?;
+            match place
+                .strip_prefix("03-skills/")
+                .and_then(|p| p.strip_suffix("/SKILL.md"))
+            {
+                Some(name) => skill_texts.push((name.to_owned(), render(text, &vars))),
+                None => placed.push((place.clone(), render(text, &vars))),
+            }
+        }
+    }
     for s in &spec.skills {
         if PATTERN_SKILLS.iter().any(|(n, _)| *n == s.name) {
             return Err(format!(
                 "{} is one of the pattern skills every workspace has; pick another name",
+                s.name
+            ));
+        }
+        if chosen.iter().any(|d| {
+            d.files
+                .iter()
+                .any(|f| f.place.as_deref() == Some(&format!("03-skills/{}/SKILL.md", s.name)))
+        }) {
+            return Err(format!(
+                "{} is one of the starter defaults' skills; pick another name",
                 s.name
             ));
         }
@@ -679,6 +803,37 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
             + "\n",
         "the skills registry, generated",
     );
+    for (path, text) in placed {
+        add(&path, text, "a starter default");
+    }
+
+    // Every starter default's files carry its stamp, and their source is the template.
+    for d in &chosen {
+        for f in &d.files {
+            let Some(target) = f.target() else { continue };
+            let Some(pf) = files.iter_mut().find(|x| x.path == target) else {
+                return Err(format!(
+                    "starter default {}: nothing was written at {target}",
+                    d.id
+                ));
+            };
+            if let Content::Text { text } = &mut pf.content {
+                if crate::defaults::is_stamped(text) {
+                    continue;
+                }
+                *text = crate::defaults::stamp(target, text, &d.id);
+            }
+            pf.source = Source {
+                kind: "template".to_owned(),
+                reference: match (&f.template, &f.create) {
+                    (Some(t), _) => format!("templates/defaults/{t}"),
+                    (None, Some(c)) => format!("create: {c}"),
+                    (None, None) => d.id.clone(),
+                },
+            };
+            pf.purpose = Some(format!("a starter default: {}", d.name));
+        }
+    }
 
     // Permanent IDs from the first write: every note but an app's pointer, the same every time
     // for the same profile and path (so Create is deterministic), and a workspace.json declaring
