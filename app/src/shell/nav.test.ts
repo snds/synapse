@@ -13,6 +13,7 @@ test("the sidebar's groups, in the drawn order, under their 2026-11 names", () =
   const shown = PLACES.map((g) => [g.group, g.items.filter((i) => !i.under).map((i) => i.label)]);
   assert.deepEqual(shown, [
     ["Workspace", ["Overview", "Sources", "Skills", "Knowledge", "Harnesses", "Checks", "Personas"]],
+    ["Workspace", ["Overview", "Workspace", "Skills", "Knowledge", "Harnesses", "Checks", "Personas"]],
     ["Work", ["Projects", "History"]],
     ["Agents", ["Agents"]],
   ]);

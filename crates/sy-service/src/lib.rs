@@ -93,6 +93,7 @@ pub mod uninstall;
 pub mod upkeep;
 pub mod views;
 pub mod watch;
+pub mod workspace;
 
 use std::sync::{Arc, Mutex};
 

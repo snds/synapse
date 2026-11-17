@@ -33,6 +33,9 @@ import { harnessesQuery, type HarnessProposal, type RunRow } from "@/lib/harness
 import { type Home, homeCount, homes, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { lead, plain } from "@/lib/rich";
 import { ClockTime } from "@/shared/ClockTime";
+import { useChat } from "@/shell/chat/ChatPanel";
+import { projectChecksQuery } from "@/lib/engine";
+import type { FindingAsk } from "@/generated/FindingAsk";
 
 /** Days after which a baton counts as stale. */
 const STALE_DAYS = 14;
@@ -558,6 +561,8 @@ function ChecklistSection({ project, work, list, order }: { project: Project; wo
   const items = new Map(list.items.map((i) => [i.id ?? `line:${i.line}`, i]));
   const asks = new Map((work.asks?.asks ?? []).map((a) => [a.id ?? `line:${a.line}`, a]));
   const goals = new Map(list.goals.map((g) => [g.id, g.title]));
+  // Findings only the owner can settle (L3.9), each a `check` row at the end of the order.
+  const checks = new Map(work.checks.map((c) => [c.id, c]));
   // Rows under one goal sit together; the service already put them in order.
   const groups: { goal: string | null; rows: OrderEntry[] }[] = [];
   for (const e of order) {
@@ -588,6 +593,10 @@ function ChecklistSection({ project, work, list, order }: { project: Project; wo
               if (e.kind === "run") {
                 const r = runs.get(e.id);
                 return r ? <RunAskRow key={`run-${e.id}`} r={r} blocks={r.item ? items.get(r.item)?.title ?? r.item : null} before={e.before} onOpen={() => setOpenRun(r.run)} /> : null;
+              }
+              if (e.kind === "check") {
+                const c = checks.get(e.id);
+                return c ? <CheckAskRow key={`check-${e.id}`} ask={c} /> : null;
               }
               const a = asks.get(e.id);
               return a ? <AskRow key={`ask-${e.id}`} project={project} ask={a} work={work} before={e.before} inList /> : null;
@@ -641,6 +650,49 @@ function RunAskRow({ r, blocks, before, onOpen }: { r: RunAsk; blocks: string | 
         </div>
       </div>
     </li>
+  );
+}
+
+/**
+ * A finding only the project's owner can settle (L3.9), as a row of its checklist: the check's own
+ * words and what would settle it. Nobody answers it; it closes by itself once the check stops
+ * finding it. "Ask about this" opens the chat scoped to what the address shows (the project, or
+ * the whole workspace in the Workspace entry).
+ */
+function CheckAskRow({ ask }: { ask: FindingAsk }) {
+  const chat = useChat();
+  const facts = [
+    ask.kind === "decide" ? "Decide" : "To do",
+    ask.age_days == null ? null : ask.age_days === 0 ? "since today" : ask.age_days === 1 ? "1 day" : `${ask.age_days} days`,
+    ask.refs.length > 0 ? ask.refs.join(", ") : null,
+  ].filter(Boolean);
+  return (
+    <li className="flex items-start gap-2 border-l-2 border-foreground/40 pl-2 text-sm">
+      <span className="mt-0.5 text-muted-foreground"><Icon name="rule" /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p>
+          <span className="break-words">{ask.question}</span>
+          <span className="block text-xs text-muted-foreground">{ask.fix}</span>
+          <span className="block text-xs break-all text-muted-foreground">{facts.join(" · ")}</span>
+        </p>
+        <div>
+          <Button variant="outline" onClick={() => chat.setOpen(true)}><Icon name="chat" /> Ask about this</Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** Findings that belong to no one project (a file loose in the projects area): they wait in the Workspace entry. */
+function LooseChecks() {
+  const q = useQuery(projectChecksQuery());
+  const loose = (q.data?.projects ?? []).flatMap((p) => p.asks).filter((a) => !a.project);
+  if (loose.length === 0) return null;
+  return (
+    <section aria-label="Files outside every project" className="flex flex-col gap-2">
+      <h3 className="type-section-title">Files outside every project</h3>
+      <ul className="flex flex-col gap-2.5">{loose.map((a) => <CheckAskRow key={a.id} ask={a} />)}</ul>
+    </section>
   );
 }
 
@@ -715,6 +767,7 @@ function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boole
         </section>
       )}
       {home && home.proposals.length > 0 && <HarnessChanges proposals={home.proposals} section />}
+      <LooseChecks />
       <InPlaceRun run={openRun} onClose={() => setOpenRun(null)} />
     </div>
   );

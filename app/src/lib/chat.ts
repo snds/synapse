@@ -65,6 +65,9 @@ export function scopeFor(pathname: string, search: Record<string, unknown>): Cha
     ["/graph", "node", "item"],
     ["/projects", "project", "project"],
     ["/merge", "path", "folder"],
+    // The Workspace place (L3.10): an item's page, and a project on its Projects view.
+    ["/workspace", "item", "item"],
+    ["/workspace", "project", "project"],
   ];
   for (const [place, key, kind] of pick) {
     const v = str(key);

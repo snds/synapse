@@ -90,6 +90,7 @@ The TypeScript types are `SummaryFile`, `SummaryEntry`, `SummaryFolder`, `Summar
 
 ## For the screens and later items
 
+- **Built (L3.10):** SY-32 and SY-31 read these; the five methods are on the app's allow-list ([workspace-place.md](../stage-l/workspace-place.md)).
 - **SY-32, a folder's summaries file and its freshness:** `summaries_folder` gives everything the screen shows: the file's path, whether it exists, problems, and one row per entry with its state, L0, L1, written time, and the recorded and current hashes. "Refresh" is `summaries_propose {folders: [folder]}`; "Ask my agent" is `summaries_ask`, then `summaries_take` when the run is done. The app's allow-list (`app/src-tauri/src/lib.rs`) needs these five methods.
 - **SY-31, item detail:** the item's row is in its parent folder's `summaries_folder`.
 - **L3.4, directions:** read L0 and L1 from the item's parent folder's file; a step's hash is the item's index hash, the same value as `source_hash`.
