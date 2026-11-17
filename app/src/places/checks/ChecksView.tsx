@@ -32,6 +32,7 @@ import { actionWords, chipCounts, findRow, headerAction, metaLine, rowAction, se
 import type { Search, Severity } from "./route";
 import { ToolsView } from "./Tools";
 import { DigestView } from "./findings/DigestView";
+import { ProposalsView } from "./proposals/ProposalsView";
 import { FindingsView } from "./findings/FindingsView";
 import { CorrectionsView } from "./corrections/CorrectionsView";
 
@@ -53,6 +54,8 @@ export function useViews() {
     { id: "digest" as const, label: "Digest" },
     // Course corrections (L3.7, SY-51).
     { id: "corrections" as const, label: "Corrections" },
+    // The growth loop's proposals and "make this a skill" (L7.1, L7.3; SY-52).
+    { id: "proposals" as const, label: "Proposals" },
   ];
 }
 
@@ -83,7 +86,7 @@ export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
       below={
         <>
           {sub && <p className="type-body pb-4 text-text-secondary">{sub}</p>}
-          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction"]} />
+          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction", "offer"]} />
         </>
       }
     />
@@ -424,5 +427,6 @@ export function ChecksView() {
   if (s.tab === "findings") return <FindingsView />;
   if (s.tab === "digest") return <DigestView digest={s.digest} />;
   if (s.tab === "corrections") return <CorrectionsView correction={s.correction} />;
+  if (s.tab === "proposals") return <ProposalsView fix={s.fix} offer={s.offer} />;
   return <ChecksList s={s} />;
 }

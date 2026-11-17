@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Backlink } from "@/generated/Backlink";
 import type { GrowthItem } from "@/generated/GrowthItem";
+import type { MakeSkillView } from "@/generated/MakeSkillView";
 import type { GrowthStep } from "@/generated/GrowthStep";
 import type { Overrides } from "@/generated/Overrides";
 import type { Connection } from "@/generated/Connection";
@@ -208,6 +209,8 @@ export type GrowthPending = { change: string; verdict: string; step: GrowthStep;
 /** The growth loop (L7.1, SY-52): each proposal's place in it (to review, on trial, archived). */
 export type Growth = { items: GrowthItem[]; pending: GrowthPending[] };
 export const growthQuery = queryOptions({ queryKey: ["growth"], queryFn: () => api<Growth>("growth"), staleTime: 30_000 });
+/** "Make this a skill" (L7.3, SY-52): repeated steps from this machine's hub, each with its draft once drafted. */
+export const makeSkillQuery = queryOptions({ queryKey: ["make_skill"], queryFn: () => api<MakeSkillView>("make_skill"), staleTime: 30_000 });
 export const proposalQuery = (id: string) =>
   queryOptions({ queryKey: ["proposal", id], queryFn: () => api<SavedProposal>("proposal", { id }) });
 export const simulateQuery = (request: string) =>

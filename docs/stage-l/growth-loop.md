@@ -44,6 +44,7 @@ Each follow-up is a proposal a person applies or turns down. Nothing is deleted.
 - Checks › Fixes shows a trial's day count (`Day 9 of 14`, `ends 22 Nov`), an archived proposal's verdict, and which follow-up a proposal is.
 
 SY-52's full layout (the yellow "make this a skill" block, its evidence and draft) belongs to L7.3, which builds on this.
+L7.3 built it: Checks › Proposals, and [make-skill.md](make-skill.md).
 
 ## Where the code lives
 

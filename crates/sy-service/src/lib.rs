@@ -60,6 +60,7 @@ pub mod keeper;
 pub mod listener;
 pub mod live;
 pub mod lock;
+pub mod make_skill;
 pub mod mcp;
 pub mod merges;
 pub mod notices;

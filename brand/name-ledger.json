@@ -116,6 +116,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/MakeSkillSeen.ts",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/Overview.ts",
    "kinds": {
     "mention": 1
@@ -232,7 +239,7 @@
    "path": "app/src/mock/data.ts",
    "kinds": {
     "mention": 6,
-    "path": 2
+    "path": 3
    }
   },
   {
@@ -276,6 +283,28 @@
    "path": "app/src/places/checks/findings/model.test.ts",
    "kinds": {
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/checks/proposals/ProposalsView.tsx",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/checks/proposals/model.test.ts",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/checks/proposals/model.ts",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -534,6 +563,21 @@
    "path": "crates/sy-check/src/growth_tests.rs",
    "kinds": {
     "path": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-check/src/make_skill.rs",
+   "kinds": {
+    "mention": 1,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-check/src/make_skill_tests.rs",
+   "kinds": {
+    "path": 6
    }
   },
   {
@@ -935,7 +979,8 @@
    "root": "repo",
    "path": "crates/sy-service/src/gather.rs",
    "kinds": {
-    "mention": 3
+    "mention": 3,
+    "path": 1
    }
   },
   {
@@ -966,6 +1011,13 @@
    "path": "crates/sy-service/src/main.rs",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/make_skill_tests.rs",
+   "kinds": {
+    "path": 2
    }
   },
   {
@@ -1856,6 +1908,13 @@
    "path": "docs/stage-l/guard.md",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/make-skill.md",
+   "kinds": {
+    "mention": 2
    }
   },
   {

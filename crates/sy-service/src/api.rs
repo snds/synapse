@@ -1108,6 +1108,10 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         // The growth loop (L7.1, SY-52): each proposal's place in it, and the blocked follow-ups.
         // With `propose`, the follow-ups due now are saved first.
         "growth" => growth(shared, &req.params),
+        // "Make this a skill" (L7.3, SY-52): repeated steps from the hub, drafted on request.
+        "make_skill" | "make_skill_draft" | "make_skill_later" => {
+            make_skill(shared, &req.method, &req.params)
+        }
         "graph" => {
             let ix = shared.index.lock().map_err(failed)?;
             let issues = shared
@@ -2190,6 +2194,32 @@ fn growth(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
         crate::growth::tick(&root, store, key.as_ref()).map_err(failed)?;
     }
     crate::growth::view(&root, store, key.as_ref()).map_err(failed)
+}
+
+/// "Make this a skill" (L7.3, SY-52): the candidates from this machine's hub, a draft, or "Not now".
+fn make_skill(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcError> {
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let key = shared.lock.lock().map_err(failed)?.key().cloned();
+    let saved = crate::growth::opened(store, key.as_ref());
+    let now = sy_session::registry::now();
+    let access = sy_access::daemon::data_dir();
+    let steps = crate::make_skill::hub_steps(&root, access.as_deref(), now);
+    let routes = crate::make_skill::routes();
+    let data = crate::make_skill::data_dir().ok_or_else(|| failed("no data folder"))?;
+    let i = crate::make_skill::Inputs {
+        root: &root,
+        saved: &saved,
+        steps: &steps,
+        routes: &routes,
+        data: &data,
+        now,
+    };
+    let bridge = crate::bridge::here().ok();
+    crate::make_skill::api(method, params, &i, bridge).map_err(failed)
 }
 
 fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcError> {
