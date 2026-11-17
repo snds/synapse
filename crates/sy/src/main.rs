@@ -430,6 +430,21 @@ Commands:
                         look once at the session logs of apps with no hooks (L5.3): Claude Code,
                         Codex and Cursor. Only who, where and when is kept, never a prompt; a
                         session seen there is begun or renewed. on|off switches one app
+  sessions handoff offer <session> --to <app> --next <text> [--to-session <id>]
+                 [--last <text>] [--blocked <text>] [--pass <lease>,…] [--let-go <lease>,…]
+                 [--project <name>] [--baton <path> --root <workspace> [--db <file>]] [--json]
+                        hand a session's work to another app (L5.7): the baton's Live handoff
+                        fields as a proposal saved for review, a ready prompt, and a notice for
+                        the other live sessions. Leases named in --pass wait for the next
+                        session; --let-go ones are released now. accept <handoff> --id
+                        <session> takes it over and passes the leases (a new grant each);
+                        cancel <handoff> [--why <text>]; list shows them; notices --id
+                        <session> prints the handoff notices that session hasn't seen
+  sessions tree [<repo>] [--json]
+                        the family tree (L5.7): which session started, forked, opened a side
+                        chat from or took over from which, across apps, with offered handoffs
+  sessions link <session> <parent> fork|side-chat|took-over [--via <text>]
+                        record where a session began; a parent is set once
   work list|next <workspace> <baton> [--github owner/repo] [--json]
                         a project's work list (plan 13, W2): its checklist beside the baton, or
                         a repository's open issues through gh. Each item with what it waits on
@@ -7802,7 +7817,10 @@ fn sessions(args: &[String]) -> (u8, String) {
         Some("hook") => sessions_hook(&store, pos.get(1).copied(), flag(args, "--surface")),
         Some("hooks") => (0, sessions_hooks()),
         Some("watch") => sessions_watch(&store, &pos, json),
-        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, events, hook or hooks. Run 'sy --help'.".to_owned()),
+        Some("handoff") => sessions_handoff(&store, args, json),
+        Some("tree") => sessions_tree(&store, args, json),
+        Some("link") => sessions_link(&store, args, json),
+        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, events, hook, hooks, watch, handoff, tree or link. Run 'sy --help'.".to_owned()),
     }
 }
 
@@ -7995,6 +8013,335 @@ fn sessions_hook(
 }
 
 /// `sy sessions watch`: one look at the session logs (L5.3), or `on|off <app>` to switch one.
+/// `sy sessions handoff offer|accept|cancel|list|notices` (Stage L L5.7).
+fn sessions_handoff(
+    store: &sy_session::registry::Store,
+    args: &[String],
+    json: bool,
+) -> (u8, String) {
+    use sy_session::handoff as h;
+    const VALUED: [&str; 14] = [
+        "--to",
+        "--to-session",
+        "--next",
+        "--last",
+        "--blocked",
+        "--pass",
+        "--let-go",
+        "--project",
+        "--baton",
+        "--root",
+        "--db",
+        "--id",
+        "--why",
+        "--store",
+    ];
+    let pos = positionals(args, &VALUED);
+    let list = |name: &str| -> Vec<String> {
+        flag(args, name)
+            .map(|v| {
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    match pos.get(1).copied() {
+        Some("offer") => {
+            let Some(from) = pos.get(2) else {
+                return (
+                    2,
+                    "sy sessions handoff offer: name the session handing off".to_owned(),
+                );
+            };
+            let (Some(to), Some(next)) = (flag(args, "--to"), flag(args, "--next")) else {
+                return (
+                    2,
+                    "sy sessions handoff offer: --to <app> and --next <text> are needed".to_owned(),
+                );
+            };
+            let mut fields = vec![("Next action".to_owned(), next.to_owned())];
+            if let Some(v) = flag(args, "--last") {
+                fields.push(("Last action".to_owned(), v.to_owned()));
+            }
+            if let Some(v) = flag(args, "--blocked") {
+                fields.push(("Blocked on".to_owned(), v.to_owned()));
+            }
+            let ask = h::Ask {
+                from: (*from).to_owned(),
+                to_surface: to.to_owned(),
+                to_session: flag(args, "--to-session").map(str::to_owned),
+                project: flag(args, "--project").map(str::to_owned),
+                baton: flag(args, "--baton").map(str::to_owned),
+                root: flag(args, "--root").map(std::path::PathBuf::from),
+                fields,
+                pass: list("--pass"),
+                let_go: list("--let-go"),
+            };
+            let o = match h::offer(store, &ask) {
+                Ok(o) => o,
+                Err(e) => return (1, format!("sy sessions handoff offer: {e}")),
+            };
+            let saved = match (&o.proposal, flag(args, "--root")) {
+                (Some(p), Some(root)) => {
+                    let mut store_args = vec![root.to_owned()];
+                    if let Some(db) = flag(args, "--db") {
+                        store_args.extend(["--db".to_owned(), db.to_owned()]);
+                    }
+                    Some(save_and_show(
+                        "sessions handoff offer",
+                        &store_args,
+                        p,
+                        json,
+                    ))
+                }
+                _ => None,
+            };
+            if let Some((code, _)) = &saved
+                && *code != 0
+            {
+                return saved.unwrap_or_default();
+            }
+            if json {
+                let mut v = serde_json::to_value(&o.handoff).unwrap_or_default();
+                if let Some((_, text)) = &saved {
+                    v["proposal"] = serde_json::from_str(text).unwrap_or_default();
+                }
+                return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+            }
+            let mut out = format!(
+                "Handoff {} offered to {}.\n\nThe ready prompt:\n\n{}\n\nThe notice ({} session(s) told):\n{}\n",
+                o.handoff.id,
+                o.handoff.to.surface,
+                o.handoff.prompt,
+                o.handoff.told.len(),
+                o.handoff.notice
+            );
+            match saved {
+                Some((_, text)) => out.push_str(&format!("\nThe baton:\n{text}\n")),
+                None if ask.baton.is_some() => {
+                    out.push_str("\nThe baton already reads so; nothing to change.\n");
+                }
+                None => {}
+            }
+            (0, out)
+        }
+        Some("accept") => {
+            let (Some(id), Some(session)) = (pos.get(2), flag(args, "--id")) else {
+                return (
+                    2,
+                    "sy sessions handoff accept: <handoff> --id <your session>".to_owned(),
+                );
+            };
+            match h::accept(store, id, session) {
+                Ok(a) if json => (0, serde_json::to_string_pretty(&a).unwrap_or_default()),
+                Ok(a) => {
+                    let mut out = format!(
+                        "{session} took over from {} ({}).\n",
+                        a.handoff.from.session, a.handoff.from.surface
+                    );
+                    for v in &a.passed {
+                        out.push_str(&format!(
+                            "  passed: {}; put this on your commits: {}\n",
+                            v.lease.target.words(),
+                            sy_session::lease::trailer(&v.lease)
+                        ));
+                    }
+                    for m in a.handoff.leases.iter().filter(|m| m.state == "ran-out") {
+                        out.push_str(&format!("  ran out before the handoff: {}\n", m.target));
+                    }
+                    if let Some(b) = &a.handoff.baton {
+                        out.push_str(&format!("Read the baton first: {b}\n"));
+                    }
+                    (0, out)
+                }
+                Err(e) => (1, format!("sy sessions handoff accept: {e}")),
+            }
+        }
+        Some("cancel") => {
+            let Some(id) = pos.get(2) else {
+                return (
+                    2,
+                    "sy sessions handoff cancel: <handoff> [--why <text>]".to_owned(),
+                );
+            };
+            match h::cancel(
+                store,
+                id,
+                flag(args, "--why").unwrap_or("cancelled at a terminal"),
+            ) {
+                Ok(x) => (
+                    0,
+                    format!(
+                        "{} was cancelled; its leases stay with {}",
+                        x.id, x.from.session
+                    ),
+                ),
+                Err(e) => (1, format!("sy sessions handoff cancel: {e}")),
+            }
+        }
+        Some("list") => match h::list(store) {
+            Ok(l) if json => (0, serde_json::to_string_pretty(&l).unwrap_or_default()),
+            Ok(l) if l.is_empty() => (0, "No handoffs.".to_owned()),
+            Ok(l) => (
+                0,
+                l.iter()
+                    .map(|x| {
+                        format!(
+                            "{}  {:<9} {} ({}) → {}{}  {}",
+                            x.created,
+                            x.state,
+                            x.from.session,
+                            x.from.surface,
+                            x.to.surface,
+                            x.to.session
+                                .as_ref()
+                                .map(|s| format!(" ({s})"))
+                                .unwrap_or_default(),
+                            x.id
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Err(e) => (2, format!("sy sessions handoff list: {e}")),
+        },
+        Some("notices") => {
+            let Some(session) = flag(args, "--id") else {
+                return (2, "sy sessions handoff notices: --id <session>".to_owned());
+            };
+            match h::take_notices(store, session) {
+                Ok(n) if json => (0, serde_json::to_string_pretty(&n).unwrap_or_default()),
+                Ok(n) => (
+                    0,
+                    n.iter()
+                        .map(|x| x.notice.clone())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                Err(e) => (2, format!("sy sessions handoff notices: {e}")),
+            }
+        }
+        _ => (
+            2,
+            "sy sessions handoff: offer, accept, cancel, list or notices. Run 'sy --help'."
+                .to_owned(),
+        ),
+    }
+}
+
+/// `sy sessions tree [<repo>]` (Stage L L5.7): the family tree.
+fn sessions_tree(store: &sy_session::registry::Store, args: &[String], json: bool) -> (u8, String) {
+    let pos = positionals(args, &["--store"]);
+    let repo = match pos.get(1) {
+        Some(dir) => match sy_session::registry::locate(std::path::Path::new(dir)) {
+            Ok((r, _, _)) => Some(r),
+            Err(e) => return (2, format!("sy sessions tree: {e}")),
+        },
+        None => None,
+    };
+    let t = match sy_session::family::tree(store, repo.as_deref()) {
+        Ok(t) => t,
+        Err(e) => return (2, format!("sy sessions tree: {e}")),
+    };
+    if json {
+        return (0, serde_json::to_string_pretty(&t).unwrap_or_default());
+    }
+    if t.nodes.is_empty() {
+        return (0, "No sessions.".to_owned());
+    }
+    fn draw(
+        t: &sy_session::family::FamilyTree,
+        id: &str,
+        depth: usize,
+        out: &mut Vec<String>,
+        seen: &mut Vec<String>,
+    ) {
+        if seen.iter().any(|s| s == id) {
+            return;
+        }
+        seen.push(id.to_owned());
+        let Some(n) = t.nodes.iter().find(|n| n.member.session == id) else {
+            return;
+        };
+        let how = t
+            .edges
+            .iter()
+            .find(|e| e.to.as_deref() == Some(id))
+            .map(|e| {
+                format!(
+                    "{}{}",
+                    e.how.words(),
+                    e.via
+                        .as_ref()
+                        .map(|v| format!(" · {v}"))
+                        .unwrap_or_default()
+                )
+            })
+            .unwrap_or_else(|| "started".to_owned());
+        out.push(format!(
+            "{}{} ({}) {} · {} · {}",
+            "  ".repeat(depth),
+            n.member.session,
+            if n.member.surface.is_empty() {
+                "?"
+            } else {
+                &n.member.surface
+            },
+            how,
+            n.began,
+            n.state
+        ));
+        for e in t.edges.iter().filter(|e| e.from == id) {
+            match &e.to {
+                Some(c) => draw(t, c, depth + 1, out, seen),
+                None => out.push(format!(
+                    "{}→ {} (handoff not taken yet{})",
+                    "  ".repeat(depth + 1),
+                    e.to_surface.as_deref().unwrap_or("?"),
+                    e.via
+                        .as_ref()
+                        .map(|v| format!(" · {v}"))
+                        .unwrap_or_default()
+                )),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen = Vec::new();
+    for n in &t.nodes {
+        if n.member.parent.is_none() {
+            draw(&t, &n.member.session, 0, &mut out, &mut seen);
+        }
+    }
+    (0, out.join("\n"))
+}
+
+/// `sy sessions link <session> <parent> fork|side-chat|took-over [--via <text>]` (L5.7).
+fn sessions_link(store: &sy_session::registry::Store, args: &[String], json: bool) -> (u8, String) {
+    let pos = positionals(args, &["--via", "--store"]);
+    let (Some(child), Some(parent), Some(how)) = (pos.get(1), pos.get(2), pos.get(3)) else {
+        return (
+            2,
+            "sy sessions link: <session> <parent> fork|side-chat|took-over [--via <text>]"
+                .to_owned(),
+        );
+    };
+    let Some(how) = sy_session::family::FamilyHow::parse(how) else {
+        return (
+            2,
+            format!("sy sessions link: {how} isn't fork, side-chat or took-over"),
+        );
+    };
+    match sy_session::family::link(store, child, parent, how, flag(args, "--via")) {
+        Ok(m) if json => (0, serde_json::to_string_pretty(&m).unwrap_or_default()),
+        Ok(m) => (0, format!("{} {} from {parent}", m.session, how.words())),
+        Err(e) => (1, format!("sy sessions link: {e}")),
+    }
+}
+
 fn sessions_watch(store: &sy_session::registry::Store, pos: &[&str], json: bool) -> (u8, String) {
     use sy_session::logwatch as lw;
     match (pos.get(1).copied(), pos.get(2).copied()) {

@@ -114,6 +114,11 @@ fn family_names_every_kind_and_new_kinds_fall_through() {
         ("device-removed", "lease"),
         ("gate", "gate"),
         ("handoff", "handoff"),
+        ("handoff-accepted", "handoff"),
+        ("handoff-cancelled", "handoff"),
+        ("handoff-lapsed", "handoff"),
+        ("lease-passed", "handoff"),
+        ("family", "handoff"),
         ("something-new", "other"),
     ] {
         assert_eq!(stream::family(k), f, "{k}");

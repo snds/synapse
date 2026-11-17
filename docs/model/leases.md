@@ -100,6 +100,7 @@ What happened goes to the git ledger as entries of kind `lease`, `lease-released
 |---|---|
 | L5.5 claims on context items | `LeaseTarget::item`, and `grant` for each claim |
 | L5.6 scoring and the pre-commit guard | `fence` on the commit message; contested pairs from `list` |
+| L5.7 handoffs | Built: a lease named in a handoff is kept for the next session and passed as a new grant ([handoffs.md](handoffs.md)) |
 | L5.8 the event stream | Lease entries in the ledger; signed leases to send |
 | L5.9 the transport | `receive` for each lease that arrives |
 | L5.13 pairing | Replace the interim key; call `trust` |

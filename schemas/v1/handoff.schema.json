@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:handoff",
+  "title": "Handoff (one session passes its work to the next)",
+  "description": "A handoff as the hub keeps it (plan 18 §6.2, Stage L item L5.7): the session handing off, the app it goes to, the baton fields it sets (written through the writer as a proposal, never by the hub), the leases kept for the next session or let go, the ready prompt, and the notice the other live sessions get. Every text is built from typed fields: baton fields are one line with no marker. Lives in the hub's SQLite; its history goes to the git ledger.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "repo", "from", "to", "fields", "leases", "prompt", "notice", "told", "seen", "state", "at", "created"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^h-[0-9a-f]{16}$" },
+    "repo": { "type": "string", "minLength": 1, "description": "The repository, as its shared git folder on the hub's machine." },
+    "from": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session", "surface", "agent", "device"],
+      "properties": {
+        "session": { "type": "string", "minLength": 1 },
+        "surface": { "type": "string", "minLength": 1 },
+        "agent": { "type": "string" },
+        "device": { "type": "string", "minLength": 1 }
+      }
+    },
+    "to": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface"],
+      "properties": {
+        "surface": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,40}$", "description": "The app the work goes to." },
+        "session": { "type": ["string", "null"], "minLength": 1, "description": "The session that took it, or the one it was offered to." }
+      }
+    },
+    "project": { "type": ["string", "null"], "maxLength": 80 },
+    "baton": {
+      "oneOf": [{ "$ref": "urn:sy:schema:v1:common#/$defs/relPath" }, { "type": "null" }],
+      "description": "The project's baton, relative to the workspace root."
+    },
+    "fields": {
+      "type": "array",
+      "description": "The baton's Live handoff fields this handoff sets. Next action is required.",
+      "contains": { "type": "object", "properties": { "label": { "const": "Next action" } } },
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "value"],
+        "properties": {
+          "label": { "enum": ["Next action", "Last action", "Current focus", "Working set", "Open decisions", "Blocked on", "In-flight", "Agent thread"] },
+          "value": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "^[^\\r\\n]*$", "not": { "pattern": "<!--" } }
+        }
+      }
+    },
+    "leases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lease", "target", "state"],
+        "properties": {
+          "lease": { "type": "string", "minLength": 2 },
+          "target": { "type": "string", "minLength": 1 },
+          "state": { "enum": ["kept", "passed", "ran-out", "let-go", "returned"] },
+          "new_lease": { "type": ["string", "null"] },
+          "grant": { "type": ["integer", "null"], "minimum": 1 }
+        },
+        "if": { "properties": { "state": { "const": "passed" } } },
+        "then": { "required": ["new_lease", "grant"], "properties": { "new_lease": { "type": "string" }, "grant": { "type": "integer" } } }
+      }
+    },
+    "prompt": { "type": "string", "minLength": 1 },
+    "notice": { "type": "string", "minLength": 1 },
+    "told": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "seen": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "state": { "enum": ["offered", "accepted", "cancelled", "lapsed"] },
+    "at": { "type": "integer", "minimum": 0 },
+    "created": { "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime" },
+    "ended_at": { "type": ["integer", "null"], "minimum": 0 }
+  }
+}

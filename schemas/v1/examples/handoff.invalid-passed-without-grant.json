@@ -1,0 +1,54 @@
+{
+  "id": "h-4f1a9c2e7b3d5a60",
+  "repo": "/Users/sean/Projects/synapse/.git",
+  "from": {
+    "session": "cc-45f56b68",
+    "surface": "claude-code",
+    "agent": "Claude Opus",
+    "device": "d-0f3e9a1c2b4d5e6f708192a3b4c5d6e7"
+  },
+  "to": {
+    "surface": "codex",
+    "session": "codex-7d21"
+  },
+  "project": "26-synapse",
+  "baton": "07-projects/26-synapse/SESSION-STATE.md",
+  "fields": [
+    {
+      "label": "Next action",
+      "value": "Build the tray fallback on codex/tray-fallback; L5.6 waits on it."
+    },
+    {
+      "label": "Last action",
+      "value": "Handed to Codex with the baton and the main.rs lease."
+    }
+  ],
+  "leases": [
+    {
+      "lease": "lease-8a1b2c3d4e5f6071",
+      "target": "crates/sy-service/src/main.rs",
+      "state": "passed",
+      "new_lease": null,
+      "grant": 4
+    },
+    {
+      "lease": "lease-1a2b3c4d5e6f7081",
+      "target": "skill 03-skills/figma-use/SKILL.md",
+      "state": "let-go",
+      "new_lease": null,
+      "grant": null
+    }
+  ],
+  "prompt": "You are taking over 26-synapse from claude-code session cc-45f56b68.\n1. Accept the handoff first: `sy sessions handoff accept h-4f1a9c2e7b3d5a60 --id <your session id>`.\n2. Read the baton first: 07-projects/26-synapse/SESSION-STATE.md, its Live handoff section.\n3. Then the next action: Build the tray fallback on codex/tray-fallback; L5.6 waits on it.",
+  "notice": "26-synapse passes from claude-code to codex at 2026-11-16T11:30:00Z. crates/sy-service/src/main.rs move with it. skill 03-skills/figma-use/SKILL.md are let go.",
+  "told": [
+    "cursor-2b9e"
+  ],
+  "seen": [
+    "cursor-2b9e"
+  ],
+  "state": "accepted",
+  "at": 1795347000,
+  "created": "2026-11-16T11:30:00Z",
+  "ended_at": 1795347300
+}

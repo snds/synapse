@@ -89,6 +89,8 @@ pub fn family(kind: &str) -> &'static str {
         "claim" | "release" | "reserve" | "paused" | "cleared" => "claim",
         "device-removed" => "lease",
         "gate" => "gate",
+        // A lease passed in a handoff, and the family tree's links, belong with handoffs (L5.7).
+        "lease-passed" | "family" => "handoff",
         k if k == "lease" || k.starts_with("lease-") => "lease",
         k if k == "handoff" || k.starts_with("handoff-") => "handoff",
         _ => "other",

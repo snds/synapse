@@ -9,11 +9,13 @@
 //! - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules.
 //! - **JSON fields** change in place (`json`), and **saved proposals** wait for review in the
 //!   app's data folder (`store`).
+//! - **A baton's Live handoff fields** change in place, one line each (`baton`, Stage L L5.7).
 //! - **The Library's editor** opens and saves files by the same rules (`editor`), with a
 //!   three-way merge when a file changed meanwhile (`merge`).
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 8 (E6).
 
+pub mod baton;
 pub mod editor;
 pub mod edits;
 pub mod encoding;
