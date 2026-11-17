@@ -18,7 +18,9 @@ from referencing import Registry, Resource
 ROOT = Path(__file__).resolve().parent.parent / "schemas" / "v1"
 # Committed data files and the schema each must pass.
 DATA = {"catalog/surfaces.json": "surface-catalog", "catalog/standards.json": "standards",
-        "brand/brand.json": "brand", "brand/name-ledger.json": "name-ledger"}
+        "brand/brand.json": "brand", "brand/name-ledger.json": "name-ledger",
+        **{f"docs/model/dialects/{d}.dialect.json": "dialect"
+           for d in ("layered", "para", "zettelkasten", "neutral")}}
 
 
 def load_registry():

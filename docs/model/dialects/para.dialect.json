@@ -1,0 +1,19 @@
+{
+  "id": "para",
+  "name": "PARA (projects, areas, resources, archive)",
+  "model_version": "1.0",
+  "detect": {
+    "all": ["*Areas/**", "*Resources/**"],
+    "any": ["*Projects/**", "*Archive/**", "*Archives/**"]
+  },
+  "extends": "obsidian-vault",
+  "layout": [
+    { "match": "*Projects/*/README.md", "type": "project" },
+    { "match": "*Projects/**/*.md", "type": "note", "subtype": "project-note" },
+    { "match": "*Areas/**/*.md", "type": "context", "subtype": "area" },
+    { "match": "*Resources/**/*.md", "type": "knowledge", "subtype": "resource" },
+    { "match": "*Archive/**", "type": "archive" },
+    { "match": "*Archives/**", "type": "archive" }
+  ],
+  "note": "Tiago Forte's PARA folders, plain (Projects) or numbered (1 Projects, 01-Projects). A project folder's README is the project; its other notes belong to it. Areas are ongoing context, resources are knowledge, and the archive is read-only. Other files fall through to the Obsidian vault's rules: settings, templates, assets, data and code."
+}

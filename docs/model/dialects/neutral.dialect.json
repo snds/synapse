@@ -1,0 +1,26 @@
+{
+  "id": "neutral",
+  "name": "Neutral fallback",
+  "model_version": "1.0",
+  "fallback": true,
+  "extends": "obsidian-vault",
+  "layout": [
+    { "match": "**/SKILL.md", "type": "skill" },
+    { "match": "**/*.markdown", "type": "note" },
+    { "match": "**/*.org", "type": "note" },
+    { "match": "**/*.rst", "type": "note" },
+    { "match": "**/*.adoc", "type": "note" },
+    { "match": "**/LICENSE*", "type": "reference", "subtype": "licence" },
+    { "match": "**/COPYING*", "type": "reference", "subtype": "licence" },
+    { "match": "**/Makefile", "type": "code" },
+    { "match": "**/Dockerfile", "type": "code" },
+    { "match": "**/.editorconfig", "type": "app-config" },
+    { "match": "**/.prettierrc", "type": "app-config" },
+    { "match": "**/.vscode/**", "type": "app-config", "subtype": "vscode" },
+    { "match": "**/*.docx", "type": "asset" },
+    { "match": "**/*.xlsx", "type": "asset" },
+    { "match": "**/*.pptx", "type": "asset" },
+    { "match": "**/*.zip", "type": "asset" }
+  ],
+  "note": "The shape used when no other dialect fits. It never fails: Markdown and other text become notes, known files get their usual types through the Obsidian vault's rules, and anything still unmatched becomes data with the subtype unclassified, so no file is ever dropped or left unknown."
+}

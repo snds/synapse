@@ -1,0 +1,19 @@
+{
+  "id": "layered",
+  "name": "Layered (context, projects, knowledge)",
+  "model_version": "1.0",
+  "detect": {
+    "all": ["03-skills/**"],
+    "any": ["06-context/**", "07-projects/**", "08-knowledge/**", ".wsx/**"]
+  },
+  "extends": "snds-workspace",
+  "layout": [
+    { "match": ".wsx/**", "type": "tool", "subtype": "embedded-engine" },
+    { "match": "wsx.py", "type": "tool" },
+    { "match": "wsx.cmd", "type": "tool" },
+    { "match": "COMMANDS.md", "type": "reference", "subtype": "tool-docs" },
+    { "match": "HOME.md", "type": "nav" },
+    { "match": "adapters/**", "type": "adapter", "subtype": "emitted" }
+  ],
+  "note": "Sean's numbered layers (03-skills, 06-context, 07-projects, 08-knowledge) as wsx makes them. Its rules are the files wsx adds beside the numbered folders: its CLI copy, the command cheat sheet, the home page and the adapters `wsx emit` writes. Everything else comes from snds-workspace.layout.json. None of these files sit in Sean's own workspace, so it indexes exactly as it did before the dialect layer. sy-plan's `wsx` layout composes these same rules, so the two never drift apart."
+}

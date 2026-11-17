@@ -6,6 +6,7 @@
 /// The model version this crate implements.
 pub const MODEL_VERSION: &str = "1.0";
 
+pub mod dialect;
 pub mod id;
 pub mod layout;
 pub mod markers;

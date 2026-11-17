@@ -5,12 +5,14 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
 use rayon::prelude::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use sy_model::layout::{Class, Layout};
 
+use crate::dialect::Dialect;
 use crate::parse::{self, Frontmatter};
 
 /// Bumped when the table layout changes; an older index is dropped and rebuilt (it's a cache).
@@ -92,11 +94,11 @@ pub struct NodeInfo {
 pub struct Index {
     conn: Connection,
     root: PathBuf,
-    layout: Layout,
+    dialect: Arc<dyn Dialect>,
 }
 
-struct Stat {
-    rel: String,
+pub(crate) struct Stat {
+    pub(crate) rel: String,
     size: i64,
     mtime: i64,
 }
@@ -125,7 +127,10 @@ impl Index {
 
     /// Opens (or creates) an index. It caches workspace text, so the file is readable by the user
     /// only, and so is its folder when the index created it or it's the app's own (item 11).
-    pub fn open(db: &Path, root: &Path, layout: Layout) -> Result<Self> {
+    ///
+    /// `dialect` classifies the files: a [`Layout`] on its own, or one picked by
+    /// [`crate::Dialects::detect`].
+    pub fn open(db: &Path, root: &Path, dialect: impl Dialect + 'static) -> Result<Self> {
         if let Some(dir) = db.parent() {
             let fresh = !dir.exists();
             std::fs::create_dir_all(dir)?;
@@ -138,7 +143,7 @@ impl Index {
         }
         let conn = Connection::open(db)?;
         private(db, 0o600); // before the WAL files exist, which SQLite creates with its mode
-        let ix = Self::setup(conn, root, layout)?;
+        let ix = Self::setup(conn, root, Arc::new(dialect))?;
         for suffix in ["-wal", "-shm"] {
             let mut p = db.as_os_str().to_owned();
             p.push(suffix);
@@ -147,11 +152,11 @@ impl Index {
         Ok(ix)
     }
 
-    pub fn open_in_memory(root: &Path, layout: Layout) -> Result<Self> {
-        Self::setup(Connection::open_in_memory()?, root, layout)
+    pub fn open_in_memory(root: &Path, dialect: impl Dialect + 'static) -> Result<Self> {
+        Self::setup(Connection::open_in_memory()?, root, Arc::new(dialect))
     }
 
-    fn setup(conn: Connection, root: &Path, layout: Layout) -> Result<Self> {
+    fn setup(conn: Connection, root: &Path, dialect: Arc<dyn Dialect>) -> Result<Self> {
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
         conn.execute_batch("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")?;
         // History, not cache: kept when the cache's tables are rebuilt.
@@ -165,9 +170,10 @@ impl Index {
                 r.get(0)
             })
             .optional()?;
-        // The layout decides each file's class, and an unchanged file keeps the class it was given;
-        // so a different layout (an update that adds a rule) rebuilds the cache, as a schema does.
-        let layout_now = blake3::hash(format!("{layout:?}").as_bytes())
+        // The dialect decides each file's class, and an unchanged file keeps the class it was given;
+        // so a different one (an update that adds a rule) rebuilds the cache, as a schema does. A
+        // bare layout map's fingerprint is the layout itself, as it was before dialects.
+        let layout_now = blake3::hash(dialect.fingerprint().as_bytes())
             .to_hex()
             .to_string();
         let layout_was: Option<String> = conn
@@ -202,7 +208,7 @@ impl Index {
         Ok(Self {
             conn,
             root: root.to_path_buf(),
-            layout,
+            dialect,
         })
     }
 
@@ -402,9 +408,14 @@ impl Index {
         &self.root
     }
 
-    /// The layout it reads files with.
+    /// The layout it reads files with: the dialect's full layout map.
     pub fn layout(&self) -> &Layout {
-        &self.layout
+        self.dialect.layout()
+    }
+
+    /// The dialect it reads files with.
+    pub fn dialect(&self) -> &dyn Dialect {
+        self.dialect.as_ref()
     }
 
     /// Every indexed file, by path, as the checks read it.
@@ -513,39 +524,8 @@ pub struct EdgeRow {
 }
 
 impl Index {
-    /// Every file to index, plus the nested repositories met on the way. A folder holding its own
-    /// `.git` is a separate project: it is recorded once and never walked into, so its code and
-    /// files stay out of this workspace's index.
     fn walk(&self) -> (Vec<Stat>, Vec<String>) {
-        let root = self.root.clone();
-        let nested = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let found = nested.clone();
-        let walker = ignore::WalkBuilder::new(&self.root)
-            .hidden(false)
-            .filter_entry(move |e| {
-                if e.file_name() == ".git" {
-                    return false;
-                }
-                let is_dir = e.file_type().is_some_and(|t| t.is_dir());
-                if is_dir && e.depth() > 0 && e.path().join(".git").exists() {
-                    if let Some(rel) = relative(&root, e.path()) {
-                        found.lock().unwrap().push(rel);
-                    }
-                    return false;
-                }
-                true
-            })
-            .build();
-        let stats = walker
-            .flatten()
-            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-            .filter_map(|e| {
-                let rel = relative(&self.root, e.path())?;
-                e.metadata().ok().map(|m| stat(rel, &m))
-            })
-            .collect();
-        let nested = std::mem::take(&mut *nested.lock().unwrap());
-        (stats, nested)
+        walk(&self.root)
     }
 
     fn known(&self) -> Result<HashMap<String, Known>> {
@@ -573,7 +553,7 @@ impl Index {
         known: &HashMap<String, Known>,
     ) -> Result<Report> {
         let root = self.root.clone();
-        let layout = &self.layout;
+        let dialect = &self.dialect;
         // Read, hash, classify and parse in parallel. A file whose bytes didn't change (only its
         // modified time did) is recorded without re-parsing.
         let rows: Vec<Option<Row>> = changed
@@ -597,7 +577,7 @@ impl Index {
                 let same = known
                     .get(&s.rel)
                     .is_some_and(|k| k.hash.as_deref() == Some(hash.as_slice()));
-                let (class, node_type, subtype, reason) = match layout.classify(&s.rel) {
+                let (class, node_type, subtype, reason) = match dialect.classify(&s.rel) {
                     Class::Typed { node_type, subtype } => {
                         ("typed", Some(node_type), subtype.map(str::to_owned), None)
                     }
@@ -719,6 +699,41 @@ impl Index {
         tx.commit()?;
         Ok(report)
     }
+}
+
+/// Every file to index, plus the nested repositories met on the way. A folder holding its own
+/// `.git` is a separate project: it is recorded once and never walked into, so its code and
+/// files stay out of this workspace's index.
+pub(crate) fn walk(root: &Path) -> (Vec<Stat>, Vec<String>) {
+    let base = root.to_path_buf();
+    let nested = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let found = nested.clone();
+    let walker = ignore::WalkBuilder::new(root)
+        .hidden(false)
+        .filter_entry(move |e| {
+            if e.file_name() == ".git" {
+                return false;
+            }
+            let is_dir = e.file_type().is_some_and(|t| t.is_dir());
+            if is_dir && e.depth() > 0 && e.path().join(".git").exists() {
+                if let Some(rel) = relative(&base, e.path()) {
+                    found.lock().unwrap().push(rel);
+                }
+                return false;
+            }
+            true
+        })
+        .build();
+    let stats = walker
+        .flatten()
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let rel = relative(root, e.path())?;
+            e.metadata().ok().map(|m| stat(rel, &m))
+        })
+        .collect();
+    let nested = std::mem::take(&mut *nested.lock().unwrap());
+    (stats, nested)
 }
 
 struct Known {

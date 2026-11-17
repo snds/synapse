@@ -1,0 +1,35 @@
+{
+  "id": "zettelkasten",
+  "name": "Zettelkasten (a slip box of linked notes)",
+  "model_version": "1.0",
+  "detect": {
+    "any": [
+      "**/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*.md",
+      "zettelkasten/**",
+      "Zettelkasten/**",
+      "slipbox/**",
+      "Slipbox/**",
+      "zettels/**",
+      "Zettels/**"
+    ]
+  },
+  "extends": "obsidian-vault",
+  "layout": [
+    { "match": "**/[Tt]emplates/**", "type": "template" },
+    { "match": "**/[Aa]rchive/**", "type": "archive" },
+    { "match": "**/[Ii]nbox/**/*.md", "type": "note", "subtype": "fleeting" },
+    { "match": "**/[Ff]leeting/**/*.md", "type": "note", "subtype": "fleeting" },
+    { "match": "**/[Ll]iterature/**/*.md", "type": "knowledge", "subtype": "literature" },
+    { "match": "**/[Ss]ources/**/*.md", "type": "knowledge", "subtype": "literature" },
+    { "match": "**/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*.md", "type": "knowledge", "subtype": "permanent" },
+    { "match": "**/index.md", "type": "nav", "subtype": "structure" },
+    { "match": "**/Index.md", "type": "nav", "subtype": "structure" },
+    { "match": "**/*MOC*.md", "type": "nav", "subtype": "structure" },
+    { "match": "**/[Ss]tructure/**/*.md", "type": "nav", "subtype": "structure" },
+    { "match": "[Zz]ettelkasten/**/*.md", "type": "knowledge", "subtype": "permanent" },
+    { "match": "[Ss]lipbox/**/*.md", "type": "knowledge", "subtype": "permanent" },
+    { "match": "[Zz]ettels/**/*.md", "type": "knowledge", "subtype": "permanent" },
+    { "match": "**/[Pp]ermanent/**/*.md", "type": "knowledge", "subtype": "permanent" }
+  ],
+  "note": "Niklas Luhmann's slip box, as Obsidian and plain-folder users keep it. Notes named with a 12-digit or longer timestamp, or kept in a zettelkasten, slipbox or permanent folder, are permanent notes (knowledge). Inbox and fleeting notes are notes; literature and source notes are knowledge about a source; index, structure and MOC notes are navigation. Other files fall through to the Obsidian vault's rules."
+}
