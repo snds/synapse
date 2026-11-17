@@ -28,8 +28,8 @@
     "@tanstack/react-query": "^5.104.3",
     "@tanstack/react-router": "^1.170.44",
     "@tauri-apps/api": "^2.12.4",
-    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.1.0-pre.1.tgz",
-    "@unicron/ui": "file:vendor/unicron/unicron-ui-1.1.0-pre.1.tgz",
+    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.1.0.tgz",
+    "@unicron/ui": "file:vendor/unicron/unicron-ui-1.1.0.tgz",
     "graphology-types": "^0.24.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -51,6 +51,6 @@
     "vite": "^6.3.0"
   },
   "overrides": {
-    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.1.0-pre.1.tgz"
+    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-1.1.0.tgz"
   }
 }
