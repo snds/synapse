@@ -108,6 +108,14 @@ fn s(d: &str) -> Value {
     json!({"type": "string", "description": d})
 }
 
+/// Synapse's harness (L1.4) refuses a proposal that names no workspace rule (plan 18 T2).
+const RULE: &str = "the workspace rule this serves: a path with an optional #section (the contract, the routing map, a framework or reference), a session rule's id, or layout:<pattern>. Required: a change that serves no rule is refused";
+
+/// The change's guess, test and window for the change evaluator (plan 16; gate 6).
+fn effect() -> Value {
+    json!({"type": "object", "description": "required: what the change should improve and how to tell: guess (one sentence), test (a change-ledger test: route, check, repeat or cost), window_days", "properties": {"guess": {"type": "string"}, "test": {"type": "object"}, "window_days": {"type": "integer", "minimum": 1}}})
+}
+
 /// Every tool, in the order an agent usually needs them.
 pub fn specs() -> Vec<Spec> {
     vec![
@@ -179,6 +187,8 @@ pub fn specs() -> Vec<Spec> {
                 "files": {"type": "array", "description": "new files", "items": {"type": "object", "properties": {"path": s("where the file goes"), "text": s("its whole text")}, "required": ["path", "text"], "additionalProperties": false}},
                 "issue": s("a Health issue's id: the edits fix it, and Synapse checks they do"),
                 "harness": {"type": "object", "description": "a harness proposal with its evidence: harness, run, task, required, friction, change, proof"},
+                "rule": s(RULE),
+                "effect": effect(),
             }),
             required: &[],
         },
@@ -199,6 +209,8 @@ pub fn specs() -> Vec<Spec> {
                 "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20, "description": "the items to retire, or the one to move"},
                 "to": s("for a move: the new path"),
                 "why": s("the request or rule it serves, in one sentence"),
+                "rule": s(RULE),
+                "effect": effect(),
             }),
             required: &["paths", "why"],
         },

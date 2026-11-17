@@ -15,7 +15,8 @@ use crate::api::Shared;
 use crate::guard::{self, Guards};
 use crate::server::{self, Client};
 
-const LAYOUT: &str = r#"{"name": "t", "layout": [{"match": "AGENTS.md", "type": "workspace"}]}"#;
+const LAYOUT: &str = r#"{"name": "t", "layout": [{"match": "AGENTS.md", "type": "workspace"},
+    {"match": "_archive/**", "type": "archive"}, {"match": "notes/**/*.md", "type": "note"}]}"#;
 const PLAN_MD: &str = "notes/plan.md";
 const OLD_MD: &str = "notes/old.md";
 
@@ -104,8 +105,17 @@ fn app_watching(socket: &Path) -> Receiver<Value> {
     rx
 }
 
+/// The rule and the effect Synapse's harness asks of every proposal (L1.4), so a call reaches the
+/// guard.
+fn gated(mut args: Value) -> Value {
+    args["rule"] = json!("AGENTS.md#rules");
+    args["effect"] = json!({"guess": "The roadmap replaces the old plan notes.", "test": {"type": "repeat", "pattern": "old-plan"}, "window_days": 30});
+    args
+}
+
 /// The agent's destructive call, on its own thread (it waits for the person).
 fn retire(w: &World, args: Value) -> std::thread::JoinHandle<Outcome> {
+    let args = gated(args);
     let s = Surface {
         root: w.surface.root.clone(),
         layout: w.surface.layout.clone(),
@@ -137,7 +147,7 @@ fn x4_with_no_app_it_refuses_at_once() {
     let start = Instant::now();
     let (text, err) = w.surface.call(
         "propose_retire",
-        &json!({"paths": [PLAN_MD], "why": "done"}),
+        &gated(json!({"paths": [PLAN_MD], "why": "done"})),
         Some("claude-code"),
     );
     assert!(err, "{text}");
@@ -154,7 +164,7 @@ fn x4_with_no_app_it_refuses_at_once() {
     });
     let (text, err) = gone.surface.call(
         "propose_retire",
-        &json!({"paths": [PLAN_MD], "why": "done"}),
+        &gated(json!({"paths": [PLAN_MD], "why": "done"})),
         None,
     );
     assert!(err && text == guard::NO_APP, "{text}");

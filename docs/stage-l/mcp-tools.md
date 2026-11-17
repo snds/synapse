@@ -32,7 +32,7 @@ The code is `crates/sy-service/src/mcp/`.
 | `proposals` | read-only | Proposals and where each stands, or one with its diff and review context | L1.5 |
 | `propose_change` | creates | Edits, new files, a fix for one Health issue, or a harness proposal, saved for review | L1.5, L1.7, L2.8, L4.6 |
 | `harness_gate` | creates | Runs a harness's checks and records the verdict; can hand the run to a person | Stage H |
-| `propose_retire` | destructive | Proposes retiring items into `_archive/`, or moving one item | L2.8, L3.7, L4.6 |
+| `propose_retire` | destructive | Proposes retiring items into the layout's archive (`_archive/` in Sean's), or moving one item | L2.8, L3.7, L4.6 |
 
 That leaves two of the twelve places free.
 Sources (L2) add to `search` and `read` rather than taking a new tool.
@@ -77,12 +77,13 @@ The context packer (L1.3) packs items the same way.
 - `propose_change` and `propose_retire` save through `sy-write`, with compare-and-swap and exact undo.
 - Each proposal's reason names the agent app that made it, from its MCP handshake.
 - `propose_change` returns the review context's verdict (plan 12). `proposals` shows the full review context.
+- Both pass Synapse's own harness first (L1.4, [own-harness.md](own-harness.md)). Each names the workspace `rule` it serves and its `effect` (guess, test, window). A refused proposal is never saved, and a destructive one is refused before anyone is asked.
 - The writer can now remove a file (`Change::remove`). A move or a retirement is a new file plus a removal, in one proposal. Undo puts every byte back.
 
 ## What later items build on this
 
 - **L1.2** adds `sy-service --mcp` to each agent app.
-- **L1.4** adds Synapse's harness and its six gates in front of the proposal tools.
+- **L1.4** (built) adds Synapse's harness and its six gates in front of the proposal tools: [own-harness.md](own-harness.md).
 - **L1.5** adds the change-evaluator record to every proposal (X3).
 - **L1.6** gave the guard its in-app ask (X4): [guard.md](guard.md).
 - **L3.4** replaces the body of `directions` with summaries and route files. Its answer already has the `direction` schema's shape. Until then a direction is the router's load chain.

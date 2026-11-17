@@ -14,6 +14,8 @@
 //! the MCP server, CI, and each app's row saying whether it can block (H3). [`intent`] keeps a
 //! harness's and a checker's original intent through their edits, so a merged change is trusted;
 //! [`calibrate`] schedules and scores calibration rounds against the owner's sealed notes (plan 15).
+//! [`steward`] is Synapse's own harness (Stage L, L1.4): what its agent reads before acting, the
+//! tighten-only policy chain, and the gate every proposal it makes passes before a person sees it.
 pub mod accept;
 pub mod brief;
 pub mod calibrate;
@@ -30,6 +32,7 @@ pub mod replay;
 pub mod research;
 pub mod resolve;
 pub mod review;
+pub mod steward;
 pub mod surface;
 
 pub use brief::{Brief, Plan, plan};

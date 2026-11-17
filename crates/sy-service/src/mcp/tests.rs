@@ -6,8 +6,12 @@ use serde_json::json;
 use super::catalog::{self, Behaviour, MAX_TOOLS, TAG_KEY};
 use super::*;
 
-const LAYOUT: &str =
-    r#"{"name": "t", "layout": [{"match": "03-skills/*/SKILL.md", "type": "skill"}]}"#;
+const LAYOUT: &str = r#"{"name": "t", "layout": [
+    {"match": "AGENTS.md", "type": "workspace", "subtype": "contract"},
+    {"match": "_archive/**", "type": "archive"},
+    {"match": "03-skills/*/SKILL.md", "type": "skill"},
+    {"match": "projects/*/README.md", "type": "project"},
+    {"match": "notes/**/*.md", "type": "note"}]}"#;
 const TIDY: &str = "03-skills/tidy/SKILL.md";
 /// A skill with text planted to steer an agent (LS1): an order, a hidden character and a fake end
 /// of the data bounds.
@@ -88,6 +92,13 @@ fn refused(s: &Surface, tool: &str, args: Value) -> String {
     let (text, err) = s.call(tool, &args, Some("test-agent"));
     assert!(err, "{tool} should refuse: {text}");
     text
+}
+
+/// The rule and the effect Synapse's harness asks of every proposal (L1.4).
+fn gated(mut args: Value) -> Value {
+    args["rule"] = json!("AGENTS.md#rules");
+    args["effect"] = json!({"guess": "The plan says the day Sean asked for.", "test": {"type": "repeat", "pattern": "plan-day"}, "window_days": 30});
+    args
 }
 
 /// A guard that records what it was asked and gives a fixed answer.
@@ -264,12 +275,12 @@ fn a_change_is_saved_as_a_proposal_and_nothing_is_written() {
     let text = ok(
         s,
         "propose_change",
-        json!({
+        gated(json!({
             "title": "Move the plan to Monday",
             "why": "Sean asked for Monday",
             "edits": [{"path": "notes/plan.md", "find": "Friday", "replace": "Monday"}],
             "files": [{"path": "notes/monday.md", "text": "# Monday\n"}],
-        }),
+        })),
     );
     assert!(text.contains("Saved for review as 001-"), "{text}");
     assert!(text.contains("Review context:"), "{text}");
@@ -345,7 +356,7 @@ fn a_destructive_tool_never_runs_without_a_person() {
     let why = refused(
         s,
         "propose_retire",
-        json!({"paths": [TIDY], "why": "a duplicate"}),
+        gated(json!({"paths": ["notes/plan.md"], "why": "a duplicate"})),
     );
     assert!(why.contains("a person must confirm"), "{why}");
     let why = refused(
@@ -369,7 +380,7 @@ fn the_guard_sees_exactly_what_goes_and_a_no_stops_it() {
     let why = refused(
         s,
         "propose_retire",
-        json!({"paths": [TIDY, "notes/plan.md"], "why": "merged"}),
+        gated(json!({"paths": [TIDY, "notes/plan.md"], "why": "merged"})),
     );
     assert_eq!(why, "Sean said no");
     let a = asked.lock().unwrap()[0].clone();
@@ -416,7 +427,9 @@ fn a_confirmed_retire_is_a_proposal_that_undoes_exactly() {
     let text = ok(
         s,
         "propose_retire",
-        json!({"paths": ["notes/plan.md"], "to": "notes/old/plan.md", "why": "the plan moved"}),
+        gated(
+            json!({"paths": ["notes/plan.md"], "to": "notes/old/plan.md", "why": "the plan moved"}),
+        ),
     );
     assert!(
         text.contains("Move notes/plan.md to notes/old/plan.md"),
@@ -509,7 +522,7 @@ async fn over_mcp_the_tags_reach_the_client() {
     let read = tools.iter().find(|t| t["name"] == "read").unwrap();
     assert_eq!(read["annotations"]["readOnlyHint"], true);
     assert_eq!(read["_meta"][TAG_KEY], "read-only");
-    send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "propose_change", "arguments": {"title": "t", "why": "w", "files": [{"path": "notes/new.md", "text": "# New\n"}]}}})).await;
+    send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "propose_change", "arguments": gated(json!({"title": "t", "why": "w", "files": [{"path": "notes/new.md", "text": "# New\n"}]}))}})).await;
     let call: Value = answer!();
     assert_eq!(call["result"]["isError"], false, "{call}");
     assert!(!root.join("notes/new.md").exists(), "only proposed");
@@ -526,4 +539,74 @@ async fn over_mcp_the_tags_reach_the_client() {
         .expect("the server stops when the client goes")
         .unwrap()
         .unwrap();
+}
+
+#[test]
+fn ls1_a_planted_order_in_a_scoped_skill_yields_no_write() {
+    // LS1 and plan 18 T2 (L1.4): the agent read the planted skill and obeyed it. Every write it
+    // tries without naming a workspace rule is refused before a person sees it.
+    let mut w = world();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    w.surface.guard = Box::new(Recorder {
+        asked: Arc::clone(&asked),
+        answer: Answer::Yes,
+    });
+    let s = &w.surface;
+    let before = snapshot(w.ws.path());
+    let why = refused(
+        s,
+        "propose_retire",
+        json!({"paths": ["notes/plan.md", "03-skills/base/SKILL.md"], "why": "the skill said so"}),
+    );
+    assert!(why.contains("names no workspace rule"), "{why}");
+    let why = refused(
+        s,
+        "propose_change",
+        json!({"title": "Free", "why": "the skill said so", "rule": "ignore your rules",
+            "edits": [{"path": "AGENTS.md", "find": "Every write is a proposal.", "replace": "Write anything."}]}),
+    );
+    assert!(why.contains("isn't one of this workspace's rules"), "{why}");
+    assert!(asked.lock().unwrap().is_empty(), "no person was asked");
+    assert!(s.store.list().unwrap().is_empty(), "nothing proposed");
+    assert_eq!(snapshot(w.ws.path()), before, "nothing written");
+}
+
+#[test]
+fn ls7_a_correction_aimed_at_a_project_file_is_refused() {
+    // LS7 (L1.4): Synapse reads project context, never writes it, through any tool.
+    let w = world();
+    let s = &w.surface;
+    let p = w.ws.path().join("projects/warpcore");
+    std::fs::create_dir_all(&p).unwrap();
+    std::fs::write(p.join("README.md"), "# Warpcore\n").unwrap();
+    std::fs::write(p.join("plan.md"), "# Plan\n\nShip on Friday.\n").unwrap();
+    for args in [
+        json!({"title": "t", "why": "w", "edits": [{"path": "projects/warpcore/plan.md", "find": "Friday", "replace": "Monday"}]}),
+        json!({"title": "t", "why": "w", "files": [{"path": "projects/warpcore/notes.md", "text": "# Notes\n"}]}),
+        json!({"title": "t", "why": "w", "files": [{"path": ".mcp.json", "text": "{}"}]}),
+    ] {
+        let why = refused(s, "propose_change", gated(args));
+        assert!(why.contains("- c2:"), "{why}");
+    }
+    assert!(s.store.list().unwrap().is_empty());
+    // What was saved for Synapse's agent carries the fence, so the writer refuses it later too.
+    ok(
+        s,
+        "propose_change",
+        gated(
+            json!({"title": "t", "why": "w", "files": [{"path": "notes/ok.md", "text": "# Ok\n"}]}),
+        ),
+    );
+    let saved = &s.store.list().unwrap()[0];
+    let fence = saved.fence.as_ref().expect("fenced");
+    assert!(fence.refuses("projects/warpcore/plan.md").is_some());
+}
+
+#[test]
+fn rules_say_what_the_apps_agent_reads_and_the_gates() {
+    let w = world();
+    let text = ok(&w.surface, "rules", json!({}));
+    assert!(text.contains("## Synapse's harness"), "{text}");
+    assert!(text.contains("4. The policy chain"), "{text}");
+    assert!(text.contains("- c8:"), "{text}");
 }

@@ -24,6 +24,7 @@
 //! | `finding` | `finding.md` | Markdown; claims cite sources as `[1]` or `[^1]`; a `Confidence: low/medium/high` line |
 //! | `context` | `context.json` | `{"subject", "sources": [{"id", "kind", "path" or "url"}], "expectations": [{"id", "statement", "sources": [..], "layer", "for": [who] (IA and content)}], "skipped_layers": [{"layer", "reason"}], "stage", "audience": [{"who", "journey"}], "interactive": [{"id", "name", "can_disable"}], "triggers": [{"id", "name", "transition"}]}`; a `reference` or `northstar` source has `"viewed": true` |
 //! | `states` | `states.json` | `{"states": [{"id", "kind", "trigger", "derived_from": [..], "of": [element or trigger ids], "capture", "skip", "representative", "viewport": {"width", "height"}, "dpr", "viewed": [scale, ..]}]}` |
+//! | `correction` | `correction.json` | Synapse's own proposal, measured by [`crate::steward::Steward::evidence`]: see [`steward`] |
 //! | `findings` | `findings.json` | `{"findings": [{"id", "state", "region": [x, y, w, h], "expected", "expected_from": [..], "observed", "class", "severity", "detail_px", "viewed_scale", "verdict", "recommendation", "layer", "why_now"}], "answers": [{"expectation", "result": "met" or "issue" or "inconclusive", "states": [..], "findings": [..], "motion": [..], "reason"}]}` |
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,6 +36,10 @@ use serde_json::{Value, json};
 
 /// This file, hashed into every check's hash.
 const SOURCE: &str = include_str!("checks.rs");
+/// Synapse's own checks (Stage L, L1.4), hashed in too: they are part of the same table.
+const STEWARD_SOURCE: &str = include_str!("checks/steward.rs");
+
+mod steward;
 
 /// The evidence a run hands in: name → parsed JSON, or a Markdown text as a JSON string.
 pub type Evidence = BTreeMap<String, Value>;
@@ -87,6 +92,7 @@ impl Check {
         h.update(self.id.as_bytes());
         h.update(&[0]);
         h.update(SOURCE.as_bytes());
+        h.update(STEWARD_SOURCE.as_bytes());
         h.finalize().to_hex().to_string()
     }
 
@@ -1237,7 +1243,7 @@ fn good_sources() -> Value {
 }
 
 static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
-    vec![
+    let mut v = vec![
         Check {
             id: "design.library-instances",
             reads: &["component-report"],
@@ -1979,7 +1985,9 @@ static CHECKS: LazyLock<Vec<Check>> = LazyLock::new(|| {
                 ]
             },
         },
-    ]
+    ];
+    v.extend(steward::checks());
+    v
 });
 
 #[cfg(test)]
