@@ -200,6 +200,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/chat.test.ts",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/controls.test.ts",
    "kinds": {
     "mention": 1
@@ -300,6 +307,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/workspace.ts",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/places/checks/corrections/CorrectionsView.tsx",
    "kinds": {
     "mention": 1
@@ -396,6 +410,34 @@
    "path": "app/src/places/sources/SourcesList.tsx",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/workspace/ProjectsTab.tsx",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/workspace/model.test.ts",
+   "kinds": {
+    "path": 9
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/workspace/model.ts",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/workspace/route.test.ts",
+   "kinds": {
+    "path": 2
    }
   },
   {
@@ -2050,6 +2092,13 @@
    "kinds": {
     "mention": 15,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/workspace-place.md",
+   "kinds": {
+    "mention": 1
    }
   },
   {

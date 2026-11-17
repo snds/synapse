@@ -12,7 +12,8 @@ import type { IconName } from "@unicron/ui";
 export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
   | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices"
-  | "sources";
+  | "sources"
+  | "workspace";
 
 export type PlaceItem = {
   id: Place;
@@ -31,6 +32,8 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
     { id: "home", label: "Overview", icon: "dashboard" },
     // Sources (D247, L2.9): where skills, rules and tools come from.
     { id: "sources", label: "Sources", icon: "chart--relationship" },
+    // The Workspace place (Stage L item L3.10, DESIGN-L §2 place 3): structure by kind, summaries, projects.
+    { id: "workspace", label: "Workspace", icon: "folder" },
     { id: "skills", label: "Skills", icon: "skill-level" },
     { id: "library", label: "Knowledge", icon: "book" },
     { id: "graph", label: "Graph", icon: "chart--network", under: "library" },
@@ -63,6 +66,7 @@ export const ADDRESS: Record<Place, string> = {
   search: "/search", welcome: "/welcome", create: "/create", import: "/import", merge: "/merge",
   devices: "/devices",
   sources: "/sources",
+  workspace: "/workspace",
 };
 
 /** The place an address belongs to; an address with no place reads as the Overview, as it always has. */
@@ -115,6 +119,7 @@ export type Crumb = { label: string; href?: string };
 const CHECKS_VIEWS: Record<string, string> = { fixes: "Fixes", tools: "Tools", scores: "Scorecards" };
 /** The Checks view's chip, as the drawn breadcrumb names it (`CHECKS // FAILING`). */
 const CHECKS_SHOWS: Record<string, string> = { "": "Failing", upkeep: "Upkeep", migration: "Migration" };
+const WORKSPACE_VIEWS: Record<string, string> = { summaries: "Summaries", projects: "Projects" };
 const HARNESS_VIEWS: Record<string, string> = { runs: "Runs", checkers: "Checkers", gates: "Gates", review: "Review" };
 
 /** A skill's name from its document's path: the folder of a SKILL.md, else the file. */
@@ -152,6 +157,7 @@ export function crumbs(
     : name === "draft" ? "New draft"
     : place === "health" ? CHECKS_VIEWS[str(search.tab) ?? ""] ?? CHECKS_SHOWS[str(search.show) ?? ""]
     : place === "harnesses" ? HARNESS_VIEWS[str(search.tab) ?? ""]
+    : place === "workspace" ? WORKSPACE_VIEWS[str(search.tab) ?? ""] ?? (str(search.item) && str(search.item)!.split("/").filter(Boolean).pop())
     : place === "settings" ? names.section
     : place === "agents" ? names.agent
     : undefined;

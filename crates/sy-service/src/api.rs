@@ -56,6 +56,8 @@
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
 //!   `surface_install` (only the writes you reviewed), `surface_uninstall` and `surface_records`. An `import` event carries each change.
 //!
+//! - **The Workspace place (Stage L item L3.10):** `workspace_structure`, `workspace_items` and
+//!   `workspace_item` ([`crate::workspace`]).
 //! - **Pairing (Stage L item L5.13):** `pair_start`, `pair_state`, `pair_confirm`, `pair_cancel`,
 //!   `pair_undo` and `devices` ([`crate::pairing`]). Device removal (L5.18): `device_remove`.
 //!
@@ -1616,6 +1618,19 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             crate::sources::api(&shared.index, shared.store.as_ref(), m, &req.params)
                 .map_err(failed)
         }
+        // The Workspace place (Stage L item L3.10, SY-30 and SY-31): the one index by kind, and one
+        // item's facts. Read-only.
+        m if m.starts_with("workspace_") => crate::workspace::api(
+            &shared.index,
+            || {
+                latest_checks(shared)
+                    .map(|r| r.issues)
+                    .map_err(|e| e.message)
+            },
+            m,
+            &req.params,
+        )
+        .map_err(failed),
         // Directions (Stage L item L3.4): an item's read path (SY-31), the route files' check, proposals.
         m if m.starts_with("directions_") => {
             crate::directions::api(&shared.index, shared.store.as_ref(), m, &req.params)

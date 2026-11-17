@@ -85,6 +85,7 @@ The TypeScript types are `Direction`, `DirectionStep`, `DirectionDepth`, `ItemDi
 
 ## For the screens and later items
 
+- **Built (L3.10):** SY-31 shows `directions_item` with each step's hash state from `directions_check`; the three methods are on the allow-list ([workspace-place.md](../stage-l/workspace-place.md)).
 - **SY-31, item detail:** `directions_item {item: <path>}` gives the ordered steps with depth, tokens, why and hash, and the L0/L1 text each summary step reads. The item's own L0 and L1 are in its folder's `summaries_folder` (L3.3). The app's allow-list (`app/src-tauri/src/lib.rs`) needs the three `directions_*` methods; that is L3.10's.
 - **The chat's packer (L1.3):** `pack::SummaryDirections` is now the default. A step read at L1 packs its summary, inside the same data bounds, instead of the file.
 - **L3.5, X10:** compare `Direction::tokens()` (or a route file's size) with what a cold agent reads from today's route files (`skills.registry.json`'s load chains and `trigger-routes.json`, then each `SKILL.md` in full). The saving comes from summaries: a workspace with no `_summaries.json` reads every step in full. See [routing-directions.md](routing-directions.md) for the measures.

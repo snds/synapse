@@ -92,3 +92,9 @@ test("the meta's clock is to the minute", () => {
   assert.match(clock("2026-11-16T10:42:31"), /^\d\d:\d\d$/);
   assert.equal(clock("not a time"), "");
 });
+
+test("the Workspace place scopes the chat to the item or the project it shows (L3.10)", () => {
+  assert.equal(scopeFor("/workspace", { item: "03-skills/figma-use", from: "workspace" }).title, "figma-use (item)");
+  assert.equal(scopeFor("/workspace", { tab: "projects", project: "07-projects/26-synapse" }).title, "26-synapse (project)");
+  assert.equal(scopeFor("/workspace", {}).item, null);
+});

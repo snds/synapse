@@ -92,6 +92,7 @@ Without `--db` it works in memory, so it never touches the tray service's index 
 
 ## For the screens and later items
 
+- **Built (L3.10):** the service's `workspace_structure` and `workspace_items` give SY-30 these, with each row's summary state ([workspace-place.md](../stage-l/workspace-place.md)).
 - **SY-30, structure by kind:** `item_kinds(source)` gives the groups and their counts; `items(ItemQuery { kind, source, .. })` gives each group's rows, each with its `state` for the switch. `item_sources()` gives the filter by source. The TypeScript types are `IndexItem`, `IndexSource`, `KindCount` and `ItemState`.
 - **L3.3, summaries:** a parser `Update` carries `items`, the items a batch changed; regenerate those.
 - **L3.4, directions:** a step names an item; `item_for_file` and `item` find it, and its `hash` is the step's hash.

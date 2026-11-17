@@ -92,3 +92,4 @@ The screen shows an item's validity and its contradicts links. The engine gives 
 - The `validity.*` issues for that file, from the checks.
 
 Not built here: a service call that returns these for one item, the TypeScript types, and the screen itself. Those belong to the item that builds SY-31.
+Built by L3.10: `workspace_item` returns them as `ItemValidity` and `Contradiction` ([workspace-place.md](../stage-l/workspace-place.md)).

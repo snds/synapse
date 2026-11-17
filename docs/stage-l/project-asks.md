@@ -57,6 +57,8 @@ Synapse never writes that file for a finding. An owner or agent who wants to dis
 - **`project_work`** now carries `checks`, the project's finding asks. Its checklist order lists each as a `check` row at the end, since it blocks no work item.
 - The app has `projectChecksQuery()` in `app/src/lib/engine.ts`, and the types in `app/src/generated` (`ChecksReport`, `ProjectChecks`, `FindingAsk`, `ClosedAsk`).
 
+Built by L3.10 ([workspace-place.md](workspace-place.md)): the `check` row, the `project: false` asks in the Workspace entry, and "Ask about this".
+
 What the screen still needs, which this item doesn't build (L3.10 places it on SY-33):
 
 - a row for a `check` entry in a project's checklist, beside the asks file's rows and the harness runs' rows (today `ProjectsView` skips kinds it doesn't know);

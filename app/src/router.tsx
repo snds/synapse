@@ -18,6 +18,7 @@ import * as sources from "@/places/sources";
 import * as welcome from "@/places/welcome";
 import * as start from "@/places/start";
 import * as workspaces from "@/places/workspaces";
+import * as workspace from "@/places/workspace";
 import type { Moved } from "@/shared/search-params";
 
 // Each place has an address, and what's selected is part of it, so a reload or a link lands on
@@ -87,6 +88,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: draft.PATH, validateSearch: draft.validateSearch, component: draft.View }),
   createRoute({ getParentRoute: () => root, path: sources.PATH, validateSearch: sources.validateSearch, component: sources.View }),
   createRoute({ getParentRoute: () => root, path: welcome.NOWHERE_PATH, component: welcome.NowhereView }),
+  createRoute({ getParentRoute: () => root, path: workspace.PATH, validateSearch: workspace.validateSearch, component: workspace.View }),
 ];
 
 export const router = createRouter({ routeTree: root.addChildren(routes), history: createHashHistory() });

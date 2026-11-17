@@ -284,6 +284,19 @@ const ALLOWED: &[&str] = &[
     "sources_keep_first",
     "sources_drift_keep",
     "sources_drift_put_back",
+    // The Workspace place (Stage L item L3.10, SY-30 to SY-33): the one index by kind and one
+    // item's facts (read-only); summaries (L3.3) and directions (L3.4), whose changes are proposals.
+    "workspace_structure",
+    "workspace_items",
+    "workspace_item",
+    "summaries_list",
+    "summaries_folder",
+    "summaries_propose",
+    "summaries_ask",
+    "summaries_take",
+    "directions_item",
+    "directions_check",
+    "directions_propose",
 ];
 
 /// One call to the service's local API, for a method on the list.
