@@ -50,7 +50,7 @@ test("the record says who is told, where the directions stand, and what undo und
   assert.equal(scopeWords("project:26-synapse"), "Agents on 26-synapse");
   assert.equal(scopeWords("surface:cursor"), "Agents in cursor");
   assert.equal(directionsWords(c({ directions: "waiting" })), "An update waits for your review");
-  assert.equal(directionsWords(c({ directions: "updated" })), "Updated; the old paths now fail their check");
+  assert.equal(directionsWords(c({ directions: "updated" })), "Updated to where the files are now");
   assert.equal(directionsWords(c({})), "Nothing to update");
   assert.equal(undoWords(c({})), "Undo this move");
   assert.equal(undoWords(c({ title: "Fix 3 dead links" })), "Undo this correction");

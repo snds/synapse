@@ -63,7 +63,7 @@ export function scopeWords(scope: string): string {
 
 /** Where the correction's directions stand. */
 export function directionsWords(c: Correction): string {
-  if (c.directions === "updated") return "Updated; the old paths now fail their check";
+  if (c.directions === "updated") return "Updated to where the files are now";
   if (c.directions === "waiting") return "An update waits for your review";
   return "Nothing to update";
 }

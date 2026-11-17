@@ -2450,6 +2450,7 @@ fn sources_adopt(
             note: Some("Adopted through the gate (L2.4).".to_owned()),
             ..sy_source::listen::adopt_record(&a.proposal, "synapse", device)
         }),
+        notice: None,
     };
     match store.save_with(&a.proposal, &now(), &meta) {
         Ok(saved) if json => (

@@ -144,6 +144,7 @@ fn meta_of(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Meta,
         fence: Some(fence(root, layout, a, now)?),
         review: Some(crate::reviewed::review(root, layout, None, p, now)),
         record: Some(record),
+        notice: None,
     })
 }
 

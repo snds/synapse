@@ -8,9 +8,10 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Button, CodeBlock, FieldRow, FilterChip, FilterChipGroup, SectionHeader, Table, TableBody, TableCell, TableHead,
+  AppFrameColumn, AppFrameInset, Button, CodeBlock, FieldRow, FieldRowValue, FilterChip, FilterChipGroup, SectionHeader, Table, TableBody, TableCell, TableHead,
   TableHeader, TableRow, toast, useAppFrame,
 } from "@unicron/ui";
+import brand from "@brand/brand.json";
 import type { Correction } from "@/generated/Correction";
 import { api } from "@/lib/engine";
 import { ListRead } from "@/shared/list-states";
@@ -32,7 +33,7 @@ function Log({ rows, open, onOpen }: { rows: Correction[]; open?: Correction; on
       <TableHeader>
         <TableRow>
           <TableHead>When</TableHead>
-          <TableHead>What Synapse changed</TableHead>
+          <TableHead>What {brand.name} changed</TableHead>
           <TableHead>Rule it served</TableHead>
           <TableHead>Notice</TableHead>
         </TableRow>
@@ -76,10 +77,10 @@ function Record({ c }: { c: Correction }) {
       <SectionHeader title={`Notice // ${whenWords(c.at)}`} />
       <h2 className="type-section-title">{c.changed}</h2>
       <div className="flex flex-col">
-        <FieldRow size={size} label="Rule">{c.rule}</FieldRow>
-        <FieldRow size={size} label="Why">{c.why}</FieldRow>
-        <FieldRow size={size} label="Told to">{scopeWords(c.scope)}</FieldRow>
-        <FieldRow size={size} label="Directions">{directionsWords(c)}</FieldRow>
+        <FieldRow size={size} label="Rule"><FieldRowValue truncate="wrap">{c.rule}</FieldRowValue></FieldRow>
+        <FieldRow size={size} label="Why"><FieldRowValue truncate="wrap">{c.why}</FieldRowValue></FieldRow>
+        <FieldRow size={size} label="Told to"><FieldRowValue truncate="wrap">{scopeWords(c.scope)}</FieldRowValue></FieldRow>
+        <FieldRow size={size} label="Directions"><FieldRowValue truncate="wrap">{directionsWords(c)}</FieldRowValue></FieldRow>
       </div>
       <CodeBlock label={`Notice // as the next agent sees it · ${c.tokens} tok`} code={c.card.trimEnd()} copyLabel="Copy the notice" wrap />
       <SectionHeader title={`Read by // ${c.read_by.length} ${c.read_by.length === 1 ? "session" : "sessions"}`} />
@@ -91,7 +92,7 @@ function Record({ c }: { c: Correction }) {
             const w = readerWords(r);
             return (
               <FieldRow key={`${r.session}:${r.at}`} size={size} label={w.who}>
-                {`Read ${w.when}`}
+                {w.when}
               </FieldRow>
             );
           })}
@@ -124,14 +125,14 @@ export function CorrectionsView({ correction }: { correction?: string }) {
   return (
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
-        <ChecksHead waiting overline="Checks" title="Course corrections" sub="Changes Synapse made to keep the workspace in line with your rules." />
+        <ChecksHead waiting overline="Checks" title="Course corrections" sub={`Changes ${brand.name} made to keep the workspace in line with your rules.`} />
         <AppFrameInset>
           <ListRead
             name="Course corrections"
             loadingLabel="Reading the corrections"
             read={q}
             empty={!!q.data && all.length === 0}
-            emptyWords={{ title: "No corrections yet.", body: "When Synapse changes something to keep the workspace in line with a rule, it shows here with its notice." }}
+            emptyWords={{ title: "No corrections yet.", body: `When ${brand.name} changes something to keep the workspace in line with a rule, it shows here with its notice.` }}
             failedTitle="Couldn't read the corrections"
           >
             <div className={frame.layout === "expanded" ? "grid grid-cols-[minmax(0,1fr)_--spacing(96)] gap-10" : "flex flex-col gap-8"}>
