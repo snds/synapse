@@ -11,6 +11,9 @@
 //!   earlier ones back.
 //! - **Inside the workspace:** a path that is absolute, climbs out with `..`, or leads through a
 //!   symlink is refused (security review, item 11).
+//! - **Removing a file** is a change too ([`Change::remove`], Stage L item L1.1): checked the same
+//!   way, and undone by writing its bytes back. Moving or retiring an item is a new file plus a
+//!   removal, in one proposal.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -34,6 +37,9 @@ pub struct Change {
     pub after: Vec<u8>,
     pub before_hash: String,
     pub after_hash: String,
+    /// The file goes away (its `after` is empty), rather than being left empty.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub removes: bool,
 }
 
 impl Change {
@@ -44,6 +50,15 @@ impl Change {
             after_hash: hash(&after),
             before,
             after,
+            removes: false,
+        }
+    }
+
+    /// A change that removes the file, whose bytes are `before` now.
+    pub fn remove(path: &str, before: Vec<u8>) -> Change {
+        Change {
+            removes: true,
+            ..Change::new(path, before, Vec::new())
         }
     }
 
@@ -71,7 +86,9 @@ pub struct Proposal {
 impl Proposal {
     /// The changes that actually change something.
     pub fn effective(&self) -> impl Iterator<Item = &Change> {
-        self.changes.iter().filter(|c| c.before != c.after)
+        self.changes
+            .iter()
+            .filter(|c| c.before != c.after || (c.removes && !c.before.is_empty()))
     }
 
     /// The whole diff.
@@ -193,7 +210,12 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = atomic_write(path, &c.after) {
+        let wrote = if c.removes {
+            std::fs::remove_file(path)
+        } else {
+            atomic_write(path, &c.after)
+        };
+        if let Err(e) = wrote {
             for w in written.iter().rev() {
                 if let Ok(p) = inside(root, &w.path) {
                     let _ = atomic_write(&p, &w.before);
@@ -396,5 +418,47 @@ mod tests {
         let done = apply(r, &p, Duration::ZERO).unwrap();
         std::fs::write(r.join("a.md"), "ONE, then more\n").unwrap();
         assert!(matches!(undo(r, &done), Err(Refused::Moved(_))));
+    }
+
+    #[test]
+    fn a_move_removes_the_old_file_and_undo_puts_back_the_exact_bytes() {
+        let d = ws();
+        let r = d.path();
+        std::fs::write(r.join("a.md"), b"one\r\nno newline at end").unwrap();
+        let old = std::fs::read(r.join("a.md")).unwrap();
+        let p = Proposal {
+            title: "Retire a".into(),
+            why: "w".into(),
+            changes: vec![
+                Change::new("_archive/a.md", vec![], old.clone()),
+                Change::remove("a.md", old.clone()),
+            ],
+        };
+        let done = apply(r, &p, Duration::ZERO).unwrap();
+        assert!(
+            !r.join("a.md").exists(),
+            "the old file is gone, not left empty"
+        );
+        assert_eq!(std::fs::read(r.join("_archive/a.md")).unwrap(), old);
+        undo(r, &done).unwrap();
+        assert_eq!(std::fs::read(r.join("a.md")).unwrap(), old, "byte for byte");
+        assert!(!r.join("_archive/a.md").exists());
+    }
+
+    #[test]
+    fn a_removal_is_refused_when_the_file_changed() {
+        let d = ws();
+        let r = d.path();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![Change::remove("a.md", b"one\n".to_vec())],
+        };
+        std::fs::write(r.join("a.md"), "one, edited\n").unwrap();
+        assert!(matches!(
+            apply(r, &p, Duration::ZERO),
+            Err(Refused::Moved(_))
+        ));
+        assert!(r.join("a.md").exists());
     }
 }

@@ -7,6 +7,8 @@
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
 //! - [`runs`]: the workspace's tools run from Health, in the background, with results as issues.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
+//! - [`mcp`]: the MCP tool surface v2 (Stage L item L1.1): ten tools, each tagged read-only,
+//!   creates or destructive (D249), served with `rmcp`.
 //! - [`remote`]: remote context, a read-only door for a task on another machine (off by default).
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
@@ -35,6 +37,7 @@ pub mod installs;
 pub mod keeper;
 pub mod live;
 pub mod lock;
+pub mod mcp;
 pub mod merges;
 pub mod notices;
 pub mod overrides;

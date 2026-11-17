@@ -301,6 +301,16 @@ pub fn saved_json(s: &Saved, with_diff: bool) -> Value {
     let files: Vec<&str> = s.changes.iter().map(|c| c.path.as_str()).collect();
     let mut v = json!({"id": s.id, "title": s.title, "why": s.why, "created": s.created,
         "state": s.state, "files": files, "written": s.written});
+    // The files it takes away (a retirement or a move, L1.1), so a review names what goes.
+    let removes: Vec<&str> = s
+        .changes
+        .iter()
+        .filter(|c| c.removes)
+        .map(|c| c.path.as_str())
+        .collect();
+    if !removes.is_empty() {
+        v["removes"] = json!(removes);
+    }
     if with_diff {
         v["diff"] = json!(s.proposal().map(|p| p.diff()).unwrap_or_default());
     }
