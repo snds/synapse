@@ -56,6 +56,7 @@ Anything left over is a plain add or remove.
 - `change`: what the app's `change` event carries. Its report's `moved` list now includes every kind of move, not only moves by ID.
 - `delta`: the files added, changed, removed and moved. Each added or removed file carries its path, content hash, permanent ID and size. Each move says how it was recognised, and whether the bytes changed too.
 - `dialect`: set when the workspace now fits a different dialect.
+- `items`: the workspace's items the batch added, removed or changed in the one index (L3.2).
 
 `Service::start` still hears only `change`, as before.
 
@@ -71,8 +72,8 @@ Every file is classified through the index's dialect, as in a full walk.
 
 When files appear or go, the parser checks the workspace's fit against the built-in dialects.
 If it now fits another one (a PARA folder set arrives, say), the update says so, with the evidence.
-Switching means rebuilding the index's cache, so the parser never switches by itself.
-The caller decides.
+Switching means rebuilding the index's cache.
+Since L3.2 the parser switches by itself, at most once every 10 minutes ([one-index.md](one-index.md#when-the-dialect-changes)).
 
 An index opened with a plain layout map has chosen its shape, so it is never re-checked.
 Today the tray service opens its index that way, from its settings.
@@ -80,7 +81,7 @@ Today the tray service opens its index that way, from its settings.
 ## What it doesn't do yet
 
 - A change to `.git/info/exclude` isn't seen until the next full walk.
-- Only the workspace's own folder is watched. Watching every enabled source is item L3.2.
+- Only the workspace's own folder is watched here. Sources read in place have their own watchers, and every source's items are in one index (L3.2, [one-index.md](one-index.md)).
 
 ## Where the code lives
 

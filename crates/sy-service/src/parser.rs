@@ -12,21 +12,32 @@
 //!   test X8). A file removed in one batch and added in a later one, within [`WINDOW`], still
 //!   pairs: a slow sync can split a move across batches.
 //! - **The dialect is kept honest.** When files appear or go, the parser checks whether the
-//!   workspace now fits a different dialect, and says so. Reopening the index under the new one
-//!   (a rebuild of the cache) is the caller's choice.
+//!   workspace now fits a different dialect, and says so. It then reopens the index under the new
+//!   one (a rebuild of the cache), at most once per [`FOLLOW_GAP`], so a workspace on the edge
+//!   between two shapes can't make it rebuild over and over (Stage L L3.2). A shift inside the gap
+//!   is reported but not followed, and is checked again on the next batch that adds or removes
+//!   files. [`Parser::holding_dialect`] turns following off. An index opened with a plain layout
+//!   map has chosen its shape, so it is never re-checked at all.
+//! - **One index over every source** (Stage L L3.2). After each batch the workspace's items are
+//!   brought up to date ([`Index::sync_items`]): only the items a change touched are hashed again,
+//!   and a change to `sources.lock` re-reads the switches.
 //! - **Idle costs nothing.** The watcher's thread waits on the system's events; the parser does no
 //!   work between batches.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use sy_index::{Delta, Detected, Dialects, FileRef, Index};
+use sy_index::{Delta, Detected, Dialect, Dialects, FileRef, Index, ItemsChange};
 
 use crate::live::Change;
 use crate::watch::Batch;
 
 /// How long a removed file waits for its far end to show up in a later batch.
 pub const WINDOW: Duration = Duration::from_secs(5);
+
+/// The least time between two dialect switches.
+pub const FOLLOW_GAP: Duration = Duration::from_secs(10 * 60);
 
 /// What one batch did.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -36,8 +47,10 @@ pub struct Update {
     pub change: Change,
     /// File by file, for directions, summaries and checks.
     pub delta: Delta,
-    /// The workspace now fits a different dialect from the one the index reads it with.
+    /// The workspace now fits a different dialect from the one the index read it with.
     pub dialect: Option<DialectShift>,
+    /// The workspace's items this batch added, removed or changed in the one index.
+    pub items: ItemsChange,
 }
 
 /// The workspace's shape changed enough to fit another dialect.
@@ -47,6 +60,9 @@ pub struct DialectShift {
     pub from: String,
     /// The one the files fit now, and why.
     pub to: Detected,
+    /// The index now reads with `to`: its cache was rebuilt and every file read again. False
+    /// when following is off, or the last switch was less than [`FOLLOW_GAP`] ago.
+    pub reopened: bool,
 }
 
 /// The live parser's memory between batches: removals that may yet turn out to be moves.
@@ -54,6 +70,9 @@ pub struct Parser {
     dialects: Dialects,
     window: Duration,
     recent: VecDeque<(Instant, FileRef)>,
+    /// The least time between dialect switches; none when the parser never switches.
+    follow: Option<Duration>,
+    switched: Option<Instant>,
 }
 
 impl Default for Parser {
@@ -69,7 +88,21 @@ impl Parser {
             dialects,
             window: WINDOW,
             recent: VecDeque::new(),
+            follow: Some(FOLLOW_GAP),
+            switched: None,
         }
+    }
+
+    /// The same, never switching the index's dialect: a shift is only reported.
+    pub fn holding_dialect(mut self) -> Self {
+        self.follow = None;
+        self
+    }
+
+    /// The same, switching at most once per `gap` instead of [`FOLLOW_GAP`].
+    pub fn following_every(mut self, gap: Duration) -> Self {
+        self.follow = Some(gap);
+        self
     }
 
     /// The same, holding removals for `window` instead of [`WINDOW`].
@@ -95,11 +128,25 @@ impl Parser {
         }
         .map_err(|e| e.to_string())?;
         self.pair_late(&mut delta, &mut report.moved);
-        let dialect = if delta.reshaped() {
-            self.refit(ix)?
-        } else {
-            None
-        };
+        let mut dialect = None;
+        if delta.reshaped()
+            && let Some((to, mut shift)) = self.refit(ix)?
+        {
+            let now = Instant::now();
+            let due = self
+                .follow
+                .is_some_and(|gap| self.switched.is_none_or(|t| now.duration_since(t) >= gap));
+            if due {
+                // Every file is read again under the new dialect; the update reports that walk.
+                let (r, d) = ix.reopen_as(to).map_err(|e| e.to_string())?;
+                (report, delta) = (r, d);
+                self.recent.clear();
+                self.switched = Some(now);
+                shift.reopened = true;
+            }
+            dialect = Some(shift);
+        }
+        let items = ix.sync_items(Some(&delta)).map_err(|e| e.to_string())?;
         Ok(Update {
             change: Change {
                 paths: batch.paths.iter().cloned().collect(),
@@ -108,6 +155,7 @@ impl Parser {
             },
             delta,
             dialect,
+            items,
         })
     }
 
@@ -155,20 +203,27 @@ impl Parser {
     /// The dialect the indexed files fit now, when it isn't the one the index reads with. Only a
     /// dialect from this parser's set is checked: an index opened with a plain layout map has
     /// chosen its shape.
-    fn refit(&self, ix: &Index) -> Result<Option<DialectShift>, String> {
+    fn refit(&self, ix: &Index) -> Result<Option<Refit>, String> {
         let current = ix.dialect().id().to_owned();
         if self.dialects.get(&current).is_none() {
             return Ok(None);
         }
         let paths = ix.paths().map_err(|e| e.to_string())?;
         let files: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let (_, detected) = self.dialects.detect_files(&files);
-        Ok((detected.dialect != current).then_some(DialectShift {
-            from: current,
-            to: detected,
-        }))
+        let (to, detected) = self.dialects.detect_files(&files);
+        Ok((detected.dialect != current).then_some((
+            to,
+            DialectShift {
+                from: current,
+                to: detected,
+                reopened: false,
+            },
+        )))
     }
 }
+
+/// A dialect the files fit now, and the shift to report.
+type Refit = (Arc<dyn Dialect>, DialectShift);
 
 /// A file whose rules decide what the walk reads.
 fn ignore_file(path: &str) -> bool {
@@ -312,6 +367,63 @@ mod tests {
         let shift = u.dialect.expect("the shape changed");
         assert_eq!(shift.from, "neutral");
         assert_eq!(shift.to.dialect, "para");
+        // The parser follows: the index now reads PARA, every file read again.
+        assert!(shift.reopened);
+        assert_eq!(ix.dialect().id(), "para");
+        assert!(u.delta.full && u.change.full);
+        assert!(ix.contains("notes/a.md").unwrap());
+
+        // Inside the gap, a second shift is reported but not followed.
+        for f in ["Areas/health.md", "Resources/r.md", "Projects/p.md"] {
+            std::fs::remove_file(ws.path().join(f)).unwrap();
+        }
+        let u = parser
+            .apply(&mut ix, &batch(&["Areas", "Resources", "Projects"]))
+            .unwrap();
+        let shift = u.dialect.expect("the shape changed back");
+        assert!(!shift.reopened);
+        assert_eq!(ix.dialect().id(), "para");
+    }
+
+    #[test]
+    fn a_parser_holding_its_dialect_only_reports_a_shift() {
+        let ws = tempfile::tempdir().unwrap();
+        write(ws.path(), "notes/a.md", "# A\n");
+        let dialects = Dialects::builtin();
+        let mut ix = Index::open_in_memory(ws.path(), dialects.fallback()).unwrap();
+        ix.refresh().unwrap();
+        let mut parser = Parser::new(dialects).holding_dialect();
+        write(ws.path(), "Areas/health.md", "# Health\n");
+        write(ws.path(), "Resources/r.md", "# R\n");
+        write(ws.path(), "Projects/p.md", "# P\n");
+        let u = parser
+            .apply(&mut ix, &batch(&["Areas", "Resources", "Projects"]))
+            .unwrap();
+        assert!(!u.dialect.expect("reported").reopened);
+        assert_eq!(ix.dialect().id(), "neutral");
+    }
+
+    #[test]
+    fn each_batch_brings_the_workspaces_items_up_to_date() {
+        // Stage L L3.2: the one index's workspace items follow the watcher.
+        let ws = tempfile::tempdir().unwrap();
+        write(ws.path(), "skills/pdf/SKILL.md", "# PDF\n");
+        let dialects = Dialects::builtin();
+        let mut ix = Index::open_in_memory(ws.path(), dialects.fallback()).unwrap();
+        ix.refresh().unwrap();
+        let mut parser = Parser::new(dialects);
+        write(ws.path(), "skills/xlsx/SKILL.md", "# XLSX\n");
+        let u = parser.apply(&mut ix, &batch(&["skills/xlsx"])).unwrap();
+        // The first sync reads every item; both skills are new to the one index.
+        assert_eq!(u.items.added.len(), 2, "{:?}", u.items);
+        write(ws.path(), "skills/pdf/notes.md", "# Notes\n");
+        let u = parser
+            .apply(&mut ix, &batch(&["skills/pdf/notes.md"]))
+            .unwrap();
+        assert_eq!(u.items.changed.len(), 1, "{:?}", u.items);
+        assert_eq!(u.items.changed[0].path, "skills/pdf");
+        let pdf = ix.item("workspace", "skills/pdf").unwrap().unwrap();
+        assert!(pdf.live);
     }
 
     #[test]

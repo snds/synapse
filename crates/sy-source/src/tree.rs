@@ -271,52 +271,8 @@ pub fn hash(root: &Path, rel: &str) -> std::io::Result<String> {
     if rel != "." {
         return sy_model::sources::content_hash(&root.join(r));
     }
-    // The folder rule from `content_hash`, without the top `.git`.
-    let mut files = Vec::new();
-    walk(root, "", true, &mut files)?;
-    files.sort();
-    let mut h = Sha256::new();
-    for rel in files {
-        let bytes = sy_model::text::read_capped(root.join(&rel))?;
-        h.update(rel.as_bytes());
-        h.update([0u8]);
-        h.update((bytes.len() as u64).to_be_bytes());
-        h.update(&bytes);
-    }
-    Ok(format!(
-        "sha256:{}",
-        h.finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    ))
-}
-
-fn walk(dir: &Path, prefix: &str, top: bool, out: &mut Vec<String>) -> std::io::Result<()> {
-    for e in std::fs::read_dir(dir)? {
-        let e = e?;
-        let name = e.file_name().to_string_lossy().into_owned();
-        if top && name == ".git" {
-            continue;
-        }
-        let rel = if prefix.is_empty() {
-            name
-        } else {
-            format!("{prefix}/{name}")
-        };
-        let t = e.file_type()?;
-        if t.is_symlink() {
-            return Err(std::io::Error::other(format!(
-                "{} is a symlink; an item can't contain one",
-                e.path().display()
-            )));
-        } else if t.is_dir() {
-            walk(&e.path(), &rel, false, out)?;
-        } else {
-            out.push(rel);
-        }
-    }
-    Ok(())
+    // The folder rule from `content_hash`, without the top `.git`; shared with the index (L3.2).
+    sy_index::items::item_hash(root, ".")
 }
 
 /// Copies the item at `rel` in `root` into `dest/<leaf>`, never over anything already there.

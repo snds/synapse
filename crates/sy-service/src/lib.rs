@@ -6,6 +6,8 @@
 //! - [`live`]: a batch applied to the index, and what changed.
 //! - [`parser`]: the live parser (Stage L item L3.1): only what changed is re-read, moves are
 //!   seen as moves, and the dialect is re-checked when the workspace's shape changes.
+//! - [`source_watch`]: the sources read in place, each watched and re-listed into the one index
+//!   when it changes (Stage L item L3.2).
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
 //! - [`runs`]: the workspace's tools run from Health, in the background, with results as issues.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
@@ -66,6 +68,7 @@ pub mod sealed;
 pub mod server;
 pub mod sessions;
 pub mod settings;
+pub mod source_watch;
 pub mod status;
 pub mod transport;
 pub mod uninstall;

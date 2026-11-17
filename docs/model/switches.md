@@ -103,4 +103,4 @@ The first three save a proposal.
 - **SY-22, a source's page** (built in L2.9): the tree is the listing; each row's switch is the index's `on`, and a row in a muted source shows as muted. `by` tells the tree whether a row follows its group or has its own switch. `counts` gives the header. A switch toggle is `switches::switch`, and its proposal goes through review.
 - **SY-23, the order of preference** (built in L2.9): one list per kind, from `in_order(kind)` grouped by source. Dragging a source calls `switches::order_kind`; "same for every kind" is `switches::order`.
 - **L2.7, overlap:** ranks each cluster with `rank(items)`. Members with the same `rank` and no `preferred` are ordered only by source id and key, so L2.7 may reorder those by evidence. "Keep the first" is `first_live`. A person's reorder of a cluster is `switches::prefer`.
-- **L3.2, one index over every source:** stores these entries next to the workspace index. Today the index is built in memory from listings.
+- **L3.2, one index over every source:** stores these entries next to the workspace index and keeps them current ([one-index.md](one-index.md)).

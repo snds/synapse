@@ -34,6 +34,7 @@ pub mod catalog;
 pub mod folder;
 pub mod git;
 pub mod http;
+pub mod indexed;
 pub mod listen;
 pub mod marketplace;
 pub mod mcp_registry;

@@ -13,15 +13,14 @@
 //!
 //! Everything else (projects, batons, sessions, navigation, data) isn't a source item.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use sy_index::Dialects;
+use sy_index::items::{ListedItem, workspace_items, workspace_listed};
 use sy_model::layout::Class;
 use sy_model::node::NodeType;
-use sy_model::sources::{ItemKind, Source};
+use sy_model::sources::Source;
 
-use crate::scan::frontmatter;
 use crate::tree::{self, local_path};
 use crate::{Connector, Context, Error, Fetched, Item, Listing};
 
@@ -65,20 +64,16 @@ pub fn files(root: &Path) -> Vec<String> {
     out
 }
 
-fn kind_of(t: NodeType) -> Option<ItemKind> {
-    Some(match t {
-        NodeType::Skill => ItemKind::Skill,
-        NodeType::Framework => ItemKind::Framework,
-        NodeType::Knowledge | NodeType::Memory => ItemKind::Knowledge,
-        NodeType::Reference => ItemKind::Reference,
-        NodeType::Tool => ItemKind::Tool,
-        NodeType::Plugin => ItemKind::Plugin,
-        _ => return None,
-    })
-}
-
-fn parent(rel: &str) -> &str {
-    rel.rsplit_once('/').map_or(".", |(p, _)| p)
+/// A listed item as the index holds it, as a connector's item.
+fn from_listed(l: ListedItem) -> Item {
+    let mut i = Item::new(l.path, l.kind, l.name);
+    i.description = l.description;
+    i.hash = l.hash;
+    i.version = l.version;
+    i.category = l.category;
+    i.plugin = l.plugin;
+    i.dir = l.dir;
+    i
 }
 
 impl Connector for Workspace {
@@ -91,62 +86,31 @@ impl Connector for Workspace {
         let all = files(&root);
         let refs: Vec<&str> = all.iter().map(String::as_str).collect();
         let (dialect, _) = Dialects::builtin().detect_files(&refs);
-        let skill_dirs: BTreeSet<&str> = all
+        let typed: Vec<(&str, Option<NodeType>)> = refs
             .iter()
-            .filter(|f| f.ends_with("/SKILL.md") || *f == "SKILL.md")
-            .map(|f| parent(f))
+            .map(|f| match dialect.classify(f) {
+                Class::Typed { node_type, .. } => (*f, Some(node_type)),
+                _ => (*f, None),
+            })
             .collect();
-        let inside_skill = |f: &str| {
-            let mut p = parent(f);
-            loop {
-                if skill_dirs.contains(p) {
-                    return true;
-                }
-                if p == "." {
-                    return false;
-                }
-                p = parent(p);
-            }
-        };
+        // The rules that make items of files are the index's own (L3.2), so the two agree.
         let mut items = Vec::new();
         let mut notes = vec![format!("read as the {} dialect", dialect.id())];
-        for f in &all {
-            let Class::Typed { node_type, .. } = dialect.classify(f) else {
-                continue;
-            };
-            let Some(kind) = kind_of(node_type) else {
-                continue;
-            };
-            let is_skill_file = f.ends_with("/SKILL.md") || f == "SKILL.md";
-            let path = if is_skill_file {
-                parent(f).to_owned()
-            } else if inside_skill(f) {
-                continue;
+        for w in workspace_items(&typed) {
+            let fm = if w.file.ends_with(".md") {
+                sy_model::text::read_to_string_capped(root.join(&w.file))
+                    .ok()
+                    .and_then(|t| match sy_index::parse::frontmatter_of(&t) {
+                        sy_index::parse::Frontmatter::Ok(v) => Some(v),
+                        _ => None,
+                    })
             } else {
-                f.clone()
+                None
             };
-            let hash = match tree::hash(&root, &path) {
-                Ok(h) => h,
-                Err(e) => {
-                    notes.push(format!("left out: {path}: {e}"));
-                    continue;
-                }
-            };
-            let meta = if f.ends_with(".md") {
-                frontmatter(&root.join(f))
-            } else {
-                Default::default()
-            };
-            let stem = Path::new(if is_skill_file { &path } else { f })
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.clone());
-            let kind = if is_skill_file { ItemKind::Skill } else { kind };
-            let mut item = Item::new(path, kind, meta.name.unwrap_or(stem));
-            item.description = meta.description;
-            item.version = meta.version;
-            item.hash = Some(hash);
-            items.push(item);
+            match workspace_listed(&root, &w, fm.as_ref()) {
+                Ok(l) => items.push(from_listed(l)),
+                Err(e) => notes.push(format!("left out: {}: {e}", w.path)),
+            }
         }
         Ok(Listing {
             source: source.id.clone(),
