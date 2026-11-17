@@ -771,7 +771,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 91
+    "pinned": 90
    }
   },
   {
@@ -919,6 +919,14 @@
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
     "mention": 6,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/security-review.md",
+   "kinds": {
+    "mention": 13,
     "path": 1
    }
   },
