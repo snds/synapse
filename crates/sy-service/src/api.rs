@@ -1551,6 +1551,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "pair_start" | "pair_state" | "pair_confirm" | "pair_cancel" | "pair_undo" | "devices" => {
             crate::pairing::call(&req.method, &req.params).map_err(failed)
         }
+        // The recovery kit (L5.15, screen SY-74): make one, show its words, print or save it, and
+        // where its copies are. Locked, the gate above refuses these like any other.
+        "recovery_state" | "recovery_make" | "recovery_words" | "recovery_print"
+        | "recovery_save" | "recovery_copy" => {
+            crate::recovery::call(&req.method, &req.params).map_err(failed)
+        }
         "session_pin" => {
             let id = param(&req.params, "id")?;
             let on = req

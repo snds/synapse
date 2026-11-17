@@ -40,6 +40,12 @@ pub fn set_relay(r: Relay) {
     *lock(&RELAY) = Some(r);
 }
 
+/// Runs `f` with the relay's pairing mailbox, when a relay is set up. The recovery kit (L5.15)
+/// answers a phone restoring from it through the same meeting place.
+pub(crate) fn with_mailbox<R>(f: impl FnOnce(&dyn Mailbox) -> R) -> Option<R> {
+    lock(&RELAY).as_ref().map(|r| f(r.mailbox.as_ref()))
+}
+
 fn store() -> Result<Store, String> {
     Store::default_dir()
         .map(Store::at)

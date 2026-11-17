@@ -481,6 +481,25 @@ impl Transport {
         if seal::peek(frame).is_some_and(|(_, to)| to != self.me) {
             return Ok(None);
         }
+        // A desktop restored from the recovery kit tells the others through the fleet key, which
+        // they know, before they know its own key (L5.15).
+        if crate::kit::from_fleet(frame) {
+            let from = seal::peek(frame).map(|(f, _)| f).unwrap_or_default();
+            let applied = crate::kit::receive_announce(&self.store, frame)?;
+            let roster = applied
+                .iter()
+                .filter(|a| !matches!(a, roster::Applied::Known))
+                .count();
+            return Ok((roster > 0).then_some(Got {
+                device: from,
+                route,
+                events: 0,
+                leases: 0,
+                released: 0,
+                gap: false,
+                roster,
+            }));
+        }
         let (from, plain) = seal::open(&self.key, &self.me, frame, |d| {
             peers.get(d).and_then(|p| seal::peer_public(p).ok())
         })?;

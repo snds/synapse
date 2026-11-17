@@ -316,6 +316,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/places/devices/RecoveryView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/places/harnesses/catalog/CatalogView.tsx",
    "kinds": {
     "mention": 1
@@ -2014,6 +2021,13 @@
   {
    "root": "repo",
    "path": "pwa/src/pages/Pairing.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/pages/Restore.tsx",
    "kinds": {
     "mention": 1
    }

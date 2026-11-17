@@ -104,3 +104,5 @@ fake authenticator; a real passkey needs a real device.
 - **The phone app** (L5.14): built; see [phone.md](phone.md). Approvals are checked with `roster::allows`.
 - **Device removal** (L5.18): removal after the 24 hours, and key rotation. A desktop removed and
   paired again needs a new key.
+- **The fleet key** now exists: the recovery kit seeds it (L5.15, [recovery-kit.md](recovery-kit.md)).
+  It vouches for a desktop restored from the kit, and a `Fleet` roster note tells every desktop.

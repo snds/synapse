@@ -167,8 +167,16 @@ impl Removal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Note {
-    Join { entry: Entry },
-    Removed { removal: Removal },
+    Join {
+        entry: Entry,
+    },
+    Removed {
+        removal: Removal,
+    },
+    /// A new recovery kit's fleet key, which retires the one before it (L5.15, [`crate::kit`]).
+    Fleet {
+        fleet: crate::kit::Fleet,
+    },
 }
 
 impl Note {
@@ -177,6 +185,7 @@ impl Note {
         let b = match self {
             Note::Join { entry } => entry.signed_bytes(),
             Note::Removed { removal } => removal.signed_bytes(),
+            Note::Fleet { fleet } => fleet.signed_bytes(),
         };
         crate::device_key::hex(&Sha256::digest(b)[..12])
     }
@@ -323,8 +332,38 @@ fn voucher(store: &Store, device: &str, key: &str) -> Result<String, String> {
     match row {
         Some((d, public, 0, scope)) if d == device && scope == Scope::Full.word() => Ok(public),
         Some(_) => Err(format!("{key}: may not vouch for a device")),
-        None => Err(format!("{key}: this key isn't trusted")),
+        // The live recovery kit's fleet key vouches for a device restored from it (L5.15).
+        None => crate::kit::voucher(store, device, key)?
+            .ok_or_else(|| format!("{key}: this key isn't trusted")),
     }
+}
+
+/// The public key of a trusted, unremoved key that belongs to `device`.
+pub fn public_of(store: &Store, device: &str, key: &str) -> Result<Option<String>, String> {
+    let conn = store.open()?;
+    conn.query_row(
+        "SELECT public FROM lease_keys WHERE key = ?1 AND device = ?2 AND removed = 0",
+        [key, device],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(err)
+}
+
+/// Keeps the signed entry for one of this hub's own keys (a desktop restored from the recovery
+/// kit keeps the fleet key's entry for itself, L5.15).
+pub(crate) fn keep_entry(store: &Store, e: &Entry) -> Result<(), String> {
+    let conn = store.open()?;
+    conn.execute(
+        "UPDATE lease_keys SET entry = ?1 WHERE key = ?2 AND device = ?3",
+        params![
+            serde_json::to_string(e).map_err(|x| x.to_string())?,
+            e.key,
+            e.device
+        ],
+    )
+    .map_err(err)?;
+    Ok(())
 }
 
 /// Checks an ed25519 signature (base64) by a public key (base64).
@@ -421,12 +460,20 @@ pub(crate) fn admit(store: &Store, e: &Entry, alert: bool) -> Result<bool, Strin
             "INSERT INTO events (at, repo, kind, session, what) VALUES (?1, '', 'device-joined', NULL, ?2)",
             params![
                 now() as i64,
-                format!(
-                    "{} ({}) joined, added by {}; it can be undone for 24 hours",
-                    e.device,
-                    e.scope.word(),
-                    e.by
-                )
+                if e.by.starts_with(crate::kit::FLEET_PREFIX) {
+                    format!(
+                        "{} ({}) was restored from the recovery kit; it can be undone for 24 hours",
+                        e.device,
+                        e.scope.word()
+                    )
+                } else {
+                    format!(
+                        "{} ({}) joined, added by {}; it can be undone for 24 hours",
+                        e.device,
+                        e.scope.word(),
+                        e.by
+                    )
+                }
             ],
         )
         .map_err(err)?;
@@ -484,6 +531,8 @@ pub enum Applied {
     Joined(String),
     /// A device was removed here too; the key epoch is now this.
     Removed(String, u64),
+    /// A new recovery kit's fleet key is live here; the old one, if any, is retired.
+    Fleet(String),
 }
 
 /// Applies a note from another desktop, after the frame that carried it was opened. Refused when
@@ -522,6 +571,10 @@ pub fn apply(store: &Store, n: &Note) -> Result<Applied, String> {
             }
             let epoch = remove_here(store, &removal.device, Some(removal.epoch))?;
             Applied::Removed(removal.device.clone(), epoch)
+        }
+        Note::Fleet { fleet } => {
+            crate::kit::apply_fleet(store, fleet)?;
+            Applied::Fleet(fleet.device.clone())
         }
     };
     let conn = store.open()?;
