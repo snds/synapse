@@ -10,11 +10,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod connect;
 pub mod contract;
 pub mod install;
 pub mod instances;
 #[cfg(test)]
 mod instances_tests;
+pub mod json_text;
 pub mod rules;
 
 use serde::{Deserialize, Serialize};

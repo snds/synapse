@@ -60,6 +60,9 @@ pub const STEPS: &[&str] = &[
      CREATE TABLE lease_keys (key TEXT PRIMARY KEY, device TEXT NOT NULL, public TEXT NOT NULL,
                               removed INTEGER NOT NULL DEFAULT 0);
      INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', '1');",
+    // 3 (L5.2): who has seen each notice, marked at session start (crate::seen).
+    "CREATE TABLE notices_seen (notice TEXT NOT NULL, session TEXT NOT NULL, surface TEXT,
+                                at TEXT NOT NULL, PRIMARY KEY (notice, session));",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

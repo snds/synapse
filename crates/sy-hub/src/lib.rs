@@ -743,6 +743,7 @@ pub mod logwatch;
 pub mod order;
 pub mod registry;
 pub mod score;
+pub mod seen;
 pub mod steady;
 pub mod store;
 pub mod work;
