@@ -1,0 +1,30 @@
+{
+  "folder": "03-skills",
+  "directions": [
+    {
+      "item": {
+        "source": "workspace",
+        "path": "03-skills/uid-color-for-ui",
+        "kind": "skill",
+        "name": "uid-color-for-ui"
+      },
+      "steps": [
+        {
+          "path": "03-skills/design-foundations",
+          "hash": "sha256:0b8ad3cd02f5b1d3e2b3a5f0f8c6a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+          "depth": "l1",
+          "tokens": 64,
+          "why": "loads before it"
+        },
+        {
+          "path": "03-skills/uid-color-for-ui/SKILL.md",
+          "hash": "sha256:62b6bb25fd4e2120908f6075ade264650107cbb382f6786449d10522119d7abb",
+          "depth": "full",
+          "tokens": 3704,
+          "why": "the skill itself"
+        }
+      ],
+      "generated": "2026-11-16T10:05:00Z"
+    }
+  ]
+}

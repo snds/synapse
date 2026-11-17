@@ -1525,6 +1525,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             crate::combine::api(bridge, m, &req.params, &root, shared.store.as_ref())
                 .map_err(failed)
         }
+        // Directions (Stage L item L3.4): an item's read path (SY-31), the route files' check, proposals.
+        m if m.starts_with("directions_") => {
+            crate::directions::api(&shared.index, shared.store.as_ref(), m, &req.params)
+                .map_err(failed)
+        }
         // Starts Claude Code (here, or a cloud session) with a prompt you've read (F9).
         "resume_launch" => {
             let mode = crate::resume::Mode::parse(param(&req.params, "mode")?)

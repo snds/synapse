@@ -15,6 +15,7 @@
 pub mod batons;
 pub mod change;
 pub mod changes;
+pub mod directions;
 pub mod facts;
 pub mod fixes;
 mod integrity;
@@ -271,6 +272,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     changes::check(snap, schemas, &mut issues);
     rules::check(snap, &mut issues);
     validity::check(snap, &mut issues);
+    directions::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);

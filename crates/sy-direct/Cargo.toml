@@ -1,6 +1,6 @@
 [package]
 name = "sy-direct"
-description = "Directions: tiered summaries (L0 lines, L1 overviews) and, later, the route files"
+description = "Directions: tiered summaries (L0 lines, L1 overviews), directions and the route files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ serde_json = "1.0.154"
 sha2 = "0.11.1"
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
+sy-route = { path = "../sy-route" }
 sy-write = { path = "../sy-write" }
 ts-rs = "12.0.1"
 

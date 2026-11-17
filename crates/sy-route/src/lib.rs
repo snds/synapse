@@ -552,6 +552,14 @@ impl Router {
         self.chain(name)
     }
 
+    /// A skill's `SKILL.md`, relative to the workspace, when the registry lists the skill. Directions
+    /// (Stage L L3.4) turn a load chain's names into the files to read.
+    pub fn skill_path(&self, name: &str) -> Option<&str> {
+        self.by_name
+            .get(name)
+            .map(|&i| self.skills[i].path.as_str())
+    }
+
     /// `skill-loadset.py`'s `load_set()`. No minimum length: a one-word request still loads.
     pub fn load_set(&self, utterance: &str) -> LoadSet {
         if let Some(w) = &self.wsx {
