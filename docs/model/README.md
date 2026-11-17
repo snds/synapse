@@ -11,6 +11,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [switches.md](switches.md) | Switches and the order of preference: which items are on, from which source, in which order; one key per item (Stage L L2.2). |
 | [connectors.md](connectors.md) | Connectors: how each kind of source is listed and fetched, one adapter per format, and what they never do (Stage L L2.1). |
 | [app-setup.md](app-setup.md) | Wiring agent apps: `sy setup <app>` writes each app's hooks, `sy prime` registers a session and shows its notices, and the hub keeps who has seen each one (Stage L L5.2). |
+| [starter-catalog.md](starter-catalog.md) | The starter-persona catalog: the nine personas as data, licence rules, index time, pins and bundles (Stage L L6.4). |
 | [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |
 | [session-start.md](session-start.md) | The contract section in `AGENTS.md` and the session-start notice block: generated from `session-rule` and `notice` records, within 300 tokens (Stage L L0.5). |
 | [hub.md](hub.md) | The hub (`sy-hub`, Stage L L5.1): the registry's live state in SQLite, the git ledger of what happened, and how `sy-session` became `sy-hub`. |

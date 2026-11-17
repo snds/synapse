@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "id": "writer",
+  "number": 4,
+  "name": "Writer or content creator",
+  "summary": "Drafting, editing and publishing in your own voice.",
+  "method": "Synapse's writing harness",
+  "filing": "PARA",
+  "gate": "No AI tells, plus the style-guide check",
+  "items": [
+    {
+      "source": "blader-humanizer",
+      "path": ".",
+      "kind": "skill",
+      "name": "blader-humanizer",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/copywriting",
+      "kind": "skill",
+      "name": "copywriting",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/seo-audit",
+      "kind": "skill",
+      "name": "seo-audit",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/ai-seo",
+      "kind": "skill",
+      "name": "ai-seo",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "marketing/skills/content-creation",
+      "kind": "skill",
+      "name": "content-creation",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "marketing/skills/draft-content",
+      "kind": "skill",
+      "name": "draft-content",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/doc-coauthoring",
+      "kind": "skill",
+      "name": "doc-coauthoring",
+      "part": "skill",
+      "offer": "link",
+      "licence": "NONE",
+      "note": "No licence file, so it is a link only; Synapse writes a coauthoring default instead."
+    },
+    {
+      "source": "makenotion-notion-mcp-server",
+      "path": "package.json",
+      "kind": "mcp-server",
+      "name": "Notion",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "gemini-cli-extensions-workspace",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Google Workspace",
+      "part": "connector",
+      "offer": "add-on",
+      "licence": "Apache-2.0",
+      "note": "Google Drive instead of Notion."
+    },
+    {
+      "source": "microsoft-markitdown",
+      "path": "packages/markitdown-mcp",
+      "kind": "mcp-server",
+      "name": "markitdown",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "writing-harness",
+      "part": "method",
+      "note": "Brief, outline, draft, edit, fact-check."
+    },
+    {
+      "id": "style-guide",
+      "part": "skill",
+      "note": "Learns your voice from three samples."
+    },
+    {
+      "id": "coauthoring",
+      "part": "skill"
+    },
+    {
+      "id": "para",
+      "part": "filing",
+      "note": "Four folders (Projects, Areas, Resources, Archive); no licensed PARA template exists."
+    }
+  ],
+  "links": [],
+  "default": false
+}

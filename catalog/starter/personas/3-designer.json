@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "id": "designer",
+  "number": 3,
+  "name": "Designer or design lead",
+  "summary": "Design critique, design systems and handoff.",
+  "method": "impeccable's critique loop",
+  "filing": "Canvas boards",
+  "gate": "An accessibility review before done",
+  "items": [
+    {
+      "source": "pbakaus-impeccable",
+      "path": "plugin/skills/impeccable",
+      "kind": "skill",
+      "name": "impeccable",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/design-critique",
+      "kind": "skill",
+      "name": "design-critique",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/design-system",
+      "kind": "skill",
+      "name": "design-system",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/design-handoff",
+      "kind": "skill",
+      "name": "design-handoff",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/accessibility-review",
+      "kind": "skill",
+      "name": "accessibility-review",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/ux-copy",
+      "kind": "skill",
+      "name": "ux-copy",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/user-research",
+      "kind": "skill",
+      "name": "user-research",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "design/skills/research-synthesis",
+      "kind": "skill",
+      "name": "research-synthesis",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/frontend-design",
+      "kind": "skill",
+      "name": "frontend-design",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/canvas-design",
+      "kind": "skill",
+      "name": "canvas-design",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/theme-factory",
+      "kind": "skill",
+      "name": "theme-factory",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "obsidianmd-obsidian-skills",
+      "path": "plugins/obsidian/skills/json-canvas",
+      "kind": "skill",
+      "name": "json-canvas",
+      "part": "filing",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "glips-figma-context-mcp",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "Figma (community)",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "microsoft-playwright-mcp",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "Playwright",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "design-tokens",
+      "part": "skill",
+      "note": "Token naming and a component checklist; accessibility before done."
+    }
+  ],
+  "links": [
+    {
+      "name": "Figma Dev Mode MCP",
+      "url": "https://help.figma.com/hc/en-us/articles/32132100833559",
+      "why": "Its terms aren't checked yet (18a §6)."
+    }
+  ],
+  "default": false
+}

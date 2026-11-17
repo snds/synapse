@@ -195,6 +195,15 @@ Commands:
                         orders items that do the same job; --clear drops the list holding the one
                         named. index lists every item in order: on, off, or muted (on, but its
                         source reaches no agent); --live shows only what reaches an agent
+  catalog check|show [<persona>]|index|pin [--dir <catalog>] [--mirror <dir>] [--cache <dir>]
+                [--today <YYYY-MM-DD>] [--json]
+                        the starter-persona catalog (plan 18a, L6.4) in catalog/starter: check
+                        tests its rules offline (public sources only, licences per offer, one
+                        whole method, pins agree); show prints a persona's bundle, each item with
+                        its provenance; index reads every source at its pinned commit and checks
+                        each item's licence from its own files and its hash; pin reads each
+                        source's branch head and rewrites catalog.lock (needs the network, or
+                        --mirror with owner/repo folders)
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -504,6 +513,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("changes") => changes(&args[1..]),
         Some("contract") => contract(&args[1..]),
         Some("sources") => sources(&args[1..]),
+        Some("catalog") => catalog(&args[1..]),
         Some("rules") => rules(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
@@ -2226,6 +2236,259 @@ fn sources_index(
         out.push_str(&format!("note: {n}\n"));
     }
     (code, out.trim_end().to_owned())
+}
+
+/// `sy catalog check|show|index|pin` (Stage L item L6.4): the starter-persona catalog. Only `pin`
+/// writes, and only `catalog.lock` in the catalog's own folder, never a workspace.
+fn catalog(args: &[String]) -> (u8, String) {
+    use sy_source::catalog::{self as cat, bundle, index};
+    let usage = "sy catalog: use 'catalog check', 'catalog show [<persona>]', 'catalog index' or 'catalog pin'. Run 'sy --help'.";
+    let sub = args.first().map(String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    let pos = positionals(rest, &["--dir", "--mirror", "--cache", "--today"]);
+    let json = rest.iter().any(|a| a == "--json");
+    let dir = PathBuf::from(flag(rest, "--dir").unwrap_or(cat::DIR));
+    let c = match cat::Catalog::load(&dir) {
+        Ok(c) => c,
+        Err(problems) => {
+            return (
+                1,
+                format!(
+                    "sy catalog: {} can't be read:\n- {}",
+                    dir.display(),
+                    problems.join("\n- ")
+                ),
+            );
+        }
+    };
+    let context = || -> Result<sy_source::Context, String> {
+        let cache = flag(rest, "--cache")
+            .map(PathBuf::from)
+            .or_else(sy_source::Context::default_cache)
+            .ok_or_else(|| "sy catalog: no cache folder; pass --cache <dir>".to_owned())?;
+        Ok(sy_source::Context::new(&dir, cache))
+    };
+    let opts = index::Options {
+        mirror: flag(rest, "--mirror").map(PathBuf::from),
+    };
+    let show_index = |ix: &index::Index| -> String {
+        let mut out = String::new();
+        for r in &ix.items {
+            let state = serde_json::to_value(&r.verdict)
+                .ok()
+                .and_then(|v| v.get("state").and_then(|s| s.as_str().map(str::to_owned)))
+                .unwrap_or_default();
+            let found = r.detected.as_ref().map_or("", |d| d.spdx.as_str());
+            out.push_str(&format!(
+                "  {state:<20} {:<16} {}/{}\n",
+                found, r.source, r.path
+            ));
+            match &r.verdict {
+                index::Verdict::LicenceDiffers { declared, found } => {
+                    out.push_str(&format!(
+                        "      declared {declared}, its files say {found}\n"
+                    ));
+                }
+                index::Verdict::Drift { pinned, now } => {
+                    out.push_str(&format!("      pinned {pinned}, now {now}\n"));
+                }
+                index::Verdict::SourceFailed { message }
+                | index::Verdict::Unreadable { message } => {
+                    out.push_str(&format!("      {message}\n"));
+                }
+                _ => {}
+            }
+        }
+        out
+    };
+    match sub {
+        Some("check") => {
+            let problems = c.check();
+            let copied = c.copied_items();
+            let unpinned: Vec<String> = copied
+                .keys()
+                .filter(|(s, p)| c.pin(s, p).is_none())
+                .map(|(s, p)| format!("{s}/{p}"))
+                .collect();
+            if json {
+                let v = serde_json::json!({
+                    "ok": problems.is_empty(),
+                    "problems": problems,
+                    "personas": c.starters().count(),
+                    "sources": c.sources.len(),
+                    "items": copied.len(),
+                    "unpinned": unpinned,
+                });
+                return (
+                    u8::from(!problems.is_empty()),
+                    serde_json::to_string_pretty(&v).unwrap_or_default(),
+                );
+            }
+            let head = format!(
+                "{} personas, {} sources, {} items to copy, {} pinned.",
+                c.starters().count(),
+                c.sources.len(),
+                copied.len(),
+                copied.len() - unpinned.len()
+            );
+            if problems.is_empty() {
+                (0, format!("{head}\nThe catalog meets its rules."))
+            } else {
+                (
+                    1,
+                    format!(
+                        "{head}\n{} problems:\n- {}",
+                        problems.len(),
+                        problems.join("\n- ")
+                    ),
+                )
+            }
+        }
+        Some("show") => {
+            let list = match pos.first() {
+                Some(key) => match bundle::bundle(&c, key) {
+                    Ok(b) => vec![b],
+                    Err(e) => return (2, format!("sy catalog: {e}")),
+                },
+                None => bundle::bundles(&c),
+            };
+            if json {
+                return (0, serde_json::to_string_pretty(&list).unwrap_or_default());
+            }
+            let mut out = String::new();
+            for b in &list {
+                out.push_str(&format!(
+                    "{}. {}{}: {}\n   method: {}; filing: {}; done gate: {}\n   {} skills and {} connectors on, {} add-ons, {} Synapse defaults, {} links\n",
+                    b.number,
+                    b.name,
+                    if b.default { " (the default)" } else { "" },
+                    b.summary,
+                    b.method,
+                    b.filing,
+                    b.gate,
+                    b.counts.skills,
+                    b.counts.connectors,
+                    b.counts.add_ons,
+                    b.counts.defaults,
+                    b.counts.links
+                ));
+                if !pos.is_empty() {
+                    for i in &b.items {
+                        let p = &i.provenance;
+                        out.push_str(&format!(
+                            "   {} {:<28} {:<14} {}@{} {}\n",
+                            if i.on { "on " } else { "off" },
+                            i.name,
+                            p.licence,
+                            p.location,
+                            &p.commit[..p.commit.len().min(12)],
+                            p.path
+                        ));
+                    }
+                    for d in &b.defaults {
+                        out.push_str(&format!("   on  {:<28} synapse-default\n", d.id));
+                    }
+                    for l in &b.links {
+                        out.push_str(&format!("   link {}: {}\n", l.name, l.why));
+                    }
+                }
+            }
+            (0, out.trim_end().to_owned())
+        }
+        Some("index") => {
+            let cx = match context() {
+                Ok(cx) => cx,
+                Err(e) => return (2, e),
+            };
+            let ix = index::index(&c, &cx, &opts, index::At::Pinned);
+            let bad = !ix.ok(true);
+            if json {
+                return (
+                    u8::from(bad),
+                    serde_json::to_string_pretty(&ix).unwrap_or_default(),
+                );
+            }
+            let head = if bad {
+                "Some items don't match their manifest or their pin:"
+            } else {
+                "Every item matches its manifest and its pin:"
+            };
+            (
+                u8::from(bad),
+                format!("{head}\n{}", show_index(&ix).trim_end()),
+            )
+        }
+        Some("pin") => {
+            let cx = match context() {
+                Ok(cx) => cx,
+                Err(e) => return (2, e),
+            };
+            let problems = c.check();
+            // Pins can fix a stale lock, so only the manifests' own rules stop a pin.
+            let blocking: Vec<&String> = problems
+                .iter()
+                .filter(|p| !p.starts_with(cat::LOCK))
+                .collect();
+            if !blocking.is_empty() {
+                return (
+                    1,
+                    format!(
+                        "sy catalog: fix the manifests first:\n- {}",
+                        blocking
+                            .iter()
+                            .map(|s| s.as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n- ")
+                    ),
+                );
+            }
+            let today = flag(rest, "--today")
+                .map(str::to_owned)
+                .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+            let pinned = match index::pin(&c, &cx, &opts, &today) {
+                Ok(p) => p,
+                Err(e) => return (1, format!("sy catalog: {e}")),
+            };
+            let path = match index::write_lock(&dir, &pinned.lock) {
+                Ok(p) => p,
+                Err(e) => return (1, format!("sy catalog: {e}")),
+            };
+            let bad = !pinned.index.ok(false);
+            if json {
+                return (
+                    u8::from(bad),
+                    serde_json::to_string_pretty(&pinned).unwrap_or_default(),
+                );
+            }
+            let mut out = format!(
+                "Pinned {} of {} items in {}.\n",
+                pinned.lock.entries.len(),
+                pinned.index.items.len(),
+                path.display()
+            );
+            if !pinned.kept.is_empty() {
+                out.push_str(&format!(
+                    "Kept the old pin (source unreachable): {}\n",
+                    pinned.kept.join(", ")
+                ));
+            }
+            if !pinned.dropped.is_empty() {
+                out.push_str(&format!(
+                    "Dropped from the bundles: {}\n",
+                    pinned.dropped.join(", ")
+                ));
+            }
+            if bad {
+                out.push_str("Not pinned:\n");
+                let problems = index::Index {
+                    items: pinned.index.problems().cloned().collect(),
+                };
+                out.push_str(&show_index(&problems));
+            }
+            (u8::from(bad), out.trim_end().to_owned())
+        }
+        _ => (2, usage.to_owned()),
+    }
 }
 
 /// `sy apply <workspace> <proposal> [--db <file>] [--json]`: applies a saved proposal, all or
@@ -10047,6 +10310,24 @@ mod tests {
             .map(|p| p["state"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(states, ["undone", "applied", "proposed"]);
+    }
+
+    #[test]
+    fn catalog_check_and_show_read_the_committed_catalog_offline() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/starter");
+        let d = dir.to_string_lossy().into_owned();
+        let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        let (code, out) = run(&args(&["catalog", "check", "--dir", &d]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("9 personas"), "{out}");
+        let (code, out) = run(&args(&["catalog", "show", "writer", "--dir", &d]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("synapse-default") && out.contains("link doc-coauthoring"),
+            "{out}"
+        );
+        let (code, _) = run(&args(&["catalog", "show", "nobody", "--dir", &d]));
+        assert_eq!(code, 2);
     }
 
     #[test]

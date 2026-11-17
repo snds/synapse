@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:starter-sources",
+  "title": "Starter-persona sources (catalog/starter/sources.json)",
+  "description": "The public sources the starter personas draw from (Stage L item L6.4; plan 18a §6; D252, D253). Every location is a public git repository: owner/repo on GitHub or an https:// address. Local folders are refused, so nothing from a person's own library can seed another workspace. Pins (commit and hash per item) live in catalog/starter/catalog.lock, written by `sy catalog pin`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sources"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "location"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+          },
+          "location": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+|https://[^\\s]+)$",
+            "description": "owner/repo on GitHub, or an https:// git address. Never a local path."
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^-\\s]",
+            "description": "The branch `sy catalog pin` reads. The default branch when absent."
+          },
+          "whole_method": {
+            "type": "boolean",
+            "description": "The source takes over how work is done (superpowers, spec-kit, OpenSpec). A persona turns on at most one (18a §1.6)."
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

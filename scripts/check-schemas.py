@@ -20,7 +20,10 @@ ROOT = Path(__file__).resolve().parent.parent / "schemas" / "v1"
 DATA = {"catalog/surfaces.json": "surface-catalog", "catalog/standards.json": "standards",
         "brand/brand.json": "brand", "brand/name-ledger.json": "name-ledger",
         **{f"docs/model/dialects/{d}.dialect.json": "dialect"
-           for d in ("layered", "para", "zettelkasten", "neutral")}}
+           for d in ("layered", "para", "zettelkasten", "neutral")},
+        "catalog/starter/sources.json": "starter-sources",
+        **{str(p.relative_to(Path(__file__).resolve().parent.parent)): "starter-persona"
+           for p in sorted((Path(__file__).resolve().parent.parent / "catalog/starter/personas").glob("*.json"))}}
 
 
 def load_registry():

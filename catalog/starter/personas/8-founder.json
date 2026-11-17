@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "id": "founder",
+  "number": 8,
+  "name": "Founder",
+  "summary": "An early-stage company, from idea to first hires and funding.",
+  "method": "knowledge-work-plugins product-management, plus Synapse's founder harness",
+  "filing": "A decision log, plus PARA",
+  "gate": "Numbers are sourced; ask before send",
+  "items": [
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/write-spec",
+      "kind": "skill",
+      "name": "write-spec",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/roadmap-update",
+      "kind": "skill",
+      "name": "roadmap-update",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "coreyhaines31-makerskills",
+      "path": "skills/decide",
+      "kind": "skill",
+      "name": "decide",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-makerskills",
+      "path": "skills/deep-research",
+      "kind": "skill",
+      "name": "deep-research",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-makerskills",
+      "path": "skills/second-brain",
+      "kind": "skill",
+      "name": "second-brain",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/search",
+      "kind": "skill",
+      "name": "search",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/knowledge-synthesis",
+      "kind": "skill",
+      "name": "knowledge-synthesis",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/product-marketing",
+      "kind": "skill",
+      "name": "product-marketing",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/launch",
+      "kind": "skill",
+      "name": "launch",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/competitors",
+      "kind": "skill",
+      "name": "competitors",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "human-resources/skills/recruiting-pipeline",
+      "kind": "skill",
+      "name": "recruiting-pipeline",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "human-resources/skills/draft-offer",
+      "kind": "skill",
+      "name": "draft-offer",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "legal/skills/triage-nda",
+      "kind": "skill",
+      "name": "triage-nda",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "legal/skills/review-contract",
+      "kind": "skill",
+      "name": "review-contract",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "gemini-cli-extensions-workspace",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Google Workspace",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "makenotion-notion-mcp-server",
+      "path": "package.json",
+      "kind": "mcp-server",
+      "name": "Notion",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "stripe-ai",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Stripe",
+      "part": "connector",
+      "offer": "add-on",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "founder-harness",
+      "part": "method",
+      "note": "Problem, customer evidence, plan, raise."
+    },
+    {
+      "id": "investor-update",
+      "part": "filing",
+      "note": "A monthly investor-update template."
+    },
+    {
+      "id": "fundraising-tracker",
+      "part": "filing",
+      "note": "Contact, stage, next step, notes, as a plain markdown table."
+    },
+    {
+      "id": "decision-log",
+      "part": "filing"
+    },
+    {
+      "id": "para",
+      "part": "filing",
+      "note": "Four folders (Projects, Areas, Resources, Archive); no licensed PARA template exists."
+    },
+    {
+      "id": "side-effects-safety",
+      "part": "check",
+      "note": "Draft first; a person approves any send, payment or deletion."
+    }
+  ],
+  "links": [
+    {
+      "name": "Linear",
+      "url": "https://linear.app/docs/mcp",
+      "why": "Linear's own hosted connector; no public licensed source to bundle."
+    }
+  ],
+  "default": false
+}

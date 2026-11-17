@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "id": "product-manager",
+  "number": 6,
+  "name": "Product manager",
+  "summary": "Specs, roadmaps and stakeholder updates.",
+  "method": "knowledge-work-plugins product-management",
+  "filing": "A decision log and PRD templates",
+  "gate": "The spec is complete: goals, non-goals, metrics",
+  "items": [
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/write-spec",
+      "kind": "skill",
+      "name": "write-spec",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/roadmap-update",
+      "kind": "skill",
+      "name": "roadmap-update",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/stakeholder-update",
+      "kind": "skill",
+      "name": "stakeholder-update",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/metrics-review",
+      "kind": "skill",
+      "name": "metrics-review",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/competitive-brief",
+      "kind": "skill",
+      "name": "competitive-brief",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/synthesize-research",
+      "kind": "skill",
+      "name": "synthesize-research",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/sprint-planning",
+      "kind": "skill",
+      "name": "sprint-planning",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/product-brainstorming",
+      "kind": "skill",
+      "name": "product-brainstorming",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "phuryn-pm-skills",
+      "path": "pm-execution/skills/user-stories",
+      "kind": "skill",
+      "name": "user-stories",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "phuryn-pm-skills",
+      "path": "pm-execution/skills/outcome-roadmap",
+      "kind": "skill",
+      "name": "outcome-roadmap",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "phuryn-pm-skills",
+      "path": "pm-product-discovery/skills/identify-assumptions-existing",
+      "kind": "skill",
+      "name": "identify-assumptions-existing",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "phuryn-pm-skills",
+      "path": "pm-execution/skills/strategy-red-team",
+      "kind": "skill",
+      "name": "strategy-red-team",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "makenotion-notion-mcp-server",
+      "path": "package.json",
+      "kind": "mcp-server",
+      "name": "Notion",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "gemini-cli-extensions-workspace",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Google Workspace",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0",
+      "note": "For Calendar."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "decision-log",
+      "part": "filing"
+    },
+    {
+      "id": "prd-template",
+      "part": "filing"
+    },
+    {
+      "id": "spec-completeness",
+      "part": "check"
+    }
+  ],
+  "links": [
+    {
+      "name": "Linear",
+      "url": "https://linear.app/docs/mcp",
+      "why": "Linear's own hosted connector; no public licensed source to bundle."
+    },
+    {
+      "name": "Jira",
+      "url": "https://www.atlassian.com/platform/remote-mcp-server",
+      "why": "Atlassian's hosted connector; no public licensed source to bundle."
+    },
+    {
+      "name": "Slack",
+      "url": "https://docs.slack.dev/ai/mcp-server",
+      "why": "Slack's official connector; no public licensed source to bundle."
+    }
+  ],
+  "default": false
+}

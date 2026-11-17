@@ -34,7 +34,7 @@
 | LS17 | **The recovery kit is stolen** | The kit opens the fleet only with the 24 words or its QR, so it is kept like a passport. Making a new kit retires the old one. A restore alerts every device | L5.15 | X15f; a retired kit is refused | Planned |
 | LS18 | **The home-server container's update helper installs a bad release** | It installs only releases signed by the publish channel's key, keeps the last version and rolls back on a failed health check. It never pulls `latest` | L5.12 | X15e | Planned |
 | LS19 | **Hosted relay abuse and metadata** (plan 18 T11) | It stores only ciphertext, with a size cap per workspace; its metadata (which devices talk, and when) is stated in Settings; self-hosting is one container | L5.10, L5.11 | X15c; quota tests | Planned |
-| LS20 | **Onboarding ships an item with the wrong licence, or Sean's library leaks into someone else's workspace** (plan 18 T9, T10; D252) | Per-item licence check at index time; `seed.provenance` on every generated item; the persona bundles are built only from public, licensed sources | L6.4, L6.8 | X18 | Planned |
+| LS20 | **Onboarding ships an item with the wrong licence, or Sean's library leaks into someone else's workspace** (plan 18 T9, T10; D252) | Per-item licence check at index time; `seed.provenance` on every generated item; the persona bundles are built only from public, licensed sources | L6.4, L6.8 | X18 | L6.4 part tested: per-item licence check at index time, public sources only, provenance on every bundled item (`sy-source` `tests/catalog.rs`); the `seed.provenance` check is L6.8 |
 
 ## What Synapse can't protect
 

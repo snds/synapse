@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:starter-persona",
+  "title": "Starter persona (catalog/starter/personas/<n>-<id>.json)",
+  "description": "One starter persona: a full default workspace for a kind of person who uses agents (Stage L item L6.4; plan 18a §2–§4; D253, D261). Number 0 is the common base every persona gets. Items come only from public, licensed sources; gaps are filled by Synapse defaults, written fresh (D252).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "id",
+    "number",
+    "name",
+    "summary",
+    "method",
+    "filing",
+    "gate",
+    "default",
+    "items",
+    "defaults",
+    "links"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "default": {
+      "type": "boolean",
+      "description": "The persona the interview falls back to when it can't tell."
+    },
+    "method": {
+      "type": "string",
+      "minLength": 1
+    },
+    "filing": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gate": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The done gate, in a few words."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "defaults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "part"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+            "description": "A Synapse default, written in templates/defaults/<id> (L6.5)."
+          },
+          "part": {
+            "$ref": "#/$defs/part"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "url",
+          "why"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https://"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "part": {
+      "enum": [
+        "contract",
+        "method",
+        "skill",
+        "filing",
+        "connector",
+        "check"
+      ]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "path",
+        "kind",
+        "name",
+        "part",
+        "offer",
+        "licence"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+          "description": "A source id in sources.json."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The item's path inside the source, /-separated; . is the whole source."
+        },
+        "kind": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/itemKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "part": {
+          "$ref": "#/$defs/part"
+        },
+        "offer": {
+          "enum": [
+            "bundle",
+            "add-on",
+            "link"
+          ],
+          "description": "bundle: turned on in the persona. add-on: offered, off until chosen. link: shown in discovery only, never copied."
+        },
+        "licence": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The SPDX licence expression the item carries, or NONE. A bundle item needs MIT, Apache-2.0, BSD or CC0; a share-alike licence is allowed only as an add-on (18a §1)."
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

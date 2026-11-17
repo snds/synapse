@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "id": "small-business",
+  "number": 9,
+  "name": "Small-business operator",
+  "summary": "Running an established small business day to day.",
+  "method": "knowledge-work-plugins small-business",
+  "filing": "PARA",
+  "gate": "Ask before send, pay or delete",
+  "items": [
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/business-pulse",
+      "kind": "skill",
+      "name": "business-pulse",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/cash-flow-snapshot",
+      "kind": "skill",
+      "name": "cash-flow-snapshot",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/invoice-chase",
+      "kind": "skill",
+      "name": "invoice-chase",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/proposal-builder",
+      "kind": "skill",
+      "name": "proposal-builder",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/inbox-manager",
+      "kind": "skill",
+      "name": "inbox-manager",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/monday-brief",
+      "kind": "skill",
+      "name": "monday-brief",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "small-business/skills/close-month",
+      "kind": "skill",
+      "name": "close-month",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/copywriting",
+      "kind": "skill",
+      "name": "copywriting",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "MIT"
+    },
+    {
+      "source": "coreyhaines31-marketingskills",
+      "path": "skills/cold-email",
+      "kind": "skill",
+      "name": "cold-email",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "MIT"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "sales/skills/call-prep",
+      "kind": "skill",
+      "name": "call-prep",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "sales/skills/pipeline-review",
+      "kind": "skill",
+      "name": "pipeline-review",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "sales/skills/draft-outreach",
+      "kind": "skill",
+      "name": "draft-outreach",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "gemini-cli-extensions-workspace",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Google Workspace",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "stripe-ai",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Stripe",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "para",
+      "part": "filing",
+      "note": "Four folders (Projects, Areas, Resources, Archive); no licensed PARA template exists."
+    },
+    {
+      "id": "side-effects-safety",
+      "part": "check",
+      "note": "Draft first; a person approves any send, payment or deletion."
+    }
+  ],
+  "links": [
+    {
+      "name": "An accounting connector",
+      "url": "https://registry.modelcontextprotocol.io",
+      "why": "None with a licence is named yet; pick one from the MCP registry."
+    }
+  ],
+  "default": false
+}
