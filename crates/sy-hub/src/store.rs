@@ -192,8 +192,27 @@ impl Store {
     }
 
     /// Opens the file, making it and stepping its schema up as needed, and reads in the old
-    /// registry once.
+    /// registry once. SQLite answers "locked" at once, without the busy timeout, when another
+    /// connection is setting the file up (the journal mode switch needs it alone), so a busy or
+    /// locked open is tried again with a short wait, for up to the busy timeout in all.
     pub(crate) fn open(&self) -> Result<Connection, String> {
+        let start = std::time::Instant::now();
+        let mut wait = 5u64;
+        loop {
+            match self.open_once() {
+                Err(e)
+                    if (e.contains("locked") || e.contains("busy"))
+                        && start.elapsed() < std::time::Duration::from_millis(BUSY_MS) =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(wait));
+                    wait = (wait * 2).min(200);
+                }
+                other => return other,
+            }
+        }
+    }
+
+    fn open_once(&self) -> Result<Connection, String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| format!("the hub's folder: {e}"))?;
         let mut conn = Connection::open(self.db()).map_err(err)?;
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_MS))
