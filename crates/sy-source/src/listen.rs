@@ -15,6 +15,9 @@
 //!   one proposal ([`propose_update`]): it carries the new bytes and the new pin, and a person
 //!   applies it or not. A further change upstream replaces the waiting proposal rather than
 //!   adding a second. **A muted source's listener only reports**: no proposal is made for it.
+//! - **Updates pass the adopt gate's checks** (L2.4, [`gate_check`]): one with hidden text, or one
+//!   that adds or changes a hook or an MCP server, is stopped ([`Gated::Stopped`]) and waits for the
+//!   person at the adopt gate instead of arriving as a proposal.
 //! - **The listener's own state** (when each source was last checked, what it held, the inbox)
 //!   lives in the app's data folder, never in the workspace ([`state_path`]). Writing
 //!   `listener.last_checked` into the lock would need a proposal on every check.
@@ -298,7 +301,11 @@ pub struct SourceState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Raised {
     pub upstream: String,
+    /// The saved proposal's id; empty when the update was stopped for the adopt gate.
     pub proposal: String,
+    /// The update waits for the adopt gate (L2.4) rather than a proposal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 /// How an item changed.
@@ -328,6 +335,9 @@ pub struct ItemChange {
     /// The proposal raised for an adopted item, by its saved id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<String>,
+    /// The update was stopped for the adopt gate (L2.4) instead of proposed: why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<Stopped>,
 }
 
 /// A commit or version a source was read at.
@@ -518,6 +528,7 @@ pub fn check(
             before,
             after,
             proposal: None,
+            gate: None,
         };
     if let Some(b) = &before {
         for (path, s) in &after.items {
@@ -644,7 +655,7 @@ pub fn check(
 
 /// The files in an item, `/`-separated and relative to it, with their bytes. A single file is
 /// the empty path. Symlinks are refused.
-fn files_of(at: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+pub(crate) fn files_of(at: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     fn walk(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) -> Result<(), String> {
         for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
             let e = e.map_err(|e| e.to_string())?;
@@ -685,7 +696,7 @@ fn files_of(at: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     Ok(out)
 }
 
-fn join(base: &str, rel: &str) -> String {
+pub(crate) fn join(base: &str, rel: &str) -> String {
     if rel.is_empty() {
         base.to_owned()
     } else {
@@ -693,16 +704,11 @@ fn join(base: &str, rel: &str) -> String {
     }
 }
 
-/// A file that brings a hook or an MCP server along with it.
-fn brings_tools(rel: &str) -> bool {
-    rel == "hooks.json" || rel.ends_with("/hooks.json") || rel.ends_with(".mcp.json")
-}
-
 /// A scratch folder in the cache, removed when dropped.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Scratch {
-    fn new(cx: &Context) -> Result<Scratch, String> {
+    pub(crate) fn new(cx: &Context) -> Result<Scratch, String> {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -722,20 +728,94 @@ impl Drop for Scratch {
     }
 }
 
+/// Why an update waits for the adopt gate instead of arriving as a proposal (L2.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stopped {
+    /// Hidden text in the new bytes (security review LS4), as `file line N (what)`. The gate
+    /// stays shut for these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
+    /// Hooks and MCP servers the update adds or changes, as `hook hooks/hooks.json`. Each needs
+    /// the person's yes at the gate (LS3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
+}
+
+/// What an update for an adopted item came to.
+#[derive(Debug, Clone)]
+pub enum Gated {
+    /// Nothing in it needs the gate: the one proposal, for a person to apply.
+    Ready(Proposal),
+    /// It has hidden text or brings a hook or MCP server: no proposal. The person opens the adopt
+    /// gate for it (`adopt::preview` on the adopted item), which shows why and asks.
+    Stopped(Stopped),
+}
+
+/// The gate's checks on an update's new files (L2.4): hidden text anywhere, and hooks or MCP
+/// servers in files that are new or changed. `old` is empty for a linked item, so every tool in it
+/// counts.
+pub fn gate_check(
+    new: &BTreeMap<String, Vec<u8>>,
+    old: &BTreeMap<String, Vec<u8>>,
+    leaf: &str,
+) -> Stopped {
+    let mut out = Stopped {
+        hidden: Vec::new(),
+        tools: Vec::new(),
+    };
+    for (f, bytes) in new {
+        let shown = if f.is_empty() { leaf } else { f.as_str() };
+        if let Ok(t) = std::str::from_utf8(bytes) {
+            for h in crate::adopt::hidden::scan(shown, t) {
+                let line = format!("{} line {} ({})", h.file, h.line, h.name);
+                if !out.hidden.contains(&line) {
+                    out.hidden.push(line);
+                }
+            }
+        }
+        if old.get(f) == Some(bytes) {
+            continue;
+        }
+        for t in crate::adopt::tools::tools_in(shown, bytes) {
+            if t.kind != crate::adopt::ToolKind::Script {
+                out.tools.push(format!("{} {}", t.kind.word(), t.file));
+            }
+        }
+    }
+    out.tools.dedup();
+    out
+}
+
 /// The one proposal for an adopted item whose upstream moved: the new bytes over the adopted copy
 /// (a copied item) and the new pin in `sources.lock`. Nothing is written here; a person applies
 /// it, with compare-and-swap and exact undo. The new bytes are fetched into a scratch folder in
 /// the cache and must still have the hash they were listed with.
+///
+/// The update passes the adopt gate's checks first ([`gate_check`]). One with hidden text, or one
+/// that adds or changes a hook or an MCP server, is [`Gated::Stopped`]: no proposal is made, and
+/// the person takes it through the gate.
 pub fn propose_update(
     root: &Path,
     lock: &SourcesLock,
     source: &Source,
     up: &Update,
     cx: &Context,
-) -> Result<Proposal, String> {
+) -> Result<Gated, String> {
     let scratch = Scratch::new(cx)?;
     let got = crate::fetch(source, &up.item, cx, &scratch.0).map_err(|e| e.to_string())?;
     let path = &up.entry.item.path;
+    let new_files = files_of(&got.path)?;
+    let old_files = match (up.entry.mode, up.entry.path.as_deref()) {
+        (Mode::Copy, Some(rel)) => {
+            files_of(&sy_write::proposal::inside(root, rel).map_err(|e| e.to_string())?)?
+        }
+        _ => BTreeMap::new(),
+    };
+    let leaf = path.rsplit('/').next().unwrap_or(path);
+    let stop = gate_check(&new_files, &old_files, leaf);
+    if !stop.hidden.is_empty() || !stop.tools.is_empty() {
+        return Ok(Gated::Stopped(stop));
+    }
 
     let mut new_lock = lock.clone();
     let e = new_lock
@@ -757,11 +837,9 @@ pub fn propose_update(
         }
     )];
     let mut changes: Vec<Change> = Vec::new();
-    let mut tools = Vec::new();
     if up.entry.mode == Mode::Copy
         && let Some(rel) = up.entry.path.as_deref()
     {
-        let at = sy_write::proposal::inside(root, rel).map_err(|e| e.to_string())?;
         if let Ok(HashCheck::Differs { .. }) = up.entry.check(root) {
             why.push(
                 "Your copy was edited after you adopted it. Applying this replaces those edits; \
@@ -769,36 +847,25 @@ pub fn propose_update(
                     .to_owned(),
             );
         }
-        let old = files_of(&at)?;
-        let new = files_of(&got.path)?;
-        for (f, after) in &new {
-            let before = old.get(f).cloned().unwrap_or_default();
-            if old.get(f) != Some(after) && brings_tools(&join(rel, f)) {
-                tools.push(join(rel, f));
-            }
+        for (f, after) in &new_files {
+            let before = old_files.get(f).cloned().unwrap_or_default();
             changes.push(Change::new(&join(rel, f), before, after.clone()));
         }
-        for (f, before) in &old {
-            if !new.contains_key(f) {
+        for (f, before) in &old_files {
+            if !new_files.contains_key(f) {
                 changes.push(Change::remove(&join(rel, f), before.clone()));
             }
         }
     } else {
         why.push("It is linked, not copied, so only its pin moves.".to_owned());
     }
-    if !tools.is_empty() {
-        why.push(format!(
-            "It adds or changes a hook or an MCP server: {}. Read them before you apply it.",
-            tools.join(", ")
-        ));
-    }
     let lock_p = sy_write::sources::propose(root, &new_lock, &title, "")?;
     changes.extend(lock_p.map(|p| p.changes).unwrap_or_default());
-    Ok(Proposal {
+    Ok(Gated::Ready(Proposal {
         title,
         why: why.join("\n"),
         changes,
-    })
+    }))
 }
 
 fn short(c: &str) -> &str {
@@ -896,6 +963,9 @@ pub struct Pass {
     pub entries: Vec<Entry>,
     /// Proposals saved or replaced, by id.
     pub proposals: Vec<String>,
+    /// Updates stopped for the adopt gate instead of proposed, keyed `<source>/<item key>`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stopped: Vec<(String, Stopped)>,
     /// Sources that couldn't be listed or whose proposal couldn't be made, with why.
     pub failed: Vec<(String, String)>,
 }
@@ -963,17 +1033,31 @@ pub fn run(
     })?;
     // The proposals: made outside the state's lock (a fetch can be slow), then recorded.
     let mut made: Vec<(String, Raised)> = Vec::new();
+    let mut gated: Vec<(String, Raised, Stopped)> = Vec::new();
     for (s, up) in &work {
         let k = key(&s.id, &up.entry.item.path);
         let p = match propose_update(root, &lock, s, up, cx) {
-            Ok(p) => p,
+            Ok(Gated::Ready(p)) => p,
+            Ok(Gated::Stopped(why)) => {
+                pass.stopped.push((k.clone(), why.clone()));
+                gated.push((
+                    k,
+                    Raised {
+                        upstream: up.upstream.clone(),
+                        proposal: String::new(),
+                        stopped: true,
+                    },
+                    why,
+                ));
+                continue;
+            }
             Err(e) => {
                 pass.failed.push((s.id.clone(), format!("{k}: {e}")));
                 continue;
             }
         };
         let before = State::load(state_at)?.raised.get(&k).cloned();
-        let id = match before.filter(|r| store.waiting(&r.proposal)) {
+        let id = match before.filter(|r| !r.stopped && store.waiting(&r.proposal)) {
             Some(r) => store.resave(&r.proposal, &p).map(|()| r.proposal),
             None => store.save(&p),
         };
@@ -985,11 +1069,31 @@ pub fn run(
                     Raised {
                         upstream: up.upstream.clone(),
                         proposal: id,
+                        stopped: false,
                     },
                 ));
             }
             Err(e) => pass.failed.push((s.id.clone(), format!("{k}: {e}"))),
         }
+    }
+    if !gated.is_empty() {
+        State::with(state_at, |state| {
+            for (k, r, why) in gated {
+                let (src, path) = k.split_once('/').unwrap_or((&k, ""));
+                for e in state.inbox.iter_mut().rev().filter(|e| e.source == src) {
+                    if let Some(c) = e.changes.iter_mut().find(|c| c.path == path && c.adopted) {
+                        c.gate = Some(why.clone());
+                        break;
+                    }
+                }
+                for e in pass.entries.iter_mut().filter(|e| e.source == src) {
+                    if let Some(c) = e.changes.iter_mut().find(|c| c.path == path && c.adopted) {
+                        c.gate = Some(why.clone());
+                    }
+                }
+                state.raised.insert(k, r);
+            }
+        })?;
     }
     if !made.is_empty() {
         State::with(state_at, |state| {

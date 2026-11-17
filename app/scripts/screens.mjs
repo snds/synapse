@@ -40,6 +40,7 @@ import search from "./screens/search.mjs";
 import settings from "./screens/settings.mjs";
 import shell from "./screens/shell.mjs";
 import skills from "./screens/skills.mjs";
+import sources from "./screens/sources.mjs";
 import welcome from "./screens/welcome.mjs";
 import workspaces from "./screens/workspaces.mjs";
 
@@ -116,6 +117,7 @@ export const SCREENS = [
   ...overview, ...checks, ...harnesses, ...history, ...knowledge, ...graph, ...projects, ...skills,
   ...personas, ...agents, ...settings, ...search, ...workspaces, ...welcome, ...shell,
   ...devices,
+  ...sources,
 ];
 
 /** The app follows the system's light or dark setting until someone picks one, so the browser's is set. */

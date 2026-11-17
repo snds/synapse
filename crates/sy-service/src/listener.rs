@@ -64,6 +64,8 @@ pub fn event(pass: &Pass) -> Option<Value> {
         "sources": sources,
         "proposals": pass.proposals,
         "adopted": pass.entries.iter().filter(|e| e.adopted()).count(),
+        // Updates that wait for the adopt gate (L2.4): hidden text, or a hook or MCP server.
+        "gated": pass.stopped.len(),
     }))
 }
 
@@ -91,6 +93,7 @@ mod tests {
                 read: false,
             }],
             proposals: vec![],
+            stopped: vec![],
             failed: vec![],
         };
         let e = event(&pass).unwrap();

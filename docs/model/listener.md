@@ -43,7 +43,7 @@ When an adopted item's bytes upstream no longer match its pin:
    - A further change upstream replaces the waiting proposal; it doesn't add a second.
    - Once a proposal is raised for one upstream state, the same state never raises another, even if the person dismissed it.
    - If the copy was edited after adoption, the proposal says so; the diff shows those edits being replaced.
-   - If the update adds or changes a hook or an MCP server file, the proposal names it.
+   - **The update passes the adopt gate's checks first** (L2.4, [adopt.md](adopt.md)). If its new bytes hold hidden text, or it adds or changes a hook or an MCP server, no proposal is made. The inbox entry's change carries `gate` with why, the pass lists it under `stopped`, and the person takes it through the adopt gate, which scans it and asks for each yes. The same upstream state isn't stopped twice.
 4. **A muted source's listener only reports.** No proposal is made. Unmuting it lets the next check raise one.
 
 A linked item (no copy) gets a proposal that moves only its pin.

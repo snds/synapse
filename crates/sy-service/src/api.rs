@@ -8,6 +8,7 @@
 //!   proposals (item 5): `proposals`, `proposal`, `apply` (with `commit`, its files are then
 //!   committed), `undo`, `dismiss`, `release`.
 //! - **Combine through chat (L2.8):** `overlap_combine_start` and `overlap_combine_finish`.
+//! - **The adopt gate (L2.4):** `adopt_preview` and `adopt_propose`.
 //! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
 //!   answer), `guard_watch` and `guard_answer` (the app only, by the access registry's `ui` role).
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
@@ -1558,6 +1559,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         m if m.starts_with("directions_") => {
             crate::directions::api(&shared.index, shared.store.as_ref(), m, &req.params)
                 .map_err(failed)
+        }
+        // The adopt gate (Stage L item L2.4): preview, then one proposal with every yes.
+        m if m.starts_with("adopt_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::adopt::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)
         }
         // Starts Claude Code (here, or a cloud session) with a prompt you've read (F9).
         "resume_launch" => {

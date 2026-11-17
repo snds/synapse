@@ -221,6 +221,9 @@ const ALLOWED: &[&str] = &[
     // Findings and the weekly digest (Stage L item L7.2): read-only.
     "findings",
     "digest",
+    // The adopt gate (L2.4): preview, then one proposal with every yes (SY-26).
+    "adopt_preview",
+    "adopt_propose",
 ];
 
 /// One call to the service's local API, for a method on the list.

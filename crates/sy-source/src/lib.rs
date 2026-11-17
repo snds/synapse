@@ -26,9 +26,12 @@
 //! - **Mute and listen** (L2.3): [`listen`] mutes and unmutes sources (as proposals), checks
 //!   each on a schedule, and turns what changed into an inbox entry and, for an adopted item, at
 //!   most one proposal. Each checkout in the cache is locked while it is read ([`tree::Held`]).
+//! - **The adopt gate** (L2.4): [`adopt`] previews an item, scans it for hidden text and for the
+//!   hooks, MCP servers and scripts it brings, and makes one proposal that copies it and pins it.
 //! - **Offline tests.** Git works on local repositories as it does on remote ones, and the
 //!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
 
+pub mod adopt;
 pub mod apm;
 pub mod catalog;
 pub mod folder;

@@ -1,0 +1,107 @@
+# The adopt gate
+
+Adopting brings an item from a connected source into your workspace.
+It always goes through the adopt gate, and the gate ends in one proposal you review.
+Nothing is written until you apply that proposal, and undo puts every byte back.
+This is Stage L item L2.4 ([plan 18 §4.3](../plan/18-workspace-layers.md#43-what-the-user-can-do), §4.5; D236, D246; security review LS3, LS4; exit tests X6, X7). Screen SY-26.
+
+The engine is `sy_source::adopt`. The service's methods are `adopt_preview` and `adopt_propose`. On the command line it is `sy sources adopt`.
+
+## Two steps
+
+1. **Preview.** The gate fetches the item into a scratch folder in the cache, never into the workspace. It shows:
+   - every file it would write, as new, changed, unchanged or removed, with its text;
+   - hidden text (below), which stops the gate;
+   - HTML comments, word for word;
+   - the skill scan: network calls, shell calls and things that look like secrets, file by file;
+   - each hook, MCP server and script it brings, with what it runs;
+   - its licence, with a warning for AGPL, BSL, an unknown licence or none;
+   - where it lands, and what your routing map makes of it there;
+   - the commit and content hash it would be pinned to.
+2. **Propose.** The gate is built again from the source as it is now. A proposal is made only when all three hold:
+   - the hash is the one the preview showed, so the bytes you said yes to are the bytes written;
+   - nothing stopped the gate;
+   - every hook, MCP server and script has your yes.
+
+## Hidden text (LS4, X7)
+
+These stop the gate. The preview names each one by file, line and column, with the line written out (`⟨U+200B⟩`).
+
+- Zero-width and other invisible characters: zero-width space, joiners, word joiner, soft hyphen, fillers.
+- Characters that change the direction text shows in (bidi controls).
+- Unicode tag characters, which can spell out a whole hidden sentence.
+- Control characters other than tab and line endings, and private-use characters.
+- Letters that look Latin but aren't: a Cyrillic or Greek letter inside a Latin word, and full-width or styled letters.
+
+Allowed: a byte-order mark at the very start of a file, emoji variation selectors, and a zero-width joiner between two emoji.
+
+HTML comments don't stop the gate. A rendered preview hides them, so the gate lists each one and the proposal's diff carries them.
+
+## Tools need a yes, one by one (LS3)
+
+- **Hooks:** each `hooks.json`, a settings file with `hooks`, or a plugin manifest's `hooks`. Each hook's event and command is shown.
+- **MCP servers:** each server in `.mcp.json`, `mcp.json`, a settings file or a plugin manifest.
+- **Scripts:** files with a script's extension, or that start with `#!`.
+
+Each is refused until you tick it. A file that should hold tools but doesn't read is still listed, so it can't slip through.
+
+## Where it lands
+
+A copy goes where your routing map says, unless you name a place.
+
+| Kind | Tried in order |
+|---|---|
+| Skill | `03-skills/`, `skills/`, `.claude/skills/`, `.agents/skills/` |
+| Agent | `.claude/agents/` |
+| Command | `.claude/commands/` |
+| Rule | `.cursor/rules/` for `.mdc`, else `rules/`, `.claude/rules/` |
+| Plugin | `plugins/` |
+
+The first folder that exists and that the routing map types as that kind wins.
+A hook or MCP server on its own comes inside a plugin: adopt the plugin, or link it.
+A place that is already taken stops the gate.
+
+**Link instead of copy (D246).** A link copies nothing. It adds the pin and switches the item on in its source. While the source is muted, a linked item reaches no agent.
+
+## The pin is the provenance stamp
+
+The proposal adds the item's entry to `sources.lock`: source and key, kind, commit (or version), content hash, licence, date and place.
+The copy's own bytes stay exactly the source's, so its hash equals the pin.
+That is what lets the listener (L2.3) and the drift audit (L2.5) compare them.
+A source with nothing to pin by (a local folder that isn't a git repository) stops the gate.
+
+## Licence notices
+
+When the licence sits beside a `NOTICE` file that the item doesn't hold (impeccable's Apache-2.0 `NOTICE`, say), the notice travels with the copy.
+It is written to `.sy/notices/<source>/<item>/NOTICE`, outside the copy, so the copy still matches its pin.
+
+## Updates go through the same gate
+
+An item adopted already gets an update gate.
+Its place and mode stay as adopted.
+Only hooks and MCP servers that are new or changed need a yes.
+
+The listener (L2.3) checks every update first.
+An update with hidden text, or one that adds or changes a hook or an MCP server, is not proposed.
+Its inbox entry says why (`gate`), and the person opens the gate for it.
+See [listener.md](listener.md).
+
+## What the proposal is saved with
+
+Like every write (L1.5), it carries its review context and an evaluator record with origin `adopt`, whose test is `none`.
+It also carries a fence: Synapse's own (no project work, no protected agent config), with two exceptions the gate grants.
+A script inside the adopted item passes, and so does an agent config you said yes to at the gate.
+Those agent configs change only through this gate or `sy setup` (L1.4).
+
+## Exact revert (X6)
+
+Applying the proposal writes the copy, any notice and the lock in one all-or-nothing write.
+Undo puts every file back byte for byte, and removes the files the adopt created.
+Through the change ledger, undo also appends a closing verdict; it never edits the ledger.
+Tests: `sy-source` `tests/adopt.rs` (`x6_*`, `x7_*`, `ls3_*`).
+
+## Not settled here
+
+- The gate shows a hook's command, not its cost in tokens per session (SY-26 draws one). Measuring that needs a run of the hook.
+- Folders left empty after an undo stay; only files are compared. Exact revert of folders is L2.6's.
+- `LockEntry.change`, the ledger row that recorded the adoption, is left empty: the row's id is set only when the proposal is applied.
