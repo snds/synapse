@@ -104,7 +104,8 @@ pub struct LeaseTarget {
 pub struct LeaseItem {
     /// `skill`, `rule`, `harness`… (the model's item kinds).
     pub kind: String,
-    /// Relative to the workspace root.
+    /// The item's key, relative to the workspace root: a skill's folder, or the item's file. A
+    /// lease on it covers every file inside (L5.5).
     pub path: String,
 }
 
@@ -220,14 +221,23 @@ impl LeaseTarget {
                 },
             ) => false,
             _ => match (path(self), &self.pattern, path(other), &other.pattern) {
-                (Some(a), _, Some(b), _) => a == b,
+                // An item covers its folder and every file in it (L5.5): a lease on a skill's
+                // folder clashes with one on its `SKILL.md`.
+                (Some(a), _, Some(b), _) => within(&a, &b) || within(&b, &a),
                 (Some(a), _, _, Some(p)) | (_, Some(p), Some(a), _) => {
-                    glob(p, &a) || overlaps(p, &a)
+                    glob(p, &a) || overlaps(p, &a) || matches_under(p, &a)
                 }
                 (_, Some(p), _, Some(q)) => overlaps(p, q),
                 _ => false,
             },
         }
+    }
+
+    /// Whether a write to `file` (relative to the workspace root) touches what this target names:
+    /// the item itself or any file inside its folder (L5.5), or a file the pattern matches. A
+    /// path naming a folder that holds the item counts too. A branch covers no file.
+    pub fn covers(&self, file: &str) -> bool {
+        self.overlaps(&LeaseTarget::item("file", file))
     }
 
     /// For people: `skill 03-skills/x/SKILL.md`, `src/**` or `branch main`.
@@ -239,6 +249,36 @@ impl LeaseTarget {
             _ => String::new(),
         }
     }
+}
+
+/// Whether `path` is the item at `item` or inside its folder. `.` is an item that is the whole
+/// tree (a source that is one skill), so it holds every path.
+fn within(item: &str, path: &str) -> bool {
+    let item = item.trim_end_matches('/');
+    let path = path.trim_end_matches('/');
+    item == "." || item == path || path.starts_with(&format!("{item}/"))
+}
+
+/// Whether a glob can match some file inside the folder `dir`: `03-skills/**/SKILL.md` reaches
+/// into `03-skills/x`. Matches the glob against `dir/` as a prefix of a longer path.
+fn matches_under(pattern: &str, dir: &str) -> bool {
+    fn go(p: &[u8], s: &[u8]) -> bool {
+        match p {
+            [] => s.is_empty(),
+            // The folder's name has run out: what's left of the glob can name something inside.
+            _ if s.is_empty() => true,
+            [b'*', b'*', rest @ ..] => {
+                let rest = rest.strip_prefix(b"/").unwrap_or(rest);
+                (0..=s.len()).any(|i| go(rest, &s[i..]))
+            }
+            [b'*', rest @ ..] => (0..=s.len())
+                .take_while(|i| !s[..*i].contains(&b'/'))
+                .any(|i| go(rest, &s[i..])),
+            [c, rest @ ..] => s.first() == Some(c) && go(rest, &s[1..]),
+        }
+    }
+    let dir = dir.trim_end_matches('/');
+    dir == "." || go(pattern.as_bytes(), format!("{dir}/").as_bytes())
 }
 
 impl LeaseMode {

@@ -222,10 +222,7 @@ pub fn guard(store: &Store, dir: &Path, staged: &[String]) -> Result<CommitGuard
                     && matches!(v.state, LeaseState::Held | LeaseState::Contested)
             })
         {
-            for p in staged
-                .iter()
-                .filter(|p| v.lease.target.overlaps(&LeaseTarget::item("file", p)))
-            {
+            for p in staged.iter().filter(|p| v.lease.target.covers(p)) {
                 g.notices.push(format!(
                     "{p}: {} holds a lease on it ({}). No session is registered in this worktree, so the commit goes on.",
                     v.lease.holder.session,

@@ -8523,7 +8523,7 @@ fn sessions_lease(
 ) -> (u8, String) {
     use sy_session::contend;
     use sy_session::lease::{self, LeaseMode, LeaseTarget, LeaseView};
-    const USAGE: &str = "sy sessions lease take <session> <kind> <path> [--shared] [--for <seconds>] | renew <lease> | release <lease> | release-all <session> | list [--json]";
+    const USAGE: &str = "sy sessions lease take <session> <kind> <path|name> [--shared] [--for <seconds>] [--workspace <dir>] | renew <lease> | release <lease> | release-all <session> | list [--json]";
     let held = |v: &LeaseView| {
         format!(
             "{} holds {} ({}, {} s, grant {}) as {}",
@@ -8546,14 +8546,17 @@ fn sessions_lease(
                 return (
                     2,
                     format!(
-                        "{USAGE}\n  <kind> is an item kind (skill, rule, baton, plan-item…), pattern or branch"
+                        "{USAGE}\n  <kind> is an item kind (skill, rule, baton, plan-item…), item (any kind, found by key, file or name), pattern or branch"
                     ),
                 );
             };
-            let target = match *kind {
-                "pattern" => LeaseTarget::pattern(what),
-                "branch" => LeaseTarget::branch(what),
-                k => LeaseTarget::item(k, what),
+            let (target, found) = match *kind {
+                "pattern" => (LeaseTarget::pattern(what), None),
+                "branch" => (LeaseTarget::branch(what), None),
+                k => match claim_target(store, session, k, what, args) {
+                    Ok(t) => t,
+                    Err(e) => return (2, format!("sy sessions lease take: {e}")),
+                },
             };
             let mode = if args.iter().any(|a| a == "--shared") {
                 LeaseMode::Shared
@@ -8576,7 +8579,8 @@ fn sessions_lease(
                     Some(v) => (
                         0,
                         format!(
-                            "{}.\nAdd this trailer to its commits: {}",
+                            "{}{}.\nAdd this trailer to its commits: {}",
+                            found.as_deref().unwrap_or_default(),
                             held(v),
                             lease::trailer(&v.lease)
                         ),
@@ -8679,6 +8683,100 @@ fn sessions_lease(
             (0, out.join("\n"))
         }
         _ => (2, USAGE.to_owned()),
+    }
+}
+
+/// What a lease on `kind` `what` holds (Stage L item L5.5, D238): the context item the words name,
+/// found through the one index by its key, a file inside it, or its name, so the lease covers the
+/// item's folder and every file in it. `item` takes any kind and must find one. Another kind finds
+/// its item when the index holds one, and otherwise holds the path as given (a baton, a plan item, a
+/// note). The workspace is the session's worktree, or `--workspace <dir>` inside it. Returns the
+/// target and, when the words were resolved, a line saying how.
+fn claim_target(
+    store: &sy_session::registry::Store,
+    session: &str,
+    kind: &str,
+    what: &str,
+    args: &[String],
+) -> Result<(sy_session::lease::LeaseTarget, Option<String>), String> {
+    use sy_index::{FoundBy, ItemMatch};
+    use sy_model::sources::ItemKind;
+    use sy_session::lease::LeaseTarget;
+    let any = kind == "item";
+    let want = ItemKind::parse(kind);
+    if !any && want.is_none() {
+        return Ok((LeaseTarget::item(kind, what), None));
+    }
+    let top = store
+        .read()?
+        .session(session)
+        .map(|s| PathBuf::from(&s.worktree))
+        .ok_or_else(|| format!("{session}: no such session"))?;
+    let top = std::fs::canonicalize(&top).unwrap_or(top);
+    let root = match flag(args, "--workspace") {
+        Some(w) => std::fs::canonicalize(w).map_err(|e| format!("--workspace {w}: {e}"))?,
+        None => top.clone(),
+    };
+    // Lease paths are relative to the repository's top; the workspace may sit inside it.
+    let prefix = match root.strip_prefix(&top) {
+        Ok(p) if p.as_os_str().is_empty() => String::new(),
+        Ok(p) => format!("{}/", p.to_string_lossy().replace('\\', "/")),
+        Err(_) => {
+            return Err(format!(
+                "{}: the workspace isn't inside {session}'s worktree",
+                root.display()
+            ));
+        }
+    };
+    let (dialect, _) = sy_index::Dialects::builtin().detect(&root);
+    let found = sy_index::Index::open_in_memory(&root, dialect)
+        .and_then(|mut ix| {
+            let (_, d) = ix.refresh_delta()?;
+            ix.sync_items(Some(&d))?;
+            ix.claim_item(what.strip_prefix(&prefix).unwrap_or(what), want)
+        })
+        .map_err(|e| e.to_string());
+    match found {
+        Ok(ItemMatch::Found { item, by }) => {
+            if !any && want != Some(item.kind) {
+                return Err(format!(
+                    "{what} is the {} {}, not a {kind}; take it as `item` or `{}`",
+                    item.kind.as_str(),
+                    item.path,
+                    item.kind.as_str()
+                ));
+            }
+            let key = format!("{prefix}{}", item.path);
+            let how = match by {
+                FoundBy::Key => "its key",
+                FoundBy::File => "a file inside it",
+                FoundBy::Name => "its name",
+            };
+            let line = (key != what).then(|| {
+                format!(
+                    "{what} is the {} {} (found by {how}); the lease covers its folder and files.\n",
+                    item.kind.as_str(),
+                    key
+                )
+            });
+            Ok((LeaseTarget::item(item.kind.as_str(), &key), line))
+        }
+        Ok(ItemMatch::Many(items)) => Err(format!(
+            "{} items are named {what}; take one by its key: {}",
+            items.len(),
+            items
+                .iter()
+                .map(|i| format!("{prefix}{}", i.path))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+        Ok(ItemMatch::Missing) if any => {
+            Err(format!("no workspace item is {what}, by key, file or name"))
+        }
+        Ok(ItemMatch::Missing) => Ok((LeaseTarget::item(kind, what), None)),
+        // The index can't be read: an item kind still holds the path as given.
+        Err(e) if any => Err(format!("the index couldn't be read: {e}")),
+        Err(_) => Ok((LeaseTarget::item(kind, what), None)),
     }
 }
 
