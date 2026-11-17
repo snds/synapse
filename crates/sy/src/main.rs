@@ -220,6 +220,13 @@ Commands:
                         orders items that do the same job; --clear drops the list holding the one
                         named. index lists every item in order: on, off, or muted (on, but its
                         source reaches no agent); --live shows only what reaches an agent
+  sources adopt <workspace> <source> <item> [--link] [--place <path>] [--cache <dir>] [--json]
+  sources adopt <workspace> <source> <item> --hash <hash> [--yes <tool id>]... [--db <path>]
+                        the adopt gate (plan 18 §4.3, L2.4). Without --hash it shows every file
+                        the item would write, hidden text, the skill scan, the hooks, MCP servers
+                        and scripts it brings, its licence, where it lands and its pin. With the
+                        hash it showed, it saves one proposal; each tool needs its own --yes.
+                        Hidden text stops it. An item adopted already gets an update gate
   sources mute|unmute <workspace> <source>
   sources listen <workspace> <source> <every>|off
   sources check <workspace> [--cache <dir>] [--state <file>] [--db <path>] [--json]
@@ -2057,6 +2064,9 @@ fn sources(args: &[String]) -> (u8, String) {
             "--state",
             "--read",
             "--source",
+            "--place",
+            "--hash",
+            "--yes",
         ],
     );
     let Some(root_s) = pos.first() else {
@@ -2069,6 +2079,9 @@ fn sources(args: &[String]) -> (u8, String) {
     }
     if let Some(s @ ("mute" | "unmute" | "listen" | "check" | "inbox")) = sub {
         return sources_listen(s, root, rest, &pos[1..], json);
+    }
+    if sub == Some("adopt") {
+        return sources_adopt(root, rest, &pos[1..], json);
     }
     let lock = match sy_write::sources::read(root) {
         Ok(l) => l.unwrap_or_default(),
@@ -2292,6 +2305,157 @@ fn sources_switches(
     match sy_write::sources::propose(root, &edit.lock, &edit.title, &edit.why) {
         Ok(Some(p)) => save_and_show("sources", rest, &p, json),
         Ok(None) => (0, "Nothing to change.".to_owned()),
+        Err(e) => (1, format!("sy sources: {e}")),
+    }
+}
+
+/// `sy sources adopt <workspace> <source> <item> …` (Stage L item L2.4): the adopt gate. Shows the
+/// gate, or, given the hash it showed and a `--yes` for each tool, saves one proposal.
+fn sources_adopt(
+    root: &std::path::Path,
+    rest: &[String],
+    pos: &[&str],
+    json: bool,
+) -> (u8, String) {
+    use sy_source::adopt;
+    let (Some(source), Some(item)) = (pos.first(), pos.get(1)) else {
+        return (
+            2,
+            "sy sources: use 'sources adopt <workspace> <source> <item>'".to_owned(),
+        );
+    };
+    let Some(cache) = flag(rest, "--cache")
+        .map(PathBuf::from)
+        .or_else(sy_source::Context::default_cache)
+    else {
+        return (
+            2,
+            "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+        );
+    };
+    let lock = match sy_write::sources::read(root) {
+        Ok(Some(l)) => l,
+        Ok(None) => return (2, "sy sources: there is no sources.lock yet".to_owned()),
+        Err(e) => return (1, format!("sy sources: {e}")),
+    };
+    let layout = sy_plan::dialect::layout(&sy_plan::dialect::detect(root).dialect).ok();
+    let cx = sy_source::Context::new(root, cache);
+    let ask = adopt::Ask {
+        source: (*source).to_owned(),
+        item: (*item).to_owned(),
+        link: rest.iter().any(|a| a == "--link"),
+        place: flag(rest, "--place").map(str::to_owned),
+    };
+    let Some(hash) = flag(rest, "--hash") else {
+        let g = match adopt::preview(root, &cx, &lock, layout.as_ref(), &ask) {
+            Ok(g) => g,
+            Err(e) => return (1, format!("sy sources: {e}")),
+        };
+        let code = u8::from(!g.blocked.is_empty());
+        if json {
+            return (code, serde_json::to_string_pretty(&g).unwrap_or_default());
+        }
+        let mut out = format!(
+            "{} {} from {}\n",
+            if g.update { "Update" } else { "Adopt" },
+            g.name,
+            g.source
+        );
+        for f in &g.files {
+            out.push_str(&format!("  {:?} {} ({} lines)\n", f.what, f.path, f.lines));
+        }
+        for h in &g.hidden {
+            out.push_str(&format!(
+                "  hidden: {} line {} col {}: {} {}: {}\n",
+                h.file, h.line, h.column, h.code, h.name, h.excerpt
+            ));
+        }
+        for c in &g.comments {
+            out.push_str(&format!(
+                "  comment: {} line {}: {}\n",
+                c.file, c.line, c.text
+            ));
+        }
+        for n in &g.scan {
+            out.push_str(&format!(
+                "  scan: {} line {}: {} ({})\n",
+                n.file,
+                n.line,
+                n.kind.word(),
+                n.found
+            ));
+        }
+        for t in &g.tools {
+            out.push_str(&format!(
+                "  needs --yes {}: {} {}: {}\n",
+                t.id,
+                t.kind.word(),
+                t.name,
+                t.detail.join("; ")
+            ));
+        }
+        out.push_str(&format!(
+            "  licence: {}{}\n",
+            g.licence.spdx,
+            g.licence
+                .warning
+                .as_deref()
+                .map(|w| format!(" ({w})"))
+                .unwrap_or_default()
+        ));
+        if let Some(p) = &g.place {
+            out.push_str(&format!("  lands at: {p}\n"));
+        }
+        out.push_str(&format!("  hash: {}\n", g.hash));
+        for b in &g.blocked {
+            out.push_str(&format!("  stopped: {b}\n"));
+        }
+        return (code, out.trim_end().to_owned());
+    };
+    let consent: Vec<String> = rest
+        .windows(2)
+        .filter(|w| w[0] == "--yes")
+        .map(|w| w[1].clone())
+        .collect();
+    let today = now().get(..10).unwrap_or_default().to_owned();
+    let answer = adopt::Answer {
+        hash: hash.to_owned(),
+        consent,
+    };
+    let a = match adopt::propose(root, &cx, &lock, layout.as_ref(), &ask, &answer, &today) {
+        Ok(a) => a,
+        Err(e) => return (1, format!("sy sources: {e}")),
+    };
+    let mut ws_args = vec![root.to_string_lossy().into_owned()];
+    ws_args.extend(rest.iter().cloned());
+    let (_, store) = match open_store("sources", &ws_args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let device = flag(rest, "--device").unwrap_or("unknown");
+    let meta = sy_write::store::Meta {
+        fence: None,
+        review: Some(review_of(root, &a.proposal)),
+        record: Some(sy_write::store::Record {
+            note: Some("Adopted through the gate (L2.4).".to_owned()),
+            ..sy_source::listen::adopt_record(&a.proposal, "synapse", device)
+        }),
+    };
+    match store.save_with(&a.proposal, &now(), &meta) {
+        Ok(saved) if json => (
+            0,
+            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
+        ),
+        Ok(saved) => (
+            0,
+            format!(
+                "{}\n\nSaved as proposal {}. Apply it with: sy apply {} {}",
+                a.proposal.diff(),
+                saved.id,
+                root.display(),
+                saved.id
+            ),
+        ),
         Err(e) => (1, format!("sy sources: {e}")),
     }
 }

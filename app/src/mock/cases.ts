@@ -31,6 +31,7 @@
 // With or without a case, Approve, Reject and Undo change the sample's proposals for the page's
 // life (until a case is set again), so what a press did shows: the state, the chip, the count.
 import type { QueryClient } from "@tanstack/react-query";
+import { openAdoptGate } from "../lib/adopt.ts";
 
 /**
  * One file's say over an answer. `answer` is what the sample (and the patches before this one)
@@ -186,6 +187,8 @@ export type SyDev = {
   calls: () => string[];
   /** Reads one method's answer again, as when the service says it changed (`reread("overview")`). */
   reread: (method: string) => Promise<void>;
+  /** Opens the adopt gate (SY-26, L2.4) for a source's item. */
+  adopt: (source: string, item: string) => void;
 };
 
 declare global {
@@ -208,5 +211,6 @@ export function installSyDev(queries: QueryClient): void {
     },
     calls: () => [...asked],
     reread: (method) => queries.refetchQueries({ queryKey: [method] }),
+    adopt: (source, item) => openAdoptGate({ source, item }),
   };
 }

@@ -31,6 +31,7 @@ import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellPa
 import { AskFirst } from "./ask-first/AskFirst";
 import { ChatPanel, ChatProvider } from "./chat/ChatPanel";
 import { ConfirmDestructive } from "./guard/ConfirmDestructive";
+import { AdoptGate } from "@/places/sources/AdoptGate";
 import { canCreateSkill } from "@/places/skills/create";
 import { NewSkill } from "@/places/skills/NewSkill";
 import { useShellKeys } from "./keys";
@@ -225,6 +226,8 @@ export function Shell() {
             <AskFirst />
             {/* SY-05 (L1.6): an agent's destructive tool waits here for your yes. */}
             <ConfirmDestructive />
+            {/* SY-26 (L2.4): the adopt gate, opened over whatever started it. */}
+            <AdoptGate />
             {/* Cut-off text anywhere shows in full on hover (f-hovercard). */}
             <CutTextHovercard />
             {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}
