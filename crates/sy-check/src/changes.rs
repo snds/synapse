@@ -20,6 +20,38 @@ use crate::{Issue, Severity, Snapshot};
 /// Where the ledger lives in every workspace (D190).
 pub const LEDGER: &str = "06-context/change-ledger.jsonl";
 
+/// Verdicts that close a change; probation keeps it open (plan 16 §2).
+pub const CLOSING: [&str; 3] = ["holds", "regressed", "dead"];
+
+/// The ledger's change ids, and each change's latest closing verdict, from its text. Lines that
+/// don't read are skipped here; [`problems`] names them.
+pub fn closing(text: &str) -> (BTreeSet<String>, std::collections::BTreeMap<String, String>) {
+    let mut ids = BTreeSet::new();
+    let mut closed = std::collections::BTreeMap::new();
+    for row in text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    {
+        let id = row.get("id").and_then(Value::as_str).unwrap_or_default();
+        match row.get("kind").and_then(Value::as_str) {
+            Some("change") => {
+                ids.insert(id.to_owned());
+            }
+            Some("verdict") => {
+                if let Some(v) = row
+                    .get("verdict")
+                    .and_then(Value::as_str)
+                    .filter(|v| CLOSING.contains(v))
+                {
+                    closed.insert(id.to_owned(), v.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    (ids, closed)
+}
+
 /// Problems in a ledger's text, one per line that has one: `(line number, problem)`.
 pub fn problems(text: &str, schemas: &Schemas) -> Vec<(usize, String)> {
     let mut out = Vec::new();

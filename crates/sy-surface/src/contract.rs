@@ -461,40 +461,10 @@ pub fn propose(
 }
 
 /// Records as files: `<dir>/session-rules/*.json` and `<dir>/notices/*.json`, each checked against
-/// its schema. A missing folder is no records.
+/// its schema. A missing folder is no records. The workspace keeps them in
+/// [`sy_model::notice::RECORDS`].
 pub fn load(dir: &Path) -> Result<(Vec<SessionRule>, Vec<Notice>), String> {
-    let schemas = sy_model::schema::Schemas::load()?;
-    fn read<T: serde::de::DeserializeOwned>(
-        schemas: &sy_model::schema::Schemas,
-        dir: &Path,
-        kind: &str,
-    ) -> Result<Vec<T>, String> {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Ok(Vec::new());
-        };
-        let mut paths: Vec<_> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "json"))
-            .collect();
-        paths.sort();
-        let mut out = Vec::new();
-        for p in paths {
-            let shown = p.display();
-            let bytes = sy_model::text::read_capped(&p).map_err(|e| format!("{shown}: {e}"))?;
-            let v: serde_json::Value =
-                serde_json::from_slice(&bytes).map_err(|e| format!("{shown}: {e}"))?;
-            schemas
-                .validate(kind, &v)
-                .map_err(|e| format!("{shown}: not a valid {kind}: {}", e.join("; ")))?;
-            out.push(serde_json::from_value(v).map_err(|e| format!("{shown}: {e}"))?);
-        }
-        Ok(out)
-    }
-    Ok((
-        read(&schemas, &dir.join("session-rules"), "session-rule")?,
-        read(&schemas, &dir.join("notices"), "notice")?,
-    ))
+    sy_model::notice::load(dir)
 }
 
 #[cfg(test)]

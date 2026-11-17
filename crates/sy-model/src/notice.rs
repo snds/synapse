@@ -198,6 +198,65 @@ impl SessionRule {
     }
 }
 
+/// Where the records live: in the workspace, in git, so every device makes the same contract
+/// section from the same records. Identifiers carry `sy`, never the app's name (D37).
+pub const RECORDS: &str = ".sy";
+/// The session-rule records' folder, inside [`RECORDS`].
+pub const RULES_DIR: &str = "session-rules";
+/// The notice records' folder, inside [`RECORDS`].
+pub const NOTICES_DIR: &str = "notices";
+
+/// A session rule's record, workspace-relative: `.sy/session-rules/<id>.json`.
+pub fn rule_path(id: &str) -> String {
+    format!("{RECORDS}/{RULES_DIR}/{id}.json")
+}
+
+/// A session rule's record text, the same bytes for the same rule: pretty JSON and a final line
+/// break.
+pub fn rule_text(r: &SessionRule) -> String {
+    let mut s = serde_json::to_string_pretty(r).unwrap_or_default();
+    s.push('\n');
+    s
+}
+
+/// Records as files: `<dir>/session-rules/*.json` and `<dir>/notices/*.json`, each checked against
+/// its schema, in file-name order. A missing folder is no records.
+pub fn load(dir: &std::path::Path) -> Result<(Vec<SessionRule>, Vec<Notice>), String> {
+    let schemas = crate::schema::Schemas::load()?;
+    Ok((
+        read_records(&schemas, &dir.join(RULES_DIR), "session-rule")?,
+        read_records(&schemas, &dir.join(NOTICES_DIR), "notice")?,
+    ))
+}
+
+fn read_records<T: serde::de::DeserializeOwned>(
+    schemas: &crate::schema::Schemas,
+    dir: &std::path::Path,
+    kind: &str,
+) -> Result<Vec<T>, String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Ok(Vec::new());
+    };
+    let mut paths: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    paths.sort();
+    let mut out = Vec::new();
+    for p in paths {
+        let shown = p.display();
+        let bytes = crate::text::read_capped(&p).map_err(|e| format!("{shown}: {e}"))?;
+        let v: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|e| format!("{shown}: {e}"))?;
+        schemas
+            .validate(kind, &v)
+            .map_err(|e| format!("{shown}: not a valid {kind}: {}", e.join("; ")))?;
+        out.push(serde_json::from_value(v).map_err(|e| format!("{shown}: {e}"))?);
+    }
+    Ok(out)
+}
+
 /// `^[a-z0-9][a-z0-9-]{1,63}$`, as the schemas have it.
 fn check_id(id: &str) -> Result<(), String> {
     let ok = (2..=64).contains(&id.len())

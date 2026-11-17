@@ -423,10 +423,24 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-hub/src/store.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-hub/src/tests.rs",
    "kinds": {
     "mention": 8,
     "path": 28
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/tests/hub.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -534,6 +548,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/hub.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/model-v1.md",
    "kinds": {
     "mention": 14,
@@ -542,9 +563,16 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/session-rules.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/session-start.md",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {
