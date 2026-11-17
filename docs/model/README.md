@@ -18,6 +18,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [session-rules.md](session-rules.md) | Session rules over their life: where the records live, the ledger row each is judged by, and how review retires or renews them (Stage L L3.8). |
 | [logwatch.md](logwatch.md) | Log watching (`sy_hub::logwatch`, Stage L L5.3): how the hub sees sessions from apps' session logs, keeping only who, where and when. |
 | [leases.md](leases.md) | Leases (`sy_hub::lease`, Stage L L5.4): durations on each device's steady clock, safety margins, the grant counter in the commit trailer, contested leases, and the checks on a lease from another machine (LS10). |
+| [events.md](events.md) | The event stream (`sy_hub::stream`, Stage L L5.8): each hub's events numbered in order, the local subscription, typed gates, the persona walls before anything leaves, and signed batches. |
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
 | [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
 

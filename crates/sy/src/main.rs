@@ -414,6 +414,11 @@ Commands:
                         the hub's history in git (L5.1): what every session began, claimed,
                         released and had paused, newest last. Writes any entries still waiting
                         first. Shows the last 50 unless --all
+  sessions events [--since <n>] [--follow] [--json]
+                        the hub's event stream (L5.8): this machine's events after number n
+                        (0 for all), in order, each with its family. --follow keeps waiting for
+                        new ones, one JSON line each with --json. Local only: every repository
+                        shows here; the persona walls apply when events leave the machine
   sessions watch [on|off <app>] [--json]
                         look once at the session logs of apps with no hooks (L5.3): Claude Code,
                         Codex and Cursor. Only who, where and when is kept, never a prompt; a
@@ -7577,10 +7582,11 @@ fn sessions(args: &[String]) -> (u8, String) {
             }
         }
         Some("ledger") => sessions_ledger(&store, args.iter().any(|a| a == "--all"), json),
+        Some("events") => sessions_events(&store, args, json),
         Some("hook") => sessions_hook(&store, pos.get(1).copied(), flag(args, "--surface")),
         Some("hooks") => (0, sessions_hooks()),
         Some("watch") => sessions_watch(&store, &pos, json),
-        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, hook or hooks. Run 'sy --help'.".to_owned()),
+        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, events, hook or hooks. Run 'sy --help'.".to_owned()),
     }
 }
 
@@ -7917,6 +7923,55 @@ fn sessions_ledger(store: &sy_session::registry::Store, all: bool, json: bool) -
         ));
     }
     (0, s)
+}
+
+/// `sy sessions events`: the hub's event stream from a number (L5.8), once or following.
+fn sessions_events(
+    store: &sy_session::registry::Store,
+    args: &[String],
+    json: bool,
+) -> (u8, String) {
+    use std::io::Write;
+    use sy_session::stream;
+    let since = match flag(args, "--since").map(str::parse::<u64>) {
+        None => 0,
+        Some(Ok(n)) => n,
+        Some(Err(_)) => return (2, "sy sessions events: --since takes a number".to_owned()),
+    };
+    let line = |e: &stream::StreamEvent| {
+        if json {
+            serde_json::to_string(e).unwrap_or_default()
+        } else {
+            format!(
+                "{:>6}  {}  {:<8} {:<15} {}",
+                e.seq, e.time, e.family, e.kind, e.what
+            )
+        }
+    };
+    let mut sub = stream::Subscription::after(store, since, stream::Filter::default());
+    if !args.iter().any(|a| a == "--follow") {
+        let mut out = vec![];
+        loop {
+            match sub.poll() {
+                Ok(b) if b.events.is_empty() && !b.missed => break,
+                Ok(b) => out.extend(b.events.iter().map(line)),
+                Err(e) => return (2, format!("sy sessions events: {e}")),
+            }
+        }
+        return (0, out.join("\n"));
+    }
+    let mut stdout = std::io::stdout();
+    loop {
+        match sub.wait(std::time::Duration::from_secs(60)) {
+            Ok(b) => {
+                for e in &b.events {
+                    let _ = writeln!(stdout, "{}", line(e));
+                }
+                let _ = stdout.flush();
+            }
+            Err(e) => return (2, format!("sy sessions events: {e}")),
+        }
+    }
 }
 
 /// The Claude Code hook entries, to paste into its settings. Synapse shows them and never writes an

@@ -50,6 +50,9 @@ pub struct Entry {
     pub kind: String,
     pub session: Option<String>,
     pub what: String,
+    /// Typed facts the event stream adds (L5.8), such as a gate's hook, tool and outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<BTreeMap<String, String>>,
 }
 
 /// What a [`flush`] wrote.
@@ -94,7 +97,7 @@ pub fn flush(store: &Store) -> Result<Flushed, String> {
     let entries = {
         let mut stmt = tx
             .prepare(
-                "SELECT seq, at, repo, kind, session, what FROM events WHERE taken = ?1
+                "SELECT seq, at, repo, kind, session, what, data FROM events WHERE taken = ?1
                  ORDER BY seq",
             )
             .map_err(err)?;
@@ -109,6 +112,9 @@ pub fn flush(store: &Store) -> Result<Flushed, String> {
                 kind: r.get(3)?,
                 session: r.get(4)?,
                 what: r.get(5)?,
+                data: r
+                    .get::<_, Option<String>>(6)?
+                    .and_then(|d| serde_json::from_str(&d).ok()),
             })
         })
         .map_err(err)?
