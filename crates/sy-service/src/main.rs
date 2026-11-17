@@ -361,6 +361,19 @@ fn tray_loop(
                     }
                 });
             }
+            // Log watching (L5.3): once a minute, sessions in apps with no hooks join the hub's
+            // registry from their logs. Only who, where and when is kept (LS8). Off per app with
+            // `sy sessions watch off <app>`.
+            std::thread::spawn(|| {
+                let roots = sy_session::logwatch::Roots::for_this_machine();
+                loop {
+                    if let Some(dir) = sy_session::registry::Store::default_dir() {
+                        let store = sy_session::registry::Store::at(dir);
+                        let _ = sy_session::logwatch::look(&store, &roots);
+                    }
+                    std::thread::sleep(Duration::from_secs(60));
+                }
+            });
             // And each agent fix run (round 2, F22): its files stay out of the event while locked.
             if let Some(api) = api.clone() {
                 let quiet = Arc::downgrade(&shared);

@@ -737,6 +737,7 @@ pub mod asks;
 pub mod copies;
 pub mod home;
 pub mod ledger;
+pub mod logwatch;
 pub mod order;
 pub mod registry;
 pub mod score;

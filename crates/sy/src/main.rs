@@ -381,6 +381,10 @@ Commands:
                         the hub's history in git (L5.1): what every session began, claimed,
                         released and had paused, newest last. Writes any entries still waiting
                         first. Shows the last 50 unless --all
+  sessions watch [on|off <app>] [--json]
+                        look once at the session logs of apps with no hooks (L5.3): Claude Code,
+                        Codex and Cursor. Only who, where and when is kept, never a prompt; a
+                        session seen there is begun or renewed. on|off switches one app
   work list|next <workspace> <baton> [--github owner/repo] [--json]
                         a project's work list (plan 13, W2): its checklist beside the baton, or
                         a repository's open issues through gh. Each item with what it waits on
@@ -6739,6 +6743,7 @@ fn sessions(args: &[String]) -> (u8, String) {
         Some("ledger") => sessions_ledger(&store, args.iter().any(|a| a == "--all"), json),
         Some("hook") => sessions_hook(&store, pos.get(1).copied()),
         Some("hooks") => (0, sessions_hooks()),
+        Some("watch") => sessions_watch(&store, &pos, json),
         _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, hook or hooks. Run 'sy --help'.".to_owned()),
     }
 }
@@ -6968,6 +6973,54 @@ fn sessions_hook(store: &sy_session::registry::Store, event: Option<&str>) -> (u
             (0, String::new())
         }
         _ => (0, String::new()),
+    }
+}
+
+/// `sy sessions watch`: one look at the session logs (L5.3), or `on|off <app>` to switch one.
+fn sessions_watch(store: &sy_session::registry::Store, pos: &[&str], json: bool) -> (u8, String) {
+    use sy_session::logwatch as lw;
+    match (pos.get(1).copied(), pos.get(2).copied()) {
+        (Some(cmd @ ("on" | "off")), Some(app)) => match lw::switch(store, app, cmd == "on") {
+            Ok(s) => (
+                0,
+                format!(
+                    "log watching is {cmd} for {app}; off: {}",
+                    if s.off.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        s.off.iter().cloned().collect::<Vec<_>>().join(", ")
+                    }
+                ),
+            ),
+            Err(e) => (2, format!("sy sessions watch: {e}")),
+        },
+        (Some(_), _) => (2, "sy sessions watch [on|off <app>] [--json]".to_owned()),
+        (None, _) => match lw::look(store, &lw::Roots::for_this_machine()) {
+            Ok(l) if json => (0, serde_json::to_string_pretty(&l).unwrap_or_default()),
+            Ok(l) => {
+                let mut lines: Vec<String> = l
+                    .outcomes
+                    .iter()
+                    .map(|o| {
+                        format!(
+                            "{} {} ({}){}",
+                            o.action,
+                            o.id,
+                            o.surface,
+                            o.why.as_ref().map(|w| format!(": {w}")).unwrap_or_default()
+                        )
+                    })
+                    .collect();
+                if lines.is_empty() {
+                    lines.push("no live sessions in the logs".to_owned());
+                }
+                if !l.off.is_empty() {
+                    lines.push(format!("switched off: {}", l.off.join(", ")));
+                }
+                (0, lines.join("\n"))
+            }
+            Err(e) => (2, format!("sy sessions watch: {e}")),
+        },
     }
 }
 
