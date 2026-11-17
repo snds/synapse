@@ -6,6 +6,11 @@
 //! - **Paths are workspace-relative,** with `/`. Anything under `.git`, and the writer's own
 //!   dot-temp files, are left out.
 //! - **When the system drops events,** the batch says so, and the index walks everything.
+//! - **While git is writing** (its `index.lock` is there, as during a checkout, merge or rebase),
+//!   a batch stays open until git is done, up to [`Timing::settle`], so one checkout is one batch
+//!   (Stage L L3.1).
+//! - **A nested repository's `.git` folder** is reported by itself (never what's inside it), so the
+//!   index sees a boundary appear or go.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -22,6 +27,8 @@ pub struct Timing {
     pub quiet: Duration,
     /// Close this long after the batch's first event, however busy it is.
     pub longest: Duration,
+    /// While git holds its index lock, stay open up to this long after the first event.
+    pub settle: Duration,
 }
 
 impl Default for Timing {
@@ -29,6 +36,7 @@ impl Default for Timing {
         Timing {
             quiet: Duration::from_millis(100),
             longest: Duration::from_millis(1000),
+            settle: Duration::from_secs(30),
         }
     }
 }
@@ -56,6 +64,10 @@ fn relative(roots: &[PathBuf], path: &Path) -> Option<String> {
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     let name = parts.last()?;
+    // A nested repository's own `.git` folder: a boundary appearing or going.
+    if name == ".git" && parts.len() > 1 && !parts[..parts.len() - 1].iter().any(|p| p == ".git") {
+        return Some(parts.join("/"));
+    }
     if parts.iter().any(|p| p == ".git") || (name.starts_with('.') && name.ends_with(".sy-tmp")) {
         return None;
     }
@@ -75,6 +87,7 @@ pub fn watch(
     {
         roots.push(c);
     }
+    let lock = git_lock(root);
     let (tx, rx) = channel::<notify::Result<notify::Event>>();
     let mut inner = notify::recommended_watcher(move |e| {
         let _ = tx.send(e);
@@ -98,14 +111,24 @@ pub fn watch(
             let opened = Instant::now();
             let mut batch = Batch::default();
             add(&mut batch, first);
+            // While git writes, the batch may run up to `settle`.
+            let mut longest = timing.longest;
             loop {
-                let left = timing.longest.saturating_sub(opened.elapsed());
-                match rx.recv_timeout(timing.quiet.min(left)) {
-                    Ok(e) => add(&mut batch, e),
-                    Err(RecvTimeoutError::Timeout) => break,
+                let left = longest.saturating_sub(opened.elapsed());
+                let quiet = match rx.recv_timeout(timing.quiet.min(left)) {
+                    Ok(e) => {
+                        add(&mut batch, e);
+                        false
+                    }
+                    Err(RecvTimeoutError::Timeout) => true,
                     Err(RecvTimeoutError::Disconnected) => return,
-                }
-                if opened.elapsed() >= timing.longest {
+                };
+                if quiet || opened.elapsed() >= longest {
+                    if lock.as_ref().is_some_and(|l| l.exists()) && opened.elapsed() < timing.settle
+                    {
+                        longest = timing.settle;
+                        continue;
+                    }
                     break;
                 }
             }
@@ -118,6 +141,27 @@ pub fn watch(
         _inner: inner,
         _thread: thread,
     })
+}
+
+/// Where git keeps its index lock for the repository holding `root`, if any. A `.git` file (a
+/// worktree or submodule) points to the real folder.
+fn git_lock(root: &Path) -> Option<PathBuf> {
+    let dot = root
+        .ancestors()
+        .map(|a| a.join(".git"))
+        .find(|g| g.exists())?;
+    if dot.is_dir() {
+        return Some(dot.join("index.lock"));
+    }
+    let text = std::fs::read_to_string(&dot).ok()?;
+    let dir = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let dir = Path::new(dir);
+    let dir = if dir.is_absolute() {
+        dir.to_path_buf()
+    } else {
+        dot.parent()?.join(dir)
+    };
+    Some(dir.join("index.lock"))
 }
 
 #[cfg(test)]
@@ -134,5 +178,36 @@ mod tests {
         assert_eq!(relative(&roots, Path::new("/ws/.git/index")), None);
         assert_eq!(relative(&roots, Path::new("/ws/notes/.a.md.sy-tmp")), None);
         assert_eq!(relative(&roots, Path::new("/elsewhere/a.md")), None);
+        // A nested repository's `.git` folder is reported; nothing inside any `.git` is.
+        assert_eq!(
+            relative(&roots, Path::new("/ws/sub/.git")).as_deref(),
+            Some("sub/.git")
+        );
+        assert_eq!(relative(&roots, Path::new("/ws/sub/.git/HEAD")), None);
+        assert_eq!(relative(&roots, Path::new("/ws/.git")), None);
+    }
+
+    #[test]
+    fn the_index_lock_is_found_for_a_repository_or_a_worktree() {
+        let ws = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(ws.path().join("repo/.git")).unwrap();
+        std::fs::create_dir_all(ws.path().join("repo/inner")).unwrap();
+        assert_eq!(
+            git_lock(&ws.path().join("repo/inner")),
+            Some(ws.path().join("repo/.git/index.lock"))
+        );
+        std::fs::create_dir_all(ws.path().join("tree")).unwrap();
+        std::fs::write(
+            ws.path().join("tree/.git"),
+            "gitdir: ../repo/.git/worktrees/tree\n",
+        )
+        .unwrap();
+        assert_eq!(
+            git_lock(&ws.path().join("tree")),
+            Some(
+                ws.path()
+                    .join("tree/../repo/.git/worktrees/tree/index.lock")
+            )
+        );
     }
 }

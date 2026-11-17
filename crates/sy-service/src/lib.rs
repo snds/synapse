@@ -4,6 +4,8 @@
 //!
 //! - [`watch`]: native file events, gathered into batches.
 //! - [`live`]: a batch applied to the index, and what changed.
+//! - [`parser`]: the live parser (Stage L item L3.1): only what changed is re-read, moves are
+//!   seen as moves, and the dialect is re-checked when the workspace's shape changes.
 //! - [`schedule`]: tool runs on a schedule, paused when a tool's files change.
 //! - [`runs`]: the workspace's tools run from Health, in the background, with results as issues.
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
@@ -41,6 +43,7 @@ pub mod mcp;
 pub mod merges;
 pub mod notices;
 pub mod overrides;
+pub mod parser;
 pub mod prefs;
 pub mod profile;
 pub mod project;
@@ -76,6 +79,19 @@ impl Service {
         timing: watch::Timing,
         on_change: impl Fn(Result<live::Change, String>) + Send + 'static,
     ) -> Result<Service, String> {
+        Service::start_parser(index, timing, parser::Parser::default(), move |u| {
+            on_change(u.map(|u| u.change))
+        })
+    }
+
+    /// [`Service::start`] through the live parser, hearing each batch file by file
+    /// ([`parser::Update`]): for directions, summaries and checks (Stage L L3.1).
+    pub fn start_parser(
+        index: Arc<Mutex<Index>>,
+        timing: watch::Timing,
+        mut parser: parser::Parser,
+        on_update: impl Fn(Result<parser::Update, String>) + Send + 'static,
+    ) -> Result<Service, String> {
         let root = index
             .lock()
             .map_err(|e| e.to_string())?
@@ -85,8 +101,8 @@ impl Service {
             let result = index
                 .lock()
                 .map_err(|e| e.to_string())
-                .and_then(|mut ix| live::apply(&mut ix, &batch));
-            on_change(result);
+                .and_then(|mut ix| parser.apply(&mut ix, &batch));
+            on_update(result);
         })?;
         Ok(Service { _watcher: watcher })
     }

@@ -2,7 +2,7 @@
 //! with FTS5 full-text search. It is a cache in the app's data folder, rebuilt from files at any
 //! time and never written inside the workspace (architecture §1).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,6 +12,7 @@ use rayon::prelude::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use sy_model::layout::{Class, Layout};
 
+use crate::delta::{self, Delta, FileRef};
 use crate::dialect::Dialect;
 use crate::parse::{self, Frontmatter};
 
@@ -57,7 +58,8 @@ pub struct Report {
     pub parsed: usize,
     pub unchanged: usize,
     pub removed: usize,
-    /// (old path, new path) pairs recognized by permanent ID.
+    /// (old path, new path) pairs: files that moved, recognized by permanent ID, by their bytes or
+    /// by a folder that moved (the `delta` module).
     pub moved: Vec<(String, String)>,
     /// Sent as a plain JSON number, so TypeScript gets `number`, not `bigint`.
     #[ts(type = "number")]
@@ -215,6 +217,11 @@ impl Index {
     /// Brings the index up to date with the whole workspace. Only new or changed files (by size
     /// and modified time, then content hash) are read and parsed.
     pub fn refresh(&mut self) -> Result<Report> {
+        Ok(self.refresh_delta()?.0)
+    }
+
+    /// [`Index::refresh`], and what it did file by file.
+    pub fn refresh_delta(&mut self) -> Result<(Report, Delta)> {
         let start = Instant::now();
         let (stats, nested) = self.walk();
         self.conn.execute("DELETE FROM boundaries", [])?;
@@ -236,11 +243,12 @@ impl Index {
                 .get(&s.rel)
                 .is_none_or(|k| k.size != s.size || k.mtime != s.mtime)
         });
-        let mut report = self.apply(changed, &removed, &known)?;
+        let (mut report, mut delta) = self.apply(changed, &removed, &known)?;
         report.seen += unchanged.len();
         report.unchanged += unchanged.len();
         report.millis = start.elapsed().as_millis() as u64;
-        Ok(report)
+        delta.full = true;
+        Ok((report, delta))
     }
 
     /// Updates just these workspace-relative paths (`/` separators), for the file watcher.
@@ -260,9 +268,110 @@ impl Index {
                 _ => {}
             }
         }
-        let mut report = self.apply(changed, &removed, &known)?;
+        let (mut report, _) = self.apply(changed, &removed, &known)?;
         report.millis = start.elapsed().as_millis() as u64;
         Ok(report)
+    }
+
+    /// Updates just what these workspace-relative paths cover, for the live parser (Stage L L3.1),
+    /// and says what changed file by file. Unlike [`Index::update_paths`], a path may name a
+    /// folder: one that exists is walked by the full walk's rules, and the files the index holds
+    /// under one that's gone are removed. So a folder that moves is one update, and its files are
+    /// seen as moves.
+    ///
+    /// Paths the full walk wouldn't read (ignored, inside `.git` or a nested repository) are
+    /// skipped, and so is a path that's gone and was never indexed (an editor's temporary file).
+    /// When a nested repository appears or goes, the whole workspace is walked instead, since
+    /// its boundary decides what the index holds.
+    pub fn update_delta(&mut self, rels: &[&str]) -> Result<(Report, Delta)> {
+        let start = Instant::now();
+        let boundaries: Vec<String> = self.nested_repos()?;
+        let mut lister = Lister::default();
+        let mut found: BTreeMap<String, Stat> = BTreeMap::new();
+        let mut gone: BTreeSet<String> = BTreeSet::new();
+        let plain = |rel: &str| {
+            !rel.is_empty()
+                && Path::new(rel)
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+        };
+        let rels: BTreeSet<&str> = rels.iter().copied().filter(|r| plain(r)).collect();
+        for rel in rels {
+            if let Some(b) = boundaries
+                .iter()
+                .find(|b| rel == b.as_str() || under(rel, b))
+            {
+                if rel == b && !self.root.join(b).join(".git").exists() {
+                    return self.refresh_delta(); // a nested repository went away
+                }
+                continue; // inside a separate project
+            }
+            match std::fs::symlink_metadata(self.root.join(rel)) {
+                Ok(m) if m.is_file() => {
+                    if self.walkable_with(rel, &mut lister) {
+                        found.insert(rel.to_owned(), stat(rel.to_owned(), &m));
+                    } else {
+                        gone.insert(rel.to_owned());
+                    }
+                }
+                Ok(m) if m.is_dir() && self.walkable_with(rel, &mut lister) => {
+                    if self.root.join(rel).join(".git").exists() {
+                        return self.refresh_delta(); // a nested repository appeared
+                    }
+                    let (stats, nested) = walk_from(&self.root, rel);
+                    if !nested.is_empty() {
+                        return self.refresh_delta();
+                    }
+                    for s in stats {
+                        found.insert(s.rel.clone(), s);
+                    }
+                    gone.extend(self.paths_under(rel)?);
+                }
+                // A folder the walk skips, a link, or nothing there any more.
+                _ => {
+                    gone.insert(rel.to_owned());
+                    gone.extend(self.paths_under(rel)?);
+                }
+            }
+        }
+        let wanted: Vec<&str> = found
+            .keys()
+            .chain(gone.iter())
+            .map(String::as_str)
+            .collect();
+        let known = self.known_of(&wanted)?;
+        // Only what the index holds can be removed; what's still on disk stays.
+        let removed: Vec<String> = gone
+            .into_iter()
+            .filter(|p| known.contains_key(p) && !found.contains_key(p))
+            .collect();
+        let (changed, unchanged): (Vec<Stat>, Vec<Stat>) = found.into_values().partition(|s| {
+            known
+                .get(&s.rel)
+                .is_none_or(|k| k.size != s.size || k.mtime != s.mtime)
+        });
+        let (mut report, delta) = self.apply(changed, &removed, &known)?;
+        report.seen += unchanged.len();
+        report.unchanged += unchanged.len();
+        report.millis = start.elapsed().as_millis() as u64;
+        Ok((report, delta))
+    }
+
+    /// Every indexed path, in order: a cheap list for picking a dialect.
+    pub fn paths(&self) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT path FROM files ORDER BY path")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The indexed paths inside a folder.
+    fn paths_under(&self, dir: &str) -> Result<Vec<String>> {
+        // Every path under `dir/` sorts between `dir/` and `dir0` ('0' follows '/').
+        let mut st = self
+            .conn
+            .prepare("SELECT path FROM files WHERE path >= ?1 AND path < ?2")?;
+        let rows = st.query_map([format!("{dir}/"), format!("{dir}0")], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     /// Records one run of the checks: when (RFC 3339), and its issue counts from critical to info.
@@ -313,6 +422,12 @@ impl Index {
     /// be one the walker yields from its parent, so the ignore rules come from the walker itself
     /// and a targeted update never disagrees with a full walk.
     pub fn walkable(&self, rel: &str) -> bool {
+        self.walkable_with(rel, &mut Lister::default())
+    }
+
+    /// [`Index::walkable`], remembering each folder's listing, so a burst of paths in the same
+    /// folders lists each folder once.
+    fn walkable_with(&self, rel: &str, lister: &mut Lister) -> bool {
         use std::path::Component;
         let path = Path::new(rel);
         if rel.is_empty() || !path.components().all(|c| matches!(c, Component::Normal(_))) {
@@ -322,12 +437,7 @@ impl Index {
         let parts: Vec<_> = path.components().collect();
         for (i, part) in parts.iter().enumerate() {
             let next = dir.join(part);
-            let yielded = ignore::WalkBuilder::new(&dir)
-                .hidden(false)
-                .max_depth(Some(1))
-                .build()
-                .flatten()
-                .any(|e| e.depth() == 1 && e.path() == next);
+            let yielded = lister.yields(&dir, &next);
             let last = i + 1 == parts.len();
             if !yielded || part.as_os_str() == ".git" || (!last && next.join(".git").exists()) {
                 return false;
@@ -528,6 +638,30 @@ impl Index {
         walk(&self.root)
     }
 
+    /// What the index holds for just these paths.
+    fn known_of(&self, paths: &[&str]) -> Result<HashMap<String, Known>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT size, mtime, hash, id FROM files WHERE path = ?1")?;
+        let mut out = HashMap::new();
+        for p in paths {
+            if let Some(k) = st
+                .query_row([p], |r| {
+                    Ok(Known {
+                        size: r.get(0)?,
+                        mtime: r.get(1)?,
+                        hash: r.get(2)?,
+                        id: r.get(3)?,
+                    })
+                })
+                .optional()?
+            {
+                out.insert((*p).to_owned(), k);
+            }
+        }
+        Ok(out)
+    }
+
     fn known(&self) -> Result<HashMap<String, Known>> {
         let mut st = self
             .conn
@@ -551,7 +685,7 @@ impl Index {
         changed: Vec<Stat>,
         removed: &[String],
         known: &HashMap<String, Known>,
-    ) -> Result<Report> {
+    ) -> Result<(Report, Delta)> {
         let root = self.root.clone();
         let dialect = &self.dialect;
         // Read, hash, classify and parse in parallel. A file whose bytes didn't change (only its
@@ -605,30 +739,54 @@ impl Index {
             .collect();
         let rows: Vec<Row> = rows.into_iter().flatten().collect();
 
-        // Moves: a removed file's permanent ID showing up at a new path.
-        let removed_ids: HashMap<&str, &str> = removed
+        // What changed, file by file; then moves: a removed file showing up at a new path.
+        let hex = |h: &[u8]| h.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let gone: Vec<FileRef> = removed
             .iter()
-            .filter_map(|p| {
-                known
-                    .get(p)
-                    .and_then(|k| k.id.as_deref())
-                    .map(|id| (id, p.as_str()))
+            .map(|p| {
+                let k = known.get(p);
+                FileRef {
+                    path: p.clone(),
+                    hash: k
+                        .and_then(|k| k.hash.as_deref())
+                        .map(hex)
+                        .unwrap_or_default(),
+                    id: k.and_then(|k| k.id.clone()),
+                    size: k.map_or(0, |k| k.size as u64),
+                }
             })
             .collect();
-        let mut moved = Vec::new();
+        let mut born = Vec::new();
+        let mut changed_paths = Vec::new();
         for r in &rows {
-            if !known.contains_key(&r.stat.rel)
-                && let Some(id) = r.parsed.as_ref().and_then(|p| p.id.as_deref())
-                && let Some(old) = removed_ids.get(id)
-            {
-                moved.push((old.to_string(), r.stat.rel.clone()));
+            if !known.contains_key(&r.stat.rel) {
+                born.push(FileRef {
+                    path: r.stat.rel.clone(),
+                    hash: hex(&r.hash),
+                    id: r.parsed.as_ref().and_then(|p| p.id.clone()),
+                    size: r.stat.size as u64,
+                });
+            } else if !r.same {
+                changed_paths.push(r.stat.rel.clone());
             }
         }
+        let (moves, left_gone, left_born) = delta::pair(&gone, &born);
+        let delta = Delta {
+            added: left_born.into_iter().map(|i| born[i].clone()).collect(),
+            changed: changed_paths,
+            removed: left_gone.into_iter().map(|i| gone[i].clone()).collect(),
+            moved: moves,
+            full: false,
+        };
 
         let mut report = Report {
             seen: rows.len() + removed.len(),
             removed: removed.len(),
-            moved,
+            moved: delta
+                .moved
+                .iter()
+                .map(|m| (m.from.clone(), m.to.clone()))
+                .collect(),
             ..Default::default()
         };
         let tx = self.conn.transaction()?;
@@ -697,7 +855,7 @@ impl Index {
             report.parsed += 1;
         }
         tx.commit()?;
-        Ok(report)
+        Ok((report, delta))
     }
 }
 
@@ -705,10 +863,21 @@ impl Index {
 /// `.git` is a separate project: it is recorded once and never walked into, so its code and
 /// files stay out of this workspace's index.
 pub(crate) fn walk(root: &Path) -> (Vec<Stat>, Vec<String>) {
+    walk_from(root, "")
+}
+
+/// [`walk`] from one folder inside the workspace (`""` for all of it), by the same rules: ignore
+/// files in the folders above count, as they do for the full walk.
+pub(crate) fn walk_from(root: &Path, rel: &str) -> (Vec<Stat>, Vec<String>) {
     let base = root.to_path_buf();
+    let start = if rel.is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
+    };
     let nested = Arc::new(std::sync::Mutex::new(Vec::new()));
     let found = nested.clone();
-    let walker = ignore::WalkBuilder::new(root)
+    let walker = ignore::WalkBuilder::new(&start)
         .hidden(false)
         .filter_entry(move |e| {
             if e.file_name() == ".git" {
@@ -734,6 +903,36 @@ pub(crate) fn walk(root: &Path) -> (Vec<Stat>, Vec<String>) {
         .collect();
     let nested = std::mem::take(&mut *nested.lock().unwrap());
     (stats, nested)
+}
+
+/// Folder listings as the walker yields them, each read once.
+#[derive(Default)]
+struct Lister {
+    seen: HashMap<PathBuf, HashSet<PathBuf>>,
+}
+
+impl Lister {
+    /// True when the walker, listing `dir`, yields `child`.
+    fn yields(&mut self, dir: &Path, child: &Path) -> bool {
+        self.seen
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| {
+                ignore::WalkBuilder::new(dir)
+                    .hidden(false)
+                    .max_depth(Some(1))
+                    .build()
+                    .flatten()
+                    .filter(|e| e.depth() == 1)
+                    .map(|e| e.path().to_path_buf())
+                    .collect()
+            })
+            .contains(child)
+    }
+}
+
+/// True when `path` is inside the folder `dir`.
+fn under(path: &str, dir: &str) -> bool {
+    path.strip_prefix(dir).is_some_and(|r| r.starts_with('/'))
 }
 
 struct Known {

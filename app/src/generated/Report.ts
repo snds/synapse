@@ -13,7 +13,8 @@ seen: number,
  */
 parsed: number, unchanged: number, removed: number, 
 /**
- * (old path, new path) pairs recognized by permanent ID.
+ * (old path, new path) pairs: files that moved, recognized by permanent ID, by their bytes or
+ * by a folder that moved (the `delta` module).
  */
 moved: Array<[string, string]>, 
 /**
