@@ -51,8 +51,49 @@ fn open_index(settings: &Settings) -> Result<Index, String> {
     let layout = Layout::from_json(&settings.layout)?;
     let db = Index::default_path(&settings.workspace).ok_or("no data folder")?;
     let mut ix = Index::open(&db, &settings.workspace, layout).map_err(|e| e.to_string())?;
-    ix.refresh().map_err(|e| e.to_string())?;
+    let (_, delta) = ix.refresh_delta().map_err(|e| e.to_string())?;
+    // The workspace's items in the one index (L3.2); a failure leaves the files index working.
+    if let Err(e) = ix.sync_items(Some(&delta)) {
+        eprintln!("sy-service: the workspace's items: {e}");
+    }
     Ok(ix)
+}
+
+/// Watches the sources read in place on this machine, re-listing each into the one index when it
+/// changes (Stage L L3.2). Each is listed once now, since it may have changed while the service
+/// was off. None when there are none.
+fn start_source_watch(
+    ix: Arc<Mutex<Index>>,
+    root: &Path,
+) -> Option<sy_service::source_watch::SourceWatch> {
+    use sy_service::source_watch::{Heard, Relist, SourceWatch, relist_into};
+    let lock = sy_write::sources::read(root).ok().flatten()?;
+    let cx = sy_source::Context::new(root, sy_source::Context::default_cache()?);
+    let folders = sy_source::indexed::local_folders(&lock, &cx);
+    if folders.is_empty() {
+        return None;
+    }
+    let relist: Arc<Relist> = Arc::new(move |id: &str| {
+        let s = lock
+            .source(id)
+            .ok_or_else(|| format!("{id} is no longer in sources.lock"))?;
+        sy_source::list(s, &cx)
+            .map(|l| sy_source::indexed::to_index(&l))
+            .map_err(|e| e.to_string())
+    });
+    let heard: Arc<Heard> = Arc::new(|id: &str, r| {
+        if let Err(e) = r {
+            eprintln!("sy-service: source {id}: {e}");
+        }
+    });
+    for (id, _) in &folders {
+        heard(id, relist_into(&ix, id, relist.as_ref()));
+    }
+    let (w, failed) = SourceWatch::start(ix, folders, watch::Timing::default(), relist, heard);
+    for f in failed {
+        eprintln!("sy-service: can't watch the source {f}");
+    }
+    Some(w)
 }
 
 /// The checks' report, and the status it gives.
@@ -297,6 +338,7 @@ fn tray_loop(
     // leaves the tray showing so, rather than quitting.
     let (ask, requests) = channel::<Vec<String>>();
     let mut service = None;
+    let mut source_watch = None;
     let mut first = None;
     // What the system's lock signals lock, and where they announce it (item 14).
     let mut lock_target: Option<(Arc<Shared>, Option<Arc<server::Server>>)> = None;
@@ -305,6 +347,7 @@ fn tray_loop(
     match open_index(&settings) {
         Ok(ix) => {
             let ix = Arc::new(Mutex::new(ix));
+            source_watch = start_source_watch(ix.clone(), &settings.workspace);
             // Saved proposals: the same folder the `sy` CLI uses, beside the index.
             let shared = Arc::new(match Index::default_path(&settings.workspace) {
                 Some(db) => {
@@ -708,6 +751,7 @@ fn tray_loop(
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         let _keep = &service;
+        let _sources = &source_watch;
         match event {
             // The icon is made once the loop runs, as the Mac requires.
             Event::NewEvents(StartCause::Init) => {

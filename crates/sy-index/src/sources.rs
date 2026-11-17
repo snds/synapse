@@ -30,7 +30,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sy_model::sources::{ItemKind, ItemRef, Source, SourceKind, SourcesLock};
 
 /// One item as a connector listed it: what the switch and order rules need.
@@ -47,7 +47,7 @@ pub struct Listed {
 }
 
 /// Which switch decided an item's state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum By {
     /// The whole source's switch (rules 1 and 7).

@@ -94,8 +94,8 @@ pub struct NodeInfo {
 }
 
 pub struct Index {
-    conn: Connection,
-    root: PathBuf,
+    pub(crate) conn: Connection,
+    pub(crate) root: PathBuf,
     dialect: Arc<dyn Dialect>,
 }
 
@@ -167,46 +167,8 @@ impl Index {
                rowid INTEGER PRIMARY KEY, at TEXT NOT NULL,
                critical INTEGER, high INTEGER, medium INTEGER, low INTEGER, info INTEGER)",
         )?;
-        let version: Option<String> = conn
-            .query_row("SELECT value FROM meta WHERE key='schema'", [], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        // The dialect decides each file's class, and an unchanged file keeps the class it was given;
-        // so a different one (an update that adds a rule) rebuilds the cache, as a schema does. A
-        // bare layout map's fingerprint is the layout itself, as it was before dialects.
-        let layout_now = blake3::hash(dialect.fingerprint().as_bytes())
-            .to_hex()
-            .to_string();
-        let layout_was: Option<String> = conn
-            .query_row("SELECT value FROM meta WHERE key='layout'", [], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        if version.as_deref() != Some(SCHEMA_VERSION) || layout_was.as_deref() != Some(&layout_now)
-        {
-            conn.execute_batch(
-                "DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS boundaries;
-                 CREATE TABLE files(
-                   rowid INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, class TEXT NOT NULL,
-                   node_type TEXT, subtype TEXT, reason TEXT, size INTEGER, mtime INTEGER, hash BLOB,
-                   id TEXT, title TEXT, fm_status TEXT, fm_error TEXT, frontmatter TEXT, binary INTEGER);
-                 CREATE INDEX files_id ON files(id);
-                 CREATE TABLE edges(file INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, origin TEXT NOT NULL);
-                 CREATE INDEX edges_file ON edges(file);
-                 CREATE INDEX edges_target ON edges(target);
-                 CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
-                 CREATE TABLE boundaries(path TEXT PRIMARY KEY, reason TEXT NOT NULL);",
-            )?;
-            conn.execute(
-                "INSERT OR REPLACE INTO meta VALUES ('schema', ?1)",
-                [SCHEMA_VERSION],
-            )?;
-            conn.execute(
-                "INSERT OR REPLACE INTO meta VALUES ('layout', ?1)",
-                [&layout_now],
-            )?;
-        }
+        prepare(&conn, dialect.as_ref())?;
+        crate::items::setup(&conn)?;
         Ok(Self {
             conn,
             root: root.to_path_buf(),
@@ -528,6 +490,16 @@ impl Index {
         self.dialect.as_ref()
     }
 
+    /// Reads the workspace with another dialect from now on (Stage L L3.2: the live parser follows
+    /// a [`crate::Detected`] shift). The files cache is rebuilt, since each file's class may
+    /// differ, then the whole workspace is read again; the delta lists every file as added.
+    /// History (check runs) and every other source's items are kept.
+    pub fn reopen_as(&mut self, dialect: Arc<dyn Dialect>) -> Result<(Report, Delta)> {
+        prepare(&self.conn, dialect.as_ref())?;
+        self.dialect = dialect;
+        self.refresh_delta()
+    }
+
     /// Every indexed file, by path, as the checks read it.
     pub fn files(&self) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare(
@@ -589,6 +561,52 @@ impl Index {
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+}
+
+/// Makes the files cache fit this dialect: the tables are dropped and made again when the schema
+/// or the dialect changed (an unchanged file keeps the class it was given, so a new dialect means
+/// reading everything again).
+fn prepare(conn: &Connection, dialect: &dyn Dialect) -> Result<()> {
+    let version: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key='schema'", [], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    // The dialect decides each file's class, and an unchanged file keeps the class it was given;
+    // so a different one (an update that adds a rule) rebuilds the cache, as a schema does. A
+    // bare layout map's fingerprint is the layout itself, as it was before dialects.
+    let layout_now = blake3::hash(dialect.fingerprint().as_bytes())
+        .to_hex()
+        .to_string();
+    let layout_was: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key='layout'", [], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    if version.as_deref() != Some(SCHEMA_VERSION) || layout_was.as_deref() != Some(&layout_now) {
+        conn.execute_batch(
+        "DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS boundaries;
+         CREATE TABLE files(
+           rowid INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, class TEXT NOT NULL,
+           node_type TEXT, subtype TEXT, reason TEXT, size INTEGER, mtime INTEGER, hash BLOB,
+           id TEXT, title TEXT, fm_status TEXT, fm_error TEXT, frontmatter TEXT, binary INTEGER);
+         CREATE INDEX files_id ON files(id);
+         CREATE TABLE edges(file INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, origin TEXT NOT NULL);
+         CREATE INDEX edges_file ON edges(file);
+         CREATE INDEX edges_target ON edges(target);
+         CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
+         CREATE TABLE boundaries(path TEXT PRIMARY KEY, reason TEXT NOT NULL);",
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO meta VALUES ('schema', ?1)",
+            [SCHEMA_VERSION],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO meta VALUES ('layout', ?1)",
+            [&layout_now],
+        )?;
+    }
+    Ok(())
 }
 
 /// One run of the checks, for Health's history (Stage 2 item 7).

@@ -30,6 +30,7 @@ sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
 sy-session = { path = "../sy-session" }
 # The sources' listener (L2.3).
+# Sources read in place are re-listed into the one index when they change (L3.2).
 sy-source = { path = "../sy-source" }
 sy-surface = { path = "../sy-surface" }
 sy-write = { path = "../sy-write" }

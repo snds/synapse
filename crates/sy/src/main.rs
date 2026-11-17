@@ -186,6 +186,13 @@ Commands:
   sources switch <workspace> <source> on|off|follow [--category <name> | --item <key>]
   sources order <workspace> <source>... [--kind <kind> [--clear]]
   sources prefer <workspace> <source>:<key> <source>:<key>... [--note <text>] [--clear]
+  sources items <workspace> [--kind <kind>] [--source <id>] [--state on|muted|off] [--live]
+                [--db <file> [--stored]] [--cache <dir>] [--json]
+                        one index over every source (plan 18 §5.1, L3.2), by kind: the
+                        workspace's items and every source's, each with its source, its state
+                        (on; muted, which is on but reaches no agent; or off) and its rank.
+                        Sources are listed through their connectors into the index; --db keeps
+                        it in that file, and --stored reads what the file already holds
   sources index <workspace> [--kind <kind>] [--live] [--cache <dir>] [--json]
                         switches and the order of preference (plan 18 §4.3, L2.2). Switches are
                         tags in sources.lock: no file moves. switch, order and prefer each save a
@@ -1970,7 +1977,7 @@ fn rules(args: &[String]) -> (u8, String) {
 /// `sy sources list|connect <workspace> …` (Stage L item L2.1): what each connected source holds,
 /// and connecting a new one (muted, as a proposal). Listing never writes the workspace.
 fn sources(args: &[String]) -> (u8, String) {
-    let usage = "sy sources: use 'sources list|connect|switch|order|prefer|index <workspace> …'. Run 'sy --help'.";
+    let usage = "sy sources: use 'sources list|connect|switch|order|prefer|index|items <workspace> …'. Run 'sy --help'.";
     let sub = args.first().map(String::as_str);
     let rest = args.get(1..).unwrap_or_default();
     let pos = positionals(
@@ -1986,6 +1993,7 @@ fn sources(args: &[String]) -> (u8, String) {
             "--note",
             "--state",
             "--read",
+            "--source",
         ],
     );
     let Some(root_s) = pos.first() else {
@@ -2076,6 +2084,7 @@ fn sources(args: &[String]) -> (u8, String) {
             }
             (u8::from(failed), out.trim_end().to_owned())
         }
+        Some("items") => sources_items(root, &lock, rest, json),
         Some("connect") => {
             let (Some(kind_s), Some(location)) = (pos.get(1), pos.get(2)) else {
                 return (2, usage.to_owned());
@@ -2439,6 +2448,144 @@ fn sources_index(
         out.push_str("No items.\n");
     }
     for n in ix.notes.iter().chain(&failed) {
+        out.push_str(&format!("note: {n}\n"));
+    }
+    (code, out.trim_end().to_owned())
+}
+
+/// `sy sources items`: the one index over every source (Stage L item L3.2), by kind. The workspace
+/// is indexed with the dialect it fits; every other source is listed through its connector, unless
+/// `--stored` reads the listings a `--db` index already holds.
+fn sources_items(
+    root: &std::path::Path,
+    lock: &sy_model::sources::SourcesLock,
+    rest: &[String],
+    json: bool,
+) -> (u8, String) {
+    use sy_index::items::{ItemQuery, ItemState};
+    let fail = |e: String| (1, format!("sy sources: {e}"));
+    let kind = match flag(rest, "--kind") {
+        Some(k) => match sy_model::sources::ItemKind::parse(k) {
+            Some(k) => Some(k),
+            None => return (2, format!("sy sources: {k} isn't an item kind")),
+        },
+        None => None,
+    };
+    let state = match flag(rest, "--state").map(str::parse::<ItemState>) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(e)) => return (2, format!("sy sources: {e}")),
+        None => None,
+    };
+    let stored = rest.iter().any(|a| a == "--stored");
+    let (dialect, _) = sy_index::Dialects::builtin().detect(root);
+    // A file only when --db names one: the default index file is the tray service's, read with
+    // its own layout, and opening it with another would rebuild its cache.
+    let opened = match flag(rest, "--db") {
+        Some(db) => sy_index::Index::open(std::path::Path::new(db), root, dialect),
+        None if stored => return (2, "sy sources: --stored needs --db <file>".to_owned()),
+        None => sy_index::Index::open_in_memory(root, dialect),
+    };
+    let mut ix = match opened {
+        Ok(ix) => ix,
+        Err(e) => return fail(e.to_string()),
+    };
+    let synced = ix
+        .refresh_delta()
+        .and_then(|(_, d)| ix.sync_items(Some(&d)));
+    if let Err(e) = synced {
+        return fail(e.to_string());
+    }
+    let mut failed = Vec::new();
+    if !stored {
+        let Some(cache) = flag(rest, "--cache")
+            .map(PathBuf::from)
+            .or_else(sy_source::Context::default_cache)
+        else {
+            return (
+                2,
+                "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+            );
+        };
+        let cx = sy_source::Context::new(root, cache);
+        match sy_source::indexed::refresh(&mut ix, lock, &cx, None) {
+            Ok(done) => failed.extend(
+                done.into_iter()
+                    .filter_map(|r| r.result.err().map(|e| format!("{}: {e}", r.source))),
+            ),
+            Err(e) => return fail(e),
+        }
+    }
+    let q = ItemQuery {
+        kind,
+        source: flag(rest, "--source").map(str::to_owned),
+        state,
+        live: rest.iter().any(|a| a == "--live"),
+        text: None,
+    };
+    let (items, kinds, sources, notes) = match (
+        ix.items(&q),
+        ix.item_kinds(q.source.as_deref()),
+        ix.item_sources(),
+        ix.item_notes(),
+    ) {
+        (Ok(i), Ok(k), Ok(s), Ok(n)) => (i, k, s, n),
+        (Err(e), ..) | (_, Err(e), ..) | (_, _, Err(e), _) | (.., Err(e)) => {
+            return fail(e.to_string());
+        }
+    };
+    let code = u8::from(!failed.is_empty());
+    if json {
+        let v = serde_json::json!({
+            "items": items, "kinds": kinds, "sources": sources, "notes": notes, "failed": failed
+        });
+        return (code, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    let mut out = String::new();
+    for k in &kinds {
+        let shown: Vec<_> = items.iter().filter(|i| i.kind == k.kind).collect();
+        if shown.is_empty() {
+            continue;
+        }
+        out.push_str(&format!(
+            "{} ({} on, {} muted, {} off):\n",
+            k.kind.as_str(),
+            k.on,
+            k.muted,
+            k.off
+        ));
+        for i in shown {
+            out.push_str(&format!(
+                "  {:<6} {:<24} {}\n",
+                i.state.as_str(),
+                i.source,
+                i.path
+            ));
+        }
+    }
+    if items.is_empty() {
+        out.push_str("No items.\n");
+    }
+    out.push_str("sources:\n");
+    for s in &sources {
+        let muted = if s.muted { ", muted" } else { "" };
+        let err = s
+            .error
+            .as_deref()
+            .map(|e| format!(" (last listing failed: {e})"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "  {} ({}{muted}): {} items, {} on, {} live{err}\n",
+            s.id,
+            serde_json::to_value(s.kind)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default(),
+            s.items,
+            s.on,
+            s.live
+        ));
+    }
+    for n in notes.iter().chain(&failed) {
         out.push_str(&format!("note: {n}\n"));
     }
     (code, out.trim_end().to_owned())
