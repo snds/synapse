@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "description": "The interview's recommended script (Stage L item L6.2; plan 18 §7.2, D243, D263). A live agent asks these questions in its own words, in this order, and asks a follow-up only when an answer is vague. Every answer becomes Create's spec through the rules below, with no model involved, so the same answers always make the same setup. The engine is sy_plan::interview; docs/model/interview.md says how to change this file.",
+  "budget_minutes": 15,
+  "max_follow_ups": 3,
+  "skip_words": ["skip", "pass", "no", "none", "nothing", "n/a", "-", "not sure", "dunno"],
+  "timing": {
+    "reading_wpm": 230,
+    "typing_cpm": 190,
+    "think_seconds": 12,
+    "wait_seconds": 6,
+    "typical_answer_chars": 70,
+    "around": [
+      { "step": "Choose the agent apps to wire", "seconds": 45 },
+      { "step": "Read the tailored setup", "seconds": 75 },
+      { "step": "Give a name, preview and write", "seconds": 75 }
+    ]
+  },
+  "suggest": {
+    "skips_in_a_row": 2,
+    "over_budget": true,
+    "words": ["just set it up", "quick", "hurry", "default", "whatever works", "persona"]
+  },
+  "questions": [
+    {
+      "id": "use",
+      "topic": "What you use agents for",
+      "ask": "What do you mostly use agents for? A few words is fine.",
+      "follow_up": "Which of those takes most of your time with an agent?",
+      "vague": { "min_words": 3, "needs_match": true, "ambiguous": true },
+      "raw": { "key": "contexts.work.summary", "max": 160 },
+      "rules": [
+        { "when": ["design*", "figma", "ui", "ux", "prototype*", "mockup*", "component*", "accessibility"], "personas": { "designer": 3 } },
+        { "when": ["code", "coding", "program*", "develop*", "software", "bug*", "repo*", "api*", "engineer*"], "personas": { "developer": 3 } },
+        { "when": ["writ*", "blog*", "article*", "newsletter*", "content", "copy", "copywriting", "essay*", "book*"], "personas": { "writer": 3 } },
+        { "when": ["research*", "paper*", "study", "studies", "literature", "sources", "academic", "thesis"], "personas": { "researcher": 3 } },
+        { "when": ["product", "roadmap*", "spec", "specs", "specification*", "prd*", "feature*", "sprint*", "backlog"], "personas": { "product-manager": 3 } },
+        { "when": ["data", "sql", "dashboard*", "metric*", "spreadsheet*", "quer*", "notebook*", "analytics", "analys*"], "personas": { "data": 3 } },
+        { "when": ["startup*", "founder", "investor*", "fundrais*", "pitch*", "raise", "seed round"], "personas": { "founder": 3 } },
+        { "when": ["business", "shop", "store", "customer*", "invoice*", "sales", "client*", "bookkeeping", "accounting"], "personas": { "small-business": 3 } },
+        { "when": ["email*", "document*", "plan*", "calendar", "notes", "meeting*", "admin", "errands", "organis*", "organiz*"], "personas": { "everyday": 2 } }
+      ]
+    },
+    {
+      "id": "apps",
+      "topic": "Your agent apps",
+      "ask": "Which agent apps do you use: Claude, ChatGPT, Cursor, Codex, or something else?",
+      "follow_up": "Which one do you open most often?",
+      "vague": { "min_words": 1, "needs_match": true, "ambiguous": false },
+      "list": {
+        "key": "surfaces.agents",
+        "first": "surfaces.primary",
+        "items": {
+          "claude": ["claude", "claude code", "claude desktop"],
+          "chatgpt": ["chatgpt", "openai", "gpt*"],
+          "cursor": ["cursor"],
+          "codex": ["codex"],
+          "gemini": ["gemini"],
+          "copilot": ["copilot"],
+          "windsurf": ["windsurf"]
+        }
+      }
+    },
+    {
+      "id": "ship",
+      "topic": "The work you ship",
+      "ask": "What is your role, and what do you hand over at the end: code, designs, documents, decisions?",
+      "follow_up": "Do you ship that yourself, or does someone else review it first?",
+      "vague": { "min_words": 4, "needs_match": false, "ambiguous": false },
+      "raw": { "key": "contexts.work.role", "max": 100, "first_clause": true },
+      "rules": [
+        { "when": ["pull request*", "pr", "prs", "commit*", "deploy*", "ship code", "tests", "merge*"], "personas": { "developer": 1 } },
+        { "when": ["review*", "approv*", "sign off", "signs off"], "set": { "preferences.review": "Changes go to someone else for review before they land." }, "gives": "a review step before work lands" },
+        { "when": ["design*", "mockup*", "handoff", "hand-off"], "personas": { "designer": 1 } },
+        { "when": ["report*", "finding*", "paper*"], "personas": { "researcher": 1 } },
+        { "when": ["spec", "specs", "decision*", "roadmap*"], "personas": { "product-manager": 1 } },
+        { "when": ["employer", "company", "job", "team", "clients"], "set": { "contexts.work.kind": "employed or client work" } },
+        { "when": ["my own", "solo", "freelance*", "side project*", "hobby"], "set": { "contexts.work.kind": "my own work" } }
+      ]
+    },
+    {
+      "id": "filing",
+      "topic": "How you file things",
+      "ask": "How do you like to file things? By project, by topic, or one inbox you sort later?",
+      "follow_up": "If you had to pick one: by project, by topic, or an inbox?",
+      "vague": { "min_words": 1, "needs_match": true, "ambiguous": false },
+      "rules": [
+        { "when": ["project*", "client*", "job*"], "set": { "preferences.filing": "by-project" }, "gives": "A folder per project, each with a handoff file" },
+        { "when": ["topic*", "subject*", "area*", "para", "categor*", "theme*"], "set": { "preferences.filing": "by-topic" }, "defaults": ["para"], "gives": "PARA folders: projects, areas, resources, archive" },
+        { "when": ["inbox", "later", "dump", "one place", "pile", "everything in one"], "set": { "preferences.filing": "inbox-first" }, "gives": "One inbox, sorted into notes and an archive" }
+      ]
+    },
+    {
+      "id": "remember",
+      "topic": "What agents should remember",
+      "ask": "What should agents always remember about you? Your tone, how you decide, what you care about.",
+      "follow_up": "Is there one thing you keep having to tell agents again?",
+      "vague": { "min_words": 4, "needs_match": false, "ambiguous": false },
+      "raw": { "key": "preferences.remember", "max": 200 },
+      "rules": [
+        { "when": ["plain", "direct", "short", "brief", "concise", "to the point", "no fluff"], "set": { "preferences.tone": "Plain and direct, the answer first and nothing padded." } },
+        { "when": ["friendly", "warm", "casual", "relaxed"], "set": { "preferences.tone": "Warm and casual, still clear." } },
+        { "when": ["formal", "precise", "professional"], "set": { "preferences.tone": "Formal and precise." } },
+        { "when": ["decision*", "decide*", "why", "trade-off*", "tradeoff*"], "defaults": ["decision-log"], "gives": "a decision log" },
+        { "when": ["source*", "cite*", "citation*", "evidence", "fact*"], "defaults": ["claim-ledger"], "gives": "a claim ledger" },
+        { "when": ["voice", "style", "my writing"], "defaults": ["style-guide"], "gives": "a style guide that learns your voice" }
+      ]
+    },
+    {
+      "id": "never",
+      "topic": "What they must never do",
+      "ask": "What must agents never do without asking you first?",
+      "follow_up": "For example: send email, pay for something, delete files, or publish. Any of those?",
+      "vague": { "min_words": 2, "needs_match": false, "ambiguous": false },
+      "banned": { "key": "preferences.banned", "max_items": 6, "max": 80 },
+      "rules": [
+        { "when": ["send*", "email*", "pay*", "buy*", "purchas*", "delet*", "remov*", "post*", "publish*", "message*"], "defaults": ["side-effects-safety"], "gives": "ask before send, pay or delete" },
+        { "when": ["push*", "main branch", "force"], "set": { "preferences.git": "Never push to a default branch; work on a branch and open a pull request." } }
+      ]
+    },
+    {
+      "id": "research",
+      "topic": "Research my public work",
+      "ask": "Want me to look at your public work? Paste links to your site, portfolio or code, or say skip.",
+      "vague": { "min_words": 0, "needs_match": false, "ambiguous": false },
+      "links": { "key": "contexts.public.links", "max_items": 5 }
+    }
+  ]
+}

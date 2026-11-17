@@ -248,6 +248,11 @@ const ALLOWED: &[&str] = &[
     "adopt_revert",
     // Course corrections (Stage L item L3.7, SY-51): read-only.
     "corrections",
+    // The guided interview (Stage L item L6.2, SY-82 and SY-84).
+    "interview_next",
+    "interview_ask",
+    "interview_said",
+    "interview_plan",
     // "Make this a skill" (Stage L item L7.3, SY-52).
     // The recovery kit (Stage L item L5.15, SY-74).
     // The recovery kit (Stage L item L5.15, SY-74).

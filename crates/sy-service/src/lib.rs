@@ -57,6 +57,8 @@ pub mod holding;
 pub mod icon;
 pub mod imports;
 pub mod installs;
+// The interview (Stage L item L6.2): the script's next step, said by the agent; the tailored setup.
+pub mod interviews;
 pub mod keeper;
 pub mod listener;
 pub mod live;

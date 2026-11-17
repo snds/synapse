@@ -179,6 +179,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/TailoredSize.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/app-extension.test.ts",
    "kinds": {
     "mention": 2
@@ -215,6 +222,20 @@
   {
    "root": "repo",
    "path": "app/src/lib/harness-catalog.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/interview.test.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/interview.ts",
    "kinds": {
     "mention": 1
    }
@@ -976,6 +997,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/interview.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/project_asks.rs",
    "kinds": {
     "mention": 2
@@ -1504,6 +1532,13 @@
   {
    "root": "repo",
    "path": "docs/model/hub.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/interview.md",
    "kinds": {
     "mention": 1
    }
