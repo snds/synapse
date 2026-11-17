@@ -1,0 +1,41 @@
+{
+  "about": "Written by sy-hub's tests (the_phone_web_app_shares_this_test_vector). Fixed keys, for tests only.",
+  "code": "7kqm-4xpd",
+  "codeId": "zNTz_O5jT9Hq4O3hUU0M-g",
+  "codePsk": "e1vsSqpKnyxtQg1G9E6BCPPiMb_JiXQPtG_vhvyDOSc",
+  "desktopEphPub": "pOCSkrZRwni5dyxWn1-puxPZBrRqtoyd-dwrRAn4ogk",
+  "entrySigned": "[\"sy-roster-v1\",1,\"p-0011223344556677\",\"iPhone\",\"phone\",\"p-0011223344556677-6a3803d5\",\"gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q=\",\"Xf7dO2vUf2+ijuFdlp1bsOpTd01Ii9r53xxuASSz7yI=\",\"d-desk\",\"d-desk-5c29b78f\",1794000000]",
+  "hello": {
+    "b": "9O8zT_-hobvW2aLgKnXPSAJd3XWntM1GcvDaEWOGdpmd3vQs7vvZrjvJz3GyxbHUL6wPXrICPh-oKVdvk3lL7SFk0EQ9jj2KQFcc5H5yg2COsuDSar9KzlIDLAXwrfcckmfJdXKc1Uy-bDtzSLls52NAqypAaxSLjuU1Pvt0nvdV4_VpPMfO-6Yv5t-ObL3rhzIq60LFdEyM5fQk",
+    "e": "UKYUCbHd0DJemxa3AOcZ6XcsBwALG9d4bpB8ZT0gSV0",
+    "n": "BgYGBgYGBgYGBgYG",
+    "t": "hello",
+    "v": 1
+  },
+  "helloBody": "{\"kind\":\"phone\",\"name\":\"iPhone\",\"sign\":\"gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q=\",\"link\":\"Xf7dO2vUf2+ijuFdlp1bsOpTd01Ii9r53xxuASSz7yI=\"}",
+  "helloNonce": "BgYGBgYGBgYGBgYG",
+  "keys": {
+    "hello": "Mn2npJPHh1SNAxg9zasygAPrwnLFXq5Ll8AQ7t2Wy9s",
+    "welcome": "cWR50kSGuGuRFmAN6nQWhH0w8q1_ZwKkhuImqD0wtCM"
+  },
+  "link": {
+    "url": "https://relay.example/pair#1.eyJyIjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlIiwiaSI6IkNnb0tDZ29LQ2dvS0Nnb0tDZ29LQ2ciLCJrIjoicE9DU2tyWlJ3bmk1ZHl4V24xLXB1eFBaQnJScXRveWQtZHdyUkFuNG9nayIsInMiOiJDd3NMQ3dzTEN3c0xDd3NMQ3dzTEN3c0xDd3NMQ3dzTEN3c0xDd3NMQ3dzIiwibiI6IlZveWFnZXItMiIsInciOiJzbmRzL3dvcmtzcGFjZSJ9"
+  },
+  "offer": {
+    "b": "B8I3o3NIOOa3Xmu-CGudT3CmKNBDFDgeogy3TXAsqPdG21Z0mKgQOx5_sE7FMIsxdrO2T0hqnl7CLav-9Fu8Bl1982gsITh-ZdEWXrg8_FcMeXAfIHnhRD0pyNm4UwkAD09mDDjSgWQ",
+    "n": "BAQEBAQEBAQEBAQE"
+  },
+  "offerName": "Voyager-2",
+  "phoneEphSecret": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+  "relay": "https://relay.example",
+  "welcome": {
+    "b": "uTAcsn6nyTxfQfAyWm-p7ZNaaj3rPV443cAI0ZdyJrDW3IDJdHFvw2kWY9yPQQ7JP4uksBPu2HQX5iwbc0L5QZ_JYXjwaN0RoS_1XT2p57eQmTQcdwYCnj8V_zJTaSC2NOQJ15SCZH5hc_fetz65CNBc-skA1LZvvgxdQIIIU9PvFJ_10qrwLY3FBq27qeQBJkgPYMpkgMCM4mk9kRWZL_PkRrlweFR5DAYpTYzGFpLw8BqxJjnvV4pEHkNxqO5e7B2uDt-SCwBuavb2eZF_wrmbkqo_uf4Ws6UYMFpIsVdawZ6fdix2Z0REedFA6ZzjifEEf-5GngbxLApZivt2BkHzTRpqc_0qJZuXcCT83QEb5be2_RcyhHkVlm9fhiM16AvP00awwXUT1hXPN18Hs_Qw0vqEE490CQM4M-X3jpj7szwvXt5Mazhk7R3_1WKtPWY5ip-Klmr4s44u9GsnVgMe2Wviy3UJ2o6C7hI8CBJWhy3LOIo3V7r7CTGsPLsmp8sB0dsWACpnbcm7VLolVWWIo_bqZspmnLBUotOQFFAQfgsLTC5Z6_yU6Ho6NkVEW7mUxhQ1nxwywsTNYEAsGTcuctqRe21yUyKcK9J_ONpa7LCXbCaK1FSZVzjn37qFuItG4zTkqHxrhPChK48342-2XnqoZAZGXbr4TK9GR0q7FrqZwM04I0wmxwv3sN9JfcFr9JwXOvQC6xmalyI92-k",
+    "n": "CQkJCQkJCQkJCQkJ"
+  },
+  "words": [
+    "banjo",
+    "lagoon",
+    "spice",
+    "badge"
+  ]
+}

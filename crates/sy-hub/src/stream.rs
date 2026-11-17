@@ -27,7 +27,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use ed25519_dalek::{Signer as _, VerifyingKey};
+use ed25519_dalek::VerifyingKey;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
@@ -459,7 +459,7 @@ pub fn record_gate(store: &Store, g: &Gate) -> Result<u64, String> {
     Ok(seq)
 }
 
-fn token(s: &str) -> bool {
+pub(crate) fn token(s: &str) -> bool {
     (1..=64).contains(&s.chars().count())
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "._:@-".contains(c))
@@ -559,10 +559,10 @@ impl<F: Fn(&[String]) -> Option<String>> Walls for ByRemotes<F> {
     }
 }
 
-// ---- Signing: the seam for the device key.
+// ---- Signing: the device key.
 
-/// Signs a batch before it leaves. TODO(L5.13): pairing makes the device key; it implements this,
-/// and [`InterimKey`] is retired with the lease key it borrows.
+/// Signs a batch before it leaves. The hub's device key ([`crate::device_key::DeviceKey`]) is the
+/// one implementation; pairing (L5.13) is how other machines come to trust it.
 pub trait Signer {
     /// The key's id, as the receivers' roster names it.
     fn key(&self) -> String;
@@ -570,33 +570,9 @@ pub trait Signer {
     fn sign(&self, bytes: &[u8]) -> Result<String, String>;
 }
 
-/// The interim signer: the hub's own ed25519 lease key (L5.4, `lease-key.interim`), so the stream
-/// and leases are signed by one key, trusted through one roster (`lease::trust`).
-pub struct InterimKey {
-    id: String,
-    key: ed25519_dalek::SigningKey,
-}
-
-impl InterimKey {
-    pub fn load(store: &Store) -> Result<InterimKey, String> {
-        // Registers the key as this device's in the roster, once.
-        let (id, _) = crate::lease::device_key(store)?;
-        Ok(InterimKey {
-            id,
-            key: crate::lease_key::load_or_make(store.dir())?,
-        })
-    }
-}
-
-impl Signer for InterimKey {
-    fn key(&self) -> String {
-        self.id.clone()
-    }
-
-    fn sign(&self, bytes: &[u8]) -> Result<String, String> {
-        Ok(base64::engine::general_purpose::STANDARD.encode(self.key.sign(bytes).to_bytes()))
-    }
-}
+/// The old name of the hub's signer, from before pairing made device keys (L5.8). It is the
+/// device key now; new code names [`crate::device_key::DeviceKey`].
+pub type InterimKey = crate::device_key::DeviceKey;
 
 /// A signed batch: every event of this device in `(after, through]` that may leave it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -704,21 +680,28 @@ pub fn accept(store: &Store, s: &Sealed, cursor: u64) -> Result<Vec<StreamEvent>
     if s.device == me {
         return Err("a batch can't come from this machine".to_owned());
     }
-    let key: Option<(String, String, i64)> = conn
+    let key: Option<(String, String, i64, String)> = conn
         .query_row(
-            "SELECT device, public, removed FROM lease_keys WHERE key = ?1",
+            "SELECT device, public, removed, scope FROM lease_keys WHERE key = ?1",
             [&s.signature.key],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()
         .map_err(err)?;
-    let Some((device, public, removed)) = key else {
+    let Some((device, public, removed, scope)) = key else {
         return Err(format!("{}: this key isn't trusted", s.signature.key));
     };
     if device != s.device || removed != 0 {
         return Err(format!(
             "{}: this key isn't trusted for {}",
             s.signature.key, s.device
+        ));
+    }
+    // A scoped key (a phone's) reads; it never writes a stream (LS14).
+    if scope != crate::roster::Scope::Full.word() {
+        return Err(format!(
+            "{}: this key may not send a stream",
+            s.signature.key
         ));
     }
     if !verify(&public, s)? {

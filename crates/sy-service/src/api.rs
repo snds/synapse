@@ -47,6 +47,9 @@
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
 //!   `surface_install` (only the writes you reviewed), `surface_uninstall` and `surface_records`. An `import` event carries each change.
 //!
+//! - **Pairing (Stage L item L5.13):** `pair_start`, `pair_state`, `pair_confirm`, `pair_cancel`,
+//!   `pair_undo` and `devices` ([`crate::pairing`]).
+//!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
 use std::collections::BTreeMap;
@@ -1476,6 +1479,10 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // A person puts a session first, or not (plan 13 §6.3). The window is a person's click;
         // agents reach the registry through the CLI, which asks at a terminal for this.
+        // Pairing (L5.13, screen SY-73): a code, the words, the person's answer, the 24-hour undo.
+        "pair_start" | "pair_state" | "pair_confirm" | "pair_cancel" | "pair_undo" | "devices" => {
+            crate::pairing::call(&req.method, &req.params).map_err(failed)
+        }
         "session_pin" => {
             let id = param(&req.params, "id")?;
             let on = req

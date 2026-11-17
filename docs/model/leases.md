@@ -75,14 +75,13 @@ The same lease arriving again while it is still live changes nothing.
 When one receives the other's, both leases are marked `contested` and both carry on.
 Collision scoring (L5.6) flags the pair, and git's merge stays the judge. `sy sessions lease list` shows each pair with its verdict.
 
-## Keys and epochs: interim
+## Keys and epochs
 
-No device signing key exists yet.
-Stage 4's device data key is an `age` key for sealing, held by the service; device keys for signing come with pairing.
-Until then each hub makes its own ed25519 key once, in a file named `lease-key.interim` beside `hub.sqlite`.
-It is private to you and never leaves the machine. Its id is `<device>-interim`.
+Leases are signed with the hub's device key (`device-key` beside `hub.sqlite`; see [pairing.md](pairing.md)).
+Its id is `<device>-<8 hex digits>`. Before pairing it was `lease-key.interim` with the id `<device>-interim`; the first load moves it.
 
-- `trust` adds another device's key. Pairing (L5.13) will be the only caller, after the safety phrase.
+- Pairing fills the roster of trusted keys. Only a key with the `full` scope (a desktop) may hold a lease; a phone's key is refused (LS14).
+- `trust` adds another desktop's key with no roster entry. It stays for tests and tools that set hubs up side by side.
 - `remove_device` stops trusting a device's keys, raises the key epoch by one and drops its live leases. Device removal (L5.18) will call it as part of revoke, rotate and re-wrap.
 
 **What the signature covers:** every field except the signature itself and `state`.

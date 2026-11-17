@@ -11,7 +11,7 @@ import type { IconName } from "@unicron/ui";
  */
 export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
-  | "settings" | "search" | "welcome" | "create" | "import" | "merge";
+  | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices";
 
 export type PlaceItem = {
   id: Place;
@@ -46,9 +46,10 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
 
 const LABELS: Partial<Record<Place, string>> = {
   settings: "Settings", search: "Search", welcome: "Welcome", create: "New workspace", import: "Imports", merge: "Import into this workspace",
+  devices: "Devices",
 };
 const ITEMS = PLACES.flatMap((g) => g.items);
-const ALL: Place[] = [...ITEMS.map((i) => i.id), "settings", "search", "welcome", "create", "import", "merge"];
+const ALL: Place[] = [...ITEMS.map((i) => i.id), "settings", "search", "welcome", "create", "import", "merge", "devices"];
 export const isPlace = (s: string): s is Place => (ALL as string[]).includes(s);
 export const placeLabel = (p: Place): string => ITEMS.find((i) => i.id === p)?.label ?? LABELS[p] ?? p;
 
@@ -57,6 +58,7 @@ export const ADDRESS: Record<Place, string> = {
   home: "/", library: "/library", graph: "/graph", skills: "/skills", health: "/health", harnesses: "/harnesses",
   projects: "/projects", history: "/history", personas: "/personas", agents: "/agents", settings: "/settings",
   search: "/search", welcome: "/welcome", create: "/create", import: "/import", merge: "/merge",
+  devices: "/devices",
 };
 
 /** The place an address belongs to; an address with no place reads as the Overview, as it always has. */

@@ -2,6 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, redirect
 import { Shell } from "@/components/Shell";
 import * as agents from "@/places/agents";
 import * as checks from "@/places/checks";
+import * as devices from "@/places/devices";
 import * as graph from "@/places/graph";
 import * as harnesses from "@/places/harnesses";
 import * as history from "@/places/history";
@@ -77,6 +78,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: workspaces.MERGE_PATH, validateSearch: workspaces.validateMergeSearch, component: workspaces.MergeView }),
   createRoute({ getParentRoute: () => root, path: workspaces.CREATE_PATH, validateSearch: workspaces.validateCreateSearch, component: workspaces.CreateView }),
   createRoute({ getParentRoute: () => root, path: welcome.PATH, validateSearch: welcome.validateSearch, component: welcome.View }),
+  createRoute({ getParentRoute: () => root, path: devices.PATH, validateSearch: devices.validateSearch, component: devices.View }),
   createRoute({ getParentRoute: () => root, path: welcome.NOWHERE_PATH, component: welcome.NowhereView }),
 ];
 

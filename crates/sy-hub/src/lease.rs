@@ -25,9 +25,10 @@
 //! entries of kinds `lease`, `lease-released`, `lease-expired`, `lease-contested`, `lease-refused`
 //! and `device-removed`.
 //!
-//! **Interim key.** Until pairing (L5.13) makes device keys, leases are signed with a local key
-//! ([`crate::lease_key`]); [`trust`] and [`remove_device`] stand in for pairing's roster and for
-//! device removal (L5.18).
+//! **Keys.** Leases are signed with this hub's device key ([`crate::device_key`]). Which keys are
+//! trusted is the roster, filled by pairing ([`crate::pair`], [`crate::roster`]); only a key with
+//! the `full` scope may sign a lease (LS14). [`remove_device`] stands in for device removal
+//! (L5.18), and pairing's 24-hour undo uses it.
 
 use base64::Engine;
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
@@ -354,6 +355,8 @@ pub enum Refused {
     Replayed,
     /// A newer grant on the same target is already known.
     Stale { current: u64 },
+    /// Its key is a scoped one (a phone's), which may not hold leases (LS14).
+    Scope,
 }
 
 impl Refused {
@@ -370,6 +373,7 @@ impl Refused {
             }
             Refused::Replayed => "it was received before".to_owned(),
             Refused::Stale { current } => format!("grant {current} on it is newer"),
+            Refused::Scope => "its key may not hold leases".to_owned(),
         }
     }
 }
@@ -496,7 +500,7 @@ pub fn is_live(s: LeaseState) -> bool {
     live(s)
 }
 
-// ---- Keys and epochs (stand-ins for pairing, L5.13, and device removal, L5.18).
+// ---- Keys and epochs (the roster is pairing's, L5.13; device removal proper is L5.18).
 
 /// This hub's lease key: its id and public half, base64.
 pub fn device_key(store: &Store) -> Result<(String, String), String> {
@@ -506,7 +510,7 @@ pub fn device_key(store: &Store) -> Result<(String, String), String> {
         .map_err(err)?;
     let (id, key) = my_key(store, &tx)?;
     tx.commit().map_err(err)?;
-    Ok((id, crate::lease_key::public_b64(&key)))
+    Ok((id, crate::device_key::public_b64(&key)))
 }
 
 /// The fleet's key epoch, as this hub knows it.
@@ -515,8 +519,28 @@ pub fn epoch(store: &Store) -> Result<u64, String> {
     read_epoch(&conn)
 }
 
-/// Trusts another device's lease key. TODO(L5.13): pairing fills this roster, after the safety
-/// phrase; nothing else should call it.
+/// Raises the key epoch to at least `n` (a removal another desktop made, or the fleet's epoch a
+/// joining desktop is handed). It never goes down. Returns the epoch now.
+pub fn raise_epoch(store: &Store, n: u64) -> Result<u64, String> {
+    let mut conn = store.open()?;
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let cur = read_epoch(&tx)?;
+    if n > cur {
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'epoch'",
+            [n.to_string()],
+        )
+        .map_err(err)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(cur.max(n))
+}
+
+/// Trusts another device's key with the full scope, with no roster entry. Pairing
+/// ([`crate::pair`]) is the way keys are trusted; this stays for tests and for tools that set up
+/// hubs side by side.
 pub fn trust(store: &Store, device: &str, key: &str, public_b64: &str) -> Result<(), String> {
     let raw = base64::engine::general_purpose::STANDARD
         .decode(public_b64)
@@ -530,7 +554,7 @@ pub fn trust(store: &Store, device: &str, key: &str, public_b64: &str) -> Result
         return Err("this machine's own key is trusted already".to_owned());
     }
     conn.execute(
-        "INSERT INTO lease_keys (key, device, public, removed) VALUES (?1, ?2, ?3, 0)
+        "INSERT INTO lease_keys (key, device, public, removed, scope) VALUES (?1, ?2, ?3, 0, 'full')
          ON CONFLICT (key) DO UPDATE SET device = ?2, public = ?3
          WHERE removed = 0",
         params![key, device, public_b64],
@@ -832,15 +856,15 @@ pub(crate) fn receive_at(
         if lease.holder.device == device {
             return refused(Refused::OwnDevice);
         }
-        let key: Option<(String, String, bool)> = tx
+        let key: Option<(String, String, bool, String)> = tx
             .query_row(
-                "SELECT device, public, removed FROM lease_keys WHERE key = ?1",
+                "SELECT device, public, removed, scope FROM lease_keys WHERE key = ?1",
                 [&lease.signature.key],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0, r.get(3)?)),
             )
             .optional()
             .map_err(err)?;
-        let Some((key_device, public, removed)) = key else {
+        let Some((key_device, public, removed, scope)) = key else {
             return refused(Refused::UnknownKey);
         };
         if key_device != lease.holder.device {
@@ -848,6 +872,9 @@ pub(crate) fn receive_at(
         }
         if removed {
             return refused(Refused::RemovedDevice);
+        }
+        if scope != crate::roster::Scope::Full.word() {
+            return refused(Refused::Scope);
         }
         if !verify(&public, lease)? {
             return refused(Refused::BadSignature);
@@ -1451,14 +1478,23 @@ fn read_epoch(conn: &rusqlite::Connection) -> Result<u64, String> {
     v.parse().map_err(|_| format!("the key epoch: {v}"))
 }
 
-/// This hub's interim key and its id, trusted for its own device.
+/// This hub's device key and its id, trusted for its own device with the full scope. A row the
+/// interim key left (`<device>-interim`, L5.4) is renamed to the device key's id: the key itself
+/// is the same ([`crate::device_key`]).
 fn my_key(store: &Store, tx: &Transaction) -> Result<(String, SigningKey), String> {
     let device = me(tx)?;
-    let key = crate::lease_key::load_or_make(store.dir())?;
-    let id = format!("{device}-interim");
+    let key = crate::device_key::load_or_make(store.dir())?;
+    let id = crate::device_key::key_id(&device, key.verifying_key().as_bytes());
+    let public = crate::device_key::public_b64(&key);
     tx.execute(
-        "INSERT OR IGNORE INTO lease_keys (key, device, public, removed) VALUES (?1, ?2, ?3, 0)",
-        params![id, device, crate::lease_key::public_b64(&key)],
+        "UPDATE lease_keys SET key = ?1 WHERE key = ?2 AND device = ?3 AND public = ?4
+           AND NOT EXISTS (SELECT 1 FROM lease_keys WHERE key = ?1)",
+        params![id, crate::device_key::interim_id(&device), device, public],
+    )
+    .map_err(err)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO lease_keys (key, device, public, removed, scope) VALUES (?1, ?2, ?3, 0, 'full')",
+        params![id, device, public],
     )
     .map_err(err)?;
     Ok((id, key))

@@ -31,6 +31,7 @@ import checks from "./screens/checks.mjs";
 import graph from "./screens/graph.mjs";
 import harnesses from "./screens/harnesses.mjs";
 import history from "./screens/history.mjs";
+import devices from "./screens/devices.mjs";
 import knowledge from "./screens/knowledge.mjs";
 import overview from "./screens/overview.mjs";
 import personas from "./screens/personas.mjs";
@@ -114,6 +115,7 @@ export const INTERRUPTIONS = [
 export const SCREENS = [
   ...overview, ...checks, ...harnesses, ...history, ...knowledge, ...graph, ...projects, ...skills,
   ...personas, ...agents, ...settings, ...search, ...workspaces, ...welcome, ...shell,
+  ...devices,
 ];
 
 /** The app follows the system's light or dark setting until someone picks one, so the browser's is set. */

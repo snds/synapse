@@ -36,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::lease::{self, Lease, Received};
 use crate::links::RelayKind;
 use crate::registry::now;
+use crate::roster;
 use crate::seal::{self, LinkKey};
 use crate::store::{Store, err};
 use crate::stream::{self, SENDABLE, Sealed, Signer, StreamEvent, Walls};
@@ -121,6 +122,10 @@ struct Envelope {
     leases: Vec<Carried>,
     /// Leases the sender granted that have ended there.
     released: Vec<String>,
+    /// Roster notes the sender issued: devices it paired and joins it undid (L5.13). Applied
+    /// before the leases, so a removal's new epoch already counts for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    roster: Vec<roster::Note>,
 }
 
 /// What one sync did.
@@ -148,6 +153,8 @@ pub struct Got {
     pub released: usize,
     /// The batch started past this hub's cursor; the sender is told where to start again.
     pub gap: bool,
+    /// Roster notes newly applied here: devices that joined or were removed.
+    pub roster: usize,
 }
 
 /// A paired device as the transport sees it: what screen SY-71 shows.
@@ -203,8 +210,8 @@ pub struct Transport {
 }
 
 impl Transport {
-    /// A transport with no links yet. TODO(L5.13): pairing's device key replaces the interim key
-    /// that the link key is made from, as it replaces the [`Signer`].
+    /// A transport with no links yet. Its link key is the X25519 form of the hub's device key, the
+    /// same key the [`Signer`] signs with.
     pub fn new(
         store: &Store,
         walls: Box<dyn Walls>,
@@ -376,6 +383,7 @@ impl Transport {
             batch,
             leases,
             released,
+            roster: roster::notes_to_send(&self.store)?,
         };
         let plain = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
         seal::seal(&self.key, &self.me, device, &theirs, &plain)
@@ -420,6 +428,7 @@ impl Transport {
             leases: 0,
             released: 0,
             gap: false,
+            roster: 0,
         };
         let tx = conn.transaction().map_err(err)?;
         if env.batch.after > cursor {
@@ -469,10 +478,17 @@ impl Transport {
         }
         tx.commit().map_err(err)?;
         drop(conn);
+        for n in &env.roster {
+            match roster::apply(&self.store, n) {
+                Ok(roster::Applied::Known) => {}
+                Ok(_) => got.roster += 1,
+                Err(e) => refused.push(format!("a roster note from {from}: {e}")),
+            }
+        }
         if !fresh {
             // An older frame than one already read (a git drop left behind): its events were
             // checked by number; its leases could undo a release, so they are skipped.
-            return Ok((got.events > 0).then_some(got));
+            return Ok((got.events > 0 || got.roster > 0).then_some(got));
         }
         for c in &env.leases {
             if c.lease.holder.device != from {
@@ -540,12 +556,15 @@ impl Transport {
     }
 }
 
-/// The trusted devices other than this one, each with its newest public key (base64).
+/// The trusted desktops other than this one, each with its newest public key (base64). A phone
+/// (a scoped key) isn't a hub: it gets no hub frames (L5.14 gives it its own view).
 fn roster(store: &Store) -> Result<BTreeMap<String, String>, String> {
     let conn = store.open()?;
     let me = store.device()?;
     let mut stmt = conn
-        .prepare("SELECT device, public FROM lease_keys WHERE removed = 0 ORDER BY rowid")
+        .prepare(
+            "SELECT device, public FROM lease_keys WHERE removed = 0 AND scope = 'full' ORDER BY rowid",
+        )
         .map_err(err)?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))

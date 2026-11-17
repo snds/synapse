@@ -56,6 +56,7 @@ pub mod mcp;
 pub mod merges;
 pub mod notices;
 pub mod overrides;
+pub mod pairing;
 pub mod parser;
 pub mod prefs;
 pub mod profile;

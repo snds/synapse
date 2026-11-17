@@ -104,6 +104,13 @@ const ALLOWED: &[&str] = &[
     "project_work",
     "project_checks",
     "session_pin",
+    // Pairing (L5.13, SY-73): the code, the words, the answer, the 24-hour undo, the roster.
+    "pair_start",
+    "pair_state",
+    "pair_confirm",
+    "pair_cancel",
+    "pair_undo",
+    "devices",
     "project_worklist",
     "work_add",
     "work_view",

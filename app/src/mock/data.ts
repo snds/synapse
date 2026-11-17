@@ -2,6 +2,7 @@
 // where the engine has nothing to say yet (batons, jobs), and in a plain browser, where there's
 // no engine at all. Each place it appears is marked "Sample".
 
+import { pairingSample } from "./pairing";
 import { settingsApi } from "@/mock/settings";
 import { sampleHarnessAction, sampleHarnessCatalog, sampleHarnesses } from "@/mock/harnesses";
 import { sampleOverrides } from "@/mock/overrides";
@@ -627,6 +628,13 @@ function ordinarySample(method: string, params: unknown): unknown {
       };
     case "session_pin":
       return true;
+    case "pair_start":
+    case "pair_state":
+    case "pair_confirm":
+    case "pair_cancel":
+    case "pair_undo":
+    case "devices":
+      return pairingSample(method, p);
     case "work_add":
       return { id: "009-add-item", title: `Add an item to 07-projects/26-app/checklist.md`, why: "requested, placed after what it needs, then by goal and priority (plan 13 §4.2)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/checklist.md"], written: [],
         diff: `--- a/07-projects/26-app/checklist.md\n+++ b/07-projects/26-app/checklist.md\n@@ -7,3 +7,4 @@\n - [ ] Sign the Mac and Windows builds <!-- sy:item id=i-signing status=waiting ask=sean -->\n - [ ] Tray colors follow health <!-- sy:item id=i-tray needs=i-screens -->\n+- [ ] ${String(p.title)} <a name="i-new"></a> <!-- sy:item id=i-new goal=g-stage2 -->\n` };
