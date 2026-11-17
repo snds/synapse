@@ -746,6 +746,20 @@ impl Bridge {
         request: &str,
         scope: Scope,
     ) -> Result<RunView, String> {
+        self.start_packed(account, workspace, request, scope, None)
+    }
+
+    /// [`Bridge::start`] with the context already packed, in place of the packer's: for a run
+    /// about something that isn't one workspace item, such as an overlap's members (L2.8). The
+    /// caller fences every text in it as data, as the packer does.
+    pub fn start_packed(
+        &self,
+        account: &str,
+        workspace: &Path,
+        request: &str,
+        scope: Scope,
+        context: Option<String>,
+    ) -> Result<RunView, String> {
         let a = self.account(account)?;
         if !a.kind.runs() {
             return Err(format!(
@@ -793,7 +807,10 @@ impl Bridge {
         let timeout = self.timeout;
         let ws = workspace.to_path_buf();
         if let Some(launch) = launch {
-            let input = self.compose(workspace, &scope, request);
+            let input = match &context {
+                Some(c) => format!("{PREAMBLE}\n\n{c}\n\nThe person asks:\n{request}\n"),
+                None => self.compose(workspace, &scope, request),
+            };
             let mut reader: Box<dyn Reader> = match a.kind {
                 Kind::Codex => Box::new(codex::Events::default()),
                 _ => Box::new(claude::Messages::default()),
@@ -833,10 +850,8 @@ impl Bridge {
                 .clone()
                 .unwrap_or_else(|| ollama::DEFAULT_ENDPOINT.to_owned());
             let model = a.model.clone().unwrap_or_default();
-            let prompt = format!(
-                "{}\n\nThe person asks:\n{request}\n",
-                self.packer.pack(workspace, &scope)
-            );
+            let packed = context.unwrap_or_else(|| self.packer.pack(workspace, &scope));
+            let prompt = format!("{packed}\n\nThe person asks:\n{request}\n");
             let open = self.open_tools.clone();
             std::thread::spawn(move || {
                 let host = match open(&ws) {

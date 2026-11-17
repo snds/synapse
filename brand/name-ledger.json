@@ -636,6 +636,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-overlap/src/combine.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-overlap/src/contradicts.rs",
    "kinds": {
     "mention": 1
@@ -707,6 +714,13 @@
   {
    "root": "repo",
    "path": "crates/sy-service/src/bridge/pack.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/combine.rs",
    "kinds": {
     "mention": 1
    }
@@ -993,6 +1007,13 @@
    "path": "docs/model/app-setup.md",
    "kinds": {
     "mention": 7
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/combine.md",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1534,7 +1555,7 @@
    "root": "repo",
    "path": "docs/stage-l/proposals.md",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {

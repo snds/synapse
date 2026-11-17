@@ -204,6 +204,9 @@ const ALLOWED: &[&str] = &[
     "bridge_run",
     "bridge_runs",
     "bridge_stop",
+    // Combine through chat (L2.8): an overlap's draft through the bridge, then one proposal.
+    "overlap_combine_start",
+    "overlap_combine_finish",
 ];
 
 /// One call to the service's local API, for a method on the list.

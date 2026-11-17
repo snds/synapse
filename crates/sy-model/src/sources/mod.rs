@@ -418,6 +418,36 @@ pub fn content_hash(path: &Path) -> std::io::Result<String> {
     ))
 }
 
+/// [`content_hash`] of a file's bytes before they are written: the hash it will have on disk.
+pub fn bytes_hash(bytes: &[u8]) -> String {
+    hex_hash(&Sha256::digest(bytes))
+}
+
+/// [`content_hash`] of a folder's files before they are written: each file is its path relative
+/// to the folder and its bytes, in any order.
+pub fn folder_hash(files: &[(&str, &[u8])]) -> String {
+    let mut files = files.to_vec();
+    files.sort_by(|a, b| a.0.cmp(b.0));
+    let mut h = Sha256::new();
+    for (rel, bytes) in files {
+        h.update(rel.as_bytes());
+        h.update([0u8]);
+        h.update((bytes.len() as u64).to_be_bytes());
+        h.update(bytes);
+    }
+    hex_hash(&h.finalize())
+}
+
+fn hex_hash(digest: &[u8]) -> String {
+    format!(
+        "sha256:{}",
+        digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    )
+}
+
 fn symlink(path: &Path) -> std::io::Error {
     std::io::Error::other(format!(
         "{} is a symlink; an adopted item can't contain one",

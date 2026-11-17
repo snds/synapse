@@ -16,6 +16,7 @@
 //! Everything runs offline and is deterministic: no network, no model, and the same input always
 //! gives the same clusters, in the same order, with the same ids.
 
+pub mod combine;
 pub mod contradicts;
 pub mod load;
 pub mod signals;
@@ -100,7 +101,7 @@ impl Evidence {
 pub type EvidenceMap = BTreeMap<(String, String), Evidence>;
 
 /// One member of a cluster, as the `overlap` schema writes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
     pub item: ItemRef,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -129,7 +130,7 @@ pub enum Outcome {
     Retire,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Recommendation {
     pub outcome: Outcome,
     /// One plain sentence or two, at most 300 characters.
@@ -147,7 +148,7 @@ pub enum State {
 }
 
 /// One signal that agreed, as the schema writes it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Agreed {
     pub signal: Signal,
     pub score: f64,
@@ -155,7 +156,7 @@ pub struct Agreed {
 
 /// For conflicting rules: the two lines that clash, and the proposal that links the rules with
 /// `contradicts` once a person asks for one (Stage L L7.4, [`contradicts::propose`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contradiction {
     /// The first-ranked member's line, then the other's.
     pub lines: [String; 2],
@@ -165,7 +166,7 @@ pub struct Contradiction {
 }
 
 /// A cluster, exactly as `overlap.schema.json` describes it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Overlap {
     pub id: String,
     pub kind: Kind,
