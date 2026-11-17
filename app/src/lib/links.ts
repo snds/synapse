@@ -29,6 +29,8 @@ const SHOWS: Record<string, string[]> = {
   import: ["id", "finding", "filter"],
   merge: [],
   create: [],
+  // The Sources place (L2.9): the listener's notification opens `sources?tab=listener`.
+  sources: ["tab", "source", "overlap", "entry", "show", "kind", "inbox"],
 };
 
 export type Target = { to: string; search: Record<string, string | boolean> };

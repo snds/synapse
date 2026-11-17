@@ -1,0 +1,63 @@
+# The Sources place
+
+The Sources place is where a person sees every source and decides what agents load from it.
+It is Stage L item L2.9 (D247), screens SY-20 to SY-26.
+The screens are in `app/src/places/sources/`; the service's half is `crates/sy-service/src/sources.rs`.
+
+## What it shows
+
+| Screen | Address | What it shows |
+|---|---|---|
+| SY-20 Sources list | `#/sources` | Every source in your order: kind, licence, items on, state, updates waiting, drift. The first open overlap is the yellow block. |
+| SY-21 Connect a source | `#/sources?connect=1` | What a pasted link or folder is and holds, before anything is connected. "Connect, muted" saves a proposal. |
+| SY-22 A source | `#/sources?source=<id>` | The tree of items, grouped by category or plugin, each with its switch, licence and pin; lock, drift, the listener and mute. |
+| SY-23 Order of preference | `#/sources?tab=order&kind=skill` | One ranked list per kind. Your workspace stays first. The right column says which names would come from another source. |
+| SY-24 Overlaps | `#/sources?tab=overlaps` | One cluster: its copies ranked, the signals that matched, the recommendation and its four outcomes. |
+| SY-25 Listener inbox | `#/sources?tab=listener` | What changed in watched sources, newest first, beside the open entry and its file. |
+| SY-26 Adopt gate | over any of these | L2.4's gate, opened with `openAdoptGate`. |
+
+The listener's notification links to `sy-app://sources?tab=listener`.
+
+## Every change is a proposal
+
+Nothing here writes the workspace.
+Each change to `sources.lock` is saved as one proposal with its review context and a `preference` record judged by its owner (L1.5).
+A toast names it, and its one action opens it for review.
+
+| Method | Proposal |
+|---|---|
+| `sources_connect {location, kind?, ref?}` | Adds the source, muted. |
+| `sources_switch {source, set, category? \| item?}` | One switch: on, off or follow. |
+| `sources_order {ids, kind?, clear?}` | The order for one kind, or for every kind. |
+| `sources_prefer {items, note?}` | A preference list. |
+| `sources_mute {source, muted}`, `sources_listen {source, every}` | Mute, or the listener's schedule. |
+| `sources_keep_first {id}` | An overlap's members as a preference list, and every member but the first switched off. The cluster is then `proposed`. |
+| `sources_drift_keep`, `sources_drift_put_back {source, item}` | L2.5's answers to a hand edit, with a `drift` record. |
+
+Taking back an adoption is L2.6's `adopt_revert`; the source's page asks first.
+
+## Reads
+
+`sources_list`, `sources_source {source}`, `sources_items {kind}`, `sources_detect {location}`, `sources_inbox`, `sources_file {source, item}` and `sources_overlaps` write nothing.
+`sources_detect` reads the network for a remote repository, into the cache.
+`sources_file` reads an item where its source's last listing left it, with no network.
+
+A muted source's items are listed with their switches and show as muted.
+None of them is live (LS3).
+
+## Kept in the app's data folder
+
+- `sources_inbox_read {ids}` marks inbox entries read, in the listener's state.
+- `sources_overlaps_run` finds overlaps over every source's last listing (skills, rules, agents and commands) and stores the run in `<data>/overlap/<workspace key>.json`.
+  It calls L2.7's `carry` with the last run, so a cluster a person moved on stays where they left it.
+- Combining through chat (L2.8) stores the cluster it returns, so a combined cluster stays proposed.
+- `sources_refresh {source?}` lists sources through their connectors into the one index (L3.2).
+
+## Not settled here
+
+- **No recommendation in the inbox.** SY-25 draws one ("switch on", "skip", "combine"); it is the Synapse agent's (L1.3). The open entry offers Adopt… or Review the update.
+- **No token cost.** SY-22 and SY-25 draw tokens per item; nothing computes them yet.
+- **Licence before connecting.** SY-21 draws the repository's licence; the licence is read for each item at the adopt gate.
+- **Evidence.** Overlap's evidence map (loads, verdicts) is still empty, so members rank by the order of preference alone.
+- **The workspace is pinned first** in SY-23; unpinning it is not built.
+- **Unicron parts:** Tree Row (G3) and Candidate Card (G12) are not in the app's Unicron build. The tree is a Table with switches, and each candidate is a Tile.

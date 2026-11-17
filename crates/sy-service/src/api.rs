@@ -10,6 +10,11 @@
 //! - **Combine through chat (L2.8):** `overlap_combine_start` and `overlap_combine_finish`.
 //! - **The adopt gate (L2.4):** `adopt_preview` and `adopt_propose`.
 //! - **Provenance and revert (L2.6):** `adopt_provenance` and `adopt_revert`.
+//! - **Import through the holding area (L6.9):** `holding_look`, `holding_start`, `holding_list`,
+//!   `holding_get`, `holding_overrule`, `holding_layout`, `holding_connect`, `holding_preview`,
+//!   `holding_promote`.
+//! - **The Sources place (L2.9):** `sources_*` ([`crate::sources`]): the list, a source's items,
+//!   connect, switches, the order, mute, the inbox, drift, overlaps.
 //! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
 //!   answer), `guard_watch` and `guard_answer` (the app only, by the access registry's `ui` role).
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
@@ -1595,7 +1600,20 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         m if m.starts_with("overlap_combine_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             let bridge = crate::bridge::here().map_err(failed)?;
-            crate::combine::api(bridge, m, &req.params, &root, shared.store.as_ref())
+            let v = crate::combine::api(bridge, m, &req.params, &root, shared.store.as_ref())
+                .map_err(failed)?;
+            // The Sources place keeps each overlap's decision across runs (L2.9): a combined
+            // cluster stays proposed.
+            if m == "overlap_combine_finish"
+                && let Ok(paths) = crate::sources::Paths::of(&root)
+            {
+                let _ = crate::sources::remember(&paths, &v["overlap"]);
+            }
+            Ok(v)
+        }
+        // The Sources place (Stage L item L2.9, SY-20 to SY-25).
+        m if m.starts_with("sources_") => {
+            crate::sources::api(&shared.index, shared.store.as_ref(), m, &req.params)
                 .map_err(failed)
         }
         // Directions (Stage L item L3.4): an item's read path (SY-31), the route files' check, proposals.

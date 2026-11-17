@@ -14,6 +14,7 @@ import * as projects from "@/places/projects";
 import * as search from "@/places/search";
 import * as settings from "@/places/settings";
 import * as skills from "@/places/skills";
+import * as sources from "@/places/sources";
 import * as welcome from "@/places/welcome";
 import * as start from "@/places/start";
 import * as workspaces from "@/places/workspaces";
@@ -83,6 +84,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: start.PATH, validateSearch: start.validateSearch, component: start.View }),
   createRoute({ getParentRoute: () => root, path: devices.PATH, validateSearch: devices.validateSearch, component: devices.View }),
   createRoute({ getParentRoute: () => root, path: draft.PATH, validateSearch: draft.validateSearch, component: draft.View }),
+  createRoute({ getParentRoute: () => root, path: sources.PATH, validateSearch: sources.validateSearch, component: sources.View }),
   createRoute({ getParentRoute: () => root, path: welcome.NOWHERE_PATH, component: welcome.NowhereView }),
 ];
 

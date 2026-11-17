@@ -313,7 +313,8 @@ pub struct Raised {
 }
 
 /// How an item changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "InboxHow")]
 #[serde(rename_all = "kebab-case")]
 pub enum How {
     Added,
@@ -322,10 +323,12 @@ pub enum How {
 }
 
 /// One changed item in an inbox entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "InboxChange")]
 pub struct ItemChange {
     /// The item's key in its source.
     pub path: String,
+    #[ts(type = "string")]
     pub kind: ItemKind,
     pub name: String,
     pub how: How,
@@ -333,28 +336,36 @@ pub struct ItemChange {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub adopted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub before: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub after: Option<String>,
     /// The proposal raised for an adopted item, by its saved id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub proposal: Option<String>,
     /// The update was stopped for the adopt gate (L2.4) instead of proposed: why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub gate: Option<Stopped>,
 }
 
 /// A commit or version a source was read at.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "InboxPoint")]
 pub struct Point {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub version: Option<String>,
 }
 
 /// One inbox entry: what changed in one source between two checks (SY-25).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "InboxEntry")]
 pub struct Entry {
     pub id: String,
     pub source: String,
@@ -733,7 +744,8 @@ impl Drop for Scratch {
 }
 
 /// Why an update waits for the adopt gate instead of arriving as a proposal (L2.4).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "GateStopped")]
 pub struct Stopped {
     /// Hidden text in the new bytes (security review LS4), as `file line N (what)`. The gate
     /// stays shut for these.
@@ -746,6 +758,7 @@ pub struct Stopped {
     /// The source no longer licenses the item for use (L2.5, plan 18 T10): the licence upstream
     /// now. No update comes from it until it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub licence: Option<String>,
 }
 

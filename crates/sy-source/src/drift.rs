@@ -38,7 +38,8 @@ use crate::{Context, slug};
 pub const KEPT: &str = ".sy/drift";
 
 /// What moved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "DriftKind")]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     /// The copy was edited by hand: it matches neither its pin nor an edit the person kept.
@@ -62,7 +63,8 @@ pub enum Kind {
 }
 
 /// One thing the audit found about one adopted item.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, rename = "SourceDrift")]
 pub struct Drift {
     pub kind: Kind,
     pub source: String,
@@ -70,23 +72,28 @@ pub struct Drift {
     pub item: String,
     /// Where the copy is in the workspace; none for a linked item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub path: Option<String>,
     /// The pinned hash.
     pub pinned: String,
     /// The copy's hash now, for local drift and a kept edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub found: Option<String>,
     /// What the listener saw upstream: a content hash, or `commit:`, `tree:` or `version:`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub upstream: Option<String>,
     /// The proposal the listener raised for the upstream change, if one waits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub proposal: Option<String>,
     /// The upstream change waits at the adopt gate instead of a proposal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
     /// The pinned licence and the one upstream now, for a licence change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub licence: Option<(String, String)>,
     /// One plain sentence.
     pub summary: String,
