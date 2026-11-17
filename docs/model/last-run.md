@@ -64,6 +64,6 @@ Run them with `cargo test -p sy --test x12_last_run`.
 
 ## What it doesn't do yet
 
-- The diagram has no node for Synapse's own write pause, so a pause shows at the work step it stopped. Whether the design view should draw Synapse's pause as a gate of its own is open.
-- The blocked gate's detail, fix and override are L4.5's (SY-43).
+- The diagram has no node for Synapse's own write pause, so a pause shows at the work step it stopped. L4.5 settled this: it stays that way ([node-panel.md](node-panel.md#synapses-write-pause)).
+- The blocked gate's detail, fix and override are L4.5's (SY-43): see [node-panel.md](node-panel.md).
 - Unicron has no slider, so the replay scrubs with step buttons and the event table rather than by dragging the bar.

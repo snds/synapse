@@ -51,6 +51,11 @@ type ChatState = {
   focus: ChatScope | null;
   /** Opens the chat scoped to an overlap's cluster, to draft the combined item (L2.8). */
   combine: (overlap: OverlapRecord) => void;
+  /**
+   * Opens the chat scoped to something the address doesn't name (a harness diagram's node, L4.7),
+   * until the address changes. A scope's `prompt` waits in the composer for the person to send.
+   */
+  ask: (scope: ChatScope) => void;
   clearFocus: () => void;
 };
 
@@ -85,8 +90,15 @@ export function ChatProvider({ open, setOpen, children }: { open: boolean; setOp
     },
     [setOpen],
   );
+  const ask = useCallback(
+    (scope: ChatScope) => {
+      setFocus(scope);
+      setOpen(true);
+    },
+    [setOpen],
+  );
   const clearFocus = useCallback(() => setFocus(null), []);
-  const value = useMemo(() => ({ open, setOpen, toggle, focus, combine, clearFocus }), [open, setOpen, toggle, focus, combine, clearFocus]);
+  const value = useMemo(() => ({ open, setOpen, toggle, focus, combine, ask, clearFocus }), [open, setOpen, toggle, focus, combine, ask, clearFocus]);
   return (
     <ChatContext.Provider value={value}>
       <ThreadsProvider>{children}</ThreadsProvider>
@@ -148,6 +160,10 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
   const accounts = useQuery(accountsQuery);
   const account = chatAccount(accounts.data?.accounts ?? []);
   const [text, setText] = useState("");
+  // A scope that brings words (a gate's Fix) puts them in the composer; the person sends them.
+  useEffect(() => {
+    if (scope.prompt) setText(scope.prompt);
+  }, [scope.prompt]);
   const [sending, setSending] = useState(false);
   const last = turns[turns.length - 1];
   const running = last?.run?.state === "running";

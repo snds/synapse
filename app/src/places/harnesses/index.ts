@@ -15,6 +15,6 @@ export function View() {
   const search = useSearch({ from: "/harnesses" });
   // A harness being made or edited (SY-44, L4.6) is its own page while the address names it.
   if (search.draft) return createElement(AuthorView, { draft: search.draft });
-  if (search.tab === "diagram") return createElement(DiagramView, { harness: search.harness, view: search.view, run: search.run });
+  if (search.tab === "diagram") return createElement(DiagramView, { harness: search.harness, view: search.view, run: search.run, node: search.node });
   return search.tab === "review" ? createElement(ReviewView, { proposal: search.proposal }) : createElement(HarnessesView);
 }

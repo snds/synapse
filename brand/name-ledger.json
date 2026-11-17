@@ -249,6 +249,20 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/harness-panel.test.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/harness-panel.ts",
+   "kinds": {
+    "mention": 5
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/interview.test.ts",
    "kinds": {
     "mention": 2
@@ -458,6 +472,13 @@
   {
    "root": "repo",
    "path": "app/src/places/harnesses/diagram/DiagramView.tsx",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/harnesses/diagram/NodePanel.tsx",
    "kinds": {
     "mention": 2
    }
@@ -1647,7 +1668,7 @@
    "root": "repo",
    "path": "docs/model/last-run.md",
    "kinds": {
-    "mention": 4
+    "mention": 3
    }
   },
   {
@@ -1663,6 +1684,13 @@
    "kinds": {
     "mention": 14,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/node-panel.md",
+   "kinds": {
+    "mention": 2
    }
   },
   {
