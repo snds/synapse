@@ -1,7 +1,8 @@
 //! The session registry, phase W1 (plan 13 §3, §6): who is working where, what each holds, and the
-//! numbers handed out. One JSON file in the app's data folder, changed under a lock, so the CLI,
-//! the hooks and the service see the same thing whether or not the service runs. It is live state:
-//! delete it and nothing durable is lost, only who holds what right now.
+//! numbers handed out. It lives in the hub's SQLite file in the app's data folder ([`Store`]),
+//! changed in one transaction at a time, so the CLI, the hooks and the service see the same thing
+//! whether or not the service runs. It is live state: delete it and nothing durable is lost, only
+//! who holds what right now. What happened is kept in the git ledger ([`crate::ledger`]).
 //!
 //! - **Sessions** go `active` → `quiet` (no heartbeat for [`QUIET_S`]) → `lost` (none for
 //!   [`LOST_S`]). A lost session's claims are released, and the release is logged.
@@ -12,7 +13,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -26,8 +27,8 @@ pub const LOST_S: u64 = 60 * 60;
 const KEEP_ENDED_S: u64 = 24 * 60 * 60;
 /// Reservations not spent within this long lapse.
 const KEEP_RESERVED_S: u64 = 7 * 24 * 60 * 60;
-/// The log keeps this many entries.
-const LOG_MAX: usize = 500;
+/// The log keeps this many entries in view; the git ledger keeps them all.
+pub const LOG_MAX: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
@@ -288,10 +289,6 @@ impl Registry {
             session: session.map(str::to_owned),
             what,
         });
-        if self.log.len() > LOG_MAX {
-            let extra = self.log.len() - LOG_MAX;
-            self.log.drain(..extra);
-        }
     }
 
     /// Releases lost sessions' claims, drops old ended sessions and lapsed reservations.
@@ -321,104 +318,7 @@ impl Registry {
     }
 }
 
-/// Where the registry lives.
-#[derive(Debug, Clone)]
-pub struct Store {
-    dir: PathBuf,
-}
-
-impl Store {
-    pub fn at(dir: impl Into<PathBuf>) -> Store {
-        Store { dir: dir.into() }
-    }
-
-    /// The app's own data folder: `…/sy/sessions`.
-    pub fn default_dir() -> Option<PathBuf> {
-        Some(
-            directories::ProjectDirs::from("design", "snds", "sy")?
-                .data_local_dir()
-                .join("sessions"),
-        )
-    }
-
-    fn file(&self) -> PathBuf {
-        self.dir.join("registry.json")
-    }
-
-    /// The registry as it stands, expired to now (not saved).
-    pub fn read(&self) -> Result<Registry, String> {
-        let mut r = self.load()?;
-        r.expire(now());
-        Ok(r)
-    }
-
-    fn load(&self) -> Result<Registry, String> {
-        match std::fs::read_to_string(self.file()) {
-            Ok(t) => serde_json::from_str(&t).map_err(|e| format!("the session registry: {e}")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Registry::default()),
-            Err(e) => Err(format!("the session registry: {e}")),
-        }
-    }
-
-    /// Changes the registry under its lock: load, expire, change, save atomically.
-    pub fn change<T>(
-        &self,
-        f: impl FnOnce(&mut Registry, u64) -> Result<T, String>,
-    ) -> Result<T, String> {
-        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let _lock = Lock::take(&self.dir.join("registry.lock"))?;
-        let at = now();
-        let mut r = self.load()?;
-        r.expire(at);
-        let out = f(&mut r, at)?;
-        let tmp = self
-            .dir
-            .join(format!("registry.{}.tmp", std::process::id()));
-        let text = serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, self.file()).map_err(|e| e.to_string())?;
-        Ok(out)
-    }
-}
-
-/// A lock file made with create-new; a lock older than [`Lock::STALE`] is taken over.
-struct Lock(PathBuf);
-
-impl Lock {
-    const STALE: Duration = Duration::from_secs(10);
-
-    fn take(path: &Path) -> Result<Lock, String> {
-        for _ in 0..250 {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)
-            {
-                Ok(_) => return Ok(Lock(path.to_owned())),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let old = std::fs::metadata(path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|m| m.elapsed().ok())
-                        .is_some_and(|age| age > Self::STALE);
-                    if old {
-                        let _ = std::fs::remove_file(path);
-                    } else {
-                        std::thread::sleep(Duration::from_millis(20));
-                    }
-                }
-                Err(e) => return Err(format!("the session registry's lock: {e}")),
-            }
-        }
-        Err("the session registry is busy; try again".to_owned())
-    }
-}
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
+pub use crate::store::Store;
 
 pub fn now() -> u64 {
     SystemTime::now()

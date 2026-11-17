@@ -355,6 +355,10 @@ Commands:
                         file is paused, with the deciding factor; exits 1 when one is paused
   sessions pin|unpin <id>
                         put a session first, or not: a person's word, at a terminal only
+  sessions ledger [--all] [--json]
+                        the hub's history in git (L5.1): what every session began, claimed,
+                        released and had paused, newest last. Writes any entries still waiting
+                        first. Shows the last 50 unless --all
   work list|next <workspace> <baton> [--github owner/repo] [--json]
                         a project's work list (plan 13, W2): its checklist beside the baton, or
                         a repository's open issues through gh. Each item with what it waits on
@@ -6268,9 +6272,10 @@ fn sessions(args: &[String]) -> (u8, String) {
                 Err(e) => (2, format!("sy sessions {cmd}: {e}")),
             }
         }
+        Some("ledger") => sessions_ledger(&store, args.iter().any(|a| a == "--all"), json),
         Some("hook") => sessions_hook(&store, pos.get(1).copied()),
         Some("hooks") => (0, sessions_hooks()),
-        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, hook or hooks. Run 'sy --help'.".to_owned()),
+        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, hook or hooks. Run 'sy --help'.".to_owned()),
     }
 }
 
@@ -6500,6 +6505,42 @@ fn sessions_hook(store: &sy_session::registry::Store, event: Option<&str>) -> (u
         }
         _ => (0, String::new()),
     }
+}
+
+/// `sy sessions ledger`: the hub's history from its git ledger (L5.1), after writing what waits.
+fn sessions_ledger(store: &sy_session::registry::Store, all: bool, json: bool) -> (u8, String) {
+    use sy_session::ledger;
+    let flushed = ledger::flush(store);
+    let entries = match ledger::read(store) {
+        Ok(e) => e,
+        Err(e) => return (2, format!("sy sessions ledger: {e}")),
+    };
+    let shown = if all {
+        &entries[..]
+    } else {
+        &entries[entries.len().saturating_sub(50)..]
+    };
+    if json {
+        return (0, serde_json::to_string_pretty(shown).unwrap_or_default());
+    }
+    let mut s = format!(
+        "The hub's ledger: {} entr{} in {}\n",
+        entries.len(),
+        if entries.len() == 1 { "y" } else { "ies" },
+        ledger::dir(store).display()
+    );
+    if shown.len() < entries.len() {
+        s.push_str(&format!("The last {} (--all for every one)\n", shown.len()));
+    }
+    for e in shown {
+        s.push_str(&format!("  {}  {:<8} {}\n", e.time, e.kind, e.what));
+    }
+    if let Err(e) = flushed {
+        s.push_str(&format!(
+            "! Some entries aren't in the ledger yet ({e}); they wait in the hub and go on the next change.\n"
+        ));
+    }
+    (0, s)
 }
 
 /// The Claude Code hook entries, to paste into its settings. Synapse shows them and never writes an

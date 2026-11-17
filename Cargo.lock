@@ -5489,6 +5489,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sy-hub"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sy-write",
+ "tempfile",
+ "ts-rs",
+]
+
+[[package]]
 name = "sy-index"
 version = "0.1.0"
 dependencies = [
@@ -5600,12 +5613,7 @@ dependencies = [
 name = "sy-session"
 version = "0.1.0"
 dependencies = [
- "directories",
- "serde",
- "serde_json",
- "sy-write",
- "tempfile",
- "ts-rs",
+ "sy-hub",
 ]
 
 [[package]]

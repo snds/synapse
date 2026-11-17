@@ -1,0 +1,341 @@
+//! The hub's live state, in SQLite (plan 18 §6.2, D239): one file per machine in the app's data
+//! folder, `hub.sqlite`.
+//!
+//! - **What it holds:** the registry's sessions, claims, reserved numbers and paused paths, the
+//!   recent log, and this hub's device id. Each row keeps its whole record as JSON beside the
+//!   columns a query needs, so a new field never needs a new table.
+//! - **One change at a time.** [`Store::change`] runs in one write transaction, so the CLI, the
+//!   hooks and the service never overwrite each other. A reader sees one consistent state.
+//! - **Live, not durable.** Delete the file and only who holds what right now is lost. The log's
+//!   entries go on to the git ledger ([`crate::ledger`]), which keeps them all; the file keeps the
+//!   newest [`LOG_MAX`] that are already there, and everything not yet written.
+//! - **Grows by numbered steps.** Each schema change is one more entry in [`STEPS`], run once, in
+//!   order (`PRAGMA user_version`). Later Stage L items add theirs the same way (leases are L5.4).
+//!   A file from a newer Synapse is refused, never changed.
+//! - **The old registry** (`registry.json`, from before L5.1) is read in once and kept beside it as
+//!   `registry.json.imported`.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+
+use crate::registry::{Claim, Event, LOG_MAX, Paused, Registry, Reservation, Session, now};
+
+/// The file, inside the store's folder.
+pub const DB: &str = "hub.sqlite";
+/// The registry's file before L5.1.
+const LEGACY: &str = "registry.json";
+/// The log entries kept at most, written or not; past this the oldest go even if unwritten, so a
+/// ledger that can never be written can't grow the file without end.
+const LOG_HARD_MAX: usize = 20_000;
+/// How long a change waits for another to finish.
+const BUSY_MS: u64 = 10_000;
+
+/// The schema, one step per change, in order. Never edit a step that has shipped; add one.
+pub const STEPS: &[&str] = &[
+    // 1 (L5.1): the registry, the log and the hub's own facts.
+    "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+     CREATE TABLE sessions (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, repo TEXT NOT NULL,
+                            json TEXT NOT NULL);
+     CREATE TABLE claims (n INTEGER PRIMARY KEY, session TEXT NOT NULL, kind TEXT NOT NULL,
+                          json TEXT NOT NULL);
+     CREATE TABLE reserved (n INTEGER PRIMARY KEY, repo TEXT NOT NULL, file TEXT NOT NULL,
+                            id TEXT NOT NULL, json TEXT NOT NULL);
+     CREATE TABLE paused (n INTEGER PRIMARY KEY, session TEXT NOT NULL, path TEXT NOT NULL,
+                          json TEXT NOT NULL);
+     CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+                          repo TEXT NOT NULL, kind TEXT NOT NULL, session TEXT, what TEXT NOT NULL,
+                          ledger INTEGER NOT NULL DEFAULT 0, taken TEXT, taken_at INTEGER);
+     CREATE INDEX events_pending ON events (ledger, seq);",
+];
+
+/// Where the hub keeps its state: a folder holding [`DB`] and the ledger.
+#[derive(Debug, Clone)]
+pub struct Store {
+    dir: PathBuf,
+}
+
+impl Store {
+    pub fn at(dir: impl Into<PathBuf>) -> Store {
+        Store { dir: dir.into() }
+    }
+
+    /// The app's own data folder: `…/sy/sessions`, where the registry has always lived.
+    pub fn default_dir() -> Option<PathBuf> {
+        Some(
+            directories::ProjectDirs::from("design", "snds", "sy")?
+                .data_local_dir()
+                .join("sessions"),
+        )
+    }
+
+    /// The store's folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The SQLite file.
+    pub fn db(&self) -> PathBuf {
+        self.dir.join(DB)
+    }
+
+    /// The registry as it stands, expired to now (not saved). With nothing stored yet, it is empty
+    /// and nothing is made on disk.
+    pub fn read(&self) -> Result<Registry, String> {
+        if !self.db().exists() && !self.dir.join(LEGACY).exists() {
+            return Ok(Registry::default());
+        }
+        let mut conn = self.open()?;
+        let tx = conn.transaction().map_err(err)?;
+        let mut r = load(&tx)?;
+        r.expire(now());
+        Ok(r)
+    }
+
+    /// Changes the registry in one write transaction: load, expire, change, save. When `f` fails,
+    /// nothing is saved. New log entries then go to the git ledger, best effort: a ledger that
+    /// can't be written never fails the change (D239, LS11), and they wait for the next try.
+    pub fn change<T>(
+        &self,
+        f: impl FnOnce(&mut Registry, u64) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut conn = self.open()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(err)?;
+        let at = now();
+        let mut r = load(&tx)?;
+        let loaded = r.log.len();
+        r.expire(at);
+        let out = f(&mut r, at)?;
+        save(&tx, &r, loaded)?;
+        tx.commit().map_err(err)?;
+        drop(conn);
+        if r.log.len() > loaded {
+            let _ = crate::ledger::flush(self);
+        }
+        Ok(out)
+    }
+
+    /// This hub's device id: made once, at random, and kept in the file. Each hub writes only its
+    /// own records under it (plan 18 §6.5), so it names this machine's line in the ledger. Pairing
+    /// (L5.13) ties it to a device key.
+    pub fn device(&self) -> Result<String, String> {
+        let conn = self.open()?;
+        conn.query_row("SELECT value FROM meta WHERE key = 'device'", [], |r| {
+            r.get(0)
+        })
+        .map_err(err)
+    }
+
+    /// Opens the file, making it and stepping its schema up as needed, and reads in the old
+    /// registry once.
+    pub(crate) fn open(&self) -> Result<Connection, String> {
+        std::fs::create_dir_all(&self.dir).map_err(|e| format!("the hub's folder: {e}"))?;
+        let mut conn = Connection::open(self.db()).map_err(err)?;
+        conn.busy_timeout(std::time::Duration::from_millis(BUSY_MS))
+            .map_err(err)?;
+        let _: String = conn
+            .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
+            .map_err(err)?;
+        let have = conn
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .map_err(err)? as usize;
+        if have > STEPS.len() {
+            return Err(format!(
+                "the hub's state ({}) was made by a newer Synapse (schema {have}, this one knows {})",
+                self.db().display(),
+                STEPS.len()
+            ));
+        }
+        let legacy = self.dir.join(LEGACY);
+        if have < STEPS.len() || legacy.exists() {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(err)?;
+            // Another process may have stepped it up while this one waited.
+            let have = tx
+                .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .map_err(err)? as usize;
+            for (i, step) in STEPS.iter().enumerate().skip(have) {
+                tx.execute_batch(step).map_err(err)?;
+                tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))
+                    .map_err(err)?;
+            }
+            tx.execute(
+                "INSERT OR IGNORE INTO meta (key, value) VALUES ('device', ?1)",
+                [new_device_id()],
+            )
+            .map_err(err)?;
+            let moved = import_legacy(&tx, &legacy)?;
+            tx.commit().map_err(err)?;
+            if let Some(to) = moved {
+                let _ = std::fs::rename(&legacy, self.dir.join(to));
+            }
+        }
+        Ok(conn)
+    }
+}
+
+/// Reads `registry.json` in, once. Returns the name to keep it under afterwards.
+fn import_legacy(tx: &Transaction, legacy: &Path) -> Result<Option<&'static str>, String> {
+    let done: Option<String> = tx
+        .query_row("SELECT value FROM meta WHERE key = 'legacy'", [], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(err)?;
+    if done.is_some() {
+        return Ok(Some("registry.json.imported"));
+    }
+    let text = match std::fs::read_to_string(legacy) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("the old session registry: {e}")),
+    };
+    // A file that doesn't read is set aside, not fatal: it held only live state.
+    let Ok(old) = serde_json::from_str::<Registry>(&text) else {
+        tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('legacy', 'unreadable')",
+            [],
+        )
+        .map_err(err)?;
+        return Ok(Some("registry.json.unreadable"));
+    };
+    save(tx, &old, 0)?;
+    tx.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('legacy', 'imported')",
+        [],
+    )
+    .map_err(err)?;
+    Ok(Some("registry.json.imported"))
+}
+
+fn load(tx: &Transaction) -> Result<Registry, String> {
+    fn rows<T: serde::de::DeserializeOwned>(tx: &Transaction, sql: &str) -> Result<Vec<T>, String> {
+        let mut stmt = tx.prepare(sql).map_err(err)?;
+        let texts = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
+        texts
+            .iter()
+            .map(|t| serde_json::from_str(t).map_err(|e| format!("the hub's state: {e}")))
+            .collect()
+    }
+    let sessions: Vec<Session> = rows(tx, "SELECT json FROM sessions ORDER BY n")?;
+    let claims: Vec<Claim> = rows(tx, "SELECT json FROM claims ORDER BY n")?;
+    let reserved: Vec<Reservation> = rows(tx, "SELECT json FROM reserved ORDER BY n")?;
+    let paused: Vec<Paused> = rows(tx, "SELECT json FROM paused ORDER BY n")?;
+    let mut stmt = tx
+        .prepare(
+            "SELECT at, repo, kind, session, what FROM
+               (SELECT * FROM events ORDER BY seq DESC LIMIT ?1) ORDER BY seq",
+        )
+        .map_err(err)?;
+    let log = stmt
+        .query_map([LOG_MAX as i64], |r| {
+            Ok(Event {
+                at: r.get::<_, i64>(0)? as u64,
+                repo: r.get(1)?,
+                kind: r.get(2)?,
+                session: r.get(3)?,
+                what: r.get(4)?,
+            })
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    Ok(Registry {
+        sessions,
+        claims,
+        reserved,
+        paused,
+        log,
+    })
+}
+
+/// Saves the registry. The log is append-only: entries from `r.log[loaded..]` are added.
+fn save(tx: &Transaction, r: &Registry, loaded: usize) -> Result<(), String> {
+    fn json<T: serde::Serialize>(v: &T) -> Result<String, String> {
+        serde_json::to_string(v).map_err(|e| e.to_string())
+    }
+    tx.execute_batch(
+        "DELETE FROM sessions; DELETE FROM claims; DELETE FROM reserved; DELETE FROM paused;",
+    )
+    .map_err(err)?;
+    for (n, s) in r.sessions.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO sessions (n, id, repo, json) VALUES (?1, ?2, ?3, ?4)",
+            params![n as i64, s.id, s.repo, json(s)?],
+        )
+        .map_err(err)?;
+    }
+    for (n, c) in r.claims.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO claims (n, session, kind, json) VALUES (?1, ?2, ?3, ?4)",
+            params![n as i64, c.session, c.kind, json(c)?],
+        )
+        .map_err(err)?;
+    }
+    for (n, x) in r.reserved.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO reserved (n, repo, file, id, json) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![n as i64, x.repo, x.file, x.id, json(x)?],
+        )
+        .map_err(err)?;
+    }
+    for (n, p) in r.paused.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO paused (n, session, path, json) VALUES (?1, ?2, ?3, ?4)",
+            params![n as i64, p.session, p.path, json(p)?],
+        )
+        .map_err(err)?;
+    }
+    for e in r.log.iter().skip(loaded) {
+        tx.execute(
+            "INSERT INTO events (at, repo, kind, session, what) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![e.at as i64, e.repo, e.kind, e.session, e.what],
+        )
+        .map_err(err)?;
+    }
+    // Written entries past the newest LOG_MAX go; past LOG_HARD_MAX, any go.
+    tx.execute(
+        "DELETE FROM events WHERE ledger != 0 AND seq <=
+           (SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?1)",
+        [LOG_MAX as i64],
+    )
+    .map_err(err)?;
+    tx.execute(
+        "DELETE FROM events WHERE seq <=
+           (SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?1)",
+        [LOG_HARD_MAX as i64],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// A random id for this hub: `d-` and 32 hex digits. It names a line in the ledger; it is not a
+/// secret and proves nothing (the device key does that, L5.13).
+fn new_device_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut words = [0u64; 2];
+    for (i, w) in words.iter_mut().enumerate() {
+        // Each RandomState is seeded from the operating system's randomness.
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos()),
+        );
+        h.write_u32(std::process::id());
+        h.write_usize(i);
+        *w = h.finish();
+    }
+    format!("d-{:016x}{:016x}", words[0], words[1])
+}
+
+pub(crate) fn err(e: rusqlite::Error) -> String {
+    format!("the hub's state: {e}")
+}
