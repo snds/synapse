@@ -365,6 +365,18 @@ Commands:
                         permission you gave for that installer runs it
   setup status <workspace> [--json]
                         the installers, the pinned rules, waiting requests, permissions, runs
+  setup <app> <workspace> [--apply | --uninstall] [--installs <dir>] [--json]
+                        wire an agent app to Synapse (L5.2): its hooks run `sy prime` at each
+                        session start and keep the session registered; Claude Code is enforced,
+                        Codex and Cursor advised, apps with no hooks advised through their rules.
+                        Shows the plan, with the MCP entry and contract section's state, and
+                        writes nothing; --apply writes it (a person's shell only), --uninstall
+                        takes Synapse's hooks out, byte for byte while the file is as left
+  prime <app> <workspace> [--hook] [--session <id>] [--project <name>] [--store <dir>]
+                        what a session hears at start: registers it with the hub, prints the
+                        notices for its project and app not yet seen, and marks them seen.
+                        --hook reads the app's hook input on stdin. Always exits 0: without
+                        the hub, the session goes on
 
   sessions check [<repo>] [--base <branch>] [--days <n>] [--json]
                         where work is happening in a repo and what would collide (plan 13, W0):
@@ -443,7 +455,8 @@ Commands:
                         the ask's who closed an issue with. Only who's words count; anything
                         else is reported. A proposal records them, via=github
   sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
-                        sessions hook <event> is what they run. Every hook fails open
+                        sessions hook <event> [--surface <app>] is what they run (`sy setup`
+                        writes them). Every hook fails open
                         All of them take --store <dir> for another registry folder
 
 Options:
@@ -483,6 +496,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("uninstall") => uninstall_all(&args[1..]),
         Some("mcp") => mcp_relay(&args[1..]),
         Some("setup") => setup(&args[1..]),
+        Some("prime") => prime(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
         Some("work") => work(&args[1..]),
         Some("asks") => asks(&args[1..]),
@@ -5570,6 +5584,12 @@ fn plan(args: &[String]) -> (u8, String) {
 /// stand. Nothing here runs an installer: the app does, on your approval or standing permission.
 fn setup(args: &[String]) -> (u8, String) {
     use sy_access::setup as su;
+    // `sy setup <surface> <workspace>` (L5.2): an agent app's connector.
+    if let Some(surface) = args.first().filter(|a| !a.starts_with('-'))
+        && !matches!(surface.as_str(), "request" | "status")
+    {
+        return setup_surface(surface, &args[1..]);
+    }
     let json = args.iter().any(|a| a == "--json");
     let pos = positionals(args, &["--why", "--from"]);
     let (Some(cmd), Some(root)) = (pos.first(), pos.get(1)) else {
@@ -5650,6 +5670,364 @@ fn setup(args: &[String]) -> (u8, String) {
             )
         }
         other => (2, format!("sy setup: no command {other}. Run 'sy --help'.")),
+    }
+}
+
+/// `sy setup <surface> <workspace> [--apply | --uninstall] [--installs <dir>] [--json]` (Stage L
+/// item L5.2, plan 18 §6.2): wires one agent app to Synapse. The plan comes first and writes
+/// nothing: the app's hooks (each session runs `sy prime` at start), the Surface installer's rules
+/// block, and the state of its MCP entry and the workspace's contract section. Only a person
+/// applies or undoes it; an agent's shell is refused, as for the MCP entries.
+fn setup_surface(surface: &str, args: &[String]) -> (u8, String) {
+    use sy_surface::{connect, install};
+    let usage = format!(
+        "sy setup {surface}: <workspace> [--apply | --uninstall] [--installs <dir>] [--json]"
+    );
+    let pos = positionals(args, &["--installs"]);
+    let Some(root) = pos.first() else {
+        return (2, usage);
+    };
+    let root = std::path::absolute(root).unwrap_or_else(|_| PathBuf::from(root));
+    let json = args.iter().any(|a| a == "--json");
+    let apply = args.iter().any(|a| a == "--apply");
+    let undo = args.iter().any(|a| a == "--uninstall");
+    let catalog = match sy_surface::catalog() {
+        Ok(c) => c,
+        Err(e) => return (1, format!("sy setup: {e}")),
+    };
+    let Some(app) = catalog.surfaces.iter().find(|s| s.id == surface) else {
+        return (
+            2,
+            format!(
+                "sy setup: no app {surface} in the catalog, and no command of that name. Run 'sy surfaces' for the apps here, or 'sy --help'."
+            ),
+        );
+    };
+    let Some(installs) = flag(args, "--installs")
+        .map(PathBuf::from)
+        .or_else(|| sy_access::uninstall::Where::here().map(|w| w.installs()))
+    else {
+        return (2, "sy setup: no data folder".to_owned());
+    };
+    if (apply || undo)
+        && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok())
+    {
+        return (
+            1,
+            format!(
+                "sy setup: {sign} is set, so this looks like an agent's shell. Only a person wires an app's hooks; run it in your own terminal."
+            ),
+        );
+    }
+    let mut records = install::load_records(&installs, surface);
+    if undo {
+        let (hooks, rest): (Vec<_>, Vec<_>) = records
+            .into_iter()
+            .partition(|r| r.content.iter().any(|c| c == "hooks"));
+        let r = install::uninstall(&hooks);
+        // A record whose entries weren't taken out stays, so a later uninstall can try again.
+        let kept: Vec<_> = hooks
+            .into_iter()
+            .filter(|h| {
+                r.kept.iter().any(|k| {
+                    k.path == h.path
+                        && k.why != "already gone"
+                        && k.why != "its entries aren't there any more"
+                })
+            })
+            .collect();
+        let mut left = rest;
+        left.extend(kept);
+        if let Err(e) = install::save_records(&installs, surface, &left) {
+            return (1, format!("sy setup: the records: {e}"));
+        }
+        if json {
+            return (0, serde_json::to_string_pretty(&r).unwrap_or_default());
+        }
+        let mut out = vec![];
+        for (label, list) in [
+            ("put back exactly as it was", &r.restored),
+            (
+                "only Synapse's hooks taken out; the app's later changes kept",
+                &r.unblocked,
+            ),
+            ("removed (Synapse made it)", &r.deleted),
+        ] {
+            for p in list {
+                out.push(format!("  {p}: {label}"));
+            }
+        }
+        for k in &r.kept {
+            out.push(format!("  {}: left as it is ({})", k.path, k.why));
+        }
+        if out.is_empty() {
+            out.push(format!("{}: Synapse hasn't placed any hooks.", app.label));
+        } else {
+            out.insert(0, format!("{}: Synapse's hooks", app.label));
+            out.push(
+                "The rules block stays; Disconnect in Settings, or `sy uninstall`, takes it out."
+                    .to_owned(),
+            );
+        }
+        return (0, out.join("\n"));
+    }
+    let sy = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_else(|_| PathBuf::from("sy"));
+    let env = sy_surface::Env::here(false);
+    let s = match connect::plan(&catalog, surface, &env, &root, &sy, &records) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy setup: {e}")),
+    };
+    // The MCP entry (sy-health) is the gateway installer's: say whether it's in place.
+    let ws = root.display().to_string();
+    let mcp = sy_access::daemon::data_dir()
+        .map(|a| sy_access::surfaces::load_records(&a))
+        .unwrap_or_default()
+        .iter()
+        .any(|r| {
+            r.apps.iter().any(|a| a == surface)
+                && r.entries.get("sy-health").is_some_and(|e| {
+                    e["args"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|x| x == ws.as_str()))
+                })
+        });
+    let contract = std::fs::read_to_string(root.join(sy_surface::contract::CONTRACT_FILE))
+        .ok()
+        .and_then(|t| sy_surface::contract::inspect(&t).ok())
+        .map(|(f, _)| match f {
+            sy_surface::contract::Found::InPlace { .. } => "in place",
+            sy_surface::contract::Found::HandEdited { .. } => "edited by hand",
+            sy_surface::contract::Found::Missing => "missing",
+        })
+        .unwrap_or("missing");
+    let prime = format!("sy prime {surface} {}", shell_word(&ws));
+    if json && !apply {
+        let v = serde_json::json!({
+            "surface": surface, "label": app.label, "connector": s.connector,
+            "enforced": s.enforced, "verified": s.verified, "events": s.events,
+            "writes": s.plan.writes, "skipped": s.plan.skipped,
+            "mcp": if mcp { "in place" } else { "missing" }, "contract": contract,
+            "prime": prime,
+        });
+        return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    let mut out = vec![format!(
+        "{}: {}.",
+        app.label,
+        match (s.connector, s.enforced) {
+            (true, true) => "enforced: its hooks register each session and can pause a write",
+            (true, false) =>
+                "advised: its hooks register each session; a collision is a warning, and the commit check is the hard stop",
+            (false, _) => "advised: no hooks; the agent runs `sy prime` when its rules say so",
+        }
+    )];
+    for w in &s.plan.writes {
+        out.push(format!(
+            "  {} ({}): {}",
+            w.path,
+            if w.mode == "merged-entry" {
+                "Synapse's hooks merged in"
+            } else {
+                "a marked block at the end"
+            },
+            w.shown.trim_end().replace('\n', "\n      ")
+        ));
+    }
+    for k in &s.plan.skipped {
+        out.push(format!("  {}: {}", k.path, k.why));
+    }
+    if s.connector && !s.verified {
+        out.push(
+            "  This app's hook format follows its vendor's docs and hasn't been checked on a device yet.".to_owned(),
+        );
+    }
+    out.push(format!(
+        "  MCP entry sy-health: {}",
+        if mcp {
+            "in place".to_owned()
+        } else {
+            format!(
+                "missing; run in your own terminal: sy access surfaces --workspace {} --apply",
+                shell_word(&ws)
+            )
+        }
+    ));
+    out.push(format!(
+        "  Contract section in {}: {contract}{}",
+        sy_surface::contract::CONTRACT_FILE,
+        if contract == "in place" {
+            String::new()
+        } else {
+            format!("; `sy contract plan {}` proposes it", shell_word(&ws))
+        }
+    ));
+    out.push(format!("  Session start runs: {prime}"));
+    if s.plan.writes.is_empty() {
+        return (0, out.join("\n"));
+    }
+    if !apply {
+        out.push(format!(
+            "Nothing was written. To make these changes: sy setup {surface} {} --apply",
+            shell_word(&ws)
+        ));
+        return (0, out.join("\n"));
+    }
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    match install::apply(&s.plan, &installs.join("backups"), &now) {
+        Ok(made) => {
+            for mut m in made {
+                // The first backup is the file as it was before Synapse ever wrote it.
+                if let Some(earlier) = records.iter().find(|r| r.path == m.path) {
+                    m.backup = earlier.backup.clone();
+                }
+                records.retain(|r| r.path != m.path);
+                records.push(m);
+            }
+            if let Err(e) = install::save_records(&installs, surface, &records) {
+                return (
+                    1,
+                    format!("sy setup: written, but the records weren't saved: {e}"),
+                );
+            }
+            out.insert(0, "Written, each file backed up:".to_owned());
+            out.push(format!(
+                "Restart {} to load its hooks. To undo: sy setup {surface} {} --uninstall",
+                app.label,
+                shell_word(&ws)
+            ));
+            (0, out.join("\n"))
+        }
+        Err(e) => (1, format!("sy setup: stopped: {e}")),
+    }
+}
+
+/// `sy prime <surface> <workspace> [--hook] [--session <id>] [--project <name>] [--records <dir>]
+/// [--today <date>] [--store <dir>] [--dir <folder>]` (Stage L item L5.2, plan 18 §3.3 and §6.2):
+/// what a session hears at start. It registers the session with the hub, prints the notice block
+/// for its project and app, and marks those notices seen in the hub. With `--hook` it reads the
+/// app's hook input on stdin and answers in the app's terms. It always exits 0 (LS11): a hub or
+/// records that can't be read leave a short line, never a stopped session.
+fn prime(args: &[String]) -> (u8, String) {
+    use sy_surface::connect::{self, Event};
+    use sy_surface::contract as c;
+    const VALUED: [&str; 6] = [
+        "--session",
+        "--project",
+        "--records",
+        "--today",
+        "--store",
+        "--dir",
+    ];
+    let pos = positionals(args, &VALUED);
+    let (Some(surface), Some(root)) = (pos.first().copied(), pos.get(1).copied()) else {
+        return (
+            2,
+            "sy prime: <surface> <workspace> [--hook] [--session <id>] [--project <name>]. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let root = std::path::absolute(root).unwrap_or_else(|_| PathBuf::from(root));
+    let hook = args.iter().any(|a| a == "--hook");
+    let input: serde_json::Value = if hook {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s);
+        serde_json::from_str(&s).unwrap_or_default()
+    } else {
+        serde_json::Value::Null
+    };
+    let d = connect::dialect(surface);
+    let wanted = flag(args, "--session")
+        .map(str::to_owned)
+        .or_else(|| d.and_then(|d| d.session_id(&input)));
+    let store = flag(args, "--store")
+        .map(PathBuf::from)
+        .or_else(sy_session::registry::Store::default_dir)
+        .map(sy_session::registry::Store::at);
+    let mut begin = match d {
+        Some(d) => hook_begin(d, &input, wanted.clone()),
+        None => sy_session::registry::Begin {
+            id: wanted.clone(),
+            surface: surface.to_owned(),
+            agent: surface.to_owned(),
+            ..sy_session::registry::Begin::default()
+        },
+    };
+    if let Some(dir) = flag(args, "--dir") {
+        begin.dir = PathBuf::from(dir);
+    }
+    let dir = begin.dir.clone();
+    let mut lines = vec![];
+    // 1. The hub: advisory (D239). If it can't be reached, the session goes on without it.
+    let session = match store
+        .as_ref()
+        .map(|s| (s, sy_session::registry::begin(s, &begin)))
+    {
+        Some((s, Ok(sess))) => {
+            lines.push(hub_note(s, &sess));
+            Some(sess.id)
+        }
+        Some((_, Err(e))) => {
+            lines.push(format!(
+                "Synapse: this session isn't registered with the hub ({e}); work goes on."
+            ));
+            wanted
+        }
+        None => {
+            lines.push("Synapse: no hub on this system; work goes on.".to_owned());
+            wanted
+        }
+    };
+    // 2. The notice block for this session's project and app, without the ones already seen.
+    let project = flag(args, "--project").map(str::to_owned).or_else(|| {
+        sy_session::home::project_of(&root, &dir)
+            .and_then(|b| b.project.rsplit('/').nth(1).map(str::to_owned))
+    });
+    let today = flag(args, "--today")
+        .map(str::to_owned)
+        .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+    let records = flag(args, "--records")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(sy_model::notice::RECORDS));
+    match c::load(&records) {
+        Err(e) => lines.push(format!("Synapse: the notices can't be read ({e}).")),
+        Ok((rules, mut notices)) => {
+            let marks = store
+                .as_ref()
+                .and_then(|s| sy_session::seen::marks(s).ok())
+                .unwrap_or_default();
+            for n in &mut notices {
+                if let Some(m) = marks.get(&n.id) {
+                    n.seen_by.extend(m.iter().map(|m| sy_model::notice::Seen {
+                        session: m.session.clone(),
+                        surface: m.surface.clone(),
+                        at: m.at.clone(),
+                    }));
+                }
+            }
+            match c::session_start(&rules, &notices, project.as_deref(), Some(surface), &today) {
+                Err(e) => lines.push(format!(
+                    "Synapse: the session start is over its limits ({e})."
+                )),
+                Ok(start) => {
+                    if let Some(block) = start.notices {
+                        lines.push(block.trim_end().to_owned());
+                        // 3. Seen: this session was shown them (a mark that can't be saved means
+                        // they show again; nothing stops).
+                        if let (Some(s), Some(id)) = (store.as_ref(), session.as_deref()) {
+                            let at = chrono::Utc::now()
+                                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+                            let _ = sy_session::seen::mark(s, &start.shown, id, Some(surface), &at);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let text = lines.join("\n");
+    match (hook, d) {
+        (true, Some(d)) => (0, d.output(Event::Start, &text)),
+        _ => (0, text),
     }
 }
 
@@ -6936,7 +7314,7 @@ fn sessions(args: &[String]) -> (u8, String) {
             }
         }
         Some("ledger") => sessions_ledger(&store, args.iter().any(|a| a == "--all"), json),
-        Some("hook") => sessions_hook(&store, pos.get(1).copied()),
+        Some("hook") => sessions_hook(&store, pos.get(1).copied(), flag(args, "--surface")),
         Some("hooks") => (0, sessions_hooks()),
         Some("watch") => sessions_watch(&store, &pos, json),
         _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, hook or hooks. Run 'sy --help'.".to_owned()),
@@ -7034,76 +7412,36 @@ fn sessions_list(
 
 /// A Claude Code hook (plan 13 §7.2, Full level), with the hook's JSON on stdin. It fails open:
 /// whatever goes wrong, the agent may go on, and only a pause blocks (exit 2, the reason on stderr).
-fn sessions_hook(store: &sy_session::registry::Store, event: Option<&str>) -> (u8, String) {
+fn sessions_hook(
+    store: &sy_session::registry::Store,
+    event: Option<&str>,
+    surface: Option<&str>,
+) -> (u8, String) {
     use sy_session::registry as reg;
+    use sy_surface::connect::{self, Event};
     let mut input = String::new();
     let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
     let v: serde_json::Value = serde_json::from_str(&input).unwrap_or_default();
-    let Some(sid) = v["session_id"].as_str().filter(|s| !s.is_empty()) else {
+    // Each app names its session in its own hook input (L5.2); Claude Code when none is given.
+    let Some(d) = connect::dialect(surface.unwrap_or("claude-code")) else {
         return (0, String::new());
     };
-    let id = format!("cc-{}", sid.chars().take(36).collect::<String>());
-    let cwd = v["cwd"].as_str().unwrap_or(".");
-    let begin = || {
-        reg::begin(
-            store,
-            &reg::Begin {
-                id: Some(id.clone()),
-                dir: std::path::PathBuf::from(cwd),
-                surface: "claude-code".to_owned(),
-                agent: "claude".to_owned(),
-                model: v["model"].as_str().map(str::to_owned),
-                ..reg::Begin::default()
-            },
-        )
+    let Some(id) = d.session_id(&v) else {
+        return (0, String::new());
     };
+    let begin = || reg::begin(store, &hook_begin(d, &v, Some(id.clone())));
     match event {
         Some("session-start") => match begin() {
             // What it says goes into the session's context.
-            Ok(s) => {
-                let r = store.read().unwrap_or_default();
-                let at = reg::now();
-                let others: Vec<String> = r
-                    .sessions
-                    .iter()
-                    .filter(|o| o.id != s.id && o.repo == s.repo && o.live(at))
-                    .map(|o| {
-                        let held: Vec<String> = r
-                            .claims_of(&o.id)
-                            .map(|c| format!("{} {}", c.kind, c.values.join(", ")))
-                            .collect();
-                        format!(
-                            "- {} ({}, {}){}",
-                            o.id,
-                            o.surface,
-                            o.branch.as_deref().unwrap_or("detached"),
-                            if held.is_empty() {
-                                String::new()
-                            } else {
-                                format!(": holds {}", held.join("; "))
-                            }
-                        )
-                    })
-                    .collect();
-                if others.is_empty() {
-                    (
-                        0,
-                        format!(
-                            "Synapse: registered as {id}. No other session is working in this repository."
-                        ),
-                    )
-                } else {
-                    (
-                        0,
-                        format!(
-                            "Synapse: registered as {id}. Other sessions in this repository:\n{}\nWrites to files another session has changed may be paused; Synapse will say why.",
-                            others.join("\n")
-                        ),
-                    )
-                }
-            }
+            Ok(s) => (0, d.output(Event::Start, &hub_note(store, &s))),
             Err(_) => (0, String::new()),
         },
+        Some("prompt") if d.surface != "claude-code" => {
+            if reg::heartbeat(store, &id, true).is_err() {
+                let _ = begin().and_then(|_| reg::heartbeat(store, &id, true));
+            }
+            (0, d.output(Event::Prompt, ""))
+        }
         Some("prompt") => {
             if reg::heartbeat(store, &id, true).is_err() {
                 let _ = begin().and_then(|_| reg::heartbeat(store, &id, true));
@@ -7216,6 +7554,69 @@ fn sessions_watch(store: &sy_session::registry::Store, pos: &[&str], json: bool)
             }
             Err(e) => (2, format!("sy sessions watch: {e}")),
         },
+    }
+}
+
+/// A session as an app's hook input describes it: its folder, the app and its model (L5.2).
+fn hook_begin(
+    d: &sy_surface::connect::Dialect,
+    v: &serde_json::Value,
+    id: Option<String>,
+) -> sy_session::registry::Begin {
+    let cwd = v["cwd"]
+        .as_str()
+        .or_else(|| v["workspace_roots"][0].as_str())
+        .unwrap_or(".");
+    sy_session::registry::Begin {
+        id,
+        dir: std::path::PathBuf::from(cwd),
+        surface: d.surface.to_owned(),
+        agent: match d.surface {
+            "claude-code" => "claude",
+            other => other,
+        }
+        .to_owned(),
+        model: v["model"].as_str().map(str::to_owned),
+        ..sy_session::registry::Begin::default()
+    }
+}
+
+/// What a session hears from the hub at start: its id, and the other live sessions in its
+/// repository with what they hold.
+fn hub_note(store: &sy_session::registry::Store, s: &sy_session::registry::Session) -> String {
+    use sy_session::registry as reg;
+    let id = &s.id;
+    let r = store.read().unwrap_or_default();
+    let at = reg::now();
+    let others: Vec<String> = r
+        .sessions
+        .iter()
+        .filter(|o| o.id != s.id && o.repo == s.repo && o.live(at))
+        .map(|o| {
+            let held: Vec<String> = r
+                .claims_of(&o.id)
+                .map(|c| format!("{} {}", c.kind, c.values.join(", ")))
+                .collect();
+            format!(
+                "- {} ({}, {}){}",
+                o.id,
+                o.surface,
+                o.branch.as_deref().unwrap_or("detached"),
+                if held.is_empty() {
+                    String::new()
+                } else {
+                    format!(": holds {}", held.join("; "))
+                }
+            )
+        })
+        .collect();
+    if others.is_empty() {
+        format!("Synapse: registered as {id}. No other session is working in this repository.")
+    } else {
+        format!(
+            "Synapse: registered as {id}. Other sessions in this repository:\n{}\nWrites to files another session has changed may be paused; Synapse will say why.",
+            others.join("\n")
+        )
     }
 }
 
@@ -8896,6 +9297,117 @@ mod tests {
             "git-upload-pack 'a/b'",
         ]));
         assert_eq!(code, 2, "{out}");
+    }
+
+    /// L5.2: a session's start registers it, shows the notices it hasn't seen, marks them seen,
+    /// and carries on without the hub (LS11).
+    #[test]
+    fn prime_shows_a_notice_once_and_goes_on_without_the_hub() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        let notices = ws.join(".sy/notices");
+        std::fs::create_dir_all(&notices).unwrap();
+        let mut n: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../schemas/v1/examples/notice.valid.json"
+        ))
+        .unwrap();
+        n.as_object_mut().unwrap().remove("seen_by");
+        std::fs::write(notices.join("n.json"), n.to_string()).unwrap();
+        let git = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(&ws)
+            .status();
+        assert!(git.is_ok_and(|s| s.success()));
+        let hub = d.path().join("hub");
+        let (w, h) = (ws.to_str().unwrap(), hub.to_str().unwrap());
+        let prime = |session: &str, store: &str, project: &str| {
+            run(&args(&[
+                "prime",
+                "claude-code",
+                w,
+                "--session",
+                session,
+                "--project",
+                project,
+                "--store",
+                store,
+                "--dir",
+                w,
+                "--today",
+                "2026-11-16",
+            ]))
+        };
+        let (code, out) = prime("cc-one", h, "warpcore");
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("registered as cc-one"), "{out}");
+        assert!(out.contains("newest five entries"), "the notice: {out}");
+        let marks = sy_session::seen::marks(&sy_session::registry::Store::at(&hub)).unwrap();
+        assert_eq!(marks["split-oversized-baton-warpcore"][0].session, "cc-one");
+        let (_, out) = prime("cc-two", h, "warpcore");
+        assert!(
+            !out.contains("newest five entries"),
+            "seen once is cleared: {out}"
+        );
+        // Out of its scope, never shown.
+        let (_, out) = prime("cc-three", h, "other");
+        assert!(!out.contains("newest five entries"), "{out}");
+        // A hub that can't be read: the notice still shows, and nothing stops.
+        let broken = d.path().join("broken");
+        std::fs::create_dir_all(&broken).unwrap();
+        std::fs::write(broken.join(sy_session::store::DB), "not a database").unwrap();
+        let (code, out) = prime("cc-four", broken.to_str().unwrap(), "warpcore");
+        assert_eq!(code, 0);
+        assert!(
+            out.contains("isn't registered with the hub") && out.contains("newest five entries"),
+            "{out}"
+        );
+        // Records that can't be read: a line, still exit 0.
+        std::fs::write(notices.join("bad.json"), "{").unwrap();
+        let (code, out) = prime("cc-five", h, "warpcore");
+        assert_eq!(code, 0);
+        assert!(out.contains("can't be read"), "{out}");
+        assert_eq!(run(&args(&["prime", "claude-code"])).0, 2);
+    }
+
+    #[test]
+    fn setup_shows_a_plan_and_only_a_person_applies_it() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().to_str().unwrap();
+        let installs = d.path().join("installs");
+        let i = installs.to_str().unwrap();
+        let (code, out) = run(&args(&[
+            "setup",
+            "claude-code",
+            ws,
+            "--installs",
+            i,
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["enforced"], true);
+        assert!(
+            v["prime"]
+                .as_str()
+                .unwrap()
+                .starts_with("sy prime claude-code ")
+        );
+        assert!(!installs.exists(), "a plan writes nothing");
+        let (_, out) = run(&args(&["setup", "cursor", ws, "--installs", i]));
+        assert!(out.contains("advised"), "{out}");
+        assert_eq!(run(&args(&["setup", "no-such-app", ws])).0, 2);
+        if sy_access::install::agent_sign(&|k| std::env::var(k).ok()).is_some() {
+            let (code, out) = run(&args(&[
+                "setup",
+                "claude-code",
+                ws,
+                "--installs",
+                i,
+                "--apply",
+            ]));
+            assert_eq!(code, 1, "{out}");
+            assert!(out.contains("agent's shell"), "{out}");
+        }
     }
 
     #[test]

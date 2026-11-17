@@ -40,7 +40,7 @@ It sits in the app's data folder, in `…/sy/sessions/`, where the registry alwa
 Each change to the tables is one more entry in `sy_hub::store::STEPS`.
 Each step runs once, in order, and `PRAGMA user_version` records how far the file has got.
 Never edit a step that has shipped; add a new one.
-Leases (L5.4) add the next step.
+Step 2 is leases (L5.4); step 3 is the notice seen marks (L5.2, `sy_hub::seen`).
 
 A file from a newer Synapse is refused and left alone.
 
@@ -83,6 +83,7 @@ In code, `sy_hub::ledger::read` returns every entry, oldest first.
 
 | Item | What it finds here |
 |---|---|
+| L5.2 app setup | `registry::begin` from each app's hooks; `seen` for the notice marks ([app-setup.md](app-setup.md)) |
 | L5.3 log watching | Sessions register through `registry::begin`, like the hooks. Built: [logwatch.md](logwatch.md) |
 | L5.4 leases | A new schema step for a `leases` table, beside `claims` |
 | L5.7 handoffs | New `kind`s in the log reach the ledger with no other change |

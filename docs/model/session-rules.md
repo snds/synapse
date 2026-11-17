@@ -70,7 +70,7 @@ sy rules review <workspace>
 - So "seen" is Synapse's own state on each machine: a table in the hub's live state (`hub.sqlite`, [hub.md](hub.md)).
 - The notice block reads the seen marks and fills the record's `seen_by` from them.
 - Until the hub syncs between devices, a notice clears only on the machine that showed it.
-- The table and the call that records the ids `session_start` shows belong to L5.2 (`prime`, the session-start hook). Syncing the marks comes with the event stream and transport (L5.8, L5.9).
+- The table is `notices_seen` (`sy_hub::seen`). `sy prime` records the ids `session_start` shows (L5.2, [app-setup.md](app-setup.md)). Syncing the marks comes with the event stream and transport (L5.8, L5.9).
 
 ## The code
 

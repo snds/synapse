@@ -510,6 +510,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-surface/src/connect.rs",
+   "kinds": {
+    "mention": 16
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-surface/src/connect_tests.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-surface/src/contract.rs",
    "kinds": {
     "mention": 4
@@ -525,9 +539,16 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-surface/src/install.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 29
+    "mention": 42
    }
   },
   {
@@ -544,6 +565,13 @@
    "kinds": {
     "mention": 2,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/app-setup.md",
+   "kinds": {
+    "mention": 7
    }
   },
   {

@@ -10,6 +10,8 @@
 //!   skill already there that isn't one of these is never touched.
 //! - **Never:** admin-managed files; settings, hooks and MCP entries (they come with the agent
 //!   bridge, Stage 5); places that are only in an app's own screens, which get written steps.
+//!   Since L5.2, a connector's hook entries are planned by [`crate::connect`] and written,
+//!   recorded and undone here (`merged-entry`).
 //! - **Every write has a record** (`install-record.schema.json`) and, for a file that was there, a
 //!   backup. **Uninstall** restores the backup byte for byte when the file is otherwise as the
 //!   installer left it; when you've edited your own lines since, it removes only its block. A
@@ -563,6 +565,53 @@ pub fn uninstall(records: &[Record]) -> Removed {
                     }),
                 }
             }
+            // A connector's hook entries (L5.2): the file as it was, while it is as Synapse left
+            // it; once the app has changed it, only Synapse's entries come out.
+            "merged-entry" if r.content.iter().any(|c| c == "hooks") => {
+                let backup = r.backup.as_ref().and_then(|p| std::fs::read(p).ok());
+                let untouched = sha(&now) == r.fingerprint;
+                let text = String::from_utf8_lossy(&now).into_owned();
+                let result = match (&backup, untouched) {
+                    (Some(orig), true) => {
+                        out.restored.push(r.path.clone());
+                        std::fs::write(path, orig)
+                    }
+                    (None, true) if r.backup.is_none() => {
+                        out.deleted.push(r.path.clone());
+                        std::fs::remove_file(path)
+                    }
+                    _ => match crate::connect::without_hooks(&text) {
+                        Err(e) => {
+                            out.kept.push(Skipped {
+                                path: r.path.clone(),
+                                why: e,
+                            });
+                            continue;
+                        }
+                        Ok(rest) if rest == text => {
+                            out.kept.push(Skipped {
+                                path: r.path.clone(),
+                                why: "its entries aren't there any more".to_owned(),
+                            });
+                            continue;
+                        }
+                        Ok(rest) if r.backup.is_none() && crate::connect::nothing_else(&rest) => {
+                            out.deleted.push(r.path.clone());
+                            std::fs::remove_file(path)
+                        }
+                        Ok(rest) => {
+                            out.unblocked.push(r.path.clone());
+                            std::fs::write(path, rest.as_bytes())
+                        }
+                    },
+                };
+                if let Err(e) = result {
+                    out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: e.to_string(),
+                    });
+                }
+            }
             other => out.kept.push(Skipped {
                 path: r.path.clone(),
                 why: format!("no uninstall for {other}"),
@@ -588,6 +637,14 @@ pub fn reach(records: &[Record]) -> Vec<(String, &'static str)> {
                     }
                 }
                 Ok(b) if sha(&b) == r.fingerprint => "in place",
+                // A connector's hooks (L5.2): the app may rewrite the rest of its file.
+                Ok(b) if r.mode == "merged-entry" => {
+                    if crate::connect::has_hooks(&String::from_utf8_lossy(&b), None) {
+                        "in place"
+                    } else {
+                        "missing"
+                    }
+                }
                 Ok(_) => "changed",
             };
             (r.path.clone(), state)
