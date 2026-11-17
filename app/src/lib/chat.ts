@@ -5,6 +5,7 @@ import type { BridgeAccount } from "../generated/BridgeAccount.ts";
 import type { BridgeKind } from "../generated/BridgeKind.ts";
 import type { BridgeRun } from "../generated/BridgeRun.ts";
 import type { BridgeScope } from "../generated/BridgeScope.ts";
+import type { OverlapRecord } from "./combine.ts";
 
 /** What the chat is about: the scope the bridge gets, and the words the panel's header shows. */
 export type ChatScope = BridgeScope & {
@@ -14,6 +15,8 @@ export type ChatScope = BridgeScope & {
   kind: string | null;
   /** The key a conversation is kept under: one thread per scope. */
   key: string;
+  /** A chat about an overlap's cluster (L2.8): its first message drafts the combined item. */
+  overlap?: OverlapRecord;
 };
 
 const WHOLE: ChatScope = { item: null, label: null, title: "This workspace", kind: null, key: "workspace" };

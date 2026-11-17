@@ -26,6 +26,8 @@ sy-access = { path = "../sy-access" }
 sy-harness = { path = "../sy-harness" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
+# Combine through chat (L2.8): the overlap engine drafts through the bridge.
+sy-overlap = { path = "../sy-overlap" }
 # Notifications on every system; the pipe on Windows, the login item on the Mac.
 sy-os = { path = "../sy-os" }
 sy-plan = { path = "../sy-plan" }

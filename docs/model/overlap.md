@@ -87,7 +87,7 @@ CI runs it in the checks job.
 
 - **SY-24, the Overlaps screen** (built in L2.9): one row per cluster from `detect`. A Candidate Card per member, in ranked order, with its source and evidence. `in_use` marks the one in use. The recommendation and its reason. `why` lists each agreeing signal with what matched (shared words, headings, lines). `clash` gives the two lines for conflicting rules. `compare` answers "why aren't these two a cluster?".
 - **SY-24's actions:** "keep the first" is a preference list (`switches::prefer`) plus switching the rest off; a person's reorder is `switches::prefer`. Each goes through review as a proposal.
-- **L2.8, combine through chat:** starts from a `combine` cluster. The draft quotes what it takes from each member.
+- **L2.8, combine through chat (built):** starts from a duplicate cluster. The draft quotes what it takes from each member, and becomes one proposal ([combine.md](combine.md)).
 - **L2.9:** stores each run's records and calls `carry` with the last run's, so decisions stick.
 - **L7.4, "contradicts" links (built):** `contradicts::propose` turns a `conflicting-rules` cluster into a proposal that links the rules ([validity.md](validity.md)).
 - **Evidence:** the route log's loads and the change evaluator's verdicts are passed in as `EvidenceMap`. Nothing fills it yet; until then members rank by the order of preference alone.

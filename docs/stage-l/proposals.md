@@ -47,7 +47,7 @@ An agent names the origin in `effect.origin`. Anything outside the five is refus
 A record with a test of `none` can't reach "holds" on its own; only the owner closes it (plan 16 §3).
 That is the honest answer for writes no test can judge, such as an upstream update.
 
-The overlap detector (L2.7) saves no proposals yet. When it does, it uses `save_with` with origin `combine`.
+Combine through chat (L2.8) saves its proposal with `save_with`: Synapse's fence, review context and a `combine` record naming the agent app that drafted it, whose test is `none` ([combine.md](../model/combine.md)).
 
 ## The ledger row
 

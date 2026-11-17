@@ -13,7 +13,13 @@
 //
 // SY-03's chat (drafting from local knowledge) is this same thread: several replies, then the
 // proposal card. Its draft column and sources table come with L1.7.
+//
+// - **Combine through chat** (L2.8, SY-24): `combine(overlap)` opens the chat scoped to an
+//   overlap's cluster until the address changes. Its message runs `overlap_combine_start`; when the
+//   run ends, `overlap_combine_finish` turns the draft into one proposal, and the card shows each
+//   line with the source it came from and what each source lost. Review draft opens the proposal.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Diff } from "@/components/Diff";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AppFrameSidePanel, ArtifactCard, Badge, Button, ChatMessage, Composer, EmptyState, IconButton, Prose, useAppFrame } from "@unicron/ui";
@@ -21,17 +27,28 @@ import { api, proposalsQuery } from "@/lib/engine";
 import {
   agentLabel, askPlaceholder, bridgeScope, chatAccount, clock, proposalMeta, proposalsOf, replyOf, scopeFor, type ChatScope,
 } from "@/lib/chat";
+import {
+  COMBINE_ASK, combineMeta, combineScope, draftDiff, replyWords, takenSummary, type CombineResult, type CombineTarget, type OverlapRecord,
+} from "@/lib/combine";
 import { useOpenPeek } from "@/shared/peek/open";
 import type { BridgeAccount } from "@/generated/BridgeAccount";
 import type { BridgeRun } from "@/generated/BridgeRun";
 
+/** A combine's draft, once its run ended: the proposal it became, or why it didn't. */
+type Combine = { result: CombineResult | null; error: string | null; finishing: boolean };
+
 /** One thing the person asked, and the run that answers it. */
-type Turn = { prompt: string; at: string; run: BridgeRun | null; error: string | null };
+type Turn = { prompt: string; at: string; run: BridgeRun | null; error: string | null; combine?: Combine };
 
 type ChatState = {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
+  /** A scope that holds over the address's until the address changes: an overlap being combined. */
+  focus: ChatScope | null;
+  /** Opens the chat scoped to an overlap's cluster, to draft the combined item (L2.8). */
+  combine: (overlap: OverlapRecord) => void;
+  clearFocus: () => void;
 };
 
 const ChatContext = createContext<ChatState | null>(null);
@@ -57,7 +74,16 @@ const errorWords = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export function ChatProvider({ open, setOpen, children }: { open: boolean; setOpen: (open: boolean) => void; children: ReactNode }) {
   const toggle = useCallback(() => setOpen(!open), [open, setOpen]);
-  const value = useMemo(() => ({ open, setOpen, toggle }), [open, toggle]);
+  const [focus, setFocus] = useState<ChatScope | null>(null);
+  const combine = useCallback(
+    (overlap: OverlapRecord) => {
+      setFocus(combineScope(overlap));
+      setOpen(true);
+    },
+    [setOpen],
+  );
+  const clearFocus = useCallback(() => setFocus(null), []);
+  const value = useMemo(() => ({ open, setOpen, toggle, focus, combine, clearFocus }), [open, setOpen, toggle, focus, combine, clearFocus]);
   return (
     <ChatContext.Provider value={value}>
       <ThreadsProvider>{children}</ThreadsProvider>
@@ -85,10 +111,19 @@ function ThreadsProvider({ children }: { children: ReactNode }) {
  * one button, so the chat is a press away on every screen.
  */
 export function ChatPanel() {
-  const { open, setOpen } = useChat();
+  const { open, setOpen, focus, clearFocus } = useChat();
   const frame = useAppFrame();
   const location = useRouterState({ select: (s) => s.location });
-  const scope = scopeFor(location.pathname, location.search as Record<string, unknown>);
+  const scope = focus ?? scopeFor(location.pathname, location.search as Record<string, unknown>);
+  // An overlap's scope holds until the person goes somewhere else.
+  const href = location.href;
+  const seen = useRef(href);
+  useEffect(() => {
+    if (seen.current !== href) {
+      seen.current = href;
+      clearFocus();
+    }
+  }, [href, clearFocus]);
   return (
     <>
       <AppFrameSidePanel open={open} onOpenChange={setOpen} title={`Chat about ${scope.title}`} minContent="detail">
@@ -130,11 +165,15 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
     if (!account || !prompt.trim()) return;
     const at = new Date().toISOString();
     const key = scope.key;
-    threads.update(key, (t) => [...t, { prompt, at, run: null, error: null }]);
+    const overlap = scope.overlap;
+    const combine: Combine | undefined = overlap ? { result: null, error: null, finishing: false } : undefined;
+    threads.update(key, (t) => [...t, { prompt, at, run: null, error: null, combine }]);
     setText("");
     setSending(true);
     try {
-      const run = await api<BridgeRun>("bridge_start", { id: account.id, prompt, scope: bridgeScope(scope) });
+      const run = overlap
+        ? (await api<{ run: BridgeRun; target: CombineTarget }>("overlap_combine_start", { id: account.id, overlap, prompt: prompt === COMBINE_ASK ? "" : prompt })).run
+        : await api<BridgeRun>("bridge_start", { id: account.id, prompt, scope: bridgeScope(scope) });
       threads.update(key, (t) => t.map((x) => (x.at === at ? { ...x, run } : x)));
     } catch (e) {
       threads.update(key, (t) => t.map((x) => (x.at === at ? { ...x, error: errorWords(e) } : x)));
@@ -148,12 +187,29 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
   };
 
   // A run's progress, asked for while it goes on; when it ends, the proposals are read again.
+  const key = scope.key;
   const onRun = useCallback(
     (at: string, run: BridgeRun) => {
-      threads.update(scope.key, (t) => t.map((x) => (x.at === at ? { ...x, run } : x)));
+      threads.update(key, (t) => t.map((x) => (x.at === at ? { ...x, run } : x)));
       if (run.state !== "running") void queries.invalidateQueries({ queryKey: proposalsQuery.queryKey });
     },
-    [threads, scope.key, queries],
+    [threads, key, queries],
+  );
+
+  // A combine's run ended with an answer: the service checks the draft and saves one proposal.
+  const finishCombine = useCallback(
+    async (at: string, run: BridgeRun) => {
+      const set = (c: Combine) => threads.update(key, (t) => t.map((x) => (x.at === at ? { ...x, combine: c } : x)));
+      set({ result: null, error: null, finishing: true });
+      try {
+        const result = await api<CombineResult>("overlap_combine_finish", { run: run.id });
+        set({ result, error: null, finishing: false });
+        void queries.invalidateQueries({ queryKey: proposalsQuery.queryKey });
+      } catch (e) {
+        set({ result: null, error: errorWords(e), finishing: false });
+      }
+    },
+    [threads, key, queries],
   );
 
   const read = turns.some((t) => t.run);
@@ -181,7 +237,15 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
         </header>
       )}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4" aria-live="polite">
-        {turns.length === 0 ? (
+        {turns.length === 0 && scope.overlap ? (
+          <EmptyState
+            size="sm"
+            title={`Combine ${scope.title}`}
+            body="The agent drafts one item from these copies and quotes what it takes from each. The draft comes back as a proposal: nothing is written until you accept it."
+            actionLabel={account ? "Draft the combined item" : undefined}
+            onAction={account ? () => void send(COMBINE_ASK) : undefined}
+          />
+        ) : turns.length === 0 ? (
           <EmptyState
             size="sm"
             title={scope.item ? `Ask about ${scope.title}` : "Ask about this workspace"}
@@ -192,7 +256,7 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
             }
           />
         ) : (
-          turns.map((t) => <TurnView key={t.at} turn={t} onRun={onRun} />)
+          turns.map((t) => <TurnView key={t.at} turn={t} onRun={onRun} onCombine={finishCombine} />)
         )}
         <div ref={end} />
       </div>
@@ -221,7 +285,13 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
 }
 
 /** One question and its reply; the reply's run is followed while it goes on. */
-function TurnView({ turn, onRun }: { turn: Turn; onRun: (at: string, run: BridgeRun) => void }) {
+function TurnView({
+  turn, onRun, onCombine,
+}: {
+  turn: Turn;
+  onRun: (at: string, run: BridgeRun) => void;
+  onCombine: (at: string, run: BridgeRun) => Promise<void>;
+}) {
   const id = turn.run?.id;
   const live = turn.run?.state === "running";
   const followed = useQuery({
@@ -235,6 +305,12 @@ function TurnView({ turn, onRun }: { turn: Turn; onRun: (at: string, run: Bridge
     // Only a new answer from the service matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed.data]);
+  // A combine's run that answered is turned into its proposal, once.
+  const c = turn.combine;
+  useEffect(() => {
+    if (c && turn.run?.state === "done" && !c.result && !c.error && !c.finishing) void onCombine(turn.at, turn.run);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn.run?.state, c]);
 
   return (
     <>
@@ -243,6 +319,8 @@ function TurnView({ turn, onRun }: { turn: Turn; onRun: (at: string, run: Bridge
       </ChatMessage>
       {turn.error ? (
         <ChatMessage role="agent" meta="Not started" state="error" error={turn.error} />
+      ) : turn.run && c ? (
+        <CombineReply run={turn.run} combine={c} />
       ) : turn.run ? (
         <Reply run={turn.run} />
       ) : (
@@ -286,6 +364,53 @@ function Reply({ run }: { run: BridgeRun }) {
           </div>
         </div>
       ))}
+    </>
+  );
+}
+
+/** A combine's reply (SY-24): the agent's own words, then the draft as one proposal, each line with its source. */
+function CombineReply({ run, combine }: { run: BridgeRun; combine: Combine }) {
+  const reply = replyOf(run);
+  const openPeek = useOpenPeek();
+  const words = replyWords(reply.text);
+  const paragraphs = words.split(/\n{2,}/).filter((p) => p.trim());
+  const r = combine.result;
+  return (
+    <>
+      <ChatMessage
+        role="agent"
+        meta={`${agentLabel(run.kind)} // ${clock(run.started)}`}
+        state={combine.finishing ? "streaming" : reply.state}
+        phase={combine.finishing ? "writing" : (reply.phase ?? undefined)}
+        error={reply.error ?? undefined}
+        endMarks={reply.ended ? [reply.ended] : undefined}
+      >
+        {paragraphs.length > 0 && (
+          <Prose variant="response">
+            {paragraphs.map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
+          </Prose>
+        )}
+      </ChatMessage>
+      {combine.error && <ChatMessage role="agent" meta="Draft not proposed" state="error" error={combine.error} />}
+      {r && (
+        <div className="flex flex-col gap-3">
+          <ArtifactCard icon="document" title={r.proposal.title} meta={combineMeta(r)} onClick={() => openPeek("proposal", r.proposal.id)} />
+          <Diff lines={draftDiff(r)} />
+          <ul className="flex flex-col gap-1 type-meta text-text-label">
+            {takenSummary(r).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            {r.draft.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <div>
+            <Button onClick={() => openPeek("proposal", r.proposal.id)}>Review draft</Button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

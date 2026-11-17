@@ -15,6 +15,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [starter-catalog.md](starter-catalog.md) | The starter-persona catalog: the nine personas as data, licence rules, index time, pins and bundles (Stage L L6.4). |
 | [detect-and-wire.md](detect-and-wire.md) | Detecting the agent apps on a computer and wiring them all in one plan a person applies once: `sy setup detected` (Stage L L6.1). |
 | [overlap.md](overlap.md) | Overlap: items in different sources that do the same job, rules that contradict, how clusters are ranked and what each recommends; exit test X5 (Stage L L2.7). |
+| [combine.md](combine.md) | Combine through chat: an overlap drafted into one item by an agent, each quote checked, then one proposal that adds the item, switches the others off and records `combined_from` (Stage L L2.8). |
 | [validity.md](validity.md) | Validity dates and "contradicts" links: when an item holds, the `validity.*` checks, and linking conflicting rules from overlap (Stage L L7.4). |
 | [starter-defaults.md](starter-defaults.md) | The starter defaults: the files written fresh for the gaps no licensed source covers, how Create places them, and the origin stamp `seed.provenance` reads (Stage L L6.5). |
 | [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |

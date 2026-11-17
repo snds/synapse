@@ -513,3 +513,19 @@ fn preferences_read_write_and_name_each_item_once() {
         .truncate(1);
     assert!(problems(&one.to_string())[0].starts_with("the file"));
 }
+
+#[test]
+fn hashes_of_bytes_not_yet_written_match_the_hash_on_disk() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("rule.md");
+    std::fs::write(&f, "Always test.\n").unwrap();
+    assert_eq!(bytes_hash(b"Always test.\n"), content_hash(&f).unwrap());
+    let skill = d.path().join("skill");
+    std::fs::create_dir_all(skill.join("ref")).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "# Skill\n").unwrap();
+    std::fs::write(skill.join("ref/a.md"), "a\n").unwrap();
+    assert_eq!(
+        folder_hash(&[("ref/a.md", b"a\n"), ("SKILL.md", b"# Skill\n")]),
+        content_hash(&skill).unwrap()
+    );
+}
