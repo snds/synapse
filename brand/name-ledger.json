@@ -423,6 +423,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-check/src/projects.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/checks.rs",
    "kinds": {
     "mention": 2
