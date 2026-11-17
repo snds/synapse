@@ -110,6 +110,9 @@ export default [
   // Course corrections (Stage L L3.7; SY-51, with SY-11's record beside the log).
   { name: "Health: course corrections", route: "/health?tab=corrections", open: until(`!!document.querySelector("section[aria-label=\"The correction's record\"]")`) },
   { name: "Health: course corrections, none yet", route: "/health?tab=corrections", sample: "corrections:none", open: until(EMPTY("No corrections yet.")) },
+  // Proposals and "make this a skill" (Stage L L7.3; SY-52): the yellow block, the evidence and the loop's lists.
+  { name: "Health: proposals, make this a skill", route: "/health?tab=proposals&offer=ms-1a2b3c4d5e6f7a8b", open: until(`!!document.querySelector("[data-slot=needs-you]") && !!document.querySelector("table[aria-label='Sessions with the same steps'] tbody tr")`) },
+  { name: "Health: proposals list", route: "/health?tab=proposals", open: until(`!!document.querySelector("ul[aria-label='To review'] li")`) },
   // The scorecards live on Imports now: the old address lands on its Scorecards section.
   { name: "Health: create and import", route: "/health?tab=scores", open: until(`location.hash.startsWith("#/import") && !!document.querySelector("[data-item=scorecards]")`) },
   // Fixes (Y-09): the chips, the waiting fixes first, the first one open beside the list on a desktop.

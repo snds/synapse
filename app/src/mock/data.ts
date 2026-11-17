@@ -230,6 +230,9 @@ const sampleFixJobs: unknown[] = [];
  */
 const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC, patchFindings, patchCorrections];
 
+/** The sample's make-skill offer was put off with "Not now". */
+let sampleMakeSkillLater = false;
+
 export function sampleApi(method: string, params: unknown): unknown {
   noteCall(method);
   const p = (params ?? {}) as Record<string, unknown>;
@@ -332,6 +335,34 @@ function ordinarySample(method: string, params: unknown): unknown {
     // The growth loop (L7.1): the samples wait for review; none is on trial yet.
     case "growth":
       return { items: sampleProposals.map((p) => ({ id: p.id, title: p.title, stage: p.state === "proposed" ? "review" : "archived" })), pending: [] };
+    // "Make this a skill" (L7.3, SY-52): one routine seen in four sessions, not drafted yet.
+    case "make_skill":
+      return {
+        held: [],
+        offers: sampleMakeSkillLater
+          ? []
+          : [
+              {
+                key: "ms-1a2b3c4d5e6f7a8b",
+                topic: "release notes",
+                title: "Make release notes a skill",
+                steps: ["Read 06-context/change-ledger.jsonl", "Edit CHANGELOG.md", "Write docs/releases/#-#-#.md", "Edit package.json", "Edit docs/plan/decisions.md"],
+                seen: [
+                  { session: "cc-1", date: "2026-11-03", app: "Claude Code", project: "26-synapse" },
+                  { session: "cx-2", date: "2026-11-07", app: "Codex", project: "32-warpcore" },
+                  { session: "cc-3", date: "2026-11-11", app: "Claude Code", project: "29-unicron" },
+                  { session: "cu-4", date: "2026-11-14", app: "Cursor", project: "28-lockdown" },
+                ],
+                state: "new",
+                summary: "Same 5 steps in 4 sessions this month.",
+              },
+            ],
+      };
+    case "make_skill_later":
+      sampleMakeSkillLater = true;
+      return { later: p.key };
+    case "make_skill_draft":
+      throw new Error("Drafting a skill needs the app; in a browser there is no agent.");
     case "draft_fixes": {
       // The sample drafts one automatic fix the first time, then has nothing left to draft.
       if (sampleProposals.some((x) => x.id === "006-drafted")) return { proposal: null, fixed: 0, left: [] };

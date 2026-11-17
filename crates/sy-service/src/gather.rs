@@ -260,6 +260,60 @@ struct Entry {
     draft: Option<sy_harness::compile::Draft>,
     /// The answer is being checked: one poll does it.
     finishing: bool,
+    /// Repeated work this skill is drafted for (L7.3).
+    grow: Option<Grow>,
+}
+
+/// Repeated work a skill is drafted for ("Make this a skill", Stage L item L7.3). The evidence
+/// goes to the agent as source [1], fenced as data like every source, and the proposal is
+/// recorded with origin `grow`, a route test and the note that names the candidate, so the same
+/// steps are never offered twice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grow {
+    /// The candidate's key (`sy_check::make_skill::Candidate::key`).
+    pub key: String,
+    /// What the agent reads about the steps (`sy_check::make_skill::evidence_text`).
+    pub evidence: String,
+    /// How many steps, and in how many sessions.
+    pub steps: usize,
+    pub sessions: usize,
+}
+
+impl Grow {
+    /// The evidence as the first source: named by the candidate's key, hashed like any source.
+    fn source(&self) -> Source {
+        Source {
+            n: 1,
+            source: "synapse".to_owned(),
+            path: format!("repeated-steps/{}", self.key),
+            hash: format!("blake3:{}", blake3::hash(self.evidence.as_bytes()).to_hex()),
+            name: "Repeated steps".to_owned(),
+            text: self.evidence.clone(),
+        }
+    }
+
+    /// The effect a drafted skill is judged by: the route test the gathering gives a skill, with
+    /// origin `grow`, its note and the growth loop's window.
+    fn effect(&self, mut effect: Value, topic: &str) -> Value {
+        effect["origin"] = json!("grow");
+        effect["class"] = json!("spoke");
+        effect["note"] = json!(sy_check::make_skill::note(&self.key));
+        effect["window_days"] = json!(sy_check::growth::WINDOW_DAYS);
+        let topic: String = topic.chars().take(120).collect();
+        effect["guess"] = json!(format!(
+            "Asking for {topic} loads one skill instead of {} steps done by hand.",
+            self.steps
+        ));
+        effect
+    }
+
+    fn why(&self, why: &str) -> String {
+        let w = format!(
+            "Same {} steps done by hand in {} sessions this month. {why}",
+            self.steps, self.sessions
+        );
+        w.chars().take(500).collect()
+    }
 }
 
 /// Opens the tools a gathering searches and proposes through, on a workspace.
@@ -297,6 +351,38 @@ impl Gatherer {
         topic: &str,
         kind: TopicKind,
     ) -> Result<Gathering, String> {
+        self.start_with(bridge, account, workspace, topic, kind, None)
+    }
+
+    /// Drafts a skill for repeated work (L7.3): the same gathering, with the steps' evidence as
+    /// source [1] and the proposal recorded as the growth loop's.
+    pub fn start_grow(
+        &self,
+        bridge: &Bridge,
+        account: &str,
+        workspace: &Path,
+        topic: &str,
+        grow: Grow,
+    ) -> Result<Gathering, String> {
+        self.start_with(
+            bridge,
+            account,
+            workspace,
+            topic,
+            TopicKind::Skill,
+            Some(grow),
+        )
+    }
+
+    fn start_with(
+        &self,
+        bridge: &Bridge,
+        account: &str,
+        workspace: &Path,
+        topic: &str,
+        kind: TopicKind,
+        grow: Option<Grow>,
+    ) -> Result<Gathering, String> {
         let topic = topic.trim();
         let words = sy_harness::compile::topic_words(topic);
         if words.is_empty() {
@@ -310,8 +396,16 @@ impl Gatherer {
             .map_err(|e| e.to_string())?;
         let (_, delta) = ix.refresh_delta().map_err(|e| e.to_string())?;
         ix.sync_items(Some(&delta)).map_err(|e| e.to_string())?;
-        let found = find(&ix, &surface.root, &words)?;
+        let mut found = find(&ix, &surface.root, &words)?;
         drop(ix);
+        if let Some(g) = &grow {
+            // The evidence leads; the workspace's own sources follow it, renumbered.
+            found.sources.truncate(LIMIT - 1);
+            for s in &mut found.sources {
+                s.n += 1;
+            }
+            found.sources.insert(0, g.source());
+        }
         let id = {
             let mut n = self.counter.lock().map_err(|e| e.to_string())?;
             *n += 1;
@@ -355,9 +449,15 @@ impl Gatherer {
                 TopicKind::Note => "note",
                 TopicKind::Skill => "skill",
             };
-            let request = format!(
-                "Gather what I already know about \"{topic}\": write the {what} from the sources above."
-            );
+            let request = if grow.is_some() {
+                format!(
+                    "Make this a skill: the steps in source [1] keep being done by hand. Write the skill \"{topic}\" that does them, from the sources above."
+                )
+            } else {
+                format!(
+                    "Gather what I already know about \"{topic}\": write the {what} from the sources above."
+                )
+            };
             let scope = Scope {
                 item: None,
                 label: Some(format!("a new {what} on {}", words.join(" "))),
@@ -376,6 +476,7 @@ impl Gatherer {
             sources: found.sources,
             draft,
             finishing: false,
+            grow,
         };
         self.all
             .lock()
@@ -387,7 +488,7 @@ impl Gatherer {
     /// One gathering as it stands. When its run has ended, the first call checks the answer and
     /// saves the proposal.
     pub fn get(&self, bridge: &Bridge, workspace: &Path, id: &str) -> Result<Gathering, String> {
-        let (answer, draft, sources, account, topic, kind) = {
+        let (answer, draft, sources, account, topic, kind, grow) = {
             let mut all = self.all.lock().map_err(|e| e.to_string())?;
             let e = all
                 .get_mut(id)
@@ -426,9 +527,19 @@ impl Gatherer {
                 e.account.clone(),
                 e.view.topic.clone(),
                 e.view.kind,
+                e.grow.clone(),
             )
         };
-        let outcome = self.conclude(workspace, &answer, draft, &sources, &account, &topic, kind);
+        let outcome = self.conclude(
+            workspace,
+            &answer,
+            draft,
+            &sources,
+            &account,
+            &topic,
+            kind,
+            grow.as_ref(),
+        );
         let mut all = self.all.lock().map_err(|e| e.to_string())?;
         let e = all
             .get_mut(id)
@@ -466,6 +577,7 @@ impl Gatherer {
         account: &str,
         topic: &str,
         kind: TopicKind,
+        grow: Option<&Grow>,
     ) -> Result<(String, Vec<Cited>, String), Vec<String>> {
         let draft = draft.ok_or_else(|| vec!["no draft".to_owned()])?;
         let done = sy_harness::gather::finish(&draft, answer, sources)?;
@@ -474,7 +586,12 @@ impl Gatherer {
         let surface = (self.open)(workspace).map_err(|e| vec![e])?;
         let rule = sy_harness::gather::rule_for(&surface.layout, &draft.path)
             .ok_or_else(|| vec![format!("no layout rule types {}", draft.path)])?;
-        let effect = sy_harness::gather::effect(kind, topic, &draft.name, done.cited.len());
+        let mut effect = sy_harness::gather::effect(kind, topic, &draft.name, done.cited.len());
+        let mut why = why;
+        if let Some(g) = grow {
+            effect = g.effect(effect, topic);
+            why = g.why(&why);
+        }
         let args = json!({
             "title": title,
             "why": why,

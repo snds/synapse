@@ -20,6 +20,7 @@ pub mod facts;
 pub mod fixes;
 pub mod growth;
 mod integrity;
+pub mod make_skill;
 pub mod names;
 pub mod portable;
 pub mod projects;

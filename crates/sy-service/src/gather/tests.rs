@@ -400,3 +400,62 @@ fn a_source_changed_since_it_was_listed_is_left_out_and_said() {
     answer_with(&w, "done");
     settle(&w, &g.id);
 }
+
+#[test]
+fn make_this_a_skill_drafts_from_the_evidence_and_is_recorded_as_grow() {
+    // L7.3: the repeated steps are source [1]; the proposal carries origin grow, its note, a
+    // route test and the growth loop's window, so the evaluator can judge it.
+    let w = world();
+    let account = fake_agent(&w);
+    let grow = Grow {
+        key: "ms-0123456789abcdef".to_owned(),
+        evidence: "The steps:\n- Edit CHANGELOG.md\n- Write docs/releases/#-#-#.md\n- Read 06-context/change-ledger.jsonl\n".to_owned(),
+        steps: 3,
+        sessions: 4,
+    };
+    let g = w
+        .gatherer
+        .start_grow(&w.bridge, &account, &w.ws, "release notes", grow)
+        .unwrap();
+    assert_eq!(g.state, State::Drafting, "{g:?}");
+    assert_eq!(g.kind, TopicKind::Skill);
+    assert_eq!(g.sources[0].n, 1);
+    assert_eq!(g.sources[0].path, "repeated-steps/ms-0123456789abcdef");
+    assert!(g.sources[0].hash.starts_with("blake3:"));
+    assert!(g.sources.len() <= LIMIT);
+    let a = n_of(&g, WARPCORE);
+    answer_with(
+        &w,
+        &format!(
+            "# Release Notes\n\n## Summary\n\nEach release, read the change ledger, edit the changelog and write a dated release note [1]. Put the date first, then one line on what changed for each area of the work [{a}]. Keep it in plain words so every reader can follow it.\n\n## Sources\n\n1. repeated-steps/ms-0123456789abcdef — the steps\n{a}. {WARPCORE} — the date first\n"
+        ),
+    );
+    let g = settle(&w, &g.id);
+    assert_eq!(g.state, State::Proposed, "{g:?}");
+    let told = std::fs::read_to_string(w.seen.join("stdin")).unwrap();
+    assert!(told.contains("Make this a skill") && told.contains("- Edit CHANGELOG.md"));
+    let saved = surface(&w.ws, &w.data)
+        .store
+        .load(g.proposal.as_deref().unwrap())
+        .unwrap();
+    let r = saved.record.clone().unwrap();
+    assert_eq!(r.origin, "grow");
+    assert_eq!(r.class, "spoke");
+    assert_eq!(r.window_days, 14);
+    assert_eq!(r.note.as_deref(), Some("make-skill ms-0123456789abcdef"));
+    assert_eq!(r.test["type"], "route");
+    assert_eq!(r.test["expect"][0], "release-notes");
+    assert!(
+        saved
+            .why
+            .starts_with("Same 3 steps done by hand in 4 sessions"),
+        "{}",
+        saved.why
+    );
+    assert!(sy_check::proposals::missing(&saved).is_empty());
+    assert_eq!(saved.changes[0].path, "03-skills/release-notes/SKILL.md");
+    assert!(
+        !w.ws.join("03-skills/release-notes/SKILL.md").exists(),
+        "a proposal, not a write"
+    );
+}

@@ -24,7 +24,7 @@ fn context(root: &Path, now: &str) -> Result<(String, sy_write::store::Fence), S
 
 /// The store's proposals, opened with the device's key where it can be: a sealed one that stays
 /// sealed can't give its exact revert, and the loop says so.
-fn opened(store: &Store, key: Option<&age::x25519::Identity>) -> Vec<Saved> {
+pub(crate) fn opened(store: &Store, key: Option<&age::x25519::Identity>) -> Vec<Saved> {
     store
         .list()
         .unwrap_or_default()
