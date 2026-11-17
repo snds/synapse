@@ -381,6 +381,13 @@ Commands:
                         Shows the plan, with the MCP entry and contract section's state, and
                         writes nothing; --apply writes it (a person's shell only), --uninstall
                         takes Synapse's hooks out, byte for byte while the file is as left
+  setup detected <workspace> [--only <app,app>] [--skip <app,app>] [--apply [--expect <id>]]
+                 [--installs <dir>] [--json]
+                        find the agent apps installed here (L6.1), say how each was found and
+                        whether it's enforced or advised, and plan wiring them all at once, as
+                        `sy setup <app>` does for one. Writes nothing; --apply writes the whole
+                        plan (a person's shell only), and nothing if a file changed since the
+                        plan or the plan id isn't --expect's
   prime <app> <workspace> [--hook] [--session <id>] [--project <name>] [--store <dir>]
                         what a session hears at start: registers it with the hub, prints the
                         notices for its project and app not yet seen, and marks them seen.
@@ -5852,6 +5859,10 @@ fn plan(args: &[String]) -> (u8, String) {
 /// stand. Nothing here runs an installer: the app does, on your approval or standing permission.
 fn setup(args: &[String]) -> (u8, String) {
     use sy_access::setup as su;
+    // `sy setup detected <workspace>` (L6.1): every agent app found here, in one plan.
+    if args.first().is_some_and(|a| a == "detected") {
+        return setup_detected(&args[1..]);
+    }
     // `sy setup <surface> <workspace>` (L5.2): an agent app's connector.
     if let Some(surface) = args.first().filter(|a| !a.starts_with('-'))
         && !matches!(surface.as_str(), "request" | "status")
@@ -5939,6 +5950,211 @@ fn setup(args: &[String]) -> (u8, String) {
         }
         other => (2, format!("sy setup: no command {other}. Run 'sy --help'.")),
     }
+}
+
+/// `sy setup detected <workspace> [--only a,b] [--skip a,b] [--apply [--expect <id>]]
+/// [--installs <dir>] [--json]` (Stage L item L6.1, plan 18 §7.2): the guided start's detect and
+/// wire steps. Finds the agent apps here, read-only, and plans wiring every one kept, as
+/// `sy setup <app>` does for one. Only a person applies it, once; an agent's shell is refused.
+fn setup_detected(args: &[String]) -> (u8, String) {
+    use sy_surface::wire;
+    let usage = "sy setup detected: <workspace> [--only <app,app>] [--skip <app,app>] [--apply [--expect <id>]] [--installs <dir>] [--json]";
+    let pos = positionals(args, &["--only", "--skip", "--expect", "--installs"]);
+    let Some(root) = pos.first() else {
+        return (2, usage.to_owned());
+    };
+    let root = std::path::absolute(root).unwrap_or_else(|_| PathBuf::from(root));
+    let json = args.iter().any(|a| a == "--json");
+    let apply = args.iter().any(|a| a == "--apply");
+    let list = |name: &str| -> Vec<String> {
+        flag(args, name)
+            .map(|v| {
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let only = flag(args, "--only").map(|_| list("--only"));
+    let skip = list("--skip");
+    let catalog = match sy_surface::catalog() {
+        Ok(c) => c,
+        Err(e) => return (1, format!("sy setup detected: {e}")),
+    };
+    let Some(installs) = flag(args, "--installs")
+        .map(PathBuf::from)
+        .or_else(|| sy_access::uninstall::Where::here().map(|w| w.installs()))
+    else {
+        return (2, "sy setup detected: no data folder".to_owned());
+    };
+    let sign = sy_access::install::agent_sign(&|k| std::env::var(k).ok());
+    if apply && let Some(sign) = sign {
+        return (
+            1,
+            format!(
+                "sy setup detected: {sign} is set, so this looks like an agent's shell. Only a person wires agent apps; show them the plan and ask them to run it in their own terminal."
+            ),
+        );
+    }
+    let sy = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_else(|_| PathBuf::from("sy"));
+    let env = sy_surface::Env::here(false);
+    let found = wire::detect(&catalog, &env);
+    let choice = wire::Choice {
+        only: only.as_deref(),
+        skip: &skip,
+    };
+    let plan = match wire::plan(&catalog, &env, &found, choice, &root, &sy, &installs) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy setup detected: {e}")),
+    };
+    let ws = root.display().to_string();
+    let contract = std::fs::read_to_string(root.join(sy_surface::contract::CONTRACT_FILE))
+        .ok()
+        .and_then(|t| sy_surface::contract::inspect(&t).ok())
+        .map(|(f, _)| match f {
+            sy_surface::contract::Found::InPlace { .. } => "in place",
+            sy_surface::contract::Found::HandEdited { .. } => "edited by hand",
+            sy_surface::contract::Found::Missing => "missing",
+        })
+        .unwrap_or("missing");
+    let mcp_missing: Vec<&str> = plan
+        .parts
+        .iter()
+        .filter(|p| !mcp_entry_in_place(&p.id, &ws))
+        .map(|p| p.id.as_str())
+        .collect();
+    if json && !apply {
+        let v = serde_json::json!({
+            "workspace": ws, "found": found, "plan": plan, "writes": plan.writes(),
+            "mcp_missing": mcp_missing, "contract": contract,
+            "apply": format!("sy setup detected {} --apply --expect {}", shell_word(&ws), plan.id),
+            "agent_shell": sign.is_some(),
+        });
+        return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    let mut out = vec![format!(
+        "{} agent app{} found on this computer (checked {} in {} ms).",
+        found.apps.len(),
+        if found.apps.len() == 1 { "" } else { "s" },
+        found.checked,
+        found.elapsed_ms
+    )];
+    for a in &found.apps {
+        out.push(format!(
+            "  {}: {}. Found by {}.",
+            a.label,
+            match a.coordination {
+                wire::Coordination::Enforced => "enforced",
+                wire::Coordination::Advised => "advised",
+            },
+            a.how.join("; ")
+        ));
+    }
+    if found.apps.is_empty() {
+        out.push("No agent app to wire. Install one, then run this again.".to_owned());
+        return (0, out.join("\n"));
+    }
+    out.push(format!("The plan for {ws}:"));
+    for p in &plan.parts {
+        out.push(format!(
+            "  {} ({}):",
+            p.label,
+            match (p.setup.connector, p.setup.enforced) {
+                (true, true) => "hooks register each session and can pause a write",
+                (true, false) => "hooks register each session; a collision is a warning",
+                (false, _) => "no hooks; its rules tell the agent to run `sy prime`",
+            }
+        ));
+        for w in &p.setup.plan.writes {
+            out.push(format!(
+                "    {}: {}",
+                w.path,
+                if w.mode == "merged-entry" {
+                    "Synapse's hooks merged in"
+                } else {
+                    "a marked block at the end"
+                }
+            ));
+        }
+        for k in &p.setup.plan.skipped {
+            out.push(format!("    {}: {}", k.path, k.why));
+        }
+    }
+    for k in &plan.left_out {
+        out.push(format!("  {}: {}", k.path, k.why));
+    }
+    if !mcp_missing.is_empty() {
+        out.push(format!(
+            "  MCP entry sy-health missing for {}; run in your own terminal: sy access surfaces --workspace {} --apply",
+            mcp_missing.join(", "),
+            shell_word(&ws)
+        ));
+    }
+    out.push(format!(
+        "  Contract section in {}: {contract}{}",
+        sy_surface::contract::CONTRACT_FILE,
+        if contract == "in place" {
+            String::new()
+        } else {
+            format!("; `sy contract plan {}` proposes it", shell_word(&ws))
+        }
+    ));
+    if plan.writes() == 0 {
+        out.push("Everything found is already wired.".to_owned());
+        return (0, out.join("\n"));
+    }
+    if !apply {
+        out.push(format!("Plan {}. Nothing was written.", plan.id));
+        out.push(format!(
+            "To wire them all, in your own terminal: sy setup detected {} --apply --expect {}",
+            shell_word(&ws),
+            plan.id
+        ));
+        return (0, out.join("\n"));
+    }
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let by = wire::Applier {
+        agent_sign: None,
+        expect: flag(args, "--expect"),
+    };
+    match wire::apply(&plan, &installs, &now, by) {
+        Ok(w) => {
+            out.insert(0, "Written, each file backed up:".to_owned());
+            let labels: Vec<&str> = plan
+                .parts
+                .iter()
+                .filter(|p| w.apps.iter().any(|(id, _)| *id == p.id))
+                .map(|p| p.label.as_str())
+                .collect();
+            out.push(format!(
+                "Restart {} to load the hooks. To undo one: sy setup <app> {} --uninstall",
+                labels.join(", "),
+                shell_word(&ws)
+            ));
+            (0, out.join("\n"))
+        }
+        Err(e) => (1, format!("sy setup detected: {e}")),
+    }
+}
+
+/// Whether the gateway installer placed the `sy-health` MCP entry for this app and workspace.
+fn mcp_entry_in_place(surface: &str, ws: &str) -> bool {
+    sy_access::daemon::data_dir()
+        .map(|a| sy_access::surfaces::load_records(&a))
+        .unwrap_or_default()
+        .iter()
+        .any(|r| {
+            r.apps.iter().any(|a| a == surface)
+                && r.entries.get("sy-health").is_some_and(|e| {
+                    e["args"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|x| x == ws))
+                })
+        })
 }
 
 /// `sy setup <surface> <workspace> [--apply | --uninstall] [--installs <dir>] [--json]` (Stage L
