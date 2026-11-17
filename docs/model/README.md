@@ -29,6 +29,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [one-index.md](one-index.md) | One index over every source (`sy_index::items`, Stage L L3.2): each item's source, switch state and rank, stored beside the files, kept current by the watcher and by listings; when the parser follows a new dialect. |
 | [scoring.md](scoring.md) | Scoring and pausing (`sy_hub::contend`, Stage L L5.6): who yields when two sessions want one file, enforced or advised per app, `sy sessions lease`, and the git commit guard (X13). |
 | [transport.md](transport.md) | The transport (`sy_hub::transport`, Stage L L5.9): the network or Tailscale, then iroh, then the relay, then git; every frame sealed end to end; the persona walls; the read view per device; claims surviving through git (X15). |
+| [relay.md](relay.md) | The relay (`sy-relay` in `relay/`, Stage L L5.10): sealed store-and-forward, sign-in by device key over a fresh challenge, only ciphertext, caps and rates, Web Push carrying only a count, sealed git bundles, and the X15c traffic capture (LS12, LS19). |
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
 | [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
 

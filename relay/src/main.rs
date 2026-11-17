@@ -1,0 +1,105 @@
+//! `sy-relay`: the Synapse relay as one small program (L5.10). L5.11 puts it in the home-server
+//! container. Every setting is a flag or an environment variable, so nothing needs a config file.
+
+use std::path::PathBuf;
+
+use sy_relay::server::{Config, Relay};
+
+const HELP: &str = "sy-relay: the Synapse relay. It stores and forwards sealed frames between your
+devices, sends Web Push to your phone, and keeps sealed git bundles. It never sees content.
+
+Usage: sy-relay [options]
+
+  --listen ADDR         where to answer (SY_RELAY_LISTEN, default 0.0.0.0:8787)
+  --data DIR            where to keep its database (SY_RELAY_DATA, default ./relay-data)
+  --home                a relay on your own server (SY_RELAY_HOME=1); the default is hosted
+  --workspace-mb N      the cap on what one workspace holds (SY_RELAY_WORKSPACE_MB, default 256)
+  --no-bundles          keep no git bundles at all (SY_RELAY_NO_BUNDLES=1)
+  --frames-days N       delete frames nobody took after N days (SY_RELAY_FRAMES_DAYS, default 30)
+  --bundles-days N      delete bundles after N days (SY_RELAY_BUNDLES_DAYS, default 90)
+  --rate N              requests per minute per address and per device (SY_RELAY_RATE, default 600)
+  --invite CODE         ask for this code to make a workspace (SY_RELAY_INVITE)
+  --trust-forwarded     read the caller's address from the tunnel's headers (SY_RELAY_TRUST_FORWARDED=1)
+  --push-subject S      a mailto: or https: contact for push services (SY_RELAY_PUSH_SUBJECT)
+
+Put TLS in front of it: a tunnel, a proxy or a load balancer.";
+
+fn main() {
+    match run() {
+        Ok(()) => {}
+        Err(e) => {
+            eprintln!("sy-relay: {e}");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let mut cfg = Config::default();
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let flag = |k: &str| env(k).is_some_and(|v| v != "0" && v != "false");
+    let num = |what: &str, v: &str| -> Result<u64, String> {
+        v.parse().map_err(|_| format!("{what}: not a number"))
+    };
+    let mb = 1024 * 1024;
+    if let Some(v) = env("SY_RELAY_LISTEN") {
+        cfg.listen = v.parse().map_err(|_| format!("{v}: not an address"))?;
+    }
+    if let Some(v) = env("SY_RELAY_DATA") {
+        cfg.data = PathBuf::from(v);
+    }
+    cfg.hosted = !flag("SY_RELAY_HOME");
+    if let Some(v) = env("SY_RELAY_WORKSPACE_MB") {
+        cfg.workspace_bytes = num("SY_RELAY_WORKSPACE_MB", &v)? * mb;
+    }
+    cfg.bundles = !flag("SY_RELAY_NO_BUNDLES");
+    if let Some(v) = env("SY_RELAY_FRAMES_DAYS") {
+        cfg.frames_days = num("SY_RELAY_FRAMES_DAYS", &v)?;
+    }
+    if let Some(v) = env("SY_RELAY_BUNDLES_DAYS") {
+        cfg.bundles_days = num("SY_RELAY_BUNDLES_DAYS", &v)?;
+    }
+    if let Some(v) = env("SY_RELAY_RATE") {
+        cfg.requests_per_minute = num("SY_RELAY_RATE", &v)?;
+    }
+    cfg.invite = env("SY_RELAY_INVITE");
+    cfg.trust_forwarded = flag("SY_RELAY_TRUST_FORWARDED");
+    if let Some(v) = env("SY_RELAY_PUSH_SUBJECT") {
+        cfg.push_subject = v;
+    }
+
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        let mut value = || args.next().ok_or(format!("{a} needs a value"));
+        match a.as_str() {
+            "-h" | "--help" => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            "--listen" => {
+                let v = value()?;
+                cfg.listen = v.parse().map_err(|_| format!("{v}: not an address"))?;
+            }
+            "--data" => cfg.data = PathBuf::from(value()?),
+            "--home" => cfg.hosted = false,
+            "--workspace-mb" => cfg.workspace_bytes = num(&a, &value()?)? * mb,
+            "--no-bundles" => cfg.bundles = false,
+            "--frames-days" => cfg.frames_days = num(&a, &value()?)?,
+            "--bundles-days" => cfg.bundles_days = num(&a, &value()?)?,
+            "--rate" => cfg.requests_per_minute = num(&a, &value()?)?,
+            "--invite" => cfg.invite = Some(value()?),
+            "--trust-forwarded" => cfg.trust_forwarded = true,
+            "--push-subject" => cfg.push_subject = value()?,
+            other => return Err(format!("{other}: not an option (see --help)")),
+        }
+    }
+    let relay = Relay::start(cfg.clone())?;
+    eprintln!(
+        "sy-relay: {} relay answering on {}, data in {}",
+        if cfg.hosted { "hosted" } else { "home" },
+        relay.address(),
+        cfg.data.display()
+    );
+    relay.wait();
+    Ok(())
+}

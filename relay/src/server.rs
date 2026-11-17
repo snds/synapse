@@ -1,0 +1,811 @@
+//! The relay server (Stage L item L5.10; plan 18 §6.5; D256, D257; security review LS12, LS19).
+//!
+//! - **Store and forward.** A device leaves a sealed frame in another device's mailbox. That device
+//!   takes it later. Taken frames are deleted; frames nobody takes are deleted after
+//!   [`Config::frames_days`].
+//! - **Git bundles** (D257). A device leaves sealed git bundles for another, so two devices that are
+//!   never online together still sync. A workspace turns them off when it has a git remote.
+//! - **Web Push.** When a sender asks, the phone gets a push that says a kind word and a count.
+//! - **Caps** (LS19). A cap per workspace on everything it holds, a cap per frame and per bundle,
+//!   a cap on frames waiting in one mailbox, and request rates per address and per device.
+//! - **Who may do what.** Only a workspace's members may leave frames in it, and only a mailbox's
+//!   own device may take from it, each proved by a signature over a fresh challenge.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use base64::Engine;
+use ed25519_dalek::{Signature, VerifyingKey};
+use serde::Serialize;
+use tiny_http::{Header, Request, Response, Server};
+
+use crate::db::{Db, Full};
+use crate::proto::{self, About, Admit, Created, Limits, NewWorkspace, Problem, PushNote};
+use crate::push::{self, Sender, Sent, Vapid};
+
+const MIB: u64 = 1024 * 1024;
+
+/// How the relay runs. [`Config::default`] is the hosted relay's setting.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Where its database lives.
+    pub data: PathBuf,
+    pub listen: SocketAddr,
+    /// `true` for Synapse's hosted relay (D256), `false` for a home server (D258).
+    pub hosted: bool,
+    /// Everything one workspace may hold at once: frames and bundles.
+    pub workspace_bytes: u64,
+    /// The largest frame. Never above the hub's own [`sy_hub::seal::FRAME_MAX`].
+    pub frame_bytes: u64,
+    /// The largest single bundle part. Never above [`sy_hub::seal::FRAME_MAX`]; larger bundles go
+    /// in parts (`client::Client::send_bundle`).
+    pub bundle_bytes: u64,
+    /// The most frames waiting in one mailbox.
+    pub mailbox_frames: u64,
+    /// Whether this relay keeps git bundles at all.
+    pub bundles: bool,
+    pub frames_days: u64,
+    pub bundles_days: u64,
+    /// Requests per minute from one address, and from one device.
+    pub requests_per_minute: u64,
+    /// New workspaces per hour from one address.
+    pub creates_per_hour: u64,
+    /// The most workspaces this relay holds.
+    pub max_workspaces: u64,
+    /// When set, making a workspace needs this code.
+    pub invite: Option<String>,
+    /// Read the caller's address from `CF-Connecting-IP` or `X-Forwarded-For`: only behind a
+    /// tunnel or proxy that sets them.
+    pub trust_forwarded: bool,
+    /// The VAPID subject: a `mailto:` or `https:` address push services can reach the operator at.
+    pub push_subject: String,
+    /// The push services' hosts subscriptions may name.
+    pub push_hosts: Vec<String>,
+    /// Allow plain-HTTP push addresses (tests only).
+    pub push_insecure: bool,
+    /// How long a challenge stays good.
+    pub challenge_secs: u64,
+    /// Threads answering requests.
+    pub threads: usize,
+}
+
+impl Default for Config {
+    fn default() -> Config {
+        Config {
+            data: PathBuf::from("relay-data"),
+            listen: SocketAddr::from(([0, 0, 0, 0], 8787)),
+            hosted: true,
+            workspace_bytes: 256 * MIB,
+            frame_bytes: sy_hub::seal::FRAME_MAX as u64,
+            bundle_bytes: sy_hub::seal::FRAME_MAX as u64,
+            mailbox_frames: sy_hub::links::INBOX_MAX as u64,
+            bundles: true,
+            frames_days: 30,
+            bundles_days: 90,
+            requests_per_minute: 600,
+            creates_per_hour: 10,
+            max_workspaces: 1_000_000,
+            invite: None,
+            trust_forwarded: false,
+            push_subject: "mailto:relay@synapse.invalid".to_owned(),
+            push_hosts: push::PUSH_HOSTS.iter().map(|s| (*s).to_owned()).collect(),
+            push_insecure: false,
+            challenge_secs: proto::CHALLENGE_SECS,
+            threads: 8,
+        }
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Token buckets, one per key.
+struct Buckets {
+    per: f64,
+    burst: f64,
+    map: Mutex<HashMap<String, (f64, Instant)>>,
+}
+
+impl Buckets {
+    /// `n` requests every `window`, with bursts up to `n`.
+    fn new(n: u64, window: Duration) -> Buckets {
+        let n = n.max(1) as f64;
+        Buckets {
+            per: n / window.as_secs_f64(),
+            burst: n,
+            map: Mutex::default(),
+        }
+    }
+
+    /// Takes one token for `key`. On refusal, the seconds until one is free.
+    fn take(&self, key: &str) -> Result<(), u64> {
+        let mut m = lock(&self.map);
+        if m.len() > 100_000 {
+            // Bounded memory: under a flood of new addresses, start over.
+            m.clear();
+        }
+        let t = Instant::now();
+        let (tokens, last) = m.entry(key.to_owned()).or_insert((self.burst, t));
+        *tokens = (*tokens + t.duration_since(*last).as_secs_f64() * self.per).min(self.burst);
+        *last = t;
+        if *tokens >= 1.0 {
+            *tokens -= 1.0;
+            Ok(())
+        } else {
+            Err(((1.0 - *tokens) / self.per).ceil() as u64)
+        }
+    }
+}
+
+struct Job {
+    ws: String,
+    dev: String,
+    kind: String,
+    count: u64,
+}
+
+struct State {
+    cfg: Config,
+    db: Db,
+    vapid: Vapid,
+    challenges: Mutex<HashMap<String, Instant>>,
+    by_ip: Buckets,
+    by_device: Buckets,
+    creates: Buckets,
+    push_tx: SyncSender<Job>,
+    swept: Mutex<Instant>,
+}
+
+/// A refusal: a status and a sentence.
+struct Fail(u16, String);
+
+impl Fail {
+    fn new(code: u16, why: impl Into<String>) -> Fail {
+        Fail(code, why.into())
+    }
+}
+
+impl From<String> for Fail {
+    fn from(e: String) -> Fail {
+        Fail(500, e)
+    }
+}
+
+enum Reply {
+    Json(u16, Vec<u8>),
+    Bytes(Vec<u8>),
+}
+
+fn json<T: Serialize>(code: u16, v: &T) -> Result<Reply, Fail> {
+    Ok(Reply::Json(
+        code,
+        serde_json::to_vec(v).map_err(|e| e.to_string())?,
+    ))
+}
+
+fn parse<'a, T: serde::Deserialize<'a>>(body: &'a [u8]) -> Result<T, Fail> {
+    serde_json::from_slice(body).map_err(|e| Fail::new(400, format!("a malformed request: {e}")))
+}
+
+/// A running relay. Dropping it stops it.
+pub struct Relay {
+    addr: SocketAddr,
+    server: Arc<Server>,
+    stop: Arc<AtomicBool>,
+    workers: Vec<JoinHandle<()>>,
+    pusher: Option<JoinHandle<()>>,
+    state: Option<Arc<State>>,
+    push_key: String,
+}
+
+impl Relay {
+    /// Opens the database, makes the VAPID key once, and starts answering on `cfg.listen`.
+    pub fn start(mut cfg: Config) -> Result<Relay, String> {
+        let max = sy_hub::seal::FRAME_MAX as u64;
+        cfg.frame_bytes = cfg.frame_bytes.min(max);
+        cfg.bundle_bytes = cfg.bundle_bytes.min(max);
+        let db = Db::open(&cfg.data)?;
+        let vapid = match db.meta("vapid")? {
+            Some(hex) => Vapid::from_secret(
+                p256::SecretKey::from_slice(&unhex(&hex).ok_or("the VAPID key is damaged")?)
+                    .map_err(|_| "the VAPID key is damaged")?,
+            ),
+            None => {
+                let v = Vapid::from_secret(push::new_secret()?);
+                db.set_meta("vapid", &hex(&v.secret_bytes()))?;
+                v
+            }
+        };
+        let push_key = vapid.public_b64u();
+        let server = Arc::new(
+            Server::http(cfg.listen).map_err(|e| format!("listen on {}: {e}", cfg.listen))?,
+        );
+        let addr = server
+            .server_addr()
+            .to_ip()
+            .ok_or("the relay isn't on an IP address")?;
+        let (push_tx, push_rx) = std::sync::mpsc::sync_channel(1_024);
+        let minute = Duration::from_secs(60);
+        let state = Arc::new(State {
+            by_ip: Buckets::new(cfg.requests_per_minute, minute),
+            by_device: Buckets::new(cfg.requests_per_minute, minute),
+            creates: Buckets::new(cfg.creates_per_hour, Duration::from_secs(3_600)),
+            cfg,
+            db,
+            vapid,
+            challenges: Mutex::default(),
+            push_tx,
+            swept: Mutex::new(Instant::now()),
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let workers = (0..state.cfg.threads.max(1))
+            .map(|_| {
+                let (server, stop, state) = (server.clone(), stop.clone(), state.clone());
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        if let Ok(Some(req)) = server.recv_timeout(Duration::from_millis(200)) {
+                            answer(&state, req);
+                        }
+                    }
+                })
+            })
+            .collect();
+        let pusher = {
+            let state = state.clone();
+            let sender = Sender::new(
+                &state.cfg.push_subject,
+                state.cfg.push_hosts.clone(),
+                state.cfg.push_insecure,
+            );
+            let weak = Arc::downgrade(&state);
+            drop(state);
+            Some(std::thread::spawn(move || pushes(&weak, &sender, &push_rx)))
+        };
+        Ok(Relay {
+            addr,
+            server,
+            stop,
+            workers,
+            pusher,
+            state: Some(state),
+            push_key,
+        })
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.addr
+    }
+
+    /// The relay's address as a URL, for clients on this machine.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    /// The VAPID public key, base64url.
+    pub fn push_key(&self) -> &str {
+        &self.push_key
+    }
+
+    /// Serves until the process ends.
+    pub fn wait(mut self) {
+        for w in std::mem::take(&mut self.workers) {
+            let _ = w.join();
+        }
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for _ in 0..self.workers.len() {
+            self.server.unblock();
+        }
+        for w in std::mem::take(&mut self.workers) {
+            let _ = w.join();
+        }
+        // The last strong handle goes, the push queue closes, and the pusher ends.
+        self.state.take();
+        if let Some(p) = self.pusher.take() {
+            let _ = p.join();
+        }
+    }
+}
+
+fn pushes(state: &std::sync::Weak<State>, sender: &Sender, rx: &Receiver<Job>) {
+    while let Ok(job) = rx.recv() {
+        let Some(st) = state.upgrade() else { return };
+        let Ok(Some(sub)) = st.db.subscription(&job.ws, &job.dev) else {
+            continue;
+        };
+        let note = PushNote {
+            v: 1,
+            kind: job.kind,
+            count: job.count,
+        };
+        if sender.send(&st.vapid, &sub, &note, now()) == Sent::Gone {
+            let _ = st.db.unsubscribe(&job.ws, &job.dev);
+        }
+    }
+}
+
+fn client_ip(req: &Request, trust_forwarded: bool) -> String {
+    if trust_forwarded {
+        for name in ["CF-Connecting-IP", "X-Forwarded-For"] {
+            if let Some(v) = header(req, name)
+                && let Some(first) = v.split(',').next()
+                && let Ok(ip) = first.trim().parse::<IpAddr>()
+            {
+                return ip.to_string();
+            }
+        }
+    }
+    req.remote_addr()
+        .map_or_else(|| "unknown".to_owned(), |a| a.ip().to_string())
+}
+
+fn header(req: &Request, name: &str) -> Option<String> {
+    req.headers()
+        .iter()
+        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+        .map(|h| h.value.as_str().to_owned())
+}
+
+fn answer(state: &State, mut req: Request) {
+    let ip = client_ip(&req, state.cfg.trust_forwarded);
+    let result = match state.by_ip.take(&ip) {
+        Err(wait) => Err((Fail::new(429, "too many requests"), Some(wait))),
+        Ok(()) => read_body(state, &mut req)
+            .and_then(|body| route(state, &req, &ip, &body))
+            .map_err(|f| match f {
+                Fail(429, why) => (Fail(429, why), Some(60)),
+                f => (f, None),
+            }),
+    };
+    let resp = match result {
+        Ok(Reply::Json(code, b)) => Response::from_data(b)
+            .with_status_code(code)
+            .with_header(ctype("application/json")),
+        Ok(Reply::Bytes(b)) => {
+            Response::from_data(b).with_header(ctype("application/octet-stream"))
+        }
+        Err((Fail(code, why), wait)) => {
+            let mut r = Response::from_data(
+                serde_json::to_vec(&Problem { error: why }).unwrap_or_default(),
+            )
+            .with_status_code(code)
+            .with_header(ctype("application/json"));
+            if let Some(s) = wait
+                && let Ok(h) = Header::from_bytes("Retry-After", s.to_string())
+            {
+                r = r.with_header(h);
+            }
+            r
+        }
+    };
+    let _ = req.respond(resp);
+}
+
+fn ctype(v: &str) -> Header {
+    Header::from_bytes("Content-Type", v).expect("a fixed header is valid")
+}
+
+fn read_body(state: &State, req: &mut Request) -> Result<Vec<u8>, Fail> {
+    let limit = state.cfg.frame_bytes.max(state.cfg.bundle_bytes) + 64 * 1024;
+    if req.body_length().is_some_and(|n| n as u64 > limit) {
+        return Err(Fail::new(413, "too large"));
+    }
+    let mut body = Vec::new();
+    req.as_reader()
+        .take(limit + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| Fail::new(400, "the request's body didn't arrive"))?;
+    if body.len() as u64 > limit {
+        return Err(Fail::new(413, "too large"));
+    }
+    Ok(body)
+}
+
+fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, Fail> {
+    let method = req.method().as_str().to_owned();
+    let url = req.url().to_owned();
+    let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let cfg = &state.cfg;
+    match (method.as_str(), parts.as_slice()) {
+        ("GET", ["healthz"]) => Ok(Reply::Json(200, b"{\"ok\":true}".to_vec())),
+        ("GET", ["v1", "about"]) => json(200, &about(state)),
+        ("GET", ["v1", "push", "key"]) => json(
+            200,
+            &serde_json::json!({ "key": state.vapid.public_b64u() }),
+        ),
+        ("POST", ["v1", "challenge"]) => challenge(state),
+        ("POST", ["v1", "workspaces"]) => create(state, req, ip, &url, body),
+        _ => {
+            let (ws, me) = authed(state, req, &method, &url, body)?;
+            sweep(state);
+            match (method.as_str(), parts.as_slice()) {
+                ("POST", ["v1", "admit"]) => {
+                    let a: Admit = parse(body)?;
+                    if !proto::name_ok(&a.device) {
+                        return Err(Fail::new(400, "not a device id"));
+                    }
+                    peer_key(&a.key).map_err(|e| Fail::new(400, e))?;
+                    let added = state
+                        .db
+                        .admit(&ws, &a.device, &a.key, now())
+                        .map_err(|e| Fail::new(409, e))?;
+                    json(200, &serde_json::json!({ "added": added }))
+                }
+                ("POST", ["v1", "remove"]) => {
+                    let r: proto::Remove = parse(body)?;
+                    let removed = state.db.remove(&ws, &r.device)?;
+                    json(200, &serde_json::json!({ "removed": removed }))
+                }
+                ("POST", ["v1", "settings"]) => {
+                    let s: proto::Settings = parse(body)?;
+                    state.db.set_bundles(&ws, s.bundles)?;
+                    json(200, &state.db.usage(&ws, cfg.workspace_bytes)?)
+                }
+                ("GET", ["v1", "usage"]) => json(200, &state.db.usage(&ws, cfg.workspace_bytes)?),
+                ("POST", ["v1", "mail", to]) => mail(state, &ws, &me, to, query, body),
+                ("POST", ["v1", "take"]) => {
+                    let (frames, more) = state.db.take(&ws, &me, 16 * MIB)?;
+                    let b64 = base64::engine::general_purpose::STANDARD;
+                    json(
+                        200,
+                        &proto::Taken {
+                            frames: frames.iter().map(|f| b64.encode(f)).collect(),
+                            more,
+                        },
+                    )
+                }
+                ("POST", ["v1", "bundles", to, name]) => bundle_in(state, &ws, &me, to, name, body),
+                ("GET", ["v1", "bundles"]) => json(200, &state.db.bundles(&ws, &me)?),
+                ("GET", ["v1", "bundles", from, name]) => state
+                    .db
+                    .bundle(&ws, from, &me, name)?
+                    .map(Reply::Bytes)
+                    .ok_or_else(|| Fail::new(404, "no such bundle")),
+                ("DELETE", ["v1", "bundles", from, name]) => {
+                    let gone = state.db.drop_bundle(&ws, from, &me, name)?;
+                    json(200, &serde_json::json!({ "removed": gone }))
+                }
+                ("POST", ["v1", "push"]) => {
+                    let s: proto::Subscription = parse(body)?;
+                    state
+                        .push_allowed(&s.endpoint)
+                        .and_then(|()| push::subscription_ok(&s))
+                        .map_err(|e| Fail::new(400, e))?;
+                    state.db.subscribe(&ws, &me, &s)?;
+                    json(200, &serde_json::json!({ "subscribed": true }))
+                }
+                ("DELETE", ["v1", "push"]) => {
+                    let gone = state.db.unsubscribe(&ws, &me)?;
+                    json(200, &serde_json::json!({ "removed": gone }))
+                }
+                _ => Err(Fail::new(404, "no such call")),
+            }
+        }
+    }
+}
+
+impl State {
+    fn push_allowed(&self, endpoint: &str) -> Result<(), String> {
+        push::endpoint_ok(endpoint, &self.cfg.push_hosts, self.cfg.push_insecure)
+    }
+}
+
+fn about(state: &State) -> About {
+    let c = &state.cfg;
+    let mut sees = vec![
+        "Which devices are in each workspace, and their public keys.".to_owned(),
+        "Which device leaves something for which, when, and how large it is.".to_owned(),
+        "The network address each request comes from.".to_owned(),
+        "A phone's push address, and how many notifications of each kind wait for it.".to_owned(),
+    ];
+    if c.hosted {
+        sees.push(
+            "This is Synapse's hosted relay: Synapse runs it and can see the above.".to_owned(),
+        );
+    } else {
+        sees.push(
+            "This is your own relay: only whoever runs your server can see the above.".to_owned(),
+        );
+    }
+    About {
+        v: proto::VERSION,
+        kind: if c.hosted { "hosted" } else { "home" }.to_owned(),
+        bundles: c.bundles,
+        invite: c.invite.is_some(),
+        sees,
+        never_sees: vec![
+            "What any frame or git bundle says: each is sealed on your device for one other device.".to_owned(),
+            "Any device's private key.".to_owned(),
+            "Your files, diffs, prompts, transcripts, approvals or credentials.".to_owned(),
+        ],
+        limits: Limits {
+            workspace_bytes: c.workspace_bytes,
+            frame_bytes: c.frame_bytes,
+            bundle_bytes: c.bundle_bytes,
+            mailbox_frames: c.mailbox_frames,
+            requests_per_minute: c.requests_per_minute,
+            frames_kept_days: c.frames_days,
+            bundles_kept_days: c.bundles_days,
+        },
+        push_key: state.vapid.public_b64u(),
+    }
+}
+
+fn challenge(state: &State) -> Result<Reply, Fail> {
+    let mut raw = [0u8; 32];
+    getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
+    let c = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
+    let mut m = lock(&state.challenges);
+    let t = Instant::now();
+    if m.len() >= 50_000 {
+        m.retain(|_, until| *until > t);
+        if m.len() >= 50_000 {
+            return Err(Fail::new(429, "too many challenges waiting"));
+        }
+    }
+    m.insert(c.clone(), t + Duration::from_secs(state.cfg.challenge_secs));
+    json(
+        200,
+        &proto::Challenge {
+            challenge: c,
+            seconds: state.cfg.challenge_secs,
+        },
+    )
+}
+
+/// Uses up a challenge: it must exist and be in time.
+fn spend(state: &State, c: &str) -> Result<(), Fail> {
+    match lock(&state.challenges).remove(c) {
+        Some(until) if until > Instant::now() => Ok(()),
+        _ => Err(Fail::new(401, "a challenge is unknown, used or expired")),
+    }
+}
+
+fn peer_key(b64: &str) -> Result<VerifyingKey, String> {
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|_| "a device key isn't base64")?;
+    let bytes: [u8; 32] = raw
+        .try_into()
+        .map_err(|_| "an ed25519 public key is 32 bytes")?;
+    let vk = VerifyingKey::from_bytes(&bytes).map_err(|_| "not an ed25519 public key")?;
+    if vk.is_weak() {
+        return Err("a device key is weak".to_owned());
+    }
+    Ok(vk)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verify(
+    vk: &VerifyingKey,
+    sig_b64: &str,
+    method: &str,
+    url: &str,
+    ws: &str,
+    dev: &str,
+    ch: &str,
+    body: &[u8],
+) -> Result<(), Fail> {
+    let sig = base64::engine::general_purpose::STANDARD
+        .decode(sig_b64)
+        .ok()
+        .and_then(|b| Signature::from_slice(&b).ok())
+        .ok_or_else(|| Fail::new(401, "a malformed signature"))?;
+    vk.verify_strict(&proto::auth_message(method, url, ws, dev, ch, body), &sig)
+        .map_err(|_| Fail::new(401, "the signature doesn't verify"))
+}
+
+fn creds(req: &Request) -> Result<(String, String, String), Fail> {
+    let need = |n| header(req, n).ok_or_else(|| Fail::new(401, format!("{n} is missing")));
+    Ok((
+        need(proto::H_DEVICE)?,
+        need(proto::H_CHALLENGE)?,
+        need(proto::H_SIGNATURE)?,
+    ))
+}
+
+/// Checks a request's signature. Returns its workspace and device.
+fn authed(
+    state: &State,
+    req: &Request,
+    method: &str,
+    url: &str,
+    body: &[u8],
+) -> Result<(String, String), Fail> {
+    let ws = header(req, proto::H_WORKSPACE)
+        .ok_or_else(|| Fail::new(401, format!("{} is missing", proto::H_WORKSPACE)))?;
+    let (dev, ch, sig) = creds(req)?;
+    if !proto::name_ok(&ws) || !proto::name_ok(&dev) {
+        return Err(Fail::new(401, "not a workspace or device id"));
+    }
+    spend(state, &ch)?;
+    let key = state
+        .db
+        .key(&ws, &dev)?
+        .ok_or_else(|| Fail::new(401, "not a member of that workspace"))?;
+    let vk = peer_key(&key)?;
+    verify(&vk, &sig, method, url, &ws, &dev, &ch, body)?;
+    state
+        .by_device
+        .take(&format!("{ws}/{dev}"))
+        .map_err(|_| Fail::new(429, "too many requests from this device"))?;
+    Ok((ws, dev))
+}
+
+fn create(state: &State, req: &Request, ip: &str, url: &str, body: &[u8]) -> Result<Reply, Fail> {
+    let n: NewWorkspace = parse(body)?;
+    let (dev, ch, sig) = creds(req)?;
+    if dev != n.device || !proto::name_ok(&dev) {
+        return Err(Fail::new(400, "not a device id"));
+    }
+    spend(state, &ch)?;
+    let vk = peer_key(&n.key).map_err(|e| Fail::new(400, e))?;
+    // Proof that the caller holds the key it names.
+    verify(&vk, &sig, "POST", url, "", &dev, &ch, body)?;
+    if let Some(code) = &state.cfg.invite
+        && n.invite.as_deref() != Some(code.as_str())
+    {
+        return Err(Fail::new(403, "this relay needs an invite code"));
+    }
+    state
+        .creates
+        .take(ip)
+        .map_err(|_| Fail::new(429, "too many new workspaces from this address"))?;
+    if state.db.workspaces()? >= state.cfg.max_workspaces {
+        return Err(Fail::new(507, "this relay is full"));
+    }
+    let mut raw = [0u8; 16];
+    getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
+    let ws = format!("w{}", hex(&raw));
+    state.db.create(&ws, &dev, &n.key, now())?;
+    json(201, &Created { workspace: ws })
+}
+
+/// The one query a mail call takes: `notify=<kind>`, from a closed list.
+fn notify_kind(query: &str) -> Result<Option<String>, Fail> {
+    if query.is_empty() {
+        return Ok(None);
+    }
+    match query.split_once('=') {
+        Some(("notify", k)) if proto::NOTIFY_KINDS.contains(&k) => Ok(Some(k.to_owned())),
+        _ => Err(Fail::new(
+            400,
+            "notify must be one of approval, session or message",
+        )),
+    }
+}
+
+fn member(state: &State, ws: &str, me: &str, other: &str) -> Result<(), Fail> {
+    if !proto::name_ok(other) {
+        return Err(Fail::new(400, "not a device id"));
+    }
+    if other == me {
+        return Err(Fail::new(400, "a device can't send to itself"));
+    }
+    if state.db.key(ws, other)?.is_none() {
+        return Err(Fail::new(404, "no such device in this workspace"));
+    }
+    Ok(())
+}
+
+fn full(f: &Full) -> Fail {
+    match f {
+        Full::Workspace => Fail::new(507, "this workspace is at its size cap"),
+        Full::Mailbox => Fail::new(507, "that mailbox is full"),
+    }
+}
+
+fn mail(
+    state: &State,
+    ws: &str,
+    me: &str,
+    to: &str,
+    query: &str,
+    body: &[u8],
+) -> Result<Reply, Fail> {
+    let cfg = &state.cfg;
+    member(state, ws, me, to)?;
+    let kind = notify_kind(query)?;
+    if body.len() as u64 > cfg.frame_bytes {
+        return Err(Fail::new(413, "a frame is too large"));
+    }
+    proto::check_sealed(body, me, to).map_err(|e| Fail::new(400, e))?;
+    let count = state
+        .db
+        .put(
+            ws,
+            me,
+            to,
+            kind.as_deref(),
+            body,
+            now(),
+            cfg.workspace_bytes,
+            cfg.mailbox_frames,
+        )?
+        .map_err(|f| full(&f))?;
+    if let Some(kind) = kind {
+        // A full queue drops the push: the next one carries the count again.
+        let _ = state.push_tx.try_send(Job {
+            ws: ws.to_owned(),
+            dev: to.to_owned(),
+            kind,
+            count,
+        });
+    }
+    json(201, &serde_json::json!({ "left": true }))
+}
+
+fn bundle_in(
+    state: &State,
+    ws: &str,
+    me: &str,
+    to: &str,
+    name: &str,
+    body: &[u8],
+) -> Result<Reply, Fail> {
+    let cfg = &state.cfg;
+    if !cfg.bundles || !state.db.bundles_on(ws)? {
+        return Err(Fail::new(403, "git bundles are off for this workspace"));
+    }
+    member(state, ws, me, to)?;
+    if !proto::name_ok(name) {
+        return Err(Fail::new(400, "not a bundle name"));
+    }
+    if body.len() as u64 > cfg.bundle_bytes {
+        return Err(Fail::new(413, "a bundle part is too large"));
+    }
+    proto::check_sealed(body, me, to).map_err(|e| Fail::new(400, e))?;
+    state
+        .db
+        .put_bundle(ws, me, to, name, body, now(), cfg.workspace_bytes)?
+        .map_err(|f| full(&f))?;
+    json(201, &serde_json::json!({ "kept": true }))
+}
+
+fn sweep(state: &State) {
+    let mut last = lock(&state.swept);
+    if last.elapsed() < Duration::from_secs(60) {
+        return;
+    }
+    *last = Instant::now();
+    let t = now();
+    let _ = state.db.sweep(
+        t.saturating_sub(state.cfg.frames_days * 86_400),
+        t.saturating_sub(state.cfg.bundles_days * 86_400),
+    );
+    let i = Instant::now();
+    lock(&state.challenges).retain(|_, until| *until > i);
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
+}
