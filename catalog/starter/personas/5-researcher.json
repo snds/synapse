@@ -4,7 +4,7 @@
   "number": 5,
   "name": "Researcher or analyst",
   "summary": "Finding, weighing and citing sources.",
-  "method": "Synapse's research harness",
+  "method": "The research-harness default",
   "filing": "Zettelkasten",
   "gate": "Every claim has a source",
   "items": [

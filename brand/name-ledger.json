@@ -311,16 +311,6 @@
   },
   {
    "root": "repo",
-   "path": "catalog/starter/personas/5-researcher.json",
-   "kinds": {}
-  },
-  {
-   "root": "repo",
-   "path": "catalog/starter/personas/8-founder.json",
-   "kinds": {}
-  },
-  {
-   "root": "repo",
    "path": "catalog/surfaces.json",
    "kinds": {
     "mention": 7
