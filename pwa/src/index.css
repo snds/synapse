@@ -1,0 +1,8 @@
+/* Unicron (D89, D90), then the desktop app's own theme layer: one file holds Synapse's colours. */
+@import "@unicron/ui/styles";
+@import "../../app/src/app-extension.css";
+
+@layer base {
+  html, body, #root { min-height: 100%; }
+  body { -webkit-font-smoothing: antialiased; }
+}

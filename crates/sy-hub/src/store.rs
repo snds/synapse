@@ -83,6 +83,18 @@ pub const STEPS: &[&str] = &[
                         route TEXT, sent_at INTEGER, heard TEXT, seen_at INTEGER);
      CREATE TABLE remote_events (device TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL,
                                  json TEXT NOT NULL, PRIMARY KEY (device, seq));",
+    // 7 (L5.13): pairing. Each trusted key's scope (`full` for a desktop, `phone` for a scoped
+    // key), its name, a phone's X25519 key, and the roster entry that vouched for it; the joins
+    // with their 24-hour undo; the roster notes this hub issued, to send; the notes applied.
+    // Only `sy_hub::roster` and `sy_hub::pair` write them.
+    "ALTER TABLE lease_keys ADD COLUMN scope TEXT NOT NULL DEFAULT 'full';
+     ALTER TABLE lease_keys ADD COLUMN name TEXT;
+     ALTER TABLE lease_keys ADD COLUMN link TEXT;
+     ALTER TABLE lease_keys ADD COLUMN entry TEXT;
+     CREATE TABLE joins (device TEXT PRIMARY KEY, key TEXT NOT NULL, at INTEGER NOT NULL,
+                         undo_until INTEGER NOT NULL, state TEXT NOT NULL, json TEXT NOT NULL);
+     CREATE TABLE roster_notes (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL);
+     CREATE TABLE roster_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL);",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

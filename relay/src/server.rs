@@ -10,6 +10,10 @@
 //!   a cap on frames waiting in one mailbox, and request rates per address and per device.
 //! - **Who may do what.** Only a workspace's members may leave frames in it, and only a mailbox's
 //!   own device may take from it, each proved by a signature over a fresh challenge.
+//! - **Pairing's meeting place** (L5.13). A device that is pairing has no key the relay knows yet,
+//!   so pairing's messages go to names only the two devices can work out (`pair-<id>-d`, `-p`),
+//!   held in memory for [`proto::PAIR_SECS`], at most [`proto::PAIR_WAITING`] each, and only in
+//!   pairing's sealed shapes ([`proto::check_pairing`]).
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -170,6 +174,9 @@ struct Job {
     count: u64,
 }
 
+/// Pairing messages waiting under one name, with when the name was first used.
+type Waiting = (Instant, Vec<Vec<u8>>);
+
 struct State {
     cfg: Config,
     db: Db,
@@ -184,6 +191,8 @@ struct State {
     started: Instant,
     /// Held while a home relay is being linked, so two devices can't both link it.
     linking: Mutex<()>,
+    /// Pairing's messages by name, with when the name was first used (L5.13). Memory only.
+    pairs: Mutex<HashMap<String, Waiting>>,
 }
 
 /// A refusal: a status and a sentence.
@@ -274,6 +283,7 @@ impl Relay {
             swept: Mutex::new(Instant::now()),
             started: Instant::now(),
             linking: Mutex::default(),
+            pairs: Mutex::default(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let workers = (0..state.cfg.threads.max(1))
@@ -467,6 +477,8 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
         ),
         ("POST", ["v1", "challenge"]) => challenge(state),
         ("POST", ["v1", "workspaces"]) => create(state, req, ip, &url, body),
+        ("POST", ["v1", "pair", name]) => pair_put(state, name, body),
+        ("POST", ["v1", "pair", name, "take"]) => pair_take(state, name),
         _ => {
             let (ws, me) = authed(state, req, &method, &url, body)?;
             sweep(state);
@@ -936,6 +948,47 @@ fn bundle_in(
         .put_bundle(ws, me, to, name, body, now(), cfg.workspace_bytes)?
         .map_err(|f| full(&f))?;
     json(201, &serde_json::json!({ "kept": true }))
+}
+
+/// The most pairing names held at once.
+const PAIRS_MAX: usize = 10_000;
+
+fn pair_put(state: &State, name: &str, body: &[u8]) -> Result<Reply, Fail> {
+    if !proto::pair_name_ok(name) {
+        return Err(Fail::new(404, "no such call"));
+    }
+    proto::check_pairing(body).map_err(|e| Fail::new(400, e))?;
+    let mut pairs = lock(&state.pairs);
+    let life = Duration::from_secs(proto::PAIR_SECS);
+    pairs.retain(|_, (at, _)| at.elapsed() < life);
+    if pairs.len() >= PAIRS_MAX && !pairs.contains_key(name) {
+        return Err(Fail::new(507, "too many pairings at once"));
+    }
+    let (_, waiting) = pairs
+        .entry(name.to_owned())
+        .or_insert_with(|| (Instant::now(), Vec::new()));
+    if waiting.len() >= proto::PAIR_WAITING {
+        return Err(Fail::new(507, "that pairing mailbox is full"));
+    }
+    waiting.push(body.to_vec());
+    json(201, &serde_json::json!({ "kept": true }))
+}
+
+fn pair_take(state: &State, name: &str) -> Result<Reply, Fail> {
+    if !proto::pair_name_ok(name) {
+        return Err(Fail::new(404, "no such call"));
+    }
+    let mut pairs = lock(&state.pairs);
+    let life = Duration::from_secs(proto::PAIR_SECS);
+    let taken = match pairs.get_mut(name) {
+        Some((at, waiting)) if at.elapsed() < life => std::mem::take(waiting),
+        _ => Vec::new(),
+    };
+    let b64 = base64::engine::general_purpose::STANDARD;
+    json(
+        200,
+        &taken.iter().map(|m| b64.encode(m)).collect::<Vec<_>>(),
+    )
 }
 
 fn sweep(state: &State) {

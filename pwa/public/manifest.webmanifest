@@ -1,0 +1,9 @@
+{
+  "name": "Synapse",
+  "short_name": "Synapse",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1C181A",
+  "theme_color": "#1C181A"
+}

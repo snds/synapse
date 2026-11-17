@@ -4,9 +4,9 @@
 //! remote. Each of those is untrusted transport. It sees which devices talk, when, and how much,
 //! never what.
 //!
-//! - **Keys.** Each hub's link key is the X25519 form of its ed25519 device key (the interim lease
-//!   key until pairing, L5.13, makes device keys). A peer's link key is read from its ed25519 public
-//!   key in the trusted roster (`lease::trust`). So one roster decides who may sign, send and read,
+//! - **Keys.** Each hub's link key is the X25519 form of its ed25519 device key
+//!   ([`crate::device_key`]). A peer's link key is read from its ed25519 public
+//!   key in the trusted roster ([`crate::roster`], filled by pairing). So one roster decides who may sign, send and read,
 //!   and removing a device (`lease::remove_device`) stops all three.
 //! - **The box.** A fresh ephemeral X25519 key per frame. The frame key comes from HKDF-SHA256 over
 //!   two Diffie-Hellman results, ephemeral-to-receiver and sender-to-receiver, bound to both device
@@ -54,7 +54,7 @@ pub struct LinkKey {
 impl LinkKey {
     /// The link key for this hub's device key.
     pub fn load(store: &Store) -> Result<LinkKey, String> {
-        Ok(LinkKey::from_signing(&crate::lease_key::load_or_make(
+        Ok(LinkKey::from_signing(&crate::device_key::load_or_make(
             store.dir(),
         )?))
     }

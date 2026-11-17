@@ -1933,5 +1933,6 @@ mod contend;
 mod handoff;
 mod hub;
 mod lease;
+mod pair;
 mod stream;
 mod transport;

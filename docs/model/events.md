@@ -77,8 +77,8 @@ Encryption is the transport's job (L5.9, L5.10; security review LS12). Built: [t
 
 ### The signing seam
 
-- `stream::Signer` is the seam. **Pairing (L5.13) fills it** with the device key.
-- Until then, `InterimKey` signs with the hub's interim lease key (`lease-key.interim`, from L5.4). Leases and the stream use one key and one roster of trusted keys.
+- `stream::Signer` is the seam. The hub's device key (`device_key::DeviceKey`, made by L5.13) fills it. `InterimKey` is its old name.
+- Leases and the stream use one key and one roster of trusted keys. A phone's key may not send a stream (LS14).
 - The signature covers a domain tag, the version, the device, the range, every event and the key's id.
 
 ## Arriving from another machine

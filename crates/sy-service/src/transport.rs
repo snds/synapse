@@ -7,14 +7,15 @@
 //!   or one that matches no route: its state stays here.
 //! - **No secret here.** The hub gets a classing function, never the policy file or a credential.
 //!
-//! The links (the network, the relay, git) are added by the caller once pairing (L5.13) has given
-//! peers their addresses and keys; until then a transport here has no one to talk to.
+//! The links (the network, the relay, git) are added by the caller. Pairing (L5.13) fills the
+//! roster of devices it talks to; until a device is paired, a transport here has no one to talk to.
 
 use std::path::Path;
 
 use sy_access::policy::{Policy, Remote, parse_remote};
+use sy_session::device_key::DeviceKey;
 use sy_session::registry::Store;
-use sy_session::stream::{ByRemotes, InterimKey, Walls};
+use sy_session::stream::{ByRemotes, Walls};
 use sy_session::transport::Transport;
 
 /// The class of a repository with these remote URLs under `policy`. `None` keeps it here.
@@ -44,13 +45,13 @@ pub fn walls_for(policy: Option<Policy>) -> impl Walls + 'static {
     ByRemotes::new(move |urls: &[String]| class_of(policy.as_ref(), urls))
 }
 
-/// This hub's transport, walled by the access policy and signed with the hub's key. It has no
+/// This hub's transport, walled by the access policy and signed with the hub's device key. It has no
 /// links yet; the caller adds them in order.
 pub fn transport(store: &Store, access: &Path) -> Result<Transport, String> {
     Transport::new(
         store,
         Box::new(walls(access)),
-        Box::new(InterimKey::load(store)?),
+        Box::new(DeviceKey::load(store)?),
     )
 }
 

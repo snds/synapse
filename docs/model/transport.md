@@ -54,7 +54,7 @@ Every frame is sealed on this device for one other device before any route sees 
 Routes, the relay, Cloudflare and git remotes are untrusted transport.
 They see which devices talk, when, and how much. They never see what.
 
-- **Keys.** A hub's link key is the X25519 form of its device key. Until pairing (L5.13), that is the interim lease key. A peer's link key comes from its key in the trusted roster (`lease::trust`). So one roster decides who may sign, send and read, and removing a device (`lease::remove_device`) stops all three.
+- **Keys.** A hub's link key is the X25519 form of its device key. A peer's link key comes from its key in the trusted roster, which pairing fills ([pairing.md](pairing.md)). Only desktops (the `full` scope) get hub frames. So one roster decides who may sign, send and read, and removing a device (`lease::remove_device`) stops all three.
 - **The box.** Each frame gets a fresh ephemeral key. The frame key comes from HKDF-SHA256 over two key exchanges, ephemeral-to-receiver and sender-to-receiver, bound to both device ids. Only the named sender could make it and only the named receiver can open it. The body is XChaCha20-Poly1305; the header is authenticated with it.
 - **The test.** `every_frame_is_sealed_before_any_link_sees_it` plants a canary in a repository's path, a session id, a lease's item and a claim. It captures every frame the relay saw and every frame in the git remote. None holds the canary, the session id or any field name. Only the receiver opens its frame; a changed frame or a forged sender doesn't open.
 

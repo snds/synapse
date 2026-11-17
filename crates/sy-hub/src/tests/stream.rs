@@ -417,7 +417,14 @@ fn a_signed_batch_is_accepted_only_by_a_paired_hub_in_order() {
     let personal = |_: &str| Some(SENDABLE.to_owned());
     let first = stream::outbound(&a, &personal, &key, 0, 100).unwrap();
     assert_eq!(first.signature.alg, "ed25519");
-    assert!(first.signature.key.ends_with("-interim"));
+    // Signed with the device key, named by device and fingerprint (L5.13).
+    assert!(
+        first
+            .signature
+            .key
+            .starts_with(&format!("{}-", a.device().unwrap()))
+    );
+    assert!(!first.signature.key.ends_with("-interim"));
 
     // Not paired yet: refused.
     let e = stream::accept(&b, &first, 0).unwrap_err();

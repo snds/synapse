@@ -84,6 +84,55 @@ pub fn check_sealed(frame: &[u8], from: &str, to: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The largest pairing message (L5.13): a hello or a welcome with a few roster entries.
+pub const PAIR_BYTES: usize = 64 * 1024;
+/// The most pairing messages waiting under one name.
+pub const PAIR_WAITING: usize = 8;
+/// How long a pairing name lives after its first message, in seconds: the code's two minutes and
+/// the five to confirm, with room.
+pub const PAIR_SECS: u64 = 600;
+
+/// Whether `name` is a pairing mailbox: `pair-<22 base64url characters>-d` or `-p`.
+pub fn pair_name_ok(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("pair-") else {
+        return false;
+    };
+    let Some((id, side)) = rest.rsplit_once('-') else {
+        return false;
+    };
+    (side == "d" || side == "p")
+        && id.len() == 22
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Checks a pairing message (Stage L item L5.13) is one of pairing's own shapes, sealed: the relay
+/// keeps nothing readable here either. An offer, a hello and a welcome carry a 12-byte nonce and
+/// an AES-GCM body at least as long as its tag; a hello also a 32-byte temporary key.
+pub fn check_pairing(msg: &[u8]) -> Result<(), String> {
+    use sy_hub::pair::Msg;
+    if msg.len() > PAIR_BYTES {
+        return Err("a pairing message is too large".to_owned());
+    }
+    let m: Msg = serde_json::from_slice(msg).map_err(|_| "not a pairing message".to_owned())?;
+    let b64u = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let len = |s: &str| b64u.decode(s).map(|v| v.len()).ok();
+    let sealed = |v: u32, n: &str, b: &str| {
+        v == sy_hub::pair::VERSION && len(n) == Some(12) && len(b).is_some_and(|x| x >= 16)
+    };
+    let ok = match &m {
+        Msg::Offer { v, n, b } | Msg::Welcome { v, n, b } => sealed(*v, n, b),
+        Msg::Hello { v, e, n, b } => sealed(*v, n, b) && len(e) == Some(32),
+        Msg::Cancel { v } => *v == sy_hub::pair::VERSION,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err("not a sealed pairing message".to_owned())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Challenge {

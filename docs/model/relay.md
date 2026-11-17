@@ -80,6 +80,21 @@ The domain prefix and the NUL bytes keep these signatures from ever reading as a
 
 `client::Client` is the hub's `Mailbox`: `RelayLink::new(device, RelayKind::Hosted, Box::new(client))` puts the relay in the transport's order of routes.
 
+## Pairing's meeting place (L5.13)
+
+A device that is pairing has no key the relay knows yet, so its messages can't use the signed mailboxes.
+They go to a meeting place instead ([pairing.md](pairing.md)):
+
+| Call | What it does |
+|---|---|
+| `POST /v1/pair/<name>` | Leaves one pairing message under `<name>` (`pair-<22 base64url>-d` or `-p`) |
+| `POST /v1/pair/<name>/take` | Takes the messages waiting under `<name>`, as a list of base64 strings |
+
+- No signature: the names come from the QR's random id or from the typed code through PBKDF2, so only the two devices can work them out.
+- Only pairing's sealed shapes are kept (`proto::check_pairing`): an offer, hello or welcome with a 12-byte nonce and a sealed body, a hello's 32-byte key, or a cancel. Anything else, or an extra field, is refused with 400.
+- In memory only, for 10 minutes from a name's first message; at most 8 messages per name, 64 KB each, and 10,000 names at once (507 past that). The address rate limit applies.
+- `client::PairBox` is the hub's `Mailbox` for it. The phone's `pwa/src/pair/mailbox.ts` calls the same two routes.
+
 ## Git bundles (D257)
 
 A device leaves sealed git bundles for another, so two devices never online together still sync.
@@ -121,7 +136,7 @@ No capture and nothing on the relay's disk holds the canary, the session id, a f
 The test first checks that its scanner does find each of these when they are there.
 Each device still opens what was meant for it.
 
-Pairing secrets (L5.13) and recovery kits (L5.15) don't cross a relay yet. Persona credentials and LiteLLM keys never sync. Anything that later crosses the relay must be added to this test.
+Pairing's messages (L5.13) cross only sealed; the pairing secret itself never does (`sy-hub` `tests::pair::ls14_no_private_key_or_secret_crosses_the_relay`). Recovery kits (L5.15) don't cross a relay yet. Persona credentials and LiteLLM keys never sync. Anything that later crosses the relay must be added to this test.
 
 ## A home relay: linking it (L5.11, D270)
 
@@ -165,7 +180,7 @@ The container and its templates are in [deploy/](../../deploy/README.md).
 |---|---|
 | L5.11 the home-server container | Built: the `relay` build profile, `--health`, linking above, and [deploy/](../../deploy/README.md) |
 | L5.12 the update helper | The container in `deploy/`; it adds its part to the same program and image |
-| L5.13 pairing | `Client::create` on the first desktop (for a home relay, `link::connect_home`), then `Client::admit` with each new device's id and key. Pass the trusted device's `relay-link.json` record to the new device, which saves it with `link::adopt` |
+| L5.13 pairing | The meeting place above (`PairBox`); then `Client::create` on the first desktop (for a home relay, `link::connect_home`), then `Client::admit` with each new device's id and key. The pairing desktop passes its `relay-link.json` record in the sealed welcome (`Offer::with_relay_link`); a desktop that joins saves it with `link::adopt` (`relay/tests/pair.rs`) |
 | L5.14 the phone | The protocol above, done with WebCrypto (Ed25519 for signing in); `POST /v1/push` with the `PushSubscription`; `?notify=approval` on the desktop's side; `push::decrypt` is the reference for reading a push |
 | L5.18 device removal | `Client::remove` drops the device's mailbox, bundles and push subscription on the relay |
 | L5.19 Coordination and Devices | `/v1/about` and `/v1/usage` for what the relay sees and holds |
