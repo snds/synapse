@@ -997,7 +997,7 @@
    "root": "repo",
    "path": "crates/sy-source/tests/adopt.rs",
    "kinds": {
-    "path": 1
+    "path": 2
    }
   },
   {
@@ -1070,6 +1070,13 @@
    "path": "crates/sy-write/src/lib.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-write/src/provenance/tests.rs",
+   "kinds": {
+    "path": 1
    }
   },
   {

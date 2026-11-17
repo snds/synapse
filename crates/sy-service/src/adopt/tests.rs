@@ -224,3 +224,106 @@ fn ls7_a_copy_placed_in_project_work_is_refused() {
     assert!(err.contains("project"), "{err}");
     assert!(w.store.list().unwrap().is_empty());
 }
+
+/// L2.6: after the proposal is applied, `adopt_provenance` says where the item came from, and
+/// `adopt_revert` takes it back: files, folders, lock entry, with a closing verdict on its row.
+#[test]
+fn provenance_then_revert_through_the_service() {
+    let w = world();
+    let before: Vec<_> = walk(&w.ws);
+    let g = preview(&w.ws, &w.cx, &json!({"source": "up", "item": "skills/tdd"})).unwrap();
+    let hash = g["gate"]["hash"].as_str().unwrap().to_owned();
+    let yes = propose(
+        &w.ws,
+        &w.cx,
+        &w.store,
+        &json!({"source": "up", "item": "skills/tdd", "hash": hash,
+                "consent": ["script:scripts/check.py"]}),
+        NOW,
+    )
+    .unwrap();
+    let mut saved = w
+        .store
+        .load(yes["proposal"]["id"].as_str().unwrap())
+        .unwrap();
+    let done = crate::reviewed::apply(&w.ws, &mut saved, std::time::Duration::ZERO).unwrap();
+    saved.mark_applied(&done);
+    w.store.update(&saved).unwrap();
+
+    let one = provenance(&w.ws, &json!({"source": "up", "item": "skills/tdd"})).unwrap();
+    let p = &one["provenance"];
+    assert_eq!(p["licence"], "MIT");
+    assert_eq!(p["path"], "03-skills/tdd");
+    assert_eq!(p["pin"]["state"], "matches");
+    assert_eq!(p["change"]["origin"], "adopt");
+    assert_eq!(
+        p["change"]["id"].as_str(),
+        saved.record.as_ref().unwrap().ledger_id.as_deref()
+    );
+    let by_path = provenance(&w.ws, &json!({"path": "03-skills/tdd/scripts/check.py"})).unwrap();
+    assert_eq!(by_path["provenance"], *p);
+    let every = provenance(&w.ws, &json!({})).unwrap();
+    assert_eq!(every["items"].as_array().unwrap().len(), 1);
+    assert!(provenance(&w.ws, &json!({"source": "up"})).is_err());
+
+    let undone = revert(
+        &w.ws,
+        &w.store,
+        &json!({"source": "up", "item": "skills/tdd"}),
+        "2026-11-17T11:00:00Z",
+        Ok,
+    )
+    .unwrap();
+    assert_eq!(undone.state, sy_write::store::State::Undone);
+    assert_eq!(
+        w.store.load(&undone.id).unwrap().state,
+        sy_write::store::State::Undone
+    );
+    // The ledger (made by the adopt) keeps its row and verdict; everything else is as before.
+    let ledger = std::fs::read_to_string(w.ws.join(sy_write::ledger::LEDGER)).unwrap();
+    assert_eq!(ledger.lines().count(), 2, "{ledger}");
+    let after: Vec<_> = walk(&w.ws)
+        .into_iter()
+        .filter(|(p, _)| p != sy_write::ledger::LEDGER)
+        .collect();
+    assert_eq!(after, before);
+    assert!(
+        provenance(&w.ws, &json!({"source": "up", "item": "skills/tdd"})).unwrap()["provenance"]
+            .is_null()
+    );
+    // Nothing left to revert.
+    assert!(
+        revert(
+            &w.ws,
+            &w.store,
+            &json!({"source": "up", "item": "skills/tdd"}),
+            "t",
+            Ok
+        )
+        .is_err()
+    );
+}
+
+/// Every folder and file under `root`, sorted, with each file's bytes.
+fn walk(root: &Path) -> Vec<(String, Option<Vec<u8>>)> {
+    fn go(root: &Path, dir: &Path, out: &mut Vec<(String, Option<Vec<u8>>)>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let rel = e
+                .path()
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            if e.file_type().unwrap().is_dir() {
+                out.push((format!("{rel}/"), None));
+                go(root, &e.path(), out);
+            } else {
+                out.push((rel, Some(std::fs::read(e.path()).unwrap())));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(root, root, &mut out);
+    out.sort();
+    out
+}

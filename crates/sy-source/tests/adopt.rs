@@ -73,7 +73,8 @@ fn layout() -> sy_model::layout::Layout {
     .unwrap()
 }
 
-/// Every file under `root`, with its bytes.
+/// The whole tree under `root`: every file with its bytes, and every folder (its path ends in `/`,
+/// with no bytes), so a folder left behind counts as a difference (L2.6).
 fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -84,6 +85,7 @@ fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
                 format!("{prefix}/{name}")
             };
             if e.file_type().unwrap().is_dir() {
+                out.insert(format!("{rel}/"), Vec::new());
                 walk(&e.path(), &rel, out);
             } else {
                 out.insert(rel, std::fs::read(e.path()).unwrap());
@@ -181,7 +183,11 @@ fn x6_adopt_then_revert_restores_the_exact_bytes() {
     assert_eq!(e.commit, g.commit);
 
     sy_write::undo(&x.ws, &applied).unwrap();
-    assert_eq!(tree(&x.ws), before, "every file is back, byte for byte");
+    assert_eq!(
+        tree(&x.ws),
+        before,
+        "every file and folder is back, byte for byte"
+    );
 }
 
 /// X6 through the saved proposal and the change ledger (L1.5): the ledger gains its row and a
@@ -222,8 +228,7 @@ fn x6_through_the_store_and_the_ledger() {
     let applied =
         sy_write::ledger::apply(&x.ws, &mut saved, Duration::ZERO, "2026-11-17T10:01:00Z").unwrap();
     assert!(x.ws.join(".claude/skills/tdd/SKILL.md").exists());
-    saved.state = sy_write::store::State::Applied;
-    saved.written = applied.written.iter().map(|c| c.path.clone()).collect();
+    saved.mark_applied(&applied);
     sy_write::ledger::undo(&x.ws, &saved, "2026-11-17T10:02:00Z").unwrap();
     let mut after = tree(&x.ws);
     let ledger = after.remove("06-context/change-ledger.jsonl").unwrap();
@@ -231,6 +236,122 @@ fn x6_through_the_store_and_the_ledger() {
     want.remove("06-context/change-ledger.jsonl");
     assert_eq!(after, want);
     assert_eq!(String::from_utf8(ledger).unwrap().lines().count(), 2);
+}
+
+/// Adopts `item` through the store and the ledger, as the service does.
+fn adopt_saved(
+    x: &Setup,
+    store: &sy_write::store::Store,
+    item: &str,
+    ts: &str,
+) -> sy_write::store::Saved {
+    let l = lock(&x.ws);
+    let g = adopt::preview(&x.ws, &x.cx, &l, None, &ask(item)).unwrap();
+    let a = adopt::propose(
+        &x.ws,
+        &x.cx,
+        &l,
+        None,
+        &ask(item),
+        &Answer {
+            hash: g.hash,
+            consent: g.tools.iter().map(|t| t.id.clone()).collect(),
+        },
+        "2026-11-17",
+    )
+    .unwrap();
+    let meta = sy_write::store::Meta {
+        record: Some(sy_source::listen::adopt_record(
+            &a.proposal,
+            "synapse",
+            "test",
+        )),
+        ..sy_write::store::Meta::default()
+    };
+    let mut saved = store.save_with(&a.proposal, ts, &meta).unwrap();
+    let applied = sy_write::ledger::apply(&x.ws, &mut saved, Duration::ZERO, ts).unwrap();
+    saved.mark_applied(&applied);
+    store.update(&saved).unwrap();
+    saved
+}
+
+/// L2.6: an adopted item says where it came from (source, commit, hash, licence, date and its
+/// ledger row), and reverting it after a later adoption takes back only it: its files, its
+/// folders and its lock entry, with a closing verdict on its row. X6 over the whole tree.
+#[test]
+fn l2_6_provenance_then_revert_one_of_two_restores_the_whole_tree() {
+    let x = setup(&[
+        ("LICENSE", MIT),
+        ("skills/tdd/SKILL.md", SKILL),
+        ("skills/tdd/scripts/check.sh", "#!/bin/sh\necho ok\n"),
+        ("skills/lint/SKILL.md", "---\nname: lint\n---\nLint it.\n"),
+    ]);
+    write(&x.ws, "06-context/change-ledger.jsonl", "");
+    let store = sy_write::store::Store::at(&x.ws.parent().unwrap().join("proposals"));
+    let before = tree(&x.ws);
+    let tdd = adopt_saved(&x, &store, "skills/tdd", "2026-11-17T10:00:00Z");
+    let lint = adopt_saved(&x, &store, "skills/lint", "2026-11-17T10:05:00Z");
+
+    let p = sy_write::provenance::of(&x.ws, "up", "skills/tdd")
+        .unwrap()
+        .unwrap();
+    assert_eq!(p.location.as_deref(), x.up.to_str());
+    assert_eq!(p.commit.as_deref().map(str::len), Some(40));
+    assert!(p.hash.starts_with("sha256:"));
+    assert_eq!(p.licence, "MIT");
+    assert_eq!(p.adopted, "2026-11-17");
+    assert_eq!(p.pin, sy_write::provenance::Pin::Matches);
+    let row = p.change.unwrap();
+    assert_eq!(
+        Some(&row.id),
+        tdd.record.as_ref().unwrap().ledger_id.as_ref()
+    );
+    assert_eq!(row.origin.as_deref(), Some("adopt"));
+    let by_file = sy_write::provenance::of_path(&x.ws, ".claude/skills/tdd/scripts/check.sh")
+        .unwrap()
+        .unwrap();
+    assert_eq!(by_file.item, "skills/tdd");
+
+    let found = sy_write::provenance::adopting(&x.ws, &store, "up", "skills/tdd").unwrap();
+    assert_eq!(found.id, tdd.id);
+    sy_write::ledger::revert(&x.ws, &found, "2026-11-17T11:00:00Z").unwrap();
+    assert!(!x.ws.join(".claude/skills/tdd").exists());
+    assert!(
+        sy_write::provenance::of(&x.ws, "up", "skills/tdd")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        sy_write::provenance::of(&x.ws, "up", "skills/lint")
+            .unwrap()
+            .is_some()
+    );
+
+    sy_write::ledger::revert(&x.ws, &lint, "2026-11-17T11:05:00Z").unwrap();
+    let mut after = tree(&x.ws);
+    let ledger = after.remove("06-context/change-ledger.jsonl").unwrap();
+    let mut want = before.clone();
+    want.remove("06-context/change-ledger.jsonl");
+    // The lock went through two merges, so it's in the engine's own form; its content is as before.
+    let lock_now = after.remove(FILE).unwrap();
+    want.remove(FILE);
+    assert_eq!(after, want, "every other file and folder, byte for byte");
+    assert_eq!(
+        sy_model::sources::parse(std::str::from_utf8(&lock_now).unwrap())
+            .unwrap()
+            .sorted(),
+        sy_model::sources::parse(
+            &String::from_utf8(before[FILE].clone())
+                .unwrap()
+                .replace("\r\n", "\n")
+        )
+        .unwrap()
+        .sorted()
+    );
+    // Two rows, two closing verdicts; nothing edited.
+    let ledger = String::from_utf8(ledger).unwrap();
+    assert_eq!(ledger.lines().count(), 4, "{ledger}");
+    assert_eq!(ledger.matches("\"regressed\"").count(), 2);
 }
 
 /// X7: a skill with hidden Unicode is stopped at the adopt gate.

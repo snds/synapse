@@ -6,11 +6,15 @@
 //!   refuse to read.
 //! - The migration from Claude Code's plugin settings is a proposal too. A lock on disk that
 //!   doesn't read is never overwritten by it.
+//! - **Provenance stamps** (Stage L item L2.6): when a proposal that adds or changes an entry is
+//!   applied, the entry's `change` names the change-ledger row that recorded it ([`stamp`]).
+//! - **Taking a change back** when the lock moved since ([`take_back`]): only what that change
+//!   touched goes back, and only if it is still as the change left it.
 
 use std::path::Path;
 
 use sy_model::sources::migrate::{ClaudePlugins, Report, from_claude_plugins};
-use sy_model::sources::{FILE, SourcesLock, parse};
+use sy_model::sources::{FILE, LockEntry, SourcesLock, parse};
 
 use crate::{Change, Proposal};
 
@@ -80,6 +84,109 @@ pub fn propose_migration(
     }
     let p = propose(root, &lock, "Bring plugin sources into sources.lock", &why)?;
     Ok((p, report))
+}
+
+/// A lock's text after a proposal, with every entry the proposal adds or changes stamped with
+/// `change`, the change-ledger row that records it (L2.6). An entry that already names its row
+/// keeps it. None when nothing needs a stamp, or when either text doesn't read as a lock.
+pub fn stamp(before: &[u8], after: &[u8], change: &str) -> Option<Vec<u8>> {
+    let after_lock = read_bytes(after).ok()?;
+    let before_lock = if before.is_empty() {
+        SourcesLock::default()
+    } else {
+        read_bytes(before).ok()?
+    };
+    let mut stamped = after_lock.clone();
+    let mut any = false;
+    for e in stamped.entries.iter_mut().filter(|e| e.change.is_none()) {
+        let unchanged = before_lock
+            .entries
+            .iter()
+            .any(|b| same_item(b, e) && b == &*e);
+        if !unchanged {
+            e.change = Some(change.to_owned());
+            any = true;
+        }
+    }
+    if !any {
+        return None;
+    }
+    let text = stamped.sorted().to_text();
+    parse(&text).ok()?;
+    Some(text.into_bytes())
+}
+
+fn same_item(a: &LockEntry, b: &LockEntry) -> bool {
+    a.item.source == b.item.source && a.item.path == b.item.path
+}
+
+/// The lock `now` with one change taken back: each entry, source and preference list the change
+/// made different from `before` goes back to how it was in `before` (an entry it added goes away).
+/// Everything else in `now` stays, so a later change to another item survives the revert (L2.6).
+///
+/// Refused with `sources.lock (<the part>)` when something the change touched is no longer as it
+/// left it (`after`): someone changed it since, and taking it back would lose that.
+pub fn take_back(
+    now: &SourcesLock,
+    before: &SourcesLock,
+    after: &SourcesLock,
+) -> Result<SourcesLock, String> {
+    let moved = |what: String| format!("{FILE} ({what})");
+    let mut out = now.clone();
+    // Entries, by their item key.
+    let mut keys: Vec<(String, String)> = before
+        .entries
+        .iter()
+        .chain(&after.entries)
+        .map(|e| (e.item.source.clone(), e.item.path.clone()))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    let find = |l: &SourcesLock, k: &(String, String)| {
+        l.entries
+            .iter()
+            .find(|e| e.item.source == k.0 && e.item.path == k.1)
+            .cloned()
+    };
+    for k in &keys {
+        let (b, a) = (find(before, k), find(after, k));
+        if b == a {
+            continue;
+        }
+        if find(now, k) != a {
+            return Err(moved(format!("the entry for {}/{}", k.0, k.1)));
+        }
+        out.entries
+            .retain(|e| !(e.item.source == k.0 && e.item.path == k.1));
+        out.entries.extend(b);
+    }
+    // Sources, by id.
+    let mut ids: Vec<&str> = before
+        .sources
+        .iter()
+        .chain(&after.sources)
+        .map(|s| s.id.as_str())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids {
+        let (b, a) = (before.source(id), after.source(id));
+        if b == a {
+            continue;
+        }
+        if now.source(id) != a {
+            return Err(moved(format!("the source {id}")));
+        }
+        out.sources.retain(|s| s.id != id);
+        out.sources.extend(b.cloned());
+    }
+    if before.prefer != after.prefer {
+        if now.prefer != after.prefer {
+            return Err(moved("the order of preference".to_owned()));
+        }
+        out.prefer = before.prefer.clone();
+    }
+    Ok(out.sorted())
 }
 
 #[cfg(test)]

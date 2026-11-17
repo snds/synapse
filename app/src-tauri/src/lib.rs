@@ -228,6 +228,9 @@ const ALLOWED: &[&str] = &[
     // "Gather what I already know" (Stage L item L1.7): a note or skill drafted from local sources.
     "gather_start",
     "gather_run",
+    // Provenance and exact revert (L2.6): where an adopted item came from, and taking it back.
+    "adopt_provenance",
+    "adopt_revert",
 ];
 
 /// One call to the service's local API, for a method on the list.

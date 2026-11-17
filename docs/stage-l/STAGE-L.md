@@ -58,7 +58,7 @@ so on.
 | X3 | On 20 planted requests, every write arrives as a proposal with review context and an evaluator record | L1 |
 | X4 | A destructive tool never runs without asking | L1 |
 | X5 | On three planted, overlapping skill repos, overlap finds at least 90% of planted duplicates, with no more than 10% false clusters | L2 |
-| X6 | Adopting an item and then reverting it restores the exact bytes · passed 2026-11-16 ([adopt.md](../model/adopt.md#exact-revert-x6), item L2.4) | L2 |
+| X6 | Adopting an item and then reverting it restores the exact bytes · passed 2026-11-16 ([adopt.md](../model/adopt.md#exact-revert-x6), item L2.4); whole tree, folders too, and one revert among several, 2026-11-16 ([provenance.md](../model/provenance.md#exact-revert-x6), item L2.6) | L2 |
 | X7 | A skill with hidden Unicode is stopped at the adopt gate · passed 2026-11-16 ([adopt.md](../model/adopt.md#hidden-text-ls4-x7), item L2.4) | L2 |
 | X8 | After a file moves, every stale direction fails its check within one parse | L3 |
 | X9 | The routing suite passes on directions in both dialects | L3 |
