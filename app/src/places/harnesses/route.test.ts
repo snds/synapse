@@ -40,6 +40,8 @@ test("a diagram's last run is an address state, with the run picked", () => {
   assert.equal(s.view, "last-run");
   assert.equal(s.run, "run-0b7a3c9de4f21865");
   assert.equal(validateSearch({ tab: "diagram", view: "design" }).view, undefined, "Design is the address with no view");
+});
+
 test("a harness being made or edited is an address state, with its draft", () => {
   assert.equal(validateSearch({ draft: "harness-draft-1" }).draft, "harness-draft-1");
   assert.equal("draft" in validateSearch({}), false, "no draft, no key");

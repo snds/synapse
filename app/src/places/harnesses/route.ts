@@ -23,8 +23,7 @@ export const SHOWS = ["output", "domain", "role", "own"] as const;
 /** The diagram's views (D248): Design is the address with no `view`; `last-run` is SY-42 (L4.4). */
 export const VIEWS = ["last-run"] as const;
 
-export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number]; view?: (typeof VIEWS)[number] } & Layers;
-export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number] } & Draft & Layers;
+export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number]; view?: (typeof VIEWS)[number] } & Draft & Layers;
 /** A harness being made or edited (SY-44, L4.6): the service's draft, by its id. */
 export type Draft = { draft?: string };
 

@@ -250,6 +250,9 @@ const ALLOWED: &[&str] = &[
     "adopt_revert",
     // Course corrections (Stage L item L3.7, SY-51): read-only.
     "corrections",
+    // Harness authoring (Stage L item L4.6, SY-44): read a draft, retire a harness.
+    "harness_author_get",
+    "harness_retire",
     // The guided interview (Stage L item L6.2, SY-82 and SY-84).
     "interview_next",
     "interview_ask",
