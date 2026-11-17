@@ -9,6 +9,7 @@ Test workspaces for scoring Create, Import and the scanner. The sets are defined
 | **T3: Seeded breakage** | `corpus/t3/`, with an answer key per copy: `seeded/` for the checks (`scripts/t3-check.py`) and `changes/` for the change evaluator's planted changes, a trigger thief, a dead rule, a token bloater and a sound change (`scripts/t3-changes.py`, plan 16 §7). Copies based on T1 stay in `corpus/local/`, which is git-ignored. | T2-based copies only |
 | **T4: Other formats** | `corpus/t4/`: an Obsidian vault, an `AGENTS.md` repo, Cursor rules, Claude Code skills, a flat `wsx` workspace, plain files | Yes |
 | **Scan fixtures** | `corpus/scan/`: workspaces for the deep scan's security tests. `u1-injection/` has a note that tries to steer a scanning agent (U1); its live test runs Claude Code only when asked. | Yes |
+| **Overlap (X5)** | `corpus/overlap/`: three planted skill repos and `answer-key.json` (planted duplicates, look-alikes, conflicting rules and near-misses) for the overlap detector, Stage L item L2.7. Scored by `cargo test -p sy-overlap --test x5`; see [docs/model/overlap.md](../docs/model/overlap.md). | Yes |
 
 **Current snapshot, T1b (Stage 1 item 10):** commit `0f46578` of the workspace, taken 2026-10-16 02:14 UTC, after the fix-backs. 2,158 files, 1,291 of them markdown. It lives at `~/Projects/synapse-sandbox/t1b-workspace@0f46578/`, with its manifest beside it.
 

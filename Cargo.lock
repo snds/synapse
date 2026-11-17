@@ -5611,6 +5611,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sy-overlap"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sy-index",
+ "sy-model",
+ "sy-source",
+]
+
+[[package]]
 name = "sy-plan"
 version = "0.1.0"
 dependencies = [
