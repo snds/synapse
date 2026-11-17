@@ -9,6 +9,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [dialects/snds-workspace.layout.json](dialects/snds-workspace.layout.json) | The layout map for Sean's numbered-folder workspace. It reaches 100% coverage on the T1 snapshot. |
 | [sources-lock.md](sources-lock.md) | `sources.lock`: the workspace's sources and adopted items, how they are read, written and pinned, and the migration from Claude Code's plugin settings. |
 | [switches.md](switches.md) | Switches and the order of preference: which items are on, from which source, in which order; one key per item (Stage L L2.2). |
+| [listener.md](listener.md) | Mute and the listener: muting as a proposal, the schedule, what counts as a change, the inbox, the one proposal for an adopted item, and the cache's lock (Stage L L2.3). |
 | [connectors.md](connectors.md) | Connectors: how each kind of source is listed and fetched, one adapter per format, and what they never do (Stage L L2.1). |
 | [app-setup.md](app-setup.md) | Wiring agent apps: `sy setup <app>` writes each app's hooks, `sy prime` registers a session and shows its notices, and the hub keeps who has seen each one (Stage L L5.2). |
 | [starter-catalog.md](starter-catalog.md) | The starter-persona catalog: the nine personas as data, licence rules, index time, pins and bundles (Stage L L6.4). |

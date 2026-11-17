@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 directories = "6.0.0"
 ignore = "0.4.33"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -18,8 +19,9 @@ serde_json = "1.0.154"
 sha2 = "0.11.1"
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
+# The listener (L2.3) builds its one proposal per adopted item.
+sy-write = { path = "../sy-write" }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
-sy-write = { path = "../sy-write" }
 tempfile = "3.27.0"

@@ -23,6 +23,9 @@
 //!   it is the adopt gate's job (L2.4).
 //! - **New sources start muted** (security review LS3): [`new_source`] makes the record, and the
 //!   lock changes only through a proposal (`sy_write::sources::propose`).
+//! - **Mute and listen** (L2.3): [`listen`] mutes and unmutes sources (as proposals), checks
+//!   each on a schedule, and turns what changed into an inbox entry and, for an adopted item, at
+//!   most one proposal. Each checkout in the cache is locked while it is read ([`tree::Held`]).
 //! - **Offline tests.** Git works on local repositories as it does on remote ones, and the
 //!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
 
@@ -31,6 +34,7 @@ pub mod catalog;
 pub mod folder;
 pub mod git;
 pub mod http;
+pub mod listen;
 pub mod marketplace;
 pub mod mcp_registry;
 pub mod scan;
@@ -359,6 +363,7 @@ pub fn detect(location: &str, cx: &Context) -> Result<SourceKind, Error> {
         return file_kind(&name)
             .ok_or_else(|| Error::new(FORMAT, format!("{l}: not a file any connector reads")));
     }
+    let mut _held = None;
     let root = match tree::Where::of(l, cx).map_err(|e| Error::new(FORMAT, e))? {
         tree::Where::Folder(p) => {
             if let Some(k) = std::iter::once(apm::FILE)
@@ -371,9 +376,9 @@ pub fn detect(location: &str, cx: &Context) -> Result<SourceKind, Error> {
             p
         }
         tree::Where::Git(url) => {
-            tree::checkout(&url, None, cx)
-                .map_err(|e| Error::new(FORMAT, e))?
-                .root
+            let co = tree::checkout(&url, None, cx).map_err(|e| Error::new(FORMAT, e))?;
+            _held = Some(co.held);
+            co.root
         }
     };
     Ok(if root.join(marketplace::FILE).is_file() {

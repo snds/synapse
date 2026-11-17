@@ -375,6 +375,44 @@ fn tray_loop(
                     std::thread::sleep(Duration::from_secs(60));
                 }
             });
+            // The sources' listener (L2.3): once a minute, each connected source that is due is
+            // listed through its connector. Changes go to the listener's inbox; an adopted item
+            // whose upstream moved gets at most one proposal, never a silent update (LS5).
+            if let Some(store) = shared.store.clone() {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(sy_service::listener::TICK);
+                        let Ok(root) = ix.lock().map(|i| i.root().to_path_buf()) else {
+                            continue;
+                        };
+                        let pass = match sy_service::listener::tick(&root, &store) {
+                            Ok(p) => p,
+                            Err(e) => {
+                                eprintln!("sy-service: listener: {e}");
+                                continue;
+                            }
+                        };
+                        for (id, e) in &pass.failed {
+                            eprintln!("sy-service: listener: {id}: {e}");
+                        }
+                        for id in &pass.proposals {
+                            let data =
+                                serde_json::json!({"id": id, "files": [sy_model::sources::FILE]});
+                            notify(&shared, "proposal", &data);
+                            if let Some(api) = &api {
+                                api.broadcast("proposal", shared.event_data("proposal", data));
+                            }
+                        }
+                        if let Some(data) = sy_service::listener::event(&pass) {
+                            notify(&shared, "listener", &data);
+                            if let Some(api) = &api {
+                                api.broadcast("listener", shared.event_data("listener", data));
+                            }
+                        }
+                    }
+                });
+            }
             // And each agent fix run (round 2, F22): its files stay out of the event while locked.
             if let Some(api) = api.clone() {
                 let quiet = Arc::downgrade(&shared);

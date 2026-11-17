@@ -15,6 +15,8 @@
 //!   app's answer, and only the app may give it.
 //! - [`bridge`]: the agent bridge (Stage L item L1.2): Claude Code, the Agent SDK, Codex CLI,
 //!   Ollama and any MCP client, each on its own account, with the MCP tools attached.
+//! - [`listener`]: the sources' listener (Stage L item L2.3), once a minute, each source at its
+//!   own interval; changes go to its inbox, never into the workspace.
 //! - [`remote`]: remote context, a read-only door for a task on another machine (off by default).
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
@@ -44,6 +46,7 @@ pub mod icon;
 pub mod imports;
 pub mod installs;
 pub mod keeper;
+pub mod listener;
 pub mod live;
 pub mod lock;
 pub mod mcp;
