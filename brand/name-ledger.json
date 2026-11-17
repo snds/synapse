@@ -9,6 +9,13 @@
  "files": [
   {
    "root": "repo",
+   "path": ".codex/config.toml",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": ".github/workflows/ci.yml",
    "kinds": {
     "mention": 1
