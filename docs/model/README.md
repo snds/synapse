@@ -7,6 +7,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [model-v1.md](model-v1.md) | The contract (v1, approved 2026-10-14). |
 | [`../../schemas/v1/`](../../schemas/v1/) | JSON Schemas (draft 2020-12), one per type, with ids `urn:sy:schema:v1:<name>`. Examples are in `examples/`. |
 | [dialects/snds-workspace.layout.json](dialects/snds-workspace.layout.json) | The layout map for Sean's numbered-folder workspace. It reaches 100% coverage on the T1 snapshot. |
+| [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
 | [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
 

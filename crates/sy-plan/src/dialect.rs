@@ -20,8 +20,13 @@ use sy_model::layout::Layout;
 
 const SNDS: &str = include_str!("../../../docs/model/dialects/snds-workspace.layout.json");
 
-/// The rules `wsx`'s numbered layout adds to Sean's, composed by [`layout`].
-const WSX_OVERLAY: &str = include_str!("../../../docs/model/dialects/wsx.overlay.json");
+/// The rules `wsx`'s numbered layout adds to Sean's, composed by [`layout`]. They are the
+/// index's `layered` dialect's own rules (Stage L, L0.3), kept in one place so the two never drift.
+const WSX_OVERLAY: &str = include_str!("../../../docs/model/dialects/layered.dialect.json");
+
+/// The composed `wsx` layout's id and name (the overlay file is the layered dialect's).
+const WSX_ID: &str = "n-c58a43xg";
+const WSX_NAME: &str = "A wsx workspace in the numbered layout";
 
 /// Each dialect's name and its layout map, in detection order. `wsx`'s is an overlay on
 /// `snds-workspace`'s.
@@ -66,13 +71,12 @@ pub fn layout(name: &str) -> Result<Layout, String> {
     Layout::from_json(json)
 }
 
-/// A base layout with an overlay's rules first and its id and name.
+/// A base layout with an overlay's rules first, named as `wsx`.
 fn overlaid(base: &str, overlay: &str) -> Result<String, String> {
     let mut b: serde_json::Value = serde_json::from_str(base).map_err(|e| e.to_string())?;
     let o: serde_json::Value = serde_json::from_str(overlay).map_err(|e| e.to_string())?;
-    for k in ["id", "name"] {
-        b[k] = o[k].clone();
-    }
+    b["id"] = WSX_ID.into();
+    b["name"] = WSX_NAME.into();
     let mut rules = o["layout"].as_array().cloned().unwrap_or_default();
     rules.extend(b["layout"].as_array().cloned().unwrap_or_default());
     b["layout"] = serde_json::Value::Array(rules);

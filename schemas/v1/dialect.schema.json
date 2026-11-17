@@ -52,12 +52,12 @@
           "$ref": "urn:sy:schema:v1:common#/$defs/slug"
         }
       ],
-      "description": "Another dialect whose rules apply after this one's."
+      "description": "Another dialect, or a built-in layout map (docs/model/dialects/<id>.layout.json), whose rules and exclusions apply after this one's."
     },
     "fallback": {
       "type": "boolean",
       "default": false,
-      "description": "The neutral dialect used when no other matches."
+      "description": "The neutral dialect used when no other matches. A file none of its rules match is typed data, subtype unclassified, so it never leaves a file unknown."
     },
     "layout": {
       "type": "array",
