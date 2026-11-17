@@ -2,7 +2,8 @@
 // every harness from the library, the workspace and every source, grouped by kind. Each row says
 // what it controls (what it loads, in order), what it gates (what must pass before "done"), what
 // it relies on and where that comes from, and its last run. Choosing a row opens it: where it
-// comes from, whether it's reviewed and used, and whether it can block in each agent app.
+// comes from, whether it's reviewed and used, and whether it can block in each agent app; the copy
+// the gate uses links to its diagram (L4.3, SY-41).
 //
 // It is Harnesses' first view, in place of the Stage H list: the proposed changes and the
 // decisions that wait in projects still show above it. The drawn "New harness" is L4.6's (SY-44).
@@ -10,7 +11,7 @@ import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Badge, Banner, FieldRow, FilterChip, FilterChipGroup, ListRow, Metric, SectionHeader, Table, TableBody, TableCell, TableHead,
+  AppFrameColumn, AppFrameInset, Badge, Banner, Button, FieldRow, FilterChip, FilterChipGroup, ListRow, Metric, SectionHeader, Table, TableBody, TableCell, TableHead,
   TableHeader, TableRow, TruncatedText, formatNavCount,
 } from "@unicron/ui";
 import { Fragment } from "react";
@@ -125,6 +126,14 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
           {e.problem && (
             <div className="px-4 pt-4">
               <Banner tone="critical" size="compact" title="Can't read this harness" body={e.problem} />
+            </div>
+          )}
+          {/* The diagram draws the copy the gate reads (L4.3, SY-41), so only that copy links to it. */}
+          {!e.problem && e.used && (
+            <div className="px-4 pt-4">
+              <Button variant="secondary" nativeButton={false} render={<Link to="/harnesses" search={{ tab: "diagram", harness: e.id }} />}>
+                See the diagram
+              </Button>
             </div>
           )}
           <SheetSection title="Where it comes from" defaultOpen>

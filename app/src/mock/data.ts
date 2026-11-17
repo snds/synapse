@@ -5,6 +5,7 @@
 import { pairingSample } from "./pairing";
 import { settingsApi } from "@/mock/settings";
 import { sampleHarnessAction, sampleHarnessCatalog, sampleHarnesses } from "@/mock/harnesses";
+import { sampleHarnessGraph } from "@/mock/harness-graphs";
 import { sampleOverrides } from "@/mock/overrides";
 import { sampleAccess, sampleActivity, sampleExplain, sampleIdentities, samplePlan, sampleResolve, sampleRules, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
@@ -282,6 +283,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return structuredClone(sampleHarnesses);
     case "harness_catalog":
       return structuredClone(sampleHarnessCatalog);
+    case "harness_graph":
+      return sampleHarnessGraph(p.id);
     case "access":
       return sampleAccess;
     case "access_resolve":

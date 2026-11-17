@@ -4,6 +4,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/engine";
 import type { Harnesses } from "@/lib/harnesses";
 import type { Catalog } from "@/lib/harness-catalog";
+import type { HarnessGraph } from "@/generated/HarnessGraph";
 import type { SetupStatus } from "@/lib/setup";
 
 /** Harnesses, their runs, checkers and proposed changes (Stage H item 14). */
@@ -24,3 +25,10 @@ export const agentAppsQuery = queryOptions({
   queryFn: () => api<{ id: string; label: string; detected: boolean }[]>("agent_apps", { endpoints: false }),
   staleTime: 60_000,
 });
+
+/**
+ * One harness's diagram, design view (Stage L L4.3, from L4.2's `harness_graph`). Under
+ * `harnesses`, so whatever refreshes the harnesses redraws it too.
+ */
+export const harnessGraphQuery = (id: string) =>
+  queryOptions({ queryKey: ["harnesses", "graph", id], queryFn: () => api<HarnessGraph>("harness_graph", { id }), staleTime: 30_000 });

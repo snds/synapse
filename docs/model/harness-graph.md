@@ -62,3 +62,16 @@ The places are for the open layout; laying out collapsed groups is L4.3's.
 `crates/sy-harness/tests/graph.rs` draws every library harness on all ten T2 workspaces, plus any `harnesses/*.json` they hold.
 It checks every node is placed and apart, every edge joins real ports of its kind and runs right or down, and nothing floats free.
 For Sean's workspace, run it with `SY_T1C_ROOT=<workspace> cargo test -p sy-harness --test graph -- --nocapture`.
+
+## In the app (L4.3)
+
+The app draws this graph at `/harnesses?tab=diagram&harness=<id>` (screen SY-41). The catalog's harness sheet links to it from the copy the gate uses.
+The code is `app/src/lib/harness-diagram.ts` (pure, tested) and `app/src/places/harnesses/diagram/`.
+
+- **Places.** With every group open, each node sits exactly where this graph put it. A closed group is one node where its first member was, and its column closes up with the same spacing.
+- **Routes.** Every edge is drawn with right angles and never runs through a node. Edges between columns share a vertical just right of the source column. A gate's edge down to its tool is straight when nothing is between them; otherwise it leaves the gate's right side, runs down its own lane right of the column, and comes into the tool from above. No layout library is used.
+- **Groups.** Groups that start `collapsed` start closed. Choosing a closed group opens it. The Groups menu opens or closes any group with more than one member.
+- **Pan and zoom.** Drag or scroll to pan; pinch or Ctrl-scroll to zoom; the buttons zoom and show it all. The minimap shows when the diagram runs past the canvas.
+- **Keyboard and screen readers.** One node is in the tab order; the arrow keys move to the nearest node that way, Home and End to the first and last. Plus, minus and zero zoom. Each node's name says its kind and title, its description lists where its edges come from and go to, and every edge is listed in words.
+- **States.** Nodes take Graph Node's states through `HarnessCanvas`'s `states` prop. Only Idle and Selected are drawn now; L4.4 draws the run states. The chosen node's edges draw stronger and a dot runs along them, except with reduced motion.
+- **Parts.** Unicron's code library doesn't have Graph Node, Graph Edge or Minimap yet (DESIGN-L §4, G7 to G9). They are in one app file, built from Unicron's tokens, until it does.
