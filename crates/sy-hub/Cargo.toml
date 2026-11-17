@@ -1,0 +1,21 @@
+[package]
+name = "sy-hub"
+description = "The hub, one per machine (plan 18 §6, D239): the session registry, claims and scoring grown from sy-session (plan 13), live state in SQLite, and its history in a git ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+directories = "6.0.0"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+ts-rs = "12.0.1"
+sy-write = { path = "../sy-write" }
+
+[dev-dependencies]
+tempfile = "3.27.0"

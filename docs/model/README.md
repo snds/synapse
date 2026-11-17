@@ -10,6 +10,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [sources-lock.md](sources-lock.md) | `sources.lock`: the workspace's sources and adopted items, how they are read, written and pinned, and the migration from Claude Code's plugin settings. |
 | [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |
 | [session-start.md](session-start.md) | The contract section in `AGENTS.md` and the session-start notice block: generated from `session-rule` and `notice` records, within 300 tokens (Stage L L0.5). |
+| [hub.md](hub.md) | The hub (`sy-hub`, Stage L L5.1): the registry's live state in SQLite, the git ledger of what happened, and how `sy-session` became `sy-hub`. |
 | [`../../scripts/check-schemas.py`](../../scripts/check-schemas.py) | Proves the schemas are valid, and that each example passes or fails as intended |
 | [`../../scripts/model-fit.py`](../../scripts/model-fit.py) | Measures coverage and fit for any workspace and layout map |
 
