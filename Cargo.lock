@@ -5406,6 +5406,7 @@ dependencies = [
  "sy-plan",
  "sy-route",
  "sy-session",
+ "sy-source",
  "sy-surface",
  "sy-write",
  "tempfile",
@@ -5615,6 +5616,23 @@ name = "sy-session"
 version = "0.1.0"
 dependencies = [
  "sy-hub",
+]
+
+[[package]]
+name = "sy-source"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "ignore",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.11.1",
+ "sy-index",
+ "sy-model",
+ "sy-write",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

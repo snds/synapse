@@ -1,0 +1,12 @@
+{
+  "servers": [
+    {
+      "name": "com.example/notes",
+      "description": "Notes, in the older bare shape",
+      "version": "0.3.0",
+      "_meta": { "io.modelcontextprotocol.registry/official": { "isLatest": true } }
+    },
+    { "server": { "description": "no name" } }
+  ],
+  "metadata": { "count": 2 }
+}

@@ -1,0 +1,22 @@
+{
+  "version": 3,
+  "skills": {
+    "defuddle": {
+      "source": "example/obsidian-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/example/obsidian-skills.git",
+      "skillPath": "skills/defuddle/SKILL.md",
+      "skillFolderHash": "db0b775af7e7d603f59fa2b67bdef615baf1a48f",
+      "installedAt": "2026-05-11T01:52:25.410Z",
+      "updatedAt": "2026-05-11T01:52:25.410Z"
+    },
+    "json-canvas": {
+      "source": "example/obsidian-skills",
+      "sourceType": "github",
+      "skillPath": "skills/json-canvas/SKILL.md",
+      "skillFolderHash": "9df7971db7ffebf96f2a207840b9f4765aa11b04"
+    },
+    "../escape": { "source": "example/x" },
+    "orphan": { "sourceType": "local" }
+  }
+}

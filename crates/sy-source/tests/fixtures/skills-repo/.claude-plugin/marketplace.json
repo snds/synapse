@@ -1,0 +1,21 @@
+{
+  "name": "example-skills",
+  "owner": { "name": "Example" },
+  "metadata": { "description": "Skills in two plugins", "version": "1.0.0" },
+  "plugins": [
+    {
+      "name": "document-skills",
+      "description": "Documents",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/pdf", "./skills/xlsx"]
+    },
+    {
+      "name": "example-skills",
+      "description": "Examples",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/brand"]
+    }
+  ]
+}

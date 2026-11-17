@@ -1,0 +1,7 @@
+{
+  "name": "superpowers-dev",
+  "owner": { "name": "Example" },
+  "plugins": [
+    { "name": "superpowers", "source": "./", "category": "workflow", "version": "4.0.0" }
+  ]
+}

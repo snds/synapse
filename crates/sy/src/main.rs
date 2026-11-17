@@ -174,6 +174,15 @@ Commands:
                         repeat test, else only the owner can say it holds. review retires a rule
                         judged regressed or dead, and on its end date every rule not judged
                         holds; one that holds runs one more term under a new row
+  sources list <workspace> [<source>] [--cache <dir>] [--json]
+  sources connect <workspace> <kind>|auto <location> [--ref <ref>] [--today <YYYY-MM-DD>]
+                  [--cache <dir>] [--db <path>] [--json]
+                        connectors (plan 18 §4, L2.1): list reads what each source in
+                        sources.lock holds (each item's kind, path and content hash), through a
+                        read-only copy in the cache; nothing is written to the workspace. connect
+                        saves a proposal that adds a source, muted, ranked last. <kind> is
+                        git-repo, plugin-marketplace, skill-index, package-manifest or
+                        mcp-registry; auto guesses it from the location
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -464,6 +473,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("calibrate") => calibrate(&args[1..]),
         Some("changes") => changes(&args[1..]),
         Some("contract") => contract(&args[1..]),
+        Some("sources") => sources(&args[1..]),
         Some("rules") => rules(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
@@ -1862,6 +1872,144 @@ fn rules(args: &[String]) -> (u8, String) {
                 changes,
             };
             save_and_show("rules", rest, &p, json)
+        }
+        _ => (2, usage.to_owned()),
+    }
+}
+
+/// `sy sources list|connect <workspace> …` (Stage L item L2.1): what each connected source holds,
+/// and connecting a new one (muted, as a proposal). Listing never writes the workspace.
+fn sources(args: &[String]) -> (u8, String) {
+    let usage = "sy sources: use 'sources list <workspace> [<source>]' or 'sources connect <workspace> <kind> <location> [--ref <ref>]'. Run 'sy --help'.";
+    let sub = args.first().map(String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    let pos = positionals(rest, &["--cache", "--ref", "--today", "--db"]);
+    let Some(root_s) = pos.first() else {
+        return (2, usage.to_owned());
+    };
+    let root = std::path::Path::new(root_s);
+    let json = rest.iter().any(|a| a == "--json");
+    let lock = match sy_write::sources::read(root) {
+        Ok(l) => l.unwrap_or_default(),
+        Err(e) => return (1, format!("sy sources: {e}")),
+    };
+    match sub {
+        Some("list") => {
+            let Some(cache) = flag(rest, "--cache")
+                .map(PathBuf::from)
+                .or_else(sy_source::Context::default_cache)
+            else {
+                return (
+                    2,
+                    "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+                );
+            };
+            let cx = sy_source::Context::new(root, cache);
+            let chosen: Vec<&sy_model::sources::Source> = match pos.get(1) {
+                Some(id) => match lock.source(id) {
+                    Some(s) => vec![s],
+                    None => return (2, format!("sy sources: no source {id} in sources.lock")),
+                },
+                None => lock.sources.iter().collect(),
+            };
+            let results: Vec<_> = chosen
+                .iter()
+                .map(|s| (*s, sy_source::list(s, &cx)))
+                .collect();
+            let failed = results.iter().any(|(_, r)| r.is_err());
+            if json {
+                let v: Vec<serde_json::Value> = results
+                    .iter()
+                    .map(|(s, r)| match r {
+                        Ok(l) => serde_json::json!({"source": s.id, "muted": s.muted, "listing": l}),
+                        Err(e) => serde_json::json!({"source": s.id, "muted": s.muted, "error": e.to_string()}),
+                    })
+                    .collect();
+                return (
+                    u8::from(failed),
+                    serde_json::to_string_pretty(&v).unwrap_or_default(),
+                );
+            }
+            if results.is_empty() {
+                return (0, "No sources are connected.".to_owned());
+            }
+            let mut out = String::new();
+            for (s, r) in &results {
+                let muted = if s.muted { ", muted" } else { "" };
+                match r {
+                    Ok(l) => {
+                        let at = l
+                            .commit
+                            .as_deref()
+                            .map(|c| format!(" at {}", &c[..c.len().min(12)]))
+                            .unwrap_or_default();
+                        out.push_str(&format!(
+                            "{} ({}{muted}): {} items{at}\n",
+                            s.id,
+                            l.format,
+                            l.items.len()
+                        ));
+                        for i in &l.items {
+                            let kind = serde_json::to_value(i.kind)
+                                .ok()
+                                .and_then(|v| v.as_str().map(str::to_owned))
+                                .unwrap_or_default();
+                            let hash = i.hash.as_deref().map_or("elsewhere", |h| &h[7..19]);
+                            out.push_str(&format!("  {kind:<10} {hash:<12} {}\n", i.path));
+                        }
+                        for n in &l.notes {
+                            out.push_str(&format!("  note: {n}\n"));
+                        }
+                    }
+                    Err(e) => out.push_str(&format!("{}{muted}: can't list it: {e}\n", s.id)),
+                }
+            }
+            (u8::from(failed), out.trim_end().to_owned())
+        }
+        Some("connect") => {
+            let (Some(kind_s), Some(location)) = (pos.get(1), pos.get(2)) else {
+                return (2, usage.to_owned());
+            };
+            let kind = if *kind_s == "auto" {
+                let Some(cache) = flag(rest, "--cache")
+                    .map(PathBuf::from)
+                    .or_else(sy_source::Context::default_cache)
+                else {
+                    return (
+                        2,
+                        "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+                    );
+                };
+                match sy_source::detect(location, &sy_source::Context::new(root, cache)) {
+                    Ok(k) => k,
+                    Err(e) => return (2, format!("sy sources: {e}; name the kind")),
+                }
+            } else {
+                let Ok(k) = serde_json::from_value::<sy_model::sources::SourceKind>(
+                    serde_json::Value::String((*kind_s).to_owned()),
+                ) else {
+                    return (2, format!("sy sources: {kind_s} isn't a kind of source"));
+                };
+                k
+            };
+            let today = flag(rest, "--today")
+                .map(str::to_owned)
+                .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+            let (new, source) =
+                match sy_source::connect(&lock, kind, location, flag(rest, "--ref"), &today) {
+                    Ok(x) => x,
+                    Err(e) => return (2, format!("sy sources: {e}")),
+                };
+            match sy_write::sources::propose(
+                root,
+                &new,
+                &format!("Connect {}", source.id),
+                "A new source starts muted: nothing from it reaches an agent until you adopt it.",
+            ) {
+                Ok(Some(p)) => save_and_show("sources", rest, &p, json),
+                Ok(None) => (0, "Nothing to change.".to_owned()),
+                Err(e) => (1, format!("sy sources: {e}")),
+            }
         }
         _ => (2, usage.to_owned()),
     }
@@ -9139,5 +9287,40 @@ mod tests {
             .map(|p| p["state"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(states, ["undone", "applied", "proposed"]);
+    }
+
+    #[test]
+    fn sources_list_reads_each_connected_source_without_writing_the_workspace() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        let skills = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../sy-source/tests/fixtures/skills-repo");
+        let lock = sy_model::sources::SourcesLock::default();
+        let (lock, _) = sy_source::connect(
+            &lock,
+            sy_model::sources::SourceKind::GitRepo,
+            skills.to_str().unwrap(),
+            None,
+            "2026-11-16",
+        )
+        .unwrap();
+        std::fs::write(ws.join("sources.lock"), lock.to_text()).unwrap();
+        let cache = d.path().join("cache");
+        let (code, out) = run(&args(&[
+            "sources",
+            "list",
+            ws.to_str().unwrap(),
+            "--cache",
+            cache.to_str().unwrap(),
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("skills-repo (folder, muted): 3 items"),
+            "{out}"
+        );
+        assert!(out.contains("skills/pdf"), "{out}");
+        let names: Vec<_> = std::fs::read_dir(&ws).unwrap().flatten().collect();
+        assert_eq!(names.len(), 1, "only sources.lock is there");
     }
 }

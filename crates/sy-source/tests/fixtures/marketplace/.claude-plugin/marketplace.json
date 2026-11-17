@@ -1,0 +1,14 @@
+{
+  "name": "example-marketplace",
+  "owner": { "name": "Example" },
+  "metadata": { "pluginRoot": "./plugins" },
+  "plugins": [
+    { "name": "formatter", "source": "./plugins/formatter", "category": "development", "version": "1.2.0", "description": "Formats code" },
+    { "name": "linter", "source": "linter", "category": "development" },
+    { "name": "elsewhere", "source": { "source": "github", "repo": "example/elsewhere", "sha": "0123456789abcdef0123456789abcdef01234567" }, "category": "design" },
+    { "name": "from-npm", "source": { "source": "npm", "package": "@example/plugin" } },
+    { "name": "climber", "source": "../outside" },
+    { "name": "gone", "source": "./plugins/gone" },
+    { "source": "./plugins/formatter" }
+  ]
+}
