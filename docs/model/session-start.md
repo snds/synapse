@@ -90,7 +90,7 @@ sy undo <workspace> <proposal>
 ## Settled since
 
 - The records live in the workspace, in `.sy/` (L3.8, [session-rules.md](session-rules.md)).
-- A notice's "seen" marks are Synapse's state on each machine, not a workspace write. The hub keeps and syncs them (L5.1); the session-start hook records the ids `session_start` shows (L5.2). See [session-rules.md](session-rules.md#notices-who-has-seen-one).
+- A notice's "seen" marks are Synapse's state on each machine, not a workspace write. They go in the hub's live state; the session-start hook records the ids `session_start` shows (L5.2). See [session-rules.md](session-rules.md#notices-who-has-seen-one).
 
 ## Not settled yet
 

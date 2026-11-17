@@ -67,10 +67,10 @@ sy rules review <workspace>
 
 - A notice's record lives in the workspace, like a rule's. It is written with the correction it announces.
 - Marking a notice seen happens at every session start, so it isn't a workspace write. It would be one proposal per session.
-- So "seen" is Synapse's own state on each machine, in the hub's live state, and the hub syncs it between devices.
+- So "seen" is Synapse's own state on each machine: a table in the hub's live state (`hub.sqlite`, [hub.md](hub.md)).
 - The notice block reads the seen marks and fills the record's `seen_by` from them.
-- Until the hub exists, a notice clears only on the machine that showed it.
-- Building this is L5.1 (`sy-hub`, the live state). Recording the ids that `session_start` shows is L5.2 (`prime`, the session-start hook).
+- Until the hub syncs between devices, a notice clears only on the machine that showed it.
+- The table and the call that records the ids `session_start` shows belong to L5.2 (`prime`, the session-start hook). Syncing the marks comes with the event stream and transport (L5.8, L5.9).
 
 ## The code
 
