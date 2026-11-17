@@ -459,6 +459,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-hub/src/tests/stream.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-hub/src/work.rs",
    "kinds": {
     "mention": 2,

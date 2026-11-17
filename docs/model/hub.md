@@ -87,8 +87,9 @@ In code, `sy_hub::ledger::read` returns every entry, oldest first.
 | L5.3 log watching | Sessions register through `registry::begin`, like the hooks. Built: [logwatch.md](logwatch.md) |
 | L5.4 leases | A new schema step for a `leases` table, beside `claims` |
 | L5.7 handoffs | New `kind`s in the log reach the ledger with no other change |
-| L5.8 the event stream | The per-device ref and `seq`; signing each commit comes there |
+| L5.8 the event stream | The per-device `seq` and the log. Built: [events.md](events.md). What leaves is a signed batch with the persona walls applied, not the ledger's ref |
 | L5.9 the transport | The refs to send. Only live presence needs the network; claims fall back to git (LS11) |
 
 The ledger keeps every repository's entries for this machine together.
 Before sync sends any of it, it must apply the persona walls (D15): an employer repository's entries stay on the work machine.
+So the ledger itself stays on this machine. Sync sends the event stream's signed batches, which apply the walls first ([events.md](events.md#leaving-the-machine)).

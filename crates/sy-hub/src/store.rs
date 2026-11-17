@@ -63,6 +63,9 @@ pub const STEPS: &[&str] = &[
     // 3 (L5.2): who has seen each notice, marked at session start (crate::seen).
     "CREATE TABLE notices_seen (notice TEXT NOT NULL, session TEXT NOT NULL, surface TEXT,
                                 at TEXT NOT NULL, PRIMARY KEY (notice, session));",
+    // 4 (L5.8): the event stream's typed facts for an entry, as JSON (a gate's hook, tool and
+    // outcome). Only `sy_hub::stream` writes it, from typed records.
+    "ALTER TABLE events ADD COLUMN data TEXT;",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.
