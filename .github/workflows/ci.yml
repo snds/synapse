@@ -125,6 +125,10 @@ jobs:
         run: |
           python scripts/t2-check.py target/debug/sy
           python scripts/t3-on-t2.py target/debug/sy
+      - name: The routing suite on directions, both dialects (X9, X10, X8; Stage L item L3.5)
+        run: |
+          cargo test -q -p sy-direct --test routing -- --nocapture
+          python scripts/routing-directions.py target/debug/sy
       - name: The access process's bundle layout (item 6; the signing runs on a Mac)
         run: python scripts/bundle-access.py --self-test
       - name: Create's templates hold nobody's content (U9)
