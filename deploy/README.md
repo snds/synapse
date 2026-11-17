@@ -49,6 +49,21 @@ Stop the container, delete its data folder (or volume), and start it again. It m
 
 Every other setting is in `sy-relay --help`.
 
+## Keep your server apps up to date (optional)
+
+The container can also update your other server apps, Warpcore first. It checks each app's signed releases, offers "Restart to update", keeps the last version, and rolls back by itself if the new one isn't healthy.
+
+It is off by default, because it needs the Docker API, and that is as powerful as root on the server. To turn it on with plain Docker:
+
+```
+docker compose -f compose.yaml -f compose.updates.yaml up -d
+```
+
+[compose.updates.yaml](compose.updates.yaml) adds a small socket proxy that allows only the container, image and network calls, and points the relay at it. The relay itself still gets no socket.
+On Unraid, install a Docker socket proxy container on a custom Docker network shared only with this one (never publish its port), then set "Update helper" to 1 and "Docker API" to the proxy's `tcp://` address in this template's advanced settings.
+
+The helper only touches containers labelled `org.snds.update.app=<app>`. How it works, and the risk: [docs/model/server-updates.md](../docs/model/server-updates.md).
+
 ## How it's built
 
 - [Dockerfile](Dockerfile): a static program (musl) built with the `relay` profile (`strip`, `lto`, `opt-level = "s"`, one codegen unit; about 3 MB), on `distroless/static` as a non-root user. No shell. Its health check is `sy-relay --health`.

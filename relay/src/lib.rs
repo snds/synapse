@@ -15,6 +15,7 @@
 //! - [`push`]: Web Push (VAPID and RFC 8291 encryption).
 //! - [`link`]: the desktop's side of linking a relay (L5.11, D270): finding a home relay, the
 //!   background sign-in with the device key, and the saved choice of hosted or home relay.
+//! - [`updates`]: the update helper for server apps on a home relay (L5.12, D258, LS18).
 
 pub mod client;
 mod db;
@@ -22,3 +23,4 @@ pub mod link;
 pub mod proto;
 pub mod push;
 pub mod server;
+pub mod updates;

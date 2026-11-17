@@ -499,3 +499,27 @@ impl Mailbox for PairBox {
             .collect()
     }
 }
+
+/// The update helper's calls on a home relay (L5.12, SY-72): what its server apps run, "Check for
+/// updates", "Restart to update" and "Roll back". Any member device may call them.
+impl Client {
+    /// Every server app the relay updates, and where each stands.
+    pub fn updates(&self) -> Result<crate::updates::Updates, String> {
+        self.json("GET", "/v1/updates", b"", true)
+    }
+
+    /// "Check for updates" for `app`.
+    pub fn check_updates(&self, app: &str) -> Result<crate::updates::AppStatus, String> {
+        self.json("POST", &format!("/v1/updates/{app}/check"), b"", true)
+    }
+
+    /// "Restart to update" for `app`. It runs on the server; [`Client::updates`] shows how it went.
+    pub fn update_app(&self, app: &str) -> Result<crate::updates::AppStatus, String> {
+        self.json("POST", &format!("/v1/updates/{app}/update"), b"", true)
+    }
+
+    /// "Roll back" `app` to the version the server kept.
+    pub fn roll_back_app(&self, app: &str) -> Result<crate::updates::AppStatus, String> {
+        self.json("POST", &format!("/v1/updates/{app}/rollback"), b"", true)
+    }
+}

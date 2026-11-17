@@ -90,6 +90,9 @@ pub struct Config {
     /// The phone web app's built files (`pwa/dist`, L5.14). When set, the relay serves them at
     /// every path outside `/v1/` and `/healthz`, so a scanned QR opens the app from the relay.
     pub pwa: Option<PathBuf>,
+    /// The update helper for server apps (L5.12): a home relay only, and only when the person
+    /// turns it on. `None` is off.
+    pub updates: Option<crate::updates::Helper>,
 }
 
 impl Default for Config {
@@ -119,6 +122,7 @@ impl Default for Config {
             lan_link_secs: 30 * 60,
             lan_loopback: false,
             pwa: None,
+            updates: None,
         }
     }
 }
@@ -613,6 +617,8 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
                     let gone = state.db.unsubscribe(&ws, &me)?;
                     json(200, &serde_json::json!({ "removed": gone }))
                 }
+                ("GET", ["v1", "updates"]) => json(200, &updates_helper(state)?.status()),
+                ("POST", ["v1", "updates", app, what]) => update_call(state, app, what),
                 _ => Err(Fail::new(404, "no such call")),
             }
         }
@@ -622,6 +628,34 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
 impl State {
     fn push_allowed(&self, endpoint: &str) -> Result<(), String> {
         push::endpoint_ok(endpoint, &self.cfg.push_hosts, self.cfg.push_insecure)
+    }
+}
+
+/// The update helper, on a home relay that has it turned on (L5.12).
+fn updates_helper(state: &State) -> Result<&crate::updates::Helper, Fail> {
+    state
+        .cfg
+        .updates
+        .as_ref()
+        .filter(|_| !state.cfg.hosted)
+        .ok_or_else(|| Fail::new(404, "this relay doesn't update apps"))
+}
+
+/// "Check for updates", "Restart to update" and "Roll back" for one server app (L5.12). Any
+/// member of the relay's workspace may ask. The last two run on their own and answer at once.
+fn update_call(state: &State, app: &str, what: &str) -> Result<Reply, Fail> {
+    let h = updates_helper(state)?;
+    if !h.knows(app) {
+        return Err(Fail::new(
+            404,
+            format!("{app}: not an app this server updates"),
+        ));
+    }
+    match what {
+        "check" => json(200, &h.check(app).map_err(|e| Fail::new(502, e))?),
+        "update" => json(202, &h.start_update(app).map_err(|e| Fail::new(409, e))?),
+        "rollback" => json(202, &h.start_rollback(app).map_err(|e| Fail::new(409, e))?),
+        _ => Err(Fail::new(404, "no such call")),
     }
 }
 

@@ -179,7 +179,7 @@ The container and its templates are in [deploy/](../../deploy/README.md).
 | Item | What it finds here |
 |---|---|
 | L5.11 the home-server container | Built: the `relay` build profile, `--health`, linking above, and [deploy/](../../deploy/README.md) |
-| L5.12 the update helper | The container in `deploy/`; it adds its part to the same program and image |
+| L5.12 the update helper | Built: [server-updates.md](server-updates.md). `/v1/updates` on a home relay that has it turned on; `deploy/compose.updates.yaml` |
 | L5.13 pairing | The meeting place above (`PairBox`); then `Client::create` on the first desktop (for a home relay, `link::connect_home`), then `Client::admit` with each new device's id and key. The pairing desktop passes its `relay-link.json` record in the sealed welcome (`Offer::with_relay_link`); a desktop that joins saves it with `link::adopt` (`relay/tests/pair.rs`) |
 | L5.14 the phone | Built ([phone.md](phone.md)): the protocol above in WebCrypto (`pwa/src/phone/relay.ts`); `POST /v1/push` with the `PushSubscription`; `?notify=approval` from the hub through `Mailbox::put_notify`; `--pwa DIR` serves the app's build |
 | L5.18 device removal | `Client::remove` drops the device's mailbox, bundles and push subscription on the relay |
