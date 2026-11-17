@@ -60,6 +60,7 @@ pub mod installs;
 // The interview (Stage L item L6.2): the script's next step, said by the agent; the tailored setup.
 pub mod interviews;
 pub mod keeper;
+pub mod last_run;
 pub mod listener;
 pub mod live;
 pub mod lock;

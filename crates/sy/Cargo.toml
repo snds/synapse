@@ -30,3 +30,7 @@ sy-session = { path = "../sy-session" }
 sy-source = { path = "../sy-source" }
 # The scorecard's copy imports go in temporary folders.
 tempfile = "3.27.0"
+
+[dev-dependencies]
+# X12 (L4.4): the last-run view's model reads what the real hooks wrote.
+sy-service = { path = "../sy-service" }

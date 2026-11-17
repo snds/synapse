@@ -37,6 +37,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [sources-place.md](sources-place.md) | The Sources place (Stage L L2.9, SY-20 to SY-26): the screens, the `sources_*` methods, and that every change to `sources.lock` is a proposal. |
 | [claims.md](claims.md) | Claims on context items (`sy_index::claim`, Stage L L5.5): naming an item by key, file or name, and a lease on an item covering its folder and every file in it. |
 | [harness-catalog.md](harness-catalog.md) | The harness catalog (`sy_harness::catalog`, Stage L L4.1, SY-40): every harness from the library, the workspace and every source, with what it controls, gates and relies on, its last run, and where it can block. |
+| [last-run.md](last-run.md) | The last-run view (`sy_service::last_run`, Stage L L4.4, SY-42): a harness's runs from the hooks' gate events, laid onto the diagram, with replay (X12). |
 | [harness-graph.md](harness-graph.md) | A harness's diagram, design view (`sy_harness::graph`, Stage L L4.2, SY-41): nodes, typed ports and edges, and a layout built from the files, never by hand (X11). |
 | [scoring.md](scoring.md) | Scoring and pausing (`sy_hub::contend`, Stage L L5.6): who yields when two sessions want one file, enforced or advised per app, `sy sessions lease`, and the git commit guard (X13). |
 | [pairing.md](pairing.md) | Pairing (`sy_hub::pair`, `sy_hub::roster`, `pwa/`, Stage L L5.13): QR or typed code, the safety phrase, scoped keys, every desktop told with a 24-hour undo; the device key that replaced the interim key (X15b). |

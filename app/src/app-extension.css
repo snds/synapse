@@ -188,6 +188,10 @@
   pointer-events: none;
   animation: sy-edge-pulse var(--motion-pulse) var(--motion-ease-pulse) infinite;
 }
+/* The last-run view's pulse (L4.4, SY-42): where the replay is, in the identity colour. */
+.sy-edge-pulse[data-tone="run"] {
+  background: var(--primary-fill);
+}
 @keyframes sy-edge-pulse {
   from { offset-distance: 0%; }
   to { offset-distance: 100%; }

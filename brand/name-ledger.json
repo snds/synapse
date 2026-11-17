@@ -60,6 +60,13 @@
   },
   {
    "root": "repo",
+   "path": "app/scripts/screens/harnesses.mjs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/scripts/screens/personas.mjs",
    "kinds": {
     "path": 1
@@ -409,7 +416,7 @@
    "root": "repo",
    "path": "app/src/places/harnesses/diagram/DiagramView.tsx",
    "kinds": {
-    "mention": 1
+    "mention": 2
    }
   },
   {
@@ -1385,7 +1392,7 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 53,
+    "mention": 54,
     "path": 6
    }
   },

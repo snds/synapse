@@ -1,6 +1,7 @@
 // Harnesses: `/harnesses` with the harness or the run open. `tab` is the view; `tab=review` with
 // `proposal` is one harness change under review, an address state rather than a view of its own.
-// `tab=diagram` with `harness` is that harness's diagram (SY-41, L4.3), another address state.
+// `tab=diagram` with `harness` is that harness's diagram (SY-41, L4.3), another address state;
+// `view=last-run` shows its last run (SY-42, L4.4), and `run` picks another of its runs.
 import { layers, oneOf, str, type Layers, type Raw } from "../../shared/search-params.ts";
 
 export const PATH = "/harnesses";
@@ -19,7 +20,10 @@ export const SHOWS = ["output", "domain", "role", "own"] as const;
  * `harness` is a harness by its id; `from` names its source when the open copy isn't the one the
  * gate uses (the same id can be in the library, the workspace and a source).
  */
-export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number] } & Layers;
+/** The diagram's views (D248): Design is the address with no `view`; `last-run` is SY-42 (L4.4). */
+export const VIEWS = ["last-run"] as const;
+
+export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number]; view?: (typeof VIEWS)[number] } & Layers;
 
 /** What a link may say: a view by its name, or `checks`, which is what Checkers was called until 2026-11. */
 export type LinkSearch = Omit<Search, "tab"> & { tab?: Tab | "checks" };
@@ -33,6 +37,7 @@ export function validateSearch(s: Raw): Search {
     tab: tab === "harnesses" ? undefined : tab,
     proposal: str(s.proposal),
     show: oneOf(s.show, SHOWS),
+    view: oneOf(s.view, VIEWS),
     ...layers(s),
   };
 }

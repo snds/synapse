@@ -11,6 +11,6 @@ export * from "./route";
 
 export function View() {
   const search = useSearch({ from: "/harnesses" });
-  if (search.tab === "diagram") return createElement(DiagramView, { harness: search.harness });
+  if (search.tab === "diagram") return createElement(DiagramView, { harness: search.harness, view: search.view, run: search.run });
   return search.tab === "review" ? createElement(ReviewView, { proposal: search.proposal }) : createElement(HarnessesView);
 }

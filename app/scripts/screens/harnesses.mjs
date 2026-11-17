@@ -36,6 +36,11 @@ export default [
   // A harness's diagram, design view (Stage L L4.3, SY-41): reads, steps, gates and tools, with
   // the legend; its read groups start closed. The second has one node chosen, its edges pulsing.
   { name: "Harnesses: a harness's diagram", route: "/harnesses?tab=diagram&harness=design-system.component-spec", open: until(`!!document.querySelector("[data-node='step:work']")`) },
+  // The last-run view (Stage L L4.4, SY-42): the sample's last run of research.finding, every gate
+  // passed and the judged one skipped, its events beside the canvas; then the older run Synapse's
+  // write pause stopped at the work step.
+  { name: "Harnesses: a harness's last run", route: "/harnesses?tab=diagram&harness=research.finding&view=last-run", open: until(`!!document.querySelector("[data-node='gate:c1'][data-run='ran']")`) },
+  { name: "Harnesses: a run stopped by a write pause", route: "/harnesses?tab=diagram&harness=research.finding&view=last-run&run=run-0b7a3c9de4f21865", open: until(`!!document.querySelector("[data-node='step:work'][data-run='blocked']")`) },
   { name: "Harnesses: a diagram node chosen", route: "/harnesses?tab=diagram&harness=research.finding", open: steps(until(`!!document.querySelector("[data-node='step:self-check']")`), `(() => { document.querySelector("[data-node='step:self-check']").click(); return true; })()`) },
   // The drawn Review (Desktop / 02, Mobile / 02; Y-09): the proposed changes, one open with why,
   // the run that filed it held, the change, Approve and Reject.

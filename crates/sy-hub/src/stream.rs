@@ -50,7 +50,11 @@ pub const VALUE_MAX: usize = 512;
 /// The most events one read returns.
 pub const PAGE: usize = 500;
 /// The typed facts an event may carry. Anything else is never written and never sent.
-pub const DATA_KEYS: &[&str] = &["hook", "tool", "outcome", "gate", "path", "ms"];
+pub const DATA_KEYS: &[&str] = &[
+    "hook", "tool", "outcome", "gate", "path", "ms",
+    // The harness run a gate decision belongs to (L4.4's last-run view).
+    "harness", "run",
+];
 /// How often a waiting subscription looks again.
 const POLL: Duration = Duration::from_millis(200);
 
@@ -374,8 +378,30 @@ impl Gate {
     }
 }
 
+/// The harness run a gate decision belongs to: the harness's id and the run's, as the harness
+/// gate's run records name them (L4.4). Both are ids, never what the run was about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RunRef {
+    pub harness: String,
+    pub run: String,
+}
+
 /// Logs a gate decision for a session this hub knows. Returns its number.
 pub fn record_gate(store: &Store, g: &Gate) -> Result<u64, String> {
+    record_gate_in(store, g, None)
+}
+
+/// Logs a gate decision, and the harness run it belongs to when there is one (L4.4). Returns its
+/// number.
+pub fn record_gate_in(store: &Store, g: &Gate, run: Option<&RunRef>) -> Result<u64, String> {
+    if let Some(r) = run
+        && !(token(&r.harness) && token(&r.run))
+    {
+        return Err(
+            "a run's harness and id are letters, digits and . _ : @ - (up to 64)".to_owned(),
+        );
+    }
     for (what, v) in [
         ("session", &g.session),
         ("hook", &g.hook),
@@ -427,6 +453,10 @@ pub fn record_gate(store: &Store, g: &Gate) -> Result<u64, String> {
     if let Some(ms) = g.ms {
         data.insert("ms".to_owned(), ms.to_string());
     }
+    if let Some(r) = run {
+        data.insert("harness".to_owned(), r.harness.clone());
+        data.insert("run".to_owned(), r.run.clone());
+    }
     let what = clip(&format!(
         "{} {} {}{}: {}{}",
         g.session,
@@ -457,6 +487,70 @@ pub fn record_gate(store: &Store, g: &Gate) -> Result<u64, String> {
     drop(conn);
     let _ = ledger::flush(store);
     Ok(seq)
+}
+
+/// One harness run as the hooks saw it: its gate events in order (L4.4's last-run view). Built
+/// only from events, never inferred.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GateRun {
+    pub harness: String,
+    pub run: String,
+    /// The session whose hooks wrote it.
+    pub session: Option<String>,
+    /// Its first and last event, in seconds since 1970.
+    #[ts(type = "number")]
+    pub from: u64,
+    #[ts(type = "number")]
+    pub to: u64,
+    /// Its gate events, oldest first.
+    pub events: Vec<StreamEvent>,
+}
+
+/// The most runs [`gate_runs`] returns for one harness.
+pub const RUNS_KEPT: usize = 20;
+
+/// A harness's runs as this hub's hooks recorded them, newest first (by their last event), at most
+/// [`RUNS_KEPT`]. The first is the harness's last run.
+pub fn gate_runs(store: &Store, harness: &str) -> Result<Vec<GateRun>, String> {
+    let top = head(store)?;
+    let filter = Filter {
+        families: vec!["gate".to_owned()],
+        ..Filter::default()
+    };
+    let mut sub = Subscription::after(store, 0, filter);
+    let mut runs: BTreeMap<String, GateRun> = BTreeMap::new();
+    loop {
+        let before = sub.cursor();
+        let b = sub.poll()?;
+        for e in b.events {
+            let Some(d) = &e.data else { continue };
+            let (Some(h), Some(r)) = (d.get("harness"), d.get("run")) else {
+                continue;
+            };
+            if h != harness {
+                continue;
+            }
+            let run = runs.entry(r.clone()).or_insert_with(|| GateRun {
+                harness: h.clone(),
+                run: r.clone(),
+                session: e.session.clone(),
+                from: e.at,
+                to: e.at,
+                events: Vec::new(),
+            });
+            run.to = run.to.max(e.at);
+            run.events.push(e);
+        }
+        if b.through >= top || b.through == before {
+            break;
+        }
+    }
+    let mut out: Vec<GateRun> = runs.into_values().collect();
+    let last = |r: &GateRun| r.events.last().map_or(0, |e| e.seq);
+    out.sort_by(|a, b| b.to.cmp(&a.to).then_with(|| last(b).cmp(&last(a))));
+    out.truncate(RUNS_KEPT);
+    Ok(out)
 }
 
 pub(crate) fn token(s: &str) -> bool {

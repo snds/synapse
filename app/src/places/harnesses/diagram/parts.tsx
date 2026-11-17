@@ -4,8 +4,8 @@
 //
 //   Graph Node   a 208 × 62 box: a port square each side, a body with the kind's icon and head
 //                line, and the title. `Kind=Read|Step|Gate|Tool|Group`; `State=Idle|Ran|Skipped|
-//                Blocked|Selected`. L4.3 draws Idle and Selected; the run states come with L4.4,
-//                and until then they draw as Idle.
+//                Blocked|Selected`. L4.3 drew Idle and Selected; L4.4 draws the run states, each
+//                with its own icon and head word as well as its colour (SY-42, SY-43).
 //   Graph Edge   a 2px line ending in an arrow; the kind is in the dash (context solid, check
 //                dotted, tool dashed), never colour alone. `State=Idle|Ran|Pulse`: Pulse is the
 //                dot that runs along the route, gone with reduced motion.
@@ -17,6 +17,22 @@ import { forwardRef } from "react";
 import { NODE_H, NODE_W, minimapScale, pathOf, type Diagram, type DiagramEdge, type DiagramNode, type HarnessEdgeKind, type NodeState, type Point, type View } from "@/lib/harness-diagram";
 
 const ICON: Record<DiagramNode["kind"], IconName> = { read: "document", step: "flow", gate: "rule", tool: "terminal", group: "folder" };
+
+/** A run state's icon and head word: the state never rides on colour alone (Graph Node's spec). */
+export const RUN: Partial<Record<NodeState, { icon?: IconName; word: string }>> = {
+  ran: { icon: "checkmark--outline", word: "Ran" },
+  skipped: { word: "Skipped" },
+  blocked: { icon: "warning--alt", word: "Blocked" },
+};
+
+/** Each state's port, body and text classes, as Graph Node draws them. */
+const LOOK: Record<NodeState, { port: string; body: string; label: string; title: string }> = {
+  idle: { port: "border-line-rule", body: "border border-line-rule bg-surface-raised px-3 py-2.5", label: "text-text-label", title: "text-text-body" },
+  selected: { port: "border-primary-fill", body: "border-2 border-primary-fill bg-surface-raised px-[11px] py-[9px]", label: "text-primary-text", title: "text-text-body" },
+  ran: { port: "border-running", body: "border-2 border-running bg-surface-raised px-[11px] py-[9px]", label: "text-text-label", title: "text-text-body" },
+  skipped: { port: "border-line-rule", body: "border border-dashed border-line-rule bg-surface-ground px-3 py-2.5", label: "text-text-faint", title: "text-text-faint" },
+  blocked: { port: "border-critical-fill", body: "border-2 border-critical-fill bg-critical-soft px-[11px] py-[9px]", label: "text-critical-text", title: "text-text-body" },
+};
 
 /** Graph Edge's dashes: context solid, check dotted, tool call dashed (the component's own pattern). */
 export const DASH: Record<HarnessEdgeKind, string | undefined> = { context: undefined, check: "2 4", tool: "4 4" };
@@ -33,7 +49,9 @@ export const GraphNode = forwardRef<HTMLButtonElement, {
   onFocus: () => void;
 }>(function GraphNode({ d, state, tabbable, name, describedBy, onChoose, onFocus }, ref) {
   const selected = state === "selected";
-  const port = `size-2 shrink-0 border-[1.5px] bg-surface-ground ${selected ? "border-primary-fill" : "border-line-rule"}`;
+  const look = LOOK[state];
+  const run = RUN[state];
+  const port = `size-2 shrink-0 border-[1.5px] bg-surface-ground ${look.port}`;
   return (
     <button
       ref={ref}
@@ -41,6 +59,7 @@ export const GraphNode = forwardRef<HTMLButtonElement, {
       data-node={d.id}
       data-kind={d.kind}
       data-state={state}
+      data-run={run ? state : undefined}
       tabIndex={tabbable ? 0 : -1}
       aria-label={name}
       aria-describedby={describedBy}
@@ -54,15 +73,15 @@ export const GraphNode = forwardRef<HTMLButtonElement, {
     >
       <span aria-hidden className={port} />
       <span
-        className={`flex min-w-0 flex-1 flex-col gap-1 self-stretch overflow-hidden rounded-sm bg-surface-raised group-focus-visible/node:ring-2 group-focus-visible/node:ring-ring ${
-          selected ? "border-2 border-primary-fill px-[11px] py-[9px]" : "border border-line-rule px-3 py-2.5"
-        } ${d.kind === "group" ? "shadow-[3px_3px_0_0_var(--color-line-rule)]" : ""}`}
+        className={`flex min-w-0 flex-1 flex-col gap-1 self-stretch overflow-hidden rounded-sm group-focus-visible/node:ring-2 group-focus-visible/node:ring-ring ${look.body} ${
+          d.kind === "group" ? "shadow-[3px_3px_0_0_var(--color-line-rule)]" : ""
+        }`}
       >
-        <span className="flex items-center gap-1.5 overflow-hidden">
-          <Icon name={ICON[d.kind]} size={16} />
-          <span className={`type-overline min-w-0 flex-1 truncate ${selected ? "text-primary-text" : "text-text-label"}`}>{d.label}</span>
+        <span className={`flex items-center gap-1.5 overflow-hidden ${look.label}`}>
+          <Icon name={run?.icon ?? ICON[d.kind]} size={16} />
+          <span className="type-overline min-w-0 flex-1 truncate">{run ? `${d.label} // ${run.word}` : d.label}</span>
         </span>
-        <span className="type-ui truncate text-text-body">{d.title}</span>
+        <span className={`type-ui truncate ${look.title}`}>{d.title}</span>
       </span>
       <span aria-hidden className={port} />
     </button>
@@ -101,8 +120,8 @@ export function GraphEdge({ e, state }: { e: DiagramEdge; state: "idle" | "ran" 
 }
 
 /** Graph Edge's pulse: a dot on the edge's route, outside the SVG so CSS can move it (app-extension.css). */
-export function EdgePulse({ e }: { e: DiagramEdge }) {
-  return <span aria-hidden className="sy-edge-pulse" style={{ offsetPath: `path("${pathOf(e.points)}")` }} />;
+export function EdgePulse({ e, tone }: { e: DiagramEdge; tone?: "run" }) {
+  return <span aria-hidden className="sy-edge-pulse" data-tone={tone} style={{ offsetPath: `path("${pathOf(e.points)}")` }} />;
 }
 
 /** A short edge of each kind, for the legend (Graph Edge at 36 × 24). */

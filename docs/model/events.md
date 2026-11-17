@@ -29,7 +29,7 @@ The code is `sy_hub::stream`.
 | `family` | The group the kind belongs to (below) |
 | `session` | The session, when there is one |
 | `what` | A sentence of ids, paths and counts, at most 300 characters |
-| `data` | Typed facts, only for some kinds: `hook`, `tool`, `outcome`, `gate`, `path`, `ms` |
+| `data` | Typed facts, only for some kinds: `hook`, `tool`, `outcome`, `gate`, `path`, `ms`, and the harness run, `harness` and `run` |
 
 ### Families
 
@@ -48,8 +48,9 @@ A gate event records one hook decision: the hook, the tool, the outcome (`allow`
 It is typed. There is no field for a command, new text or a prompt, so none can be stored.
 `Gate::from_claude_hook` reads only the session, the hook's name, the tool's name and the file path from a Claude Code hook's input.
 A path inside the session's worktree is kept relative to it.
-`record_gate` writes it. This is what the last-run view (L4.4) reads, and what exit test X12 checks.
-Calling it from the hooks is L5.2's and L4.4's job.
+`record_gate` writes it. `record_gate_in` also names the harness run it belongs to, as two typed facts, `harness` and `run`.
+The hooks call it: `sy sessions hook pre-tool` and `stop`, and `sy harness hook stop` for each criterion it decided (L4.4).
+The last-run view reads them, and exit test X12 checks them: [last-run.md](last-run.md).
 
 ## Reading it on this machine
 
@@ -110,8 +111,8 @@ Ledger lines carry `data` when an event has it. Lines written before have none a
 | Item | What it finds here |
 |---|---|
 | L5.9 the transport | `outbound` with `ByRemotes` over the access policy, then encrypt and send; `accept` on arrival, then keep the read view and the cursor per device |
-| L4.4 the last-run view | `Subscription::after(store, 0, …)` for replay, filtered to one session and the `gate` family |
-| L5.2 hooks | `record_gate` from each hook's decision |
+| L4.4 the last-run view | `gate_runs(store, harness)`: the harness's runs from the `gate` family, newest first (built: [last-run.md](last-run.md)) |
+| L5.2 hooks | `record_gate_in` from each hook's decision (wired by L4.4) |
 | L5.13 pairing | A `Signer` over the device key, and `lease::trust` for each paired device |
 | L5.14 the phone | The same signed batches. The PWA checks them as `accept` does |
 | L5.18 device removal | `lease::remove_device` also stops its batches being accepted |
