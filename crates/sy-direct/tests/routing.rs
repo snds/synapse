@@ -215,7 +215,11 @@ fn x9_x10_registry_dialect_passes_with_and_without_summaries() {
     summarise_and_route(root);
     let after = run(root);
     assert!(fails(&after).is_empty(), "{:#?}", fails(&after));
-    assert_eq!(after.route_files.files, 3, "{:?}", after.route_files);
+    assert_eq!(
+        after.route_files.files, 6,
+        "one per skill, tool and project: {:?}",
+        after.route_files
+    );
     assert_eq!(after.route_files.stale, 0);
     assert_eq!(after.route_files.out_of_date, 0);
     assert!(after.families["route-files"].passed >= 6);
@@ -263,6 +267,109 @@ fn x9_x10_the_t2_corpus_passes_in_the_wsx_dialect_with_and_without_summaries() {
         println!("{}", line(&format!("T2 {name}, with summaries"), &after));
     }
     assert_eq!(seen, 10);
+}
+
+fn warnings(r: &Report, family: &str) -> Vec<String> {
+    r.findings
+        .iter()
+        .filter(|f| f.family == family && f.severity == Severity::Warn)
+        .map(|f| f.message.clone())
+        .collect()
+}
+
+#[test]
+fn x10_passes_on_corpus_x3_where_some_files_are_shorter_than_their_summaries() {
+    // corpus/x3's foundation is two lines: shorter than its summary as read. A step reads
+    // whichever is cheaper, so no path reads a summary dearer than its file, and the token gate
+    // passes with summaries too. (Its map is smaller than the hashes a direction carries, which
+    // is the warning the suite gives any workspace without a summary's saving.)
+    let ws = tempfile::tempdir().unwrap();
+    let root = ws.path();
+    copy(&repo().join("corpus/x3/workspace"), root);
+    let before = run(root);
+    summarise_and_route(root);
+    let after = run(root);
+    for r in [&before, &after] {
+        assert!(fails(r).is_empty(), "{:#?}", fails(r));
+        assert_eq!(r.families["tokens"].failed, 0, "{:#?}", r.findings);
+        let a = &r.tokens.by_skill;
+        assert!(a.steps <= a.floor, "never dearer than the files: {a:?}");
+    }
+    assert_eq!(after.tokens.with_summaries, 0, "{:#?}", after.tokens);
+    assert_eq!(after.tokens.by_skill, before.tokens.by_skill);
+    assert!(
+        warnings(&after, "route-files").is_empty(),
+        "{:#?}",
+        after.findings
+    );
+    let p = parse(root);
+    let d = sy_direct::directions::for_item(p.inputs(root), "tidy", NOW).unwrap();
+    assert_eq!(
+        (
+            d.direction.steps[0].path.as_str(),
+            d.direction.steps[0].depth
+        ),
+        (
+            "03-skills/base/SKILL.md",
+            sy_direct::directions::Depth::Full
+        ),
+        "the foundation is shorter than its summary, so it is read whole"
+    );
+    println!("{}", line("corpus/x3, no summaries", &before));
+    println!("{}", line("corpus/x3, fresh summaries", &after));
+}
+
+#[test]
+fn route_files_stay_cheap_in_a_folder_of_hundreds_of_skills() {
+    // One folder of 320 skills, as on the owner's workspace: reaching one skill from its own
+    // route file costs less than today's registry, so the suite doesn't warn.
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "AGENTS.md", "# Rules\n");
+    let long = "Read every part of this before you start, and keep it in mind. ".repeat(40);
+    let mut skills = serde_json::Map::new();
+    let mut chains = serde_json::Map::new();
+    for n in 0..320 {
+        let name = format!("s{n:03}");
+        let tier = if n == 0 { "foundation" } else { "spoke" };
+        skills.insert(
+            name.clone(),
+            serde_json::json!({"tier": tier, "triggers": [format!("work on {name}")]}),
+        );
+        let chain = if n == 0 {
+            serde_json::json!([name])
+        } else {
+            serde_json::json!(["s000", name])
+        };
+        chains.insert(name.clone(), chain);
+        write(
+            r,
+            &format!("03-skills/{name}/SKILL.md"),
+            &format!("---\nname: {name}\ndescription: Skill {name}.\n---\n# {name}\n\n{long}\n"),
+        );
+    }
+    write(
+        r,
+        "03-skills/skills.registry.json",
+        &serde_json::json!({"skills": skills, "load_chains": chains}).to_string(),
+    );
+    summarise_and_route(r);
+    let rep = run(r);
+    assert!(fails(&rep).is_empty(), "{:#?}", fails(&rep));
+    let t = &rep.tokens.by_skill;
+    assert!(t.route_file < t.today, "{t:?}");
+    assert!(
+        warnings(&rep, "tokens")
+            .iter()
+            .all(|m| !m.contains("from the route files")),
+        "{:#?}",
+        rep.findings
+    );
+    // Per skill: one small file, then the whole files it names.
+    let per = t.route_file / rep.tokens.skills as u64;
+    let today = t.today / rep.tokens.skills as u64;
+    assert!(per * 2 < today, "{per} vs {today}");
+    println!("{}", line("320 skills in one folder", &rep));
 }
 
 #[test]
@@ -315,11 +422,10 @@ fn planted_defects_are_caught_by_the_family_that_owns_them() {
     let ws = layered();
     let root = ws.path();
     summarise_and_route(root);
-    let path = root.join("07-projects/_directions.json");
+    let path = root.join("_directions/07-projects/01-app.json");
     let text = fs::read_to_string(&path).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
-    v["directions"][0]["steps"][0]["hash"] =
-        serde_json::json!(format!("sha256:{}", "0".repeat(64)));
+    v["direction"]["steps"][0]["hash"] = serde_json::json!(format!("sha256:{}", "0".repeat(64)));
     fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).unwrap();
     let r = run(root);
     assert!(

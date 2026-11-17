@@ -142,10 +142,13 @@ mod tests {
         let c = call("directions_check", json!({})).unwrap();
         assert_eq!(c["fails"], false);
         let p = call("directions_propose", json!({})).unwrap();
-        assert_eq!(p["files"], json!(["03-skills/_directions.json"]));
-        assert!(
-            !ws.join("03-skills/_directions.json").exists(),
-            "saved, not written"
+        assert_eq!(
+            p["files"],
+            json!([
+                "_directions/03-skills/base.json",
+                "_directions/03-skills/tidy.json"
+            ])
         );
+        assert!(!ws.join("_directions").exists(), "saved, not written");
     }
 }

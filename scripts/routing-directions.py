@@ -3,7 +3,7 @@
 
 On a copy of each workspace, in both frontmatter dialects (the ten T2 workspaces are wsx's; a
 small layered workspace written here is the registry's, with load chains and skill files of a real
-length):
+length; corpus/x3's is the registry's too, with skill files shorter than their summaries):
 
 1. X9: `sy routing test --json` has no failure in the directions families, before and after
    summaries and route files are written (`sy summaries propose`, `sy directions propose`, each
@@ -11,7 +11,9 @@ length):
 2. X10: one `directions` call reaches every skill's file in fewer tokens than today's route files:
    on every T2 workspace, and on the layered one once its summaries are fresh (without them its
    map is smaller than the hashes a direction carries, which the suite reports as a warning). The
-   table shows each with and without summaries.
+   same holds for each item's own route file. On corpus/x3, whose map is a few lines, the gate
+   passes (no failure) with and without summaries. The table shows each with and without
+   summaries.
 3. X8: after one skill file moves, `sy directions check` and `sy routing test` both fail at once,
    with no regeneration in between.
 
@@ -98,13 +100,14 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     sources = sorted(p for p in (REPO / "corpus" / "t2").iterdir() if (p / "AGENTS.md").is_file())
     sources.append(None)  # the layered workspace, written below
+    sources.append(REPO / "corpus" / "x3" / "workspace")
     problems = []
     lines = [f"{'workspace':<24} {'dialect':<8} {'summaries':<16} {'skls':>4} {'L1':>4} "
              f"{'today':>8} {'floor':>8} {'call':>8} {'routefile':>9} {'saved':>7}"]
     dialects = set()
     with tempfile.TemporaryDirectory() as tmp:
         for src in sources:
-            name = src.name if src else "layered"
+            name = "x3" if src and src.parent.name == "x3" else (src.name if src else "layered")
             ws = Path(tmp) / name
             if src:
                 shutil.copytree(src, ws)
@@ -123,8 +126,19 @@ def main():
                 s = rep["directions"]["tokens"]["by_skill"]
                 # Without summaries, a map as small as the layered one costs less than the hashes
                 # a direction carries: the suite warns. Everywhere else it must hold.
-                if (rep["dialect"] == "wsx" or when == "fresh") and not s["call"] < s["today"]:
+                # corpus/x3's map is a few lines, smaller than a direction's hashes: the gate passes
+                # (no failure above) and the suite warns.
+                strict = name != "x3" and (rep["dialect"] == "wsx" or when == "fresh")
+                if strict and not s["call"] < s["today"]:
                     problems.append(f"{name} ({when}): X10: directions {s['call']} tokens, today {s['today']}")
+                if strict and not s["route_file"] < s["today"]:
+                    problems.append(f"{name} ({when}): X10: route files {s['route_file']} tokens, today {s['today']}")
+                if strict and when == "fresh":
+                    warned = [f["message"] for f in rep["findings"]
+                              if f["family"] == "route-files" and f["severity"] == "warn"]
+                    warned += [f["message"] for f in rep["findings"]
+                               if f["family"] == "tokens" and "from the route files" in f["message"]]
+                    problems.extend(f"{name}: route files warn: {m}" for m in warned)
                 if when == "fresh" and rep["directions"]["route_files"]["files"] == 0:
                     problems.append(f"{name}: no route file was written")
             # X8: move one skill's file; both checks fail at the next parse.

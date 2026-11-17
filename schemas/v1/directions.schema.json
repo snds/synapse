@@ -1,27 +1,27 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sy:schema:v1:directions",
-  "title": "Route file (one generated file of directions per folder)",
-  "description": "The directions for every skill, tool and project in one folder, kept in _directions.json beside the folder's _summaries.json (plan 18 §5.2, Stage L L3.4). Any surface reads it with no Synapse running. Each direction is one item's ordered read path; each step carries its file's hash, so a moved or changed file fails the directions.stale check (X8). Written only through proposals.",
+  "title": "Route file (one generated file of directions per item)",
+  "description": "One skill's, tool's or project's direction, kept in _directions/<item path>.json at the workspace root (plan 18 §5.2, Stage L L3.4), never inside an item, so writing it never changes an item's hash. Any surface reads it with no Synapse running: the direction is the item's ordered read path, each step with its file's hash, so a moved or changed file fails the directions.stale check (X8); summaries holds the L0/L1 text its summary steps read, so no summaries file is read first. Small by design: reaching one item costs one small file, however many items share its folder. Written only through proposals.",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "folder",
-    "directions"
+    "direction"
   ],
   "properties": {
-    "folder": {
-      "type": "string",
-      "minLength": 1,
-      "pattern": "^(\\.|[^/~].*)$",
-      "description": "The folder, relative to the workspace root; . for the root."
+    "direction": {
+      "$ref": "urn:sy:schema:v1:direction"
     },
-    "directions": {
-      "type": "array",
-      "minItems": 1,
-      "description": "One per routed item in the folder, in the items' path order.",
-      "items": {
-        "$ref": "urn:sy:schema:v1:direction"
+    "summaries": {
+      "type": "object",
+      "description": "The text each l0 or l1 step reads, by the step's path. Left out when no step reads a summary.",
+      "propertyNames": {
+        "minLength": 1,
+        "pattern": "^[^/~]"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 1500
       }
     }
   }

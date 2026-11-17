@@ -185,9 +185,9 @@ Commands:
                         directions (plan 18 §5.2, L3.4): what an agent reads, in order, for an
                         item (a path or a skill's name) or a request, each step with its file's
                         hash; what only loads before it is read at L1 from a fresh summary. show
-                        prints one; check fails (exit 1) when a step in a _directions.json route
-                        file moved, went or changed (X8); propose saves a proposal that writes one
-                        route file per folder for every skill, tool and project
+                        prints one; check fails (exit 1) when a step in a route file
+                        (_directions/<item>.json) moved, went or changed (X8); propose saves a
+                        proposal that writes one small route file per skill, tool and project
   rules list <workspace> [--today <YYYY-MM-DD>] [--json]
   rules add <workspace> <id> --text <rule> --budget <tokens> --scope <workspace|project:NAME|
             surface:NAME> --ends <YYYY-MM-DD> --guess <sentence> [--pattern <slug>]
@@ -12208,10 +12208,11 @@ mod tests {
         )
         .unwrap();
         std::fs::write(ws.join("03-skills/a/SKILL.md"), "---\nname: a\n---\n# A\n").unwrap();
+        std::fs::create_dir_all(ws.join("_directions/03-skills")).unwrap();
         std::fs::write(
-            ws.join("03-skills/_directions.json"),
+            ws.join("_directions/03-skills/a.json"),
             format!(
-                r#"{{"folder": "03-skills", "directions": [{{"item": {{"source": "workspace", "path": "03-skills/a"}}, "steps": [{{"path": "03-skills/a/SKILL.md", "hash": "sha256:{}", "depth": "full"}}], "generated": "2026-11-16T10:00:00Z"}}]}}"#,
+                r#"{{"direction": {{"item": {{"source": "workspace", "path": "03-skills/a"}}, "steps": [{{"path": "03-skills/a/SKILL.md", "hash": "sha256:{}", "depth": "full"}}], "generated": "2026-11-16T10:00:00Z"}}}}"#,
                 "0".repeat(64)
             ),
         )

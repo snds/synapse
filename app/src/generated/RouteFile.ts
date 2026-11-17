@@ -2,14 +2,11 @@
 import type { Direction } from "./Direction";
 
 /**
- * One folder's route file (`directions.schema.json`).
+ * One item's route file (`directions.schema.json`): its direction and the summaries its L0 and
+ * L1 steps read.
  */
-export type RouteFile = { 
+export type RouteFile = { direction: Direction, 
 /**
- * The folder, relative to the workspace root; `.` for the root.
+ * The text each L0 or L1 step reads, by its path, so the agent needs no summaries file.
  */
-folder: string, 
-/**
- * One per routed item in the folder, by the item's path.
- */
-directions: Array<Direction>, };
+summaries?: { [key in string]: string }, };

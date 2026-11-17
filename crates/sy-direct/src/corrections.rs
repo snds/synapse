@@ -41,13 +41,17 @@ pub fn folders(root: &Path, files: &[String], touched: &[String]) -> Vec<String>
             .iter()
             .any(|t| p == t || p.starts_with(&format!("{t}/")) || t.starts_with(&format!("{p}/")))
     };
-    for folder in files.iter().filter_map(|f| routes::folder_of_file(f)) {
-        if let Ok(Some(file)) = routes::read(root, folder)
-            && file
-                .directions
-                .iter()
-                .any(|d| hit(&d.item.path) || d.steps.iter().any(|s| hit(&s.path)))
+    let (read, _) = routes::read_all(root, files);
+    for (rel, directions) in read {
+        if directions
+            .iter()
+            .any(|d| hit(&d.item.path) || d.steps.iter().any(|s| hit(&s.path)))
         {
+            // A per-item route file names its item; a first-shape one names its folder.
+            let folder = match routes::item_of_file(&rel) {
+                Some(item) => item.rsplit_once('/').map_or(".", |(p, _)| p),
+                None => routes::folder_of_file(&rel).unwrap_or("."),
+            };
             out.insert(folder.to_owned());
         }
     }

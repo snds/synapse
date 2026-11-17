@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use sy_direct::directions::routes::{self, FILE, Fault, RouteFile};
+use sy_direct::directions::routes::{self, Fault, RouteFile};
 use sy_direct::directions::{self, Depth, Inputs};
 use sy_direct::summaries;
 use sy_index::{Dialects, FileRow, Index, IndexItem, ItemQuery};
@@ -249,11 +249,30 @@ fn a_request_a_project_and_a_plain_file_each_get_a_path() {
     assert_eq!(plain.direction.steps[0].path, "AGENTS.md");
 }
 
+/// Every file under `root` with its bytes, for an exact before and after.
+fn snapshot(root: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(root, &p, out);
+            } else {
+                let rel = p.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                out.insert(rel, fs::read(&p).unwrap());
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(root, root, &mut out);
+    out
+}
+
 #[test]
-fn route_files_are_one_per_folder_written_by_proposal_and_stable() {
+fn route_files_are_one_per_item_written_by_proposal_and_stable() {
     let ws = workspace();
     let root = ws.path();
     summarise(root);
+    let before = snapshot(root);
     let r = parse(root);
     let p = routes::propose(r.inputs(root), &r.paths, None, NOW)
         .unwrap()
@@ -262,38 +281,57 @@ fn route_files_are_one_per_folder_written_by_proposal_and_stable() {
     paths.sort();
     assert_eq!(
         paths,
-        ["03-skills/_directions.json", "07-projects/_directions.json"],
-        "skills and projects; never inside an item"
+        [
+            "_directions/03-skills/base.json",
+            "_directions/03-skills/color.json",
+            "_directions/03-skills/design.json",
+            "_directions/07-projects/01-app.json"
+        ],
+        "skills and projects, one file each; never inside an item"
     );
+    assert_eq!(routes::file_of("03-skills/color"), paths[1]);
+    assert_eq!(routes::item_of_file(paths[1]), Some("03-skills/color"));
     assert!(
-        !root.join("03-skills").join(FILE).exists(),
+        !root.join("_directions").exists(),
         "a proposal writes nothing"
     );
     let applied = apply(root, &p);
 
-    let file: RouteFile =
-        serde_json::from_str(&fs::read_to_string(root.join("03-skills").join(FILE)).unwrap())
-            .unwrap();
-    assert_eq!(file.folder, "03-skills");
-    let items: Vec<&str> = file
-        .directions
+    let file: RouteFile = serde_json::from_str(
+        &fs::read_to_string(root.join("_directions/03-skills/color.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(file.direction.item.path, "03-skills/color");
+    // The summaries its L1 steps read travel with it, so no summaries file is read.
+    let l1: Vec<&str> = file
+        .direction
+        .steps
         .iter()
-        .map(|d| d.item.path.as_str())
+        .filter(|s| s.depth == Depth::L1)
+        .map(|s| s.path.as_str())
         .collect();
+    assert_eq!(l1, ["03-skills/base", "03-skills/design"]);
     assert_eq!(
-        items,
-        ["03-skills/base", "03-skills/color", "03-skills/design"]
+        file.summaries
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        l1
     );
-    // The shape `direction.schema.json` asks for: every step has a path and a sha256 hash.
-    let raw: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(root.join("03-skills").join(FILE)).unwrap())
-            .unwrap();
-    for d in raw["directions"].as_array().unwrap() {
-        assert_eq!(d["generated"], NOW);
-        for s in d["steps"].as_array().unwrap() {
-            assert!(s["hash"].as_str().unwrap().starts_with("sha256:"));
-            assert!(["l0", "l1", "full"].contains(&s["depth"].as_str().unwrap()));
-        }
+    assert!(file.summaries["03-skills/base"].contains("The basics every skill builds on."));
+    // The shape `directions.schema.json` asks for: every step has a path and a sha256 hash.
+    let raw: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root.join("_directions/07-projects/01-app.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(raw["direction"]["generated"], NOW);
+    assert!(
+        raw.get("summaries").is_none(),
+        "none when no step reads one"
+    );
+    for s in raw["direction"]["steps"].as_array().unwrap() {
+        assert!(s["hash"].as_str().unwrap().starts_with("sha256:"));
+        assert!(["l0", "l1", "full"].contains(&s["depth"].as_str().unwrap()));
     }
 
     // Route files don't make summaries stale or count as items.
@@ -301,7 +339,9 @@ fn route_files_are_one_per_folder_written_by_proposal_and_stable() {
     let s = summaries::survey(root, &r.items, &r.paths);
     assert!(!s.fails());
     assert_eq!(s.count(summaries::SummaryState::Missing), 0);
-    assert!(routes::verify(root, &r.paths).stale.is_empty());
+    let v = routes::verify(root, &r.paths);
+    assert!(!v.fails(), "{v:?}");
+    assert_eq!((v.files.len(), v.directions), (4, 4));
 
     // A second run, later, proposes nothing: unchanged directions keep their time.
     assert!(
@@ -309,10 +349,136 @@ fn route_files_are_one_per_folder_written_by_proposal_and_stable() {
             .unwrap()
             .is_none()
     );
+    // Asking for one folder touches only its items.
+    write(root, "07-projects/01-app/README.md", "# App\n\nRenamed.\n");
+    let r = parse(root);
+    assert!(
+        routes::propose(
+            r.inputs(root),
+            &r.paths,
+            Some(&["03-skills".to_owned()]),
+            LATER
+        )
+        .unwrap()
+        .is_none()
+    );
+    let one = routes::propose(
+        r.inputs(root),
+        &r.paths,
+        Some(&["07-projects".to_owned()]),
+        LATER,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(one.changes.len(), 1);
+    assert_eq!(one.changes[0].path, "_directions/07-projects/01-app.json");
+    write(root, "07-projects/01-app/README.md", "# App\n\nThe app.\n");
 
-    // Undo puts the workspace back exactly.
+    // Undo puts every file back exactly.
     sy_write::undo(root, &applied).unwrap();
-    assert!(!root.join("03-skills").join(FILE).exists());
+    assert_eq!(snapshot(root), before);
+}
+
+#[test]
+fn a_step_reads_whichever_is_cheaper_its_summary_or_its_file() {
+    // A foundation shorter than its own summary is read whole, even with a fresh summary; a long
+    // one is read at L1.
+    let ws = workspace();
+    let root = ws.path();
+    write(
+        root,
+        "03-skills/base/SKILL.md",
+        "---\nname: base\ndescription: The basics every skill builds on, and everything that rests on them.\n---\n# Base\n",
+    );
+    summarise(root);
+    let r = parse(root);
+    let d = directions::for_item(r.inputs(root), "color", NOW).unwrap();
+    let base = &d.direction.steps[0];
+    assert_eq!(
+        (base.path.as_str(), base.depth),
+        ("03-skills/base/SKILL.md", Depth::Full)
+    );
+    let summary = summaries::read(root, "03-skills").unwrap().unwrap().0;
+    let entry = summary.summaries.iter().find(|e| e.item == "base").unwrap();
+    let l1_tokens = (format!("L0: {}\nL1: {}", entry.l0, entry.l1).len() as u64).div_ceil(4)
+        + ("03-skills/base".len() as u64).div_ceil(4);
+    assert!(
+        base.tokens.unwrap() <= l1_tokens,
+        "{:?} vs {l1_tokens}",
+        base.tokens
+    );
+    assert!(!d.summaries.contains_key("03-skills/base"));
+    let design = &d.direction.steps[1];
+    assert_eq!(
+        (design.path.as_str(), design.depth),
+        ("03-skills/design", Depth::L1)
+    );
+
+    // The same for a request.
+    let q = directions::for_request(r.inputs(root), "a dark-mode palette please", NOW).unwrap();
+    assert_eq!(q.direction.steps[0].path, "03-skills/base/SKILL.md");
+    assert_eq!(q.direction.steps[1].depth, Depth::L1);
+}
+
+#[test]
+fn a_nested_skills_route_file_never_changes_the_skill_that_holds_it() {
+    let ws = workspace();
+    let root = ws.path();
+    write(
+        root,
+        "03-skills/design/skills/grid/SKILL.md",
+        "---\nname: grid\ndescription: Layout grids.\n---\n# Grid\n",
+    );
+    let r = parse(root);
+    let nested: Vec<&str> = r
+        .items
+        .iter()
+        .filter(|i| i.path.starts_with("03-skills/design/"))
+        .map(|i| i.path.as_str())
+        .collect();
+    assert_eq!(nested, ["03-skills/design/skills/grid"]);
+    let design = hash(root, "03-skills/design");
+    route(root);
+    assert_eq!(hash(root, "03-skills/design"), design);
+    for i in nested {
+        assert!(root.join(routes::file_of(i)).is_file(), "{i}");
+    }
+    assert!(!routes::verify(root, &parse(root).paths).fails());
+}
+
+#[test]
+fn the_first_one_per_folder_shape_is_still_checked_and_the_next_proposal_removes_it() {
+    let ws = workspace();
+    let root = ws.path();
+    let h = hash(root, "03-skills/color/SKILL.md");
+    let old = serde_json::json!({"folder": "03-skills", "directions": [{
+        "item": {"source": "workspace", "path": "03-skills/color"},
+        "steps": [{"path": "03-skills/color/SKILL.md", "hash": h, "depth": "full"}],
+        "generated": NOW
+    }]});
+    write(root, "03-skills/_directions.json", &old.to_string());
+    let v = routes::verify(root, &parse(root).paths);
+    assert!(!v.fails(), "{v:?}");
+    assert_eq!(
+        (v.files.as_slice(), v.directions),
+        (&["03-skills/_directions.json".to_owned()][..], 1)
+    );
+    write(root, "03-skills/color/SKILL.md", "# Color\n\nChanged.\n");
+    let v = routes::verify(root, &parse(root).paths);
+    assert_eq!(v.stale[0].file, "03-skills/_directions.json");
+
+    let r = parse(root);
+    let p = routes::propose(r.inputs(root), &r.paths, None, NOW)
+        .unwrap()
+        .unwrap();
+    assert!(
+        p.changes
+            .iter()
+            .any(|c| c.path == "03-skills/_directions.json" && c.removes)
+    );
+    apply(root, &p);
+    assert!(!root.join("03-skills/_directions.json").exists());
+    assert!(!routes::verify(root, &parse(root).paths).fails());
 }
 
 #[test]
@@ -350,7 +516,7 @@ fn x8_after_a_file_moves_every_stale_direction_fails_its_check_within_one_parse(
         .find(|d| d.item == "03-skills/color")
         .unwrap();
     assert_eq!(base.steps[0].path, "03-skills/base");
-    assert_eq!(base.file, "03-skills/_directions.json");
+    assert_eq!(base.file, "_directions/03-skills/color.json");
 
     // A project file that changes makes only the project's direction stale.
     write(root, "07-projects/01-app/README.md", "# App\n\nRenamed.\n");
@@ -386,7 +552,7 @@ fn x8_after_a_file_moves_every_stale_direction_fails_its_check_within_one_parse(
 fn a_route_file_that_doesnt_read_fails_the_check() {
     let ws = workspace();
     let root = ws.path();
-    write(root, "03-skills/_directions.json", "{not json");
+    write(root, "_directions/03-skills/base.json", "{not json");
     let v = routes::verify(root, &parse(root).paths);
     assert!(v.fails());
     assert!(
@@ -394,7 +560,7 @@ fn a_route_file_that_doesnt_read_fails_the_check() {
         "{:?}",
         v.problems
     );
-    assert_eq!(v.problems[0].file, "03-skills/_directions.json");
+    assert_eq!(v.problems[0].file, "_directions/03-skills/base.json");
     // Proposing writes it again from scratch.
     let r = parse(root);
     let p = routes::propose(r.inputs(root), &r.paths, None, NOW)

@@ -54,7 +54,7 @@ fn a_move_is_followed_by_its_directions_and_nothing_else() {
         .unwrap()
         .unwrap();
     sy_write::apply(r, &p, Duration::ZERO).unwrap();
-    assert!(r.join("09-tools/_directions.json").exists());
+    assert!(r.join("_directions/09-tools/sweep.json").exists());
     assert!(!routes::verify(r, &paths(r)).fails());
 
     // The correction changes base, which tidy's direction steps on.
@@ -72,11 +72,14 @@ fn a_move_is_followed_by_its_directions_and_nothing_else() {
         "Update the directions after: Add a first line to base"
     );
     let files: Vec<&str> = follow.changes.iter().map(|c| c.path.as_str()).collect();
-    assert_eq!(
-        files,
-        ["03-skills/_directions.json"],
-        "only the folder it touched"
+    assert!(!files.is_empty());
+    assert!(
+        files
+            .iter()
+            .all(|f| f.starts_with("_directions/03-skills/")),
+        "only the items in the folder it touched: {files:?}"
     );
+    assert!(files.contains(&"_directions/03-skills/tidy.json"));
     sy_write::apply(r, &follow, Duration::ZERO).unwrap();
     assert!(!routes::verify(r, &paths(r)).fails());
     assert!(
@@ -106,12 +109,14 @@ fn a_move_is_followed_by_its_directions_and_nothing_else() {
         .iter()
         .map(|c| (c.path.as_str(), c.removes))
         .collect();
-    assert_eq!(
-        files,
-        [
-            ("03-skills/_directions.json", false),
-            ("09-tools/_directions.json", true)
-        ]
+    assert!(files.contains(&("_directions/03-skills/sweep.json", false)));
+    assert!(files.contains(&("_directions/09-tools/sweep.json", true)));
+    assert!(
+        files
+            .iter()
+            .all(|(f, _)| f.starts_with("_directions/03-skills/")
+                || f.starts_with("_directions/09-tools/")),
+        "only the folders the move touched: {files:?}"
     );
     sy_write::apply(r, &follow, Duration::ZERO).unwrap();
     assert!(!routes::verify(r, &paths(r)).fails());

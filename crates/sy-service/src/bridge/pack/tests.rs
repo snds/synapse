@@ -303,6 +303,16 @@ pub(crate) fn snapshot(root: &Path) -> std::collections::BTreeMap<String, Vec<u8
 fn l3_4_directions_pack_a_fresh_summary_in_place_of_the_file() {
     let w = world();
     let root = w.ws.path();
+    // A foundation longer than its summary: a step reads whichever is cheaper (a file shorter
+    // than its summary is read whole).
+    std::fs::write(
+        root.join(BASE),
+        format!(
+            "---\nname: base\ndescription: The basics. Use first.\n---\n# Base\n\nRead the rules first.\n\n## Detail\n\n{}\n",
+            "Every rule, step by step, with its reasons. ".repeat(20)
+        ),
+    )
+    .unwrap();
     // The workspace's summaries, written through a proposal as `sy summaries propose` does.
     let mut ix = sy_index::Index::open_in_memory(root, Layout::from_json(LAYOUT).unwrap()).unwrap();
     ix.refresh().unwrap();

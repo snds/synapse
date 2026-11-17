@@ -1,4 +1,4 @@
-//! `directions.stale` (Stage L item L3.4, X8): a generated route file (`_directions.json`) whose
+//! `directions.stale` (Stage L item L3.4, X8): a generated route file (`_directions/<item>.json`) whose
 //! steps no longer match the workspace. Each step carries its file's hash; a file that moved, went
 //! or changed since the direction was made fails here at the next parse, before anything is made
 //! again, so an agent is never sent to the wrong place. The route files and the hash rule are
@@ -109,15 +109,15 @@ mod tests {
             "---\nname: tidy\n---\n# Tidy\n",
         );
         let h = |rel: &str| sy_model::sources::content_hash(&r.join(rel)).unwrap();
-        let route = json!({"folder": "03-skills", "directions": [{
+        let route = json!({"direction": {
             "item": {"source": "workspace", "path": "03-skills/tidy", "kind": "skill", "name": "tidy"},
             "steps": [
                 {"path": "03-skills/base", "hash": h("03-skills/base"), "depth": "l1", "tokens": 20},
                 {"path": "03-skills/tidy/SKILL.md", "hash": h("03-skills/tidy/SKILL.md"), "depth": "full", "tokens": 9}
             ],
             "generated": "2026-11-16T10:00:00Z"
-        }]});
-        write(r, "03-skills/_directions.json", &route.to_string());
+        }, "summaries": {"03-skills/base": "L0: The basics.\nL1: The basics."}});
+        write(r, "_directions/03-skills/tidy.json", &route.to_string());
         assert!(stale(r).is_empty(), "{:?}", stale(r));
 
         fs::rename(r.join("03-skills/base"), r.join("03-skills/basics")).unwrap();
@@ -125,13 +125,16 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         let i = &found[0];
         assert_eq!(i.severity, crate::Severity::High, "it fails `sy check`");
-        assert_eq!(i.nodes, ["03-skills/_directions.json", "03-skills/base"]);
+        assert_eq!(
+            i.nodes,
+            ["_directions/03-skills/tidy.json", "03-skills/base"]
+        );
         assert!(i.summary.contains("03-skills/tidy"), "{}", i.summary);
         assert!(i.summary.contains("moved or went"), "{}", i.summary);
 
-        write(r, "03-skills/_directions.json", "{");
+        write(r, "_directions/03-skills/tidy.json", "{");
         let found = stale(r);
-        assert_eq!(found[0].nodes, ["03-skills/_directions.json"]);
+        assert_eq!(found[0].nodes, ["_directions/03-skills/tidy.json"]);
         assert!(found[0].summary.contains("can't be trusted"));
     }
 }

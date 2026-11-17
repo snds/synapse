@@ -168,7 +168,7 @@ fn applied_a_correction_writes_its_notice_and_proposes_its_directions() {
         follow
             .changes
             .iter()
-            .all(|c| c.path.ends_with("_directions.json"))
+            .all(|c| c.path.starts_with("_directions/") && c.path.ends_with(".json"))
     );
 
     // The log: one correction, its card as the next agent sees it, nobody has read it yet.

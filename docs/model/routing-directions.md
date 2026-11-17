@@ -14,7 +14,7 @@ Four families join the routing suite's report. A **gate** fails the run.
 |---|---|---|
 | **directions** (X9) | Every skill, tool and project gets a path. Each step is a workspace file (or, at L1, an item), named once, with the hash it has now. A skill's path follows its load chain in order and ends with its own `SKILL.md`, read in full. A chain that names a missing skill fails here. | gate |
 | **directions-request** (X9) | Each skill's own trigger, asked as a request, gets a path that reads that skill's `SKILL.md` in full, in the order the router loads. | gate |
-| **route-files** (X8) | The `_directions.json` files on disk pass the hash check: a moved, gone or changed file fails at the next parse. A route file that no longer matches what would be made now (a summary turned fresh, say) is a warning. | stale is a gate; out of date warns |
+| **route-files** (X8) | The route files on disk (`_directions/<item>.json`, and any first-shape `_directions.json`) pass the hash check: a moved, gone or changed file fails at the next parse. A route file that no longer matches what would be made now (a summary turned fresh, say, or one in the first shape) is a warning. | stale is a gate; out of date warns |
 | **tokens** (X10) | What a cold agent reads to reach each skill's file, from directions and from today's route files. | see below |
 
 ## How the tokens are counted
@@ -26,7 +26,7 @@ Four bytes make a token, as everywhere else in the engine. For each skill, and f
 | **today** | `03-skills/skills.registry.json` and `02-shared-references/trigger-routes.json`, then every `SKILL.md` in the chain in full |
 | **floor** | The chain's `SKILL.md` files alone, with no map. Nothing beats this without summaries |
 | **call** | One `directions` answer (its steps and the summaries they read), then each file it names in full |
-| **route file** | The folder's `_directions.json`, the `_summaries.json` of each folder an L1 step reads from, then each file in full |
+| **route file** | The item's own route file (`_directions/<item>.json`, which carries the summaries its L1 steps read), then each file in full |
 
 The gate is on **call** against **today**, summed over every skill and over every request.
 It fails only when some path reads a fresh summary.
@@ -35,23 +35,27 @@ A route file that costs more than today is a warning too.
 
 ## Results
 
-Run by `cargo test -p sy-direct --test routing -- --nocapture` and `scripts/routing-directions.py` (both in CI), and on a read-only copy of Sean's workspace on 2026-11-16.
+Run by `cargo test -p sy-direct --test routing -- --nocapture` and `scripts/routing-directions.py` (both in CI), and on a read-only copy of Sean's `03-skills/` and `02-shared-references/` on 2026-11-16.
 Tokens are summed over every skill.
 
 | Workspace | Dialect | Summaries | Today | Floor | Call | Route file | Saved |
 |---|---|---|---|---|---|---|---|
-| T2, ten workspaces | wsx | none or fresh (the same: no chains) | 3,051–9,256 | 1,439–3,176 | 1,812–3,932 | 3,475–11,304 | 41–58% |
-| Layered fixture | registry | none | 11,977 | 11,593 | 12,156 | 14,777 | −1.5% (warning) |
-| Layered fixture | registry | fresh | 11,977 | 11,593 | 5,817 | 9,306 | 51% |
-| Sean's workspace, 362 skills | registry | none | 34.8 M | 2.35 M | 2.42 M | 27.9 M | 93%; 2.6% over the floor |
-| Sean's workspace (skills folder copied) | registry | fresh: 282 of 362 skills read one | 34.8 M | 2.35 M | 1.35 M | 59.9 M (warning) | 96%; 43% under the floor |
+| T2, ten workspaces | wsx | none or fresh (the same: no chains) | 3,051–9,256 | 1,439–3,176 | 1,812–3,932 | 1,785–3,877 | 41–58% |
+| Layered fixture | registry | none | 11,977 | 11,593 | 12,156 | 12,128 | −1.5% (warning) |
+| Layered fixture | registry | fresh | 11,977 | 11,593 | 5,817 | 5,801 | 51% |
+| corpus/x3 | registry | none or fresh (no summary is cheaper than its file) | 1,092 | 764 | 1,235 | 1,209 | −13% (warning) |
+| One folder of 320 skills (test) | registry | fresh | 2.33 M | 412 k | 345 k | 344 k | 85% |
+| Sean's workspace, 362 skills | registry | none | 34.8 M | 2.35 M | 2.42 M | 2.41 M | 93%; 2.6% over the floor |
+| Sean's workspace | registry | fresh: 282 of 362 skills read one | 34.8 M | 2.35 M | 1.35 M | 1.35 M | 96%; 43% under the floor |
 
 What this says:
 
-- **One call is the cheap way.** On Sean's workspace a cold agent reads about 89,500 tokens of map before it opens a skill today. A directions answer adds about 170 tokens per skill on top of the files it names.
+- **Either way is cheap.** On Sean's workspace a cold agent reads about 89,500 tokens of map before it opens a skill today. A directions answer, or the skill's own route file, adds a few hundred tokens on top of the files it names: about 3,700 tokens a skill in all, against about 96,000 today.
 - **The saving past the map comes from summaries.** Without them a call costs a little more than the chain's files alone: 2.6% more on Sean's workspace, about 25% more on the small T2 skills (the hashes and reasons each step carries). With fresh summaries it costs 43% less than those files on Sean's workspace.
+- **A step reads whichever is cheaper,** its summary or its file. A file no larger than its summary as read is read whole, so a summary never costs more than the file it stands for. In corpus/x3 the foundation is two lines, so it is read whole even with a fresh summary, and the gate passes.
+- **A map of a few lines is cheaper than any direction.** corpus/x3's registry is about 80 tokens a skill, less than a direction's hashes. That is the warning the suite gives any workspace without a summary's saving; it isn't a failure.
 - **wsx loads no chains,** so summaries change nothing there. Every T2 skill is one whole file, and the saving is the map.
-- **Route files read whole are dear in a big folder.** Sean's `03-skills/_directions.json` is about 77,000 tokens and its `_summaries.json` about 120,000. An agent reading both to reach one skill spends more than today. See "Not settled".
+- **Route files are one small file per item** (`_directions/<item>.json`), carrying the summaries their L1 steps read. On Sean's workspace the median is about 800 tokens and the largest about 4,300. The first shape, one `_directions.json` per folder, was about 77,000 tokens for `03-skills/` plus a 120,000-token `_summaries.json`: 59.9 M in all, more than today.
 
 ## Running it
 
@@ -67,6 +71,4 @@ Nothing here writes to the workspace.
 
 ## Not settled
 
-- **Route files in a big folder.** One route file per folder is the shape L3.4 chose (D250's pattern). In a folder of 300 skills it costs more to read than the registry. Splitting it (one per item, or a compact index line per item) is a decision for later; the suite warns until then.
-- **A summary longer than its file.** A step is read at L1 whenever its summary is fresh, even when the file is shorter than the summary (in `corpus/x3`, the tiny skills cost more read at L1). Picking the cheaper of the two is a change to L3.4's directions.
 - **The efficiency family's timing** can fail on a debug build of Sean's workspace (one slow answer over 50 ms). That is the router's budget, not directions'.
