@@ -195,6 +195,16 @@ Commands:
                         orders items that do the same job; --clear drops the list holding the one
                         named. index lists every item in order: on, off, or muted (on, but its
                         source reaches no agent); --live shows only what reaches an agent
+  sources mute|unmute <workspace> <source>
+  sources listen <workspace> <source> <every>|off
+  sources check <workspace> [--cache <dir>] [--state <file>] [--db <path>] [--json]
+  sources inbox <workspace> [--read <id>] [--state <file>] [--json]
+                        mute and listen (plan 18 §4.3, L2.3). A muted source reaches no agent but
+                        is still listened to. mute, unmute and listen save a proposal; <every> is
+                        a duration like P1D, PT6H or PT30M (once a day when unset). The tray
+                        service checks each source when due; check runs every source now. A
+                        change goes to the inbox; an adopted item whose source changed gets at
+                        most one proposal, never a silent update, and none while muted
   catalog check|show [<persona>]|index|pin [--dir <catalog>] [--mirror <dir>] [--cache <dir>]
                 [--today <YYYY-MM-DD>] [--json]
                         the starter-persona catalog (plan 18a, L6.4) in catalog/starter: check
@@ -1974,6 +1984,8 @@ fn sources(args: &[String]) -> (u8, String) {
             "--item",
             "--kind",
             "--note",
+            "--state",
+            "--read",
         ],
     );
     let Some(root_s) = pos.first() else {
@@ -1983,6 +1995,9 @@ fn sources(args: &[String]) -> (u8, String) {
     let json = rest.iter().any(|a| a == "--json");
     if let Some(s @ ("switch" | "order" | "prefer" | "index")) = sub {
         return sources_switches(s, root, rest, &pos[1..], json);
+    }
+    if let Some(s @ ("mute" | "unmute" | "listen" | "check" | "inbox")) = sub {
+        return sources_listen(s, root, rest, &pos[1..], json);
     }
     let lock = match sy_write::sources::read(root) {
         Ok(l) => l.unwrap_or_default(),
@@ -2206,6 +2221,157 @@ fn sources_switches(
         Ok(Some(p)) => save_and_show("sources", rest, &p, json),
         Ok(None) => (0, "Nothing to change.".to_owned()),
         Err(e) => (1, format!("sy sources: {e}")),
+    }
+}
+
+/// `sy sources mute|unmute|listen|check|inbox <workspace> …` (Stage L item L2.3): mute and the
+/// listener. mute, unmute and listen save a proposal on sources.lock; check runs one pass of the
+/// listener now; inbox shows what it found. Nothing here writes the workspace directly.
+fn sources_listen(
+    sub: &str,
+    root: &std::path::Path,
+    rest: &[String],
+    pos: &[&str],
+    json: bool,
+) -> (u8, String) {
+    use sy_source::listen;
+    let state = match flag(rest, "--state")
+        .map(PathBuf::from)
+        .or_else(|| listen::state_path(root))
+    {
+        Some(p) => p,
+        None => {
+            return (
+                2,
+                "sy sources: no data folder; pass --state <file>".to_owned(),
+            );
+        }
+    };
+    match sub {
+        "inbox" => {
+            if let Some(id) = flag(rest, "--read") {
+                return match listen::State::with(&state, |s| s.mark_read(&[id])) {
+                    Ok(0) => (2, format!("sy sources: no inbox entry {id}")),
+                    Ok(_) => (0, format!("Marked {id} read.")),
+                    Err(e) => (1, format!("sy sources: {e}")),
+                };
+            }
+            let st = match listen::State::load(&state) {
+                Ok(s) => s,
+                Err(e) => return (1, format!("sy sources: {e}")),
+            };
+            if json {
+                return (
+                    0,
+                    serde_json::to_string_pretty(&st.inbox).unwrap_or_default(),
+                );
+            }
+            if st.inbox.is_empty() {
+                return (0, "The listener's inbox is empty.".to_owned());
+            }
+            let mut out = String::new();
+            for e in st.inbox.iter().rev() {
+                let tags = [
+                    (!e.read).then_some("new"),
+                    e.muted.then_some("muted"),
+                    e.adopted().then_some("adopted"),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ");
+                out.push_str(&format!("{} {} [{}] {}\n", e.at, e.source, tags, e.id));
+                for c in &e.changes {
+                    let how = match c.how {
+                        listen::How::Added => "added",
+                        listen::How::Changed => "changed",
+                        listen::How::Removed => "removed",
+                    };
+                    let p = c
+                        .proposal
+                        .as_deref()
+                        .map(|p| format!(" (proposal {p})"))
+                        .unwrap_or_default();
+                    out.push_str(&format!("  {how:<8} {}{p}\n", c.path));
+                }
+            }
+            (0, out.trim_end().to_owned())
+        }
+        "check" => {
+            let Some(cache) = flag(rest, "--cache")
+                .map(PathBuf::from)
+                .or_else(sy_source::Context::default_cache)
+            else {
+                return (
+                    2,
+                    "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+                );
+            };
+            let (_, store) = match open_store("sources", rest) {
+                Ok(x) => x,
+                Err(e) => return e,
+            };
+            let cx = sy_source::Context::new(root, cache);
+            let pass = match listen::run(root, &cx, &state, &store, chrono::Utc::now(), true) {
+                Ok(p) => p,
+                Err(e) => return (1, format!("sy sources: {e}")),
+            };
+            let code = u8::from(!pass.failed.is_empty());
+            if json {
+                return (
+                    code,
+                    serde_json::to_string_pretty(&pass).unwrap_or_default(),
+                );
+            }
+            let mut out = format!(
+                "Checked {} source{}: {} new in the inbox, {} proposal{}.",
+                pass.checked.len(),
+                if pass.checked.len() == 1 { "" } else { "s" },
+                pass.entries.len(),
+                pass.proposals.len(),
+                if pass.proposals.len() == 1 { "" } else { "s" },
+            );
+            for (id, e) in &pass.failed {
+                out.push_str(&format!("\n{id}: {e}"));
+            }
+            (code, out)
+        }
+        _ => {
+            let lock = match sy_write::sources::read(root) {
+                Ok(Some(l)) => l,
+                Ok(None) => return (2, "sy sources: there is no sources.lock yet".to_owned()),
+                Err(e) => return (1, format!("sy sources: {e}")),
+            };
+            let Some(id) = pos.first() else {
+                return (
+                    2,
+                    format!("sy sources: use 'sources {sub} <workspace> <source>'"),
+                );
+            };
+            let edit = match sub {
+                "mute" => listen::mute(&lock, id, true),
+                "unmute" => listen::mute(&lock, id, false),
+                _ => match pos.get(1) {
+                    Some(every) => listen::listen_every(&lock, id, every),
+                    None => {
+                        return (
+                            2,
+                            "sy sources: use 'sources listen <workspace> <source> <every>|off'"
+                                .to_owned(),
+                        );
+                    }
+                },
+            };
+            let edit = match edit {
+                Ok(e) => e,
+                Err(e) => return (2, format!("sy sources: {e}")),
+            };
+            match sy_write::sources::propose(root, &edit.lock, &edit.title, &edit.why) {
+                Ok(Some(p)) => save_and_show("sources", rest, &p, json),
+                Ok(None) => (0, "Nothing to change.".to_owned()),
+                Err(e) => (1, format!("sy sources: {e}")),
+            }
+        }
     }
 }
 

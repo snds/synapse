@@ -27,14 +27,18 @@ const FORMAT: &str = "marketplace";
 /// Where Claude Code keeps a marketplace's list.
 pub const FILE: &str = ".claude-plugin/marketplace.json";
 
-/// The marketplace's tree: its root and the commit, if it is in git.
-fn open(source: &Source, cx: &Context) -> Result<(PathBuf, Option<String>), Error> {
+/// The marketplace's tree: its root, the commit if it is in git, and the cache's lock on the
+/// checkout, held while the tree is read.
+fn open(
+    source: &Source,
+    cx: &Context,
+) -> Result<(PathBuf, Option<String>, Option<tree::Held>), Error> {
     match Where::of(&source.location, cx).map_err(|e| Error::new(FORMAT, e))? {
-        Where::Folder(p) => Ok((p, None)),
+        Where::Folder(p) => Ok((p, None, None)),
         Where::Git(url) => {
             let co = tree::checkout(&url, source.git_ref.as_deref(), cx)
                 .map_err(|e| Error::new(FORMAT, e))?;
-            Ok((co.root, Some(co.commit)))
+            Ok((co.root, Some(co.commit), Some(co.held)))
         }
     }
 }
@@ -181,7 +185,7 @@ impl Connector for Marketplace {
     }
 
     fn list(&self, source: &Source, cx: &Context) -> Result<Listing, Error> {
-        let (root, commit) = open(source, cx)?;
+        let (root, commit, _held) = open(source, cx)?;
         let bytes = sy_model::text::read_capped(root.join(FILE))
             .map_err(|e| Error::new(FORMAT, format!("can't read {FILE}: {e}")))?;
         let Parsed {
@@ -273,7 +277,7 @@ impl Connector for Marketplace {
                 version: item.version.clone(),
             });
         }
-        let (root, commit) = open(source, cx)?;
+        let (root, commit, _held) = open(source, cx)?;
         let (path, hash) = tree::copy_item(&root, item.bytes_at(), dest, &item.name)
             .map_err(|e| Error::new(FORMAT, e))?;
         Ok(Fetched {

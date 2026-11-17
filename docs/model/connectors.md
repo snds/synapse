@@ -70,6 +70,6 @@ Nothing a connector does holds a token; a private repository uses git's own cred
 
 - **SY-21, "Connect a source"** (built in L2.9): `detect` gives the kind for a pasted location; `connect` makes the muted record and the proposal; `list` gives the first look at what the source holds. A listing's `notes` are what the screen shows as "left out".
 - **L2.2 switches:** an item's `path` is its key: its switch, its preference and its lock entry use it. For a marketplace plugin that key is its name. `category` and `plugin` give the groups. See [switches.md](switches.md).
-- **L2.3 listener:** compare two listings: the commit, then each item's hash.
+- **L2.3 listener:** compare two listings: the commit, then each item's hash. Built: see [listener.md](listener.md). Each checkout in the cache is now locked while it is read.
 - **L2.4 adopt gate:** `fetch` gives the bytes to preview and scan, with their commit and hash for the lock entry. The licence check is the gate's.
 - **L2.7 overlap:** every item has a name and, where the source gives one, a description.

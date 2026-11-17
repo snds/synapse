@@ -62,7 +62,7 @@ A symlink inside an item is refused, because it could point anywhere.
 `LockEntry::check` compares an adopted copy with its pin.
 The answer is one of: it matches, it differs, it is missing, or the item is linked rather than copied.
 A difference is drift, not an error (D234).
-Acting on drift, and listening for upstream changes, comes in L2 (security review LS5).
+Listening for upstream changes is L2.3 ([listener.md](listener.md)); acting on drift is L2.5 (security review LS5).
 
 ## The migration from today's settings
 

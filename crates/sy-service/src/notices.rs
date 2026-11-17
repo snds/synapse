@@ -21,6 +21,8 @@ pub fn switch_for(kind: &str) -> Option<(&'static str, bool)> {
         "proposal" | "contested" => Some(("notify.approvals", true)),
         // What upkeep found or did on its own: a problem with an account or setup, tools placed.
         "watch" | "agent_tools" => Some(("notify.upkeep", true)),
+        // The sources' listener found changes (L2.3).
+        "listener" => Some(("notify.upkeep", true)),
         // A harness run that didn't pass.
         "tool" => Some(("notify.harness", true)),
         _ => None,
@@ -170,6 +172,30 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 title: "Something needs your attention".to_owned(),
                 body,
                 link: format!("sy-app://health#watch:{}", encode(key)),
+            })
+        }
+        // The sources' listener found changes in sources you watch (L2.3, SY-25).
+        "listener" => {
+            let n = data["entries"].as_array()?.len();
+            if n == 0 {
+                return None;
+            }
+            let body = if details {
+                let names: Vec<&str> = data["sources"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                format!("Changed: {}.", names.join(", "))
+            } else if n == 1 {
+                "One source you watch changed. Open the inbox to see it.".to_owned()
+            } else {
+                format!("{n} sources you watch changed. Open the inbox to see them.")
+            };
+            Some(Notice {
+                title: "Sources changed".to_owned(),
+                body,
+                link: "sy-app://sources?tab=listener".to_owned(),
             })
         }
         // D197: Synapse put its tools in an agent app (a new one, or an entry that had gone).

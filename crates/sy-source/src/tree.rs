@@ -8,6 +8,7 @@
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
@@ -86,11 +87,50 @@ pub fn is_owner_repo(s: &str) -> bool {
     ok(parts.next()) && ok(parts.next()) && parts.next().is_none()
 }
 
-/// A read-only checkout of a git repository, at the commit it was read at.
+/// A read-only checkout of a git repository, at the commit it was read at. It holds the cache
+/// folder's lock while it lives, so nothing else moves the folder to another commit while it is
+/// read. Keep it alive until the reading is done.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checkout {
     pub root: PathBuf,
     pub commit: String,
+    pub held: Held,
+}
+
+/// The lock on one checkout folder in the cache (L2.3: the listener and a person's own `sy sources
+/// list` may read one source at the same time). It is an exclusive file lock on a file beside the
+/// folder, so it works across threads and across processes. It is let go when the last copy of
+/// it is dropped.
+#[derive(Debug, Clone)]
+pub struct Held(#[allow(dead_code)] Arc<std::fs::File>);
+
+impl PartialEq for Held {
+    fn eq(&self, _: &Held) -> bool {
+        true
+    }
+}
+
+impl Eq for Held {}
+
+impl Held {
+    /// Waits for the lock on `dir`'s checkout, then holds it.
+    pub fn take(dir: &Path) -> Result<Held, String> {
+        let parent = dir.parent().unwrap_or(Path::new("."));
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("can't make the cache folder {}: {e}", parent.display()))?;
+        let mut name = dir.file_name().unwrap_or_default().to_os_string();
+        name.push(".lock");
+        let path = parent.join(name);
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(|e| format!("can't open the cache lock {}: {e}", path.display()))?;
+        f.lock()
+            .map_err(|e| format!("can't lock the cache {}: {e}", path.display()))?;
+        Ok(Held(Arc::new(f)))
+    }
 }
 
 /// Brings the cache's checkout of `url` up to `git_ref` (the remote's default branch when none):
@@ -111,6 +151,9 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
             .collect::<String>()
     };
     let dir = cx.cache.join("git").join(key);
+    // One reader at a time per folder: a second list of the same source waits here rather than
+    // moving the folder under the first (L2.1 left the cache unlocked).
+    let held = Held::take(&dir)?;
     if !dir.join(".git").is_dir() {
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("can't make the cache folder {}: {e}", dir.display()))?;
@@ -138,7 +181,11 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
     )?;
     git(&dir, &["clean", "-ffdxq"])?;
     let commit = git(&dir, &["rev-parse", "HEAD"])?;
-    Ok(Checkout { root: dir, commit })
+    Ok(Checkout {
+        root: dir,
+        commit,
+        held,
+    })
 }
 
 /// Runs git in `dir` with the safety settings on, and returns its trimmed output.

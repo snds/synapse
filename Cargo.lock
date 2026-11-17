@@ -5684,6 +5684,7 @@ dependencies = [
  "sy-plan",
  "sy-route",
  "sy-session",
+ "sy-source",
  "sy-surface",
  "sy-write",
  "tao",
@@ -5705,6 +5706,7 @@ dependencies = [
 name = "sy-source"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "directories",
  "ignore",
  "serde",

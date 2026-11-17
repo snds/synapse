@@ -29,6 +29,8 @@ sy-os = { path = "../sy-os" }
 sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
 sy-session = { path = "../sy-session" }
+# The sources' listener (L2.3).
+sy-source = { path = "../sy-source" }
 sy-surface = { path = "../sy-surface" }
 sy-write = { path = "../sy-write" }
 # Create's gate checks a trial copy in a temporary folder.

@@ -65,7 +65,7 @@ impl Set {
 }
 
 /// The lock checked by its own reader, so no edit proposes a lock that wouldn't read.
-fn checked(lock: SourcesLock, title: String, why: &str) -> Result<Edit, String> {
+pub(crate) fn checked(lock: SourcesLock, title: String, why: &str) -> Result<Edit, String> {
     let lock = lock.sorted();
     sy_model::sources::parse(&lock.to_text()).map_err(|e| e.to_string())?;
     Ok(Edit {

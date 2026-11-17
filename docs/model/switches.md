@@ -51,7 +51,7 @@ A muted source's items are still listed, each with its switch.
 A person can see them and set them.
 But none of them is **live**: nothing from a muted source reaches an agent (security review LS3).
 An item is live when it is on and its source isn't muted.
-Muting and unmuting belong to the listener (L2.3).
+Muting and unmuting belong to the listener (L2.3, [listener.md](listener.md)).
 
 ## The order of preference
 

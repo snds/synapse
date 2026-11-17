@@ -117,11 +117,13 @@ fn open(
     git_ref: Option<&str>,
     cx: &Context,
     opts: &Options,
-) -> Result<(PathBuf, Option<String>), String> {
+) -> Result<(PathBuf, Option<String>, Option<tree::Held>), String> {
     let loc = location_of(source, opts);
     match Where::of(&loc, cx)? {
-        Where::Git(url) => tree::checkout(&url, git_ref, cx).map(|c| (c.root, Some(c.commit))),
-        Where::Folder(p) => Ok((p, None)),
+        Where::Git(url) => {
+            tree::checkout(&url, git_ref, cx).map(|c| (c.root, Some(c.commit), Some(c.held)))
+        }
+        Where::Folder(p) => Ok((p, None, None)),
     }
 }
 
@@ -177,7 +179,7 @@ pub fn index(catalog: &Catalog, cx: &Context, opts: &Options, at: At) -> Index {
             (At::Pinned, Some(c)) => Some(c.as_str()),
             _ => source.git_ref.as_deref(),
         };
-        let (root, commit) = match open(source, want, cx, opts) {
+        let (root, commit, _held) = match open(source, want, cx, opts) {
             Ok(x) => x,
             Err(message) => {
                 for (i, p) in list {
