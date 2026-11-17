@@ -1,0 +1,1 @@
+{"model":"qwen3:8b","created_at":"2026-11-16T10:00:00Z","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"read","arguments":{"path":"03-skills/tidy/SKILL.md"}}}]},"done_reason":"stop","done":true,"prompt_eval_count":300,"eval_count":20}

@@ -509,6 +509,41 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/bridge/accounts.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/claude.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/codex.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/mod.rs",
+   "kinds": {
+    "mention": 10
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/ollama.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/guard.rs",
    "kinds": {
     "mention": 4,
@@ -1159,6 +1194,13 @@
    "kinds": {
     "mention": 6,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/agent-bridge.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {

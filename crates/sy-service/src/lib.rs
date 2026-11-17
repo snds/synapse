@@ -13,6 +13,8 @@
 //!   creates or destructive (D249), served with `rmcp`.
 //! - [`guard`]: the destructive-tool guard's ask (L1.6, X4): an MCP tool waits here for the
 //!   app's answer, and only the app may give it.
+//! - [`bridge`]: the agent bridge (Stage L item L1.2): Claude Code, the Agent SDK, Codex CLI,
+//!   Ollama and any MCP client, each on its own account, with the MCP tools attached.
 //! - [`remote`]: remote context, a read-only door for a task on another machine (off by default).
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
@@ -31,6 +33,8 @@ pub mod build {
     pub const COMMIT_TIME: &str = env!("SY_BUILD_COMMIT_TIME");
 }
 pub mod autostart;
+/// The agent bridge (Stage L item L1.2): connected agent apps, each on its own account.
+pub mod bridge;
 pub mod commit;
 pub mod conform;
 pub mod creates;
