@@ -495,6 +495,14 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/guard.rs",
+   "kinds": {
+    "mention": 4,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/keeper.rs",
    "kinds": {
     "mention": 2
@@ -519,7 +527,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/mcp/mod.rs",
    "kinds": {
-    "mention": 7
+    "mention": 8
    }
   },
   {
@@ -1116,6 +1124,13 @@
    "kinds": {
     "mention": 6,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/guard.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {

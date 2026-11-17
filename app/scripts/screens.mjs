@@ -92,6 +92,19 @@ export const INTERRUPTIONS = [
     ],
     sean: { area: "ask-first", screen: "dialog" },
   },
+  {
+    // src/mock/guard.ts (L1.6, SY-05): ten seconds in, an agent asks to archive three items. The
+    // confirm dialog opens by itself, with focus on Cancel, the safe answer. It is answered with
+    // Cancel (what no answer does after two minutes), and a toast says nothing was proposed.
+    name: "Confirm a destructive action: an agent's retire waiting",
+    within: 14000,
+    ready: has("[role=dialog] h2", "Archive these 3 items?"),
+    answer: [
+      press("[role=dialog] button", "Cancel"),
+      `(async () => { for (let i = 0; i < 60; i++) { if ([...document.querySelectorAll("[data-sonner-toast]")].some((t) => t.textContent.trim().startsWith("Cancelled: "))) return true; await new Promise((r) => setTimeout(r, 50)); } return false; })()`,
+    ],
+    sean: { area: "guard", screen: "confirm" },
+  },
 ];
 
 /**

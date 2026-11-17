@@ -373,6 +373,7 @@ fn conformance_drafts_fixes_and_never_fights() {
                 &mut Session {
                     greeted: true,
                     subscribed: false,
+                    ..Session::default()
                 },
                 &line,
             )

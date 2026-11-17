@@ -7,6 +7,8 @@
 //! - **Methods (version 1):** `hello`, `status`, `overview`, `route`, `subscribe`, `agent_apps`, `region`, and for
 //!   proposals (item 5): `proposals`, `proposal`, `apply` (with `commit`, its files are then
 //!   committed), `undo`, `dismiss`, `release`.
+//! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
+//!   answer), `guard_watch` and `guard_answer` (the app only, by the access registry's `ui` role).
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
 //!   waiting) and `contested` (a file was set aside), to clients that subscribed.
 //! - **For the screens (items 6–11):** `projects`, `skills`, `simulate` (a route with its token
@@ -158,6 +160,8 @@ pub struct Shared {
     pub fixes: Arc<crate::agentfix::AgentFixes>,
     /// Watch's latest report (Stage 4 item 5): its findings join Health's one issue list.
     pub watch: Mutex<Option<sy_access::watch::Report>>,
+    /// Destructive tools' asks, waiting for the app's answer (L1.6, X4).
+    pub guard: Arc<crate::guard::Guards>,
 }
 
 impl Shared {
@@ -177,6 +181,7 @@ impl Shared {
             merges: Arc::new(crate::merges::Merges::default()),
             fixes: Arc::new(crate::agentfix::AgentFixes::default()),
             watch: Mutex::new(None),
+            guard: Arc::default(),
         };
         // Sealed facts (item 15): the service starts locked, so a store here closes the guard.
         if let Ok(ix) = shared.index.lock() {
@@ -199,6 +204,12 @@ impl Shared {
         } else {
             data
         }
+    }
+
+    /// With the guard's asks in `guard` (tests: a short wait, their own registry of the app).
+    pub fn with_guard(mut self, guard: crate::guard::Guards) -> Shared {
+        self.guard = Arc::new(guard);
+        self
     }
 
     /// With merges kept in `merges` (tests keep them out of the app's data folder).
@@ -344,6 +355,8 @@ fn failed(e: impl ToString) -> RpcError {
 pub struct Session {
     pub greeted: bool,
     pub subscribed: bool,
+    /// The connecting process, from the socket (L1.6): only the app's may answer a guard's ask.
+    pub peer_pid: Option<i32>,
 }
 
 /// Answers one request.
@@ -476,6 +489,36 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "subscribe" => {
             session.subscribed = true;
             Ok(json!(true))
+        }
+        // The destructive-tool guard (L1.6): the MCP process asks and waits; only the app watches
+        // and answers.
+        "guard_ask" => shared.guard.ask(&req.params).map_err(failed),
+        "guard_watch" | "guard_answer" => {
+            shared.guard.is_app(session.peer_pid).map_err(|e| {
+                RpcError::new(RpcError::FAILED, format!("only the app answers: {e}"))
+            })?;
+            if req.method == "guard_watch" {
+                let after = req.params.get("after").and_then(Value::as_u64);
+                let wait = req
+                    .params
+                    .get("wait_s")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                Ok(shared.guard.watch(after, wait))
+            } else {
+                let n =
+                    req.params.get("n").and_then(Value::as_u64).ok_or_else(|| {
+                        RpcError::new(RpcError::BAD_PARAMS, "guard_answer needs n")
+                    })?;
+                let yes = req
+                    .params
+                    .get("yes")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "guard_answer needs yes"))?;
+                let plan = req.params.get("plan").and_then(Value::as_str).unwrap_or("");
+                let answered = shared.guard.answer(n, yes, plan).map_err(failed)?;
+                Ok(json!({"answered": answered}))
+            }
         }
         "tools" => {
             let ix = shared.index.lock().map_err(failed)?;

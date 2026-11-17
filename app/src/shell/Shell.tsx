@@ -29,6 +29,7 @@ import { PeekHost } from "@/shared/peek/PeekHost";
 import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
 import { AskFirst } from "./ask-first/AskFirst";
+import { ConfirmDestructive } from "./guard/ConfirmDestructive";
 import { canCreateSkill } from "@/places/skills/create";
 import { NewSkill } from "@/places/skills/NewSkill";
 import { useShellKeys } from "./keys";
@@ -214,6 +215,8 @@ export function Shell() {
             {canCreateSkill && <NewSkill />}
             {/* "Ask first" (D199): the calls waiting for your answer, opened from the needs-you block, the phone's strip or a notification. */}
             <AskFirst />
+            {/* SY-05 (L1.6): an agent's destructive tool waits here for your yes. */}
+            <ConfirmDestructive />
             {/* Cut-off text anywhere shows in full on hover (f-hovercard). */}
             <CutTextHovercard />
             {/* A workspace that brought preferences this app lacks asks once which to use (D149). */}
