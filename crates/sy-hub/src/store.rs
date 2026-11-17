@@ -102,6 +102,14 @@ pub const STEPS: &[&str] = &[
                              state TEXT NOT NULL, notified INTEGER NOT NULL DEFAULT 0,
                              decided_at INTEGER, decided_by TEXT, json TEXT NOT NULL);
      CREATE TABLE phone_sent (device TEXT PRIMARY KEY, digest TEXT NOT NULL, at INTEGER NOT NULL);",
+    // 9 (L5.15): the recovery kit. Each fleet key this hub knows (`live` or `retired`, by
+    // generation) with its signed record, and where the live kit's copies are kept. Only
+    // `sy_hub::kit` writes them.
+    "CREATE TABLE fleet_keys (key TEXT PRIMARY KEY, device TEXT NOT NULL, public TEXT NOT NULL,
+                             gen INTEGER NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL,
+                             json TEXT);
+     CREATE TABLE kit_copies (kit TEXT NOT NULL, place TEXT NOT NULL, at INTEGER NOT NULL,
+                             PRIMARY KEY (kit, place));",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

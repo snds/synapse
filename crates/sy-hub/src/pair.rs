@@ -170,6 +170,14 @@ pub fn offer_key(psk: &[u8; 32], id: &[u8; 16]) -> Result<[u8; 32], String> {
     Ok(k)
 }
 
+/// Words for any bytes, one per byte, from the same list (the recovery kit's 24, L5.15).
+pub fn phrase_words_all(bytes: &[u8]) -> Vec<String> {
+    bytes
+        .iter()
+        .map(|b| words()[*b as usize].to_owned())
+        .collect()
+}
+
 /// The safety phrase: four words, one per byte.
 pub fn phrase_words(p: &[u8; 4]) -> Vec<String> {
     p.iter().map(|b| words()[*b as usize].to_owned()).collect()
@@ -201,7 +209,7 @@ pub fn seal_with(
         .map_err(|_| "a message couldn't be sealed".to_owned())
 }
 
-fn open_with(
+pub fn open_with(
     key: &[u8; 32],
     nonce: &[u8; 12],
     label: &str,

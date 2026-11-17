@@ -4,6 +4,7 @@ import brand from "../../brand/brand.json";
 import "./index.css";
 import { PhoneApp } from "./app/PhoneApp.tsx";
 import { Pairing } from "./pages/Pairing.tsx";
+import { Restore } from "./pages/Restore.tsx";
 
 // The phone web app: pairing (L5.13) at `/pair`, where a scanned QR lands, and everything else
 // (L5.14): home, sessions, approvals, alerts and devices, behind one passkey touch.
@@ -11,4 +12,8 @@ import { Pairing } from "./pages/Pairing.tsx";
 document.title = brand.name;
 document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);
 const pairing = location.pathname.startsWith("/pair") || location.hash.startsWith("#1.");
-createRoot(document.getElementById("root")!).render(<StrictMode>{pairing ? <Pairing /> : <PhoneApp />}</StrictMode>);
+// The recovery kit's restore page (SY-P8, L5.15): its QR opens `/restore`, with the kit after `#1.`.
+const restore = location.pathname.replace(/\/+$/, "").endsWith("/restore");
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>{restore ? <Restore /> : pairing ? <Pairing /> : <PhoneApp />}</StrictMode>,
+);

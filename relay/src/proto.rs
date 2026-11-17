@@ -191,6 +191,18 @@ pub struct Usage {
     /// Whether the relay keeps git bundles for this workspace.
     pub bundles_on: bool,
     pub devices: Vec<String>,
+    /// Each member's public key, as it was admitted. A device restoring from the recovery kit
+    /// (L5.15) reads a backup's sender from it, then checks it against the kit's own vouch.
+    #[serde(default)]
+    pub keys: Vec<MemberKey>,
+}
+
+/// A member of a workspace and its ed25519 public key, base64.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemberKey {
+    pub device: String,
+    pub key: String,
 }
 
 /// Frames taken from a mailbox, oldest first, each base64. `more` when some are still waiting.

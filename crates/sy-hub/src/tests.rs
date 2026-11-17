@@ -1932,6 +1932,7 @@ mod claim;
 mod contend;
 mod handoff;
 mod hub;
+mod kit;
 mod lease;
 mod pair;
 mod phone;

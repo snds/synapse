@@ -252,6 +252,19 @@ impl Db {
             .map_err(err)?
             .collect::<Result<Vec<String>, _>>()
             .map_err(err)?;
+        let mut st = c
+            .prepare("SELECT id, key FROM devices WHERE ws = ?1 ORDER BY id")
+            .map_err(err)?;
+        let keys = st
+            .query_map([ws], |r| {
+                Ok(crate::proto::MemberKey {
+                    device: r.get(0)?,
+                    key: r.get(1)?,
+                })
+            })
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
         Ok(Usage {
             bytes: Self::used(&c, ws)?,
             cap,
@@ -264,6 +277,7 @@ impl Db {
                 .map_err(err)?
                 != 0,
             devices,
+            keys,
         })
     }
 

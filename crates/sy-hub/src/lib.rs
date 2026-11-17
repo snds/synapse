@@ -741,6 +741,7 @@ pub mod family;
 pub mod gitdrop;
 pub mod handoff;
 pub mod home;
+pub mod kit;
 pub mod lease;
 pub mod ledger;
 pub mod links;

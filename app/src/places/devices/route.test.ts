@@ -7,3 +7,7 @@ test("Devices opens on pairing a phone", () => {
   assert.equal(validateSearch({ view: "pair" }).view, "pair");
   assert.equal(validateSearch({ view: "nope" }).view, undefined);
 });
+
+test("the recovery kit is a view of Devices", () => {
+  assert.equal(validateSearch({ view: "recovery" }).view, "recovery");
+});

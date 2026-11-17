@@ -361,6 +361,25 @@ impl Client {
         theirs: &[u8; 32],
         name: &str,
     ) -> Result<Option<Vec<u8>>, String> {
+        let Some((out, parts)) = self.read_bundle(key, from, theirs, name)? else {
+            return Ok(None);
+        };
+        for i in 0..parts {
+            self.drop_bundle(from, &format!("{name}.{i}"))?;
+        }
+        Ok(Some(out))
+    }
+
+    /// As [`Client::fetch_bundle`], but leaves the parts on the relay, and says how many there
+    /// were. A restore from the recovery kit (L5.15) reads its backup this way, so a second
+    /// device can restore from it too.
+    pub fn read_bundle(
+        &self,
+        key: &LinkKey,
+        from: &str,
+        theirs: &[u8; 32],
+        name: &str,
+    ) -> Result<Option<(Vec<u8>, usize)>, String> {
         let open = |part: &str| -> Result<(PartHead, Vec<u8>), String> {
             let sealed = self.get_bundle(from, part)?;
             let (sender, plain) = seal::open(key, &self.device, &sealed, |d| {
@@ -398,10 +417,7 @@ impl Client {
         if sha_hex(&out) != first.sha256 {
             return Err("a bundle doesn't match its checksum".to_owned());
         }
-        for i in 0..first.parts {
-            self.drop_bundle(from, &format!("{name}.{i}"))?;
-        }
-        Ok(Some(out))
+        Ok(Some((out, first.parts)))
     }
 
     /// Registers this device's browser push subscription (the phone, L5.14).

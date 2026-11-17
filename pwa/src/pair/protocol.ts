@@ -91,7 +91,7 @@ export async function codeKeys(code: string): Promise<{ id: Bytes; psk: Bytes }>
   return { id: bits.slice(0, 16), psk: bits.slice(16) };
 }
 
-async function hkdf(salt: Uint8Array, ikm: Uint8Array, label: string, ctx: Uint8Array, len: number): Promise<Bytes> {
+export async function hkdf(salt: Uint8Array, ikm: Uint8Array, label: string, ctx: Uint8Array, len: number): Promise<Bytes> {
   const key = await subtle().importKey("raw", cat(ikm), "HKDF", false, ["deriveBits"]);
   return new Uint8Array(
     await subtle().deriveBits({ name: "HKDF", hash: "SHA-256", salt: cat(salt), info: cat(te.encode(label), ctx) }, key, len * 8),
@@ -151,7 +151,7 @@ export async function rawPublic(k: CryptoKey): Promise<Bytes> {
   return new Uint8Array(await subtle().exportKey("raw", k));
 }
 
-const random = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+export const random = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 
 // ---- What crosses, and what a QR or code holds.
 

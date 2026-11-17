@@ -1,3 +1,3 @@
 // Devices: the view its address shows.
 export * from "./route";
-export { PairView as View } from "./PairView";
+export { DevicesView as View } from "./DevicesView";
