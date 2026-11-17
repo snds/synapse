@@ -17,7 +17,8 @@
 //! [`steward`] is Synapse's own harness (Stage L, L1.4): what its agent reads before acting, the
 //! tighten-only policy chain, and the gate every proposal it makes passes before a person sees it.
 //! [`catalog`] lists every harness from the library, the workspace and every source, with what
-//! each controls, gates and relies on (Stage L, L4.1).
+//! each controls, gates and relies on (Stage L, L4.1). [`graph`] derives a harness's diagram: nodes,
+//! typed ports and edges, and a layout drawn from the files, never by hand (Stage L, L4.2).
 pub mod accept;
 pub mod brief;
 pub mod calibrate;
@@ -27,6 +28,7 @@ pub mod checks;
 pub mod compile;
 pub mod gate;
 pub mod gather;
+pub mod graph;
 pub mod intent;
 pub mod library;
 pub mod lint;

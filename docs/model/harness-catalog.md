@@ -64,4 +64,5 @@ A source can't make its harness look like Synapse's own by giving it the same id
 ## For later items
 
 - **L4.2, graph derivation:** a row's `controls`, `gates` and `supports` are the nodes the diagram draws.
+  It is built: see [harness-graph.md](harness-graph.md).
 - **L4.6, create and edit:** the drawn "New harness" button belongs there; the catalog doesn't show it yet.

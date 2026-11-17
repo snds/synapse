@@ -749,6 +749,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "harnesses" => harnesses(shared),
         "harness_catalog" => harness_catalog(shared, chrono::Utc::now()),
+        "harness_graph" => harness_graph(shared, param(&req.params, "id")?),
         "harness_trust_tool" => {
             // A person trusts a workspace tool to decide the checks it implements (D140, D143), or
             // withdraws that trust (`revoke`).
@@ -1973,24 +1974,8 @@ pub fn harness_catalog(
             }
         })
         .collect();
-    // Where a workspace file came from: the source an adopted item was taken from, by the lock's
-    // record of where it landed; anything else is the workspace's own.
-    let adopted: Vec<(String, String)> = lock
-        .entries
-        .iter()
-        .filter_map(|e| Some((e.path.clone()?, e.item.source.clone())))
-        .collect();
-    let source_of = |path: &str| {
-        adopted
-            .iter()
-            .find(|(at, _)| {
-                path == at
-                    || path
-                        .strip_prefix(at.as_str())
-                        .is_some_and(|r| r.starts_with('/'))
-            })
-            .map(|(_, s)| s.clone())
-    };
+    let adopted = adopted(&lock);
+    let source_of = |path: &str| adopted_from(&adopted, path);
     let surfaces: Value = serde_json::from_str(sy_surface::CATALOG).map_err(failed)?;
     let reach = sy_harness::surface::reach(&surfaces);
     let list = runs.list();
@@ -2005,6 +1990,45 @@ pub fn harness_catalog(
         source_of: &source_of,
     });
     serde_json::to_value(cat).map_err(failed)
+}
+
+/// Where each adopted item landed in the workspace, and the source it was taken from, by the
+/// lock's records.
+fn adopted(lock: &sy_model::sources::SourcesLock) -> Vec<(String, String)> {
+    lock.entries
+        .iter()
+        .filter_map(|e| Some((e.path.clone()?, e.item.source.clone())))
+        .collect()
+}
+
+/// Where a workspace file came from: the source an adopted item was taken from; none for the
+/// workspace's own.
+fn adopted_from(adopted: &[(String, String)], path: &str) -> Option<String> {
+    adopted
+        .iter()
+        .find(|(at, _)| {
+            path == at
+                || path
+                    .strip_prefix(at.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
+        .map(|(_, s)| s.clone())
+}
+
+/// A harness's diagram, design view (Stage L L4.2, SY-41): nodes, typed ports and edges, and a
+/// layout built from the files. The copy drawn is the one the gate reads: the workspace's own
+/// `harnesses/<id>.json`, else the library's. Read-only.
+pub fn harness_graph(shared: &Shared, id: &str) -> Result<Value, RpcError> {
+    let (root, layout, lock) = {
+        let ix = shared.index.lock().map_err(failed)?;
+        let lock = ix.items_lock().map_err(failed)?;
+        (ix.root().to_path_buf(), ix.layout().clone(), lock)
+    };
+    let (h, _) = sy_harness::gate::harness_for(&root, id).map_err(failed)?;
+    let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+    let adopted = adopted(&lock);
+    let g = sy_harness::graph::graph(&h, &ws, &|path: &str| adopted_from(&adopted, path));
+    serde_json::to_value(g).map_err(failed)
 }
 
 /// Applies a saved proposal: writes it, records a reviewed harness change, and tells conformance

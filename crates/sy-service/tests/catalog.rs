@@ -1,4 +1,5 @@
 //! Stage L item L4.1: the service's `harness_catalog` reads every harness through the one index.
+//! L4.2: `harness_graph` draws the copy the gate reads.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -6,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use sy_index::Index;
 use sy_model::layout::Layout;
-use sy_service::api::{Shared, harness_catalog};
+use sy_service::api::{Shared, harness_catalog, harness_graph};
 
 const LAYOUT: &str =
     r#"{"name": "t", "layout": [{"match": "**/*.md", "type": "note"}], "exclude": []}"#;
@@ -53,4 +54,27 @@ fn the_catalog_lists_the_library_and_the_workspaces_own_through_the_index() {
     assert!(broken["problem"].is_string());
     assert_eq!(c["sources"], 2);
     assert!(c["week"]["runs"].is_number());
+}
+
+#[test]
+fn the_graph_draws_the_copy_the_gate_reads() {
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "notes/a.md", "# A\n");
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let shared = Shared::new(Arc::new(Mutex::new(ix)));
+    let g = harness_graph(&shared, "ui.screen").unwrap();
+    assert_eq!(g["harness"], "ui.screen");
+    let nodes = g["nodes"].as_array().unwrap();
+    assert!(nodes.iter().any(|n| n["id"] == "step:self-check"));
+    assert!(nodes.iter().all(|n| n["place"]["x"].is_number()));
+    assert!(
+        g["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "check")
+    );
+    assert!(harness_graph(&shared, "no.such").is_err());
 }
