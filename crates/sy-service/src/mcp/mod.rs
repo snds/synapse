@@ -398,6 +398,25 @@ impl Surface {
         Ok(out)
     }
 
+    /// Items' text for the chat's packer (L1.3), with `read`'s checks (indexed, not excluded, on
+    /// the walk, outside `.git`) and one index refresh for them all. Each is its text, or why not.
+    pub fn item_texts(&self, rels: &[String]) -> Result<Vec<Result<String, String>>, String> {
+        let ix = self.index()?;
+        Ok(rels
+            .iter()
+            .map(|rel| {
+                let rel = rel.trim_end_matches('/');
+                let path = self.item(&ix, rel)?;
+                if !path.is_file() {
+                    return Err(format!("{rel} is a folder"));
+                }
+                let bytes =
+                    sy_model::text::read_capped(&path).map_err(|e| format!("{rel}: {e}"))?;
+                Ok(String::from_utf8_lossy(&bytes).into_owned())
+            })
+            .collect())
+    }
+
     fn directions(&self, args: &Value) -> Result<String, String> {
         let item = args["item"].as_str().unwrap_or("").trim();
         let request = args["request"].as_str().unwrap_or("").trim();

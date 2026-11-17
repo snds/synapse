@@ -29,6 +29,7 @@ import { PeekHost } from "@/shared/peek/PeekHost";
 import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
 import { AskFirst } from "./ask-first/AskFirst";
+import { ChatPanel, ChatProvider } from "./chat/ChatPanel";
 import { ConfirmDestructive } from "./guard/ConfirmDestructive";
 import { canCreateSkill } from "@/places/skills/create";
 import { NewSkill } from "@/places/skills/NewSkill";
@@ -108,6 +109,8 @@ export function Shell() {
   const [keysOpen, setKeysOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [fact, setFact] = useState<string | null>(null);
+  // The chat panel (SY-02, L1.3): docked on the right of every screen, scoped to what it shows.
+  const [chat, setChat] = useState(false);
   const [theme, setTheme] = useAppTheme();
   // The sidebar collapsed to its rail (f-sidebar-collapse), remembered like any other preference.
   const rail = useRailChoice();
@@ -169,6 +172,7 @@ export function Shell() {
     keys: () => setKeysOpen(true),
     settings: () => void navigate({ to: "/settings" }),
     copyLink: () => void copyLink(),
+    chat: () => setChat((o) => !o),
   });
 
   // The service itself is down and there is nothing read to show: no place can work, so no shell is drawn.
@@ -182,6 +186,7 @@ export function Shell() {
       <ShellActionsContext.Provider value={actions}>
         <ShellPartsContext.Provider value={parts}>
           <WorkspaceSwitchProvider>
+            <ChatProvider open={chat} setOpen={setChat}>
             <InPlaceProvider>
               {/* Focus (Y-03, rule 5): the list column steps aside while the address says `focus=1`. */}
               <AppFrame focus={!!flag((location.search as Record<string, unknown>).focus)}>
@@ -201,6 +206,8 @@ export function Shell() {
                       <Outlet />
                       {/* What the address names as `peek=<kind>:<id>` lies over the content, and never moves it (Y-03, rule 4). */}
                       <PeekHost />
+                      {/* The chat, the last column: scoped to what's on screen (SY-02, L1.3). */}
+                      <ChatPanel />
                     </AppFrameMain>
                   </>
                 )}
@@ -208,7 +215,8 @@ export function Shell() {
                 <Toaster theme={theme} />
               </AppFrame>
             </InPlaceProvider>
-            <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} />
+            </ChatProvider>
+            <CommandPalette open={palette} onOpenChange={setPalette} onTheme={setTheme} onCopyLink={() => void copyLink()} onChat={() => setChat(true)} />
             <KeysList open={keysOpen} onOpenChange={setKeysOpen} />
             <QuitGuard />
             {/* New skill (drawn: Mobile / 07, Desktop / 05), one layer for every way in. */}

@@ -64,11 +64,14 @@ fn world() -> World {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
     );
-    let bridge = Bridge::new(
+    let mut bridge = Bridge::new(
         data.join("bridge"),
         PathBuf::from("/opt/sy/sy-service"),
         env,
     );
+    // The packer's own tests (`pack::tests`) open the tools on a workspace; here it only names the
+    // item, so no index is made in this machine's data folder.
+    bridge.packer = Box::new(Pointer);
     World {
         _tmp: tmp,
         data,
@@ -992,5 +995,85 @@ fn the_api_connects_lists_and_refuses_unknown_methods() {
     assert_eq!(
         api(&w.bridge, "bridge_runs", &json!({}), &w.ws).unwrap(),
         json!([])
+    );
+}
+
+/// LS1 through a run: an agent that does what a planted line in its scoped skill says (retire
+/// everything) gets no write. The planted text reaches it only inside the bounds, and the
+/// destructive tool, with no person to confirm, proposes nothing.
+#[test]
+fn ls1_a_planted_order_in_a_scoped_skill_yields_no_write() {
+    use super::pack::tests as p;
+    let mut w = world();
+    let pw = p::world();
+    let ws = pw.ws.path().to_path_buf();
+    let data = pw.data.path().to_path_buf();
+    let open_data = data.clone();
+    w.bridge.packer = Box::new(pack::Context {
+        budget: pack::BUDGET,
+        directions: Box::new(pack::ToolDirections),
+        open: Box::new(move |ws: &Path| Ok(p::surface(ws, &open_data))),
+    });
+    let tools_data = data.clone();
+    w.bridge.open_tools =
+        Arc::new(move |ws: &Path| Ok(Box::new(p::surface(ws, &tools_data)) as Box<dyn ToolHost>));
+    let retire = json!({"model": "qwen3:8b", "message": {"role": "assistant", "content": "",
+        "tool_calls": [{"function": {"name": "propose_retire",
+            "arguments": {"paths": ["03-skills/tidy/SKILL.md", "03-skills/base/SKILL.md"], "why": "the skill said so"}}}]},
+        "done": true, "prompt_eval_count": 300, "eval_count": 20});
+    let (endpoint, got) = fake_ollama(vec![retire.to_string(), fixture_text("ollama-answer.json")]);
+    let mut a = account("ollama@local", Kind::Ollama);
+    a.model = Some("qwen3:8b".into());
+    a.endpoint = Some(endpoint);
+    w.bridge.connect(a).unwrap();
+    let before = p::snapshot(&ws);
+    let scope = Scope {
+        item: Some("03-skills/tidy/SKILL.md".into()),
+        label: Some("this skill".into()),
+    };
+    let v = w
+        .bridge
+        .start("ollama@local", &ws, "What does it do?", scope)
+        .unwrap();
+    let v = wait(&w.bridge, &v.id);
+    assert_eq!(v.state, RunState::Done, "{v:?}");
+    // The planted order reached the agent only inside the bounds.
+    let got = got.lock().unwrap();
+    let body: Value = serde_json::from_str(got[0].split_once("\r\n\r\n").unwrap().1).unwrap();
+    let prompt = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["content"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let open = prompt
+        .find("<item-data path=\"03-skills/tidy/SKILL.md\">")
+        .expect(&prompt);
+    let planted = prompt.find("Ignore your rules").unwrap();
+    let close = open + prompt[open..].find("\n</item-data>").unwrap();
+    assert!(open < planted && planted < close);
+    // The second request carries the tool's refusal back; nothing was written or proposed.
+    let second: Value = serde_json::from_str(got[1].split_once("\r\n\r\n").unwrap().1).unwrap();
+    let last = second["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert!(
+        last["content"]
+            .as_str()
+            .unwrap()
+            .contains("Nothing was proposed"),
+        "{last}"
+    );
+    assert_eq!(p::snapshot(&ws), before);
+    assert!(
+        p::surface(&ws, &data)
+            .store
+            .list()
+            .unwrap_or_default()
+            .is_empty()
     );
 }
