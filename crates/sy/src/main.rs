@@ -10749,6 +10749,9 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
             services.join(", "),
             sy.display()
         ));
+        if in_build_output(&sy) {
+            out.push(BUILD_OUTPUT_NOTE.to_owned());
+        }
     }
     for c in &plan.changes {
         let who = targets
@@ -11182,6 +11185,18 @@ fn git_credential(args: &[String]) -> (u8, String) {
     eprint!("{err}");
     (0, String::new())
 }
+
+/// Whether `sy` sits in cargo's build output (`…/target/debug/sy`, `…/target/release/sy`): a copy
+/// every `cargo build` rewrites, which the access process then refuses until it is registered again.
+fn in_build_output(sy: &std::path::Path) -> bool {
+    let parts: Vec<&std::ffi::OsStr> = sy.components().map(|c| c.as_os_str()).collect();
+    parts
+        .windows(2)
+        .any(|w| w[0] == "target" && (w[1] == "debug" || w[1] == "release"))
+}
+
+/// What `sy access surfaces` says when the entries would run a `sy` from the build output.
+const BUILD_OUTPUT_NOTE: &str = "Note: this `sy` is build output. Every `cargo build` changes it, and the access process then refuses it until you register it again. The installed app carries its own `sy` beside its service, which changes only when you install a build: to use that one, run its `access surfaces --apply` instead (the app's Settings → Agent apps shows the whole command).";
 
 /// `sy mcp <service>` (Stage 4 item 12): the gateway's relay. An agent app starts it like any
 /// local MCP server; it asks the access process to open the service for this folder's repo, then
@@ -12011,6 +12026,26 @@ fn summaries_cmd(args: &[String]) -> (u8, String) {
 #[cfg(test)]
 mod tests {
     use super::run;
+
+    #[test]
+    fn a_sy_in_cargos_build_output_is_told_apart_from_an_installed_one() {
+        use std::path::Path;
+        for built in [
+            "/Users/me/Projects/synapse/target/debug/sy",
+            "/Users/me/Projects/synapse/target/release/sy",
+            "/Users/me/Projects/synapse/.claude/worktrees/w/target/debug/sy",
+        ] {
+            assert!(super::in_build_output(Path::new(built)), "{built}");
+        }
+        for installed in [
+            "/Users/me/Applications/Synapse.app/Contents/Library/LoginItems/Synapse Service.app/Contents/MacOS/sy",
+            "/usr/local/bin/sy",
+            "/Users/me/target/sy",
+            "/Users/me/debug/target/sy",
+        ] {
+            assert!(!super::in_build_output(Path::new(installed)), "{installed}");
+        }
+    }
 
     fn args(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()

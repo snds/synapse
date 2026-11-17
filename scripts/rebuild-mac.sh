@@ -6,7 +6,10 @@
 # Steps: quit the running app and service, pull main here and in the workspace, build the CLI,
 # build the app bundle, sign it (scripts/sign-mac.py), install it to ~/Applications/<name>.app
 # (ditto to a temp sibling, then renamed over the old copy), open the installed copy and wait
-# until it runs. The app never runs from the build output, so a later build can't rewrite it. --trust then
+# until it runs. The app never runs from the build output, so a later build can't rewrite it. The
+# bundle carries its own `sy` beside the service: the copy the agent apps' entries run. This install
+# is the only thing that changes it, and the last step prints the command that registers it with the
+# access process, for you to run; the script never registers anything itself. --trust then
 # runs `sy harness trust-tool <workspace> <tool>`, which asks you to confirm in this terminal.
 # The workspace is SY_WORKSPACE, or the `workspace` folder beside this repo. macOS only; run it
 # outside any sandbox (signing needs the keychain).
@@ -72,6 +75,22 @@ else
   echo "$name didn't start; showing it in Finder. Its crash reports are in ~/Library/Logs/DiagnosticReports." >&2
   open -R "$installed"
   stop
+fi
+
+step "sy for the agent apps"
+# The access process knows a helper by its path and SHA-256, and only you register one. This build
+# replaced the installed `sy`, so its entries are refused until you run the line below yourself.
+sy_installed=$(ls -d "$installed"/Contents/Library/LoginItems/*.app/Contents/MacOS/sy 2>/dev/null | head -1)
+access="$HOME/Applications/$name Access.app/Contents/MacOS/sy-access"
+[ -x "$access" ] || access="$repo/target/debug/sy-access"
+if [ -n "$sy_installed" ]; then
+  echo "The agent apps' entries run: $sy_installed"
+  echo "Register this build of it, in this terminal:"
+  printf '  %q register helper %q\n' "$access" "$sy_installed"
+  echo "The first time, also point the entries at it (the app's Settings → Agent apps does the same):"
+  printf '  %q access surfaces --apply\n' "$sy_installed"
+else
+  echo "this bundle has no sy beside its service, so the agent apps' entries keep the sy they had" >&2
 fi
 
 if [ -n "$trust" ]; then

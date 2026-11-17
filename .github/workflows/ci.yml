@@ -131,6 +131,8 @@ jobs:
           python scripts/routing-directions.py target/debug/sy
       - name: The access process's bundle layout (item 6; the signing runs on a Mac)
         run: python scripts/bundle-access.py --self-test
+      - name: Signing finds the programs beside a helper (the CLI in the Mac bundle)
+        run: python scripts/sign-mac.py --self-test
       - name: Create's templates hold nobody's content (U9)
         run: |
           python scripts/template-check.py --self-test

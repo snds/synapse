@@ -279,3 +279,43 @@ fn each_fix_names_sy_access_by_the_path_given() {
     // No `sy-access` beside the test program, so the bare name stands.
     assert_eq!(client::access_program(), "sy-access");
 }
+
+#[test]
+fn sy_access_is_found_beside_a_build_and_beside_an_installed_app() {
+    let d = tempfile::tempdir().unwrap();
+    let touch = |p: &Path| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "").unwrap();
+    };
+    // A build: the two programs side by side.
+    let build = d.path().join("target/debug");
+    touch(&build.join("sy"));
+    assert_eq!(client::access_near(&build.join("sy")), None);
+    touch(&build.join("sy-access"));
+    assert_eq!(
+        client::access_near(&build.join("sy")),
+        Some(build.join("sy-access"))
+    );
+    // An install: `sy` beside the service inside the app, the access process in its own bundle
+    // beside the app.
+    let apps = d.path().join("Applications");
+    let sy = apps.join("Demo.app/Contents/Library/LoginItems/Demo Service.app/Contents/MacOS/sy");
+    touch(&sy);
+    assert_eq!(client::access_near(&sy), None);
+    let access = apps.join("Demo Access.app/Contents/MacOS/sy-access");
+    touch(&access);
+    assert_eq!(client::access_near(&sy), Some(access.clone()));
+    // Its path has a space, so the command quotes it and still pastes as one.
+    let fix = client::fix_with(
+        &format!("{} has changed since it was registered", sy.display()),
+        &format!("'{}'", access.display()),
+    );
+    assert!(
+        fix.contains(&format!(
+            "`'{}' register helper '{}'`",
+            access.display(),
+            sy.display()
+        )),
+        "{fix}"
+    );
+}
