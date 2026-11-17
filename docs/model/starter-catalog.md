@@ -80,7 +80,7 @@ These are the two origins `seed.provenance` allows (18a §5).
 
 ## What later items build on
 
-- **SY-85, the persona cards (L6.6):** `bundle::bundles` gives each card its number, name, one-line summary, method, filing, done gate and counts (skills and connectors on, add-ons, defaults, links). `default` marks the everyday persona. The screen needs nothing else from the engine.
+- **SY-85, the persona cards (L6.6):** `bundle::bundles` gives each card its number, name, one-line summary, method, filing, done gate and counts (skills and connectors on, add-ons, defaults, links). `default` marks the everyday persona. The screen needs nothing else from the engine. Built in L6.6: `sy_plan::start::cards`, from `Catalog::builtin()` ([starter-pick.md](starter-pick.md)).
 - **SY-87, the preview:** each bundled item's provenance has the licence to show beside every file.
 - **L6.5, the defaults and the write:** `Provenance::lock_entry` makes the new workspace's `sources.lock` entry for each item. Sources start muted, with only the persona's bundle items switched on (D242).
 - **L6.8, `seed.provenance`:** check that every generated item has origin `catalog` (and a pin) or `synapse-default`.

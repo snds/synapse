@@ -20,6 +20,8 @@ sy-check = { path = "../sy-check" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-route = { path = "../sy-route" }
+# The persona pick (L6.6) reads the starter catalog's bundles.
+sy-source = { path = "../sy-source" }
 sy-write = { path = "../sy-write" }
 # Fix-back makes its branch in a temporary worktree.
 tempfile = "3.27.0"

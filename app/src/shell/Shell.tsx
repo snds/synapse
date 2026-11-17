@@ -25,6 +25,7 @@ import { ANY_SCOPE } from "@/lib/prefs";
 import { KeysList } from "@/places/search/KeysList";
 import { Blocked, serviceDown } from "@/places/welcome/blocked";
 import { useFirstRun } from "@/places/welcome/useFirstRun";
+import { isStart } from "@/places/start/route";
 import { PeekHost } from "@/shared/peek/PeekHost";
 import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
@@ -181,6 +182,8 @@ export function Shell() {
   // First run is a full screen outside the shell, opened once when it is due (Y-35).
   useFirstRun();
   const firstRun = location.pathname === "/welcome";
+  // Starting a workspace (L6.6) is a full window of its own: there's no workspace yet to show places for.
+  const starting = isStart(location.pathname);
 
   return (
     <ShellContext.Provider value={{ openPalette: () => setPalette(true), theme, setTheme }}>
@@ -191,7 +194,9 @@ export function Shell() {
             <InPlaceProvider>
               {/* Focus (Y-03, rule 5): the list column steps aside while the address says `focus=1`. */}
               <AppFrame focus={!!flag((location.search as Record<string, unknown>).focus)}>
-                {down || firstRun ? (
+                {starting && !down ? (
+                  <Outlet />
+                ) : down || firstRun ? (
                   <AppFrameFocus lockup={<AppLockup name={brand.name} />}>
                     {down ? <Blocked error={overview.error} retrying={overview.isFetching} onRetry={() => void overview.refetch()} /> : <Outlet />}
                   </AppFrameFocus>

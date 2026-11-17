@@ -6,7 +6,7 @@ import { toast } from "@unicron/ui";
 import { MoreList } from "@/components/DetailSheet";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { api } from "@/lib/engine";
-import { APPS, emptyForm, emptySkill, problems, slug, STEPS, toSpec, type Form, type Level, type SkillForm } from "@/lib/create";
+import { APPS, emptyForm, emptySkill, problems, slug, STEPS, toSpec, type Form, type Level, type SkillForm, type Spec } from "@/lib/create";
 
 type Planned = { files: { path: string; purpose: string | null; bytes: number }[]; errors: { check: string; summary: string; nodes: string[] }[] };
 
@@ -286,7 +286,14 @@ function Preferences({ form, set }: Props) {
 }
 
 function Review({ form }: { form: Form }) {
-  const spec = toSpec(form);
+  return <SpecReview spec={toSpec(form)} />;
+}
+
+/**
+ * A spec's files, the Create gate, and the write into a new folder. The wizard's last step, and
+ * the step after a starter persona or blank is picked (L6.6), until the preview (SY-87, L6.7).
+ */
+export function SpecReview({ spec }: { spec: Spec }) {
   const plan = useQuery({ queryKey: ["create_plan", JSON.stringify(spec)], queryFn: () => api<Planned>("create_plan", { spec }), staleTime: Infinity });
   const [dest, setDest] = useState("");
   const [git, setGit] = useState(true);
@@ -310,7 +317,7 @@ function Review({ form }: { form: Form }) {
       ) : p ? (
         <>
           <p className="text-sm">
-            {counted(p.files.length, "file")}, {counted(spec.skills.length + 4, "skill")} and {spec.projects.length} {spec.projects.length === 1 ? "project" : "projects"}.{" "}
+            {counted(p.files.length, "file")}, {counted(p.files.filter((f) => /^03-skills\/[^/]+\/SKILL\.md$/.test(f.path)).length, "skill")} and {spec.projects.length} {spec.projects.length === 1 ? "project" : "projects"}.{" "}
             {p.errors.length === 0 ? "The Create gate passes: every check finds nothing critical or high." : `The Create gate finds ${counted(p.errors.length, "issue")}.`}
           </p>
           <MoreList

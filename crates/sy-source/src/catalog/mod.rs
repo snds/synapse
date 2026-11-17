@@ -47,6 +47,53 @@ pub const PRIVATE_OWNERS: &[&str] = &["snds"];
 /// How many connectors a persona may turn on beyond the base (18a §1.5: 1–3).
 pub const MAX_CONNECTORS: usize = 3;
 
+/// The catalog's files as this build carries them ([`Catalog::builtin`]). A test checks they are
+/// every file in the folder, so a new persona can't be left out.
+const BUILTIN_SOURCES: &str = include_str!("../../../../catalog/starter/sources.json");
+const BUILTIN_LOCK: &str = include_str!("../../../../catalog/starter/catalog.lock");
+pub const BUILTIN_PERSONAS: &[(&str, &str)] = &[
+    (
+        "0-base.json",
+        include_str!("../../../../catalog/starter/personas/0-base.json"),
+    ),
+    (
+        "1-everyday.json",
+        include_str!("../../../../catalog/starter/personas/1-everyday.json"),
+    ),
+    (
+        "2-developer.json",
+        include_str!("../../../../catalog/starter/personas/2-developer.json"),
+    ),
+    (
+        "3-designer.json",
+        include_str!("../../../../catalog/starter/personas/3-designer.json"),
+    ),
+    (
+        "4-writer.json",
+        include_str!("../../../../catalog/starter/personas/4-writer.json"),
+    ),
+    (
+        "5-researcher.json",
+        include_str!("../../../../catalog/starter/personas/5-researcher.json"),
+    ),
+    (
+        "6-product-manager.json",
+        include_str!("../../../../catalog/starter/personas/6-product-manager.json"),
+    ),
+    (
+        "7-data.json",
+        include_str!("../../../../catalog/starter/personas/7-data.json"),
+    ),
+    (
+        "8-founder.json",
+        include_str!("../../../../catalog/starter/personas/8-founder.json"),
+    ),
+    (
+        "9-small-business.json",
+        include_str!("../../../../catalog/starter/personas/9-small-business.json"),
+    ),
+];
+
 /// `sources.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -172,8 +219,18 @@ fn read_json<T: serde::de::DeserializeOwned>(
     let name = path.display();
     let text =
         sy_model::text::read_to_string_capped(path).map_err(|e| vec![format!("{name}: {e}")])?;
+    parse_json(&name.to_string(), &text, schema, schemas)
+}
+
+/// Schema-checks and reads one JSON text; errors name it `name`.
+fn parse_json<T: serde::de::DeserializeOwned>(
+    name: &str,
+    text: &str,
+    schema: &str,
+    schemas: &sy_model::schema::Schemas,
+) -> Result<T, Vec<String>> {
     let v: Value =
-        serde_json::from_str(&text).map_err(|e| vec![format!("{name}: not JSON: {e}")])?;
+        serde_json::from_str(text).map_err(|e| vec![format!("{name}: not JSON: {e}")])?;
     schemas.validate(schema, &v).map_err(|errs| {
         errs.into_iter()
             .map(|e| format!("{name}: {e}"))
@@ -237,6 +294,43 @@ impl Catalog {
         personas.sort_by_key(|p| p.number);
         Ok(Catalog {
             dir: dir.to_path_buf(),
+            sources: sources.map(|s| s.sources).unwrap_or_default(),
+            personas,
+            lock,
+        })
+    }
+
+    /// The catalog as this build carries it: the files of `catalog/starter/`, read in when the
+    /// program was built, so the persona pick works offline and without the repository (plan 18
+    /// §7.2: "the app's build indexes those sources ahead of time"). Its `dir` is [`DIR`].
+    pub fn builtin() -> Result<Catalog, Vec<String>> {
+        let schemas = sy_model::schema::Schemas::load().map_err(|e| vec![e])?;
+        let mut problems = Vec::new();
+        let sources: Option<SourcesFile> =
+            match parse_json(SOURCES, BUILTIN_SOURCES, "starter-sources", &schemas) {
+                Ok(s) => Some(s),
+                Err(p) => {
+                    problems.extend(p);
+                    None
+                }
+            };
+        let mut personas = Vec::new();
+        for (file, text) in BUILTIN_PERSONAS {
+            match parse_json::<Persona>(file, text, "starter-persona", &schemas) {
+                Ok(p) => personas.push(p),
+                Err(p) => problems.extend(p),
+            }
+        }
+        let lock = sy_model::sources::parse(BUILTIN_LOCK).unwrap_or_else(|e| {
+            problems.push(format!("{LOCK}: {e}"));
+            SourcesLock::default()
+        });
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+        personas.sort_by_key(|p| p.number);
+        Ok(Catalog {
+            dir: PathBuf::from(DIR),
             sources: sources.map(|s| s.sources).unwrap_or_default(),
             personas,
             lock,

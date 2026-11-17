@@ -594,3 +594,32 @@ fn an_unreachable_source_keeps_its_pins_and_stops_nothing_else() {
 fn offers_serialise_as_the_schema_spells_them() {
     assert_eq!(serde_json::to_value(Offer::AddOn).unwrap(), json!("add-on"));
 }
+
+// ---------------------------------------------------------------- the build's own copy (L6.6)
+
+#[test]
+fn the_builtin_catalog_is_the_committed_one_file_for_file() {
+    // The app reads the catalog it was built with; it must be every file in the folder, unchanged.
+    let dir = repo_root().join(sy_source::catalog::DIR);
+    let mut on_disk: Vec<String> = std::fs::read_dir(dir.join(sy_source::catalog::PERSONAS))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".json"))
+        .collect();
+    on_disk.sort();
+    let built: Vec<String> = sy_source::catalog::BUILTIN_PERSONAS
+        .iter()
+        .map(|(n, _)| (*n).to_owned())
+        .collect();
+    assert_eq!(
+        built, on_disk,
+        "add the new persona file to BUILTIN_PERSONAS"
+    );
+    let b = Catalog::builtin().expect("the builtin catalog reads");
+    let c = committed();
+    assert_eq!(b.personas, c.personas);
+    assert_eq!(b.sources, c.sources);
+    assert_eq!(b.lock, c.lock);
+    assert_eq!(b.check(), Vec::<String>::new());
+}

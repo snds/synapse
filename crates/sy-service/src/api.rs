@@ -46,6 +46,8 @@
 //!   saved and applied whole; `undo` puts it back).
 //! - **Create (Stage 3 item 9):** `create_plan` (the files a profile makes, and the Create gate on a
 //!   trial copy) and `create_write` (into a new folder, then the gate).
+//! - **Skip to a persona or blank (L6.6):** `start_options` (the nine persona cards) and
+//!   `start_plan` (a choice made into Create's spec, its files, skeleton and gate).
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
 //!   `surface_install` (only the writes you reviewed), `surface_uninstall` and `surface_records`. An `import` event carries each change.
 //!
@@ -1067,6 +1069,9 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "create_plan" | "create_write" => {
             crate::creates::call(&req.method, &req.params).map_err(failed)
+        }
+        "start_options" | "start_plan" => {
+            crate::creates::start(&req.method, &req.params).map_err(failed)
         }
         "surface_plan" | "surface_install" | "surface_uninstall" | "surface_records" => {
             crate::installs::call(shared, &req.method, &req.params).map_err(failed)
