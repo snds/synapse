@@ -34,6 +34,16 @@ Usage: sy-relay [options]
                         unix:///var/run/docker.sock (SY_RELAY_DOCKER, default the socket)
   --update-health-secs N  how long an updated app has to become healthy before it is rolled
                         back (SY_RELAY_UPDATE_HEALTH_SECS, default 120)
+  --sso-issuer URL      single sign-on for the fallback sign-in page, on a home relay: your
+                        OpenID Connect provider's issuer, such as Cloudflare Access's
+                        (SY_RELAY_SSO_ISSUER). Off unless set
+  --sso-client-id ID    this relay's client id there; a public client with PKCE, so there is
+                        no secret (SY_RELAY_SSO_CLIENT_ID)
+  --sso-allow LIST      who may sign in: emails, or @domain, separated by commas
+                        (SY_RELAY_SSO_ALLOW)
+  --sso-name NAME       what the sign-in button says (SY_RELAY_SSO_NAME, default from the issuer)
+  --sso-redirect URL    the redirect address registered with the provider (SY_RELAY_SSO_REDIRECT,
+                        default <--public-url>/v1/signin/sso/callback)
   --release-statement APP VERSION SERVICE IMAGE
                         print the bytes a server app's release signature covers, for CI to sign
   --health              ask the running relay on this machine whether it is well, and exit 0 if
@@ -89,6 +99,11 @@ fn run() -> Result<(), String> {
     if let Some(v) = env("SY_RELAY_LAN_LINK_MINUTES") {
         cfg.lan_link_secs = num("SY_RELAY_LAN_LINK_MINUTES", &v)? * 60;
     }
+    let mut sso_issuer = env("SY_RELAY_SSO_ISSUER");
+    let mut sso_client = env("SY_RELAY_SSO_CLIENT_ID");
+    let mut sso_allow = env("SY_RELAY_SSO_ALLOW");
+    let mut sso_name = env("SY_RELAY_SSO_NAME");
+    let mut sso_redirect = env("SY_RELAY_SSO_REDIRECT");
     let mut health = false;
     let mut updates = flag("SY_RELAY_UPDATES");
     let mut docker = env("SY_RELAY_DOCKER").unwrap_or_else(|| "unix:///var/run/docker.sock".into());
@@ -124,6 +139,11 @@ fn run() -> Result<(), String> {
             "--pwa" => cfg.pwa = Some(PathBuf::from(value()?)),
             "--lan-link-minutes" => cfg.lan_link_secs = num(&a, &value()?)? * 60,
             "--health" => health = true,
+            "--sso-issuer" => sso_issuer = Some(value()?),
+            "--sso-client-id" => sso_client = Some(value()?),
+            "--sso-allow" => sso_allow = Some(value()?),
+            "--sso-name" => sso_name = Some(value()?),
+            "--sso-redirect" => sso_redirect = Some(value()?),
             "--updates" => updates = true,
             "--docker" => docker = value()?,
             "--update-health-secs" => {
@@ -152,6 +172,34 @@ fn run() -> Result<(), String> {
     }
     if let Some(u) = &cfg.public_url {
         sy_relay::client::url_ok(u).map_err(|e| format!("--public-url: {e}"))?;
+    }
+    if let Some(issuer) = sso_issuer {
+        let redirect = match (sso_redirect, &cfg.public_url) {
+            (Some(r), _) => r,
+            (None, Some(u)) => format!("{}{}", u.trim_end_matches('/'), sy_relay::signin::CALLBACK),
+            (None, None) => {
+                return Err("--sso-issuer needs --public-url or --sso-redirect".to_owned());
+            }
+        };
+        let cloudflare = issuer.contains(".cloudflareaccess.com");
+        cfg.sso = Some(sy_relay::signin::Sso {
+            name: sso_name.unwrap_or_else(|| {
+                if cloudflare {
+                    "Cloudflare Access".to_owned()
+                } else {
+                    "single sign-on".to_owned()
+                }
+            }),
+            issuer,
+            client_id: sso_client.ok_or("--sso-issuer needs --sso-client-id")?,
+            allow: sso_allow
+                .ok_or("--sso-issuer needs --sso-allow")?
+                .split(',')
+                .map(|a| a.trim().to_owned())
+                .filter(|a| !a.is_empty())
+                .collect(),
+            redirect,
+        });
     }
     if updates {
         if cfg.hosted {

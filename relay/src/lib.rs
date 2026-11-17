@@ -17,6 +17,9 @@
 //!   background sign-in with the device key, and the saved choice of hosted or home relay.
 //! - [`recover`]: the recovery kit on the relay (L5.15, X15f): its fleet key as a member, backups
 //!   sealed for it, and a restore from the kit alone.
+//! - [`signin`]: the fallback sign-in page's side (L5.16, D260, LS16): single sign-on through
+//!   OpenID Connect with PKCE, sign-in requests for the desktops, the kit check, and the attempt
+//!   limit.
 //! - [`updates`]: the update helper for server apps on a home relay (L5.12, D258, LS18).
 
 pub mod client;
@@ -26,4 +29,5 @@ pub mod proto;
 pub mod push;
 pub mod recover;
 pub mod server;
+pub mod signin;
 pub mod updates;

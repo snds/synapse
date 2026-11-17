@@ -7,6 +7,8 @@ corpus
 site
 spikes
 brand
+# The product's name, which the relay's sign-in page reads (D37).
+!brand/brand.json
 design
 harnesses
 docs

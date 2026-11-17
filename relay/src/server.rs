@@ -93,6 +93,13 @@ pub struct Config {
     /// The update helper for server apps (L5.12): a home relay only, and only when the person
     /// turns it on. `None` is off.
     pub updates: Option<crate::updates::Helper>,
+    /// Single sign-on for the fallback sign-in page (L5.16, D260): a home relay only, and only
+    /// when its owner sets it up. `None` is off.
+    pub sso: Option<crate::signin::Sso>,
+    /// Failed sign-in attempts from one address before sign-in locks there (LS16).
+    pub signin_fails: u32,
+    /// How long that lock lasts, and the window the failures count in, in seconds.
+    pub signin_lock_secs: u64,
 }
 
 impl Default for Config {
@@ -123,6 +130,9 @@ impl Default for Config {
             lan_loopback: false,
             pwa: None,
             updates: None,
+            sso: None,
+            signin_fails: crate::signin::FAILS,
+            signin_lock_secs: crate::signin::LOCK_SECS,
         }
     }
 }
@@ -201,6 +211,10 @@ struct State {
     linking: Mutex<()>,
     /// Pairing's messages by name, with when the name was first used (L5.13). Memory only.
     pairs: Mutex<HashMap<String, Waiting>>,
+    /// The fallback sign-in page's state (L5.16): attempts, single sign-ons, waiting requests.
+    signin: crate::signin::SignIn,
+    /// Sign-in calls per minute from one address (LS16), on top of `by_ip`.
+    signin_rate: Buckets,
 }
 
 /// A refusal: a status and a sentence.
@@ -324,6 +338,13 @@ impl Relay {
             .to_ip()
             .ok_or("the relay isn't on an IP address")?;
         let (push_tx, push_rx) = std::sync::mpsc::sync_channel(1_024);
+        if let Some(sso) = &cfg.sso {
+            if cfg.hosted {
+                return Err("single sign-on is for a home relay (--home)".to_owned());
+            }
+            sso.check()?;
+        }
+        let (cfg_fails, cfg_lock) = (cfg.signin_fails, cfg.signin_lock_secs);
         let minute = Duration::from_secs(60);
         let state = Arc::new(State {
             by_ip: Buckets::new(cfg.requests_per_minute, minute),
@@ -338,6 +359,8 @@ impl Relay {
             started: Instant::now(),
             linking: Mutex::default(),
             pairs: Mutex::default(),
+            signin: crate::signin::SignIn::new(cfg_fails, cfg_lock),
+            signin_rate: Buckets::new(crate::signin::PER_MINUTE, minute),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let workers = (0..state.cfg.threads.max(1))
@@ -550,6 +573,22 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
         ("POST", ["v1", "workspaces"]) => create(state, req, ip, &url, body),
         ("POST", ["v1", "pair", name]) => pair_put(state, name, body),
         ("POST", ["v1", "pair", name, "take"]) => pair_take(state, name),
+        ("GET", ["v1", "signin"]) => json(200, &signin_about(state, ip)),
+        ("POST", ["v1", "signin", "sso", "start"]) => {
+            signin_guarded(state, ip, |s| sso_start(s, ip, body))
+        }
+        ("GET", ["v1", "signin", "sso", "callback"]) => sso_callback(state, ip, query),
+        ("GET", ["v1", "signin", "sso", "status", handle]) => signin_guarded(state, ip, |s| {
+            json(
+                200,
+                &s.signin
+                    .status(handle)
+                    .ok_or_else(|| Fail::new(404, "no such sign-in"))?,
+            )
+        }),
+        ("POST", ["v1", "signin", "kit"]) => {
+            signin_guarded(state, ip, |s| signin_kit(s, req, ip, &url, body))
+        }
         ("GET", _) if parts.first() != Some(&"v1") && cfg.pwa.is_some() => pwa_file(
             cfg.pwa.as_deref().unwrap_or(std::path::Path::new(".")),
             path,
@@ -617,6 +656,8 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
                     let gone = state.db.unsubscribe(&ws, &me)?;
                     json(200, &serde_json::json!({ "removed": gone }))
                 }
+                ("POST", ["v1", "signin", "requests"]) => json(200, &state.signin.waiting(&ws)),
+                ("POST", ["v1", "signin", "ask"]) => signin_ask(state, &ws, &me, body),
                 ("GET", ["v1", "updates"]) => json(200, &updates_helper(state)?.status()),
                 ("POST", ["v1", "updates", app, what]) => update_call(state, app, what),
                 _ => Err(Fail::new(404, "no such call")),
@@ -1053,6 +1094,149 @@ fn bundle_in(
         .put_bundle(ws, me, to, name, body, now(), cfg.workspace_bytes)?
         .map_err(|f| full(&f))?;
     json(201, &serde_json::json!({ "kept": true }))
+}
+
+// ---- The fallback sign-in page (L5.16, D260, LS16). The logic is in `crate::signin`.
+
+fn signin_about(state: &State, ip: &str) -> crate::signin::About {
+    crate::signin::About {
+        v: proto::VERSION,
+        sso: state
+            .cfg
+            .sso
+            .as_ref()
+            .filter(|_| !state.cfg.hosted)
+            .map(|s| crate::signin::SsoAbout {
+                name: s.name.clone(),
+                kind: s.kind().to_owned(),
+            }),
+        lock: state.signin.lock_of(ip),
+    }
+}
+
+/// A sign-in call: refused while this address is locked out, and at a lower rate than the rest.
+fn signin_guarded(
+    state: &State,
+    ip: &str,
+    f: impl FnOnce(&State) -> Result<Reply, Fail>,
+) -> Result<Reply, Fail> {
+    state.signin.open_for(ip).map_err(|(c, w)| Fail(c, w))?;
+    state
+        .signin_rate
+        .take(ip)
+        .map_err(|_| Fail::new(429, "too many sign-in calls from this address"))?;
+    f(state)
+}
+
+fn sso_of(state: &State) -> Result<&crate::signin::Sso, Fail> {
+    state
+        .cfg
+        .sso
+        .as_ref()
+        .filter(|_| !state.cfg.hosted)
+        .ok_or_else(|| Fail::new(404, "single sign-on isn't set up on this relay"))
+}
+
+fn sso_start(state: &State, ip: &str, body: &[u8]) -> Result<Reply, Fail> {
+    let sso = sso_of(state)?;
+    let s: crate::signin::Start = parse(body)?;
+    match state.signin.start(sso, &s.link) {
+        Ok(started) => json(200, &started),
+        Err((code, why)) => {
+            if code == 400 {
+                state.signin.failed(ip);
+            }
+            Err(Fail(code, why))
+        }
+    }
+}
+
+fn sso_callback(state: &State, ip: &str, query: &str) -> Result<Reply, Fail> {
+    let sso = sso_of(state)?;
+    let outcome = match state.signin.open_for(ip) {
+        Err((_, why)) => Err(why),
+        Ok(()) => {
+            let ws = state.db.meta(OWNER)?;
+            state.signin.callback(sso, ws.as_deref(), query)
+        }
+    };
+    if outcome.is_err() {
+        state.signin.failed(ip);
+    }
+    Ok(Reply::File(
+        "text/html; charset=utf-8",
+        false,
+        crate::signin::callback_page(&crate::signin::app_name(), &outcome),
+    ))
+}
+
+/// The recovery kit's check (LS16): the phone signs one request as the kit's fleet key. A kit
+/// whose fleet key isn't a member (a retired kit, or another workspace's) is refused and counted.
+/// With no workspace named (the 24 words typed alone), the fleet key's own workspace is found.
+fn signin_kit(
+    state: &State,
+    req: &Request,
+    ip: &str,
+    url: &str,
+    body: &[u8],
+) -> Result<Reply, Fail> {
+    let refused = || {
+        state.signin.failed(ip);
+        Fail::new(
+            401,
+            "This recovery kit doesn't open a workspace here: a newer kit replaced it, or it \
+             belongs to another relay.",
+        )
+    };
+    let (dev, ch, sig) = creds(req)?;
+    if !dev.starts_with(sy_hub::kit::FLEET_PREFIX) || !proto::name_ok(&dev) {
+        return Err(refused());
+    }
+    spend(state, &ch)?;
+    let named = header(req, proto::H_WORKSPACE);
+    let ws = match &named {
+        Some(w) if proto::name_ok(w) => Some(w.clone()),
+        Some(_) => None,
+        None => state.db.workspace_of(&dev)?,
+    };
+    let Some(ws) = ws else {
+        return Err(refused());
+    };
+    let Some(key) = state.db.key(&ws, &dev)? else {
+        return Err(refused());
+    };
+    let vk = peer_key(&key)?;
+    let signed_ws = named.as_deref().unwrap_or("");
+    if verify(&vk, &sig, "POST", url, signed_ws, &dev, &ch, body).is_err() {
+        return Err(refused());
+    }
+    json(
+        200,
+        &crate::signin::KitOk {
+            ok: true,
+            workspace: ws,
+        },
+    )
+}
+
+/// A paired device hands on a sign-in request it scanned, for this workspace's desktops.
+fn signin_ask(state: &State, ws: &str, me: &str, body: &[u8]) -> Result<Reply, Fail> {
+    let a: crate::signin::Ask = parse(body)?;
+    let r = sy_hub::pair::parse_request(&a.link).map_err(|e| Fail::new(400, e))?;
+    state
+        .signin
+        .queue(
+            ws,
+            crate::signin::Waiting {
+                link: a.link,
+                via: "device".to_owned(),
+                who: me.to_owned(),
+                name: r.name,
+                at: now(),
+            },
+        )
+        .map_err(|(c, w)| Fail(c, w))?;
+    json(201, &serde_json::json!({ "waiting": true }))
 }
 
 /// The most pairing names held at once.

@@ -106,3 +106,5 @@ fake authenticator; a real passkey needs a real device.
   any time, and a desktop removed and paired again comes back with a new key.
 - **The fleet key** now exists: the recovery kit seeds it (L5.15, [recovery-kit.md](recovery-kit.md)).
   It vouches for a desktop restored from the kit, and a `Fleet` roster note tells every desktop.
+- **The fallback sign-in page** (L5.16): a device that isn't paired shows a sign-in request, and a
+  desktop answers it with `Offer::answering`, then the words as above ([sign-in.md](sign-in.md)).

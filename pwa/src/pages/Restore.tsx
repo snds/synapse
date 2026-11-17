@@ -13,6 +13,8 @@ import { relayMailbox } from "../pair/mailbox.ts";
 import { indexedDbVault, savePasskey, webAuthn } from "../pair/passkey.ts";
 import { makeDeviceKeys, phoneHello, type DeviceKeys, type HelloBody } from "../pair/protocol.ts";
 import { WORDS, counted, parseKit, restoreAnswer, restoreHello, type Kit, type Restored } from "../restore/kit.ts";
+import { fail, localStore, lockedFor } from "../signin/attempts.ts";
+import { checkKit } from "../signin/fleet.ts";
 
 type Stage =
   | { at: "enter" }
@@ -38,8 +40,20 @@ export function Restore() {
     setBusy(true);
     setError(null);
     try {
-      const { kit, where } = await parseKit(text);
+      // The attempt limit (LS16, L5.16): kits typed wrong count here; the relay counts the rest.
+      const lockMs = lockedFor(localStore());
+      if (lockMs > 0) throw new Error(`Sign-in is locked for ${Math.ceil(lockMs / 60_000)} more minutes after too many tries.`);
+      let parsed;
+      try {
+        parsed = await parseKit(text);
+      } catch (e) {
+        fail(localStore());
+        throw e;
+      }
+      const { kit, where } = parsed;
       const relay = where.relay ?? location.origin;
+      // Only the live kit goes on: a kit for a retired fleet key is refused here, at once.
+      await checkKit(relay, kit, where.workspace);
       const keys = await makeDeviceKeys();
       const me = await phoneHello(keys);
       await restoreHello(kit, me, relayMailbox(relay));

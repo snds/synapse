@@ -1,0 +1,10 @@
+{
+  "about": "Written by sy-hub's tests (the_phone_web_app_shares_the_sign_in_test_vector). For tests only.",
+  "id": "BwcHBwcHBwcHBwcHBwcHBw",
+  "link": "https://relay.example/signin#1.eyJyIjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlIiwiaSI6IkJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQnciLCJzIjoiQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRayIsIm4iOiJpUGhvbmUifQ",
+  "name": "iPhone",
+  "psk": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+  "relay": "https://relay.example",
+  "to_desktop": "pair-BwcHBwcHBwcHBwcHBwcHBw-d",
+  "to_joiner": "pair-BwcHBwcHBwcHBwcHBwcHBw-p"
+}

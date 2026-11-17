@@ -546,3 +546,26 @@ impl Client {
         self.json("POST", &format!("/v1/updates/{app}/rollback"), b"", true)
     }
 }
+
+/// The fallback sign-in page's calls (L5.16, D260).
+impl Client {
+    /// Sign-in requests waiting for this workspace's desktops: from single sign-on, or handed on
+    /// by a paired device. Each one's link goes to `sy_hub::pair::Offer::answering`.
+    pub fn signin_requests(&self) -> Result<Vec<crate::signin::Waiting>, String> {
+        self.json("POST", "/v1/signin/requests", b"", true)
+    }
+
+    /// Hands on a sign-in request this device scanned, for the workspace's desktops.
+    pub fn signin_ask(&self, link: &str) -> Result<(), String> {
+        let body = Client::to_json(&crate::signin::Ask {
+            link: link.to_owned(),
+        })?;
+        self.call("POST", "/v1/signin/ask", &body, true).map(|_| ())
+    }
+
+    /// Signed in as a recovery kit's fleet key: whether the kit is the live one here. The
+    /// workspace may be left empty; the relay finds the fleet key's own.
+    pub fn signin_kit(&self) -> Result<crate::signin::KitOk, String> {
+        self.json("POST", "/v1/signin/kit", b"", true)
+    }
+}

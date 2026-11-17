@@ -1702,6 +1702,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/sign-in.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/sources-place.md",
    "kinds": {
     "mention": 1
@@ -2323,6 +2330,13 @@
   },
   {
    "root": "repo",
+   "path": "pwa/src/pages/SignIn.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "pwa/src/pair/passkey.ts",
    "kinds": {
     "path": 1
@@ -2382,6 +2396,20 @@
    "path": "relay/src/server.rs",
    "kinds": {
     "mention": 3,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/signin.rs",
+   "kinds": {
+    "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/tests/signin.rs",
+   "kinds": {
     "path": 1
    }
   },
