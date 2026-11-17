@@ -671,6 +671,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/project_asks.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/project_asks_tests.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/api.rs",
    "kinds": {
     "mention": 3
@@ -790,6 +804,13 @@
    "path": "crates/sy-service/src/notices.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/project_checks_tests.rs",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1549,6 +1570,13 @@
    "path": "docs/stage-l/own-harness.md",
    "kinds": {
     "mention": 7
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/project-asks.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {
