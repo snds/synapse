@@ -149,8 +149,8 @@ fn a_rebuilt_program_is_told_the_command_that_registers_it_again() {
 fn the_command_to_paste_fits_in_what_an_app_shows_first() {
     // Claude Code hands its model about the first 200 characters of a failed server's error.
     // With paths as long as a build folder's, the whole command is inside that.
-    let sy = "/Users/someone/Projects/synapse/target/debug/sy";
-    let access = "/Users/someone/Projects/synapse/target/debug/sy-access";
+    let sy = "/Users/someone/Projects/workshop/target/debug/sy";
+    let access = "/Users/someone/Projects/workshop/target/debug/sy-access";
     let reason = format!("{sy} has changed since it was registered");
     let r = Refusal {
         fix: client::fix_with(&reason, access),
@@ -256,13 +256,13 @@ fn only_requests_are_answered_and_initialize_ends_it() {
 
 #[test]
 fn each_fix_names_sy_access_by_the_path_given() {
-    let access = "/opt/synapse/bin/sy-access";
+    let access = "/opt/tools/bin/sy-access";
     assert_eq!(
         client::fix_with(
             "/x/target/debug/sy has changed since it was registered",
             access
         ),
-        "in a plain terminal, run `/opt/synapse/bin/sy-access register helper /x/target/debug/sy` (a rebuild changes its SHA-256, so the program is registered again by hand)"
+        "in a plain terminal, run `/opt/tools/bin/sy-access register helper /x/target/debug/sy` (a rebuild changes its SHA-256, so the program is registered again by hand)"
     );
     // A path with a space is quoted, so the command still pastes as one.
     assert!(
@@ -270,12 +270,11 @@ fn each_fix_names_sy_access_by_the_path_given() {
             .contains("register helper '/x/my builds/sy'`")
     );
     assert!(
-        client::fix_with(client::NOT_RUNNING, access)
-            .contains("`/opt/synapse/bin/sy-access serve`")
+        client::fix_with(client::NOT_RUNNING, access).contains("`/opt/tools/bin/sy-access serve`")
     );
     assert!(
         client::fix_with("only your own user may connect", access)
-            .contains("`/opt/synapse/bin/sy-access audit --last 5`")
+            .contains("`/opt/tools/bin/sy-access audit --last 5`")
     );
     // No `sy-access` beside the test program, so the bare name stands.
     assert_eq!(client::access_program(), "sy-access");
