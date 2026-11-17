@@ -619,9 +619,16 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-surface/src/wire.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 43,
+    "mention": 44,
     "path": 2
    }
   },
@@ -646,6 +653,13 @@
    "path": "docs/model/app-setup.md",
    "kinds": {
     "mention": 7
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/detect-and-wire.md",
+   "kinds": {
+    "mention": 1
    }
   },
   {

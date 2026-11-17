@@ -18,6 +18,7 @@ pub mod instances;
 mod instances_tests;
 pub mod json_text;
 pub mod rules;
+pub mod wire;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -52,6 +53,9 @@ pub struct Surface {
     pub id: String,
     #[serde(default)]
     pub label: String,
+    /// What sort of app: `cli`, `ide`, `desktop-chat`, `local-llm`, `human`…
+    #[serde(default)]
+    pub kind: String,
     #[serde(default)]
     pub detect: Vec<serde_json::Map<String, Value>>,
     #[serde(default)]
@@ -253,6 +257,15 @@ fn here(os: &str) -> bool {
     os == "any" || os == OS
 }
 
+/// Where app bundles are looked for: `/Applications` and `~/Applications`, or the folders in
+/// `SY_APP_DIRS` (a PATH-style list) when it's set, so tests can use a fake home.
+fn app_dirs(env: &Env) -> Vec<PathBuf> {
+    match (env.var)("SY_APP_DIRS") {
+        Some(v) if !v.is_empty() => std::env::split_paths(&v).collect(),
+        _ => APP_DIRS.iter().map(|d| env.expand(d)).collect(),
+    }
+}
+
 fn app_version(app: &Path) -> Option<String> {
     let v: plist::Value = plist::from_file(app.join("Contents/Info.plist")).ok()?;
     v.as_dictionary()?
@@ -294,8 +307,8 @@ fn detect(rule: &serde_json::Map<String, Value>, env: &Env) -> Detection {
     if let Some(app) = text("app") {
         set("app", app);
         d.found = Some(false);
-        for dir in APP_DIRS {
-            let p = env.expand(dir).join(app);
+        for dir in app_dirs(env) {
+            let p = dir.join(app);
             if p.is_dir() {
                 d.found = Some(true);
                 d.version = app_version(&p);
