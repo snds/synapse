@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "id": "everyday",
+  "number": 1,
+  "name": "Everyday agent user",
+  "summary": "Email, documents, planning and light research.",
+  "default": true,
+  "method": "knowledge-work-plugins productivity",
+  "filing": "A kepano-style Obsidian vault",
+  "gate": "Cite or say unsure; ask before send, pay or delete",
+  "items": [
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "productivity/skills/start",
+      "kind": "skill",
+      "name": "start",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "productivity/skills/task-management",
+      "kind": "skill",
+      "name": "task-management",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "productivity/skills/memory-management",
+      "kind": "skill",
+      "name": "memory-management",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "productivity/skills/update",
+      "kind": "skill",
+      "name": "update",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/search",
+      "kind": "skill",
+      "name": "search",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/digest",
+      "kind": "skill",
+      "name": "digest",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/knowledge-synthesis",
+      "kind": "skill",
+      "name": "knowledge-synthesis",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/internal-comms",
+      "kind": "skill",
+      "name": "internal-comms",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/brand-guidelines",
+      "kind": "skill",
+      "name": "brand-guidelines",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "obsidianmd-obsidian-skills",
+      "path": "plugins/obsidian/skills/obsidian-markdown",
+      "kind": "skill",
+      "name": "obsidian-markdown",
+      "part": "filing",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "obsidianmd-obsidian-skills",
+      "path": "plugins/obsidian/skills/obsidian-bases",
+      "kind": "skill",
+      "name": "obsidian-bases",
+      "part": "filing",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "kepano-kepano-obsidian",
+      "path": "Templates",
+      "kind": "folder",
+      "name": "kepano vault templates",
+      "part": "filing",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "gemini-cli-extensions-workspace",
+      "path": "gemini-extension.json",
+      "kind": "mcp-server",
+      "name": "Google Workspace",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "makenotion-notion-mcp-server",
+      "path": "package.json",
+      "kind": "mcp-server",
+      "name": "Notion",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "microsoft-markitdown",
+      "path": "packages/markitdown-mcp",
+      "kind": "mcp-server",
+      "name": "markitdown",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "side-effects-safety",
+      "part": "check",
+      "note": "Draft first; a person approves any send, payment or deletion."
+    },
+    {
+      "id": "para",
+      "part": "filing",
+      "note": "Four folders (Projects, Areas, Resources, Archive); no licensed PARA template exists."
+    }
+  ],
+  "links": []
+}

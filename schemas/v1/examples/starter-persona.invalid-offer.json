@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "id": "data",
+  "number": 7,
+  "name": "Data and analytics",
+  "summary": "Queries, analysis and dashboards you can re-run.",
+  "method": "knowledge-work-plugins data",
+  "filing": "An analysis log",
+  "gate": "validate-data, plus reproducibility",
+  "items": [
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "data/skills/write-query",
+      "kind": "skill",
+      "name": "write-query",
+      "part": "method",
+      "offer": "maybe",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "data/skills/sql-queries",
+      "kind": "skill",
+      "name": "sql-queries",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "openai-skills",
+      "path": "skills/.curated/jupyter-notebook",
+      "kind": "skill",
+      "name": "jupyter-notebook",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "motherduckdb-mcp-server-motherduck",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "DuckDB (MotherDuck)",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "reproducibility-check",
+      "part": "check",
+      "note": "The query or notebook is saved, the source and date noted, and the numbers re-run."
+    },
+    {
+      "id": "analysis-log",
+      "part": "filing",
+      "note": "Not in 18a \u00a74's list: no licensed analysis-log template was named."
+    }
+  ],
+  "links": [],
+  "default": false
+}

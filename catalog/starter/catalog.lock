@@ -1,0 +1,1784 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "54yyyu-zotero-mcp",
+      "kind": "git-repo",
+      "location": "54yyyu/zotero-mcp",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 26
+    },
+    {
+      "id": "agentsmd-agents-md",
+      "kind": "git-repo",
+      "location": "agentsmd/agents.md",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 19
+    },
+    {
+      "id": "anthropics-claude-plugins-official",
+      "kind": "git-repo",
+      "location": "anthropics/claude-plugins-official",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 2
+    },
+    {
+      "id": "anthropics-knowledge-work-plugins",
+      "kind": "git-repo",
+      "location": "anthropics/knowledge-work-plugins",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 3
+    },
+    {
+      "id": "anthropics-skills",
+      "kind": "git-repo",
+      "location": "anthropics/skills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 1
+    },
+    {
+      "id": "blader-humanizer",
+      "kind": "git-repo",
+      "location": "blader/humanizer",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 13
+    },
+    {
+      "id": "blazickjp-arxiv-mcp-server",
+      "kind": "git-repo",
+      "location": "blazickjp/arxiv-mcp-server",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 27
+    },
+    {
+      "id": "coreyhaines31-makerskills",
+      "kind": "git-repo",
+      "location": "coreyhaines31/makerskills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 11
+    },
+    {
+      "id": "coreyhaines31-marketingskills",
+      "kind": "git-repo",
+      "location": "coreyhaines31/marketingskills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 14
+    },
+    {
+      "id": "fission-ai-openspec",
+      "kind": "git-repo",
+      "location": "Fission-AI/OpenSpec",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 6
+    },
+    {
+      "id": "gemini-cli-extensions-workspace",
+      "kind": "git-repo",
+      "location": "gemini-cli-extensions/workspace",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 25
+    },
+    {
+      "id": "github-github-mcp-server",
+      "kind": "git-repo",
+      "location": "github/github-mcp-server",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 21
+    },
+    {
+      "id": "github-spec-kit",
+      "kind": "git-repo",
+      "location": "github/spec-kit",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 5
+    },
+    {
+      "id": "glips-figma-context-mcp",
+      "kind": "git-repo",
+      "location": "GLips/Figma-Context-MCP",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 30
+    },
+    {
+      "id": "groepl-obsidian-templates",
+      "kind": "git-repo",
+      "location": "groepl/Obsidian-Templates",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 9
+    },
+    {
+      "id": "k-dense-ai-claude-scientific-skills",
+      "kind": "git-repo",
+      "location": "K-Dense-AI/claude-scientific-skills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 16
+    },
+    {
+      "id": "kepano-kepano-obsidian",
+      "kind": "git-repo",
+      "location": "kepano/kepano-obsidian",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 8
+    },
+    {
+      "id": "makenotion-notion-mcp-server",
+      "kind": "git-repo",
+      "location": "makenotion/notion-mcp-server",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 24
+    },
+    {
+      "id": "mattpocock-skills",
+      "kind": "git-repo",
+      "location": "mattpocock/skills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 10
+    },
+    {
+      "id": "microsoft-markitdown",
+      "kind": "git-repo",
+      "location": "microsoft/markitdown",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 31
+    },
+    {
+      "id": "microsoft-playwright-mcp",
+      "kind": "git-repo",
+      "location": "microsoft/playwright-mcp",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 22
+    },
+    {
+      "id": "modelcontextprotocol-servers",
+      "kind": "git-repo",
+      "location": "modelcontextprotocol/servers",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 20
+    },
+    {
+      "id": "motherduckdb-mcp-server-motherduck",
+      "kind": "git-repo",
+      "location": "motherduckdb/mcp-server-motherduck",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 28
+    },
+    {
+      "id": "mvanhorn-last30days-skill",
+      "kind": "git-repo",
+      "location": "mvanhorn/last30days-skill",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 17
+    },
+    {
+      "id": "obra-superpowers",
+      "kind": "git-repo",
+      "location": "obra/superpowers",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 4
+    },
+    {
+      "id": "obsidianmd-obsidian-skills",
+      "kind": "git-repo",
+      "location": "obsidianmd/obsidian-skills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 7
+    },
+    {
+      "id": "openai-skills",
+      "kind": "git-repo",
+      "location": "openai/skills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 18
+    },
+    {
+      "id": "pbakaus-impeccable",
+      "kind": "git-repo",
+      "location": "pbakaus/impeccable",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 12
+    },
+    {
+      "id": "phuryn-pm-skills",
+      "kind": "git-repo",
+      "location": "phuryn/pm-skills",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 15
+    },
+    {
+      "id": "stripe-ai",
+      "kind": "git-repo",
+      "location": "stripe/ai",
+      "ref": "main",
+      "enabled": true,
+      "muted": true,
+      "rank": 29
+    },
+    {
+      "id": "upstash-context7",
+      "kind": "git-repo",
+      "location": "upstash/context7",
+      "ref": "master",
+      "enabled": true,
+      "muted": true,
+      "rank": 23
+    }
+  ],
+  "entries": [
+    {
+      "item": {
+        "source": "54yyyu-zotero-mcp",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "Zotero"
+      },
+      "kind": "mcp-server",
+      "commit": "71df195e77f83a035a5379fec946bd4b0b41c38e",
+      "hash": "sha256:a5404e72a248abb75ebf9d32c21b5ca02041b2317180546b33eab3c56162f89d",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-claude-plugins-official",
+        "path": "plugins/claude-md-management",
+        "kind": "plugin",
+        "name": "claude-md-management"
+      },
+      "kind": "plugin",
+      "commit": "fd30cee3ecd5a8ee772733c5d20c0f2bae2da2f0",
+      "hash": "sha256:512168f8dc4b3e6a46bf2be21782174237c49f49f17ef3915709efdfbe2f07af",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-claude-plugins-official",
+        "path": "plugins/code-review",
+        "kind": "plugin",
+        "name": "code-review"
+      },
+      "kind": "plugin",
+      "commit": "fd30cee3ecd5a8ee772733c5d20c0f2bae2da2f0",
+      "hash": "sha256:c2964e401c3b7eef5cdda6327675136201f958ca0ead8198757b655b3edf369b",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-claude-plugins-official",
+        "path": "plugins/commit-commands",
+        "kind": "plugin",
+        "name": "commit-commands"
+      },
+      "kind": "plugin",
+      "commit": "fd30cee3ecd5a8ee772733c5d20c0f2bae2da2f0",
+      "hash": "sha256:0be76cf9752b4877be4fdd194eab00e3131ef9fbb78d1fcbcbcc6947185ed37c",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-claude-plugins-official",
+        "path": "plugins/feature-dev",
+        "kind": "plugin",
+        "name": "feature-dev"
+      },
+      "kind": "plugin",
+      "commit": "fd30cee3ecd5a8ee772733c5d20c0f2bae2da2f0",
+      "hash": "sha256:f9715273943134d29ee7e9d67ed9bc96b4616692189aa642bbda662d2657fd79",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/analyze",
+        "kind": "skill",
+        "name": "analyze"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:ecf12c8c8bcea521092cb7c3a4c2c1d73f7a69e0fab9e4776e9aaa1dbbd38c75",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/build-dashboard",
+        "kind": "skill",
+        "name": "build-dashboard"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:54de789148d1a9d333a18849f523eb530cb2c60c6de9e225e30d1104db5b7875",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/create-viz",
+        "kind": "skill",
+        "name": "create-viz"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:3bdde3fe9d79bc5bfb77da655758d149daed99a7893dcee22103c5de3304e749",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/explore-data",
+        "kind": "skill",
+        "name": "explore-data"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:63c7696f90ae67519f7b37034e07f84570617a8944746322ed4e9da81b8399fc",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/sql-queries",
+        "kind": "skill",
+        "name": "sql-queries"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:d7b65168d002d9734aba238d48e640c88e4d652dff8515323cc513fb931db881",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/statistical-analysis",
+        "kind": "skill",
+        "name": "statistical-analysis"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:857a27f7c101a5bc79c07edbc41393418bd8a3181b8131f8944f1fc53edf6a1f",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/validate-data",
+        "kind": "skill",
+        "name": "validate-data"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:4ef0cf4cd9ec974c0b47a52772a4ff49b6ae545e462c95795a640191964efbc6",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "data/skills/write-query",
+        "kind": "skill",
+        "name": "write-query"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:65b4156c8ac74e34c895766d452af402e4abe6ccefb0aaea23c0120ab1ef41c9",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/accessibility-review",
+        "kind": "skill",
+        "name": "accessibility-review"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:34212ec0d3bcc5272c63ffff37b599f80e4c136977159f94a42efb33998d2a76",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/design-critique",
+        "kind": "skill",
+        "name": "design-critique"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:becac031b2538d727977e71a25096cc28c8828b8e61a7f7ca7b187537c3a5833",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/design-handoff",
+        "kind": "skill",
+        "name": "design-handoff"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:e8e8d3f8355790f76d9fb03acaf808380a1d7462c1b62bf0d1ded1eb909927d5",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/design-system",
+        "kind": "skill",
+        "name": "design-system"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:2a235ee61731a4fdc035d68fb7a0905e911b8f3c67cd5e9e6c1d81741b8d99b3",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/research-synthesis",
+        "kind": "skill",
+        "name": "research-synthesis"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:4bf65b09de31fd4c2779315b230c215490d799544e6baa86e4c54587de659bea",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/user-research",
+        "kind": "skill",
+        "name": "user-research"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:be345d381d0ca1b64ee5491f773bafab889af2f79397b0575e6ea217140591e7",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "design/skills/ux-copy",
+        "kind": "skill",
+        "name": "ux-copy"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:e2a20d43a0dac4b27c1f66f2090c2f9ce378ac3dc10311f5c2ea92ee8a5af706",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "enterprise-search/skills/digest",
+        "kind": "skill",
+        "name": "digest"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:da421307dec6b4608704834595584449d604e77ccef5733f71c062b1b73ea703",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "enterprise-search/skills/knowledge-synthesis",
+        "kind": "skill",
+        "name": "knowledge-synthesis"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:8c4dec376611bbf31c6857baf9a09ff09b7011053cdebeb0082b24077656ff56",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "enterprise-search/skills/search",
+        "kind": "skill",
+        "name": "search"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:db7aaf12fa594da0deec424a9ba98f7806c648e4200886d596a66174014977b1",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "enterprise-search/skills/search-strategy",
+        "kind": "skill",
+        "name": "search-strategy"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:00c95404296359dadec4fe56b554880fec11132b3877c80c61198021de1bf25b",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "enterprise-search/skills/source-management",
+        "kind": "skill",
+        "name": "source-management"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:b6225a643957b14fbade7456d0be211809cb57a9efa8789945b83d49dd731f42",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "human-resources/skills/draft-offer",
+        "kind": "skill",
+        "name": "draft-offer"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:d13c042bd220139ecadd0adeb5a78857071b29191aca8f4e00748a61bb2bf83b",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "human-resources/skills/recruiting-pipeline",
+        "kind": "skill",
+        "name": "recruiting-pipeline"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:97278603cd5037add33f5d18ee53999c8d8b1a611c8afb27ad6e89a38093233b",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "legal/skills/review-contract",
+        "kind": "skill",
+        "name": "review-contract"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:a7355b689afa300d6f55adad895270a4e51a5075e4a8761523b2b6418932fe73",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "legal/skills/triage-nda",
+        "kind": "skill",
+        "name": "triage-nda"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:5c376db13fa3acb7163ec6701feb015e33ec42e05294d3e259b223d50fd5b641",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "marketing/skills/content-creation",
+        "kind": "skill",
+        "name": "content-creation"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:e6f4d82e4cd6b052231acd623bab5ae888039244b55609dc723977ca61896bba",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "marketing/skills/draft-content",
+        "kind": "skill",
+        "name": "draft-content"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:368ec2b1df00e655a41fadb506280f4faff7d54eb63ba9fe383ac26f483caa69",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/competitive-brief",
+        "kind": "skill",
+        "name": "competitive-brief"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:bfd78b86dc9daef68ae7ecc340b20d861f92099bd4443e9e9e1d7b702fe44959",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/metrics-review",
+        "kind": "skill",
+        "name": "metrics-review"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:7e22dc217748164e631d966824c9adc31b0de39d7cf90771f49a476ff7eb87b2",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/product-brainstorming",
+        "kind": "skill",
+        "name": "product-brainstorming"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:452e41ddef7675fa42ae9ccafe90a2013d94908dea8c56f9ef1086486440b97d",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/roadmap-update",
+        "kind": "skill",
+        "name": "roadmap-update"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:d26f5973f9b1b9d4e77444a5da15ebdb0709320390c200e09f06be774e8cc9ac",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/sprint-planning",
+        "kind": "skill",
+        "name": "sprint-planning"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:24e36c12dce36499f65431155ecfad488c475c22701e732cfe177fc21985956b",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/stakeholder-update",
+        "kind": "skill",
+        "name": "stakeholder-update"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:f0752aa35314d2426b4141b64998033ed7cd4826ac420dc5db5654d1863cdaf6",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/synthesize-research",
+        "kind": "skill",
+        "name": "synthesize-research"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:125f331fc300494a4d97e5998d6c2696d60dd7b1b7e019037c137fb718d829c6",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "product-management/skills/write-spec",
+        "kind": "skill",
+        "name": "write-spec"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:edc22cde31269cf24ef513e15b2fce51e100acb4a5dd0ea21bf8f999bff62769",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "productivity/skills/memory-management",
+        "kind": "skill",
+        "name": "memory-management"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:a0cea24cd687260243ec1786826d18337cdd80e3d36f1fb590b568e7fd276454",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "productivity/skills/start",
+        "kind": "skill",
+        "name": "start"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:cffcfce32b0244523ae42687e5a7b0c335c3ee6322a265738a9ee946fa909485",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "productivity/skills/task-management",
+        "kind": "skill",
+        "name": "task-management"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:4a277a53cd1cda6e29b83f7fef76487b2ee400e65cefc82b040f4df28bdd09dd",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "productivity/skills/update",
+        "kind": "skill",
+        "name": "update"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:89f6f69a790606b6d5a3e0b2db1fc4436ee37d3137d6631050a8003b00a3b347",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "sales/skills/call-prep",
+        "kind": "skill",
+        "name": "call-prep"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:ca6e82d760d34d4d8da321144f65de4b81ebf098d5df4332b13ac96bb6e50103",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "sales/skills/draft-outreach",
+        "kind": "skill",
+        "name": "draft-outreach"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:fb6c603f9d0fda9153bf8984707a7a6a1b227826c1fb5a78e99fd9cadb75bb92",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "sales/skills/pipeline-review",
+        "kind": "skill",
+        "name": "pipeline-review"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:f7cc83a1b6fd37e2ac8d4ad4437fecafc10bc1ae60ead4c166a4578d1ad60cf5",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/business-pulse",
+        "kind": "skill",
+        "name": "business-pulse"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:53176079862f5cb657ae27edc38beaa13eef9f2fbecfbd22dcc6a0f4fb415513",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/cash-flow-snapshot",
+        "kind": "skill",
+        "name": "cash-flow-snapshot"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:7448f1867ddb39119c11f3f5700a546538b060e742a9b195e914830c81c9fec9",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/close-month",
+        "kind": "skill",
+        "name": "close-month"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:67b1d208f9f23eaa2b0621fda061ec4f5f59228a9be5cfb64a29a77c59fe51da",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/inbox-manager",
+        "kind": "skill",
+        "name": "inbox-manager"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:edca0788e1afde74c55e49fc04e29511af4e5ba544811c398e9e033271e80143",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/invoice-chase",
+        "kind": "skill",
+        "name": "invoice-chase"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:7fbdb73863118c6a90457d03d563c93c2f0ac0566f4f3fd205be1cbb7ab2d616",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/monday-brief",
+        "kind": "skill",
+        "name": "monday-brief"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:6f3352666b8724859b25e5b9d9a52203cb00d561ec44b74fe9939470ed020a52",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-knowledge-work-plugins",
+        "path": "small-business/skills/proposal-builder",
+        "kind": "skill",
+        "name": "proposal-builder"
+      },
+      "kind": "skill",
+      "commit": "e91a134584eb798bac7fb0379358006a2b63b965",
+      "hash": "sha256:3cc5e58b647d4dbb17a117e39b9b493da514b1f32716fac308bcd4624be1a8c2",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/brand-guidelines",
+        "kind": "skill",
+        "name": "brand-guidelines"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:d3018f790abe86590835eab9d9defbb7de24feb5a5792ad77e5da4ad49e3acee",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/canvas-design",
+        "kind": "skill",
+        "name": "canvas-design"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:0985ac09d9422b0ee29ecee400da9b00dcb0717b98201160c18b4ca503a9d441",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/docx",
+        "kind": "skill",
+        "name": "docx"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:2b14bb4a0a9f3c2e4c899013febbfaf6a4ebaff834d6c2216cd6f584a1ce5cdc",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/frontend-design",
+        "kind": "skill",
+        "name": "frontend-design"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:253302f9b68793e28a97000de1e299af457308a35b36911e628f5f70f9487359",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/internal-comms",
+        "kind": "skill",
+        "name": "internal-comms"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:97748cab65259eb9ab5380d561d474534dad0bd6401d15fa7d580dfc3d7d71da",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/pdf",
+        "kind": "skill",
+        "name": "pdf"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:d98d65a4001ea9b4fb52770f22477a33b75360beb905b5f0a5655a74c0ebf2de",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/pptx",
+        "kind": "skill",
+        "name": "pptx"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:c49e5e2cf4c9ff36dbc669d0b4156ca38ee35638b5acead69f83544dafcb5f5b",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/skill-creator",
+        "kind": "skill",
+        "name": "skill-creator"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:46871461fce37fd4ea5737d61156a5e7e2a886c9c3fab91829ad062c6accdf82",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/theme-factory",
+        "kind": "skill",
+        "name": "theme-factory"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:bdc2194c830c8d996aea7aa664a6f492eca14369302f2152375831426f23c29c",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/xlsx",
+        "kind": "skill",
+        "name": "xlsx"
+      },
+      "kind": "skill",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "hash": "sha256:f67ad90131779b96ccb64e1ee7c723e9428072a2235b9293559646d2c2cff1d4",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "blader-humanizer",
+        "path": ".",
+        "kind": "skill",
+        "name": "blader-humanizer"
+      },
+      "kind": "skill",
+      "commit": "b48c832f0f809c1b5658edbb838c2521b72f2413",
+      "hash": "sha256:301446a2fef7db3a266b12ce66e55cfc27ab71a11fbb147310482ff23a566251",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "blazickjp-arxiv-mcp-server",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "arXiv"
+      },
+      "kind": "mcp-server",
+      "commit": "aeb82ecf0e3d6e44d6d1b0341aaef35be5d19df1",
+      "hash": "sha256:646d80b6f671873c60efe382647d359bb042533a529a29b56643e87b66f60fef",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-makerskills",
+        "path": "skills/decide",
+        "kind": "skill",
+        "name": "decide"
+      },
+      "kind": "skill",
+      "commit": "98e0ad3e268fe60e555afee51c3d9edd0ea6cdc7",
+      "hash": "sha256:fb9d0385404495629a25579af99538ce2871a38df0b48c0662182932263dcae4",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-makerskills",
+        "path": "skills/deep-research",
+        "kind": "skill",
+        "name": "deep-research"
+      },
+      "kind": "skill",
+      "commit": "98e0ad3e268fe60e555afee51c3d9edd0ea6cdc7",
+      "hash": "sha256:8ca7a477ab86b157b4e93a8b1aa23996138950741bda7b62b2b379e853c48eb6",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-makerskills",
+        "path": "skills/second-brain",
+        "kind": "skill",
+        "name": "second-brain"
+      },
+      "kind": "skill",
+      "commit": "98e0ad3e268fe60e555afee51c3d9edd0ea6cdc7",
+      "hash": "sha256:35419fd615cfb0938df46632800e8ed76f538adc7b8ea6edd479cf559036dd95",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/ai-seo",
+        "kind": "skill",
+        "name": "ai-seo"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:935008a2175407005acae177357a391eb630b3b09fb908e7b74a7e97d3d76789",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/cold-email",
+        "kind": "skill",
+        "name": "cold-email"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:8af45211bc65700b40bdb51b5148559cb9f82d88fd305931d02f54220e21b228",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/competitors",
+        "kind": "skill",
+        "name": "competitors"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:0db977a90816f1821e65d68f077b612b9e63c0e8eb933a35d31e3a27e36054aa",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/copywriting",
+        "kind": "skill",
+        "name": "copywriting"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:a18d4bc3bad5232f724f48df8e9641fd7dd37adc1d4c7ddea696f7308244fefd",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/launch",
+        "kind": "skill",
+        "name": "launch"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:4dcc5abd21c4848f0f3c72efc3671733156c6560d11d2bd1188171229f8c496c",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/product-marketing",
+        "kind": "skill",
+        "name": "product-marketing"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:30fae6417768207d0e904f890f44737d6965927e328389124ab97cdd2f02112c",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "coreyhaines31-marketingskills",
+        "path": "skills/seo-audit",
+        "kind": "skill",
+        "name": "seo-audit"
+      },
+      "kind": "skill",
+      "commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
+      "hash": "sha256:3101b35808c479c9c2380ab454539709c6bda6677806d40439288abbc341fa53",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "fission-ai-openspec",
+        "path": "skills",
+        "kind": "folder",
+        "name": "OpenSpec skills"
+      },
+      "kind": "folder",
+      "commit": "f085c850f9440f497ccc76ecbc2859c09e0e0ac7",
+      "hash": "sha256:e773deb62fe210d4fd4f3f895f24ab35e961db39213c4c3d29a21ce923ea370f",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "gemini-cli-extensions-workspace",
+        "path": "gemini-extension.json",
+        "kind": "mcp-server",
+        "name": "Google Workspace"
+      },
+      "kind": "mcp-server",
+      "commit": "089927ead01433f38c65c12cdcd2ed9a18165277",
+      "hash": "sha256:bcab3a1774c38d180bdf8411f84091f2ca8b0e121776d93713b8b233292de795",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "github-github-mcp-server",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "GitHub"
+      },
+      "kind": "mcp-server",
+      "commit": "67d4dc489700ec955ad255d098396dd86c729523",
+      "hash": "sha256:dad59264c3031b8fffa4edd4f95880f531918cf65d66b18d6e86c742f3362266",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "github-spec-kit",
+        "path": "templates",
+        "kind": "folder",
+        "name": "spec-kit templates"
+      },
+      "kind": "folder",
+      "commit": "e210504aa09c9273a38bba665b12b8088468c96f",
+      "hash": "sha256:b9731cff3b6ed0a85951ac496401c29f761a831335e314352bb7de10f7141714",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "glips-figma-context-mcp",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "Figma (community)"
+      },
+      "kind": "mcp-server",
+      "commit": "c083d65c7e002923e7cb98f4e3bdafb105e90f6d",
+      "hash": "sha256:4c0692baf13f4e0d4af59f5f9ff2339fe0df723c7b83151f4acc700aaa679eea",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "groepl-obsidian-templates",
+        "path": "Templates",
+        "kind": "folder",
+        "name": "Zettelkasten templates"
+      },
+      "kind": "folder",
+      "commit": "4d02a44a831fcc2a8ba624b337f9b8321fd53940",
+      "hash": "sha256:6470f96c4b346c72e6447c78216ad7370014f335bcaabdaae41c45d193b51345",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "k-dense-ai-claude-scientific-skills",
+        "path": "skills/citation-management",
+        "kind": "skill",
+        "name": "citation-management"
+      },
+      "kind": "skill",
+      "commit": "ec59a29a03d5c40f73ab40878df04860bc00e876",
+      "hash": "sha256:5de45f8a49a2a2c107fde42520fd781b7a9290802df308ca524130aee65936fb",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "k-dense-ai-claude-scientific-skills",
+        "path": "skills/literature-review",
+        "kind": "skill",
+        "name": "literature-review"
+      },
+      "kind": "skill",
+      "commit": "ec59a29a03d5c40f73ab40878df04860bc00e876",
+      "hash": "sha256:dfcdcaef2a3e3fa024f9b92577635209b71da9d4ffa3c8ff8538bcbb46f2f6bd",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "kepano-kepano-obsidian",
+        "path": "Templates",
+        "kind": "folder",
+        "name": "kepano vault templates"
+      },
+      "kind": "folder",
+      "commit": "473697347a0eaac790a6596229c741b3915f3b77",
+      "hash": "sha256:b8a5ba5c4485cdc667e2a654d0e335475605797e524002ae7f969da5ec7f2f4e",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "makenotion-notion-mcp-server",
+        "path": "package.json",
+        "kind": "mcp-server",
+        "name": "Notion"
+      },
+      "kind": "mcp-server",
+      "commit": "cf16e5c20bfbfb98ecec1227f210ef0ae3abebe5",
+      "hash": "sha256:3559160f5d806eef0f63ccf47c59ba939c85023c6b345c503317ad57e3c45569",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "mattpocock-skills",
+        "path": "skills/engineering/diagnosing-bugs",
+        "kind": "skill",
+        "name": "diagnosing-bugs"
+      },
+      "kind": "skill",
+      "commit": "5863806dd4e15c63174bee4e7515a4256792ecfa",
+      "hash": "sha256:c64887168874819b14a536ad9496927dca11839f53365916e443903a399d6d8c",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "mattpocock-skills",
+        "path": "skills/engineering/domain-modeling",
+        "kind": "skill",
+        "name": "domain-modeling"
+      },
+      "kind": "skill",
+      "commit": "5863806dd4e15c63174bee4e7515a4256792ecfa",
+      "hash": "sha256:f4c97d65fe6d6ac069a6e5565bba1405f6097431d8fd942573ec03d297c1d5e6",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "mattpocock-skills",
+        "path": "skills/engineering/improve-codebase-architecture",
+        "kind": "skill",
+        "name": "improve-codebase-architecture"
+      },
+      "kind": "skill",
+      "commit": "5863806dd4e15c63174bee4e7515a4256792ecfa",
+      "hash": "sha256:dcbc20c7145d159a89a5026918803a622a8d89e9ccc7941a4d88e9f53421b754",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "mattpocock-skills",
+        "path": "skills/productivity/grill-me",
+        "kind": "skill",
+        "name": "grill-me"
+      },
+      "kind": "skill",
+      "commit": "5863806dd4e15c63174bee4e7515a4256792ecfa",
+      "hash": "sha256:6c8d38b3931f48a3e18ac538118eafa387cdf995de03efff5d86ccc1801f0a34",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "microsoft-markitdown",
+        "path": "packages/markitdown-mcp",
+        "kind": "mcp-server",
+        "name": "markitdown"
+      },
+      "kind": "mcp-server",
+      "commit": "ed178952a6672abdfd35b5f9e76a80b6cefc086e",
+      "hash": "sha256:3ef3e6f5622262a25c2e3bbf725616b8b94d1702d5a8c1f52a9fa3214005d62a",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "microsoft-playwright-mcp",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "Playwright"
+      },
+      "kind": "mcp-server",
+      "commit": "a62ea28698af6d9bc89438bcec50c63377cef957",
+      "hash": "sha256:e137c1da9a2f2d797222828630008d772abc2200888854b8cb48ccf91427568c",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "modelcontextprotocol-servers",
+        "path": "src/fetch",
+        "kind": "mcp-server",
+        "name": "fetch"
+      },
+      "kind": "mcp-server",
+      "commit": "e1dc4b18dbb948921da37f3d4224a628730b43b0",
+      "hash": "sha256:9424599ccb1602866bc53b3b453b7553dad5c2d8c682cec636089f7e46136470",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "modelcontextprotocol-servers",
+        "path": "src/filesystem",
+        "kind": "mcp-server",
+        "name": "filesystem"
+      },
+      "kind": "mcp-server",
+      "commit": "e1dc4b18dbb948921da37f3d4224a628730b43b0",
+      "hash": "sha256:b9da09d24eba0f8301d02bdfde4a10f177c1b4d7b5cd3854b4f254abc9e7f61e",
+      "licence": "Apache-2.0 AND CC-BY-4.0 AND MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "motherduckdb-mcp-server-motherduck",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "DuckDB (MotherDuck)"
+      },
+      "kind": "mcp-server",
+      "commit": "181ad176d09993b10d6aa6073810a30fe12623db",
+      "hash": "sha256:c722a1b0d202825b107689f77f59c92eeb950604b10e12d80233dda42c1cc8af",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "mvanhorn-last30days-skill",
+        "path": "skills/last30days",
+        "kind": "skill",
+        "name": "last30days"
+      },
+      "kind": "skill",
+      "commit": "9cee9178210ee8492fac558df89855ef334adbcc",
+      "hash": "sha256:16dd8a95e1bdd173f464d7d0b3ec7f63a1b9b356f5e8988cf7c4ffc832f943ee",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "obra-superpowers",
+        "path": ".",
+        "kind": "plugin",
+        "name": "superpowers"
+      },
+      "kind": "plugin",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "hash": "sha256:e77e6680892347ff7a904b186d5b9aa2adb7ccc0494ffd7c3825bded1ccbffc2",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "obsidianmd-obsidian-skills",
+        "path": "plugins/obsidian/skills/json-canvas",
+        "kind": "skill",
+        "name": "json-canvas"
+      },
+      "kind": "skill",
+      "commit": "caf3e98cd22d810db164f26c9a442f0a280daa43",
+      "hash": "sha256:1693d25b8df8896e1a48d0a1813558b069314919a4e19bdfe45d15afebcf94a0",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "obsidianmd-obsidian-skills",
+        "path": "plugins/obsidian/skills/obsidian-bases",
+        "kind": "skill",
+        "name": "obsidian-bases"
+      },
+      "kind": "skill",
+      "commit": "caf3e98cd22d810db164f26c9a442f0a280daa43",
+      "hash": "sha256:4519120421c0beb47dd2eb773edc8c75d4ca6bf92d2b34029c019be202bbcd4d",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "obsidianmd-obsidian-skills",
+        "path": "plugins/obsidian/skills/obsidian-markdown",
+        "kind": "skill",
+        "name": "obsidian-markdown"
+      },
+      "kind": "skill",
+      "commit": "caf3e98cd22d810db164f26c9a442f0a280daa43",
+      "hash": "sha256:876bdb954c9878e58d138d5d48815f9d2883ec54e5905054456d65e3709fefb0",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "openai-skills",
+        "path": "skills/.curated/jupyter-notebook",
+        "kind": "skill",
+        "name": "jupyter-notebook"
+      },
+      "kind": "skill",
+      "commit": "49f948faa9258a0c61caceaf225e179651397431",
+      "hash": "sha256:62898e120cb3bf0fa534d3b027b1c2f4e2716d0dd2e576f43df1e6af5544bfe2",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "pbakaus-impeccable",
+        "path": "plugin/skills/impeccable",
+        "kind": "skill",
+        "name": "impeccable"
+      },
+      "kind": "skill",
+      "commit": "d41d9860b0094dcb68030657da63461212835aaa",
+      "hash": "sha256:dea5a162fae6dee2c5392402f0401852cfb77309cc7bf310b62056ac3012bc5a",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "phuryn-pm-skills",
+        "path": "pm-execution/skills/outcome-roadmap",
+        "kind": "skill",
+        "name": "outcome-roadmap"
+      },
+      "kind": "skill",
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "hash": "sha256:b38a3c7838b72e850b8d707ba957de92094b404abfec49e84c03a363c4305536",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "phuryn-pm-skills",
+        "path": "pm-execution/skills/strategy-red-team",
+        "kind": "skill",
+        "name": "strategy-red-team"
+      },
+      "kind": "skill",
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "hash": "sha256:4febd978366ab82e7a8dfee9d5a32b2a057f098d45d6d4c46d6b7279449f4965",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "phuryn-pm-skills",
+        "path": "pm-execution/skills/user-stories",
+        "kind": "skill",
+        "name": "user-stories"
+      },
+      "kind": "skill",
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "hash": "sha256:65b3dc0468e5aa05c06ad91786908d2d3cdfafea9acbe261658b0b9a32bb1b1d",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "phuryn-pm-skills",
+        "path": "pm-product-discovery/skills/identify-assumptions-existing",
+        "kind": "skill",
+        "name": "identify-assumptions-existing"
+      },
+      "kind": "skill",
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "hash": "sha256:28b829856fc3cd12515a4572f8c1f9162ee84821c7290ed357eed5763220f354",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "stripe-ai",
+        "path": "gemini-extension.json",
+        "kind": "mcp-server",
+        "name": "Stripe"
+      },
+      "kind": "mcp-server",
+      "commit": "2f0d00c931e70c145f1033113aefde677ab15f87",
+      "hash": "sha256:10dd226b4a43f997b5144690bc755e69fab7f4a4c2081a1fa105719d15623d50",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    },
+    {
+      "item": {
+        "source": "upstash-context7",
+        "path": "server.json",
+        "kind": "mcp-server",
+        "name": "Context7"
+      },
+      "kind": "mcp-server",
+      "commit": "27ef14ca41a57563891135cad663732d43203a8b",
+      "hash": "sha256:5e23e488eb38edf143312e85ad7f64426c9d13ef856e126a7fabc1df09ed59b8",
+      "licence": "MIT",
+      "adopted": "2026-11-16",
+      "mode": "link"
+    }
+  ]
+}

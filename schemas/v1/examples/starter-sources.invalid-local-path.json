@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "my-library",
+      "location": "/Users/someone/Projects/workspace"
+    }
+  ]
+}

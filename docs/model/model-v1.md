@@ -554,4 +554,6 @@ Stage L adds nine kinds and one field ([plan 18 §8](../plan/18-workspace-layers
 
 **`change-effect` gains `origin`.** A change row may say where the change came from: `adopt`, `combine`, `correct`, `drift` or `grow`. The evaluator uses it to judge each layer's changes apart. The field is optional, so rows written before Stage L stay valid.
 
+**The starter-persona catalog (L6.4)** adds two data kinds that live in the repository, not in a workspace: `starter-sources` (`catalog/starter/sources.json`, the public sources) and `starter-persona` (`catalog/starter/personas/<n>-<id>.json`, one manifest per persona). Their pins reuse the `sources.lock` format, in `catalog/starter/catalog.lock`. See [starter-catalog.md](starter-catalog.md).
+
 **Readers come later.** L0.3 builds the dialect layer ([dialects.md](dialects.md)). L0.5 builds the contract section and the notice block ([session-start.md](session-start.md)). L0.6 builds the `sources.lock` reader and writer ([sources-lock.md](sources-lock.md)).

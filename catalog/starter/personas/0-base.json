@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "id": "base",
+  "number": 0,
+  "name": "The common base",
+  "summary": "What every starter persona gets.",
+  "method": "None",
+  "filing": "None",
+  "gate": "Done means checked",
+  "items": [
+    {
+      "source": "anthropics-skills",
+      "path": "skills/skill-creator",
+      "kind": "skill",
+      "name": "skill-creator",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/docx",
+      "kind": "skill",
+      "name": "docx",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/pdf",
+      "kind": "skill",
+      "name": "pdf",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/pptx",
+      "kind": "skill",
+      "name": "pptx",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-skills",
+      "path": "skills/xlsx",
+      "kind": "skill",
+      "name": "xlsx",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "modelcontextprotocol-servers",
+      "path": "src/filesystem",
+      "kind": "mcp-server",
+      "name": "filesystem",
+      "part": "connector",
+      "offer": "add-on",
+      "licence": "Apache-2.0 AND CC-BY-4.0 AND MIT",
+      "note": "The repository's licence file adds CC-BY-4.0 for documentation. CC-BY-4.0 isn't on 18a §1.1's list, so it is an add-on until that is decided."
+    },
+    {
+      "source": "modelcontextprotocol-servers",
+      "path": "src/fetch",
+      "kind": "mcp-server",
+      "name": "fetch",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT",
+      "note": "Its own folder carries an MIT licence file."
+    },
+    {
+      "source": "agentsmd-agents-md",
+      "path": "README.md",
+      "kind": "reference",
+      "name": "The AGENTS.md format",
+      "part": "contract",
+      "offer": "link",
+      "licence": "MIT",
+      "note": "The starter contract follows this format; nothing is copied."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "starter-contract",
+      "part": "contract",
+      "note": "AGENTS.md: who I am, my tone, what each folder means, never send, pay or delete without asking."
+    },
+    {
+      "id": "done-gate",
+      "part": "check",
+      "note": "Did it meet the brief, are sources cited, is anything unverified listed?"
+    },
+    {
+      "id": "learning-routing",
+      "part": "filing",
+      "note": "Inbox, then notes, then archive, with a frontmatter spec."
+    },
+    {
+      "id": "change-ledger",
+      "part": "check",
+      "note": "Synapse's own: the record of every change."
+    },
+    {
+      "id": "session-start",
+      "part": "skill",
+      "note": "Synapse's own."
+    },
+    {
+      "id": "session-end",
+      "part": "skill",
+      "note": "Synapse's own."
+    },
+    {
+      "id": "contract-section",
+      "part": "contract",
+      "note": "Synapse's own section of the contract."
+    }
+  ],
+  "links": [],
+  "default": false
+}

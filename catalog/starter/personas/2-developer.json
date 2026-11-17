@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "id": "developer",
+  "number": 2,
+  "name": "Solo developer",
+  "summary": "Building software alone, with one method for how work is done.",
+  "method": "superpowers (spec-kit or OpenSpec instead)",
+  "filing": "An ADR folder",
+  "gate": "Verify before done, plus the project's tests",
+  "items": [
+    {
+      "source": "obra-superpowers",
+      "path": ".",
+      "kind": "plugin",
+      "name": "superpowers",
+      "part": "method",
+      "offer": "bundle",
+      "licence": "MIT",
+      "note": "Runs a session-start hook, shown for consent at adopt; it counts against the session-start budget (D262)."
+    },
+    {
+      "source": "github-spec-kit",
+      "path": "templates",
+      "kind": "folder",
+      "name": "spec-kit templates",
+      "part": "method",
+      "offer": "add-on",
+      "licence": "MIT",
+      "note": "The one-click alternative to superpowers (D262)."
+    },
+    {
+      "source": "fission-ai-openspec",
+      "path": "skills",
+      "kind": "folder",
+      "name": "OpenSpec skills",
+      "part": "method",
+      "offer": "add-on",
+      "licence": "MIT"
+    },
+    {
+      "source": "anthropics-claude-plugins-official",
+      "path": "plugins/code-review",
+      "kind": "plugin",
+      "name": "code-review",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-claude-plugins-official",
+      "path": "plugins/commit-commands",
+      "kind": "plugin",
+      "name": "commit-commands",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-claude-plugins-official",
+      "path": "plugins/feature-dev",
+      "kind": "plugin",
+      "name": "feature-dev",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-claude-plugins-official",
+      "path": "plugins/claude-md-management",
+      "kind": "plugin",
+      "name": "claude-md-management",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "mattpocock-skills",
+      "path": "skills/engineering/diagnosing-bugs",
+      "kind": "skill",
+      "name": "diagnosing-bugs",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "mattpocock-skills",
+      "path": "skills/engineering/domain-modeling",
+      "kind": "skill",
+      "name": "domain-modeling",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "mattpocock-skills",
+      "path": "skills/engineering/improve-codebase-architecture",
+      "kind": "skill",
+      "name": "improve-codebase-architecture",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "mattpocock-skills",
+      "path": "skills/productivity/grill-me",
+      "kind": "skill",
+      "name": "grill-me",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "github-github-mcp-server",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "GitHub",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "microsoft-playwright-mcp",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "Playwright",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "upstash-context7",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "Context7",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "one-method-check",
+      "part": "check",
+      "note": "One whole method per workspace; adding a second asks first."
+    },
+    {
+      "id": "adr-folder",
+      "part": "filing",
+      "note": "Not in 18a §4's list: no licensed ADR template was named."
+    }
+  ],
+  "links": [],
+  "default": false
+}

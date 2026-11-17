@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "anthropics-skills",
+      "location": "anthropics/skills",
+      "ref": "main",
+      "note": "Licences are per skill."
+    },
+    {
+      "id": "obra-superpowers",
+      "location": "obra/superpowers",
+      "whole_method": true
+    }
+  ]
+}

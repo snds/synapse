@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "description": "The public sources the starter personas draw from (Stage L item L6.4; plan 18a \u00a76). Each is pinned in catalog.lock by `sy catalog pin`.",
+  "sources": [
+    {
+      "id": "anthropics-skills",
+      "location": "anthropics/skills",
+      "ref": "main",
+      "note": "Licences are per skill; a skill without its own licence file is left out (18a \u00a71.1). doc-coauthoring has none."
+    },
+    {
+      "id": "anthropics-claude-plugins-official",
+      "location": "anthropics/claude-plugins-official",
+      "ref": "main"
+    },
+    {
+      "id": "anthropics-knowledge-work-plugins",
+      "location": "anthropics/knowledge-work-plugins",
+      "ref": "main",
+      "note": "Bundles copy the chosen skills and never a whole plugin, so a plugin's own connectors stay out (18a \u00a71.5)."
+    },
+    {
+      "id": "obra-superpowers",
+      "location": "obra/superpowers",
+      "ref": "main",
+      "whole_method": true,
+      "note": "A whole method. It runs hooks, which the adopt gate shows for consent (18a \u00a71.7)."
+    },
+    {
+      "id": "github-spec-kit",
+      "location": "github/spec-kit",
+      "ref": "main",
+      "whole_method": true,
+      "note": "A whole method; the solo developer's one-click alternative (D262)."
+    },
+    {
+      "id": "fission-ai-openspec",
+      "location": "Fission-AI/OpenSpec",
+      "ref": "main",
+      "whole_method": true,
+      "note": "A whole method."
+    },
+    {
+      "id": "obsidianmd-obsidian-skills",
+      "location": "obsidianmd/obsidian-skills",
+      "ref": "main"
+    },
+    {
+      "id": "kepano-kepano-obsidian",
+      "location": "kepano/kepano-obsidian",
+      "ref": "main"
+    },
+    {
+      "id": "groepl-obsidian-templates",
+      "location": "groepl/Obsidian-Templates",
+      "ref": "main"
+    },
+    {
+      "id": "mattpocock-skills",
+      "location": "mattpocock/skills",
+      "ref": "main"
+    },
+    {
+      "id": "coreyhaines31-makerskills",
+      "location": "coreyhaines31/makerskills",
+      "ref": "main"
+    },
+    {
+      "id": "pbakaus-impeccable",
+      "location": "pbakaus/impeccable",
+      "ref": "main",
+      "note": "Apache-2.0 with a NOTICE file, which travels with any copy."
+    },
+    {
+      "id": "blader-humanizer",
+      "location": "blader/humanizer",
+      "ref": "main",
+      "note": "The repository is one skill."
+    },
+    {
+      "id": "coreyhaines31-marketingskills",
+      "location": "coreyhaines31/marketingskills",
+      "ref": "main"
+    },
+    {
+      "id": "phuryn-pm-skills",
+      "location": "phuryn/pm-skills",
+      "ref": "main"
+    },
+    {
+      "id": "k-dense-ai-claude-scientific-skills",
+      "location": "K-Dense-AI/claude-scientific-skills",
+      "ref": "main"
+    },
+    {
+      "id": "mvanhorn-last30days-skill",
+      "location": "mvanhorn/last30days-skill",
+      "ref": "main"
+    },
+    {
+      "id": "openai-skills",
+      "location": "openai/skills",
+      "ref": "main",
+      "note": "Licences are per skill, as for anthropics/skills."
+    },
+    {
+      "id": "agentsmd-agents-md",
+      "location": "agentsmd/agents.md",
+      "ref": "main",
+      "note": "The format the starter contract follows; nothing is copied from it."
+    },
+    {
+      "id": "modelcontextprotocol-servers",
+      "location": "modelcontextprotocol/servers",
+      "ref": "main",
+      "note": "Moving from MIT to Apache-2.0, with CC-BY-4.0 for documentation. Each server folder is read on its own."
+    },
+    {
+      "id": "github-github-mcp-server",
+      "location": "github/github-mcp-server",
+      "ref": "main"
+    },
+    {
+      "id": "microsoft-playwright-mcp",
+      "location": "microsoft/playwright-mcp",
+      "ref": "main"
+    },
+    {
+      "id": "upstash-context7",
+      "location": "upstash/context7",
+      "ref": "master"
+    },
+    {
+      "id": "makenotion-notion-mcp-server",
+      "location": "makenotion/notion-mcp-server",
+      "ref": "main"
+    },
+    {
+      "id": "gemini-cli-extensions-workspace",
+      "location": "gemini-cli-extensions/workspace",
+      "ref": "main",
+      "note": "Google Workspace: Gmail, Drive, Docs and Calendar."
+    },
+    {
+      "id": "54yyyu-zotero-mcp",
+      "location": "54yyyu/zotero-mcp",
+      "ref": "main"
+    },
+    {
+      "id": "blazickjp-arxiv-mcp-server",
+      "location": "blazickjp/arxiv-mcp-server",
+      "ref": "main"
+    },
+    {
+      "id": "motherduckdb-mcp-server-motherduck",
+      "location": "motherduckdb/mcp-server-motherduck",
+      "ref": "main"
+    },
+    {
+      "id": "stripe-ai",
+      "location": "stripe/ai",
+      "ref": "main"
+    },
+    {
+      "id": "glips-figma-context-mcp",
+      "location": "GLips/Figma-Context-MCP",
+      "ref": "main"
+    },
+    {
+      "id": "microsoft-markitdown",
+      "location": "microsoft/markitdown",
+      "ref": "main"
+    }
+  ]
+}

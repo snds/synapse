@@ -267,6 +267,7 @@ mod tests {
         for (file, name) in [
             ("catalog/surfaces.json", "surface-catalog"),
             ("catalog/standards.json", "standards"),
+            ("catalog/starter/sources.json", "starter-sources"),
             ("brand/brand.json", "brand"),
             ("brand/name-ledger.json", "name-ledger"),
         ] {

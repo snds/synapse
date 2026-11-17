@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "id": "researcher",
+  "number": 5,
+  "name": "Researcher or analyst",
+  "summary": "Finding, weighing and citing sources.",
+  "method": "The research-harness default",
+  "filing": "Zettelkasten",
+  "gate": "Every claim has a source",
+  "items": [
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/search-strategy",
+      "kind": "skill",
+      "name": "search-strategy",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/knowledge-synthesis",
+      "kind": "skill",
+      "name": "knowledge-synthesis",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "enterprise-search/skills/source-management",
+      "kind": "skill",
+      "name": "source-management",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "anthropics-knowledge-work-plugins",
+      "path": "product-management/skills/synthesize-research",
+      "kind": "skill",
+      "name": "synthesize-research",
+      "part": "skill",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "mvanhorn-last30days-skill",
+      "path": "skills/last30days",
+      "kind": "skill",
+      "name": "last30days",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "MIT"
+    },
+    {
+      "source": "k-dense-ai-claude-scientific-skills",
+      "path": "skills/literature-review",
+      "kind": "skill",
+      "name": "literature-review",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "MIT"
+    },
+    {
+      "source": "k-dense-ai-claude-scientific-skills",
+      "path": "skills/citation-management",
+      "kind": "skill",
+      "name": "citation-management",
+      "part": "skill",
+      "offer": "add-on",
+      "licence": "MIT"
+    },
+    {
+      "source": "groepl-obsidian-templates",
+      "path": "Templates",
+      "kind": "folder",
+      "name": "Zettelkasten templates",
+      "part": "filing",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "54yyyu-zotero-mcp",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "Zotero",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    },
+    {
+      "source": "blazickjp-arxiv-mcp-server",
+      "path": "server.json",
+      "kind": "mcp-server",
+      "name": "arXiv",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "Apache-2.0"
+    },
+    {
+      "source": "microsoft-markitdown",
+      "path": "packages/markitdown-mcp",
+      "kind": "mcp-server",
+      "name": "markitdown",
+      "part": "connector",
+      "offer": "bundle",
+      "licence": "MIT"
+    }
+  ],
+  "defaults": [
+    {
+      "id": "claim-ledger",
+      "part": "skill",
+      "note": "Claim, source, where the quote is, confidence; a check that every claim has a source."
+    },
+    {
+      "id": "research-harness",
+      "part": "method",
+      "note": "Question, search plan, collect, synthesise, red-team, write."
+    }
+  ],
+  "links": [
+    {
+      "name": "Exa",
+      "url": "https://exa.ai",
+      "why": "A paid search add-on."
+    }
+  ],
+  "default": false
+}

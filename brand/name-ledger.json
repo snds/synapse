@@ -297,6 +297,20 @@
   },
   {
    "root": "repo",
+   "path": "catalog/starter/personas/0-base.json",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "catalog/starter/personas/4-writer.json",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "catalog/surfaces.json",
    "kinds": {
     "mention": 7
@@ -540,6 +554,28 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-source/src/catalog/bundle.rs",
+   "kinds": {
+    "mention": 2,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-source/src/catalog/mod.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-source/tests/catalog.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-surface/src/connect.rs",
    "kinds": {
     "mention": 16
@@ -578,7 +614,8 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 42
+    "mention": 43,
+    "path": 2
    }
   },
   {
@@ -631,6 +668,14 @@
    "path": "docs/model/session-start.md",
    "kinds": {
     "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/starter-catalog.md",
+   "kinds": {
+    "mention": 1,
+    "path": 3
    }
   },
   {
@@ -1081,6 +1126,13 @@
   {
    "root": "repo",
    "path": "schemas/v1/standards.schema.json",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "schemas/v1/starter-persona.schema.json",
    "kinds": {
     "mention": 2
    }

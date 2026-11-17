@@ -27,6 +27,7 @@
 //!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
 
 pub mod apm;
+pub mod catalog;
 pub mod folder;
 pub mod git;
 pub mod http;
