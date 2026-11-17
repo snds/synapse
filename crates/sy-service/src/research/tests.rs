@@ -89,7 +89,8 @@ fn a_run_gives_findings_with_sources_and_keeps_the_pages_only_in_memory() {
     let v = run_with(
         &json!({"links": [format!("{base}/me")]}),
         &local(),
-        &Web { direct: true },
+        &Web,
+        &sy_plan::research::System,
     )
     .unwrap();
     assert_eq!(*seen.lock().unwrap(), vec!["/robots.txt", "/me"]);
@@ -195,7 +196,8 @@ fn ls1_the_agent_reads_the_pages_as_fenced_data_and_its_guesses_are_dropped() {
     let v = run_with(
         &json!({"links": [format!("{base}/me")]}),
         &local(),
-        &Web { direct: true },
+        &Web,
+        &sy_plan::research::System,
     )
     .unwrap();
     let rid = v["id"].as_str().unwrap();
@@ -214,7 +216,7 @@ fn ls1_the_agent_reads_the_pages_as_fenced_data_and_its_guesses_are_dropped() {
     let started = ask(
         &w.bridge,
         &w.ws,
-        &json!({"id": "claude-code@usual", "research": rid}),
+        &json!({"id": "claude-code@usual", "research": rid, "consent": true}),
     )
     .unwrap();
     let id = started["run"]["id"].as_str().unwrap().to_owned();
@@ -301,5 +303,40 @@ fn the_plan_takes_only_what_the_person_kept() {
     assert_eq!(
         bio["spec"]["set"]["contexts.public.bio"],
         "I write essays and a newsletter"
+    );
+}
+
+#[test]
+fn without_the_persons_ok_the_agent_reads_nothing() {
+    let (base, _) = site(PAGE);
+    let v = run_with(
+        &json!({"links": [format!("{base}/me")]}),
+        &local(),
+        &Web,
+        &sy_plan::research::System,
+    )
+    .unwrap();
+    let rid = v["id"].as_str().unwrap();
+    let w = world();
+    fake_claude(&w, "[]");
+    for params in [
+        json!({"id": "claude-code@usual", "research": rid}),
+        json!({"id": "claude-code@usual", "research": rid, "consent": false}),
+        json!({"id": "claude-code@usual", "research": rid, "consent": "yes"}),
+    ] {
+        let e = ask(&w.bridge, &w.ws, &params).unwrap_err();
+        assert!(e.contains("only with your OK"), "{e}");
+    }
+    assert!(
+        !w.seen.join("stdin").exists(),
+        "no agent run started, so no page text was sent"
+    );
+    // Synapse's own findings came from the local rules alone.
+    assert!(
+        v["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["by"] == "synapse")
     );
 }

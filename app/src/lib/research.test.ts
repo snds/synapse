@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  EMPTY, added, budgetLine, droppedLine, extraOf, filled, footerLine, keepLabel, keptOf, linksIn, load, ran, save, sourceLine, startLinks, toggle,
+  EMPTY, added, agentMayRead, budgetLine, consentLine, droppedLine, extraOf, filled, footerLine, keepLabel, keptOf, linksIn, load, ran, save, sourceLine, startLinks, toggle,
 } from "./research.ts";
 import type { ResearchFinding } from "../generated/ResearchFinding.ts";
 
@@ -64,4 +64,14 @@ test("The step is kept in storage and survives a bad value", () => {
   assert.deepEqual(load(st), s);
   box.set("sy.research", "{bad");
   assert.deepEqual(load(st), EMPTY);
+});
+
+test("The agent reads the pages only after the person ticks it", () => {
+  assert.equal(EMPTY.agent, false, "off by default");
+  assert.equal(agentMayRead(EMPTY, true), false);
+  assert.equal(agentMayRead({ ...EMPTY, agent: true }, false), false, "no agent app connected");
+  assert.equal(agentMayRead({ ...EMPTY, agent: true }, true), true);
+  assert.equal(consentLine("Claude Code"), "The page text, without contact details, goes to Claude Code.");
+  const box = new Map<string, string>([["sy.research", JSON.stringify({ links: [], kept: [], agent: "yes" })]]);
+  assert.equal(load({ getItem: (k: string) => box.get(k) ?? null }).agent, false, "only a real tick counts");
 });

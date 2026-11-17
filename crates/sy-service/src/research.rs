@@ -8,9 +8,10 @@
 //! - `research_run {links}`: reads them, read-only and within the budget, and gives each link's
 //!   outcome and the findings in Synapse's words, each with its page and place. The pages stay in
 //!   this process's memory for the agent's pass; they are never written or sent anywhere.
-//! - `research_ask {id, research}`: a run on agent account `id` that looks for more findings in
-//!   those pages. The pages reach the agent only as fenced data (LS1). The app follows the run
-//!   with `bridge_run`.
+//! - `research_ask {id, research, consent}`: a run on agent account `id` that looks for more
+//!   findings in those pages. Off unless the person ticked "Let my agent read these pages":
+//!   without `consent: true` it is refused and nothing is sent. The pages reach the agent only as
+//!   fenced data (LS1), with contact details taken out. The app follows the run with `bridge_run`.
 //! - `research_said {run}`: the agent's findings, each checked against the pages: a guess with no
 //!   quote on the page it cites, a copied one or a private one is dropped and counted.
 //!
@@ -24,7 +25,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use serde_json::{Value, json};
-use sy_plan::research::{self, Findings, Policy, Research, Web};
+use sy_plan::research::{self, Findings, Policy, Research, System, Web};
 
 use crate::bridge::{Bridge, RunState, Scope};
 
@@ -91,22 +92,23 @@ fn shown(id: &str, r: &Research) -> Result<Value, String> {
     Ok(v)
 }
 
-/// `research_run`, with the fetcher and policy given: the app's are [`Web`] and
-/// [`Policy::public`]; tests pass a local server's.
+/// `research_run`, with the policy, fetcher and resolver given: the app's are
+/// [`Policy::public`], [`Web`] and [`System`]; tests pass their own.
 pub fn run_with(
     params: &Value,
     policy: &Policy,
     fetch: &dyn research::Fetch,
+    resolve: &dyn research::Resolve,
 ) -> Result<Value, String> {
     let findings = Findings::builtin()?;
-    let r = research::run(&given(params)?, policy, fetch, &findings);
+    let r = research::run(&given(params)?, policy, fetch, resolve, &findings);
     let (id, r) = keep(r)?;
     shown(&id, &r)
 }
 
 /// `research_run`.
 pub fn run(params: &Value) -> Result<Value, String> {
-    run_with(params, &Policy::public(), &Web { direct: false })
+    run_with(params, &Policy::public(), &Web, &System)
 }
 
 fn held(id: &str) -> Result<Research, String> {
@@ -129,6 +131,13 @@ pub fn ask(b: &Bridge, root: &Path, params: &Value) -> Result<Value, String> {
         .get("research")
         .and_then(Value::as_str)
         .ok_or("missing parameter research")?;
+    // The pages' text goes to the agent app only with the person's OK, given on SY-83 each time.
+    if params.get("consent").and_then(Value::as_bool) != Some(true) {
+        return Err(
+            "The agent reads these pages only with your OK: tick \"Let my agent read these pages\"."
+                .to_owned(),
+        );
+    }
     let r = held(rid)?;
     if r.pages.is_empty() {
         return Err("No pages were read, so there is nothing for the agent to look at.".to_owned());

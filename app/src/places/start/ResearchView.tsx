@@ -8,9 +8,11 @@
 // - Skip and "paste a short bio" are equal ways out; the step is optional.
 //
 // The engine reads the links (`research_run`): read-only, no sign-in, no cookies, within a budget,
-// following robots.txt. With an agent app connected, the agent then reads the same pages as fenced
-// data (`research_ask`, followed with `bridge_run`) and its findings come back checked against the
-// pages (`research_said`), unticked. Only what the person keeps goes on to the setup.
+// following robots.txt, each address checked and pinned. Findings come from the local rules.
+// Only when the person ticks "Let my agent read these pages" (off by default, shown only with an
+// agent app connected) does the agent read the same pages as fenced data (`research_ask` with
+// `consent: true`, followed with `bridge_run`); its findings come back checked against the pages
+// (`research_said`), unticked. Only what the person keeps goes on to the setup.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -27,7 +29,7 @@ import { agentLabel, chatAccount } from "@/lib/chat";
 import { api } from "@/lib/engine";
 import { load as loadInterview, storage } from "@/lib/interview";
 import {
-  MAX_LINKS, added, budgetLine, droppedLine, filled, footerLine, keepLabel, load, ran, save, sourceLine, startLinks, toggle, type Saved,
+  MAX_LINKS, added, agentMayRead, budgetLine, consentLine, droppedLine, filled, footerLine, keepLabel, load, ran, save, sourceLine, startLinks, toggle, type Saved,
 } from "@/lib/research";
 import { Frame, Head } from "./StartView";
 import { PATH } from "./route";
@@ -77,7 +79,7 @@ export function ResearchStep() {
       setReports(r.links);
       update((s) => ran(s, { id: r.id, findings: r.findings, dropped: r.dropped }));
       setSearching(false);
-      if (account && r.used.pages > 0) await agentPass(account, r.id);
+      if (account && agentMayRead(saved, true) && r.used.pages > 0) await agentPass(account, r.id);
     } catch (e) {
       if (live.current) setError(String(e));
     } finally {
@@ -89,7 +91,7 @@ export function ResearchStep() {
   const agentPass = async (a: BridgeAccount, research: string) => {
     setAgent("reading");
     try {
-      const started = await api<{ run: BridgeRun }>("research_ask", { id: a.id, research });
+      const started = await api<{ run: BridgeRun }>("research_ask", { id: a.id, research, consent: true });
       for (let run = started.run; run.state === "running" && live.current; run = await api<BridgeRun>("bridge_run", { id: run.id })) await wait(800);
       const said = await api<{ findings: ResearchFinding[]; dropped: ResearchDropped }>("research_said", { run: started.run.id });
       if (live.current) update((s) => (s.run?.id === research ? added(s, said.findings, said.dropped) : s));
@@ -159,6 +161,21 @@ export function ResearchStep() {
                 );
               })}
               {listed.data && <Banner tone="info" size="compact" title="Limits">{budgetLine(listed.data.budget)}</Banner>}
+              {account && (
+                <div className="flex flex-col gap-1">
+                  <label className="flex items-center gap-2.5">
+                    <Checkbox
+                      checked={saved.agent}
+                      onCheckedChange={(v: boolean) => {
+                        update((s) => ({ ...s, agent: v }));
+                        if (v && saved.run && !agent && !searching) void agentPass(account, saved.run.id);
+                      }}
+                    />
+                    <span className="type-ui text-text-body">Let my agent read these pages</span>
+                  </label>
+                  <p className="type-caption text-text-secondary">{consentLine(agentLabel(account.kind))}</p>
+                </div>
+              )}
               <div className="flex flex-wrap gap-3">
                 <Button variant="secondary" disabled={saved.links.length >= MAX_LINKS} onClick={() => update((s) => ({ ...s, links: [...s.links, ""] }))}>
                   <Icon name="add" />

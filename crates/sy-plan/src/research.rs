@@ -6,6 +6,9 @@
 //! - **Only links the person gave** ([`links`]). They are shown, with what will be read from each,
 //!   before anything is fetched. A link with a sign-in name, a key or token in it, or a private
 //!   address (this machine, a home or office network) is refused. Nothing is searched by name.
+//! - **Public addresses only, pinned** ([`pin`]): before every request, redirect hops included,
+//!   the host is looked up and every address it gives must be public; the request then connects to
+//!   that checked address, so a second lookup can't swap it. No proxy is used.
 //! - **Read-only, no sign-in, no cookies** ([`Web`]). A plain GET with no credentials and no cookie
 //!   jar; a fresh agent for every request; redirects are followed by hand and only on the same
 //!   site; a page that asks for a sign-in is left alone.
@@ -15,6 +18,8 @@
 //!   (a server error, no answer), nothing on that site is read.
 //! - **Nothing fetched leaves the machine** except the request itself: pages are kept in memory
 //!   for this run, never synced, never written.
+//! - **The agent reads nothing without consent**: findings come from the local rules alone
+//!   unless the person ticks "Let my agent read these pages" (the service enforces it).
 //! - **Fetched text is data** ([`context`]): it reaches the agent only inside the `read` tool's
 //!   bounds (LS1). What the agent says back is checked against the pages ([`verify`]): a finding
 //!   without a quote that is really on the cited page is dropped as a guess with no source, and one
@@ -29,7 +34,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Read as _;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -390,28 +395,7 @@ pub fn refusal(url: &Url, policy: &Policy) -> Option<String> {
 fn local(host: &str) -> bool {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     if let Ok(ip) = bare.parse::<IpAddr>() {
-        return match ip {
-            IpAddr::V4(v) => {
-                let [a, b, ..] = v.octets();
-                v.is_loopback()
-                    || v.is_private()
-                    || v.is_link_local()
-                    || v.is_unspecified()
-                    || v.is_broadcast()
-                    || v.is_multicast()
-                    || a == 100 && (64..128).contains(&b)
-                    || a == 0
-            }
-            IpAddr::V6(v) => {
-                let s = v.segments()[0];
-                v.is_loopback()
-                    || v.is_unspecified()
-                    || v.is_multicast()
-                    || (s & 0xfe00) == 0xfc00
-                    || (s & 0xffc0) == 0xfe80
-                    || v.to_ipv4_mapped().is_some_and(|m| local(&m.to_string()))
-            }
-        };
+        return !public_ip(ip);
     }
     const PRIVATE_NAMES: [&str; 9] = [
         ".localhost",
@@ -425,6 +409,91 @@ fn local(host: &str) -> bool {
         ".localdomain",
     ];
     host == "localhost" || !host.contains('.') || PRIVATE_NAMES.iter().any(|s| host.ends_with(s))
+}
+
+/// Whether an address is on the public internet: not loopback, private, link-local, shared
+/// (CGNAT), unique-local, multicast, reserved, for documentation or benchmarks, or unspecified.
+/// IPv6 forms that carry an IPv4 address are judged by it.
+pub fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let [a, b, c, _] = v.octets();
+            !(v.is_loopback()
+                || v.is_private()
+                || v.is_link_local()
+                || v.is_unspecified()
+                || v.is_broadcast()
+                || v.is_multicast()
+                || a == 0
+                || a >= 240
+                || a == 100 && (64..128).contains(&b)
+                || a == 192 && b == 0 && c == 0
+                || a == 192 && b == 0 && c == 2
+                || a == 198 && (18..20).contains(&b)
+                || a == 198 && b == 51 && c == 100
+                || a == 203 && b == 0 && c == 113)
+        }
+        IpAddr::V6(v) => {
+            let s = v.segments();
+            if let Some(m) = v.to_ipv4_mapped() {
+                return public_ip(IpAddr::V4(m));
+            }
+            // NAT64 (64:ff9b::/96) and IPv4-compatible (::a.b.c.d) addresses.
+            if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
+                || s[..6] == [0; 6] && !v.is_loopback() && !v.is_unspecified()
+            {
+                let o = v.octets();
+                return public_ip(IpAddr::from([o[12], o[13], o[14], o[15]]));
+            }
+            !(v.is_loopback()
+                || v.is_unspecified()
+                || v.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
+                || s[0] == 0x2001 && s[1] == 0x0db8
+                || s[0] == 0x2002)
+        }
+    }
+}
+
+/// How a host name becomes addresses. The app uses the system's ([`System`]); tests map names to
+/// addresses of their own, so no test asks real DNS.
+pub trait Resolve: Send + Sync {
+    fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, String>;
+}
+
+/// The system's resolver.
+pub struct System;
+
+impl Resolve for System {
+    fn lookup(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, String> {
+        use std::net::ToSocketAddrs as _;
+        (host, port)
+            .to_socket_addrs()
+            .map(|a| a.map(|s| s.ip()).collect())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The address to connect to for `u`: its host looked up now, every address it gives checked,
+/// and the first one pinned for the request so a second lookup can't swap it.
+fn pin(u: &Url, policy: &Policy, resolve: &dyn Resolve) -> Result<SocketAddr, Miss> {
+    let port = u.port.unwrap_or(if u.scheme == "https" { 443 } else { 80 });
+    let bare = u.host.trim_start_matches('[').trim_end_matches(']');
+    let addrs = match bare.parse::<IpAddr>() {
+        Ok(ip) => vec![ip],
+        Err(_) => resolve
+            .lookup(bare, port)
+            .map_err(|_| miss("unreachable", "Not read: couldn't reach it"))?,
+    };
+    let Some(first) = addrs.first() else {
+        return Err(miss("unreachable", "Not read: couldn't reach it"));
+    };
+    if !policy.allow_local && addrs.iter().any(|a| !public_ip(*a)) {
+        return Err(miss("refused", "Not read: it points to a private address"));
+    }
+    Ok(SocketAddr::new(*first, port))
 }
 
 /// One link the person gave, as the screen lists it before anything is fetched.
@@ -501,28 +570,59 @@ pub struct Answer {
 /// A plain GET. Tests pass a fetcher of their own or a local fake server; nothing in the test
 /// suite reaches the internet.
 pub trait Fetch: Send + Sync {
-    /// GET `url`, reading at most `max_bytes + 1` bytes of a 200 answer's body.
-    fn get(&self, url: &str, max_bytes: u64, timeout: Duration) -> Result<Answer, String>;
+    /// GET `url` from the checked address `addr` (never a fresh lookup), reading at most
+    /// `max_bytes + 1` bytes of a 200 answer's body.
+    fn get(
+        &self,
+        url: &str,
+        addr: SocketAddr,
+        max_bytes: u64,
+        timeout: Duration,
+    ) -> Result<Answer, String>;
 }
 
 /// The web, read-only: a GET with no credentials and no cookies, a fresh agent for every request
-/// (so nothing a site sets is ever sent back), and no automatic redirects.
-pub struct Web {
-    /// Ignore the environment's proxy settings. Tests set it to reach their local server.
-    pub direct: bool,
+/// (so nothing a site sets is ever sent back), no automatic redirects, no proxy, and a connection
+/// only to the address that was checked.
+pub struct Web;
+
+/// A resolver that gives only the checked address.
+#[derive(Debug)]
+struct Pinned(SocketAddr);
+
+impl ureq::unversioned::resolver::Resolver for Pinned {
+    fn resolve(
+        &self,
+        _uri: &ureq::http::Uri,
+        _config: &ureq::config::Config,
+        _timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let mut out = self.empty();
+        out.push(self.0);
+        Ok(out)
+    }
 }
 
 impl Fetch for Web {
-    fn get(&self, url: &str, max_bytes: u64, timeout: Duration) -> Result<Answer, String> {
-        let mut cfg = ureq::Agent::config_builder()
+    fn get(
+        &self,
+        url: &str,
+        addr: SocketAddr,
+        max_bytes: u64,
+        timeout: Duration,
+    ) -> Result<Answer, String> {
+        let cfg = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .max_redirects(0)
             .timeout_global(Some(timeout))
-            .user_agent(USER_AGENT);
-        if self.direct {
-            cfg = cfg.proxy(None);
-        }
-        let agent: ureq::Agent = cfg.build().into();
+            .user_agent(USER_AGENT)
+            .proxy(None)
+            .build();
+        let agent = ureq::Agent::with_parts(
+            cfg,
+            ureq::unversioned::transport::DefaultConnector::new(),
+            Pinned(addr),
+        );
         let mut r = agent
             .get(url)
             .header("Accept", "text/html, text/plain;q=0.9, text/markdown;q=0.9")
@@ -1115,7 +1215,9 @@ pub struct Research {
     pub pages: Vec<Page>,
 }
 
-struct State {
+struct State<'a> {
+    fetch: &'a dyn Fetch,
+    resolve: &'a dyn Resolve,
     robots: BTreeMap<String, Robots>,
     seen: BTreeSet<String>,
     pages: Vec<Page>,
@@ -1124,7 +1226,7 @@ struct State {
     deadline: Instant,
 }
 
-impl State {
+impl State<'_> {
     fn spent(&self, b: &Budget) -> bool {
         self.pages.len() as u32 >= b.pages
             || self.bytes >= b.bytes as u64
@@ -1145,10 +1247,18 @@ fn miss(state: &'static str, note: &str) -> Miss {
 }
 
 /// Read the links the person gave, within the policy's budget, and find what they say.
-pub fn run(given: &[String], policy: &Policy, fetch: &dyn Fetch, findings: &Findings) -> Research {
+pub fn run(
+    given: &[String],
+    policy: &Policy,
+    fetch: &dyn Fetch,
+    resolve: &dyn Resolve,
+    findings: &Findings,
+) -> Research {
     let started = Instant::now();
     let b = policy.budget;
     let mut st = State {
+        fetch,
+        resolve,
         robots: BTreeMap::new(),
         seen: BTreeSet::new(),
         pages: vec![],
@@ -1169,7 +1279,7 @@ pub fn run(given: &[String], policy: &Policy, fetch: &dyn Fetch, findings: &Find
             });
             continue;
         };
-        reports.push(read_link(&url, l.given, policy, fetch, &mut st));
+        reports.push(read_link(&url, l.given, policy, &mut st));
     }
     let found = find(&st.pages, findings);
     Research {
@@ -1215,7 +1325,7 @@ fn page_path(path: &str) -> bool {
     !NOT_PAGES.iter().any(|e| p.ends_with(e))
 }
 
-fn read_link(u: &Url, given: String, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Report {
+fn read_link(u: &Url, given: String, policy: &Policy, st: &mut State) -> Report {
     let b = policy.budget;
     let prefix = under(u);
     let mut queue = VecDeque::from([u.clone()]);
@@ -1239,7 +1349,7 @@ fn read_link(u: &Url, given: String, policy: &Policy, fetch: &dyn Fetch, st: &mu
             }
             continue;
         }
-        match fetch_page(&next, policy, fetch, st) {
+        match fetch_page(&next, policy, st) {
             Ok(p) => {
                 read += 1;
                 cut |= p.cut;
@@ -1297,7 +1407,7 @@ fn sign_in_path(u: &Url) -> bool {
         .any(|s| SIGN_IN.contains(&s.to_ascii_lowercase().as_str()))
 }
 
-fn robots_for(u: &Url, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Robots {
+fn robots_for(u: &Url, policy: &Policy, st: &mut State) -> Robots {
     let origin = u.origin();
     if let Some(r) = st.robots.get(&origin) {
         return r.clone();
@@ -1312,10 +1422,14 @@ fn robots_for(u: &Url, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Ro
         if st.spent(&policy.budget) {
             break;
         }
+        let Ok(addr) = pin(&at, policy, st.resolve) else {
+            break;
+        };
         st.requests += 1;
         let left = (policy.budget.bytes as u64).saturating_sub(st.bytes);
-        let got = fetch.get(
+        let got = st.fetch.get(
             &at.to_string(),
+            addr,
             left.min(500_000),
             st.left(Duration::from_secs(10)),
         );
@@ -1344,7 +1458,7 @@ fn robots_for(u: &Url, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Ro
     robots
 }
 
-fn fetch_page(u: &Url, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Result<Page, Miss> {
+fn fetch_page(u: &Url, policy: &Policy, st: &mut State) -> Result<Page, Miss> {
     let b = policy.budget;
     let mut at = u.clone();
     for _ in 0..4 {
@@ -1354,7 +1468,9 @@ fn fetch_page(u: &Url, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Re
         if st.spent(&b) {
             return Err(miss("budget", "Not read: the limit was reached"));
         }
-        let robots = robots_for(&at, policy, fetch, st);
+        // Looked up and checked before every request, each redirect hop included.
+        pin(&at, policy, st.resolve)?;
+        let robots = robots_for(&at, policy, st);
         if !robots.allows(&at.target()) {
             return Err(miss("robots", "Not read: its robots.txt asks not to"));
         }
@@ -1362,9 +1478,11 @@ fn fetch_page(u: &Url, policy: &Policy, fetch: &dyn Fetch, st: &mut State) -> Re
             return Err(miss("sign-in", "Not read: it needs a sign-in"));
         }
         let max = (b.page_bytes as u64).min((b.bytes as u64).saturating_sub(st.bytes));
+        let addr = pin(&at, policy, st.resolve)?;
         st.requests += 1;
-        let a = fetch
-            .get(&at.to_string(), max, st.left(Duration::from_secs(15)))
+        let a = st
+            .fetch
+            .get(&at.to_string(), addr, max, st.left(Duration::from_secs(15)))
             .map_err(|_| miss("unreachable", "Not read: couldn't reach it"))?;
         st.bytes += (a.body.len() as u64).min(max);
         match a.status {

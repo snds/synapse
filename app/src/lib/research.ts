@@ -21,9 +21,11 @@ export type Saved = {
   bio: string;
   /** What the person chose when they left the step: kept results, a bio, or skipped. */
   done: "kept" | "bio" | "skipped" | null;
+  /** "Let my agent read these pages": off until the person ticks it. */
+  agent: boolean;
 };
 
-export const EMPTY: Saved = { links: [], run: null, kept: [], mode: "links", bio: "", done: null };
+export const EMPTY: Saved = { links: [], run: null, kept: [], mode: "links", bio: "", done: null, agent: false };
 
 const STORE = "sy.research";
 /** The most links one search reads, as the engine counts them. */
@@ -34,7 +36,7 @@ export function load(storage: Pick<Storage, "getItem"> | undefined): Saved {
     const raw = storage?.getItem(STORE);
     if (!raw) return EMPTY;
     const v = JSON.parse(raw) as Saved;
-    return Array.isArray(v.links) && Array.isArray(v.kept) ? { ...EMPTY, ...v } : EMPTY;
+    return Array.isArray(v.links) && Array.isArray(v.kept) ? { ...EMPTY, ...v, agent: v.agent === true } : EMPTY;
   } catch {
     return EMPTY;
   }
@@ -153,3 +155,9 @@ export function budgetLine(b: ResearchBudget): string {
   const mb = Math.round((b.bytes / 1_000_000) * 10) / 10;
   return `Up to ${b.pages} pages, ${mb} MB and ${b.seconds} seconds. No sign-in, no cookies. Follows each site's robots.txt.`;
 }
+
+/** The consent control's line under it: what goes where. */
+export const consentLine = (app: string): string => `The page text, without contact details, goes to ${app}.`;
+
+/** Whether the agent may read the pages: only when the person ticked it and an agent app is connected. */
+export const agentMayRead = (s: Saved, connected: boolean): boolean => s.agent === true && connected;

@@ -144,10 +144,10 @@ fn local() -> Policy {
     }
 }
 
-const WEB: Web = Web { direct: true };
+const WEB: Web = Web;
 
 fn go(links: &[String], policy: &Policy) -> Research {
-    run(links, policy, &WEB, &Findings::builtin().unwrap())
+    run(links, policy, &WEB, &System, &Findings::builtin().unwrap())
 }
 
 const ALL: &str = "User-agent: *\nAllow: /\n";
@@ -818,4 +818,191 @@ fn kept_findings_change_the_tailored_setup_and_rejected_ones_dont() {
     assert!(with.started.spec.set["contexts.public.found"].contains("(from example.com/me)"));
     // Rejected ones are simply never sent: the plain setup has no found line.
     assert!(!plain.started.spec.set.contains_key("contexts.public.found"));
+}
+
+// ---- Every address is looked up, checked and pinned -----------------------------------------
+
+/// A resolver from a fixed table. Each lookup of a host takes the next answer in its list, the
+/// last one repeating: a name can change its answer between lookups, as a rebinding attack would.
+struct Hosts {
+    table: BTreeMap<String, Vec<IpAddr>>,
+    asked: Mutex<BTreeMap<String, usize>>,
+}
+
+impl Hosts {
+    fn new(entries: &[(&str, &[&str])]) -> Hosts {
+        Hosts {
+            table: entries
+                .iter()
+                .map(|(h, ips)| {
+                    (
+                        (*h).to_owned(),
+                        ips.iter().map(|i| i.parse().unwrap()).collect(),
+                    )
+                })
+                .collect(),
+            asked: Mutex::new(BTreeMap::new()),
+        }
+    }
+}
+
+impl Resolve for Hosts {
+    fn lookup(&self, host: &str, _port: u16) -> Result<Vec<IpAddr>, String> {
+        let list = self.table.get(host).ok_or("no such host")?;
+        let mut asked = self.asked.lock().unwrap();
+        let n = asked.entry(host.to_owned()).or_default();
+        let ip = list[(*n).min(list.len() - 1)];
+        *n += 1;
+        Ok(vec![ip])
+    }
+}
+
+#[test]
+fn only_public_addresses_count_as_public() {
+    for ip in [
+        "127.0.0.1",
+        "10.0.0.1",
+        "172.16.5.4",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "224.0.0.1",
+        "240.0.0.1",
+        "192.0.2.1",
+        "198.18.0.1",
+        "::1",
+        "::",
+        "fc00::1",
+        "fd12::1",
+        "fe80::1",
+        "::ffff:127.0.0.1",
+        "::ffff:10.0.0.1",
+        "64:ff9b::a00:1",
+        "2001:db8::1",
+    ] {
+        assert!(!public_ip(ip.parse().unwrap()), "{ip}");
+    }
+    for ip in [
+        "93.184.216.34",
+        "1.1.1.1",
+        "2606:4700::1111",
+        "::ffff:93.184.216.34",
+    ] {
+        assert!(public_ip(ip.parse().unwrap()), "{ip}");
+    }
+}
+
+#[test]
+fn a_public_looking_name_that_points_here_is_refused_before_any_request() {
+    let s = serve(vec![("/robots.txt", ok("text/plain", ALL)), ("/me", me())]);
+    let port = s.base.rsplit(':').next().unwrap().to_owned();
+    let hosts = Hosts::new(&[("portfolio.example", &["127.0.0.1"])]);
+    let r = run(
+        &[format!("http://portfolio.example:{port}/me")],
+        &Policy::public(),
+        &WEB,
+        &hosts,
+        &Findings::builtin().unwrap(),
+    );
+    assert_eq!(r.links[0].state, "refused", "{r:#?}");
+    assert_eq!(r.links[0].note, "Not read: it points to a private address");
+    assert!(s.targets().is_empty(), "nothing was sent");
+}
+
+#[test]
+fn the_request_goes_to_the_checked_address_not_a_fresh_lookup() {
+    // No real DNS knows `pinned.example`: the page is reached only because the connection goes to
+    // the address the check looked up.
+    let s = serve(vec![
+        ("/robots.txt", ok("text/plain", ALL)),
+        ("/me", html_page("<p>Rust and cargo.</p>")),
+    ]);
+    let port = s.base.rsplit(':').next().unwrap().to_owned();
+    let hosts = Hosts::new(&[("pinned.example", &["127.0.0.1"])]);
+    let r = run(
+        &[format!("http://pinned.example:{port}/me")],
+        &local(),
+        &WEB,
+        &hosts,
+        &Findings::builtin().unwrap(),
+    );
+    assert_eq!(r.links[0].state, "read", "{r:#?}");
+    let seen = s.seen.lock().unwrap().clone();
+    assert!(
+        seen.iter()
+            .all(|x| x.headers.get("host").map(String::as_str)
+                == Some(&format!("pinned.example:{port}")[..]))
+    );
+}
+
+/// A fetcher that answers from a table and records each URL with the address it was given.
+struct Table {
+    routes: BTreeMap<String, Answer>,
+    got: Mutex<Vec<(String, SocketAddr)>>,
+}
+
+impl Fetch for Table {
+    fn get(&self, url: &str, addr: SocketAddr, _max: u64, _t: Duration) -> Result<Answer, String> {
+        self.got.lock().unwrap().push((url.to_owned(), addr));
+        Ok(self.routes.get(url).cloned().unwrap_or(Answer {
+            status: 404,
+            ..Answer::default()
+        }))
+    }
+}
+
+#[test]
+fn each_redirect_hop_is_looked_up_and_checked_again() {
+    let html = |b: &str| Answer {
+        status: 200,
+        content_type: "text/html".into(),
+        location: None,
+        body: b.as_bytes().to_vec(),
+    };
+    let table = Table {
+        routes: [
+            (
+                "https://site.example/me".to_owned(),
+                Answer {
+                    status: 302,
+                    location: Some("/next".into()),
+                    ..Answer::default()
+                },
+            ),
+            ("https://site.example/next".to_owned(), html("<p>Rust.</p>")),
+        ]
+        .into_iter()
+        .collect(),
+        got: Mutex::new(vec![]),
+    };
+    // Public for the first three lookups (the page, its robots.txt, the request), then this machine.
+    let hosts = Hosts::new(&[(
+        "site.example",
+        &[
+            "93.184.216.34",
+            "93.184.216.34",
+            "93.184.216.34",
+            "127.0.0.1",
+        ],
+    )]);
+    let r = run(
+        &["https://site.example/me".to_owned()],
+        &Policy::public(),
+        &table,
+        &hosts,
+        &Findings::builtin().unwrap(),
+    );
+    let got = table.got.lock().unwrap().clone();
+    assert!(
+        got.iter().all(|(u, _)| u != "https://site.example/next"),
+        "the swapped hop was never requested: {got:?}"
+    );
+    assert!(
+        got.iter()
+            .all(|(_, a)| a.ip().to_string() == "93.184.216.34"),
+        "{got:?}"
+    );
+    assert_eq!(r.links[0].state, "refused");
+    assert_eq!(r.links[0].note, "Not read: it points to a private address");
 }
