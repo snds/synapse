@@ -4,6 +4,10 @@
 //! index walks everything instead when the batch is too big to be worth listing, when the system
 //! dropped events, or when a path is a folder or something the index doesn't know (a folder
 //! moved or deleted reports only its own path).
+//!
+//! The service now applies batches through the live parser ([`crate::parser`], Stage L L3.1),
+//! which reads folders and moves without walking everything. This stays for callers that want
+//! the older rule.
 
 use sy_index::{Index, Report};
 
