@@ -62,7 +62,7 @@
         "type": "integer",
         "minimum": 1
       },
-      "description": "A different place in the order for one kind of item, such as skills."
+      "description": "A different place in the order for one kind of item, such as skills. A kind not listed uses rank."
     },
     "categories": {
       "type": "object",
@@ -85,7 +85,7 @@
       "additionalProperties": {
         "type": "boolean"
       },
-      "description": "Switches per item, keyed by the item's path in the source. An item not listed follows its category, then the source."
+      "description": "Switches per item, keyed by the item's key in the source: its path, or a plugin marketplace's plugin name (as Claude Code's settings key it). An item not listed follows its plugin, then its category, then the source. In a plugin marketplace, a plugin not listed and in no listed category is off, as in Claude Code."
     },
     "listener": {
       "type": "object",

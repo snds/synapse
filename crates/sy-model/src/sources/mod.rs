@@ -12,6 +12,11 @@
 //! - **Pins** (security review LS3, LS5): [`content_hash`] and [`LockEntry::check`] tell whether
 //!   an adopted copy still matches its pinned hash. The listener that acts on it is L2.
 //! - **Migration** from Claude Code's plugin settings: [`migrate`].
+//! - **Item keys:** an item is keyed by its path in its source, except a plugin in a plugin
+//!   marketplace, which is keyed by its name (as Claude Code's `enabledPlugins` keys it). The same
+//!   key names its switch in [`Source::items`], its [`ItemRef`] and its lock entry.
+//! - **Order of preference** (L2.2): [`Source::rank_for`] per kind, and [`Preference`] lists for
+//!   items that do the same job. The switch and order rules are applied by `sy_index::sources`.
 
 pub mod migrate;
 
@@ -34,6 +39,9 @@ pub const VERSION: u32 = 1;
 pub struct SourcesLock {
     pub version: u32,
     pub sources: Vec<Source>,
+    /// The person's order for items that do the same job (L2.2). Absent from the file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prefer: Vec<Preference>,
     pub entries: Vec<LockEntry>,
 }
 
@@ -42,9 +50,21 @@ impl Default for SourcesLock {
         SourcesLock {
             version: VERSION,
             sources: Vec::new(),
+            prefer: Vec::new(),
             entries: Vec::new(),
         }
     }
+}
+
+/// One order of preference for items that do the same job, such as one overlap cluster
+/// (plan 18 §4.3): the first is used, the rest are fallbacks. It reorders only the items it names,
+/// among the places they hold in the order by source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preference {
+    pub items: Vec<ItemRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// How the engine reads a source (plan 18 §4.2).
@@ -86,6 +106,18 @@ pub struct Source {
     pub note: Option<String>,
 }
 
+impl Source {
+    /// The source's place in the order for items of this kind: its `rank_by_kind` entry for the
+    /// kind, else its `rank`. 1 is used first.
+    pub fn rank_for(&self, kind: ItemKind) -> u32 {
+        self.rank_by_kind
+            .as_ref()
+            .and_then(|m| m.get(kind.as_str()))
+            .copied()
+            .unwrap_or(self.rank)
+    }
+}
+
 /// How often the listener checks a source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,7 +150,57 @@ pub enum ItemKind {
     Folder,
 }
 
-/// One item in one source: the source's id and the item's path inside it.
+impl ItemKind {
+    /// Every kind, in the schema's order.
+    pub const ALL: [ItemKind; 16] = [
+        ItemKind::Skill,
+        ItemKind::Rule,
+        ItemKind::Harness,
+        ItemKind::Tool,
+        ItemKind::Knowledge,
+        ItemKind::Framework,
+        ItemKind::Reference,
+        ItemKind::Plugin,
+        ItemKind::McpServer,
+        ItemKind::Hook,
+        ItemKind::Command,
+        ItemKind::Agent,
+        ItemKind::Baton,
+        ItemKind::PlanItem,
+        ItemKind::Project,
+        ItemKind::Folder,
+    ];
+
+    /// The kind as the schema writes it, such as `mcp-server`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemKind::Skill => "skill",
+            ItemKind::Rule => "rule",
+            ItemKind::Harness => "harness",
+            ItemKind::Tool => "tool",
+            ItemKind::Knowledge => "knowledge",
+            ItemKind::Framework => "framework",
+            ItemKind::Reference => "reference",
+            ItemKind::Plugin => "plugin",
+            ItemKind::McpServer => "mcp-server",
+            ItemKind::Hook => "hook",
+            ItemKind::Command => "command",
+            ItemKind::Agent => "agent",
+            ItemKind::Baton => "baton",
+            ItemKind::PlanItem => "plan-item",
+            ItemKind::Project => "project",
+            ItemKind::Folder => "folder",
+        }
+    }
+
+    /// The kind written as the schema writes it.
+    pub fn parse(s: &str) -> Option<ItemKind> {
+        ItemKind::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+}
+
+/// One item in one source: the source's id and the item's key inside it (its path, or a
+/// marketplace plugin's name).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ItemRef {
@@ -243,6 +325,19 @@ pub fn parse(text: &str) -> Result<SourcesLock, LockError> {
         }
     }
     let mut seen = BTreeSet::new();
+    for (i, p) in lock.prefer.iter().enumerate() {
+        for r in &p.items {
+            if !seen.insert((r.source.as_str(), r.path.as_str())) {
+                problems.push(format!(
+                    "preference {} ({}/{}): this item is already in an order of preference",
+                    i + 1,
+                    r.source,
+                    r.path
+                ));
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
     for (i, e) in lock.entries.iter().enumerate() {
         if !seen.insert((e.item.source.as_str(), e.item.path.as_str())) {
             problems.push(format!(
@@ -267,6 +362,11 @@ impl SourcesLock {
         out.sources.sort_by(|a, b| a.id.cmp(&b.id));
         out.entries
             .sort_by(|a, b| (&a.item.source, &a.item.path).cmp(&(&b.item.source, &b.item.path)));
+        // A preference keeps its own order; the lists are sorted by their first item.
+        out.prefer.sort_by(|a, b| {
+            let key = |p: &Preference| p.items.first().map(|r| (r.source.clone(), r.path.clone()));
+            key(a).cmp(&key(b))
+        });
         out
     }
 

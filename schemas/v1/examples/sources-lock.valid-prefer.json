@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "my-vault",
+      "kind": "workspace",
+      "location": ".",
+      "enabled": true,
+      "muted": false,
+      "rank": 1
+    },
+    {
+      "id": "obra-superpowers",
+      "kind": "plugin-marketplace",
+      "location": "obra/superpowers",
+      "enabled": true,
+      "muted": true,
+      "rank": 2
+    }
+  ],
+  "prefer": [
+    {
+      "items": [
+        {
+          "source": "obra-superpowers",
+          "path": "superpowers",
+          "kind": "plugin"
+        },
+        {
+          "source": "my-vault",
+          "path": "03-skills/brainstorming",
+          "kind": "skill"
+        }
+      ],
+      "note": "Brainstorming: the plugin's version first, then mine"
+    }
+  ],
+  "entries": [
+    {
+      "item": {
+        "source": "anthropics-skills",
+        "path": "skills/figma-use"
+      },
+      "kind": "skill",
+      "commit": "c007d5f0adf72a494a692739029ddd45c9d8a356",
+      "hash": "sha256:915310c893fd983ed2a37baabadf583cd7df0eb66f0849eaa9d5af7dbbd10741",
+      "licence": "Apache-2.0",
+      "adopted": "2026-11-16",
+      "mode": "copy",
+      "path": "03-skills/figma-use"
+    }
+  ]
+}

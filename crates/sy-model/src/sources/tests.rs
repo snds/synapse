@@ -464,3 +464,52 @@ fn slugs_fit_the_schema() {
     assert_eq!(slug("日本"), "marketplace");
     assert_eq!(slug(&"a".repeat(80)).len(), 64);
 }
+
+#[test]
+fn item_kinds_are_written_as_the_schema_writes_them() {
+    for k in ItemKind::ALL {
+        assert_eq!(serde_json::to_value(k).unwrap(), json!(k.as_str()));
+        assert_eq!(ItemKind::parse(k.as_str()), Some(k));
+    }
+    assert_eq!(ItemKind::parse("skills"), None);
+}
+
+#[test]
+fn a_kinds_own_rank_wins_over_the_sources() {
+    let mut lock = parse(CANONICAL).unwrap();
+    let s = &mut lock.sources[1];
+    s.rank_by_kind = Some([("skill".to_owned(), 1)].into());
+    assert_eq!(s.rank_for(ItemKind::Skill), 1);
+    assert_eq!(s.rank_for(ItemKind::Rule), s.rank);
+}
+
+#[test]
+fn preferences_read_write_and_name_each_item_once() {
+    let text =
+        std::fs::read_to_string(repo().join("schemas/v1/examples/sources-lock.valid-prefer.json"))
+            .unwrap();
+    let lock = parse(&text).unwrap();
+    assert_eq!(lock.prefer.len(), 1);
+    assert_eq!(lock.prefer[0].items[0].source, "obra-superpowers");
+    assert_eq!(parse(&lock.to_text()).unwrap(), lock.sorted());
+    // A lock with no preferences writes no "prefer" key, so older locks keep their bytes.
+    assert!(!parse(CANONICAL).unwrap().to_text().contains("prefer"));
+
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    v["prefer"].as_array_mut().unwrap().push(json!({"items": [
+        {"source": "my-vault", "path": "03-skills/brainstorming"},
+        {"source": "elsewhere", "path": "skills/brainstorming"}
+    ]}));
+    let p = problems(&v.to_string());
+    assert!(
+        p.iter().any(|e| e
+            .starts_with("preference 2 (my-vault/03-skills/brainstorming): this item is already")),
+        "{p:?}"
+    );
+    let mut one = serde_json::from_str::<Value>(&text).unwrap();
+    one["prefer"][0]["items"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    assert!(problems(&one.to_string())[0].starts_with("the file"));
+}
