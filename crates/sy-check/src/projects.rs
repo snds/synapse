@@ -374,13 +374,30 @@ fn folders(shape: &Shape, out: &mut Vec<Found>) {
                 });
                 continue;
             }
+            // The project's own file can be any one the layout names for this folder (a README,
+            // or wsx's PROJECT.md): having one of them is enough.
+            let has_own = ps.iter().any(|p| {
+                !p.baton
+                    && literal(&p.file)
+                    && full_match(sub, &p.folder)
+                    && shape
+                        .paths
+                        .contains(format!("{folder}/{}", p.file).as_str())
+            });
             for p in ps
                 .iter()
                 .filter(|p| literal(&p.file) && full_match(sub, &p.folder))
             {
                 let want = format!("{folder}/{}", p.file);
-                // One finding per missing file, even when two rules name it.
-                if shape.paths.contains(want.as_str()) || !seen.insert(want) {
+                // One finding per missing file, even when two rules name it; and only one for a
+                // missing project file, naming the layout's first.
+                let key = if p.baton {
+                    want.clone()
+                } else {
+                    format!("{folder}/<own>")
+                };
+                if (!p.baton && has_own) || shape.paths.contains(want.as_str()) || !seen.insert(key)
+                {
                     continue;
                 }
                 let (check, summary, fix) = if p.baton {

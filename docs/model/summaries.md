@@ -19,6 +19,7 @@ Its shape is `summary.schema.json`: `{folder, summaries[]}`.
 - Only the workspace's own items are summarised. Other sources' items aren't the workspace's files to commit.
 
 The files are committed, so every change to a summary shows up in a diff.
+Every built-in layout and dialect types them as `data`, subtype `summaries`, so coverage counts them and `sy check` raises nothing about them ([dialects.md](dialects.md#rules-every-layout-shares)).
 
 ## The hash check
 

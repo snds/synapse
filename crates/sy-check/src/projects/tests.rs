@@ -391,9 +391,43 @@ fn a_layout_with_no_project_rules_finds_nothing() {
     assert!(found(&snap, &layout).is_empty());
 }
 
+/// A project's own file is any one the layout names for its folder: Sean's README or wsx's
+/// PROJECT.md. One of them is enough, and a folder with neither gets one finding, naming the
+/// layout's first.
+#[test]
+fn a_readme_or_a_project_md_is_the_projects_own_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    write(r, "07-projects/01-readme/README.md", README);
+    write(r, "07-projects/02-wsx/PROJECT.md", "# Wsx\n");
+    write(r, "07-projects/03-neither/notes.md", "# Notes\n");
+    let layout = LAYOUT.replace(
+        r#"{"match": "07-projects/**/*.md", "type": "note"},"#,
+        r#"{"match": "07-projects/*/PROJECT.md", "type": "project"},
+    {"match": "07-projects/**/*.md", "type": "note"},"#,
+    );
+    let (snap, layout) = snapshot(r, &layout);
+    let mut issues = Vec::new();
+    check(&snap, &layout, &mut issues);
+    let readme: Vec<(&str, &str)> = issues
+        .iter()
+        .map(|i| (i.check.as_str(), i.nodes[0].as_str()))
+        .collect();
+    assert_eq!(
+        readme,
+        [("projects.readme", "07-projects/03-neither")],
+        "{issues:#?}"
+    );
+    assert!(
+        issues[0].summary.contains("README.md"),
+        "{}",
+        issues[0].summary
+    );
+}
+
 /// The corpus workspaces: the T3 seeded workspace's project is clean, and no T2 or T4 workspace
-/// gets a project finding. (T2's wsx layout types no file as a project, so there's nothing to
-/// check there; see docs/stage-l/project-checks.md.)
+/// gets a project finding. T2's projects are wsx's (`07-projects/<slug>/PROJECT.md`), which the
+/// layout types as projects, so the checks see them and find them clean.
 #[test]
 fn corpus_workspaces_raise_no_false_alarms() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -412,5 +446,16 @@ fn corpus_workspaces_raise_no_false_alarms() {
     for (root, layout) in roots {
         let (snap, layout) = snapshot(&root, &layout);
         assert_eq!(found(&snap, &layout), vec![], "{}", root.display());
+        // Every project a T2 profile asked for is a project to the engine.
+        let name = root.file_name().unwrap().to_string_lossy().into_owned();
+        let expected = repo.join(format!("corpus/t2/{name}.expected.json"));
+        if let Ok(text) = fs::read_to_string(&expected) {
+            let want: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let shape = Shape::read(&snap, &layout);
+            for p in want["projects"].as_array().unwrap() {
+                let folder = format!("07-projects/{}", p.as_str().unwrap());
+                assert!(shape.folders.contains(&folder), "{name}: {folder}");
+            }
+        }
     }
 }

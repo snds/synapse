@@ -52,6 +52,15 @@ That one step is code, because a rule can't say "after everything else".
 The `layered` dialect adds six rules for files that `wsx` writes: `.wsx/`, `wsx.py`, `wsx.cmd`, `COMMANDS.md`, `HOME.md` and `adapters/`.
 None of them exist in Sean's workspace.
 So his workspace gets exactly the index it got before.
+
+## Rules every layout shares
+
+Two rules came after L3.6 and L3.3 found gaps. Both sit in the layout maps, so the old index and the dialect layer read them the same way.
+
+- **Summaries files.** Every built-in layout map and dialect types `**/_summaries.json` as `data`, subtype `summaries`, before any other rule ([summaries.md](summaries.md)). They are generated data, never unknown, and `sy check` raises nothing about them.
+- **wsx's project file.** `07-projects/*/PROJECT.md` is a project in `snds-workspace.layout.json`, so in the `wsx` layout and the `layered` dialect too; `projects/*/PROJECT.md` is one in `wsx-flat`. `wsx project new` writes that file, so a wsx workspace's projects are projects to the engine: the project checks see them, and the steward's fence covers them (LS7).
+
+In Sean's workspace this retypes one file: `07-projects/18-bootstrap-generator/PROJECT.md`, from `note` to `project`. That folder was already a project (its README and baton), so the fence and the project checks are unchanged.
 A test proves this on Sean's committed sample paths, on a copy of his shape, and on all ten T2 workspaces, row for row.
 
 A plain layout map still works as a dialect too.

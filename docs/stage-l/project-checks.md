@@ -13,6 +13,7 @@ The layout decides, the same way the steward's fence does ([own-harness.md](own-
 A **project folder** is a folder holding a file the layout types as a project: its README or its baton.
 The **projects area** is the folder a project rule puts projects in.
 In Sean's layout that is `07-projects`, from `07-projects/*/SESSION-STATE.md` and `07-projects/[0-9][0-9]-*/README.md`.
+A wsx workspace keeps its projects there too, as `07-projects/<slug>/PROJECT.md`, which the layout also types as a project.
 In PARA it is `Projects` (or `1 Projects`), from `*Projects/*/README.md`.
 
 ## The checks
@@ -20,7 +21,7 @@ In PARA it is `Projects` (or `1 Projects`), from `*Projects/*/README.md`.
 | Check | Finds | Rule it names | Who fixes it |
 |---|---|---|---|
 | `projects.baton` | A project folder with no baton | The layout's baton rule | Ask |
-| `projects.readme` | A project folder with no README (the file the layout types as the project) | The layout's README rule | Ask |
+| `projects.readme` | A project folder with no README (the file the layout types as the project). When the layout names more than one such file, such as `README.md` and `PROJECT.md`, any one of them is enough | The layout's first README rule for the folder | Ask |
 | `projects.name` | A folder in the projects area whose name doesn't fit the layout's pattern, so it isn't read as a project | The layout's README rule | Ask |
 | `projects.next-action` | A baton whose Live handoff has no Next action, or only the template's placeholder (`baton.schema.json` requires it) | The rule that types the baton | Ask |
 | `projects.stray` | A file loose in the projects area, outside every project | The layout's README rule | Ask if the layout types it as project work; otherwise a correction |
@@ -66,8 +67,8 @@ What the screens still need, which this item doesn't build:
 - All ten T2 workspaces (`sy check corpus/t2/<id> --dialect wsx`) and the six T4 workspaces: no project findings, and the same issue counts as before.
 - Sean's workspace at `998c0765` (tracked files, employer projects left out): six findings, all real. Two projects without a baton, two without a README, two batons without a Next action.
 
-## A gap for another item
+## wsx projects
 
-The `wsx` dialect types `PROJECT.md` as a note, so the T2 workspaces' projects aren't projects to the engine.
-These checks see nothing there, and neither does the steward's fence.
-A dialect rule typing `07-projects/*/PROJECT.md` as a project would fix both.
+Fixed after L3.6: the layout now types `07-projects/*/PROJECT.md` as a project (and `projects/*/PROJECT.md` in the flat wsx layout).
+So the T2 workspaces' projects are projects to the engine: these checks see them, and the steward's fence covers them.
+They come out clean, since every one has its `PROJECT.md`.

@@ -8,6 +8,7 @@
   },
   "extends": "obsidian-vault",
   "layout": [
+    { "match": "**/_summaries.json", "type": "data", "subtype": "summaries" },
     { "match": "*Projects/*/README.md", "type": "project" },
     { "match": "*Projects/**/*.md", "type": "note", "subtype": "project-note" },
     { "match": "*Areas/**/*.md", "type": "context", "subtype": "area" },

@@ -50,7 +50,7 @@ Each run is recorded like any harness run.
 
 Synapse reads project context to direct agents. It never writes it.
 
-- A **project folder** is any folder that holds a file the layout types as a project (its README or its baton).
+- A **project folder** is any folder that holds a file the layout types as a project (its README, its baton, or wsx's `PROJECT.md`).
 - The layout's rules for project work count too: `project`, `code`, and any `project-…` subtype.
 - The fence travels with the saved proposal. The writer refuses to apply a change to a fenced path, even if the saved file is edited later (`sy_write::store::Fence`).
 - A Health issue whose file is project work is refused the same way.

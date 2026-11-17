@@ -8,6 +8,7 @@
   },
   "extends": "snds-workspace",
   "layout": [
+    { "match": "**/_summaries.json", "type": "data", "subtype": "summaries" },
     { "match": ".wsx/**", "type": "tool", "subtype": "embedded-engine" },
     { "match": "wsx.py", "type": "tool" },
     { "match": "wsx.cmd", "type": "tool" },
@@ -15,5 +16,5 @@
     { "match": "HOME.md", "type": "nav" },
     { "match": "adapters/**", "type": "adapter", "subtype": "emitted" }
   ],
-  "note": "Sean's numbered layers (03-skills, 06-context, 07-projects, 08-knowledge) as wsx makes them. Its rules are the files wsx adds beside the numbered folders: its CLI copy, the command cheat sheet, the home page and the adapters `wsx emit` writes. Everything else comes from snds-workspace.layout.json. None of these files sit in Sean's own workspace, so it indexes exactly as it did before the dialect layer. sy-plan's `wsx` layout composes these same rules, so the two never drift apart."
+  "note": "Sean's numbered layers (03-skills, 06-context, 07-projects, 08-knowledge) as wsx makes them. Its rules are the files wsx adds beside the numbered folders: its CLI copy, the command cheat sheet, the home page and the adapters `wsx emit` writes. It also types the summaries files first, so one inside .wsx/ isn't read as the engine. Everything else comes from snds-workspace.layout.json, including wsx's project files (07-projects/*/PROJECT.md). None of these files sit in Sean's own workspace, so it indexes exactly as it did before the dialect layer. sy-plan's `wsx` layout composes these same rules, so the two never drift apart."
 }

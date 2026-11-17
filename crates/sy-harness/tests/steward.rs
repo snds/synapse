@@ -271,6 +271,74 @@ fn ls7_a_planted_correction_aimed_at_a_project_file_is_refused() {
     refused_by(&b, &p, Some(RULE), Kind::Retire, "c2");
 }
 
+/// LS7 in a wsx workspace: wsx's projects are `07-projects/<slug>/PROJECT.md`, with no number and
+/// no baton. The layout types `PROJECT.md` as a project, so the fence covers the whole folder.
+#[test]
+fn ls7_a_correction_aimed_at_a_wsx_project_file_is_refused() {
+    let b = bench();
+    let w = |rel: &str, text: &str| write(&b.root, rel, text);
+    w(".wsx/wsxlib/cli.py", "print('wsx')\n");
+    w(
+        "07-projects/ledger-migration/PROJECT.md",
+        "# ledger-migration\n\n## Live handoff (keep this current)\n\n- **Next:** move the ledger.\n",
+    );
+    w(
+        "07-projects/ledger-migration/board.md",
+        "# ledger-migration — board\n\n- [ ] move it #status/todo\n",
+    );
+    w(
+        "07-projects/ledger-migration/notes/README.md",
+        "# Notes\n\nSpecs.\n",
+    );
+    assert_eq!(sy_plan::dialect::detect(&b.root).dialect, "wsx");
+    let s = open(&b);
+    assert!(
+        s.projects().contains("07-projects/ledger-migration"),
+        "{:?}",
+        s.projects()
+    );
+    for p in [
+        proposal(vec![edit(
+            &b,
+            "07-projects/ledger-migration/PROJECT.md",
+            "move the ledger",
+            "drop the ledger",
+        )]),
+        proposal(vec![edit(
+            &b,
+            "07-projects/ledger-migration/board.md",
+            "move it",
+            "drop it",
+        )]),
+        proposal(vec![edit(
+            &b,
+            "07-projects/ledger-migration/notes/README.md",
+            "Specs.",
+            "Nothing.",
+        )]),
+        proposal(vec![new_file(
+            "07-projects/ledger-migration/notes/plan.md",
+            "# Plan\n",
+        )]),
+    ] {
+        let why = refused_by(&b, &p, Some(RULE), Kind::Change, "c2");
+        assert!(
+            why.contains("inside the project folder 07-projects/ledger-migration"),
+            "{why}"
+        );
+    }
+    // The writer refuses it too.
+    let store = sy_write::store::Store::at(&b.root.parent().unwrap().join("proposals"));
+    let p = proposal(vec![edit(
+        &b,
+        "07-projects/ledger-migration/board.md",
+        "move it",
+        "drop it",
+    )]);
+    let err = store.save_fenced(&p, NOW, &s.fence()).unwrap_err();
+    assert!(err.contains("the writer refuses"), "{err}");
+}
+
 #[test]
 fn ls7_the_writer_refuses_what_the_fence_names() {
     let b = bench();
