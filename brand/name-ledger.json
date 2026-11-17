@@ -891,6 +891,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/relay.md",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/scoring.md",
    "kinds": {
     "mention": 4
@@ -1388,6 +1395,42 @@
    "kinds": {
     "mention": 4,
     "route": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/Cargo.toml",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/lib.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/main.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/proto.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/server.rs",
+   "kinds": {
+    "mention": 3,
+    "path": 1
    }
   },
   {
