@@ -4,7 +4,7 @@
 workspace, made of four layers (Sources, Workspace, Coordination, Onboarding) with an agent spine
 running through all of them. That includes full cross-device sync and a phone surface.
 
-**Status:** **planned 2026-11-16, not started.** Sean approved plan 18 in full on 2026-11-16
+**Status:** **started 2026-11-16.** Sean signed off the Stage L designs on 2026-11-16 (XD), so L0 is under way. Sean approved plan 18 in full on 2026-11-16
 (D232–D267). Before any engineering starts, every screen is designed in Figma ([DESIGN-L.md](DESIGN-L.md),
 Sean, 2026-11-16: "I want to see a full set of Figma designs before we move into engineering").
 Progress is tracked on the [Synapse status page](https://claude.ai/artifact/Hi7e7nZvP19sL2DwW94JBp#stage-l).
@@ -210,7 +210,7 @@ that an item builds.
 | D6 | **Checks and growth, Coordination, Devices** (SY-50 to SY-74) | D4 | 4 |
 | D7 | **Onboarding and import** (SY-80 to SY-104) | D4 | 3 |
 | D8 | **The phone web app** (SY-P1 to SY-P9) | D3 | 2 |
-| D9 | **Both themes, every state, a design QA pass, Sean's sign-off** (XD) | D4–D8 | 2 |
+| D9 | **Both themes, every state, a design QA pass, Sean's sign-off** (XD) · done 2026-11-16 | D4–D8 | 2 |
 
 ## Threats
 
