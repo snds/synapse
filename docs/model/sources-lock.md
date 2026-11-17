@@ -1,0 +1,91 @@
+# sources.lock
+
+`sources.lock` is the workspace's list of where its skills, rules and tools come from.
+It also pins every item the person adopted from those places.
+This is Stage L item L0.6 ([plan 18 §4](../plan/18-workspace-layers.md#4-layer-1-sources), §8; D232, D234).
+
+## Where it lives and what it looks like
+
+The file sits at the workspace root, beside `AGENTS.md`.
+It is JSON, like every other file the model defines.
+JSON also needs no new parser, and the schemas already describe it.
+
+The file has three parts:
+
+- `version`: the format version, which is `1`.
+- `sources`: one record per connected source ([`source.schema.json`](../../schemas/v1/source.schema.json)).
+- `entries`: one record per adopted item ([`lock-entry.schema.json`](../../schemas/v1/lock-entry.schema.json)).
+
+The whole file has its own schema, [`sources-lock.schema.json`](../../schemas/v1/sources-lock.schema.json).
+
+The engine always writes it the same way.
+Sources are sorted by id.
+Entries are sorted by source, then by path.
+Keys inside the switch maps are sorted too, and the indent is two spaces.
+So a diff of the file shows only what really changed.
+
+An entry may name a source that is no longer connected.
+That is on purpose: disconnecting a source keeps what was adopted, and its origin.
+
+## Reading
+
+The reader checks each record against its schema, then the file as a whole.
+It also refuses two sources with the same id, and the same item adopted twice.
+Each error names its record, such as `source 2 (obra-superpowers): /muted: "yes" is not of type "boolean"`.
+
+## Writing
+
+The lock changes only through a proposal that a person applies (`sy_write::sources`).
+A proposal has a diff, and applying it uses compare-and-swap.
+Undo puts the old bytes back exactly, or removes the file if the proposal created it.
+
+If the new lock equals the one on disk, there is no proposal.
+So reading a lock and writing it back never changes a byte, even in a file someone formatted by hand.
+
+The writer reads its own output before it proposes it.
+It never writes a lock that it would refuse to read.
+
+## Pins
+
+Every adopted item carries a content hash.
+For one file, the hash is SHA-256 of its bytes, the same as `shasum -a 256`.
+For a folder, every file counts, in path order: its path, a zero byte, its length, then its bytes.
+A symlink inside an item is refused, because it could point anywhere.
+
+`LockEntry::check` compares an adopted copy with its pin.
+The answer is one of: it matches, it differs, it is missing, or the item is linked rather than copied.
+A difference is drift, not an error (D234).
+Acting on drift, and listening for upstream changes, comes in L2 (security review LS5).
+
+## The migration from today's settings
+
+Before Stage L, the engine kept no list of sources of its own.
+The nearest real record is Claude Code's plugin settings, which the engine already reads:
+
+- `~/.claude/settings.json`: `enabledPlugins` and `extraKnownMarketplaces`.
+- `~/.claude/plugins/known_marketplaces.json`.
+
+The migration turns these into sources:
+
+- Each marketplace becomes one `plugin-marketplace` source.
+- Its location is the GitHub `owner/repo`, the git or web address, or the local folder.
+- Each plugin's on or off becomes a switch on its marketplace, keyed by the plugin's name.
+- The workspace itself is added first, at rank 1, if the lock has no workspace source yet.
+
+**The mute rule:** a source starts muted unless at least one of its plugins is switched on.
+A muted source reaches no agent (security review LS3).
+A marketplace whose plugins are all off, or that has none, starts muted.
+
+**The order:** new sources go after the existing ones.
+Sources in use come first, then the rest, each group by id.
+
+**What the person set wins.** A source already in the lock keeps its id, rank, mute and switches.
+The migration only adds switches the lock doesn't have yet.
+So running it twice changes nothing.
+
+**Nothing is dropped silently.** Anything the migration can't place is named in its report.
+Examples: a plugin with no marketplace in its name, or a setting the lock has no field for.
+Where both Claude Code files name the same marketplace differently, `settings.json` wins and the report says so.
+
+The migration is a proposal, like any other write.
+It never writes over a lock that fails to read.

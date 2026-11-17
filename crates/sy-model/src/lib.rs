@@ -12,5 +12,6 @@ pub mod layout;
 pub mod markers;
 pub mod node;
 pub mod schema;
+pub mod sources;
 pub mod text;
 pub mod values;
