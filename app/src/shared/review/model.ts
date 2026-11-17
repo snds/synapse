@@ -223,3 +223,80 @@ export function harnessChangesOf<T extends { id: string }>(all: readonly T[], ha
  */
 export const decidedWords = (decision: "approved" | "rejected", title: string): string =>
   `${decision === "approved" ? "Approved" : "Rejected"} ${title.trim().replace(/\.+$/, "")}`.trim();
+
+/** The change evaluator's record a proposal carries (plan 16; Stage L L1.5): it becomes the change ledger's row when the proposal is applied. */
+export type ChangeRecord = {
+  origin: string;
+  class: string;
+  guess: string;
+  test: { type: string; [k: string]: unknown };
+  window_days: number;
+  note?: string;
+  /** The ledger row's id and time, once applied. */
+  ledger_id?: string;
+  ledger_ts?: string;
+};
+
+/** A ledger test in plain words: what will say whether the change worked. */
+export function testWords(test: ChangeRecord["test"]): string {
+  const str = (k: string) => (typeof test[k] === "string" ? (test[k] as string) : "");
+  const list = (k: string) => (Array.isArray(test[k]) ? (test[k] as unknown[]).map(String) : []);
+  switch (test.type) {
+    case "route": {
+      const loads = list("expect");
+      return `“${str("utterance")}” loads ${loads.length ? loads.join(", then ") : "the expected skills"}`;
+    }
+    case "check":
+      return `${str("tool") || "The named check"} passes`;
+    case "repeat":
+      return `The gap “${str("pattern")}” doesn't come back`;
+    case "cost":
+      return `${str("metric") || "The token cost"} stays inside its budget`;
+    case "none":
+      return "No test can prove it; your verdict closes it";
+    default:
+      return test.type;
+  }
+}
+
+/** The day a verdict is due: the ledger row's day plus the window, as `YYYY-MM-DD`. */
+export function verdictDay(ts: string, windowDays: number): string | null {
+  const t = Date.parse(ts);
+  if (Number.isNaN(t)) return null;
+  return new Date(t + windowDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The window in words: its length, and the verdict's day once the row is written. */
+export function windowWords(r: Pick<ChangeRecord, "window_days" | "ledger_ts">): string {
+  const days = `${r.window_days} ${r.window_days === 1 ? "day" : "days"}`;
+  const due = r.ledger_ts ? verdictDay(r.ledger_ts, r.window_days) : null;
+  return due ? `${days} · verdict on ${due}` : `${days} · from when you approve`;
+}
+
+/** Where a change came from, in words (plan 18 §8). */
+export const ORIGIN_WORDS: Record<string, string> = {
+  adopt: "Brought in from a source",
+  combine: "Combined from overlapping items",
+  correct: "A course correction",
+  drift: "A hand edit to an adopted item",
+  grow: "The growth loop",
+};
+
+/** The change record's rows, in SY-04's order: guess, test, window, then where it came from. */
+export function recordRows(r: ChangeRecord): { label: string; value: string }[] {
+  return [
+    { label: "Guess", value: r.guess },
+    { label: "Test", value: testWords(r.test) },
+    { label: "Window", value: windowWords(r) },
+    { label: "Comes from", value: ORIGIN_WORDS[r.origin] ?? r.origin },
+  ];
+}
+
+/** The review context's rows (plan 12): each part with what it found, or the one line saying none is needed. */
+export function contextRows(c: { needed: boolean; reason: string; parts: { title: string; items: string[] }[] } | undefined): { label: string; value: string }[] {
+  if (!c) return [];
+  if (!c.needed || c.parts.length === 0) return [{ label: c.needed ? "What to weigh" : "No context needed", value: sentenceCase(c.reason) }];
+  return c.parts.map((p) => ({ label: p.title, value: p.items.join("; ") || "Nothing found" }));
+}
+
+const sentenceCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);

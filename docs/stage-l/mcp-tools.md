@@ -84,7 +84,7 @@ The context packer (L1.3) packs items the same way.
 
 - **L1.2** adds `sy-service --mcp` to each agent app.
 - **L1.4** (built) adds Synapse's harness and its six gates in front of the proposal tools: [own-harness.md](own-harness.md).
-- **L1.5** adds the change-evaluator record to every proposal (X3).
+- **L1.5** (built) adds review context and the change-evaluator record to every proposal, and gates issue fixes and harness proposals too (X3): [proposals.md](proposals.md).
 - **L1.6** gave the guard its in-app ask (X4): [guard.md](guard.md).
 - **L3.4** replaces the body of `directions` with summaries and route files. Its answer already has the `direction` schema's shape. Until then a direction is the router's load chain.
 

@@ -113,7 +113,7 @@ const RULE: &str = "the workspace rule this serves: a path with an optional #sec
 
 /// The change's guess, test and window for the change evaluator (plan 16; gate 6).
 fn effect() -> Value {
-    json!({"type": "object", "description": "required: what the change should improve and how to tell: guess (one sentence), test (a change-ledger test: route, check, repeat or cost), window_days", "properties": {"guess": {"type": "string"}, "test": {"type": "object"}, "window_days": {"type": "integer", "minimum": 1}}})
+    json!({"type": "object", "description": "required: what the change should improve and how to tell: guess (one sentence), test (a change-ledger test: route, check, repeat or cost), window_days; optionally origin (adopt, combine, correct, drift or grow; correct by default). It becomes the change ledger's row when a person applies the proposal", "properties": {"guess": {"type": "string"}, "test": {"type": "object"}, "window_days": {"type": "integer", "minimum": 1}, "origin": {"type": "string", "enum": ["adopt", "combine", "correct", "drift", "grow"]}}})
 }
 
 /// Every tool, in the order an agent usually needs them.

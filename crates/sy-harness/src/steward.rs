@@ -349,6 +349,13 @@ fn unreadable(path: &str, kind: Option<NodeType>, before: &[u8], after: &[u8]) -
 
 /// The engine's own records a correction may carry: session rules and notices.
 fn record_kind(path: &str) -> Option<&'static str> {
+    // A workspace's own copy of a harness, where the gate reads it (`harnesses/<id>.json`).
+    if let Some(name) = path.strip_prefix(&format!("{}/", crate::gate::WORKSPACE_HARNESSES))
+        && name.ends_with(".json")
+        && !name.contains('/')
+    {
+        return Some("harness");
+    }
     let dir = sy_model::notice::RECORDS;
     let rel = path.strip_prefix(dir)?.strip_prefix('/')?;
     let (folder, file) = rel.split_once('/')?;
@@ -973,7 +980,7 @@ fn session_rule(after: &[u8]) -> Value {
 }
 
 /// The keys an agent may give in `effect`: a change-effect row's own fields.
-const EFFECT_KEYS: [&str; 8] = [
+const EFFECT_KEYS: [&str; 9] = [
     "class",
     "guess",
     "test",
@@ -982,7 +989,48 @@ const EFFECT_KEYS: [&str; 8] = [
     "window_sessions",
     "baseline",
     "note",
+    "origin",
 ];
+
+/// The origin a proposal from Synapse's agent has when its effect names none: a course
+/// correction (plan 18 §8).
+pub const DEFAULT_ORIGIN: &str = "correct";
+
+/// Who records a change-ledger row: its `surface`, `family` and `device`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Who {
+    pub surface: String,
+    pub family: String,
+    pub device: String,
+}
+
+/// The evaluator record for a proposal that passed the gate (Stage L L1.5): its `effect` as the
+/// change ledger takes it, with the origin it names (`correct` when none). None when the effect
+/// doesn't make one, which the gate's c8 has already refused.
+pub fn record(effect: &Value, who: &Who) -> Option<sy_write::store::Record> {
+    let o = effect.as_object()?;
+    let text = |k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
+    let num = |k: &str| o.get(k).and_then(Value::as_u64);
+    let r = sy_write::store::Record {
+        origin: text("origin").unwrap_or_else(|| DEFAULT_ORIGIN.to_owned()),
+        class: text("class").unwrap_or_else(|| "other".to_owned()),
+        guess: text("guess")?,
+        test: o.get("test")?.clone(),
+        window_days: u32::try_from(num("window_days")?).ok()?,
+        surface: who.surface.clone(),
+        family: who.family.clone(),
+        device: who.device.clone(),
+        fires: o
+            .get("fires")
+            .and_then(|f| serde_json::from_value(f.clone()).ok()),
+        window_sessions: num("window_sessions").and_then(|n| u32::try_from(n).ok()),
+        baseline: o.get("baseline").and_then(Value::as_i64),
+        note: text("note"),
+        ledger_id: None,
+        ledger_ts: None,
+    };
+    sy_write::ledger::check_record(&r).ok().map(|()| r)
+}
 
 /// An agent's `effect`, checked as the change ledger would take it (plan 16).
 fn effect(e: &Value, today: &str, first: Option<&str>) -> Value {
@@ -999,6 +1047,7 @@ fn effect(e: &Value, today: &str, first: Option<&str>) -> Value {
         }
     }
     row.entry("class").or_insert(json!("other"));
+    row.entry("origin").or_insert(json!(DEFAULT_ORIGIN));
     for (k, v) in [
         ("kind", json!("change")),
         ("id", json!("sy-proposal")),
@@ -1007,7 +1056,6 @@ fn effect(e: &Value, today: &str, first: Option<&str>) -> Value {
         ("surface", json!("sy")),
         ("family", json!("sy")),
         ("device", json!("sy")),
-        ("origin", json!("correct")),
     ] {
         row.insert(k.to_owned(), v);
     }

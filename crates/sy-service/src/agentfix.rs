@@ -125,6 +125,30 @@ fn proposal_of(changes: &[sy_write::Change]) -> sy_write::Proposal {
     }
 }
 
+/// What an agent-fix proposal is saved with (L1.5, X3): its review context, and a `correct`
+/// record whose test is `none`: the checks already proved each file's issues gone, so what is
+/// left to judge is the owner's.
+fn meta_of(
+    root: &std::path::Path,
+    layout: &sy_model::layout::Layout,
+    p: &sy_write::Proposal,
+    now: &str,
+) -> sy_write::store::Meta {
+    sy_write::store::Meta {
+        fence: None,
+        review: Some(crate::reviewed::review(root, layout, None, p, now)),
+        record: Some(crate::reviewed::own_record(
+            "correct",
+            "other",
+            &format!(
+                "{}: each file's issues stay fixed, and the checks find nothing new in them.",
+                p.title
+            ),
+            14,
+        )),
+    }
+}
+
 type Notify = Box<dyn Fn(&str, Value) + Send + Sync>;
 /// Applies a saved proposal by id and commits it, answering the commit (or none) and why not.
 type Apply = Box<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
@@ -359,10 +383,13 @@ impl AgentFixes {
     }
 
     /// One step of a run: a file started, or finished (drafted, refused, failed or not run).
+    #[allow(clippy::too_many_arguments)]
     fn progress(
         &self,
         live: &Mutex<Live>,
         store: &sy_write::store::Store,
+        root: &std::path::Path,
+        layout: &sy_model::layout::Layout,
         now: &str,
         p: fixer::Progress,
     ) {
@@ -382,9 +409,11 @@ impl AgentFixes {
                     l.changes.push(change);
                     // Saved after each drafted file: a run cut short keeps what it drafted.
                     let p = proposal_of(&l.changes);
+                    // Its review context and evaluator record (L1.5, X3).
+                    let meta = meta_of(root, layout, &p, now);
                     let saved = match &l.saved {
-                        Some(s) => store.resave(s, &p),
-                        None => store.save(&p, now),
+                        Some(s) => store.resave_with(s, &p, &meta),
+                        None => store.save_with(&p, now, &meta),
                     };
                     if let Ok(saved) = saved {
                         l.job.proposal = Some(saved_json(&saved, false));
@@ -500,7 +529,7 @@ impl AgentFixes {
                 &fixer::claude(&writer),
                 PARALLEL,
                 total_usd,
-                &|p| me.progress(&live, &store, &created_at(), p),
+                &|p| me.progress(&live, &store, &root, &layout, &created_at(), p),
                 &stop,
             );
             let Live {

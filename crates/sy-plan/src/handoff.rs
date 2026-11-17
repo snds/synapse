@@ -98,6 +98,20 @@ pub fn submit(
     note: &str,
     created: &str,
 ) -> Result<Saved, String> {
+    store.save(&draft(root, layout, report, id, edits, note)?, created)
+}
+
+/// The proposal [`submit`] saves, checked the same way and not saved: Synapse's MCP tools gate it
+/// with Synapse's own harness and save it with its review context and evaluator record (Stage L
+/// L1.5).
+pub fn draft(
+    root: &Path,
+    layout: &Layout,
+    report: &CheckReport,
+    id: &str,
+    edits: &[(String, String)],
+    note: &str,
+) -> Result<sy_write::Proposal, String> {
     let i = find(report, id).ok_or_else(|| format!("no open issue {id}; list them again"))?;
     if i.fix_kind != "edit" || i.count != 1 {
         return Err(format!(
@@ -134,17 +148,18 @@ pub fn submit(
     fixer::verify(path, &before, &after, &ask.issues, layout)?;
     let change = sy_write::Change::new(path, before.into_bytes(), after.into_bytes());
     let note = note.trim();
-    store.save(
-        &sy_write::Proposal {
-            title: format!("Agent fix for {path}"),
-            why: format!(
-                "sent to an agent from Health ({id}); Synapse checked it: the issue is gone, nothing serious added{}",
-                if note.is_empty() { String::new() } else { format!(". The agent: {note}") }
-            ),
-            changes: vec![change],
-        },
-        created,
-    )
+    Ok(sy_write::Proposal {
+        title: format!("Agent fix for {path}"),
+        why: format!(
+            "sent to an agent from Health ({id}); Synapse checked it: the issue is gone, nothing serious added{}",
+            if note.is_empty() {
+                String::new()
+            } else {
+                format!(". The agent: {note}")
+            }
+        ),
+        changes: vec![change],
+    })
 }
 
 /// A tool's edits from its JSON arguments: `[{find, replace}]`.

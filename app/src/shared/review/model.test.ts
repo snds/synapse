@@ -103,3 +103,15 @@ test("a decision's toast names the thing, with no full stop (Synapse 23)", async
   assert.equal(decidedWords("rejected", "Harness research.finding v2"), "Rejected Harness research.finding v2");
   assert.equal(decidedWords("approved", "Tidy the index."), "Approved Tidy the index");
 });
+
+test("a change record reads as SY-04's guess, test and window", async () => {
+  const { recordRows, testWords, windowWords, contextRows } = await import("./model.ts");
+  const r = { origin: "correct", class: "other", guess: "The plan names the day.", test: { type: "route", utterance: "tidy up", expect: ["base", "tidy"] }, window_days: 14 };
+  assert.deepEqual(recordRows(r).map((x) => x.label), ["Guess", "Test", "Window", "Comes from"]);
+  assert.equal(testWords(r.test), "“tidy up” loads base, then tidy");
+  assert.equal(testWords({ type: "none" }), "No test can prove it; your verdict closes it");
+  assert.equal(windowWords(r), "14 days · from when you approve", "before it is applied");
+  assert.equal(windowWords({ ...r, ledger_ts: "2026-11-16T10:00:00Z" }), "14 days · verdict on 2026-11-30");
+  assert.deepEqual(contextRows({ needed: false, reason: "a new file nothing points at yet", parts: [] }), [{ label: "No context needed", value: "A new file nothing points at yet" }]);
+  assert.deepEqual(contextRows({ needed: true, reason: "text moves", parts: [{ title: "What points at this", items: ["a.md", "b.md"] }] }), [{ label: "What points at this", value: "a.md; b.md" }]);
+});

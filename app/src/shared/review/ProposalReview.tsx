@@ -4,11 +4,12 @@
 // first and closes it for good (`dismiss`), Undo puts an applied one back (`undo`). Nothing is
 // called before a button is pressed.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Banner, Button, toast } from "@unicron/ui";
+import { Badge, Banner, Button, FieldRow, FieldRowValue, SectionHeader, toast } from "@unicron/ui";
 import { agentFixJobsQuery, api, proposalQuery, type SavedProposal } from "@/lib/engine";
 import { ago } from "@/lib/resume";
 import { harnessesQuery } from "@/shared/queries";
-import { asState, decidedWords, overlineParts, replacementOf, reviewRow, splitDiff, STATE_WORDS, STATUS_WORD } from "./model";
+import { asState, contextRows, decidedWords, overlineParts, recordRows, replacementOf, reviewRow, splitDiff, STATE_WORDS, STATUS_WORD, type ChangeRecord } from "./model";
+import type { ReviewContext } from "@/lib/engine";
 import { REJECT_CHANGE, REJECT_FIX } from "./RejectConfirm";
 import { ReviewLayout, ReviewOverline, type ReviewDecision, type ReviewFact } from "./ReviewLayout";
 
@@ -30,6 +31,35 @@ const drafted = (iso: string) => {
   const t = Date.parse(iso);
   return Number.isNaN(t) ? iso : new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
+
+/** One column of SY-04's pair: a section header over its field rows. */
+function Column({ title, rows }: { title: string; rows: { label: string; value: string }[] }) {
+  return (
+    <section className="flex min-w-0 flex-col">
+      <SectionHeader title={title} level={3} />
+      {rows.map((r) => (
+        <FieldRow key={r.label} size="stacked" label={r.label}>
+          <FieldRowValue truncate="wrap">{r.value}</FieldRowValue>
+        </FieldRow>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * SY-04's two columns under the diff (Stage L L1.5): the review context (plan 12) and the change
+ * record (plan 16: the guess, the test that checks it, and the window before a verdict). Side by
+ * side on a desktop, one above the other on a phone.
+ */
+export function ContextAndRecord({ context, record }: { context?: ReviewContext; record: ChangeRecord }) {
+  const rows = contextRows(context);
+  return (
+    <div data-slot="context-and-record" className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {rows.length > 0 && <Column title="Review context" rows={rows} />}
+      <Column title="Change record" rows={recordRows(record)} />
+    </div>
+  );
+}
 
 /** The calls behind the buttons, and what each says when it is done (cross-app decisions 1 and 12). */
 function useProposalCalls(id: string, title: string) {
@@ -72,8 +102,9 @@ export function ProposalReview({ proposal: p, all, kind, as, onOpen }: {
   const state = asState(p.state);
   const row = reviewRow(state);
 
-  const context = detail.data?.context;
-  const weigh = context?.needed
+  const context = detail.data?.context ?? detail.data?.proposed_with;
+  const record = detail.data?.record ?? p.record;
+  const weigh = !record && context?.needed
     ? [context.reason, ...context.parts.map((part) => `${part.title}: ${part.items.join("; ")}`)].filter(Boolean).join("\n")
     : undefined;
   const facts: ReviewFact[] =
@@ -133,6 +164,7 @@ export function ProposalReview({ proposal: p, all, kind, as, onOpen }: {
         error: detail.isError ? detail.error : undefined,
         retry: () => void detail.refetch(),
       }}
+      afterChange={record ? <ContextAndRecord context={context} record={record} /> : undefined}
       decision={decision}
     />
   );

@@ -62,6 +62,7 @@ pub mod project;
 pub mod region;
 pub mod remote;
 pub mod resume;
+pub mod reviewed;
 pub mod runs;
 pub mod schedule;
 pub mod sealed;

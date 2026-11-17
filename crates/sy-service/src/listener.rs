@@ -20,7 +20,35 @@ pub fn tick(root: &Path, store: &sy_write::store::Store) -> Result<Pass, String>
     let cache = sy_source::Context::default_cache().ok_or("no cache folder")?;
     let state = listen::state_path(root).ok_or("no data folder")?;
     let cx = sy_source::Context::new(root, cache);
-    listen::run(root, &cx, &state, store, chrono::Utc::now(), false)
+    // Each update arrives with its review context and an `adopt` record (L1.5, X3).
+    let layout = sy_plan::dialect::layout(&sy_plan::dialect::detect(root).dialect)?;
+    let meta = |p: &sy_write::Proposal| meta_for(root, &layout, p);
+    let store = listen::WithMeta { store, meta: &meta };
+    listen::run(root, &cx, &state, &store, chrono::Utc::now(), false)
+}
+
+/// What one of the listener's proposals is saved with (L1.5, X3): its review context and an
+/// `adopt` evaluator record.
+pub fn meta_for(
+    root: &Path,
+    layout: &sy_model::layout::Layout,
+    p: &sy_write::Proposal,
+) -> sy_write::store::Meta {
+    sy_write::store::Meta {
+        fence: None,
+        review: Some(crate::reviewed::review(
+            root,
+            layout,
+            None,
+            p,
+            &chrono::Utc::now().to_rfc3339(),
+        )),
+        record: Some(listen::adopt_record(
+            p,
+            crate::reviewed::SURFACE,
+            &crate::reviewed::device(),
+        )),
+    }
 }
 
 /// The `listener` event a pass sends, when it found something: counts and ids only, never the

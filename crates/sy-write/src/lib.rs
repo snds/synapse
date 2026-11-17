@@ -9,6 +9,8 @@
 //! - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules.
 //! - **JSON fields** change in place (`json`), and **saved proposals** wait for review in the
 //!   app's data folder (`store`).
+//! - **Every proposal from Synapse's agent** carries its review context and an evaluator record,
+//!   which becomes a change-ledger row when it is applied (`ledger`, Stage L L1.5).
 //! - **A baton's Live handoff fields** change in place, one line each (`baton`, Stage L L5.7).
 //! - **The Library's editor** opens and saves files by the same rules (`editor`), with a
 //!   three-way merge when a file changed meanwhile (`merge`).
@@ -21,6 +23,7 @@ pub mod edits;
 pub mod encoding;
 pub mod frontmatter;
 pub mod json;
+pub mod ledger;
 pub mod linter;
 pub mod merge;
 pub mod proposal;

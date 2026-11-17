@@ -26,6 +26,7 @@ import type { ToolInfo, ToolJob } from "@/lib/tools";
 import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
 import { parseAppLink, type Target } from "@/lib/links";
 import { toast } from "@unicron/ui";
+import type { ChangeRecord } from "@/shared/review/model";
 
 export type { Backlink, Connection, Entry, Field, Opened, Past, Profile, Project, ProjectWork, Run, SessionRow, Skill, Ticket, WorkList };
 export type { WorkItem } from "@/generated/WorkItem";
@@ -158,6 +159,10 @@ export type SavedProposal = {
   diff?: string;
   /** What a reviewer needs beside the diff, or why nothing (plan 12, D136); with `diff`. */
   context?: ReviewContext;
+  /** The review context it was proposed with (Stage L L1.5). */
+  proposed_with?: ReviewContext;
+  /** The change evaluator's record: guess, test, window and origin; the ledger row's id once applied (L1.5, SY-04). */
+  record?: ChangeRecord;
 };
 
 /** Review context: whether the change needs any, why, and the parts that bear on it. */

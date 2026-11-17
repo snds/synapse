@@ -325,6 +325,13 @@ pub fn saved_json(s: &Saved, with_diff: bool) -> Value {
     if with_diff {
         v["diff"] = json!(s.proposal().map(|p| p.diff()).unwrap_or_default());
     }
+    // The change evaluator's record and the review context it was proposed with (L1.5, SY-04).
+    if let Some(r) = &s.record {
+        v["record"] = json!(r);
+    }
+    if let Some(r) = &s.review {
+        v["proposed_with"] = json!(r);
+    }
     v
 }
 
@@ -1828,8 +1835,8 @@ pub fn apply_saved(shared: &Shared, id: &str, commit: bool) -> Result<Value, Rpc
     if saved.state == State::Applied {
         return Err(failed(format!("{} is already applied", saved.id)));
     }
-    let proposal = saved.proposal().map_err(failed)?;
-    let done = sy_write::apply(&root, &proposal, sy_write::proposal::QUIET)
+    // With its change-ledger row, in the same write (L1.5).
+    let done = crate::reviewed::apply(&root, &mut saved, sy_write::proposal::QUIET)
         .map_err(|e| failed(format!("nothing written: {e}")))?;
     saved.state = State::Applied;
     saved.written = done.written.iter().map(|c| c.path.clone()).collect();
@@ -1997,7 +2004,8 @@ fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, Rpc
                 return Err(failed(format!("{} isn't applied", saved.id)));
             }
             let mut saved = open(shared, saved)?;
-            sy_write::undo(&root, &saved.applied().map_err(failed)?)
+            // The ledger is append-only: its row gets a closing verdict (L1.5).
+            crate::reviewed::undo(&root, &saved)
                 .map_err(|e| failed(format!("nothing written: {e}")))?;
             // Your own undo: the files going back aren't another writer fighting the fix.
             let mut c = shared.conformance.lock().map_err(failed)?;

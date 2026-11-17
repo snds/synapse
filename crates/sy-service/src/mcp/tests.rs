@@ -610,3 +610,83 @@ fn rules_say_what_the_apps_agent_reads_and_the_gates() {
     assert!(text.contains("4. The policy chain"), "{text}");
     assert!(text.contains("- c8:"), "{text}");
 }
+
+#[test]
+fn l1_5_every_saved_proposal_carries_review_context_and_a_record() {
+    let w = world();
+    let s = &w.surface;
+    let mut args = gated(json!({"title": "Add a note", "why": "w",
+        "files": [{"path": "notes/new.md", "text": "# New\n"}]}));
+    args["effect"]["origin"] = json!("grow");
+    ok(s, "propose_change", args);
+    let saved = &s.store.list().unwrap()[0];
+    assert!(
+        sy_check::proposals::missing(saved).is_empty(),
+        "{:?}",
+        sy_check::proposals::missing(saved)
+    );
+    let r = saved.record.as_ref().unwrap();
+    assert_eq!(
+        (r.origin.as_str(), r.family.as_str()),
+        ("grow", "test-agent")
+    );
+    // The proposals tool shows the record and the context it was proposed with.
+    let shown = ok(s, "proposals", json!({"id": saved.id}));
+    assert!(
+        shown.contains("\"record\"") && shown.contains("\"proposed_with\""),
+        "{shown}"
+    );
+    // An origin outside the five is refused before anything is saved.
+    let mut bad = gated(json!({"title": "t", "why": "w",
+        "files": [{"path": "notes/other.md", "text": "# Other\n"}]}));
+    bad["effect"]["origin"] = json!("whim");
+    refused(s, "propose_change", bad);
+    assert_eq!(s.store.list().unwrap().len(), 1);
+}
+
+#[test]
+fn l1_5_issue_fixes_and_harness_proposals_pass_synapses_harness_first() {
+    // L1.4 left these two paths ungated; now a fix with no rule or effect is refused by Synapse's
+    // harness like any other change, and nothing is saved.
+    let w = world();
+    let s = &w.surface;
+    let long = format!("\"{}\"", "word ".repeat(260).trim());
+    std::fs::create_dir_all(w.ws.path().join("03-skills/long")).unwrap();
+    std::fs::write(
+        w.ws.path().join("03-skills/long/SKILL.md"),
+        format!("---\nname: long\ndescription: {long}\n---\n# Long\n"),
+    )
+    .unwrap();
+    let issue = json!({"issue": "skills.description-length:03-skills/long/SKILL.md",
+        "edits": [{"find": long, "replace": "\"Writes long things. Use for long writing.\""}]});
+    let text = refused(s, "propose_change", issue.clone());
+    assert!(text.contains("Synapse's harness refused"), "{text}");
+    ok(s, "propose_change", gated(issue));
+
+    let (h, _) = sy_harness::gate::harness_for(&s.root, "research.finding").unwrap();
+    let run: sy_harness::gate::RunRecord = serde_json::from_value(
+        json!({"run": "run-l15-test", "harness": h.id, "harness_hash": "", "task": "t"}),
+    )
+    .unwrap();
+    sy_harness::gate::Runs::at(&s.runs).save(&run).unwrap();
+    let mut after = h.criteria.iter().find(|c| c.id == "c4").unwrap().clone();
+    if let sy_harness::Check::Measured { threshold, .. } = &mut after.check {
+        *threshold = Some(json!(30));
+    }
+    let harness = json!({"harness": {"harness": h.id, "run": "run-l15-test",
+        "task": {"request": "summarize the research"}, "required": "Quotes stay whole.",
+        "friction": {"criterion": "c4", "note": "The quote is 16 words."},
+        "change": {"kind": "change", "criterion": "c4", "after": after},
+        "proof": "The quote-length fixtures."}});
+    let text = refused(s, "propose_change", harness.clone());
+    assert!(text.contains("Synapse's harness refused"), "{text}");
+    assert_eq!(s.store.list().unwrap().len(), 1, "only the gated issue fix");
+    ok(s, "propose_change", gated(harness));
+    assert!(
+        s.store
+            .list()
+            .unwrap()
+            .iter()
+            .all(|p| sy_check::proposals::missing(p).is_empty())
+    );
+}

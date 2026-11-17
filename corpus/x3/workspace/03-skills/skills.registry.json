@@ -1,0 +1,1 @@
+{"skills": {"base": {"tier": "foundation", "triggers": ["basics"]}, "tidy": {"tier": "spoke", "triggers": ["tidy up"]}, "long": {"tier": "spoke", "triggers": ["long one"]}, "wordy": {"tier": "spoke", "triggers": ["wordy one"]}}, "load_chains": {"tidy": ["base", "tidy"], "long": ["base", "long"], "wordy": ["base", "wordy"]}}

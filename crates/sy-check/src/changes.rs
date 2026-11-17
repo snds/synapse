@@ -120,6 +120,7 @@ fn schema_problem(row: &Value, errs: Vec<String>) -> String {
             "window_sessions",
             "baseline",
             "note",
+            "origin",
         ]
     } else {
         &[

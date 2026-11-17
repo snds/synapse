@@ -544,6 +544,26 @@ pub fn file(
     store: &sy_write::store::Store,
     now: &str,
 ) -> Result<Filing, String> {
+    file_with(f, h, ws, root, runs, store, now, &|_| {
+        Ok(sy_write::store::Meta::default())
+    })
+}
+
+/// [`file`], with a last say before the proposal is saved (Stage L L1.5): `before_save` sees the
+/// exact proposal and either refuses it (nothing is saved or logged) or gives what it is saved
+/// with: Synapse's agent gates it with its own harness and adds the review context and the
+/// evaluator record.
+#[allow(clippy::too_many_arguments)]
+pub fn file_with(
+    f: &Filed,
+    h: &Harness,
+    ws: &Workspace,
+    root: &Path,
+    runs: &Runs,
+    store: &sy_write::store::Store,
+    now: &str,
+    before_save: &dyn Fn(&sy_write::Proposal) -> Result<sy_write::store::Meta, String>,
+) -> Result<Filing, String> {
     let date = &now[..10.min(now.len())];
     match propose(f, h, ws, root, runs, now) {
         Err(missing) => Ok(Filing::Returned(missing)),
@@ -558,7 +578,8 @@ pub fn file(
             flags,
             after,
         }) => {
-            let saved = store.save(&proposal, now)?;
+            let meta = before_save(&proposal)?;
+            let saved = store.save_with(&proposal, now, &meta)?;
             log(runs, &h.id, date, "queued", &saved.id)?;
             if let Some(mut r) = runs.load(&f.run) {
                 r.proposals.push(saved.id.clone());
