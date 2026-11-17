@@ -201,6 +201,7 @@ const ALLOWED: &[&str] = &[
     // trusting or withdrawing trust in a workspace tool (D140, D143, D144).
     "harnesses",
     "harness_catalog",
+    "harness_graph",
     "harness_decide",
     "harness_trust_tool",
     "harness_intent",

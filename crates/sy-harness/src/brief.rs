@@ -165,7 +165,7 @@ fn level_word(l: Level) -> &'static str {
 }
 
 /// Short words for a selector, for gap lines: Level 1 names at most two topic words.
-fn selector_words(s: &Selector, short: bool) -> String {
+pub(crate) fn selector_words(s: &Selector, short: bool) -> String {
     let some = |words: &[String]| {
         if short && words.len() > 2 {
             format!("{} and more", words[..2].join(", "))
