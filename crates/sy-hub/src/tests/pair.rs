@@ -20,9 +20,9 @@ use crate::steady::{self, Tick};
 use crate::stream::{self, ByRemotes, SENDABLE};
 use crate::transport::{Route, Transport};
 
-const RELAY: &str = "https://relay.example";
+pub(super) const RELAY: &str = "https://relay.example";
 
-fn hub() -> (tempfile::TempDir, Store) {
+pub(super) fn hub() -> (tempfile::TempDir, Store) {
     let d = tempfile::tempdir().unwrap();
     let s = Store::at(d.path());
     s.device().unwrap();
@@ -34,13 +34,13 @@ fn t0() -> Tick {
 }
 
 /// A phone, as the web app is: its own ed25519 and X25519 keys, which never leave it.
-struct Phone {
+pub(super) struct Phone {
     sign: SigningKey,
     link: StaticSecret,
 }
 
 impl Phone {
-    fn new() -> Phone {
+    pub(super) fn new() -> Phone {
         let mut a = [0u8; 32];
         let mut b = [0u8; 32];
         getrandom::fill(&mut a).unwrap();
@@ -51,7 +51,7 @@ impl Phone {
         }
     }
 
-    fn hello(&self) -> HelloBody {
+    pub(super) fn hello(&self) -> HelloBody {
         HelloBody {
             kind: Scope::Phone,
             name: "iPhone".to_owned(),
@@ -62,7 +62,7 @@ impl Phone {
     }
 }
 
-fn transport(store: &Store) -> Transport {
+pub(super) fn transport(store: &Store) -> Transport {
     Transport::new(
         store,
         Box::new(ByRemotes::new(|_: &[String]| Some(SENDABLE.to_owned()))),
@@ -72,7 +72,7 @@ fn transport(store: &Store) -> Transport {
 }
 
 /// Pairs a phone with `desk` by its QR code, start to end.
-fn pair_phone(desk: &Store, net: &MemoryNet, phone: &Phone) -> (Offer, Answer) {
+pub(super) fn pair_phone(desk: &Store, net: &MemoryNet, phone: &Phone) -> (Offer, Answer) {
     let t = t0();
     let mut offer = Offer::new(desk, net, RELAY, "snds/workspace", t).unwrap();
     let ticket = pair::parse_link(&offer.link()).unwrap();
@@ -88,7 +88,7 @@ fn pair_phone(desk: &Store, net: &MemoryNet, phone: &Phone) -> (Offer, Answer) {
 }
 
 /// Pairs desktop `joiner` with desktop `desk` by the typed code, start to end.
-fn pair_desktop(desk: &Store, joiner: &Store, name: &str, net: &MemoryNet) -> Answer {
+pub(super) fn pair_desktop(desk: &Store, joiner: &Store, name: &str, net: &MemoryNet) -> Answer {
     let t = t0();
     let mut offer = Offer::new(desk, net, RELAY, "snds/workspace", t).unwrap();
     let me = pair::hub_hello(joiner, name).unwrap();

@@ -330,6 +330,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/places/devices/DevicesListView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/places/devices/PairView.tsx",
    "kinds": {
     "mention": 1
@@ -1029,13 +1036,6 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-service/src/holding.rs",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "crates/sy-service/src/keeper.rs",
    "kinds": {
     "mention": 2
@@ -1271,13 +1271,6 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy/src/holding_cli.rs",
-   "kinds": {
-    "path": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
     "mention": 53,
@@ -1415,13 +1408,6 @@
    "path": "docs/model/harness-catalog.md",
    "kinds": {
     "mention": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "docs/model/holding-area.md",
-   "kinds": {
-    "mention": 3
    }
   },
   {

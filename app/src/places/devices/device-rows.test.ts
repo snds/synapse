@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { canWords, deviceRows, fingerprint, pairedWords, type DevicesAnswer } from "./device-rows.ts";
+
+const NOW = 1_800_000_000;
+
+const answer: DevicesAnswer = {
+  devices: [
+    { device: "d-mac", name: "Voyager-2", scope: "full", key: "d-mac-7f3ac210", removed: false, this: true, added_at: null, added_by: null },
+    { device: "d-pc", name: "Windows PC", scope: "full", key: "d-pc-00000001", removed: true, this: false, added_at: NOW - 900_000, added_by: "d-mac" },
+    { device: "d-pc", name: "Windows PC", scope: "full", key: "d-pc-0000abcd", removed: false, this: false, added_at: NOW - 3600, added_by: "d-mac" },
+    { device: "p-1", name: "iPhone", scope: "phone", key: "p-1-11112222", removed: false, this: false, added_at: NOW - 60, added_by: "d-mac" },
+    { device: "d-old", name: "Old laptop", scope: "full", key: "d-old-33334444", removed: true, this: false, added_at: null, added_by: null },
+  ],
+  joins: [],
+  peers: [{ device: "d-pc", route: null, sent_at: null, heard: null, seen_at: NOW - 3 * 3600, read_through: 0, acked: 0, gap: false }],
+  relay_pending: [],
+};
+
+test("each trusted device shows once, this one first; removed keys don't show", () => {
+  const rows = deviceRows(answer, NOW);
+  assert.deepEqual(rows.map((r) => r.name), ["Voyager-2 · this device", "iPhone", "Windows PC"]);
+  const pc = rows.find((r) => r.device === "d-pc")!;
+  assert.equal(pc.key, "d-pc-0000abcd", "the new key after pairing again");
+  assert.equal(pc.lastSync, "3 h ago");
+  assert.equal(pc.state, "synced");
+  assert.equal(pc.addedBy, "Voyager-2");
+});
+
+test("a phone's key says it is limited", () => {
+  const phone = deviceRows(answer, NOW).find((r) => r.scope === "phone")!;
+  assert.equal(phone.keyWords, "Phone key, limited");
+  assert.equal(phone.state, "new");
+  assert.equal(canWords("phone"), "See live sessions, approve or decline");
+});
+
+test("a desktop not heard from in a day is asleep", () => {
+  const rows = deviceRows({ ...answer, peers: [{ ...answer.peers[0], seen_at: NOW - 2 * 86_400 }] }, NOW);
+  assert.equal(rows.find((r) => r.device === "d-pc")!.state, "asleep");
+});
+
+test("fingerprints and the paired line", () => {
+  assert.equal(fingerprint("d-mac-7f3ac210"), "7F3A-C210");
+  const pc = deviceRows(answer, NOW).find((r) => r.device === "d-pc")!;
+  assert.match(pairedWords(pc), /^\d{4}-\d{2}-\d{2}, by Voyager-2$/);
+});

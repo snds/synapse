@@ -8,4 +8,12 @@ export type RosterDevice = { device: string, name: string | null, scope: DeviceS
 /**
  * This machine.
  */
-this: boolean, };
+this: boolean, 
+/**
+ * When it was added, in seconds since 1970, from its signed entry (L5.18).
+ */
+added_at: number | null, 
+/**
+ * The device that added it.
+ */
+added_by: string | null, };

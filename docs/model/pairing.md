@@ -102,7 +102,7 @@ fake authenticator; a real passkey needs a real device.
   workspace (`Client::admit`, as `relay/tests/pair.rs` does). Until then `pair_start` says no relay
   is set up.
 - **The phone app** (L5.14): built; see [phone.md](phone.md). Approvals are checked with `roster::allows`.
-- **Device removal** (L5.18): removal after the 24 hours, and key rotation. A desktop removed and
-  paired again needs a new key.
+- **Device removal** (L5.18): built; see [device-removal.md](device-removal.md). Removal works at
+  any time, and a desktop removed and paired again comes back with a new key.
 - **The fleet key** now exists: the recovery kit seeds it (L5.15, [recovery-kit.md](recovery-kit.md)).
   It vouches for a desktop restored from the kit, and a `Fleet` roster note tells every desktop.

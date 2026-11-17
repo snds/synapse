@@ -13,8 +13,12 @@
 //!   one then shows the join with a 24-hour undo ([`joins`]).
 //! - **Undo** ([`undo`]) within 24 hours removes the device on this hub: its key stops being
 //!   trusted and the key epoch goes up by one, so its leases are refused by epoch (X15b). A signed
-//!   [`Removal`] tells the other desktops, which do the same. After 24 hours, removal is the
-//!   Devices screen's (L5.18).
+//!   [`Removal`] tells the other desktops, which do the same. At any time, removal from the Devices
+//!   screen does the same and more ([`crate::removal`], L5.18).
+//! - **Keys, not devices, are removed.** A removal names the keys it removes. A removed key is
+//!   never trusted again; the device can come back only by pairing again with a new key
+//!   ([`crate::device_key`] makes one), and a late removal note for the old key leaves the new one
+//!   alone.
 //! - **Signatures** cover a JSON array in a fixed order with a domain tag, so the phone's web app
 //!   can check them byte for byte.
 
@@ -144,6 +148,9 @@ pub struct Removal {
     pub by: String,
     pub by_key: String,
     pub at: u64,
+    /// The key ids removed (L5.18). Empty means every key the device had.
+    #[serde(default)]
+    pub keys: Vec<String>,
     pub sig: String,
 }
 
@@ -156,7 +163,8 @@ impl Removal {
             self.epoch,
             self.by,
             self.by_key,
-            self.at
+            self.at,
+            self.keys
         ])
         .to_string()
         .into_bytes()
@@ -220,6 +228,11 @@ pub struct Device {
     pub removed: bool,
     /// This machine.
     pub this: bool,
+    /// When it was added, in seconds since 1970, from its signed entry (L5.18).
+    #[ts(type = "number | null")]
+    pub added_at: Option<u64>,
+    /// The device that added it.
+    pub added_by: Option<String>,
 }
 
 /// Makes a signed entry for a new device. Only this hub's own full key signs one.
@@ -405,16 +418,20 @@ pub(crate) fn admit(store: &Store, e: &Entry, alert: bool) -> Result<bool, Strin
             .collect::<Result<_, _>>()
             .map_err(err)?
     };
-    if known.iter().any(|(_, removed)| *removed != 0) {
+    // A removed key stays removed. The device may come back with a new key, paired again (L5.18).
+    if known
+        .iter()
+        .any(|(k, removed)| *k == e.key && *removed != 0)
+    {
         return Err(format!(
-            "{}: this device was removed; pair it again with a new key",
+            "{}: this key was removed; pair the device again and it makes a new key",
             e.device
         ));
     }
     if known.iter().any(|(k, _)| *k == e.key) {
         return Ok(false);
     }
-    if !known.is_empty() {
+    if known.iter().any(|(_, removed)| *removed == 0) {
         return Err(format!(
             "{}: this device already has another key; a key never changes silently",
             e.device
@@ -480,6 +497,9 @@ pub(crate) fn admit(store: &Store, e: &Entry, alert: bool) -> Result<bool, Strin
     }
     tx.commit().map_err(err)?;
     drop(conn);
+    if known.iter().any(|(_, removed)| *removed != 0) {
+        crate::removal::clear_pending(store, &e.device)?;
+    }
     let _ = crate::ledger::flush(store);
     Ok(true)
 }
@@ -510,7 +530,9 @@ pub fn notes_to_send(store: &Store) -> Result<Vec<Note>, String> {
     let conn = store.open()?;
     let since = now().saturating_sub(NOTE_KEEP_S) as i64;
     let mut stmt = conn
-        .prepare("SELECT json FROM roster_notes WHERE at >= ?1 ORDER BY at, id")
+        // In the order they were issued: a removal before a later join of the same device with a new
+        // key (L5.18), even within one second.
+        .prepare("SELECT json FROM roster_notes WHERE at >= ?1 ORDER BY rowid")
         .map_err(err)?;
     let rows = stmt
         .query_map([since], |r| r.get::<_, String>(0))
@@ -567,10 +589,23 @@ pub fn apply(store: &Store, n: &Note) -> Result<Applied, String> {
             let public = voucher(store, &removal.by, &removal.by_key)?;
             check_sig(&public, &removal.signed_bytes(), &removal.sig)?;
             if removal.device == store.device()? {
-                return Err("a note removes this machine; it stays until removed here".to_owned());
+                let mine = crate::lease::device_key(store)?.0;
+                if removal.keys.is_empty() || removal.keys.contains(&mine) {
+                    return Err(
+                        "a note removes this machine; it stays until removed here".to_owned()
+                    );
+                }
+                // It names a key this machine had before it was paired again: nothing to do.
+                Applied::Known
+            } else {
+                let epoch =
+                    remove_here(store, &removal.device, &removal.keys, Some(removal.epoch))?;
+                // The desktop that holds the recovery kit stops vouching for it (L5.18).
+                if crate::kit::current(store)?.is_some() {
+                    crate::kit::revouch(store, &DeviceKey::load(store)?, now())?;
+                }
+                Applied::Removed(removal.device.clone(), epoch)
             }
-            let epoch = remove_here(store, &removal.device, Some(removal.epoch))?;
-            Applied::Removed(removal.device.clone(), epoch)
         }
         Note::Fleet { fleet } => {
             crate::kit::apply_fleet(store, fleet)?;
@@ -586,37 +621,91 @@ pub fn apply(store: &Store, n: &Note) -> Result<Applied, String> {
     Ok(out)
 }
 
-/// Removes a device on this hub: its keys stop being trusted, the epoch goes up (and to at least
-/// `at_least`), its leases are dropped, and its join is marked.
-fn remove_here(store: &Store, device: &str, at_least: Option<u64>) -> Result<u64, String> {
-    let already = {
-        let conn = store.open()?;
-        let live: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM lease_keys WHERE device = ?1 AND removed = 0",
-                [device],
-                |r| r.get(0),
-            )
-            .map_err(err)?;
-        live == 0
-    };
-    let mut epoch = if already {
-        crate::lease::epoch(store)?
-    } else {
-        crate::lease::remove_device(store, device)?
-    };
+/// Removes a device's keys on this hub (all of them when `keys` is empty): they stop being
+/// trusted, the epoch goes up (and to at least `at_least`), its leases are dropped, and its join is
+/// marked. Its sync cursors and read view are forgotten. Returns the epoch now.
+pub(crate) fn remove_here(
+    store: &Store,
+    device: &str,
+    keys: &[String],
+    at_least: Option<u64>,
+) -> Result<u64, String> {
+    let (mut epoch, changed) = crate::lease::remove_keys(store, device, keys)?;
     if let Some(n) = at_least {
         epoch = crate::lease::raise_epoch(store, n)?;
     }
+    if changed {
+        crate::transport::forget(store, device)?;
+    }
     let conn = store.open()?;
-    conn.execute(
-        "UPDATE joins SET state = CASE WHEN state = 'live' THEN 'removed' ELSE state END,
-           json = json_set(json, '$.state', CASE WHEN state = 'live' THEN 'removed' ELSE state END)
-         WHERE device = ?1",
-        [device],
-    )
-    .map_err(err)?;
+    let all = keys.is_empty();
+    let joined: Option<String> = conn
+        .query_row("SELECT key FROM joins WHERE device = ?1", [device], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(err)?;
+    if joined.is_some_and(|k| all || keys.contains(&k)) {
+        conn.execute(
+            "UPDATE joins SET state = CASE WHEN state = 'live' THEN 'removed' ELSE state END,
+               json = json_set(json, '$.state', CASE WHEN state = 'live' THEN 'removed' ELSE state END)
+             WHERE device = ?1",
+            [device],
+        )
+        .map_err(err)?;
+    }
     Ok(epoch)
+}
+
+/// The key ids of a device this hub still trusts.
+pub fn live_keys(store: &Store, device: &str) -> Result<Vec<String>, String> {
+    let conn = store.open()?;
+    let mut stmt = conn
+        .prepare("SELECT key FROM lease_keys WHERE device = ?1 AND removed = 0 ORDER BY rowid")
+        .map_err(err)?;
+    stmt.query_map([device], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)
+}
+
+/// Whether this key was removed here: it is never trusted again.
+pub fn key_removed(store: &Store, key: &str) -> Result<bool, String> {
+    let conn = store.open()?;
+    let r: Option<i64> = conn
+        .query_row(
+            "SELECT removed FROM lease_keys WHERE key = ?1",
+            [key],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    Ok(r.is_some_and(|r| r != 0))
+}
+
+/// A removal note for `keys` of `device`, signed by this hub's key, kept to send to every other
+/// desktop.
+pub(crate) fn issue_removal(
+    store: &Store,
+    key: &DeviceKey,
+    device: &str,
+    keys: Vec<String>,
+    epoch: u64,
+    at: u64,
+) -> Result<Removal, String> {
+    let mut r = Removal {
+        v: VERSION,
+        device: device.to_owned(),
+        epoch,
+        by: store.device()?,
+        by_key: key.id().to_owned(),
+        at,
+        keys,
+        sig: String::new(),
+    };
+    r.sig = key.sign_b64(&r.signed_bytes());
+    record(store, &Note::Removed { removal: r.clone() })?;
+    Ok(r)
 }
 
 /// The joins this hub knows of, newest first, with their undo windows.
@@ -662,7 +751,8 @@ pub fn undo(store: &Store, key: &DeviceKey, device: &str, at: u64) -> Result<u64
             "{device}: the 24 hours to undo this join are over; remove the device instead"
         ));
     }
-    let epoch = remove_here(store, device, None)?;
+    let keys = live_keys(store, device)?;
+    let epoch = remove_here(store, device, &keys, None)?;
     {
         let conn = store.open()?;
         conn.execute(
@@ -672,17 +762,8 @@ pub fn undo(store: &Store, key: &DeviceKey, device: &str, at: u64) -> Result<u64
         )
         .map_err(err)?;
     }
-    let mut r = Removal {
-        v: VERSION,
-        device: device.to_owned(),
-        epoch,
-        by: store.device()?,
-        by_key: key.id().to_owned(),
-        at,
-        sig: String::new(),
-    };
-    r.sig = key.sign_b64(&r.signed_bytes());
-    record(store, &Note::Removed { removal: r })?;
+    issue_removal(store, key, device, keys, epoch, at)?;
+    crate::removal::fleet_after(store, key, device, at)?;
     Ok(epoch)
 }
 
@@ -694,7 +775,7 @@ pub fn devices(store: &Store) -> Result<Vec<Device>, String> {
     let me = store.device()?;
     let conn = store.open()?;
     let mut stmt = conn
-        .prepare("SELECT device, name, scope, key, removed FROM lease_keys ORDER BY rowid")
+        .prepare("SELECT device, name, scope, key, removed, entry FROM lease_keys ORDER BY rowid")
         .map_err(err)?;
     let rows = stmt
         .query_map([], |r| {
@@ -704,6 +785,7 @@ pub fn devices(store: &Store) -> Result<Vec<Device>, String> {
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(3)?,
                 r.get::<_, i64>(4)? != 0,
+                r.get::<_, Option<String>>(5)?,
             ))
         })
         .map_err(err)?
@@ -711,14 +793,19 @@ pub fn devices(store: &Store) -> Result<Vec<Device>, String> {
         .map_err(err)?;
     Ok(rows
         .into_iter()
-        .filter(|(_, _, _, key, _)| !key.ends_with("-interim"))
-        .map(|(device, name, scope, key, removed)| Device {
-            this: device == me,
-            device,
-            name,
-            scope: Scope::parse(&scope).unwrap_or(Scope::Phone),
-            key,
-            removed,
+        .filter(|(_, _, _, key, _, _)| !key.ends_with("-interim"))
+        .map(|(device, name, scope, key, removed, entry)| {
+            let entry = entry.and_then(|j| serde_json::from_str::<Entry>(&j).ok());
+            Device {
+                this: device == me,
+                device,
+                name,
+                scope: Scope::parse(&scope).unwrap_or(Scope::Phone),
+                key,
+                removed,
+                added_at: entry.as_ref().map(|e| e.at),
+                added_by: entry.map(|e| e.by),
+            }
         })
         .collect())
 }
@@ -761,9 +848,12 @@ pub(crate) fn vouch_all(store: &Store, key: &DeviceKey, at: u64) -> Result<Vec<E
     };
     let mut out = Vec::new();
     for (device, name, scope, public, link, entry) in rows {
+        // An entry this hub signed is handed on as it is, unless this hub's key has changed since
+        // (L5.18): then it is signed again with the key it has now.
         if let Some(j) = entry
             && let Ok(e) = serde_json::from_str::<Entry>(&j)
             && e.by == me
+            && e.by_key == key.id()
         {
             out.push(e);
             continue;

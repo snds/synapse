@@ -1,2 +1,0 @@
-{"kind": "change", "id": "imported-old-helper", "ts": "2026-02-01T00:00:00Z", "ref": "03-skills/old-helper/SKILL.md", "class": "route", "guess": "Imported.", "test": {"type": "none"}, "window_days": 14, "fires": ["03-skills/old-helper/SKILL.md"]}
-{"kind": "verdict", "id": "imported-old-helper", "ts": "2026-03-01T00:00:00Z", "verdict": "dead", "evidence": "never reached", "by": "check"}

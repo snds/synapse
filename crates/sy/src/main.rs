@@ -3,8 +3,6 @@
 //! app's data folder, applied whole, and undone the same way.
 
 use std::path::PathBuf;
-
-mod holding_cli;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -105,21 +103,6 @@ Commands:
                         which may not be inside git; the summary passes the deny list first
   import assemble <scan folder> [--deny <file>]
                         assemble a scan's passes again
-  import sort <snapshot> [--original <folder>] [--routes <dir>] [--window <days>]
-              [--record [--id <id>]] [--json]
-                        L6.9: each item of a snapshot live, dead or unsure, with its evidence
-                        (route log, change ledger, git, links). --record writes the record
-                        beside the snapshot; the workspace is never written
-  import layout <snapshot> [--kind <folder>=<kind>]... [--json]
-                        L6.9: each top folder, the kind it maps to, how sure and why
-  import hold <workspace> <snapshot> [--id <id>]
-                        L6.9: saves a proposal connecting the snapshot as a holding area
-                        (muted; dead items switched off and left there)
-  import batches <workspace> <id> [--json]
-                        L6.9: the live items, in the batches they're promoted in
-  import promote <workspace> <id> [--batch <n>] [--hold <item>]... [--yes <tool>]...
-                 [--confirm <digest>] [--cache <dir>]
-                        L6.9: a batch through the adopt gate; with --confirm, one proposal
 
   create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
                         Stage 3 item 10: an agent with no tools writes each outline skill at the
@@ -4054,10 +4037,6 @@ fn import_changes(args: &[String], source: &str, workspace: &str, json: bool) ->
 
 /// `sy import snapshot|inventory` (Stage 3 item 3): Import's stages A and B.
 fn import(args: &[String]) -> (u8, String) {
-    // Import through the holding area (Stage L item L6.9).
-    if let Some(r) = holding_cli::dispatch(args) {
-        return r;
-    }
     let json = args.iter().any(|a| a == "--json");
     let pos = positionals(
         args,

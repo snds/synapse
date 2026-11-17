@@ -136,25 +136,11 @@ fn one_broken_source_never_stops_the_others() {
 }
 
 #[test]
-fn the_holding_area_reads_a_snapshot_outside_the_workspace() {
+fn the_holding_area_isnt_a_connector() {
     let t = tempfile::tempdir().unwrap();
     let cx = context(t.path());
-    // Inside the workspace (its root, here) is refused: a holding area is a snapshot (L6.9).
     let s = source("hold", SourceKind::HoldingArea, ".");
     assert!(sy_source::list(&s, &cx).is_err());
-    let snap = t.path().join("snap");
-    std::fs::create_dir_all(snap.join("03-skills/a")).unwrap();
-    std::fs::write(snap.join("03-skills/a/SKILL.md"), "---\nname: a\n---\nA.\n").unwrap();
-    std::fs::write(
-        t.path().join("snap.snapshot.json"),
-        r#"{"source":"x","commit":"abc1234","taken":"2026-11-16T00:00:00Z","files":1,"markdown_files":1,"local_only":true,"note":""}"#,
-    )
-    .unwrap();
-    let s = source("hold", SourceKind::HoldingArea, snap.to_str().unwrap());
-    let l = sy_source::list(&s, &cx).unwrap();
-    assert_eq!(l.format, "holding-area");
-    assert_eq!(l.commit.as_deref(), Some("abc1234"));
-    assert_eq!(paths(&l), ["03-skills/a"]);
 }
 
 #[test]

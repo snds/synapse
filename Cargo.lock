@@ -5679,7 +5679,6 @@ name = "sy-plan"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "chrono",
  "directories",
  "ignore",
  "regex",

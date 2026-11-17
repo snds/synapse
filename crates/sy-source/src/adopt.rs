@@ -407,13 +407,17 @@ fn build(
     let source = lock
         .source(&ask.source)
         .ok_or_else(|| format!("no source {} in sources.lock", ask.source))?;
-    if source.kind == SourceKind::Workspace {
+    if matches!(source.kind, SourceKind::Workspace | SourceKind::HoldingArea) {
         return Err(format!(
-            "{} is your own workspace; its items aren't adopted through the gate",
-            source.id
+            "{} is {}; its items aren't adopted through the gate",
+            source.id,
+            if source.kind == SourceKind::Workspace {
+                "your own workspace"
+            } else {
+                "the holding area (import promotes from it)"
+            }
         ));
     }
-    // The holding area's items come in through this gate too, in the import's batches (L6.9).
     let listing = crate::list(source, cx).map_err(|e| e.to_string())?;
     let item = listing
         .items
@@ -634,11 +638,7 @@ fn build(
         comments,
         scan,
         tools: tool_list,
-        licence: if source.kind == SourceKind::HoldingArea {
-            own_work()
-        } else {
-            licence_view(lic)
-        },
+        licence: licence_view(lic),
         muted: source.muted,
         blocked,
     };
@@ -649,16 +649,6 @@ fn build(
         notices,
         existing,
     })
-}
-
-/// An imported workspace is the person's own work: no licence to read, and nothing to warn about.
-fn own_work() -> Licence {
-    Licence {
-        spdx: "NOASSERTION".to_owned(),
-        file: None,
-        class: licence::class("NOASSERTION"),
-        warning: None,
-    }
 }
 
 fn licence_view(d: licence::Detected) -> Licence {

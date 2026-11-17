@@ -82,7 +82,7 @@ Its id is `<device>-<8 hex digits>`. Before pairing it was `lease-key.interim` w
 
 - Pairing fills the roster of trusted keys. Only a key with the `full` scope (a desktop) may hold a lease; a phone's key is refused (LS14).
 - `trust` adds another desktop's key with no roster entry. It stays for tests and tools that set hubs up side by side.
-- `remove_device` stops trusting a device's keys, raises the key epoch by one and drops its live leases. Device removal (L5.18) will call it as part of revoke, rotate and re-wrap.
+- `remove_device` stops trusting a device's keys, raises the key epoch by one and drops its live leases. Device removal (L5.18) uses `remove_keys`, its form for named keys: a key paired again later is left alone ([device-removal.md](device-removal.md)).
 
 **What the signature covers:** every field except the signature itself and `state`.
 `state` is each hub's own view, so it is never signed and never trusted from another hub.
@@ -103,4 +103,4 @@ What happened goes to the git ledger as entries of kind `lease`, `lease-released
 | L5.8 the event stream | Lease entries in the ledger; signed leases to send |
 | L5.9 the transport | `receive` for each lease that arrives; `ended_remote` when its holder's device says it ended. Built: [transport.md](transport.md) |
 | L5.13 pairing | Replace the interim key; call `trust` |
-| L5.18 device removal | Call `remove_device` |
+| L5.18 device removal | Built: `remove_keys` ([device-removal.md](device-removal.md)) |

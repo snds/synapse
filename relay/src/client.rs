@@ -434,6 +434,13 @@ impl Client {
 
 /// The relay as the hub's mailbox: [`sy_hub::links::RelayLink`] carries the transport's sealed
 /// frames through it.
+/// Device removal's relay step (L5.18): [`Client::remove`].
+impl sy_hub::removal::Revoke for Client {
+    fn revoke(&self, device: &str) -> Result<bool, String> {
+        self.remove(device)
+    }
+}
+
 impl Mailbox for Client {
     fn put(&self, to: &str, frame: &[u8]) -> Result<(), String> {
         self.leave(to, frame, None)
