@@ -179,6 +179,21 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/ResearchFinding.ts",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/generated/ResearchKept.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/StartBase.ts",
    "kinds": {
     "mention": 1
@@ -312,6 +327,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/research.test.ts",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/sources.ts",
    "kinds": {
     "mention": 1
@@ -374,6 +396,14 @@
    "path": "app/src/mock/harnesses.ts",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/mock/research.ts",
+   "kinds": {
+    "mention": 1,
+    "path": 1
    }
   },
   {
@@ -502,6 +532,13 @@
    "path": "app/src/places/sources/SourcesList.tsx",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/start/ResearchView.tsx",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1104,6 +1141,22 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/research.rs",
+   "kinds": {
+    "mention": 13,
+    "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/research_tests.rs",
+   "kinds": {
+    "mention": 2,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/start.rs",
    "kinds": {
     "mention": 4
@@ -1331,6 +1384,21 @@
    "path": "crates/sy-service/src/project_checks_tests.rs",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/research.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/research/tests.rs",
+   "kinds": {
+    "mention": 1,
+    "path": 1
    }
   },
   {
@@ -1603,6 +1671,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/README.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/adopt.md",
    "kinds": {
     "mention": 1
@@ -1712,6 +1787,14 @@
    "path": "docs/model/relay.md",
    "kinds": {
     "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/research.md",
+   "kinds": {
+    "mention": 2,
+    "path": 1
    }
   },
   {
@@ -2281,7 +2364,7 @@
    "root": "repo",
    "path": "docs/stage-l/security-review.md",
    "kinds": {
-    "mention": 15,
+    "mention": 16,
     "path": 1
    }
   },
@@ -2608,6 +2691,13 @@
    "path": "spikes/watch-guard/src/main.rs",
    "kinds": {
     "mention": 14
+   }
+  },
+  {
+   "root": "repo",
+   "path": "templates/research/findings.json",
+   "kinds": {
+    "mention": 1
    }
   },
   {

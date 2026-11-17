@@ -17,3 +17,7 @@ test("The interview and its setup have their own views; the interview's result i
   assert.equal(validateSearch({ view: "setup" }).view, "setup");
   assert.deepEqual(validateSearch({ view: "preview", pick: "interview" }), { view: "preview", pick: "interview" });
 });
+
+test("Research my public work has its own view", () => {
+  assert.equal(validateSearch({ view: "research" }).view, "research");
+});

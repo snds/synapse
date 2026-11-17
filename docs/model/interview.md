@@ -79,6 +79,6 @@ The real X16 run, with a person and a live agent, is a check for the owner.
 
 ## Not built here
 
-- **Research my public work** (L6.3, SY-83): the interview keeps the links the person gives (`contexts.public.links`); searching them, with a keep or reject for each result, is L6.3.
+- **Research my public work** is L6.3 ([research.md](research.md), SY-83): the interview keeps the links the person gives (`contexts.public.links`), and the step after it searches them. What the person keeps reaches `interview_plan` as `found` (or a pasted bio as `bio`).
 - **The preview and write** (L6.7, SY-87, SY-88): the interview's result goes to the same preview step as a persona's.
 - **Asking the chat to change the setup.** The chat panel isn't on the start screens, so SY-84's changes go through the answers' fields for now.

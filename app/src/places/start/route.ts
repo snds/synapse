@@ -3,11 +3,12 @@
 // workspace's skeleton (SY-86), and `view=preview&pick=<persona id or blank>` the step after a pick.
 // The interview (L6.2): `view=interview` asks the script (SY-82), `view=setup` shows what the answers
 // built (SY-84), and `view=preview&pick=interview` names and writes it.
+// Research my public work (L6.3): `view=research` (SY-83), between the interview and its setup.
 import { oneOf, type Raw } from "../../shared/search-params.ts";
 
 export const PATH = "/start";
 
-export const VIEWS = ["personas", "blank", "preview", "interview", "setup"] as const;
+export const VIEWS = ["personas", "blank", "preview", "interview", "setup", "research"] as const;
 export type View = (typeof VIEWS)[number];
 
 export type Search = { view?: View; pick?: string };

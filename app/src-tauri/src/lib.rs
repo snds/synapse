@@ -258,6 +258,11 @@ const ALLOWED: &[&str] = &[
     "interview_ask",
     "interview_said",
     "interview_plan",
+    // Research my public work (Stage L item L6.3, SY-83).
+    "research_links",
+    "research_run",
+    "research_ask",
+    "research_said",
     // "Make this a skill" (Stage L item L7.3, SY-52).
     // The recovery kit (Stage L item L5.15, SY-74).
     // The recovery kit (Stage L item L5.15, SY-74).

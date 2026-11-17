@@ -55,6 +55,8 @@
 //!   trial copy) and `create_write` (into a new folder, then the gate).
 //! - **The interview (L6.2):** `interview_next`, `interview_ask`, `interview_said` and
 //!   `interview_plan` (the tailored setup from the answers, its files and the gate).
+//! - **Research my public work (L6.3):** `research_links`, `research_run`, `research_ask` and
+//!   `research_said` (the person's own links, read-only within a budget; findings to keep or reject).
 //! - **Skip to a persona or blank (L6.6):** `start_options` (the nine persona cards) and
 //!   `start_plan` (a choice made into Create's spec, its files, skeleton and gate).
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
@@ -1617,6 +1619,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         m if m.starts_with("interview_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             crate::interviews::api(crate::bridge::here, &root, m, &req.params).map_err(failed)
+        }
+        // Research my public work (Stage L item L6.3): given links only, read-only, within a budget.
+        m if m.starts_with("research_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::research::api(crate::bridge::here, &root, m, &req.params).map_err(failed)
         }
         // Combine through chat (Stage L item L2.8): an overlap's draft, through the bridge.
         m if m.starts_with("overlap_combine_") => {

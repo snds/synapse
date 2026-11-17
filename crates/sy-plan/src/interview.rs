@@ -260,7 +260,7 @@ pub struct Suggestion {
 // ---- Matching -------------------------------------------------------------------------------
 
 /// An answer's words, lowercase, with the punctuation between them gone.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '/' || c == '\''))
         .map(|w| w.trim_matches(['-', '\'', '/']).to_owned())
@@ -283,7 +283,7 @@ fn find(ws: &[String], term: &str) -> Option<usize> {
         .find(|&i| parts.iter().enumerate().all(|(k, p)| one(&ws[i + k], p)))
 }
 
-fn matches(ws: &[String], terms: &[String]) -> Option<(usize, String)> {
+pub(crate) fn matches(ws: &[String], terms: &[String]) -> Option<(usize, String)> {
     terms
         .iter()
         .filter_map(|t| find(ws, t).map(|at| (at, t.clone())))
@@ -544,7 +544,21 @@ fn joined(replies: &[Reply], id: &str, script: &Script) -> Option<String> {
 /// The closest persona: the highest score, ties to the lower number; the everyday persona when
 /// nothing points anywhere (18a §3: the default when the interview can't tell). The runner-up too.
 pub fn closest(catalog: &Catalog, script: &Script, replies: &[Reply]) -> (String, Option<String>) {
-    let s = scores(script, replies);
+    closest_with(catalog, script, replies, &BTreeMap::new())
+}
+
+/// [`closest`], with more persona weight from outside the answers: the public-work findings the
+/// person kept (L6.3, [`Extra::scores`]).
+pub fn closest_with(
+    catalog: &Catalog,
+    script: &Script,
+    replies: &[Reply],
+    extra: &BTreeMap<String, i32>,
+) -> (String, Option<String>) {
+    let mut s = scores(script, replies);
+    for (p, w) in extra {
+        *s.entry(p.clone()).or_default() += w;
+    }
     let mut ranked: Vec<(i32, u32, String)> = s
         .iter()
         .filter(|(_, w)| **w > 0)
@@ -852,6 +866,18 @@ fn quote(text: &str, at: Option<usize>) -> String {
     c
 }
 
+/// What shapes the setup beyond the answers: the public-work findings the person kept, or the
+/// short bio they pasted instead (L6.3; built by [`crate::research::shaped`]). Empty by default.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Extra {
+    /// More weight for the closest persona.
+    pub scores: BTreeMap<String, i32>,
+    /// Profile fields, over the answers' (`contexts.public.found`, `contexts.public.bio`).
+    pub set: BTreeMap<String, String>,
+    /// The `about` row's "what you get" and "from your answer", in place of the links count.
+    pub about: Option<(String, Option<String>)>,
+}
+
 /// The replies made into Create's spec, deterministically. The closest persona's bundle is the
 /// base ([`start::apply`]); the answers' fields, defaults and rows go on top.
 pub fn tailor(
@@ -860,7 +886,18 @@ pub fn tailor(
     replies: &[Reply],
     person: &Person,
 ) -> Result<Tailored, String> {
-    let (basis, runner_up) = closest(catalog, script, replies);
+    tailor_with(script, catalog, replies, person, &Extra::default())
+}
+
+/// [`tailor`], with what the person kept from their public work on top (L6.3).
+pub fn tailor_with(
+    script: &Script,
+    catalog: &Catalog,
+    replies: &[Reply],
+    person: &Person,
+    extra: &Extra,
+) -> Result<Tailored, String> {
+    let (basis, runner_up) = closest_with(catalog, script, replies, &extra.scores);
     let mut started = start::spec(
         catalog,
         &Start::Persona {
@@ -889,6 +926,9 @@ pub fn tailor(
             }
         }
         reads.insert(q.id.clone(), (r, text));
+    }
+    for (k, v) in &extra.set {
+        started.spec.set.insert(k.clone(), v.clone());
     }
     // The defaults resolve, or the script names one that doesn't exist.
     crate::defaults::resolve(&started.spec.defaults)?;
@@ -1008,19 +1048,28 @@ pub fn tailor(
         .and_then(|v| v)
         .map(|v| v.trim_matches(['[', ']']).split(", ").count())
         .unwrap_or(0);
-    rows.push(Row {
-        part: "about".to_owned(),
-        gives: if links == 0 {
-            "Nothing researched".to_owned()
-        } else {
-            format!(
-                "{links} {} to research, each result kept only with your OK",
-                if links == 1 { "link" } else { "links" }
-            )
-        },
-        from: (links > 0).then(|| "Research my public work".to_owned()),
-        question: "research".to_owned(),
-    });
+    if let Some((gives, from)) = &extra.about {
+        rows.push(Row {
+            part: "about".to_owned(),
+            gives: gives.clone(),
+            from: from.clone(),
+            question: "research".to_owned(),
+        });
+    } else {
+        rows.push(Row {
+            part: "about".to_owned(),
+            gives: if links == 0 {
+                "Nothing researched".to_owned()
+            } else {
+                format!(
+                    "{links} {} to research, each result kept only with your OK",
+                    if links == 1 { "link" } else { "links" }
+                )
+            },
+            from: (links > 0).then(|| "Research my public work".to_owned()),
+            question: "research".to_owned(),
+        });
+    }
 
     let mut sources: Vec<&str> = started
         .placements

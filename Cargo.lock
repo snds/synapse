@@ -5695,6 +5695,7 @@ dependencies = [
  "sy-write",
  "tempfile",
  "ts-rs",
+ "ureq",
 ]
 
 [[package]]

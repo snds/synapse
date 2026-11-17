@@ -10,7 +10,8 @@
 //!   instructions. The app follows the run with `bridge_run`.
 //! - `interview_said {run}`: what the person sees from that run: the agent's question, or the
 //!   script's own words when the run gave nothing usable.
-//! - `interview_plan {replies, name?}`: the setup the answers make, with no model: Create's spec,
+//! - `interview_plan {replies, name?, found?, bio?}`: the setup the answers make, with no model,
+//!   plus the public-work findings the person kept (`found`) or their pasted bio (L6.3): Create's spec,
 //!   the table of parts and the answers they came from, the size, the files and the Create gate.
 //!   Writing is `create_write` with that spec, as for a persona.
 //!
@@ -149,7 +150,9 @@ pub fn plan(params: &Value) -> Result<Value, String> {
             .unwrap_or_default()
             .to_owned(),
     };
-    let t = interview::tailor(&script, &catalog, &replies, &person)?;
+    // What the person kept from their public work, or the bio they pasted (L6.3).
+    let extra = crate::research::extra(params)?;
+    let t = interview::tailor_with(&script, &catalog, &replies, &person, &extra)?;
     let mut planned = crate::creates::call("create_plan", &json!({"spec": t.started.spec}))?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let built = sy_plan::create::build(&t.started.spec, &date)?;
