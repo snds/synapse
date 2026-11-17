@@ -98,7 +98,7 @@ pub struct Surface {
     pub store: Store,
     /// Where harness runs are recorded.
     pub runs: PathBuf,
-    /// The session-rule and notice records (`<dir>/session-rules`, `<dir>/notices`), when any.
+    /// The session-rule and notice records (`<workspace>/.sy/session-rules`, `.sy/notices`; L3.8), when any.
     pub records: Option<PathBuf>,
     /// The workspace's contract file.
     pub contract: String,
@@ -131,7 +131,7 @@ impl Surface {
             layout,
             store: Store::at(&db.with_extension("proposals")),
             runs: db.with_extension("runs"),
-            records: Some(db.with_extension("records")).filter(|d| d.is_dir()),
+            records: Some(root.join(sy_model::notice::RECORDS)).filter(|d| d.is_dir()),
             db,
             contract: sy_surface::contract::CONTRACT_FILE.to_owned(),
             now: local_now,
