@@ -76,6 +76,13 @@ pub const STEPS: &[&str] = &[
                            from_session TEXT NOT NULL, at INTEGER NOT NULL, json TEXT NOT NULL);
      CREATE INDEX handoffs_state ON handoffs (state);
      CREATE TABLE handoff_leases (lease TEXT PRIMARY KEY, handoff TEXT NOT NULL);",
+    // 6 (L5.9): the transport. Each paired device's cursors and route, and the read view of its
+    // stream. Only `sy_hub::transport` writes them, from batches it has checked.
+    "CREATE TABLE peers (device TEXT PRIMARY KEY, read_through INTEGER NOT NULL DEFAULT 0,
+                        acked INTEGER NOT NULL DEFAULT 0, got_n INTEGER NOT NULL DEFAULT 0, gap INTEGER NOT NULL DEFAULT 0,
+                        route TEXT, sent_at INTEGER, heard TEXT, seen_at INTEGER);
+     CREATE TABLE remote_events (device TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL,
+                                 json TEXT NOT NULL, PRIMARY KEY (device, seq));",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

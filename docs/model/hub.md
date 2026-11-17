@@ -40,7 +40,7 @@ It sits in the app's data folder, in `…/sy/sessions/`, where the registry alwa
 Each change to the tables is one more entry in `sy_hub::store::STEPS`.
 Each step runs once, in order, and `PRAGMA user_version` records how far the file has got.
 Never edit a step that has shipped; add a new one.
-Step 2 is leases (L5.4); step 3 is the notice seen marks (L5.2, `sy_hub::seen`). Step 4 is the event stream's `data` column (L5.8); step 5 is handoffs and the family tree (L5.7).
+Step 2 is leases (L5.4); step 3 is the notice seen marks (L5.2, `sy_hub::seen`). Step 4 is the event stream's `data` column (L5.8); step 5 is handoffs and the family tree (L5.7); step 6 is the transport's peers and read view (L5.9).
 
 A file from a newer Synapse is refused and left alone.
 
@@ -88,7 +88,7 @@ In code, `sy_hub::ledger::read` returns every entry, oldest first.
 | L5.4 leases | A new schema step for a `leases` table, beside `claims` |
 | L5.7 handoffs | Built: [handoffs.md](handoffs.md). Schema step 5 adds the family tree and handoffs; the ledger gains `handoff`, `handoff-accepted`, `handoff-cancelled`, `handoff-lapsed`, `lease-passed` and `family` |
 | L5.8 the event stream | The per-device `seq` and the log. Built: [events.md](events.md). What leaves is a signed batch with the persona walls applied, not the ledger's ref |
-| L5.9 the transport | The refs to send. Only live presence needs the network; claims fall back to git (LS11) |
+| L5.9 the transport | The refs to send. Only live presence needs the network; claims fall back to git (LS11). Built: [transport.md](transport.md); schema step 6 is its peers and read view |
 
 The ledger keeps every repository's entries for this machine together.
 Before sync sends any of it, it must apply the persona walls (D15): an employer repository's entries stay on the work machine.
