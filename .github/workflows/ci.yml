@@ -169,6 +169,12 @@ jobs:
       - name: Design-system ratchet (dsa, against Unicron)
         working-directory: app
         run: npm run ds:ratchet
+      - name: Phone web app type-check, build and tests (L5.13, L5.14)
+        working-directory: pwa
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm test
       - name: The shared release scripts, at the commit the app pins
         uses: actions/checkout@v5
         with:

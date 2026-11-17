@@ -26,6 +26,7 @@ Usage: sy-relay [options]
   --lan-link-minutes N  how long after start a home relay not linked yet links from the local
                         network with no code; 0 always asks for the code
                         (SY_RELAY_LAN_LINK_MINUTES, default 30)
+  --pwa DIR             serve the phone web app's built files from DIR (SY_RELAY_PWA)
   --health              ask the running relay on this machine whether it is well, and exit 0 if
                         so (for a container's health check)
 
@@ -75,6 +76,7 @@ fn run() -> Result<(), String> {
         cfg.push_subject = v;
     }
     cfg.public_url = env("SY_RELAY_PUBLIC_URL");
+    cfg.pwa = env("SY_RELAY_PWA").map(PathBuf::from);
     if let Some(v) = env("SY_RELAY_LAN_LINK_MINUTES") {
         cfg.lan_link_secs = num("SY_RELAY_LAN_LINK_MINUTES", &v)? * 60;
     }
@@ -103,6 +105,7 @@ fn run() -> Result<(), String> {
             "--trust-forwarded" => cfg.trust_forwarded = true,
             "--push-subject" => cfg.push_subject = value()?,
             "--public-url" => cfg.public_url = Some(value()?),
+            "--pwa" => cfg.pwa = Some(PathBuf::from(value()?)),
             "--lan-link-minutes" => cfg.lan_link_secs = num(&a, &value()?)? * 60,
             "--health" => health = true,
             other => return Err(format!("{other}: not an option (see --help)")),

@@ -747,6 +747,7 @@ pub mod links;
 pub mod logwatch;
 pub mod order;
 pub mod pair;
+pub mod phone;
 pub mod registry;
 pub mod roster;
 pub mod score;

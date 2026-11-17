@@ -123,6 +123,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/PhoneAsk.ts",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/RelayKind.ts",
    "kinds": {
     "mention": 1
@@ -672,6 +679,13 @@
    "path": "crates/sy-hub/src/links.rs",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/phone.rs",
+   "kinds": {
+    "path": 1
    }
   },
   {
@@ -1801,6 +1815,34 @@
   },
   {
    "root": "repo",
+   "path": "pwa/public/sw.js",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/app/PhoneApp.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/app/demo.ts",
+   "kinds": {
+    "path": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/app/sheets.tsx",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "pwa/src/index.css",
    "kinds": {
     "path": 1
@@ -1818,6 +1860,13 @@
    "path": "pwa/src/pair/passkey.ts",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/phone/view.ts",
+   "kinds": {
+    "mention": 2
    }
   },
   {

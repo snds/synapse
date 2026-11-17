@@ -3,13 +3,14 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "The phone web app (plan 18 §6.5): for now its pairing pages (L5.13); L5.14 builds the rest.",
+  "description": "The phone web app (plan 18 §6.5): pairing (L5.13), then sessions, approvals, alerts and devices behind a passkey (L5.14).",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@noble/ciphers": "2.4.0",
     "@unicron/tokens": "file:../app/vendor/unicron/unicron-tokens-1.1.0.tgz",
     "@unicron/ui": "file:../app/vendor/unicron/unicron-ui-1.1.0.tgz",
     "react": "^19.1.0",

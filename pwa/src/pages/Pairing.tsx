@@ -181,7 +181,14 @@ export function Pairing() {
           try {
             const vault = indexedDbVault();
             const mode = await savePasskey(webAuthn(brand.name), vault, stage.keys, `${brand.name} on this phone`);
-            if (stage.answer?.kind === "welcome") await vault.set("roster", { you: stage.answer.you, by: stage.answer.by, roster: stage.answer.roster });
+            if (stage.answer?.kind === "welcome") {
+              const t = stage.joining.ticket;
+              await vault.set("roster", {
+                you: stage.answer.you, by: stage.answer.by, roster: stage.answer.roster,
+                // Where the phone web app (L5.14) signs in, and the names it shows.
+                relay: stage.answer.relayLink, pairedVia: t.relay, workspace: t.workspace,
+              });
+            }
             setStage({ at: "done", mode });
           } catch (e) {
             setError((e as Error).message);
@@ -197,6 +204,7 @@ export function Pairing() {
     );
   } else if (stage.at === "done") {
     body = title("Paired", "This phone is paired", `Face ID opens ${brand.name} from now on.`);
+    footer = <Button block onClick={() => location.assign("/")}>{`Open ${brand.name}`}</Button>;
   } else {
     body = title("Pairing", stage.title, "Make a new code on the Mac to try again.");
   }

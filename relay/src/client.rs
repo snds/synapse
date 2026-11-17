@@ -423,6 +423,10 @@ impl Mailbox for Client {
         self.leave(to, frame, None)
     }
 
+    fn put_notify(&self, to: &str, frame: &[u8], kind: &str) -> Result<(), String> {
+        self.leave(to, frame, Some(kind))
+    }
+
     fn take(&self, me: &str) -> Result<Vec<Vec<u8>>, String> {
         if me != self.device {
             return Err("a mailbox is read only by its own device".to_owned());

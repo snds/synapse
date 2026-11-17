@@ -101,6 +101,6 @@ fake authenticator; a real passkey needs a real device.
   relay's address and a `sy_relay::client::PairBox`, and admits each paired device to the relay
   workspace (`Client::admit`, as `relay/tests/pair.rs` does). Until then `pair_start` says no relay
   is set up.
-- **The phone app** (L5.14): home, sessions, approvals checked with `roster::allows`.
+- **The phone app** (L5.14): built; see [phone.md](phone.md). Approvals are checked with `roster::allows`.
 - **Device removal** (L5.18): removal after the 24 hours, and key rotation. A desktop removed and
   paired again needs a new key.

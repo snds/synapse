@@ -87,6 +87,9 @@ pub struct Config {
     /// Count loopback as the local network for linking (tests only: on a server, loopback can be a
     /// tunnel's own end).
     pub lan_loopback: bool,
+    /// The phone web app's built files (`pwa/dist`, L5.14). When set, the relay serves them at
+    /// every path outside `/v1/` and `/healthz`, so a scanned QR opens the app from the relay.
+    pub pwa: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -115,6 +118,7 @@ impl Default for Config {
             public_url: None,
             lan_link_secs: 30 * 60,
             lan_loopback: false,
+            pwa: None,
         }
     }
 }
@@ -213,6 +217,52 @@ impl From<String> for Fail {
 enum Reply {
     Json(u16, Vec<u8>),
     Bytes(Vec<u8>),
+    /// A file of the phone web app: its type, whether it may be cached, and its bytes.
+    File(&'static str, bool, Vec<u8>),
+}
+
+/// A file of the phone web app (L5.14), for a path outside the API. Only files inside the folder
+/// are served; a path with no file extension (`/pair`, `/sessions`) gets `index.html`, so the app
+/// routes it. Hashed build files may be cached for a year; the page and the service worker never.
+fn pwa_file(dir: &std::path::Path, path: &str) -> Result<Reply, Fail> {
+    let rel = path.trim_start_matches('/');
+    let bad = !rel.is_empty()
+        && rel
+            .split('/')
+            .any(|p| p.is_empty() || p.starts_with('.') || p.contains('\\') || p.contains('%'));
+    if bad {
+        return Err(Fail::new(404, "not found"));
+    }
+    let last = rel.rsplit('/').next().unwrap_or("");
+    let (file, ext) = match last.rsplit_once('.') {
+        Some((_, e)) if !rel.is_empty() => (rel.to_owned(), e.to_ascii_lowercase()),
+        _ => ("index.html".to_owned(), "html".to_owned()),
+    };
+    let ctype = match ext.as_str() {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "webmanifest" => "application/manifest+json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "txt" => "text/plain; charset=utf-8",
+        _ => return Err(Fail::new(404, "not found")),
+    };
+    let root = dir
+        .canonicalize()
+        .map_err(|_| Fail::new(404, "not found"))?;
+    let full = root
+        .join(&file)
+        .canonicalize()
+        .map_err(|_| Fail::new(404, "not found"))?;
+    if !full.starts_with(&root) || !full.is_file() {
+        return Err(Fail::new(404, "not found"));
+    }
+    let bytes = std::fs::read(&full).map_err(|_| Fail::new(404, "not found"))?;
+    Ok(Reply::File(ctype, file.starts_with("assets/"), bytes))
 }
 
 fn json<T: Serialize>(code: u16, v: &T) -> Result<Reply, Fail> {
@@ -424,6 +474,23 @@ fn answer(state: &State, mut req: Request) {
         Ok(Reply::Bytes(b)) => {
             Response::from_data(b).with_header(ctype("application/octet-stream"))
         }
+        Ok(Reply::File(t, cache, b)) => Response::from_data(b)
+            .with_header(ctype(t))
+            .with_header(
+                Header::from_bytes(
+                    "Cache-Control",
+                    if cache {
+                        "public, max-age=31536000, immutable"
+                    } else {
+                        "no-cache"
+                    },
+                )
+                .expect("a fixed header is valid"),
+            )
+            .with_header(
+                Header::from_bytes("X-Content-Type-Options", "nosniff")
+                    .expect("a fixed header is valid"),
+            ),
         Err((Fail(code, why), wait)) => {
             let mut r = Response::from_data(
                 serde_json::to_vec(&Problem { error: why }).unwrap_or_default(),
@@ -479,6 +546,10 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
         ("POST", ["v1", "workspaces"]) => create(state, req, ip, &url, body),
         ("POST", ["v1", "pair", name]) => pair_put(state, name, body),
         ("POST", ["v1", "pair", name, "take"]) => pair_take(state, name),
+        ("GET", _) if parts.first() != Some(&"v1") && cfg.pwa.is_some() => pwa_file(
+            cfg.pwa.as_deref().unwrap_or(std::path::Path::new(".")),
+            path,
+        ),
         _ => {
             let (ws, me) = authed(state, req, &method, &url, body)?;
             sweep(state);

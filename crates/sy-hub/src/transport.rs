@@ -85,6 +85,12 @@ pub trait Link {
     fn route(&self) -> Route;
     /// Hands one frame to the device `to`. An error means it can't be reached this way now.
     fn send(&self, to: &str, frame: &[u8]) -> Result<(), String>;
+    /// Hands one frame to `to` and asks for a push of `kind` to its phone (L5.14). Only the relay
+    /// pushes; any other link just sends.
+    fn send_notify(&self, to: &str, frame: &[u8], kind: &str) -> Result<(), String> {
+        let _ = kind;
+        self.send(to, frame)
+    }
     /// The frames that arrived for this device since the last call.
     fn take(&self) -> Result<Vec<Vec<u8>>, String>;
     /// For a link that goes through a git remote: its git folder, so the persona walls can class
@@ -139,6 +145,11 @@ pub struct SyncReport {
     pub refused: Vec<String>,
     /// Links that couldn't be read or written, in a sentence each.
     pub down: Vec<String>,
+    /// Each paired phone this round had something new for, and the route its frame took: only
+    /// ever the relay (L5.14). A phone isn't a hub, so it is never in `sent`.
+    pub phones: Vec<(String, Option<Route>)>,
+    /// What the phones decided this round (L5.14, LS15). Refused decisions are in `refused`.
+    pub decided: Vec<crate::phone::Decided>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -268,6 +279,19 @@ impl Transport {
             match l.take() {
                 Ok(frames) => {
                     for f in frames {
+                        // A phone's frame: how far it has read, and its decisions (L5.14).
+                        if let Some(p) = crate::phone::from_phone(&self.store, &f)? {
+                            match crate::phone::receive(&self.store, &self.key, &self.me, &p, &f) {
+                                Ok((done, refused)) => {
+                                    report.decided.extend(done);
+                                    report.refused.extend(refused);
+                                }
+                                Err(e) => report
+                                    .refused
+                                    .push(format!("a frame from {}: {e}", p.device)),
+                            }
+                            continue;
+                        }
                         match self.receive(&peers, &f, l.route(), &mut report.refused) {
                             Ok(Some(g)) => report.received.push(g),
                             Ok(None) => {}
@@ -308,7 +332,64 @@ impl Transport {
             .map_err(err)?;
             report.sent.push((device.clone(), went));
         }
+        self.phones(&mut report)?;
         Ok(report)
+    }
+
+    /// Each paired phone gets this hub's view when it changed, by the relay only (L5.14): a phone
+    /// has no direct route, and its frames never go into a git remote.
+    fn phones(&self, report: &mut SyncReport) -> Result<(), String> {
+        for p in crate::phone::phones(&self.store)? {
+            let made = crate::phone::down_frame(
+                &self.store,
+                &self.key,
+                &self.me,
+                &p,
+                self.walls.as_ref(),
+                self.signer.as_ref(),
+            );
+            let (frame, notify) = match made {
+                Ok(Some(f)) => f,
+                Ok(None) => continue,
+                Err(e) => {
+                    report
+                        .refused
+                        .push(format!("a frame for {}: {e}", p.device));
+                    continue;
+                }
+            };
+            let mut went = None;
+            for l in self.usable().filter(|l| l.route() == Route::Relay) {
+                let sent = if notify {
+                    l.send_notify(&p.device, &frame, crate::phone::PUSH_KIND)
+                } else {
+                    l.send(&p.device, &frame)
+                };
+                match sent {
+                    Ok(()) => {
+                        went = Some(Route::Relay);
+                        break;
+                    }
+                    Err(e) => report.down.push(format!("relay to {}: {e}", p.device)),
+                }
+            }
+            if went.is_some() {
+                if notify {
+                    crate::phone::notified(&self.store)?;
+                }
+                let conn = self.store.open()?;
+                conn.execute(
+                    "UPDATE peers SET route = 'relay', sent_at = ?2 WHERE device = ?1",
+                    params![p.device, now() as i64],
+                )
+                .map_err(err)?;
+            } else {
+                // Nothing reached it: send the view again next round.
+                crate::phone::resend(&self.store, &p.device)?;
+            }
+            report.phones.push((p.device, went));
+        }
+        Ok(())
     }
 
     /// The transport's state, for screen SY-71.

@@ -46,6 +46,8 @@ struct Net {
     down: bool,
     lose: usize,
     seen: Vec<Vec<u8>>,
+    /// The pushes asked for: to whom, and the kind word (L5.14).
+    notified: Vec<(String, String)>,
 }
 
 /// Frames handed over in memory between hubs in one process. Clones share one network.
@@ -77,6 +79,11 @@ impl MemoryNet {
     /// Loses the next `n` frames sent, as a bad network would.
     pub fn lose_next(&self, n: usize) {
         lock(&self.net).lose = n;
+    }
+
+    /// The pushes senders asked for, in order: to whom and the kind word, as a relay would send them.
+    pub fn notified(&self) -> Vec<(String, String)> {
+        lock(&self.net).notified.clone()
     }
 
     /// Every frame that crossed this network, in order: what its operator could see.
@@ -126,6 +133,14 @@ impl Link for MemoryLink {
         self.net.put(to, frame)
     }
 
+    fn send_notify(&self, to: &str, frame: &[u8], kind: &str) -> Result<(), String> {
+        if self.route == Route::Relay {
+            Mailbox::put_notify(&self.net, to, frame, kind)
+        } else {
+            self.net.put(to, frame)
+        }
+    }
+
     fn take(&self) -> Result<Vec<Vec<u8>>, String> {
         self.net.take_for(&self.me)
     }
@@ -150,6 +165,12 @@ pub trait Mailbox {
     fn put(&self, to: &str, frame: &[u8]) -> Result<(), String>;
     /// Takes every frame left for `me`.
     fn take(&self, me: &str) -> Result<Vec<Vec<u8>>, String>;
+    /// Leaves a frame for `to` and asks the relay to push `to`'s phone a count of `kind` (L5.14:
+    /// `approval`). The push says only the kind and a count. A mailbox with no push just leaves it.
+    fn put_notify(&self, to: &str, frame: &[u8], kind: &str) -> Result<(), String> {
+        let _ = kind;
+        self.put(to, frame)
+    }
 }
 
 impl Mailbox for MemoryNet {
@@ -159,6 +180,14 @@ impl Mailbox for MemoryNet {
 
     fn take(&self, me: &str) -> Result<Vec<Vec<u8>>, String> {
         self.take_for(me)
+    }
+
+    fn put_notify(&self, to: &str, frame: &[u8], kind: &str) -> Result<(), String> {
+        MemoryNet::put(self, to, frame)?;
+        lock(&self.net)
+            .notified
+            .push((to.to_owned(), kind.to_owned()));
+        Ok(())
     }
 }
 
@@ -190,6 +219,10 @@ impl Link for RelayLink {
 
     fn send(&self, to: &str, frame: &[u8]) -> Result<(), String> {
         self.mailbox.put(to, frame)
+    }
+
+    fn send_notify(&self, to: &str, frame: &[u8], kind: &str) -> Result<(), String> {
+        self.mailbox.put_notify(to, frame, kind)
     }
 
     fn take(&self) -> Result<Vec<Vec<u8>>, String> {

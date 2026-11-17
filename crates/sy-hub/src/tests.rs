@@ -1934,5 +1934,6 @@ mod handoff;
 mod hub;
 mod lease;
 mod pair;
+mod phone;
 mod stream;
 mod transport;
