@@ -86,7 +86,7 @@ function CatalogTable({ rows, open, onOpen }: { rows: ReturnType<typeof grouped>
                       ev.stopPropagation();
                       onOpen(e);
                     }}
-                    className="type-ui w-fit text-left outline-none underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    className="type-ui hit-area w-fit text-left outline-none underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {e.title}
                   </button>

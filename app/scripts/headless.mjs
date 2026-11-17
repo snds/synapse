@@ -2,12 +2,33 @@
 // machine, over its DevTools protocol. No browser is downloaded and no test framework is needed.
 // CHROME=<path> picks the browser.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Which screen's turn a piece of work belongs to (walk); see `page` in `launch`. */
+const turn = new AsyncLocalStorage();
+
+/** How long one screen may take before it's given up on, in ms (SCREEN_MS overrides). */
+export const SCREEN_MS = Number(process.env.SCREEN_MS) || 45_000;
+/**
+ * The extra a fresh window gets: it waits for the sample's interruptions (the last comes 10 s
+ * in) and for their toasts to leave before the screen itself starts.
+ */
+export const ARRIVE_MS = Number(process.env.ARRIVE_MS) || 45_000;
+
+/** Rejects with `what` once `ms` have passed, unless `work` settles first. */
+function limit(work, ms, what) {
+  let timer;
+  const out = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error(what), { timedOut: true })), ms);
+  });
+  return Promise.race([work, out]).finally(() => clearTimeout(timer));
+}
 
 // Script for the page, as text: what a screen's `open` and an interruption's steps are written with.
 
@@ -124,6 +145,7 @@ export async function launch(chromePath, { width, height, profile: prefix }) {
     "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank",
   ]);
   let cdp;
+  const browser = { turn: 0 };
   const close = async () => {
     cdp?.close();
     // Chrome writes to its profile while it shuts down: wait for it, then clean up, best effort.
@@ -136,12 +158,21 @@ export async function launch(chromePath, { width, height, profile: prefix }) {
       // A leftover temporary folder isn't a failed check.
     }
   };
+  browser.close = close;
   try {
     const [, wsUrl] = await waitFor(chrome.stderr, /DevTools listening on (ws:\/\/\S+)/, 30_000);
     cdp = await connect(wsUrl);
     const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
-    const page = (method, params) => cdp.send(method, params, sessionId);
+    // A screen given up on (walk's time limit) may still have script waiting on the page. Each
+    // screen's work runs under its own turn number (`turn`); a call from an earlier turn is refused,
+    // so what was left behind can't act on the screens after it.
+    const page = (method, params) => {
+      const mine = turn.getStore();
+      if (mine !== undefined && mine !== browser.turn) return Promise.reject(new Error("abandoned: this screen ran out of time"));
+      if (process.env.SY_TRACE) console.log(`    cdp ${method} ${String(params?.expression ?? params?.url ?? "").replace(/\s+/g, " ").slice(0, 110)}`);
+      return cdp.send(method, params, sessionId);
+    };
     await page("Page.enable");
     await page("Runtime.enable");
     const evaluate = async (expression) => {
@@ -149,7 +180,10 @@ export async function launch(chromePath, { width, height, profile: prefix }) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result.value;
     };
-    const browser = { cdp, sessionId, page, evaluate, close };
+    browser.cdp = cdp;
+    browser.sessionId = sessionId;
+    browser.page = page;
+    browser.evaluate = evaluate;
     await resize(browser, { width, height, deviceScaleFactor: 1, mobile: false });
     return browser;
   } catch (e) {
@@ -300,15 +334,36 @@ export async function arrive(browser, baseUrl, screen, interruptions, each = asy
  * `screen`, the first time each one shows; `at.screen(screen)` once a screen is on show and in
  * reach; `at.failed(screen, error)` when it couldn't be reached; `at.missing(name)` for an
  * interruption that never showed.
+ *
+ * Every screen has a time limit (`SCREEN_MS`, plus `ARRIVE_MS` when it opens a fresh window). A
+ * screen that runs out of time is a failure that names it, the script still running on its page
+ * is stopped, and the walk goes on in a fresh window. `opts.deadline` (a Date.now() time) is the
+ * whole run's cap: a screen not started by then is a failure too. `opts.label` starts each line
+ * the walk prints: every screen's name as it starts and as it ends, with how long it took.
  */
-export async function walk(browser, baseUrl, screens, interruptions, at) {
+export async function walk(browser, baseUrl, screens, interruptions, at, opts = {}) {
   const { evaluate } = browser;
+  const label = opts.label ? `${opts.label} ` : "";
+  const deadline = opts.deadline ?? Infinity;
   const seen = new Set();
   let fresh = true;
+  let n = 0;
   for (const screen of screens) {
+    n++;
+    const where = `${label}[${n}/${screens.length}] ${screen.name}`;
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      console.log(`${where}: not started, the run's time cap was reached`);
+      await at.failed(screen, new Error("not checked: the run's time cap was reached before this screen"));
+      continue;
+    }
     // An entry with a size of its own is shown at that size, and the window goes back after.
     const home = browser.metrics;
-    try {
+    const started = Date.now();
+    const ms = Math.min(left, SCREEN_MS + (fresh ? ARRIVE_MS : 0));
+    console.log(`${where}: start`);
+    const mine = ++browser.turn;
+    const work = turn.run(mine, async () => {
       if (screen.viewport) await resize(browser, { ...home, ...screen.viewport });
       if (fresh) {
         fresh = false;
@@ -322,13 +377,29 @@ export async function walk(browser, baseUrl, screens, interruptions, at) {
       if (!(await evaluate(`!!document.querySelector("main")`))) throw new Error("the screen never rendered (no <main>)");
       if (!screen.open && (await evaluate(COVERED))) throw new Error("a dialog covers the screen, so what's behind it can't be seen or checked");
       await at.screen(screen);
+    });
+    let outcome = "done";
+    try {
+      await limit(work, ms, `timed out after ${Math.round(ms / 1000)} s (the screen's time limit); it hung while opening or checking`);
     } catch (e) {
       fresh = true;
+      outcome = `FAILED (${e.message})`;
+      if (e.timedOut) {
+        // Turn the walk's page over: what the screen left waiting is refused from here on, and
+        // script still running on the page (a loop that never ends) is stopped.
+        browser.turn++;
+        work.catch(() => {});
+        await limit(browser.page("Runtime.terminateExecution"), 5000, "").catch(() => {});
+      }
       await at.failed(screen, e);
     }
-    if (screen.viewport) await resize(browser, home).catch(() => {});
-    // Back to the ordinary sample for the screens after it (a fresh window starts there anyway).
-    if (screen.sample) await evaluate(sample()).catch(() => {});
+    console.log(`${where}: ${outcome} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    const after = ++browser.turn;
+    await turn.run(after, async () => {
+      if (screen.viewport) await limit(resize(browser, home), 5000, "").catch(() => {});
+      // Back to the ordinary sample for the screens after it (a fresh window starts there anyway).
+      if (screen.sample) await limit(evaluate(sample()), 5000, "").catch(() => {});
+    });
     if (screen.open) fresh = true;
   }
 }

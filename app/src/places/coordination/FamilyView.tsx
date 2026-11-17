@@ -133,7 +133,8 @@ export function FamilyView({ views }: { views: ReactNode }) {
                             d={d}
                             state={chosen ? "selected" : n.state === "live" || n.state === "waiting" ? "ran" : "idle"}
                             tabbable={chosen}
-                            name={`${title(n)}, ${HOW[n.member.how].toLowerCase()} at ${clock(n.member.began)}, ${NODE_STATE[n.state] ?? n.state}`}
+                            // The words on show, in their order (WCAG 2.5.3, label in name), then the state beside it.
+                            name={`${HOW[n.member.how]}, ${clock(n.member.began)}${!chosen && (n.state === "live" || n.state === "waiting") ? ", ran" : ""}: ${title(n)}, ${NODE_STATE[n.state] ?? n.state}`}
                             describedBy=""
                             onChoose={() => void navigate({ search: (prev) => ({ ...prev, session: n.member.session }), replace: true })}
                             onFocus={() => {}}

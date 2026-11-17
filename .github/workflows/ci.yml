@@ -158,7 +158,9 @@ jobs:
           npm run build
       - name: Accessibility (S10's automated half, axe-core on every screen)
         working-directory: app
-        # The runner's Chrome, headless; WebGL in software for the graph.
+        # The runner's Chrome, headless; WebGL in software for the graph. Each screen has its own
+        # limit and the run caps itself at 35 minutes (scripts/a11y.mjs); this is the backstop.
+        timeout-minutes: 40
         run: npm run a11y
       - name: The app's theme, measured (Unicron's unicron-contrast; misses named in src/contrast-exceptions.json)
         working-directory: app

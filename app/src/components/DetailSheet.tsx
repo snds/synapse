@@ -147,7 +147,7 @@ export function SheetSection({ title, count, defaultOpen = false, children }: {
 }) {
   return (
     <details open={defaultOpen} className="group border-b last:border-b-0">
-      <summary className="type-group-title flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 outline-none select-none hover:bg-state-hover focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+      <summary className="type-group-title flex min-h-10 pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-2 px-4 outline-none select-none hover:bg-state-hover focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
         <span className="flex text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none">
           <Icon name="chevron--right" />
         </span>

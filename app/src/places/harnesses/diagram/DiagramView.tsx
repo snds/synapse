@@ -229,7 +229,10 @@ export function HarnessCanvas({ graph, states, run, onSelect, chosen }: {
   const edgeState = (e: (typeof dg.edges)[number]) => (pulsing(e) ? "pulse" : boxes && edgeRan(e, boxes) ? "ran" : "idle");
   const named = (d: (typeof dg.nodes)[number]) => {
     const word = RUN[boxes?.[d.id] ?? "idle"]?.word;
-    return word ? `${nodeName(d)}, ${word.toLowerCase()}` : nodeName(d);
+    if (!word) return nodeName(d);
+    // The run's word goes where the node shows it, after the head line, so the name holds the
+    // words on show in their order (WCAG 2.5.3, label in name).
+    return d.kind === "group" ? `${nodeName(d)}, ${word.toLowerCase()}` : nodeName({ ...d, label: `${d.label} // ${word.toLowerCase()}` });
   };
   const showMap = size.w > 0 && overflows(view, dg.width, dg.height, size.w, size.h);
   const hint = `${base}-hint`;
