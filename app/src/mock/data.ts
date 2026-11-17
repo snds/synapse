@@ -20,6 +20,7 @@ import type { ToolInfo, ToolJob } from "@/lib/tools";
 import { importsApi } from "@/mock/imports";
 import { mergeApi } from "@/mock/merge";
 import { startApi } from "@/mock/start";
+import { interviewApi } from "@/mock/interview";
 import { chatApi } from "@/mock/chat";
 import { adoptApi } from "@/mock/adopt";
 import { sourcesApi } from "@/mock/sources";
@@ -268,6 +269,7 @@ const sampleDevice: { region: string | null; autostart: boolean } = { region: nu
 function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
   const imported = importsApi(method, p) ?? mergeApi(method, p) ?? startApi(method, p) ?? settingsApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals) ?? holdingApi(method, p, sampleProposals) ?? sourcesApi(method, p, sampleProposals);
+  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? startApi(method, p) ?? interviewApi(method, p) ?? settingsApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals) ?? holdingApi(method, p, sampleProposals);
   if (imported !== undefined) return imported;
   switch (method) {
     case "overview":

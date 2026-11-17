@@ -4,6 +4,8 @@
 // - The starter personas (SY-85): all nine at once, none marked recommended.
 // - Blank (SY-86): the skeleton as a small tree, and what each part is for.
 // - After a pick: the person's name, then the files and the write (the preview, SY-87, is L6.7).
+// - The interview (L6.2, SY-82) and the setup it builds (SY-84) are in InterviewView; its result
+//   comes back here as the pick `interview`, named and written like a persona's.
 // The engine's `start_options` and `start_plan` (sy_plan::start) give every card, part and count.
 //
 // Unicron parts the designs use that the code library doesn't have yet: Candidate Card (drawn here
@@ -25,7 +27,8 @@ import type { Spec } from "@/lib/create";
 import { api } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
 import { evidence, index, isPick, partRow, shared } from "@/lib/start";
-import { CREATE_PATH, IMPORT_PATH } from "@/places/workspaces/route";
+import { IMPORT_PATH } from "@/places/workspaces/route";
+import { Interview, Setup, hasSavedInterview, useInterviewPreview } from "./InterviewView";
 import { PATH, type Search } from "./route";
 
 type StartPlan = {
@@ -48,6 +51,8 @@ const planQuery = (start: string, name = "") => ({
 export function StartView() {
   const { view, pick }: Search = useSearch({ from: PATH });
   if (view === "personas") return <Personas />;
+  if (view === "interview") return <Interview />;
+  if (view === "setup") return <Setup />;
   if (view === "blank") return <Blank />;
   if (view === "preview" && pick) return <Picked pick={pick} />;
   return <Welcome />;
@@ -58,7 +63,7 @@ export function StartView() {
  * frame's own page gutters (48 at 1440) hold it; the page adds 72 more, so the content starts at
  * 120 as drawn. With the window buttons over the top row, the lockup starts at 96.
  */
-function Frame({ step, action, footer, children }: { step?: { current: number; total: number; title: string }; action?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode }) {
+export function Frame({ step, action, footer, children }: { step?: { current: number; total: number; title: string }; action?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode }) {
   const frame = useAppFrame();
   const own = useTitleBar();
   return (
@@ -75,7 +80,7 @@ function Frame({ step, action, footer, children }: { step?: { current: number; t
 }
 
 /** A page's head: the overline, the title, one line. */
-function Head({ overline, title, line, hero }: { overline: string; title: string; line: string; hero?: boolean }) {
+export function Head({ overline, title, line, hero }: { overline: string; title: string; line: string; hero?: boolean }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="type-overline text-text-label">{overline}</p>
@@ -120,7 +125,7 @@ function Welcome() {
           <Choice
             n={1} recommended name="Answer a few questions" meta="About 15 minutes · live agent" badge={<Badge>Recommended</Badge>}
             lines={["Builds a setup tailored to your answers", "Asks a follow-up only when an answer is vague", "Can research your public work, with your OK"]}
-            action={<Link to={CREATE_PATH} className={cn(buttonVariants({}))}>Start the interview</Link>}
+            action={<Link to={PATH} search={{ view: "interview" }} className={cn(buttonVariants({}))}>{hasSavedInterview() ? "Continue the interview" : "Start the interview"}</Link>}
           />
           <Choice
             n={2} name="Pick a starter persona" meta={`About 3 minutes · ${personas ?? 9} to choose from`}
@@ -175,7 +180,7 @@ function Personas() {
           </div>
           <div className="flex flex-col gap-4 md:flex-row md:items-center">
             <p className="type-caption flex-1 text-text-secondary">{shared(o)}</p>
-            <Link to={CREATE_PATH} className={cn(buttonVariants({ variant: "secondary" }))}>Take the interview instead</Link>
+            <Link to={PATH} search={{ view: "interview" }} className={cn(buttonVariants({ variant: "secondary" }))}>Take the interview instead</Link>
           </div>
         </>
       ) : null}
@@ -254,15 +259,18 @@ function Picked({ pick }: { pick: string }) {
   const options = useQuery(optionsQuery);
   const [name, setName] = useState("");
   const [given, setGiven] = useState("");
-  const plan = useQuery({ ...planQuery(pick, given), enabled: !!given && isPick(pick, options.data) });
+  const interview = pick === "interview";
+  const picked = useQuery({ ...planQuery(pick, given), enabled: !interview && !!given && isPick(pick, options.data) });
+  const tailored = useInterviewPreview(interview ? given : "");
+  const plan = interview ? tailored : picked;
   const persona = options.data?.personas.find((p) => p.id === pick);
-  const title = pick === "blank" ? "A blank workspace" : (persona?.name ?? pick);
-  const back = pick === "blank" ? "blank" : "personas";
+  const title = interview ? "Your tailored setup" : pick === "blank" ? "A blank workspace" : (persona?.name ?? pick);
+  const back = interview ? "setup" : pick === "blank" ? "blank" : "personas";
   const copies = plan.data?.placements ?? [];
   return (
-    <Frame step={{ current: 2, total: 2, title: "Preview" }} action={exit}>
-      <Head overline={`Step 2 of 2 // ${title}`} title="Your workspace" line="Your name goes in the contract. Nothing is written until you choose where it goes." />
-      {options.data && !isPick(pick, options.data) ? (
+    <Frame step={interview ? { current: 4, total: 4, title: "Preview" } : { current: 2, total: 2, title: "Preview" }} action={exit}>
+      <Head overline={interview ? `Step 4 of 4 // ${title}` : `Step 2 of 2 // ${title}`} title="Your workspace" line="Your name goes in the contract. Nothing is written until you choose where it goes." />
+      {options.data && !interview && !isPick(pick, options.data) ? (
         <EmptyState overline="Start // not found" title={`No starter persona called ${pick}.`} body="Pick one of the nine." actionLabel="See the personas" onAction={() => history.back()} />
       ) : (
         <div className="flex max-w-180 flex-col gap-6">

@@ -51,6 +51,8 @@
 //!   saved and applied whole; `undo` puts it back).
 //! - **Create (Stage 3 item 9):** `create_plan` (the files a profile makes, and the Create gate on a
 //!   trial copy) and `create_write` (into a new folder, then the gate).
+//! - **The interview (L6.2):** `interview_next`, `interview_ask`, `interview_said` and
+//!   `interview_plan` (the tailored setup from the answers, its files and the gate).
 //! - **Skip to a persona or blank (L6.6):** `start_options` (the nine persona cards) and
 //!   `start_plan` (a choice made into Create's spec, its files, skeleton and gate).
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
@@ -1598,6 +1600,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             &req.params,
         )
         .map_err(failed),
+        // The interview (Stage L item L6.2): the next step, said by the agent; the tailored setup.
+        m if m.starts_with("interview_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::interviews::api(crate::bridge::here, &root, m, &req.params).map_err(failed)
+        }
         // Combine through chat (Stage L item L2.8): an overlap's draft, through the bridge.
         m if m.starts_with("overlap_combine_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();

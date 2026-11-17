@@ -11,3 +11,9 @@ test("Starting a workspace opens on the welcome, with a view and a pick in the a
   assert.ok(isStart("/start"));
   assert.ok(!isStart("/welcome"));
 });
+
+test("The interview and its setup have their own views; the interview's result is a pick", () => {
+  assert.equal(validateSearch({ view: "interview" }).view, "interview");
+  assert.equal(validateSearch({ view: "setup" }).view, "setup");
+  assert.deepEqual(validateSearch({ view: "preview", pick: "interview" }), { view: "preview", pick: "interview" });
+});

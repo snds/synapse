@@ -66,5 +66,5 @@ Neither exists yet; that is the open part of L6.7.
 
 ## Open questions
 
-- **The interview button.** "Answer a few questions" opens Stage 3's Create form until the interview (L6.2) is built.
+- **The interview button.** "Answer a few questions" opened Stage 3's Create form until the interview was built. Now it opens the interview (L6.2, [interview.md](interview.md)).
 - **The name.** The skip path asks only for a name, on the step after the pick. The designs put "About you" before the persona step; that step belongs to the interview (L6.2).

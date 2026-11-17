@@ -26,4 +26,8 @@ export default [
   { name: "Start: starter personas", route: "/start?view=personas", sean: { area: "start", screen: "personas", drawn: ["desktop"] } },
   { name: "Start: blank workspace", route: "/start?view=blank", sean: { area: "start", screen: "blank", drawn: ["desktop"] } },
   { name: "Start: after a pick", route: "/start?view=preview&pick=designer", sean: { area: "start", screen: "picked" } },
+  // The interview (Stage L item L6.2): its first question (SY-82). The sample has no agent, so the
+  // question shows in the script's own words. SY-84 needs a finished interview, which the app keeps
+  // in the window's storage; its picture waits for a sample case that holds one.
+  { name: "Start: the interview", route: "/start?view=interview", sean: { area: "start", screen: "interview", drawn: ["desktop"] } },
 ];

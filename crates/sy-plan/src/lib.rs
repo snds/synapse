@@ -23,6 +23,7 @@ pub mod fixback;
 pub mod fixer;
 pub mod handoff;
 pub mod holding;
+pub mod interview;
 pub mod inventory;
 pub mod merge;
 pub mod prepass;

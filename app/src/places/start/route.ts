@@ -1,11 +1,13 @@
 // Starting a workspace (Stage L item L6.6): `/start`, a full window outside the shell. The welcome
 // (SY-80) by default; `view=personas` is the nine starter personas (SY-85), `view=blank` the blank
 // workspace's skeleton (SY-86), and `view=preview&pick=<persona id or blank>` the step after a pick.
+// The interview (L6.2): `view=interview` asks the script (SY-82), `view=setup` shows what the answers
+// built (SY-84), and `view=preview&pick=interview` names and writes it.
 import { oneOf, type Raw } from "../../shared/search-params.ts";
 
 export const PATH = "/start";
 
-export const VIEWS = ["personas", "blank", "preview"] as const;
+export const VIEWS = ["personas", "blank", "preview", "interview", "setup"] as const;
 export type View = (typeof VIEWS)[number];
 
 export type Search = { view?: View; pick?: string };
