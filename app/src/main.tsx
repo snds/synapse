@@ -10,6 +10,7 @@ import { followEngine, followLinks } from "./lib/engine";
 import { arrive } from "./lib/arrive";
 import { followUpdates } from "./lib/updates";
 import { approvals, followApprovals, openApprovals } from "./lib/approvals";
+import { followGuard } from "./lib/guard";
 import { installSyDev } from "./mock/cases";
 
 // The window title comes from the brand file, never from code (D37).
@@ -28,6 +29,8 @@ followUpdates(queries);
 // opens the layer.
 followApprovals(queries);
 void approvals.onOpen(openApprovals);
+// The destructive-tool guard (L1.6, SY-05): an agent's retire or move waits for your yes.
+followGuard(queries);
 // A link to an item opens it (D107). A screen with an `item` marks it itself; otherwise the
 // selected row is what the link pointed at.
 followLinks(async (t) => {

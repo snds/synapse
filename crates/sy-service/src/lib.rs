@@ -11,6 +11,8 @@
 //! - [`api`] and [`server`]: the local API (D96), its methods and its transport.
 //! - [`mcp`]: the MCP tool surface v2 (Stage L item L1.1): ten tools, each tagged read-only,
 //!   creates or destructive (D249), served with `rmcp`.
+//! - [`guard`]: the destructive-tool guard's ask (L1.6, X4): an MCP tool waits here for the
+//!   app's answer, and only the app may give it.
 //! - [`remote`]: remote context, a read-only door for a task on another machine (off by default).
 //! - [`conform`]: fixes drafted when files change, and the guard against fighting other writers.
 //! - [`lock`]: the device data key's provider and the lock state (D93).
@@ -33,6 +35,7 @@ pub mod commit;
 pub mod conform;
 pub mod creates;
 pub mod externals;
+pub mod guard;
 pub mod icon;
 pub mod imports;
 pub mod installs;

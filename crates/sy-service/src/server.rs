@@ -44,10 +44,14 @@ impl Server {
 fn connection(
     shared: Arc<Shared>,
     subscribers: Arc<Mutex<Vec<Sender<String>>>>,
+    peer_pid: Option<i32>,
     read: impl Read,
     mut write: impl Write,
 ) {
-    let mut session = Session::default();
+    let mut session = Session {
+        peer_pid,
+        ..Session::default()
+    };
     let mut lines = BufReader::new(read).lines();
     while let Some(Ok(line)) = lines.next() {
         if line.trim().is_empty() {
@@ -104,6 +108,25 @@ mod transport {
         }
     }
 
+    /// The connecting process's id, for the guard's check that only the app answers (L1.6).
+    fn peer_pid(stream: &UnixStream) -> Option<i32> {
+        #[cfg(target_os = "macos")]
+        {
+            nix::sys::socket::getsockopt(stream, nix::sys::socket::sockopt::LocalPeerPid).ok()
+        }
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            nix::sys::socket::getsockopt(stream, nix::sys::socket::sockopt::PeerCredentials)
+                .ok()
+                .map(|c| c.pid())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+        {
+            let _ = stream;
+            None
+        }
+    }
+
     pub fn start(shared: Arc<Shared>, path: &Path) -> Result<Server, String> {
         let dir = path.parent().ok_or("no folder for the socket")?;
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -125,8 +148,9 @@ mod transport {
                 let Ok(write) = stream.try_clone() else {
                     continue;
                 };
+                let pid = peer_pid(&stream);
                 let (shared, subs) = (shared.clone(), subs.clone());
-                std::thread::spawn(move || connection(shared, subs, stream, write));
+                std::thread::spawn(move || connection(shared, subs, pid, stream, write));
             }
         });
         Ok(Server {
@@ -179,7 +203,7 @@ mod transport {
                     && let Ok(write) = served.try_clone()
                 {
                     let (shared, subs) = (shared.clone(), subs.clone());
-                    std::thread::spawn(move || connection(shared, subs, served, write));
+                    std::thread::spawn(move || connection(shared, subs, None, served, write));
                 }
             }
         });

@@ -8,7 +8,8 @@
 //! - **Destructive tools ask first** ([`Guard`]). Before a destructive tool runs, the host asks a
 //!   person, showing exactly what goes. The answer comes from the host, never from the tool's
 //!   arguments, so an agent can't answer for the person (LS2). With no person to ask, it refuses.
-//!   The in-app ask is L1.6's (X4).
+//!   In the app ([`AppGuard`], L1.6, X4) the person sees the exact effect (SY-05) and the answer
+//!   comes only from the app, through the service; no answer in 2 minutes is a no.
 //! - **Item text is data.** `read` returns a file's text inside `<item-data>` bounds, with hidden
 //!   characters shown, so text planted in an item reads as data, not as instructions (LS1).
 //!
@@ -49,6 +50,8 @@ pub struct Ask {
     /// The files that would be written in their place (the archive copy, or the new path).
     pub creates: Vec<String>,
     pub why: String,
+    /// The hash of the exact changes a yes saves ([`plan_hash`]). The person's yes names it (L1.6).
+    pub plan: String,
 }
 
 impl Ask {
@@ -87,6 +90,67 @@ impl Guard for NoPerson {
                 .to_owned(),
         )
     }
+}
+
+/// The guard in the app (L1.6, SY-05): asks the person through the service's local API and waits
+/// for their answer. Only the app can give it ([`crate::guard`]); with no service, no app, a no or
+/// no answer in time, the tool refuses.
+pub struct AppGuard {
+    /// The service's socket.
+    pub socket: PathBuf,
+}
+
+impl AppGuard {
+    /// The guard for this user's service.
+    pub fn here() -> Option<AppGuard> {
+        crate::settings::data_dir().map(|d| AppGuard {
+            socket: crate::server::socket_path(&d),
+        })
+    }
+}
+
+impl Guard for AppGuard {
+    fn ask(&self, ask: &Ask) -> Answer {
+        let params = json!({
+            "tool": ask.tool, "agent": ask.agent.as_deref().unwrap_or("an agent"),
+            "title": ask.title, "why": ask.why,
+            "removes": ask.removes, "creates": ask.creates, "plan": ask.plan,
+        });
+        let answer = crate::server::Client::connect(&self.socket, "mcp-guard")
+            .and_then(|mut c| c.call("guard_ask", params));
+        match answer {
+            Ok(a) if a["answer"] == "yes" => Answer::Yes,
+            Ok(a) => Answer::No(
+                a["why"]
+                    .as_str()
+                    .unwrap_or(crate::guard::DECLINED)
+                    .to_owned(),
+            ),
+            Err(e) if e.contains("locked") => Answer::No(
+                "Synapse is locked, so no one can confirm it. Nothing was proposed.".to_owned(),
+            ),
+            Err(_) => Answer::No(crate::guard::NO_APP.to_owned()),
+        }
+    }
+}
+
+/// The hash of a proposal's exact changes: each file's path, whether it goes, and its bytes before
+/// and after. The ask shows it, and a yes must name it.
+pub fn plan_hash(p: &Proposal) -> String {
+    let mut h = blake3::Hasher::new();
+    h.update(p.title.as_bytes());
+    for c in &p.changes {
+        for part in [
+            c.path.as_str(),
+            if c.removes { "removes" } else { "keeps" },
+            c.before_hash.as_str(),
+            c.after_hash.as_str(),
+        ] {
+            h.update(&(part.len() as u64).to_le_bytes());
+            h.update(part.as_bytes());
+        }
+    }
+    h.finalize().to_hex().to_string()
 }
 
 /// One workspace's tools.
@@ -181,7 +245,7 @@ impl Surface {
 
     /// A destructive tool: planned first, then asked about, then saved exactly as planned.
     fn destructive(&self, name: &str, args: &Value, agent: Option<&str>) -> Result<String, String> {
-        let (proposal, ask) = match name {
+        let (proposal, mut ask) = match name {
             "propose_retire" => self.plan_retire(args, agent)?,
             // A destructive tool with no plan never runs.
             other => {
@@ -190,6 +254,7 @@ impl Surface {
                 ));
             }
         };
+        ask.plan = plan_hash(&proposal);
         match self.guard.ask(&ask) {
             Answer::Yes => {}
             Answer::No(why) => return Err(why),
@@ -687,6 +752,7 @@ impl Surface {
             removes,
             creates,
             why: why.clone(),
+            plan: String::new(),
         };
         Ok((
             Proposal {
@@ -789,5 +855,7 @@ fn result((text, is_error): Outcome) -> Result<String, String> {
     if is_error { Err(text) } else { Ok(text) }
 }
 
+#[cfg(all(test, unix))]
+mod guard_tests;
 #[cfg(test)]
 mod tests;

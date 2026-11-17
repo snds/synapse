@@ -62,8 +62,7 @@ Only a yes saves the proposal, exactly as planned.
 
 - The guard is chosen by the tag, not by the tool's name. A destructive tool added later is guarded with no change.
 - The answer never comes from the tool's arguments. Unknown arguments, such as `confirmed`, are refused.
-- `sy-service --mcp` has no person to ask, so its destructive tools refuse.
-- L1.6 builds the ask in the app (SY-05) and its exit test, X4.
+- `sy-service --mcp` asks the person in the app (SY-05), through the service. Only the app can answer, and no answer in 2 minutes is a no. With no app open, its destructive tools refuse. See [guard.md](guard.md) (L1.6, X4).
 
 ## Item text is data
 
@@ -85,7 +84,7 @@ The context packer (L1.3) packs items the same way.
 - **L1.2** adds `sy-service --mcp` to each agent app.
 - **L1.4** adds Synapse's harness and its six gates in front of the proposal tools.
 - **L1.5** adds the change-evaluator record to every proposal (X3).
-- **L1.6** gives the guard its in-app ask (X4).
+- **L1.6** gave the guard its in-app ask (X4): [guard.md](guard.md).
 - **L3.4** replaces the body of `directions` with summaries and route files. Its answer already has the `direction` schema's shape. Until then a direction is the router's load chain.
 
 ## The older servers

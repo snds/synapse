@@ -3,6 +3,7 @@
 //! own, and no secrets.
 
 mod approvals;
+mod guard;
 mod identities;
 
 use std::path::PathBuf;
@@ -273,6 +274,64 @@ async fn approvals_answer(n: u64, allow: bool) -> Result<bool, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// The destructive-tool guard (L1.6, SY-05): the person's answer to ask `n`, for the plan the
+/// window showed. False when it's no longer waiting.
+#[tauri::command]
+async fn guard_answer(n: u64, yes: bool, plan: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let socket = server::socket_path(&data_dir().ok_or("no data folder")?);
+        guard::answer(&socket, n, yes, &plan)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The guard's latest view, for a window that loads after it was sent.
+static GUARD_VIEW: std::sync::Mutex<Value> = std::sync::Mutex::new(Value::Null);
+
+/// What's waiting for your yes now (`app/src/lib/guard.ts`).
+#[tauri::command]
+fn guard_view() -> Value {
+    GUARD_VIEW.lock().map(|v| v.clone()).unwrap_or(Value::Null)
+}
+
+/// Sends the window every change in the asks waiting for a person (`sy:guard`), and a
+/// notification for a new one while the window isn't in front (L1.6).
+fn follow_guard(app: tauri::AppHandle) {
+    let Some(data) = data_dir() else { return };
+    let socket = server::socket_path(&data);
+    std::thread::spawn(move || {
+        let mut seen = std::collections::BTreeSet::new();
+        guard::follow(
+            &socket,
+            |view| {
+                if let Ok(mut kept) = GUARD_VIEW.lock() {
+                    *kept = view.clone();
+                }
+                let _ = app.emit(guard::EVENT, view);
+                let fresh = approvals::new_since(&mut seen, view);
+                let in_front = app
+                    .get_webview_window("main")
+                    .and_then(|w| w.is_focused().ok())
+                    .unwrap_or(false);
+                if !in_front && sy_service::settings::flag("notifications", true) {
+                    for w in fresh {
+                        let (title, body) = guard::notice(&w);
+                        #[cfg(target_os = "macos")]
+                        if let Err(e) = sy_os::mac::notify(&title, &body, guard::LINK) {
+                            eprintln!("guard: no notification: {e}");
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = (title, body);
+                    }
+                }
+            },
+            std::thread::sleep,
+            || false,
+        );
+    });
+}
+
 /// Each identity's token and SSH key on this device, never their values (D210,
 /// `app/src/lib/identities.ts`).
 #[tauri::command]
@@ -362,8 +421,15 @@ fn opened(app: &tauri::AppHandle, urls: impl IntoIterator<Item = String>) {
         return;
     };
     // A waiting call's notification: not a place, so the list opens over the page you're on.
-    if url.starts_with(approvals::LINK) {
-        let _ = app.emit(approvals::OPEN_EVENT, ());
+    let open_event = if url.starts_with(approvals::LINK) {
+        Some(approvals::OPEN_EVENT)
+    } else if url.starts_with(guard::LINK) {
+        Some(guard::OPEN_EVENT)
+    } else {
+        None
+    };
+    if let Some(event) = open_event {
+        let _ = app.emit(event, ());
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.unminimize();
             let _ = window.show();
@@ -537,6 +603,8 @@ pub fn run() {
             take_link,
             approvals_list,
             approvals_answer,
+            guard_answer,
+            guard_view,
             identities_state,
             identity_connect,
             identity_forget,
@@ -558,6 +626,8 @@ pub fn run() {
                 eprintln!("approvals: {e}");
             }
             follow_approvals(app.handle().clone());
+            // The destructive-tool guard (L1.6, SY-05): asks waiting for your yes, live.
+            follow_guard(app.handle().clone());
             // Updates (U4): the local channel the Mac's rebuild stages builds for, checked at
             // launch and every five minutes. A service left over from an older build steps aside.
             std::thread::spawn(match_service_build);

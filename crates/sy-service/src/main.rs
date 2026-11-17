@@ -788,9 +788,12 @@ fn uninstall(purge: bool) -> Result<String, String> {
 }
 
 /// `--mcp <workspace>`: the MCP tool surface v2 for a connected agent, on stdio (L1.1). Destructive
-/// tools refuse here: no person is connected to confirm them (L1.6 adds the ask in the app).
+/// tools ask the person in the app, through the service (L1.6); with no app, they refuse.
 fn mcp(workspace: &str, dialect: Option<&str>) -> Result<String, String> {
-    let surface = sy_service::mcp::Surface::open(Path::new(workspace), dialect)?;
+    let mut surface = sy_service::mcp::Surface::open(Path::new(workspace), dialect)?;
+    if let Some(guard) = sy_service::mcp::AppGuard::here() {
+        surface.guard = Box::new(guard);
+    }
     sy_service::mcp::server::serve_stdio(surface).map(|()| String::new())
 }
 

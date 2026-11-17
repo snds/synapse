@@ -5501,6 +5501,8 @@ dependencies = [
  "serde_json",
  "snds-app-updates",
  "sy-access",
+ "sy-index",
+ "sy-model",
  "sy-os",
  "sy-service",
  "tauri",

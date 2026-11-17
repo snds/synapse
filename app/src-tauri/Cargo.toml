@@ -35,6 +35,9 @@ sy-os = { path = "../../crates/sy-os" }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# The guard's tests (L1.6) run a real service API over a small workspace.
+sy-index = { path = "../../crates/sy-index" }
+sy-model = { path = "../../crates/sy-model" }
 
 [lints]
 workspace = true
