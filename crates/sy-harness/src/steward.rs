@@ -946,13 +946,23 @@ fn sy_surface_contract_file() -> &'static str {
     "AGENTS.md"
 }
 
+/// The model's schemas, compiled once per process.
+fn schemas() -> Result<&'static sy_model::schema::Schemas, String> {
+    static LOADED: std::sync::OnceLock<Result<sy_model::schema::Schemas, String>> =
+        std::sync::OnceLock::new();
+    LOADED
+        .get_or_init(sy_model::schema::Schemas::load)
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
 /// What a session-rule record carries, and its schema problems.
 fn session_rule(after: &[u8]) -> Value {
     let v: Value = match serde_json::from_slice(after) {
         Ok(v) => v,
         Err(e) => return json!({"problems": [format!("it doesn't read as JSON ({e})")]}),
     };
-    let problems = match sy_model::schema::Schemas::load() {
+    let problems = match schemas() {
         Ok(s) => s.validate("session-rule", &v).err().unwrap_or_default(),
         Err(e) => vec![format!("the schemas don't load: {e}")],
     };
@@ -1001,7 +1011,7 @@ fn effect(e: &Value, today: &str, first: Option<&str>) -> Value {
     ] {
         row.insert(k.to_owned(), v);
     }
-    match sy_model::schema::Schemas::load() {
+    match schemas() {
         Ok(s) => {
             if let Err(errs) = s.validate("change-effect", &Value::Object(row)) {
                 problems.extend(
