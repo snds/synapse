@@ -6,6 +6,7 @@
 // Built from Unicron's parts: AppLockup, FloatButton, Steps, FieldRow, Button, Badge, Banner. Two
 // drawn parts aren't in Unicron's code library yet: the Safety Phrase (G11), here as four stacked
 // Field Rows in the lead type, and the small step index the frames draw, here as Unicron's Steps.
+import brand from "../../../brand/brand.json";
 import { AppLockup, Badge, Banner, Button, FieldRow, FloatButton, Step, Steps, TextField } from "@unicron/ui";
 import { useEffect, useRef, useState } from "react";
 import { relayMailbox } from "../pair/mailbox.ts";
@@ -89,7 +90,7 @@ export function Pairing() {
 
   const top = (
     <div className="flex h-12 items-center justify-between">
-      <AppLockup name="Synapse" />
+      <AppLockup name={brand.name} />
       {stage.at !== "done" && <FloatButton label="Close" icon="close" onClick={close} />}
     </div>
   );
@@ -166,7 +167,7 @@ export function Pairing() {
         {matched && (
           <div className="flex flex-col gap-2">
             <p className="type-overline text-text-label">Step 4 // Save a passkey</p>
-            <p className="type-subtitle text-text-body">Open Synapse with Face ID</p>
+            <p className="type-subtitle text-text-body">{`Open ${brand.name} with Face ID`}</p>
             <p className="type-body text-text-secondary">Saved in iCloud Keychain or your password manager. Face ID opens the app.</p>
           </div>
         )}
@@ -179,7 +180,7 @@ export function Pairing() {
           setError(null);
           try {
             const vault = indexedDbVault();
-            const mode = await savePasskey(webAuthn(), vault, stage.keys, "Synapse on this phone");
+            const mode = await savePasskey(webAuthn(brand.name), vault, stage.keys, `${brand.name} on this phone`);
             if (stage.answer?.kind === "welcome") await vault.set("roster", { you: stage.answer.you, by: stage.answer.by, roster: stage.answer.roster });
             setStage({ at: "done", mode });
           } catch (e) {
@@ -195,7 +196,7 @@ export function Pairing() {
       </>
     );
   } else if (stage.at === "done") {
-    body = title("Paired", "This phone is paired", "Face ID opens Synapse from now on.");
+    body = title("Paired", "This phone is paired", `Face ID opens ${brand.name} from now on.`);
   } else {
     body = title("Pairing", stage.title, "Make a new code on the Mac to try again.");
   }

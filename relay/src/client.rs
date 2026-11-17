@@ -430,3 +430,68 @@ impl Mailbox for Client {
         self.take_all()
     }
 }
+
+/// Pairing's mailbox on a relay (L5.13): the meeting place for two devices that don't know each
+/// other's keys yet. It signs nothing; what it carries is sealed by pairing itself
+/// ([`sy_hub::pair`]), and the names are ones only the two devices can work out.
+pub struct PairBox {
+    base: String,
+    agent: ureq::Agent,
+}
+
+impl PairBox {
+    pub fn new(url: &str) -> Result<PairBox, String> {
+        let loopback = url_ok(url)?;
+        let mut cfg = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(20)));
+        if loopback {
+            cfg = cfg.proxy(None);
+        }
+        Ok(PairBox {
+            base: url.trim_end_matches('/').to_owned(),
+            agent: cfg.build().into(),
+        })
+    }
+
+    fn post(&self, path: &str, body: &[u8]) -> Result<Vec<u8>, String> {
+        let mut r = self
+            .agent
+            .post(format!("{}{path}", self.base))
+            .header("Content-Type", "application/octet-stream")
+            .send(body)
+            .map_err(|e| format!("the relay: {e}"))?;
+        let status = r.status().as_u16();
+        let bytes = r
+            .body_mut()
+            .with_config()
+            .limit(READ_MAX)
+            .read_to_vec()
+            .map_err(|e| format!("the relay's answer: {e}"))?;
+        if status >= 300 {
+            let why = serde_json::from_slice::<Problem>(&bytes)
+                .map_or_else(|_| "no reason given".to_owned(), |p| p.error);
+            return Err(format!("{status}: {why}"));
+        }
+        Ok(bytes)
+    }
+}
+
+impl Mailbox for PairBox {
+    fn put(&self, to: &str, frame: &[u8]) -> Result<(), String> {
+        self.post(&format!("/v1/pair/{to}"), frame).map(|_| ())
+    }
+
+    fn take(&self, me: &str) -> Result<Vec<Vec<u8>>, String> {
+        let b = self.post(&format!("/v1/pair/{me}/take"), b"")?;
+        let list: Vec<String> =
+            serde_json::from_slice(&b).map_err(|e| format!("the relay's answer: {e}"))?;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        list.iter()
+            .map(|s| {
+                b64.decode(s)
+                    .map_err(|e| format!("the relay's answer: {e}"))
+            })
+            .collect()
+    }
+}

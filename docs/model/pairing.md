@@ -30,7 +30,7 @@ Code: `sy_hub::pair` (the protocol), `sy_hub::roster` (who is trusted, and for w
 | Sealing | AES-256-GCM. The joining device's first message is sealed, so a relay without the secret can't read it or stand in the middle |
 | Typed code | PBKDF2-SHA256, 100,000 rounds, makes a mailbox id and a secret from the eight characters. The relay sees the id but can't work the code out from it in two minutes. The desktop leaves its temporary key there, sealed with that secret |
 | Safety phrase | Four words, one per byte, from a list of 256 (`crates/sy-hub/src/pair/words.txt`) |
-| Messages | Through the relay's mailbox: `pair-<id>-d` to the desktop, `pair-<id>-p` to the joining device. The relay sees only sealed bytes |
+| Messages | Through the relay's meeting place ([relay.md](relay.md#pairings-meeting-place-l513)): `pair-<id>-d` to the desktop, `pair-<id>-p` to the joining device. The relay keeps only sealed bytes, for 10 minutes |
 
 The browser has no XChaCha20, so pairing uses what WebCrypto has. The phone's code mirrors the
 desktop's function by function. A shared test vector (`pwa/src/pair/vector.json`, written by
@@ -88,8 +88,10 @@ fake authenticator; a real passkey needs a real device.
 
 ## Still to come
 
-- **The relay's client** (L5.10) calls `sy_service::pairing::set_relay` and fills the phone's
-  `relayMailbox`. Until then `pair_start` says no relay is set up.
+- **Choosing the relay** (L5.11, Settings): it calls `sy_service::pairing::set_relay` with the
+  relay's address and a `sy_relay::client::PairBox`, and admits each paired device to the relay
+  workspace (`Client::admit`, as `relay/tests/pair.rs` does). Until then `pair_start` says no relay
+  is set up.
 - **The phone app** (L5.14): home, sessions, approvals checked with `roster::allows`.
 - **Device removal** (L5.18): removal after the 24 hours, and key rotation. A desktop removed and
   paired again needs a new key.

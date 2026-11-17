@@ -106,7 +106,7 @@ export async function unlock(auth: Authenticator, vault: Vault): Promise<DeviceK
 }
 
 /** The browser's WebAuthn, with the PRF extension asked for. Needs a real device. */
-export function webAuthn(rpName = "Synapse"): Authenticator {
+export function webAuthn(rpName: string): Authenticator {
   const prfOf = (c: PublicKeyCredential | null): Uint8Array | null => {
     const r = c?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined;
     const first = r?.prf?.results?.first;

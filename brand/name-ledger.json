@@ -222,6 +222,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/places/devices/PairView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/places/harnesses/catalog/CatalogView.tsx",
    "kinds": {
     "mention": 1
@@ -1649,6 +1656,48 @@
    "kinds": {
     "mention": 4,
     "route": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/index.html",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/public/manifest.webmanifest",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/index.css",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/pages/Pairing.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/src/pair/passkey.ts",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "pwa/vite.config.ts",
+   "kinds": {
+    "mention": 1
    }
   },
   {

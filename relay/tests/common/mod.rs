@@ -78,7 +78,7 @@ impl Dev {
 
     /// The device's private key seed, as the hub keeps it on disk.
     pub fn secret_hex(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("lease-key.interim"))
+        std::fs::read_to_string(self.dir.path().join(sy_hub::device_key::FILE))
             .unwrap()
             .trim()
             .to_owned()

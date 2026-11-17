@@ -6,8 +6,9 @@
 //!   the mailbox and says where it stands), `pair_confirm` (the person's "Matches" or "Don't
 //!   match"), `pair_cancel`, `pair_undo` (a join, within its 24 hours) and `devices` (the roster
 //!   and the joins).
-//! - **The relay.** Messages go through the relay's mailbox. The relay's client is L5.10's; it
-//!   calls [`set_relay`] once a relay is set up. Until then `pair_start` says no relay is set up.
+//! - **The relay.** Messages go through the relay's pairing meeting place
+//!   (`sy_relay::client::PairBox`). Choosing the relay (L5.11, Settings) calls [`set_relay`]. Until
+//!   then `pair_start` says no relay is set up.
 //! - **Names.** This desktop is named by the system's device name (the profile), so the phone
 //!   shows "Pair this phone with Voyager-2".
 
@@ -34,7 +35,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Sets the relay pairing talks through. The relay's client (L5.10) calls this.
+/// Sets the relay pairing talks through: its address and its pairing mailbox.
 pub fn set_relay(r: Relay) {
     *lock(&RELAY) = Some(r);
 }
