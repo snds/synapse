@@ -35,6 +35,7 @@ import {
   PART_LABEL, answer, ask, changed, closestLine, fromCell, isAsked, load, meta, minutesLeft, questionLine, repliesOf, save, share, shortCount, skillsLine, stepKey, storage, thread, topicStep, type Session,
 } from "@/lib/interview";
 import { counted } from "@/lib/remedy";
+import { extraOf, linksIn, load as loadResearch } from "@/lib/research";
 import { Frame, Head } from "./StartView";
 import { PATH } from "./route";
 
@@ -56,9 +57,11 @@ export type InterviewPlan = {
 const accountsQuery = { queryKey: ["bridge_agents"], queryFn: () => api<{ accounts: BridgeAccount[] }>("bridge_agents"), staleTime: 30_000 };
 const optionsQuery = { queryKey: ["start_options"], queryFn: () => api<StartOptions>("start_options"), staleTime: Infinity };
 
-export const interviewPlanQuery = (replies: ReturnType<typeof repliesOf>, name = "") => ({
-  queryKey: ["interview_plan", replies, name],
-  queryFn: () => api<InterviewPlan>("interview_plan", name ? { replies, name } : { replies }),
+// What the person kept from "Research my public work" (L6.3, SY-83), or their pasted bio, goes
+// with the replies; nothing else from that step reaches the setup.
+export const interviewPlanQuery = (replies: ReturnType<typeof repliesOf>, name = "", extra = extraOf(loadResearch(storage()))) => ({
+  queryKey: ["interview_plan", replies, name, extra],
+  queryFn: () => api<InterviewPlan>("interview_plan", { ...(name ? { replies, name } : { replies }), ...extra }),
   staleTime: Infinity,
 });
 
@@ -77,6 +80,9 @@ export const hasSavedInterview = (): boolean => load(storage()).replies.length >
 export const savedReplies = () => repliesOf(load(storage()));
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Links given for "Research my public work": the setup comes after that step (SY-83). */
+const researchFirst = (s: Session): boolean => linksIn(s.replies.find((r) => r.question === "research" && !r.follow_up)?.text ?? "").length > 0;
 
 /** SY-82: the interview. */
 export function Interview() {
@@ -171,7 +177,7 @@ export function Interview() {
             )}
             {done ? (
               <div>
-                <Button onClick={() => void navigate({ to: PATH, search: { view: "setup" } })}>See your setup</Button>
+                <Button onClick={() => void navigate({ to: PATH, search: { view: researchFirst(session) ? "research" : "setup" } })}>See your setup</Button>
               </div>
             ) : (
               <Composer value={text} onValueChange={setText} onSend={send} label="Your answer" placeholder={'Type your answer, or say "skip"'} sending={waiting} />

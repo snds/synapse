@@ -29,6 +29,7 @@ import { counted } from "@/lib/remedy";
 import { evidence, index, isPick, partRow, shared } from "@/lib/start";
 import { IMPORT_PATH } from "@/places/workspaces/route";
 import { Interview, Setup, hasSavedInterview, useInterviewPreview } from "./InterviewView";
+import { ResearchStep } from "./ResearchView";
 import { PATH, type Search } from "./route";
 
 type StartPlan = {
@@ -53,6 +54,7 @@ export function StartView() {
   if (view === "personas") return <Personas />;
   if (view === "interview") return <Interview />;
   if (view === "setup") return <Setup />;
+  if (view === "research") return <ResearchStep />;
   if (view === "blank") return <Blank />;
   if (view === "preview" && pick) return <Picked pick={pick} />;
   return <Welcome />;

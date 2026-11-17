@@ -29,3 +29,5 @@ sy-write = { path = "../sy-write" }
 # Fix-back makes its branch in a temporary worktree.
 tempfile = "3.27.0"
 ts-rs = "12.0.1"
+# Research my public work (L6.3) reads the person's own links: GET only, no cookies, no sign-in.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }

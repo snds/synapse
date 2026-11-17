@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "description": "What 'Research my public work' can say about a person (Stage L item L6.3; plan 18 §7.2, D265; SY-83). Synapse reads only the links the person gives, then checks each page against these findings with no model. A finding is said in these words, never in the page's own, and names the page and the place it came from. It is sure when its words are in a page's title, description or a heading, or in two places; otherwise it starts unticked. The person keeps or rejects each one; only kept findings add their persona weights and a cited line to the setup. The engine is sy_plan::research; docs/model/research.md says how to change this file.",
+  "findings": [
+    { "id": "design-systems", "says": "Works on design systems", "when": ["design system", "design systems", "design token*", "component librar*"], "personas": { "designer": 3 } },
+    { "id": "figma", "says": "Designs in Figma", "when": ["figma"], "personas": { "designer": 2 } },
+    { "id": "ux", "says": "Designs products and interfaces", "when": ["ux", "ui design*", "product design*", "interaction design*", "user experience", "prototyp*"], "personas": { "designer": 2 } },
+    { "id": "agent-workspace", "says": "Builds a workspace for AI agents", "when": ["agents md", "claude md", "agent workspace*", "agent skill*", "ai agent*", "coding agent*"], "personas": { "everyday": 1, "developer": 1 } },
+    { "id": "markdown-notes", "says": "Keeps notes in plain markdown", "when": ["markdown", "obsidian", "zettelkasten", "second brain"], "personas": { "researcher": 1, "writer": 1 } },
+    { "id": "open-source", "says": "Publishes code in the open", "when": ["open source", "open-source", "pull request*", "repositor*", "contributor*"], "personas": { "developer": 2 } },
+    { "id": "rust", "says": "Writes Rust", "when": ["rust", "cargo"], "personas": { "developer": 2 } },
+    { "id": "python", "says": "Writes Python", "when": ["python", "jupyter", "pandas"], "personas": { "developer": 1, "data": 1 } },
+    { "id": "typescript", "says": "Writes TypeScript or JavaScript", "when": ["typescript", "javascript", "react", "nodejs"], "personas": { "developer": 2 } },
+    { "id": "writing", "says": "Writes articles or a newsletter", "when": ["blog", "newsletter*", "essay*", "article*", "substack"], "personas": { "writer": 3 } },
+    { "id": "research", "says": "Publishes research", "when": ["paper*", "publication*", "preprint*", "arxiv", "thesis", "journal*", "phd"], "personas": { "researcher": 3 } },
+    { "id": "product", "says": "Works on product specs and roadmaps", "when": ["product manag*", "roadmap*", "prd", "prds", "product strategy"], "personas": { "product-manager": 3 } },
+    { "id": "data", "says": "Works with data and analytics", "when": ["data scien*", "analytics", "sql", "dashboard*", "machine learning", "data engineer*"], "personas": { "data": 3 } },
+    { "id": "founder", "says": "Founded a company or startup", "when": ["founder", "co-founder", "cofounder", "startup*", "fundrais*"], "personas": { "founder": 3 } },
+    { "id": "small-business", "says": "Runs a shop or small business", "when": ["small business", "online shop", "etsy", "shopify", "bookkeeping"], "personas": { "small-business": 3 } }
+  ]
+}

@@ -61,6 +61,7 @@ pub mod imports;
 pub mod installs;
 // The interview (Stage L item L6.2): the script's next step, said by the agent; the tailored setup.
 pub mod interviews;
+// Research my public work (Stage L item L6.3): the person's own links, read-only, within a budget.
 pub mod keeper;
 pub mod last_run;
 pub mod listener;
@@ -80,6 +81,7 @@ pub mod project_checks;
 pub mod recovery;
 pub mod region;
 pub mod remote;
+pub mod research;
 pub mod resume;
 pub mod reviewed;
 pub mod runs;
