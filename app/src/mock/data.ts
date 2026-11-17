@@ -558,6 +558,8 @@ function ordinarySample(method: string, params: unknown): unknown {
         },
         // A harness run the gate recorded for this project, waiting on a person (plan 14 §12.3).
         runs: [{ run: "run-c517c0ba11a5a24b", harness: "visual-qa.literal", task: "check the settings screen against the reference", criteria: ["c2", "c3", "c4", "c5"], item: "i-tray", at: "2026-10-28T18:57:43-07:00", age_days: 0 }],
+        // A finding only the owner can settle, as an ask (L3.9): worked out from the checks, never written.
+        checks: [{ id: "chk-3f2a9c1d", folder: "07-projects/26-app", baton: "07-projects/26-app/SESSION-STATE.md", project: true, kind: "do", question: "07-projects/26-app/SESSION-STATE.md has no Next action in its Live handoff.", fix: "Write the very next action under Live handoff.", check: "projects.next-action", rule: "layout:07-projects/*/SESSION-STATE.md", delivery: "live", refs: ["07-projects/26-app/SESSION-STATE.md"], since: "2026-11-16", age_days: 0 }],
         // The service's working order (plan 14 §12.4): a-palette's item collides with cc-7f3a's
         // claim on src/tray.rs, so it moves to the top of its goal.
         order: [
@@ -629,6 +631,15 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "work_view":
       return { id: "010-update-view", title: "Update the next items in 07-projects/26-app/SESSION-STATE.md", why: "the checklist work list changed (plan 13 §4.3)", created: "2026-10-16T20:00:00Z", state: "proposed", files: ["07-projects/26-app/SESSION-STATE.md"], written: [],
         diff: "--- a/07-projects/26-app/SESSION-STATE.md\n+++ b/07-projects/26-app/SESSION-STATE.md\n@@ -12,3 +12,3 @@\n <!-- sy:view next-items -->\n-- [The service and its local API](checklist.md#i-service)\n+- [Build the screens on the service's API](checklist.md#i-screens)\n <!-- /sy:view -->\n" };
+    case "project_checks":
+      return {
+        projects: [{
+          project: { folder: "07-projects/26-app", title: "This app", baton: "07-projects/26-app/SESSION-STATE.md", project: true, findings: [] },
+          asks: [],
+          filed: null,
+        }],
+        closed: [],
+      };
     case "project_worklist":
       return { source: "github", from: String(p.repo), goals: [], items: [], problems: [] };
     case "project_tickets":

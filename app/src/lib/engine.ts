@@ -12,6 +12,7 @@ import type { Overview } from "@/generated/Overview";
 import type { Past } from "@/generated/Past";
 import type { Profile } from "@/generated/Profile";
 import type { ProjectWork } from "@/generated/ProjectWork";
+import type { ChecksReport } from "@/generated/ChecksReport";
 import type { SessionRow } from "@/generated/SessionRow";
 import type { WorkList } from "@/generated/WorkList";
 import type { Project } from "@/generated/Project";
@@ -180,6 +181,9 @@ export const connectionsQuery = (path: string) =>
 /** The tracker that leads a project's work, and what would collide in its checkouts (plan 13, W0). */
 export const workQuery = (path: string) =>
   queryOptions({ queryKey: ["work", path], queryFn: () => api<ProjectWork>("project_work", { path }), staleTime: 30_000 });
+/** Every project's organising checks with its asks beside them (L3.6, L3.9; SY-33). */
+export const projectChecksQuery = () =>
+  queryOptions({ queryKey: ["project_checks"], queryFn: () => api<ChecksReport>("project_checks"), staleTime: 30_000 });
 /** A repository's open issues as the work list (plan 13, W2), through your own gh, only when asked. */
 export const worklistQuery = (repo: string) =>
   queryOptions({ queryKey: ["worklist", repo], queryFn: () => api<WorkList>("project_worklist", { repo }), staleTime: 60_000 });

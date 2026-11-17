@@ -6,7 +6,8 @@ import type { Before } from "./Before";
  */
 export type OrderEntry = { 
 /**
- * `item`, `ask`, or `run` (a harness run waiting on a person).
+ * `item`, `ask`, `run` (a harness run waiting on a person) or `check` (a finding only the
+ * project's owner can settle, L3.9).
  */
 kind: string, 
 /**

@@ -57,7 +57,7 @@ The types are exported to `app/src/generated` (`ProjectCheck`, `ProjectFinding`,
 
 What the screens still need, which this item doesn't build:
 
-- **SY-33 (Projects):** a service call or MCP tool that returns `report_for`, and the asks from L3.9 beside each project's findings.
+- **SY-33 (Projects):** a service call or MCP tool that returns `report_for`, and the asks from L3.9 beside each project's findings. Built by L3.9: the `project_checks` service call ([project-asks.md](project-asks.md)).
 - **SY-50 (Findings by area):** the area label (`projects`) and the live/digest mark come from here; the schedule and the digest itself are L7.2.
 
 ## Results

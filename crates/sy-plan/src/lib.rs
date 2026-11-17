@@ -25,6 +25,7 @@ pub mod handoff;
 pub mod inventory;
 pub mod merge;
 pub mod prepass;
+pub mod project_asks;
 pub mod scan;
 pub mod score;
 pub mod snapshot;

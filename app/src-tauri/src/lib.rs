@@ -102,6 +102,7 @@ const ALLOWED: &[&str] = &[
     "project_timeline",
     "project_connections",
     "project_work",
+    "project_checks",
     "session_pin",
     "project_worklist",
     "work_add",
