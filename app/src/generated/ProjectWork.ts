@@ -2,6 +2,7 @@
 import type { Asks } from "./Asks";
 import type { DecisionLog } from "./DecisionLog";
 import type { Event } from "./Event";
+import type { FindingAsk } from "./FindingAsk";
 import type { OrderEntry } from "./OrderEntry";
 import type { RunAsk } from "./RunAsk";
 import type { SessionReport } from "./SessionReport";
@@ -39,6 +40,11 @@ asks: Asks | null,
  * Harness runs for this project that wait on a person's decision (plan 14 §12.3).
  */
 runs: Array<RunAsk>, 
+/**
+ * Findings only the project's owner can settle, as asks (L3.9): worked out from the checks,
+ * never written into the asks file, gone once the finding clears.
+ */
+checks: Array<FindingAsk>, 
 /**
  * The checklist and its open asks as one list, in working order (plan 14 §12.4), when the
  * checklist is the work list.

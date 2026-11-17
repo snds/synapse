@@ -21,7 +21,8 @@ use crate::work::{WorkItem, WorkList};
 /// An open ask as the order sees it: from the asks file, or a harness run waiting on a person.
 #[derive(Debug, Clone, Default)]
 pub struct Pending {
-    /// `ask` for the asks file's, `run` for a harness run waiting on a person.
+    /// `ask` for the asks file's, `run` for a harness run waiting on a person, `check` for a
+    /// finding only the project's owner can settle (L3.9).
     pub kind: String,
     pub id: String,
     pub blocks: Vec<String>,
@@ -57,7 +58,8 @@ pub struct Before {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[ts(export)]
 pub struct OrderEntry {
-    /// `item`, `ask`, or `run` (a harness run waiting on a person).
+    /// `item`, `ask`, `run` (a harness run waiting on a person) or `check` (a finding only the
+    /// project's owner can settle, L3.9).
     pub kind: String,
     /// The item's id (`line:<n>` for one without), the ask's, or the run's.
     pub id: String,

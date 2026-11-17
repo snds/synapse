@@ -60,6 +60,7 @@ pub mod parser;
 pub mod prefs;
 pub mod profile;
 pub mod project;
+pub mod project_checks;
 pub mod region;
 pub mod remote;
 pub mod resume;

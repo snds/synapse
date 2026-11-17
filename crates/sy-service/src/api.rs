@@ -354,6 +354,23 @@ fn latest_checks(shared: &Shared) -> Result<sy_check::CheckReport, RpcError> {
     sy_check::run(&ix).map_err(failed)
 }
 
+/// Every issue of the checks' latest run, by project (L3.6), for the asks (L3.9).
+fn project_report(shared: &Shared) -> Result<Vec<sy_check::projects::ProjectCheck>, RpcError> {
+    let checks = latest_checks(shared)?;
+    let ix = shared.index.lock().map_err(failed)?;
+    let snap = sy_check::Snapshot::read(&ix).map_err(failed)?;
+    Ok(sy_check::projects::report(
+        &snap,
+        ix.layout(),
+        &checks.issues,
+    ))
+}
+
+/// Where this device keeps the finding asks' first-seen dates: beside the proposals.
+fn asks_record(shared: &Shared) -> Option<std::path::PathBuf> {
+    crate::project_checks::record_path(shared.store.as_ref().map(|s| s.dir()))
+}
+
 fn failed(e: impl ToString) -> RpcError {
     RpcError::new(RpcError::FAILED, e.to_string())
 }
@@ -1073,12 +1090,32 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 serde_json::to_value(crate::sessions::ref_doc(&root, &path, r).map_err(failed)?)
                     .map_err(failed)
             } else if req.method == "project_work" {
-                serde_json::to_value(crate::sessions::work(&root, &path).map_err(failed)?)
-                    .map_err(failed)
+                // With the findings only its owner can settle, as asks (L3.9).
+                let report = project_report(shared)?;
+                let record = asks_record(shared);
+                let checks =
+                    crate::project_checks::for_baton(&root, &report, record.as_deref(), &path);
+                serde_json::to_value(
+                    crate::sessions::work_with(&root, &path, checks).map_err(failed)?,
+                )
+                .map_err(failed)
             } else {
                 serde_json::to_value(crate::project::connections(&root, &path).map_err(failed)?)
                     .map_err(failed)
             }
+        }
+        // Every project's checks with its asks beside them (L3.6, L3.9; SY-33). Reads only; the
+        // asks' first-seen dates are kept on this device.
+        "project_checks" => {
+            let report = project_report(shared)?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let record = asks_record(shared);
+            serde_json::to_value(crate::project_checks::report(
+                &root,
+                report,
+                record.as_deref(),
+            ))
+            .map_err(failed)
         }
         // Workspace setup (D147): the installers, the pinned rules, agents' requests, standing
         // permissions and the runs. The doctor's own check runs through `tool_run`.

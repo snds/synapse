@@ -50,6 +50,9 @@ pub struct ProjectWork {
     pub asks: Option<sy_session::asks::Asks>,
     /// Harness runs for this project that wait on a person's decision (plan 14 §12.3).
     pub runs: Vec<RunAsk>,
+    /// Findings only the project's owner can settle, as asks (L3.9): worked out from the checks,
+    /// never written into the asks file, gone once the finding clears.
+    pub checks: Vec<sy_plan::project_asks::FindingAsk>,
     /// The checklist and its open asks as one list, in working order (plan 14 §12.4), when the
     /// checklist is the work list.
     pub order: Option<Vec<sy_session::order::OrderEntry>>,
@@ -195,6 +198,16 @@ const EVENTS: usize = 20;
 
 /// The project's tracker and the work in its checkouts.
 pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
+    work_with(root, baton, Vec::new())
+}
+
+/// [`work`], with the project's finding asks (L3.9) in its checklist's working order: each blocks
+/// nothing, so it goes at the end, oldest first.
+pub fn work_with(
+    root: &Path,
+    baton: &str,
+    checks: Vec<sy_plan::project_asks::FindingAsk>,
+) -> Result<ProjectWork, String> {
     let links = project::connections(root, baton)?;
     let text = std::fs::read_to_string(root.join(baton)).unwrap_or_default();
     let profile = project::persona_of(&text).map(|(p, _)| p);
@@ -229,6 +242,13 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
             goal: None,
             age_days: r.age_days,
         }));
+        pending.extend(checks.iter().map(|c| sy_session::order::Pending {
+            kind: "check".into(),
+            id: c.id.clone(),
+            blocks: Vec::new(),
+            goal: None,
+            age_days: c.age_days,
+        }));
         sy_session::order::working_order(w, &pending, &live(&sessions))
     });
     Ok(ProjectWork {
@@ -240,6 +260,7 @@ pub fn work(root: &Path, baton: &str) -> Result<ProjectWork, String> {
         has_view,
         asks,
         runs,
+        checks,
         order,
         has_asks_view: text.contains(&format!("<!-- sy:view {} -->", sy_session::asks::ASKS_VIEW)),
         decisions,

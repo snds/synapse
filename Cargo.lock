@@ -5681,6 +5681,7 @@ dependencies = [
  "sy-route",
  "sy-write",
  "tempfile",
+ "ts-rs",
 ]
 
 [[package]]
