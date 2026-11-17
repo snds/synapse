@@ -279,6 +279,44 @@ fn drift_finds_entries_gone_edited_or_running_an_old_sy() {
 }
 
 #[test]
+fn drift_finds_a_sy_rebuilt_since_it_was_registered() {
+    use crate::daemon::{Registry, Role};
+    let w = world();
+    let t = claude_code(&w);
+    std::fs::write(&t.path, CLAUDE_JSON).unwrap();
+    let mut with_health = services();
+    with_health.push(format!("{HEALTH}/x/workspace"));
+    // An entry names `sy` by its real path, as the registry does.
+    let sy = std::fs::canonicalize(&w.sy).unwrap();
+    apply(
+        &w.access,
+        &plan(&w.access, &[t], &sy, &with_health),
+        &sy,
+        "2026-11-17T10:00:00Z",
+    )
+    .unwrap();
+    // Never registered: that's the access process's to say when asked, not drift.
+    assert!(drift(&w.access).is_empty());
+    // Registered as it is: nothing to report.
+    Registry::register(&w.access, &sy, Role::Helper).unwrap();
+    assert!(drift(&w.access).is_empty(), "{:?}", drift(&w.access));
+    // A rebuild changes the program, and so its SHA-256.
+    std::fs::write(&sy, "a newer build").unwrap();
+    let d = drift(&w.access);
+    assert!(!d.is_empty());
+    assert!(
+        d.iter()
+            .all(|x| x.how == "rebuilt-sy" && x.program.as_deref() == sy.to_str()),
+        "{d:?}"
+    );
+    // Only the gateway's entries ask the access process; Health's server doesn't.
+    assert!(d.iter().all(|x| x.entry != "sy-health"), "{d:?}");
+    // Registered again by a person: the finding goes.
+    Registry::register(&w.access, &sy, Role::Helper).unwrap();
+    assert!(drift(&w.access).is_empty());
+}
+
+#[test]
 fn the_health_server_is_placed_beside_the_gateway_s() {
     let w = world();
     let t = claude_code(&w);

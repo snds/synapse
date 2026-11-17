@@ -187,6 +187,17 @@ impl Registry {
         std::fs::write(helpers_path(data), text + "\n").map_err(|e| e.to_string())
     }
 
+    /// Whether the program at `exe` is registered but no longer the build that was: a rebuild
+    /// changed it, so [`Self::role_of`] refuses it until a person registers it again. A program
+    /// that was never registered, or can't be read, isn't "changed".
+    pub fn changed(&self, exe: &Path) -> bool {
+        let shown = exe.display().to_string();
+        self.helpers.iter().any(|h| h.path == shown)
+            && self
+                .role_of(exe)
+                .is_err_and(|e| e.ends_with("has changed since it was registered"))
+    }
+
     /// The role of the program at `exe`, if it is registered and unchanged since.
     pub fn role_of(&self, exe: &Path) -> Result<Role, String> {
         let shown = exe.display().to_string();

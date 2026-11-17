@@ -456,6 +456,37 @@ fn a_gateway_entry_gone_from_an_app_is_a_finding() {
         f.summary
     );
     assert!(f.fix.contains("sy access surfaces --apply"), "{}", f.fix);
+    // Put back, and `sy` registered by its real path: quiet again.
+    let sy = std::fs::canonicalize(&sy).unwrap();
+    let p = plan(&dir, std::slice::from_ref(&target), &sy, &services);
+    apply(&dir, &p, &sy, "2026-11-17T10:00:00Z").unwrap();
+    crate::daemon::Registry::register(&dir, &sy, crate::daemon::Role::Helper).unwrap();
+    assert!(
+        !report(&dev)
+            .findings
+            .iter()
+            .any(|f| f.check == "watch.surfaces"),
+        "registered and unchanged: quiet"
+    );
+    // A rebuild changes `sy`, so the access process refuses it until you register it again.
+    std::fs::write(&sy, "a newer build").unwrap();
+    let r = report(&dev);
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.check == "watch.surfaces")
+        .unwrap();
+    assert!(
+        f.summary.contains("linear-sy") && f.summary.contains("rebuilt since you registered it"),
+        "{}",
+        f.summary
+    );
+    assert!(
+        f.fix
+            .contains(&format!("sy-access register helper {}`", sy.display())),
+        "{}",
+        f.fix
+    );
 }
 
 #[test]

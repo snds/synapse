@@ -15,7 +15,7 @@ export function placeSize(l: AgentApp["locations"][number]): string {
 
 /** Synapse's entries in each app's MCP config (item 13): the gateway's and sy-health (D194). */
 export type AgentEntries = {
-  files: { path: string; apps: string[]; entries: { name: string; state: "in place" | "missing" | "edited" | "old-sy" }[]; written_at: string }[];
+  files: { path: string; apps: string[]; entries: { name: string; state: "in place" | "missing" | "edited" | "old-sy" | "rebuilt-sy" }[]; written_at: string }[];
   health_placed: boolean;
   /** D197: the switch that keeps these entries in every agent app. */
   keep: boolean;
@@ -28,6 +28,7 @@ export const ENTRY_STATE: Record<AgentEntries["files"][number]["entries"][number
   missing: "gone from the file",
   edited: "edited since it was placed",
   "old-sy": "runs a sy that isn't there any more",
+  "rebuilt-sy": "runs a sy rebuilt since you registered it, so it is refused",
 };
 
 /** What each entry does, in a few words. */
