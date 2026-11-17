@@ -44,6 +44,8 @@ Other origins (`grow`, `combine`, `adopt`, `drift`) are not corrections and carr
 2. its change-ledger row (L1.5);
 3. its notice, at `.sy/notices/<day>-<slug>.json`.
 
+A correction that also changes `sources.lock` gets the lock's stamp too (L2.6), in the same write.
+
 The notice is finished at that moment:
 
 - its id is the day and a slug of the title, with a number after it if that name is taken;
@@ -52,7 +54,7 @@ The notice is finished at that moment:
 - `paths` lists the files the correction left in place (up to 12).
 
 The applied proposal keeps the notice among its changes.
-So **undo** takes the notice out with the rest, and the ledger row gets its closing verdict as usual.
+So **undo** and **revert** (`ledger::revert`, L2.6) take the notice out with the rest, the lock's stamp included, and the ledger row gets its closing verdict as usual.
 
 `sy prime` shows the notice once to the next session in its scope, then marks it seen in the hub ([session-rules.md](../model/session-rules.md#notices-who-has-seen-one)).
 

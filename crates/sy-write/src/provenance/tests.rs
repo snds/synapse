@@ -383,3 +383,68 @@ fn an_entry_without_a_stamp_is_found_by_its_lock_change() {
     assert!(pr.location.is_none());
     assert!(adopting(&w.root, &w.store, "up", "skills/nope").is_err());
 }
+
+/// A course correction (L3.7) that also changes the lock: one write holds the change, its ledger
+/// row, the lock's stamp and the notice, and both undo and revert take every one of them back.
+#[test]
+fn a_correction_that_changes_the_lock_stamps_it_and_writes_its_notice_in_one_write() {
+    for revert in [false, true] {
+        let w = ws();
+        let before = tree(&w.root);
+        let p = adopt(&w.root, "tdd", TDD, None);
+        let mut rec = record();
+        rec.origin = "correct".into();
+        let notice = crate::correction::compose(
+            &p,
+            "layout:skills/*/SKILL.md",
+            &crate::correction::Said::default(),
+            "2026-11-17T10:00:00Z",
+        )
+        .unwrap();
+        let meta = Meta {
+            fence: Some(crate::store::Fence {
+                by: "Synapse's agent".into(),
+                refuse: vec![],
+            }),
+            record: Some(rec),
+            notice: Some(notice),
+            ..Meta::default()
+        };
+        let mut saved = w
+            .store
+            .save_with(&p, "2026-11-17T10:00:00Z", &meta)
+            .unwrap();
+        let done =
+            ledger::apply(&w.root, &mut saved, Duration::ZERO, "2026-11-17T10:00:00Z").unwrap();
+        saved.mark_applied(&done);
+        w.store.update(&saved).unwrap();
+        let id = saved.record.as_ref().unwrap().ledger_id.clone().unwrap();
+        assert_eq!(
+            lock(&w.root).entries[0].change.as_deref(),
+            Some(id.as_str()),
+            "the stamp"
+        );
+        let n = saved.notice.clone().unwrap();
+        assert_eq!(
+            n.change.as_deref(),
+            Some(id.as_str()),
+            "the notice names the row"
+        );
+        assert!(w.root.join(crate::correction::path(&n.id)).exists());
+        assert_eq!(ledger(&w.root).len(), 1);
+
+        let saved = w.store.load(&saved.id).unwrap();
+        if revert {
+            ledger::revert(&w.root, &saved, "2026-11-17T11:00:00Z").unwrap();
+        } else {
+            ledger::undo(&w.root, &saved, "2026-11-17T11:00:00Z").unwrap();
+        }
+        let mut after = tree(&w.root);
+        after.insert(LEDGER.into(), Some(Vec::new()));
+        assert_eq!(
+            after, before,
+            "revert {revert}: every file, the lock and the notice, back"
+        );
+        assert_eq!(ledger(&w.root).len(), 2, "the row closed with a verdict");
+    }
+}
