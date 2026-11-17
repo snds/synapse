@@ -6,8 +6,10 @@
 // the system browser; it is never uploaded (D259).
 //
 // Unicron parts: PlaceHead, NeedsYou, SectionHeader, ArtifactCard, Button, Table, Badge,
-// FieldRow, ConfirmDialog, and QR Code's encoder for the printed page. Saving to 1Password or
-// Bitwarden is L5.17's hand-off; until it lands those two buttons show, turned off.
+// FieldRow, ConfirmDialog, and QR Code's encoder for the printed page. "Save to 1Password" and
+// "Save to Bitwarden" are L5.17's hand-offs (`@/lib/pwmanagers`): the shell hands the kit from the
+// service straight to `op` or `bw`, so the page never holds it there. A button works when its
+// manager is installed; a locked one says so when clicked.
 import brand from "@brand/brand.json";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,6 +20,7 @@ import { useState } from "react";
 import type { KitPlace } from "@/generated/KitPlace";
 import type { KitStatus } from "@/generated/KitStatus";
 import { api } from "@/lib/engine";
+import { canSave, manager, managerName, pw, type PwManager } from "@/lib/pwmanagers";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { useWorkspaceList } from "@/shell/workspaces";
 import { kitPage, madeDay } from "./kit-page";
@@ -81,6 +84,15 @@ export function RecoveryView() {
       refresh();
     },
   });
+  // The managers on this computer: looked up once when the screen opens, read-only.
+  const managers = useQuery({ queryKey: ["pw_managers"], queryFn: () => pw.managers(), staleTime: 60_000 });
+  const keep = useMutation({
+    mutationFn: (m: PwManager) => pw.save(m, workspace || ""),
+    onSuccess: (_s, m) => {
+      toast.success(`Saved to ${managerName(m)}.`);
+      refresh();
+    },
+  });
   const show = useMutation({
     mutationFn: () => api<Words>("recovery_words"),
     onSuccess: (w) => setWords(w.words),
@@ -90,7 +102,7 @@ export function RecoveryView() {
   const copies = new Map((s?.copies ?? []).map((c) => [c.place, c.at]));
   const inLockdown = copies.has("lockdown");
   const rows = ROWS.filter((r) => r.place === "lockdown" || r.place === "paper" || r.place === "file" || copies.has(r.place));
-  const err = (state.error ?? make.error ?? print.error ?? save.error ?? show.error) as Error | null;
+  const err = (state.error ?? make.error ?? print.error ?? save.error ?? show.error ?? keep.error) as Error | null;
   const here = Boolean(s?.here);
 
   const block = !s ? null : !s.made ? (
@@ -202,8 +214,17 @@ export function RecoveryView() {
                     <SectionHeader title="Keep a copy in another password manager" />
                     <p className="type-body text-text-body">1Password, Bitwarden and Vaultwarden can keep a copy too.</p>
                     <div className="flex gap-2">
-                      <Button variant="outline" disabled>Save to 1Password</Button>
-                      <Button variant="outline" disabled>Save to Bitwarden</Button>
+                      {(["one-password", "bitwarden"] as const).map((m) => (
+                        <Button
+                          key={m}
+                          variant="outline"
+                          disabled={!here || !canSave(manager(managers.data, m)) || (keep.isPending && keep.variables !== m)}
+                          loading={keep.isPending && keep.variables === m}
+                          onClick={() => keep.mutate(m)}
+                        >
+                          Save to {managerName(m)}
+                        </Button>
+                      ))}
                     </div>
                   </section>
                 </div>

@@ -5,6 +5,7 @@
 mod approvals;
 mod guard;
 mod identities;
+pub mod pwmanagers;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -257,6 +258,7 @@ const ALLOWED: &[&str] = &[
     "holding_connect",
     "holding_preview",
     "holding_promote",
+    "recovery_copy",
 ];
 
 /// One call to the service's local API, for a method on the list.
@@ -421,6 +423,38 @@ async fn identity_forget(identity: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || identities::forget(&access_data()?, &identity))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The password managers on this computer and where each stands (L5.17, SY-74). Read-only.
+#[tauri::command]
+async fn pw_managers() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let found = pwmanagers::detect(&pwmanagers::Tools::here());
+        serde_json::to_value(found).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Keeps a copy of the recovery kit in `manager` (L5.17). The kit goes from the service (whose
+/// lock gates `recovery_words`) straight into the manager's input; the window gets back only the
+/// kit's state, with the copy recorded.
+#[tauri::command]
+async fn pw_save(manager: String, workspace: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = pwmanagers::Manager::parse(&manager)
+            .ok_or_else(|| format!("{manager}: not a password manager"))?;
+        let brand: Value = serde_json::from_str(BRAND).map_err(|e| e.to_string())?;
+        let label =
+            pwmanagers::Label::new(brand["name"].as_str().unwrap_or("Workspace"), &workspace);
+        let mut service = connect("app")?;
+        let kit = pwmanagers::KitSecret::from_answer(service.call("recovery_words", json!({}))?)?;
+        pwmanagers::save(&pwmanagers::Tools::here(), m, &kit, &label)?;
+        drop(kit);
+        service.call("recovery_copy", json!({"place": m.word()}))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Sends the window every change in what's waiting (`sy:approvals`), and a notification for a new
@@ -672,6 +706,8 @@ pub fn run() {
             identities_state,
             identity_connect,
             identity_forget,
+            pw_managers,
+            pw_save,
             update_commands::update_status,
             update_commands::update_check,
             update_commands::update_restart,
