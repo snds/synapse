@@ -5477,6 +5477,7 @@ dependencies = [
  "serde_json",
  "sy-access",
  "sy-check",
+ "sy-direct",
  "sy-harness",
  "sy-index",
  "sy-model",
@@ -5547,6 +5548,20 @@ dependencies = [
  "tempfile",
  "ts-rs",
  "unicode-normalization",
+]
+
+[[package]]
+name = "sy-direct"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sy-index",
+ "sy-model",
+ "sy-write",
+ "tempfile",
+ "ts-rs",
 ]
 
 [[package]]
@@ -5718,6 +5733,7 @@ dependencies = [
  "serde_json",
  "sy-access",
  "sy-check",
+ "sy-direct",
  "sy-harness",
  "sy-index",
  "sy-model",

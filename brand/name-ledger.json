@@ -430,6 +430,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-direct/src/summaries/agent.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-direct/tests/summaries.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/checks.rs",
    "kinds": {
     "mention": 2
@@ -952,6 +966,13 @@
    "kinds": {
     "mention": 1,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/summaries.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {

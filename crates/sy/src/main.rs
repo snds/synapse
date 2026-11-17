@@ -162,6 +162,14 @@ Commands:
                         whether the file's section is in place or was edited by hand. plan saves
                         a proposal that places or replaces only the marked section; 'sy apply'
                         and 'sy undo' take it. Over budget is an error naming what to retire
+  summaries list|check <workspace> [--json]
+  summaries propose <workspace> [--folder <folder>]... [--db <file>] [--json]
+                        summaries (plan 18 §5.2, L3.3): an L0 line and an L1 overview for every
+                        workspace item and every folder holding one, in one _summaries.json per
+                        folder, each with its source's hash. list shows each folder's entries as
+                        fresh, stale, missing or orphan; check fails (exit 1) when one is stale or
+                        orphan. propose saves a proposal that drafts only the stale and missing
+                        ones from frontmatter, headings and first paragraphs; fresh ones are kept
   rules list <workspace> [--today <YYYY-MM-DD>] [--json]
   rules add <workspace> <id> --text <rule> --budget <tokens> --scope <workspace|project:NAME|
             surface:NAME> --ends <YYYY-MM-DD> --guess <sentence> [--pattern <slug>]
@@ -572,6 +580,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("sources") => sources(&args[1..]),
         Some("catalog") => catalog(&args[1..]),
         Some("rules") => rules(&args[1..]),
+        Some("summaries") => summaries_cmd(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -11009,6 +11018,113 @@ fn main() -> ExitCode {
         eprintln!("{text}");
     }
     ExitCode::from(code)
+}
+
+/// `sy summaries list|check|propose <workspace>` (Stage L item L3.3): each folder's summaries
+/// file against the one index, read in memory with the workspace's own dialect.
+fn summaries_cmd(args: &[String]) -> (u8, String) {
+    use sy_direct::summaries::{self, SummaryState};
+    let (sub, rest) = match args.split_first() {
+        Some((s, r)) => (s.as_str(), r),
+        None => {
+            return (
+                2,
+                "sy summaries: list, check or propose. Run 'sy --help'.".to_owned(),
+            );
+        }
+    };
+    let json = rest.iter().any(|a| a == "--json");
+    let Some(root) = rest.first().filter(|a| !a.starts_with("--")) else {
+        return (
+            2,
+            "sy summaries: name the workspace folder. Run 'sy --help'.".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    let (dialect, _) = sy_index::Dialects::builtin().detect(root);
+    let read = sy_index::Index::open_in_memory(root, dialect).and_then(|mut ix| {
+        ix.refresh()?;
+        ix.sync_items(None)?;
+        Ok((ix.items(&sy_index::ItemQuery::default())?, ix.paths()?))
+    });
+    let (items, files) = match read {
+        Ok(x) => x,
+        Err(e) => return (1, format!("sy summaries: {e}")),
+    };
+    match sub {
+        "list" | "check" => {
+            let s = summaries::survey(root, &items, &files);
+            let code = u8::from(sub == "check" && s.fails());
+            if json {
+                let v =
+                    serde_json::json!({"folders": s.folders, "notes": s.notes, "fails": s.fails()});
+                return (code, serde_json::to_string_pretty(&v).unwrap_or_default());
+            }
+            let mut out = String::new();
+            for f in &s.folders {
+                out.push_str(&format!(
+                    "{}  {} fresh, {} stale, {} missing, {} orphan\n",
+                    f.file, f.fresh, f.stale, f.missing, f.orphan
+                ));
+                for p in &f.problems {
+                    out.push_str(&format!("  ! {p}\n"));
+                }
+                if sub == "list" || !f.is_fresh() {
+                    for r in &f.rows {
+                        if sub == "check" && r.state == SummaryState::Fresh {
+                            continue;
+                        }
+                        let state = serde_json::to_value(r.state).unwrap_or_default();
+                        out.push_str(&format!(
+                            "  {:<8} {}  {}\n",
+                            state.as_str().unwrap_or_default(),
+                            r.item,
+                            r.l0.as_deref().unwrap_or("")
+                        ));
+                    }
+                }
+            }
+            for n in &s.notes {
+                out.push_str(&format!("note: {n}\n"));
+            }
+            out.push_str(&format!(
+                "{} fresh, {} stale, {} missing, {} orphan",
+                s.count(SummaryState::Fresh),
+                s.count(SummaryState::Stale),
+                s.count(SummaryState::Missing),
+                s.count(SummaryState::Orphan)
+            ));
+            if code == 1 {
+                out.push_str("\nThe check fails: a summary no longer matches its source. Run 'sy summaries propose'.");
+            }
+            (code, out)
+        }
+        "propose" => {
+            let only: Vec<String> = rest
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| *a == "--folder")
+                .filter_map(|(i, _)| rest.get(i + 1).cloned())
+                .collect();
+            let only = (!only.is_empty()).then_some(only);
+            match summaries::propose(root, &items, &files, only.as_deref(), &now()) {
+                Ok(Some(p)) => save_and_show("summaries", rest, &p, json),
+                Ok(None) => (
+                    0,
+                    if json {
+                        "null".to_owned()
+                    } else {
+                        "Nothing to change.".to_owned()
+                    },
+                ),
+                Err(e) => (1, format!("sy summaries: {e}")),
+            }
+        }
+        other => (
+            2,
+            format!("sy summaries: '{other}' isn't list, check or propose"),
+        ),
+    }
 }
 
 #[cfg(test)]

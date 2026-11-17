@@ -70,6 +70,7 @@ pub mod sessions;
 pub mod settings;
 pub mod source_watch;
 pub mod status;
+pub mod summaries;
 pub mod transport;
 pub mod uninstall;
 pub mod upkeep;

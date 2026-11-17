@@ -1456,6 +1456,15 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let bridge = crate::bridge::here().map_err(failed)?;
             crate::bridge::api(bridge, m, &req.params, &root).map_err(failed)
         }
+        // Summaries (Stage L item L3.3): each folder's file and freshness, proposals, an agent's words.
+        m if m.starts_with("summaries_") => crate::summaries::api(
+            &shared.index,
+            shared.store.as_ref(),
+            crate::bridge::here,
+            m,
+            &req.params,
+        )
+        .map_err(failed),
         // Starts Claude Code (here, or a cloud session) with a prompt you've read (F9).
         "resume_launch" => {
             let mode = crate::resume::Mode::parse(param(&req.params, "mode")?)

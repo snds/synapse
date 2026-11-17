@@ -20,6 +20,8 @@ rmcp = { version = "3.10.0", default-features = false, features = ["server", "tr
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sy-check = { path = "../sy-check" }
+# Summaries (L3.3).
+sy-direct = { path = "../sy-direct" }
 sy-access = { path = "../sy-access" }
 sy-harness = { path = "../sy-harness" }
 sy-index = { path = "../sy-index" }
