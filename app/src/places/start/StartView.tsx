@@ -179,7 +179,7 @@ function Personas() {
             {o.personas.map((p) => (
               <Choice
                 key={p.id} n={p.number} name={p.name} meta={`Method: ${p.method}`} lines={evidence(p)}
-                action={<Button variant="secondary" aria-label={`Use ${p.name}`} onClick={() => void navigate({ to: PATH, search: { view: "preview", pick: p.id } })}>Use this persona</Button>}
+                action={<Button variant="secondary" aria-label={`Use this persona: ${p.name}`} onClick={() => void navigate({ to: PATH, search: { view: "preview", pick: p.id } })}>Use this persona</Button>}
               />
             ))}
           </div>
