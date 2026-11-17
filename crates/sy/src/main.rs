@@ -2573,6 +2573,7 @@ fn sources_drift(
         fence: None,
         review: Some(review_of(root, &p)),
         record: Some(drift::drift_record(&p, "synapse", device)),
+        notice: None,
     };
     match store.save_with(&p, &now(), &meta) {
         Ok(saved) if json => (
