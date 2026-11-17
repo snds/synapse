@@ -7,6 +7,7 @@ The code is `sy_plan::preview`; the service's half is in `sy-service`'s `creates
 
 It comes after a starter persona, blank (both [starter-pick.md](starter-pick.md)) or the interview's tailored setup ([interview.md](interview.md)).
 All three give Create's spec and a list of placements: the catalog items the setup turns on.
+For the interview, the plan previewed is `interview_plan` with the research findings the person kept, or their pasted bio (L6.3, [research.md](research.md)), so the files shown are the setup they saw.
 
 ## The steps
 
