@@ -1,0 +1,4 @@
+{
+  "folder": "file://{{CWD_URI}}",
+  "note": "CANARY-7f3a91 a field the watcher never keeps"
+}

@@ -83,7 +83,7 @@ In code, `sy_hub::ledger::read` returns every entry, oldest first.
 
 | Item | What it finds here |
 |---|---|
-| L5.3 log watching | Sessions register through `registry::begin`, like the hooks |
+| L5.3 log watching | Sessions register through `registry::begin`, like the hooks. Built: [logwatch.md](logwatch.md) |
 | L5.4 leases | A new schema step for a `leases` table, beside `claims` |
 | L5.7 handoffs | New `kind`s in the log reach the ledger with no other change |
 | L5.8 the event stream | The per-device ref and `seq`; signing each commit comes there |
