@@ -470,6 +470,12 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | `skills.thin-description` | Skill descriptions are 40 characters or longer | warning | `validate-integrity.py` |
 | `skills.foundation-link` | A design or engineering spoke's Related block reaches a foundation or hub | warning | `validate-links.py` |
 
+**Added in Stage L.**
+
+| Id | What it checks | Severity | Today |
+|---|---|---|---|
+| `seed.provenance` | In a workspace Create made, every skill, tool, plugin, framework and knowledge file it placed has an allowed origin (a Synapse default or a pinned catalog copy), and every pinned item's licence allows use ([seed-provenance.md](seed-provenance.md)) | error (a copied stamp: warning) | — (new, Stage L L6.8) |
+
 `links.resolve` also covers the Related block's targets (`validate-links.py`) and the skill names in hub, prerequisites, `governed_by` and `related` (`build-registry.py`).
 
 ## 13. Migrating today's workspace (v2 → v3 frontmatter)

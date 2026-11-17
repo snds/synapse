@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:starter-defaults",
+  "title": "Starter defaults (templates/defaults/defaults.json)",
+  "description": "Synapse's own defaults for the gaps no licensed source covers (Stage L items L6.5 and L6.8; plan 18a §4; D252). Each default lists its files: a template placed at a path, a template written into another file, or a file Create already writes. Create places them and records each one in workspace.json's seed record (docs/model/starter-defaults.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "description", "licence", "defaults"],
+  "properties": {
+    "version": { "const": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "licence": { "const": "CC0-1.0" },
+    "defaults": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/default" }
+    }
+  },
+  "$defs": {
+    "default": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "part", "personas", "gap", "files"],
+      "properties": {
+        "id": { "$ref": "urn:sy:schema:v1:common#/$defs/slug" },
+        "name": { "type": "string", "minLength": 1 },
+        "part": { "enum": ["contract", "method", "skill", "filing", "connector", "check"] },
+        "personas": {
+          "type": "string",
+          "pattern": "^(all|[1-9](, [1-9])*)$",
+          "description": "Which personas' rows in plan 18a name it: all, or their numbers."
+        },
+        "gap": { "type": "string", "minLength": 1 },
+        "before_done": { "type": "string", "minLength": 1 },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/file" }
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "means"],
+            "properties": {
+              "path": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" },
+              "means": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "template": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" },
+        "place": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" },
+        "into": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" },
+        "create": { "$ref": "urn:sy:schema:v1:common#/$defs/relPath" }
+      },
+      "oneOf": [
+        { "required": ["template", "place"], "not": { "anyOf": [{ "required": ["into"] }, { "required": ["create"] }] } },
+        { "required": ["template", "into"], "not": { "anyOf": [{ "required": ["place"] }, { "required": ["create"] }] } },
+        { "required": ["create"], "not": { "anyOf": [{ "required": ["template"] }, { "required": ["place"] }, { "required": ["into"] }] } }
+      ]
+    }
+  }
+}

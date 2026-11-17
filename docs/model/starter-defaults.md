@@ -7,13 +7,13 @@ The files are in `templates/defaults/`; the code is `sy_plan::defaults`.
 
 ## What there is
 
-25 defaults, one for every id the persona manifests name (`catalog/starter/personas/`).
+28 defaults, one for every id the persona manifests name (`catalog/starter/personas/`).
 `templates/defaults/defaults.json` lists each one: its id, the gap it fills, its files and where each file goes in a new workspace.
 
 - **Skills (12):** `done-gate`, `side-effects-safety`, `one-method-check`, `design-tokens`, `writing-harness`, `style-guide`, `coauthoring`, `claim-ledger`, `research-harness`, `spec-completeness`, `reproducibility-check`, `founder-harness`. The checks and methods are skills too, so an agent finds them by their triggers, like any other skill.
 - **Filing (8):** `para`, `learning-routing`, `decision-log`, `prd-template`, `adr-folder`, `analysis-log`, `investor-update`, `fundraising-tracker`. These are folders with a short README, logs kept as plain tables, and note templates in `00-bootstrap/templates/`.
 - **The contract (2):** `starter-contract` is a new `AGENTS.md` for people who don't write code: who I am, my tone, what each folder holds, and never send, pay or delete without asking. `contract-section` is the part that says how the workspace runs (sessions, skills, checks, the change ledger). It sits inside the starter contract.
-- **Create's own (3):** `session-start`, `session-end` and `change-ledger` are files Create already writes from `templates/create/`. The default only stamps them, so there is no second copy.
+- **Create's own (6):** `session-start`, `session-end`, `close-out`, `plan-ahead`, `self-improve` and `change-ledger` are files Create already writes from `templates/create/`. The default only stamps them, so there is no second copy. Create writes the five pattern skills into every workspace, so it always stamps them, with or without a persona (L6.8).
 
 `adr-folder` and `analysis-log` have no row in 18a §4. The persona rows in §3 name them (the solo developer's ADR folder, the data persona's analysis log), so they are written like the rest.
 
@@ -46,10 +46,13 @@ Without any defaults, Create writes exactly what it wrote before.
 
 ## The stamp
 
-Every placed file says where it came from, in two ways.
+Every placed file is listed in `workspace.json`'s seed record with its origin ([seed-provenance.md](seed-provenance.md)).
+Every placed file but a template also says where it came from, in two ways.
 
-- **In the frontmatter:** `origin: synapse-default`, `default: <id>` and `license: CC0-1.0`. A skill keeps `license` at the top (the Agent Skills spec has that field) and puts the other two under `metadata`, where custom fields belong.
+- **In the frontmatter:** `origin: starter-default`, `default: <id>` and `license: CC0-1.0`. A skill keeps `license` at the top (the Agent Skills spec has that field) and puts the other two under `metadata`, where custom fields belong.
 - **On the page:** a line under the title says it's a default, set up with the workspace, and the person's to change or replace.
+
+Templates aren't stamped (L6.8): a note made from one would copy the stamp, and it would be wrong for the note.
 
 The plan records each file's template as its source (`template`, `templates/defaults/<file>`), so the preview (SY-87) can show it.
 The change ledger is a data file with no frontmatter; its plan source still records it.
@@ -63,12 +66,12 @@ The tests also check that `defaults.json`, the template files and the persona ma
 
 ## For later items
 
-- **L6.8, `seed.provenance`:** read `origin` (top level, or under `metadata` for a skill). The allowed values are `catalog` and `synapse-default`.
+- **L6.8, `seed.provenance`:** built; see [seed-provenance.md](seed-provenance.md). `templates/defaults/defaults.json` now has a schema, `starter-defaults.schema.json`, checked by `scripts/check-schemas.py`.
 - **L6.6 and L6.7, the persona pick, preview and write:** put the bundle's default ids in the spec's `defaults`. `sy_source::catalog::bundle` lists them. Built in L6.6 as `sy_plan::start::apply` ([starter-pick.md](starter-pick.md)); `sy create --persona` now exists.
 
 ## Open questions
 
 - **The licence** (above) is a choice made for Sean to confirm.
-- **Templates copy their stamp.** A note made from a template in `00-bootstrap/templates/` copies its `origin`, `default` and `license` lines too. 18a §5 exempts templates from `seed.provenance`, so nothing fails, but the copied lines are wrong for the person's own note. L6.8 may want templates stamped some other way.
-- **Create's other pattern skills** (`close-out`, `plan-ahead`, `self-improve`) carry no origin. No persona names them as defaults, but `seed.provenance` will meet them in every generated workspace.
+- **Templates copied their stamp** (settled in L6.8): Create no longer stamps templates; the seed record says where they came from, and `seed.provenance` warns about a stamp on a file Create didn't place.
+- **Create's other pattern skills** (settled in L6.8): `close-out`, `plan-ahead` and `self-improve` were compared line by line with the owner's library and share no lines. They are treated as written fresh and stamped as Synapse defaults (CC0-1.0).
 - **A real PARA layout.** PARA's folders are mapped into the layered layout. A workspace laid out as PARA from the root is a layout choice for a later item.

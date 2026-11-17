@@ -350,6 +350,17 @@ fn shape(ws: &Workspace, path: &str, name: &str) -> Shape {
             continue;
         }
         let value = value.trim();
+        // A stamp says where one file came from, not how the workspace writes them: a draft that
+        // copied it would claim an origin it doesn't have (L6.8, `seed.provenance`).
+        if [
+            sy_model::seed::ORIGIN_KEY,
+            sy_model::seed::DEFAULT_KEY,
+            sy_model::seed::LICENCE_KEY,
+        ]
+        .contains(&key)
+        {
+            continue;
+        }
         if top {
             in_meta = key == "metadata";
             keys.push(key.to_owned());

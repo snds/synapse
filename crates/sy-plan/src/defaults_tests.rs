@@ -111,6 +111,13 @@ fn the_manifest_matches_the_template_files() {
 }
 
 #[test]
+fn the_manifest_matches_its_schema() {
+    let schemas = sy_model::schema::Schemas::load().unwrap();
+    let v: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
+    assert_eq!(schemas.validate("starter-defaults", &v), Ok(()));
+}
+
+#[test]
 fn every_default_a_persona_names_is_written_and_nothing_else() {
     let mut named: BTreeMap<String, String> = BTreeMap::new();
     for (persona, _, ds) in personas() {
@@ -151,7 +158,7 @@ fn a_stamp_says_where_a_file_came_from() {
     let s = stamp("03-skills/done-gate/SKILL.md", skill, "done-gate");
     assert!(s.starts_with("---\nname: done-gate\n"), "{s}");
     assert!(
-        s.contains("\nlicense: CC0-1.0\nmetadata:\n  origin: synapse-default\n  default: done-gate\n  tier: cross-cutting\n"),
+        s.contains("\nlicense: CC0-1.0\nmetadata:\n  origin: starter-default\n  default: done-gate\n  tier: cross-cutting\n"),
         "{s}"
     );
     assert!(s.contains("# Done means checked\n\n> **"), "{s}");
@@ -165,16 +172,22 @@ fn a_stamp_says_where_a_file_came_from() {
     let note = stamp("06-context/x.md", "# A note\n\nText.\n", "para");
     assert!(
         note.starts_with(
-            "---\norigin: synapse-default\ndefault: para\nlicense: CC0-1.0\n---\n\n# A note\n\n> **"
+            "---\norigin: starter-default\ndefault: para\nlicense: CC0-1.0\n---\n\n# A note\n\n> **"
         ),
         "{note}"
     );
     let fm = stamp(
-        "00-bootstrap/templates/adr.md",
+        "06-context/adr/README.md",
         "---\ntitle: \"\"\n---\n\n# T\n",
         "adr-folder",
     );
-    assert!(fm.starts_with("---\norigin: synapse-default\ndefault: adr-folder\nlicense: CC0-1.0\ntitle: \"\"\n---\n"), "{fm}");
+    assert!(fm.starts_with("---\norigin: starter-default\ndefault: adr-folder\nlicense: CC0-1.0\ntitle: \"\"\n---\n"), "{fm}");
+    // A template isn't stamped: a note made from it would copy the stamp (L6.8).
+    let template = "---\ntitle: \"\"\n---\n\n# T\n";
+    assert_eq!(
+        stamp("00-bootstrap/templates/adr.md", template, "adr-folder"),
+        template
+    );
     assert_eq!(
         stamp("06-context/change-ledger.jsonl", "", "change-ledger"),
         ""
@@ -236,12 +249,27 @@ fn every_personas_workspace_passes_every_check() {
         let issues = checked(&spec, &dest);
         assert!(issues.is_empty(), "{persona}: {issues:#?}");
 
-        // Each default's files are there and stamped; its skills route.
+        // Each default's files are there, recorded in the seed and stamped (templates aren't, so a
+        // note made from one doesn't copy it); its skills route.
         let router = sy_route::Router::load(&dest);
+        let seed = sy_model::seed::from_manifest(
+            &std::fs::read_to_string(dest.join("workspace.json")).unwrap(),
+        )
+        .unwrap()
+        .unwrap();
         for d in resolve(&spec.defaults).unwrap() {
             for f in &d.files {
                 let target = f.target().unwrap();
                 let text = std::fs::read_to_string(dest.join(target)).unwrap();
+                let rec = seed
+                    .file(target)
+                    .unwrap_or_else(|| panic!("{persona}: {target}"));
+                assert_eq!(rec.origin, ORIGIN, "{persona}: {target}");
+                if sy_check::is_template_path(target) {
+                    assert!(!is_stamped(&text), "{persona}: {target} stamped");
+                    assert_eq!(rec.default.as_deref(), Some(d.id.as_str()));
+                    continue;
+                }
                 if target.ends_with(".md") {
                     assert!(is_stamped(&text), "{persona}: {target} unstamped");
                     assert!(
@@ -286,10 +314,25 @@ fn every_personas_workspace_passes_every_check() {
 }
 
 #[test]
-fn without_defaults_create_is_unchanged() {
+fn without_defaults_only_the_pattern_skills_are_stamped() {
+    // The five pattern skills are in every workspace, written fresh by Create, so they're always
+    // stamped as Synapse defaults (L6.8). Nothing else changes.
     let spec = person();
     let plan = build(&spec, "2026-11-16").unwrap();
-    assert!(plan.files.iter().all(|f| f.source.kind != "template"));
+    let stamped: BTreeSet<&str> = plan
+        .files
+        .iter()
+        .filter(|f| f.source.kind == "template")
+        .map(|f| f.path.as_str())
+        .collect();
+    let patterns: BTreeSet<String> = crate::create::PATTERN_SKILLS
+        .iter()
+        .map(|(n, _)| format!("03-skills/{n}/SKILL.md"))
+        .collect();
+    assert_eq!(
+        stamped,
+        patterns.iter().map(String::as_str).collect::<BTreeSet<_>>()
+    );
     let crate::Content::Text { text } = &plan
         .files
         .iter()

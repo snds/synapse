@@ -784,7 +784,7 @@
    "root": "repo",
    "path": "catalog/starter/personas/0-base.json",
    "kinds": {
-    "mention": 4
+    "mention": 7
    }
   },
   {
@@ -927,6 +927,13 @@
    "path": "crates/sy-check/src/proposals.rs",
    "kinds": {
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-check/src/provenance.rs",
+   "kinds": {
+    "mention": 7
    }
   },
   {
@@ -1186,6 +1193,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-model/src/seed.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-overlap/src/combine.rs",
    "kinds": {
     "mention": 2
@@ -1200,16 +1214,16 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-plan/src/defaults.rs",
+   "path": "crates/sy-plan/src/create.rs",
    "kinds": {
-    "path": 1
+    "mention": 1
    }
   },
   {
    "root": "repo",
    "path": "crates/sy-plan/src/defaults_tests.rs",
    "kinds": {
-    "path": 3
+    "mention": 1
    }
   },
   {
@@ -1275,6 +1289,13 @@
    "path": "crates/sy-plan/src/start.rs",
    "kinds": {
     "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/tests/x18.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -1558,8 +1579,7 @@
    "root": "repo",
    "path": "crates/sy-source/src/catalog/bundle.rs",
    "kinds": {
-    "mention": 2,
-    "path": 3
+    "mention": 2
    }
   },
   {
@@ -1589,13 +1609,6 @@
    "path": "crates/sy-source/tests/adopt.rs",
    "kinds": {
     "path": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "crates/sy-source/tests/catalog.rs",
-   "kinds": {
-    "path": 1
    }
   },
   {
@@ -1705,7 +1718,7 @@
    "path": "crates/sy/src/main.rs",
    "kinds": {
     "mention": 52,
-    "path": 6
+    "path": 4
    }
   },
   {
@@ -1894,7 +1907,7 @@
    "root": "repo",
    "path": "docs/model/model-v1.md",
    "kinds": {
-    "mention": 14,
+    "mention": 15,
     "path": 1
    }
   },
@@ -1943,6 +1956,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/seed-provenance.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/session-rules.md",
    "kinds": {
     "mention": 2
@@ -1974,15 +1994,14 @@
    "path": "docs/model/starter-catalog.md",
    "kinds": {
     "mention": 1,
-    "path": 3
+    "path": 1
    }
   },
   {
    "root": "repo",
    "path": "docs/model/starter-defaults.md",
    "kinds": {
-    "mention": 1,
-    "path": 2
+    "mention": 2
    }
   },
   {
@@ -2715,6 +2734,13 @@
   },
   {
    "root": "repo",
+   "path": "schemas/v1/starter-defaults.schema.json",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "schemas/v1/starter-persona.schema.json",
    "kinds": {
     "mention": 2
@@ -2725,6 +2751,13 @@
    "path": "schemas/v1/surface-catalog.schema.json",
    "kinds": {
     "mention": 7
+   }
+  },
+  {
+   "root": "repo",
+   "path": "schemas/v1/workspace.schema.json",
+   "kinds": {
+    "mention": 1
    }
   },
   {

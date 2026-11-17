@@ -1,0 +1,30 @@
+{
+  "model_version": "1.0",
+  "id": "n-0w1x2y3z",
+  "name": "Ada's workspace",
+  "layout": [
+    {
+      "match": "03-skills/*/SKILL.md",
+      "type": "skill"
+    }
+  ],
+  "seed": {
+    "by": "create",
+    "date": "2026-11-16",
+    "files": [
+      {
+        "path": "03-skills/done-gate/SKILL.md",
+        "origin": "starter-default",
+        "default": "done-gate"
+      },
+      {
+        "path": "03-skills/pdf/SKILL.md",
+        "origin": "catalog"
+      },
+      {
+        "path": "03-skills/xlsx/SKILL.md",
+        "origin": "catalog"
+      }
+    ]
+  }
+}

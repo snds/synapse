@@ -106,7 +106,7 @@ fn every_bundled_item_is_pinned_licensed_and_has_provenance() {
             public_location(&p.location).unwrap();
         }
         for d in &b.defaults {
-            assert_eq!(d.origin, "synapse-default");
+            assert_eq!(d.origin, "starter-default");
         }
     }
 }

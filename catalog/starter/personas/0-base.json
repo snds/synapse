@@ -116,6 +116,21 @@
       "note": "Synapse's own."
     },
     {
+      "id": "close-out",
+      "part": "skill",
+      "note": "Synapse's own."
+    },
+    {
+      "id": "plan-ahead",
+      "part": "skill",
+      "note": "Synapse's own."
+    },
+    {
+      "id": "self-improve",
+      "part": "skill",
+      "note": "Synapse's own."
+    },
+    {
       "id": "contract-section",
       "part": "contract",
       "note": "Synapse's own section of the contract."

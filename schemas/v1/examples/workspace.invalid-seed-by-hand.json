@@ -1,0 +1,21 @@
+{
+  "model_version": "1.0",
+  "id": "n-0w1x2y3z",
+  "name": "Ada's workspace",
+  "layout": [
+    {
+      "match": "03-skills/*/SKILL.md",
+      "type": "skill"
+    }
+  ],
+  "seed": {
+    "by": "hand",
+    "date": "2026-11-16",
+    "files": [
+      {
+        "path": "03-skills/review/SKILL.md",
+        "origin": "catalog"
+      }
+    ]
+  }
+}

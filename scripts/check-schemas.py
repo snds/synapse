@@ -22,6 +22,7 @@ DATA = {"catalog/surfaces.json": "surface-catalog", "catalog/standards.json": "s
         **{f"docs/model/dialects/{d}.dialect.json": "dialect"
            for d in ("layered", "para", "zettelkasten", "neutral")},
         "catalog/starter/sources.json": "starter-sources",
+        "templates/defaults/defaults.json": "starter-defaults",
         **{str(p.relative_to(Path(__file__).resolve().parent.parent)): "starter-persona"
            for p in sorted((Path(__file__).resolve().parent.parent / "catalog/starter/personas").glob("*.json"))}}
 

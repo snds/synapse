@@ -11,9 +11,12 @@
 //!   Agent Skills spec has it), and with a visible line under its title, so the person knows it
 //!   can be replaced. The plan records the template each file came from. `seed.provenance`
 //!   (L6.8) reads the stamp back.
-//! - **Three come from Create's own templates.** `session-start`, `session-end` and
-//!   `change-ledger` are what Create already writes (`templates/create/`); the default only stamps
-//!   them, so there is never a second copy.
+//! - **Six come from Create's own templates.** `change-ledger` and the five pattern skills
+//!   (`session-start`, `session-end`, `close-out`, `plan-ahead`, `self-improve`) are what Create
+//!   already writes (`templates/create/`); the default only stamps them, so there is never a second
+//!   copy. Create places the pattern skills in every workspace, so it always stamps them (L6.8).
+//! - **Templates aren't stamped** (L6.8): a note made from one would copy the stamp. Every placed
+//!   file, templates too, is listed in `workspace.json`'s seed record with its origin.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -22,11 +25,11 @@ use serde::Deserialize;
 
 /// The origin every default is stamped with: the one origin besides `catalog` that
 /// `seed.provenance` allows (18a §5). The same string as `sy_source::catalog::bundle`.
-pub const ORIGIN: &str = "synapse-default";
+pub const ORIGIN: &str = sy_model::seed::ORIGIN_DEFAULT;
 
 /// The licence of every default: CC0-1.0 (public-domain dedication), so a person's workspace
 /// carries no conditions from them. The repository's own licence isn't decided (README).
-pub const LICENCE: &str = "CC0-1.0";
+pub const LICENCE: &str = sy_model::seed::DEFAULTS_LICENCE;
 
 const MANIFEST: &str = include_str!("../../../templates/defaults/defaults.json");
 const BRAND: &str = include_str!("../../../brand/brand.json");
@@ -273,9 +276,9 @@ pub fn app_name() -> String {
 }
 
 /// The frontmatter key a stamped file carries its origin in (under `metadata` for a skill).
-pub const ORIGIN_KEY: &str = "origin";
+pub const ORIGIN_KEY: &str = sy_model::seed::ORIGIN_KEY;
 /// The frontmatter key naming the default a stamped file came from.
-pub const DEFAULT_KEY: &str = "default";
+pub const DEFAULT_KEY: &str = sy_model::seed::DEFAULT_KEY;
 
 /// True when a text already carries a default's stamp.
 pub fn is_stamped(text: &str) -> bool {
@@ -289,9 +292,11 @@ pub fn is_stamped(text: &str) -> bool {
 
 /// A file's text with the default's stamp: in the frontmatter, and as a line under its title.
 /// Text that isn't markdown (the change ledger) is returned as it is; the plan's source still
-/// records where it came from.
+/// records where it came from. So is a template (L6.8): a note made from it would copy the stamp,
+/// and the stamp would be wrong for the note. The seed record in `workspace.json` still says where
+/// the template came from.
 pub fn stamp(path: &str, text: &str, id: &str) -> String {
-    if !path.ends_with(".md") || is_stamped(text) {
+    if !path.ends_with(".md") || sy_check::is_template_path(path) || is_stamped(text) {
         return text.to_owned();
     }
     let fields = format!("{ORIGIN_KEY}: {ORIGIN}\n{DEFAULT_KEY}: {id}\n");
