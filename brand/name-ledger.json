@@ -67,6 +67,27 @@
   },
   {
    "root": "repo",
+   "path": "app/src-tauri/src/pwmanagers/lockdown.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src-tauri/src/pwmanagers/mod.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src-tauri/src/pwmanagers/tests.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/app-extension.css",
    "kinds": {
     "path": 3
@@ -1423,6 +1444,13 @@
    "kinds": {
     "mention": 14,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/password-managers.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {

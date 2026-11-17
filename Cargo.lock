@@ -5519,6 +5519,8 @@ dependencies = [
 name = "sy-app"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "serde",
  "serde_json",
  "snds-app-updates",
  "sy-access",
@@ -5531,6 +5533,7 @@ dependencies = [
  "tauri-plugin-deep-link",
  "tauri-plugin-single-instance",
  "tempfile",
+ "zeroize",
 ]
 
 [[package]]

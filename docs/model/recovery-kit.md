@@ -87,6 +87,8 @@ existing workspace, so there is no proposal.
 | L5.19 the Devices place | `recovery_state` for the fleet key line on SY-70 ("On Voyager-2. Backups in Lockdown and your recovery kit") |
 | Whoever wires the relay into the service | After `recovery_make`, call `recover::enroll` with the new fleet key and `Made::retired`; call `recover::backup` on the sync cadence; with the relay's `Client`, `recover::serve_phones` admits restored phones. Until then `recovery_state` answers phones through the pairing mailbox, but can't admit them to the relay |
 
+L5.17 is built: [password-managers.md](password-managers.md).
+
 ## Still to settle
 
 - **The seed's home.** It is a 0600 file beside the device key, as `device-key` is. Moving both

@@ -16,6 +16,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde_json = "1"
+# Password-manager hand-offs (Stage L item L5.17): the items written into `op` and `bw`, the
+# kit wiped from memory once handed over, and `bw`'s encoded input.
+serde = { version = "1.0.229", features = ["derive"] }
+zeroize = "1.9.1"
+base64 = "0.22.1"
 # Links to items open the app (D107): the `sy-app://` scheme. Pinned to releases at least two
 # weeks old. On Windows a link starts the app again with the link in its arguments; the
 # single-instance plugin hands it to the running app instead.
