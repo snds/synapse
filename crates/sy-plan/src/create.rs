@@ -101,6 +101,10 @@ pub struct Adopted {
     pub files: Vec<AdoptedFile>,
     /// Its `sources.lock` entry: source, commit, hash and licence. A copy's `path` is `place`.
     pub entry: sy_model::sources::LockEntry,
+    /// Where its source is (`owner/repo` or a git URL), so the new workspace's `sources.lock` can
+    /// name the source too: connected, and muted as every new source starts (LS3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -926,7 +930,39 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         });
     }
     if !spec.adopted.is_empty() {
+        // Each source a copy came from, once: connected on the day the workspace is made and
+        // muted, as every new source starts (LS3), so the drift audit and the Sources place know
+        // it, and nothing from it reaches an agent until the person turns it on.
+        let mut sources: Vec<sy_model::sources::Source> = Vec::new();
+        for a in &spec.adopted {
+            let Some(location) = a.location.as_deref() else {
+                continue;
+            };
+            if sources.iter().any(|s| s.id == a.entry.item.source) {
+                continue;
+            }
+            sources.push(sy_model::sources::Source {
+                id: a.entry.item.source.clone(),
+                kind: sy_model::sources::SourceKind::GitRepo,
+                location: location.to_owned(),
+                git_ref: None,
+                enabled: true,
+                muted: true,
+                rank: 0,
+                rank_by_kind: None,
+                categories: None,
+                items: None,
+                listener: None,
+                connected: Some(date.to_owned()),
+                note: None,
+            });
+        }
+        sources.sort_by(|a, b| a.id.cmp(&b.id));
+        for (i, s) in sources.iter_mut().enumerate() {
+            s.rank = u32::try_from(i + 1).unwrap_or(u32::MAX);
+        }
         let lock = sy_model::sources::SourcesLock {
+            sources,
             entries: spec.adopted.iter().map(|a| a.entry.clone()).collect(),
             ..Default::default()
         };

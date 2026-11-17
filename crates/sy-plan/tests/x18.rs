@@ -83,13 +83,23 @@ fn adopted(i: &BundleItem) -> Option<Adopted> {
         ),
         other => panic!("{}: no place for a {other:?} yet", i.name),
     };
-    let entry = i
+    let mut entry = i
         .provenance
         .lock_entry(i.kind, &i.name, DATE, place.as_deref());
+    // The fixture files stand in for the pinned item, so the pin is their hash (the drift audit,
+    // L2.5, compares each copy with its pin; the catalog's real hash is of the upstream bytes).
+    if place.is_some() {
+        let refs: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|f| (f.path.as_str(), f.text.as_bytes()))
+            .collect();
+        entry.hash = sy_model::sources::folder_hash(&refs);
+    }
     Some(Adopted {
         place,
         files,
         entry,
+        location: Some(i.provenance.location.clone()),
     })
 }
 
