@@ -1,0 +1,19 @@
+// Starting a workspace (Stage L item L6.6): `/start`, a full window outside the shell. The welcome
+// (SY-80) by default; `view=personas` is the nine starter personas (SY-85), `view=blank` the blank
+// workspace's skeleton (SY-86), and `view=preview&pick=<persona id or blank>` the step after a pick.
+import { oneOf, type Raw } from "../../shared/search-params.ts";
+
+export const PATH = "/start";
+
+export const VIEWS = ["personas", "blank", "preview"] as const;
+export type View = (typeof VIEWS)[number];
+
+export type Search = { view?: View; pick?: string };
+
+/** A pick is a short id: lowercase letters, digits and hyphens. */
+const pickOf = (v: unknown): string | undefined => (typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v) ? v : undefined);
+
+export const validateSearch = (s: Raw): Search => ({ view: oneOf(s.view, VIEWS), pick: pickOf(s.pick) });
+
+/** The shell draws no chrome on these addresses: the workspace doesn't exist yet. */
+export const isStart = (pathname: string): boolean => pathname === PATH;

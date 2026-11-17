@@ -1,0 +1,412 @@
+//! Skip to a starter persona, or a blank workspace (Stage L item L6.6; plan 18 §7.2–§7.3, §7.5;
+//! D263; screens SY-80, SY-85, SY-86).
+//!
+//! Anyone can skip the interview and pick one of the nine starter personas, or ask for a blank
+//! workspace. Both end in Create (`crate::create::build`), the one generator:
+//!
+//! - **[`apply`]** turns a choice ([`Start`]) into Create's spec ([`spec`] starts one from a name).
+//!   It is the one function that maps a persona pick to Create's inputs, so the interview's tailored setup (L6.2) and the preview and
+//!   write (L6.7) start from the same place.
+//!   - **A persona:** its bundle's Synapse defaults (the base's and its own) go in the spec's
+//!     `defaults`. Its bundle items that are on are returned as [`Placement`]s: where each one
+//!     goes in the new workspace, copied or linked, with its pin. Create can't copy catalog items
+//!     yet (that is L6.8's `adopted`, PR #164); when it lands, [`apply`] fills `adopted` from these
+//!     placements and nothing else changes.
+//!   - **Blank:** Create with the common base's Synapse defaults only. No catalog items, so no
+//!     skills, no method and no connectors from any source (J2: "nothing opinionated").
+//! - **[`cards`]** is what the persona cards show (SY-85), from the catalog this build carries.
+//! - **[`skeleton`]** groups a plan's files into the baseline's parts (plan 18 §7.2), for the
+//!   blank screen's tree (SY-86).
+
+use serde::{Deserialize, Serialize};
+use sy_model::sources::ItemKind;
+use sy_source::catalog::bundle::{self, BundleItem};
+use sy_source::catalog::{Catalog, Part};
+
+use crate::create::Spec;
+
+/// How a person chose to start, when they skipped the interview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", tag = "kind")]
+pub enum Start {
+    /// One of the nine starter personas, by id or number.
+    Persona { persona: String },
+    /// The baseline only.
+    Blank,
+}
+
+impl Start {
+    /// `blank`, or a persona's id or number (`designer`, `3`).
+    pub fn parse(s: &str) -> Start {
+        if s == "blank" {
+            Start::Blank
+        } else {
+            Start::Persona {
+                persona: s.to_owned(),
+            }
+        }
+    }
+}
+
+/// Who the workspace is for. The skip path asks only this.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub name: String,
+    /// Short, lowercase; made from the name when empty.
+    #[serde(default)]
+    pub handle: String,
+}
+
+/// Where one catalog item goes in the new workspace (the placement L6.8's X18 test uses).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Placement {
+    pub name: String,
+    /// The item's kind (`skill`, `plugin`, `folder`, `mcp-server`…).
+    pub kind: String,
+    /// The folder the copy goes in, or none for a linked item, read in place.
+    pub place: Option<String>,
+    /// `copy` or `link`.
+    pub mode: String,
+    pub source: String,
+    pub path: String,
+    pub commit: String,
+    pub licence: String,
+    /// From the common base rather than the persona's own manifest.
+    pub base: bool,
+}
+
+/// A choice made into Create's spec, with the catalog items it would bring in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Started {
+    pub spec: Spec,
+    /// The persona's id, or none for blank.
+    pub persona: Option<String>,
+    /// The bundle items that are on, each with where it goes. Empty for blank.
+    pub placements: Vec<Placement>,
+}
+
+/// A name as a folder: lowercase letters, digits and hyphens.
+pub fn slug(name: &str) -> String {
+    let s: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    s.split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Where one bundle item goes. Skills and plugins are copied into the skills area, so the router
+/// loads them like any other skill; a folder (a filing template) into `00-bootstrap/templates/`;
+/// a connector, or any other kind, is linked: read in place, never copied (plan 18 §4.3, D246).
+pub fn placement(i: &BundleItem) -> Placement {
+    let name = slug(&i.name);
+    let place = match i.kind {
+        ItemKind::Skill | ItemKind::Plugin => Some(format!("03-skills/{name}")),
+        ItemKind::Folder => Some(format!("00-bootstrap/templates/{name}")),
+        _ => None,
+    };
+    Placement {
+        name: i.name.clone(),
+        kind: i.kind.as_str().to_owned(),
+        mode: if place.is_some() { "copy" } else { "link" }.to_owned(),
+        place,
+        source: i.provenance.source.clone(),
+        path: i.provenance.path.clone(),
+        commit: i.provenance.commit.clone(),
+        licence: i.provenance.licence.clone(),
+        base: i.base,
+    }
+}
+
+/// The spec for a choice. The person's name fills the contract; the rest comes from the choice.
+pub fn spec(catalog: &Catalog, start: &Start, person: &Person) -> Result<Started, String> {
+    let name = person.name.trim();
+    if name.is_empty() {
+        return Err("a name for the workspace's contract".to_owned());
+    }
+    let handle = match slug(&person.handle) {
+        h if !h.is_empty() => h,
+        _ => slug(name.split_whitespace().next().unwrap_or(name)),
+    };
+    let handle = if handle.is_empty() {
+        "me".to_owned()
+    } else {
+        handle
+    };
+    let id = match start {
+        Start::Blank => "blank".to_owned(),
+        Start::Persona { persona } => catalog
+            .persona(persona)
+            .map_or_else(|| persona.clone(), |p| p.id.clone()),
+    };
+    let base = Spec {
+        id: format!("{handle}-{id}"),
+        name: name.to_owned(),
+        handle,
+        set: Default::default(),
+        skills: Vec::new(),
+        projects: Vec::new(),
+        knowledge: Vec::new(),
+        defaults: Vec::new(),
+    };
+    apply(catalog, start, base)
+}
+
+/// A choice applied to a spec: the one place a persona pick (or blank) becomes Create's inputs.
+/// The spec's own answers stay; the choice's Synapse defaults are added after any it already
+/// names. `sy create --persona` and the app both come through here.
+///
+/// When L6.8's `adopted` lands in Create (PR #164), this also fills `spec.adopted` from the
+/// placements: each copy's files read from the source at its pinned commit, with
+/// `Provenance::lock_entry` as its lock entry.
+pub fn apply(catalog: &Catalog, start: &Start, mut spec: Spec) -> Result<Started, String> {
+    let (persona, defaults, placements): (Option<String>, Vec<String>, Vec<Placement>) = match start
+    {
+        Start::Blank => {
+            let base = catalog
+                .base()
+                .ok_or("the catalog has no common base".to_owned())?;
+            let defaults = base.defaults.iter().map(|d| d.id.clone()).collect();
+            (None, defaults, Vec::new())
+        }
+        Start::Persona { persona } => {
+            if catalog.persona(persona).is_some_and(|p| p.number == 0) {
+                return Err("the common base isn't a persona to pick".to_owned());
+            }
+            let b = bundle::bundle(catalog, persona)?;
+            let defaults = b.defaults.iter().map(|d| d.id.clone()).collect();
+            let placements = b.items.iter().filter(|i| i.on).map(placement).collect();
+            (Some(b.id), defaults, placements)
+        }
+    };
+    for d in defaults {
+        if !spec.defaults.contains(&d) {
+            spec.defaults.push(d);
+        }
+    }
+    Ok(Started {
+        spec,
+        persona,
+        placements,
+    })
+}
+
+/// One persona card (SY-85).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct StartCard {
+    pub id: String,
+    pub number: u32,
+    pub name: String,
+    pub summary: String,
+    pub method: String,
+    pub filing: String,
+    pub gate: String,
+    /// The everyday persona: the lightest, and the interview's fallback.
+    pub default: bool,
+    /// Skills and methods that are on, base included.
+    pub skills: u32,
+    /// The persona's own skills that are on, in manifest order.
+    pub skill_names: Vec<String>,
+    /// The persona's own connectors that are on, in manifest order.
+    pub connectors: Vec<String>,
+    pub add_ons: u32,
+    pub defaults: u32,
+}
+
+/// What every persona shares (the line under the cards).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct StartBase {
+    pub skills: Vec<String>,
+    pub connectors: Vec<String>,
+    /// The base's Synapse defaults: what a blank workspace gets on top of Create's baseline.
+    pub defaults: Vec<String>,
+}
+
+/// The skip path's choices: the nine cards and the base they share.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct StartOptions {
+    pub personas: Vec<StartCard>,
+    pub base: StartBase,
+}
+
+/// The cards, from the catalog's bundles.
+pub fn cards(catalog: &Catalog) -> StartOptions {
+    let personas = bundle::bundles(catalog)
+        .into_iter()
+        .map(|b| {
+            let own = |part: &[Part]| -> Vec<String> {
+                b.items
+                    .iter()
+                    .filter(|i| i.on && !i.base && part.contains(&i.part))
+                    .map(|i| i.name.clone())
+                    .collect()
+            };
+            StartCard {
+                skill_names: own(&[Part::Skill, Part::Method]),
+                connectors: own(&[Part::Connector]),
+                id: b.id,
+                number: b.number,
+                name: b.name,
+                summary: b.summary,
+                method: b.method,
+                filing: b.filing,
+                gate: b.gate,
+                default: b.default,
+                skills: b.counts.skills as u32,
+                add_ons: b.counts.add_ons as u32,
+                defaults: b.counts.defaults as u32,
+            }
+        })
+        .collect();
+    let base = catalog.base();
+    let on = |part: Part| -> Vec<String> {
+        base.map(|p| {
+            p.items
+                .iter()
+                .filter(|i| i.part == part && i.offer == sy_source::catalog::Offer::Bundle)
+                .map(|i| i.name.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+    };
+    StartOptions {
+        personas,
+        base: StartBase {
+            skills: on(Part::Skill),
+            connectors: on(Part::Connector),
+            defaults: base
+                .map(|p| p.defaults.iter().map(|d| d.id.clone()).collect())
+                .unwrap_or_default(),
+        },
+    }
+}
+
+/// One part of the baseline (plan 18 §7.2), with the plan's files that make it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SkeletonPart {
+    /// `contract`, `context`, `routing`, `handoff`, `session`, `checks`, `ledger` or `other`.
+    pub id: String,
+    /// The file that stands for the part, or the folder most of its files share (ending in `/`).
+    pub path: String,
+    pub files: Vec<String>,
+}
+
+/// Which baseline part a planned file belongs to. First match wins.
+fn part_of(path: &str) -> &'static str {
+    let skill = |n: &str| path.starts_with(&format!("03-skills/{n}/"));
+    if path == "AGENTS.md" {
+        "contract"
+    } else if path == "06-context/change-ledger.jsonl" {
+        "ledger"
+    } else if path == "06-context/session-log.md"
+        || path.starts_with("07-projects/") && path.ends_with("/SESSION-STATE.md")
+    {
+        "handoff"
+    } else if skill("session-start") || skill("session-end") {
+        "session"
+    } else if ["done-gate", "close-out", "plan-ahead", "self-improve"]
+        .iter()
+        .any(|n| skill(n))
+    {
+        "checks"
+    } else if path == "workspace.json"
+        || path == ".gitignore"
+        || path.starts_with("03-skills/")
+        || path.starts_with(".agents/")
+        || path.starts_with(".cursor/")
+        || path.starts_with(".github/")
+        || path.starts_with(".windsurf/")
+        || path == "CLAUDE.md"
+        || path == "GEMINI.md"
+        || path == "README.md"
+        || path == "llms.txt"
+        || path.ends_with("learning-routing.md")
+        || path.starts_with("00-inbox/")
+    {
+        "routing"
+    } else if [
+        "06-context/",
+        "04-preferences/",
+        "01-frameworks/",
+        "08-knowledge/",
+    ]
+    .iter()
+    .any(|p| path.starts_with(p))
+    {
+        "context"
+    } else {
+        "other"
+    }
+}
+
+/// The parts, in the baseline's order (plan 18 §7.2).
+pub const PARTS: [&str; 8] = [
+    "contract", "context", "routing", "handoff", "session", "checks", "ledger", "other",
+];
+
+/// The file that stands for a part with several, when the plan has it.
+const LEADS: [(&str, &str); 4] = [
+    ("routing", "03-skills/skills.registry.json"),
+    ("handoff", "06-context/session-log.md"),
+    ("session", "03-skills/session-start/SKILL.md"),
+    ("checks", "03-skills/done-gate/SKILL.md"),
+];
+
+/// A plan's files grouped into the baseline's parts, in order, leaving out empty ones.
+pub fn skeleton(plan: &crate::Plan) -> Vec<SkeletonPart> {
+    PARTS
+        .iter()
+        .filter_map(|id| {
+            let files: Vec<String> = plan
+                .files
+                .iter()
+                .map(|f| f.path.clone())
+                .filter(|p| part_of(p) == *id)
+                .collect();
+            let lead = LEADS
+                .iter()
+                .find(|(p, l)| p == id && files.iter().any(|f| f == l));
+            let path = match (lead, files.as_slice()) {
+                (_, []) => return None,
+                (Some((_, l)), _) => (*l).to_owned(),
+                (None, [one]) => one.clone(),
+                (None, many) => common_folder(many),
+            };
+            Some(SkeletonPart {
+                id: (*id).to_owned(),
+                path,
+                files,
+            })
+        })
+        .collect()
+}
+
+/// The folder the most files share, at the top level (`06-context/`), or `·` and a count.
+fn common_folder(files: &[String]) -> String {
+    let mut counts: std::collections::BTreeMap<&str, usize> = Default::default();
+    for f in files {
+        let top = f.split_once('/').map_or(f.as_str(), |(t, _)| t);
+        *counts.entry(top).or_default() += 1;
+    }
+    let (top, _) = counts
+        .iter()
+        .max_by_key(|(t, n)| (**n, std::cmp::Reverse(**t)))
+        .expect("files isn't empty");
+    if files.iter().any(|f| f.starts_with(&format!("{top}/"))) {
+        format!("{top}/")
+    } else {
+        (*top).to_owned()
+    }
+}
+
+#[cfg(test)]
+#[path = "start_tests.rs"]
+mod tests;

@@ -5684,6 +5684,7 @@ dependencies = [
  "sy-index",
  "sy-model",
  "sy-route",
+ "sy-source",
  "sy-write",
  "tempfile",
  "ts-rs",

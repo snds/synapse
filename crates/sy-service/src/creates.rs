@@ -24,6 +24,50 @@ fn spec(params: &Value) -> Result<Spec, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("the spec: {e}"))
 }
 
+/// Skip to a starter persona, or a blank workspace (L6.6; SY-80, SY-85, SY-86): the cards, and a
+/// choice made into Create's spec with its files and the Create gate. Writing it is `create_write`
+/// with that spec.
+pub fn start(method: &str, params: &Value) -> Result<Value, String> {
+    use sy_plan::start;
+    let catalog = sy_source::catalog::Catalog::builtin().map_err(|e| e.join("; "))?;
+    match method {
+        "start_options" => serde_json::to_value(start::cards(&catalog)).map_err(|e| e.to_string()),
+        "start_plan" => {
+            let choice = params
+                .get("start")
+                .and_then(Value::as_str)
+                .ok_or("start_plan needs a start: blank, or a persona's id")?;
+            // The skeleton can be shown before the person gives a name; the spec to write needs one.
+            let name = params
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|n| !n.is_empty());
+            let person = start::Person {
+                name: name.unwrap_or("You").to_owned(),
+                handle: params
+                    .get("handle")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+            };
+            let started = start::spec(&catalog, &start::Start::parse(choice), &person)?;
+            let mut planned = call("create_plan", &json!({"spec": started.spec}))?;
+            let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+            let plan = create::build(&started.spec, &date)?;
+            planned["skeleton"] =
+                serde_json::to_value(start::skeleton(&plan)).map_err(|e| e.to_string())?;
+            planned["spec"] = serde_json::to_value(&started.spec).map_err(|e| e.to_string())?;
+            planned["persona"] = json!(started.persona);
+            planned["named"] = json!(name.is_some());
+            planned["placements"] =
+                serde_json::to_value(&started.placements).map_err(|e| e.to_string())?;
+            Ok(planned)
+        }
+        other => Err(format!("no method {other}")),
+    }
+}
+
 pub fn call(method: &str, params: &Value) -> Result<Value, String> {
     let spec = spec(params)?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -131,5 +175,43 @@ mod tests {
                 .unwrap_err()
                 .contains("the spec")
         );
+    }
+
+    #[test]
+    fn the_skip_path_lists_nine_personas_and_plans_a_pick_or_blank_that_passes_the_gate() {
+        let o = start("start_options", &json!({})).unwrap();
+        assert_eq!(o["personas"].as_array().unwrap().len(), 9);
+        let p = start(
+            "start_plan",
+            &json!({"start": "designer", "name": "Ada Lovelace"}),
+        )
+        .unwrap();
+        assert_eq!(p["persona"], "designer");
+        assert_eq!(p["errors"], json!([]));
+        assert!(p["placements"].as_array().unwrap().len() > 5);
+        assert!(
+            p["spec"]["defaults"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("design-tokens"))
+        );
+        let b = start("start_plan", &json!({"start": "blank", "name": "Ada"})).unwrap();
+        assert_eq!(b["persona"], Value::Null);
+        assert_eq!(b["placements"], json!([]));
+        assert_eq!(b["errors"], json!([]));
+        assert_eq!(b["skeleton"][0]["path"], "AGENTS.md");
+        // The spec it returns is what create_write takes.
+        let out = tempfile::tempdir().unwrap();
+        let dest = out.path().join("blank");
+        let done = call(
+            "create_write",
+            &json!({"spec": b["spec"], "dest": dest.display().to_string(), "git": false}),
+        )
+        .unwrap();
+        assert_eq!(done["errors"], json!([]));
+        let unnamed = start("start_plan", &json!({"start": "blank"})).unwrap();
+        assert_eq!(unnamed["named"], false);
+        assert_eq!(b["named"], true);
+        assert!(start("start_plan", &json!({"start": "astronaut", "name": "A"})).is_err());
     }
 }

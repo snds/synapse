@@ -111,6 +111,10 @@ Commands:
                         Create (Stage 3): a new workspace from a profile (a spec, or one of a
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
                         new folder, then the Create gate: no critical or high issue
+  create --persona <id>|blank --name <your name> --out <new folder> [--handle <h>] [--no-git] [--json]
+                        skip the interview (L6.6): a starter persona's workspace (its defaults; the
+                        catalog items it turns on are listed), or a blank one with the baseline
+                        only. With a spec, --persona adds the persona's defaults to it
 
   harness resolve <workspace> <harness> [--task <request>] [--dialect <d>] [--json]
                         the plan (Stage H): each criterion's supply bound to this workspace, keyed
@@ -5726,15 +5730,46 @@ fn create(args: &[String]) -> (u8, String) {
         return write_skills(&args[1..]);
     }
     let json = args.iter().any(|a| a == "--json");
-    let pos = positionals(args, &["--out", "--only"]);
-    let [spec_file] = pos.as_slice() else {
-        return (
-            2,
-            "usage: sy create <spec.json> --out <new folder> [--only <id>]".to_owned(),
-        );
-    };
+    let pos = positionals(
+        args,
+        &["--out", "--only", "--persona", "--name", "--handle"],
+    );
+    let persona = flag(args, "--persona").map(sy_plan::start::Start::parse);
+    let usage = "usage: sy create <spec.json> --out <new folder> [--only <id>] [--persona <id>|blank]\n       sy create --persona <id>|blank --name <your name> --out <new folder>";
     let Some(out) = flag(args, "--out") else {
         return (2, "sy create: --out <new folder> is required".to_owned());
+    };
+    // Skip to a starter persona or a blank workspace (L6.6): the catalog this build carries, the
+    // choice applied by sy_plan::start, the one place a pick becomes Create's inputs.
+    let started =
+        |spec: Option<sy_plan::create::Spec>| -> Result<Option<sy_plan::start::Started>, String> {
+            let Some(start) = &persona else {
+                return Ok(None);
+            };
+            let catalog = sy_source::catalog::Catalog::builtin().map_err(|e| e.join("; "))?;
+            let s = match spec {
+                Some(spec) => sy_plan::start::apply(&catalog, start, spec)?,
+                None => {
+                    let name = flag(args, "--name")
+                        .ok_or("--name <your name> is required with --persona and no spec")?;
+                    let person = sy_plan::start::Person {
+                        name: name.to_owned(),
+                        handle: flag(args, "--handle").unwrap_or("").to_owned(),
+                    };
+                    sy_plan::start::spec(&catalog, start, &person)?
+                }
+            };
+            Ok(Some(s))
+        };
+    let [spec_file] = pos.as_slice() else {
+        if pos.is_empty() && persona.is_some() {
+            return match started(None) {
+                Ok(Some(s)) => create_from(args, out, json, s),
+                Ok(None) => (2, usage.to_owned()),
+                Err(e) => (1, format!("sy create: {e}")),
+            };
+        }
+        return (2, usage.to_owned());
     };
     let text = match std::fs::read_to_string(spec_file) {
         Ok(t) => t,
@@ -5768,6 +5803,42 @@ fn create(args: &[String]) -> (u8, String) {
             ),
         );
     };
+    match started(Some((*spec).clone())) {
+        Ok(Some(s)) => return create_from(args, out, json, s),
+        Ok(None) => {}
+        Err(e) => return (1, format!("sy create: {e}")),
+    }
+    create_spec(args, out, json, spec)
+}
+
+/// `sy create --persona …`: Create from a persona's (or blank's) spec, then the same gate. The
+/// catalog items the persona turns on are listed; Create copies them once L6.8's `adopted` lands.
+fn create_from(args: &[String], out: &str, json: bool, s: sy_plan::start::Started) -> (u8, String) {
+    let (code, msg) = create_spec(args, out, json, &s.spec);
+    if json || s.placements.is_empty() {
+        return (code, msg);
+    }
+    let copies = s.placements.iter().filter(|p| p.mode == "copy").count();
+    let names: Vec<&str> = s.placements.iter().map(|p| p.name.as_str()).collect();
+    (
+        code,
+        format!(
+            "{msg}\nthe {} persona also turns on {} catalog items ({copies} to copy, {} to link), not placed yet: {}",
+            s.persona.as_deref().unwrap_or(""),
+            s.placements.len(),
+            s.placements.len() - copies,
+            names.join(", ")
+        ),
+    )
+}
+
+/// Create from one spec: the plan, written into a new folder, a first commit, then the gate.
+fn create_spec(
+    args: &[String],
+    out: &str,
+    json: bool,
+    spec: &sy_plan::create::Spec,
+) -> (u8, String) {
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let plan = match sy_plan::create::build(spec, &date) {
         Ok(p) => p,

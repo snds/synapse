@@ -15,6 +15,7 @@ import * as search from "@/places/search";
 import * as settings from "@/places/settings";
 import * as skills from "@/places/skills";
 import * as welcome from "@/places/welcome";
+import * as start from "@/places/start";
 import * as workspaces from "@/places/workspaces";
 import type { Moved } from "@/shared/search-params";
 
@@ -79,6 +80,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: workspaces.MERGE_PATH, validateSearch: workspaces.validateMergeSearch, component: workspaces.MergeView }),
   createRoute({ getParentRoute: () => root, path: workspaces.CREATE_PATH, validateSearch: workspaces.validateCreateSearch, component: workspaces.CreateView }),
   createRoute({ getParentRoute: () => root, path: welcome.PATH, validateSearch: welcome.validateSearch, component: welcome.View }),
+  createRoute({ getParentRoute: () => root, path: start.PATH, validateSearch: start.validateSearch, component: start.View }),
   createRoute({ getParentRoute: () => root, path: devices.PATH, validateSearch: devices.validateSearch, component: devices.View }),
   createRoute({ getParentRoute: () => root, path: draft.PATH, validateSearch: draft.validateSearch, component: draft.View }),
   createRoute({ getParentRoute: () => root, path: welcome.NOWHERE_PATH, component: welcome.NowhereView }),

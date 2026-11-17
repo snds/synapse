@@ -64,7 +64,7 @@ The tests also check that `defaults.json`, the template files and the persona ma
 ## For later items
 
 - **L6.8, `seed.provenance`:** read `origin` (top level, or under `metadata` for a skill). The allowed values are `catalog` and `synapse-default`.
-- **L6.6 and L6.7, the persona pick, preview and write:** put the bundle's default ids in the spec's `defaults`. `sy_source::catalog::bundle` lists them.
+- **L6.6 and L6.7, the persona pick, preview and write:** put the bundle's default ids in the spec's `defaults`. `sy_source::catalog::bundle` lists them. Built in L6.6 as `sy_plan::start::apply` ([starter-pick.md](starter-pick.md)); `sy create --persona` now exists.
 
 ## Open questions
 

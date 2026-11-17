@@ -20,6 +20,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [provenance.md](provenance.md) | Where an adopted or combined item came from (the lock entry, its ledger row, the pin check), the stamp, and reverting one adoption exactly, folders too (Stage L L2.6; X6). |
 | [validity.md](validity.md) | Validity dates and "contradicts" links: when an item holds, the `validity.*` checks, and linking conflicting rules from overlap (Stage L L7.4). |
 | [starter-defaults.md](starter-defaults.md) | The starter defaults: the files written fresh for the gaps no licensed source covers, how Create places them, and the origin stamp `seed.provenance` reads (Stage L L6.5). |
+| [starter-pick.md](starter-pick.md) | Skip to a starter persona or a blank workspace: the one function from a pick to Create's spec, where each kind of item goes, and the blank skeleton (Stage L L6.6). |
 | [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |
 | [session-start.md](session-start.md) | The contract section in `AGENTS.md` and the session-start notice block: generated from `session-rule` and `notice` records, within 300 tokens (Stage L L0.5). |
 | [hub.md](hub.md) | The hub (`sy-hub`, Stage L L5.1): the registry's live state in SQLite, the git ledger of what happened, and how `sy-session` became `sy-hub`. |

@@ -183,6 +183,9 @@ const ALLOWED: &[&str] = &[
     // Create (Stage 3 item 9): a profile's files and gate, then the write.
     "create_plan",
     "create_write",
+    // Skip to a starter persona or a blank workspace (Stage L item L6.6): the cards, then a choice's plan.
+    "start_options",
+    "start_plan",
     // Personas & access, read-only (D146): what the device holds, and the handoff hook's answer.
     "access",
     "access_resolve",

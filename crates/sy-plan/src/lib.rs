@@ -29,6 +29,7 @@ pub mod project_asks;
 pub mod scan;
 pub mod score;
 pub mod snapshot;
+pub mod start;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
