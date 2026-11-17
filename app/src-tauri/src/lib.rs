@@ -236,6 +236,17 @@ const ALLOWED: &[&str] = &[
     "adopt_revert",
     // Course corrections (Stage L item L3.7, SY-51): read-only.
     "corrections",
+    // Import through the holding area (L6.9): the quick look and scan, the sort, the layout map,
+    // then each batch through the adopt gate as one proposal (SY-100 to SY-104).
+    "holding_look",
+    "holding_start",
+    "holding_list",
+    "holding_get",
+    "holding_overrule",
+    "holding_layout",
+    "holding_connect",
+    "holding_preview",
+    "holding_promote",
 ];
 
 /// One call to the service's local API, for a method on the list.
