@@ -26,6 +26,21 @@ export default [
   { name: "Start: starter personas", route: "/start?view=personas", sean: { area: "start", screen: "personas", drawn: ["desktop"] } },
   { name: "Start: blank workspace", route: "/start?view=blank", sean: { area: "start", screen: "blank", drawn: ["desktop"] } },
   { name: "Start: after a pick", route: "/start?view=preview&pick=designer", sean: { area: "start", screen: "picked" } },
+  // Preview and write (Stage L item L6.7): the preview (SY-87), once a name is given and the catalog
+  // items are read (one fails in the sample, so it shows linked instead), and done (SY-88).
+  {
+    name: "Start: preview",
+    route: "/start?view=preview&pick=designer",
+    open: steps(
+      until(`!!document.querySelector("form input")`),
+      `(() => { const i = document.querySelector("form input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, "Ada Lovelace"); i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`,
+      `(async () => { await new Promise((r) => setTimeout(r, 50)); document.querySelector("form button[type=submit]").click(); return true; })()`,
+      until(`[...document.querySelectorAll("[data-slot=start] h2, [data-slot=start] [role=heading]")].some((h) => h.textContent.includes("Skills"))`),
+      AT_REST,
+    ),
+    sean: { area: "start", screen: "preview", drawn: ["desktop"] },
+  },
+  { name: "Start: done", route: "/start?view=done&dest=/Users/ada/Projects/workspace&commit=3f9c2e1&files=41", sean: { area: "start", screen: "done", drawn: ["desktop"] } },
   // The interview (Stage L item L6.2): its first question (SY-82). The sample has no agent, so the
   // question shows in the script's own words. SY-84 needs a finished interview, which the app keeps
   // in the window's storage; its picture waits for a sample case that holds one.

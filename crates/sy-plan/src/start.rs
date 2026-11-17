@@ -9,9 +9,9 @@
 //!   write (L6.7) start from the same place.
 //!   - **A persona:** its bundle's Synapse defaults (the base's and its own) go in the spec's
 //!     `defaults`. Its bundle items that are on are returned as [`Placement`]s: where each one
-//!     goes in the new workspace, copied or linked, with its pin. Create can't copy catalog items
-//!     yet (that is L6.8's `adopted`, PR #164); when it lands, [`apply`] fills `adopted` from these
-//!     placements and nothing else changes.
+//!     goes in the new workspace, copied or linked, with its pin. The preview and write (L6.7)
+//!     read each at its pin and make it a [`Copy`] with [`adopted`]: the seam for L6.8's
+//!     `adopted` (PR #164).
 //!   - **Blank:** Create with the common base's Synapse defaults only. No catalog items, so no
 //!     skills, no method and no connectors from any source (J2: "nothing opinionated").
 //! - **[`cards`]** is what the persona cards show (SY-85), from the catalog this build carries.
@@ -160,9 +160,9 @@ pub fn spec(catalog: &Catalog, start: &Start, person: &Person) -> Result<Started
 /// The spec's own answers stay; the choice's Synapse defaults are added after any it already
 /// names. `sy create --persona` and the app both come through here.
 ///
-/// When L6.8's `adopted` lands in Create (PR #164), this also fills `spec.adopted` from the
-/// placements: each copy's files read from the source at its pinned commit, with
-/// `Provenance::lock_entry` as its lock entry.
+/// The placements are copied by the preview and write (L6.7, [`crate::preview`]): each is read at
+/// its pinned commit and made into a [`Copy`] by [`adopted`], the seam for L6.8's `adopted`
+/// (PR #164). Reading needs the network, so it isn't done here; this stays offline.
 pub fn apply(catalog: &Catalog, start: &Start, mut spec: Spec) -> Result<Started, String> {
     let (persona, defaults, placements): (Option<String>, Vec<String>, Vec<Placement>) = match start
     {
@@ -192,6 +192,73 @@ pub fn apply(catalog: &Catalog, start: &Start, mut spec: Spec) -> Result<Started
         spec,
         persona,
         placements,
+    })
+}
+
+/// One catalog item as the write takes it: its place, its files at the pinned commit, and its
+/// `sources.lock` entry (L6.7). The fields are those of L6.8's `create::Adopted` (PR #164), so
+/// when it lands each one becomes an `Adopted` field for field (see [`adopted`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Copy {
+    /// Where the copy goes; none for a linked item, read in place.
+    pub place: Option<String>,
+    /// The copy's files, by path under `place`. Empty for a linked item.
+    pub files: Vec<CopyFile>,
+    /// Its `sources.lock` entry: source, commit, hash and licence. A copy's `path` is `place`.
+    pub entry: sy_model::sources::LockEntry,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopyFile {
+    pub path: String,
+    pub text: String,
+}
+
+/// **The seam for L6.8's `adopted` (PR #164).** One bundle item made into what the write takes:
+/// copied at its [`placement`] with `files` (read at its pin by `sy_source::catalog::fetch`), or
+/// linked when it is a link by kind or when its files couldn't be read (`files` is none). Its lock
+/// entry is `Provenance::lock_entry`, dated `adopted` (`YYYY-MM-DD`).
+///
+/// Today [`crate::preview::place`] puts these into the plan Create built. When #164 lands, the
+/// caller sets `spec.adopted` from them before `create::build` instead (each [`Copy`] is an
+/// `Adopted` with the same fields), and `preview::place` goes.
+pub fn adopted(
+    item: &BundleItem,
+    files: Option<Vec<sy_source::catalog::fetch::CopiedFile>>,
+    adopted: &str,
+) -> Copy {
+    let at = placement(item);
+    match (at.place, files) {
+        (Some(place), Some(files)) => Copy {
+            entry: item
+                .provenance
+                .lock_entry(item.kind, &item.name, adopted, Some(&place)),
+            place: Some(place),
+            files: files
+                .into_iter()
+                .map(|f| CopyFile {
+                    path: f.path,
+                    text: f.text,
+                })
+                .collect(),
+        },
+        _ => Copy {
+            place: None,
+            files: Vec::new(),
+            entry: item
+                .provenance
+                .lock_entry(item.kind, &item.name, adopted, None),
+        },
+    }
+}
+
+/// A bundle item by its source and path, from any persona's bundle (the base's included). Only
+/// these can be fetched or written: the app names an item, never where to read it.
+pub fn find(catalog: &Catalog, source: &str, path: &str) -> Option<BundleItem> {
+    bundle::bundles(catalog).into_iter().find_map(|b| {
+        b.items
+            .into_iter()
+            .find(|i| i.provenance.source == source && i.provenance.path == path)
     })
 }
 

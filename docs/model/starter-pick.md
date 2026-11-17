@@ -50,19 +50,14 @@ The blank screen (SY-86) shows them as a tree and says what each is for.
   It lists the catalog items the persona turns on, which aren't placed yet.
 - **The service:** `start_options` (the nine cards and the base they share) and `start_plan` (a choice, with an optional name, as a spec, its files, its skeleton, its placements and the gate).
   Writing is `create_write` with that spec.
-- **The app:** `/start`, a full window with no sidebar: the welcome (SY-80), the personas (SY-85), blank (SY-86), and the step after a pick.
+- **The app:** `/start`, a full window with no sidebar: the welcome (SY-80), the personas (SY-85), blank (SY-86), and after a pick the preview (SY-87) and done (SY-88), from L6.7.
 
 ## When L6.8 lands (PR #164)
 
 Create gains `adopted`: catalog items to copy or link, each with its lock entry, and a seed record.
-Then:
-
-1. `start::apply` fills `spec.adopted` from the placements: each copy's files read from its source at the pinned commit, and `Provenance::lock_entry` as its entry. `Spec`'s literal in `start::spec` gains `adopted: Vec::new()`.
-2. `sy create --persona` stops saying the items aren't placed.
-3. The app's "From the catalog, not written yet" list becomes part of the preview (SY-87, L6.7).
-
-Reading a copy's files at its commit needs the network, or a cache from the app's build.
-Neither exists yet; that is the open part of L6.7.
+The preview and write (L6.7, [preview-write.md](preview-write.md)) already reads each copy at its pinned commit and makes it with `start::adopted`, the seam for `adopted`.
+What to connect when #164 lands is in [preview-write.md](preview-write.md#until-l68-lands-pr-164).
+`Spec`'s literal in `start::spec` then gains `adopted: Vec::new()`, and `sy create --persona` can stop saying the items aren't placed.
 
 ## Open questions
 

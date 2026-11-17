@@ -23,6 +23,8 @@ sy-model = { path = "../sy-model" }
 ts-rs = "12.0.1"
 # The listener (L2.3) builds its one proposal per adopted item.
 sy-write = { path = "../sy-write" }
+# Copying a catalog item at its pin (L6.7) reads it in a scratch folder.
+tempfile = "3.27.0"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]

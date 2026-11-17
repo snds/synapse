@@ -28,6 +28,7 @@ pub mod interview;
 pub mod inventory;
 pub mod merge;
 pub mod prepass;
+pub mod preview;
 pub mod project_asks;
 pub mod research;
 pub mod scan;

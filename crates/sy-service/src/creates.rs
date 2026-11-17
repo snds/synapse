@@ -68,6 +68,98 @@ pub fn start(method: &str, params: &Value) -> Result<Value, String> {
     }
 }
 
+/// The connectors' context for reading catalog items: the app's source cache. No workspace is
+/// open while one is made, so the context's workspace is a folder that never exists.
+fn catalog_context() -> Result<sy_source::Context, String> {
+    let cache = sy_source::Context::default_cache().ok_or("no cache folder on this computer")?;
+    Ok(sy_source::Context::new(cache.join("no-workspace"), cache))
+}
+
+/// The catalog items the person kept: `keep`, a list of `{source, path}`.
+fn kept(params: &Value) -> Result<Vec<sy_plan::preview::ItemKey>, String> {
+    match params.get("keep") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| format!("keep: {e}")),
+    }
+}
+
+/// The spec's plan with the kept catalog items, and those that fell back to links.
+fn planned(
+    params: &Value,
+    cx: &sy_source::Context,
+) -> Result<(sy_plan::Plan, sy_plan::preview::Preview), String> {
+    use sy_plan::preview;
+    let catalog = sy_source::catalog::Catalog::builtin().map_err(|e| e.join("; "))?;
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let spec = spec(params)?;
+    let (copies, fallbacks) = preview::copies(&catalog, &kept(params)?, cx, &date)?;
+    let only: Vec<_> = copies.iter().map(|(_, c)| c.clone()).collect();
+    let plan = preview::build(&spec, &only, &date)?;
+    let shown = preview::preview(&plan, &copies, fallbacks);
+    Ok((plan, shown))
+}
+
+/// Preview and write (L6.7; SY-87, SY-88), after a pick, a tailored setup or blank:
+/// - `start_fetch {item}`: reads one catalog item at its pin into the cache (the network, once),
+///   and says how it went, so the app shows progress and failures item by item.
+/// - `start_preview {spec, keep}`: every file the write makes, grouped, with origins and licences,
+///   the items that fell back to links, and the Create gate on a trial copy.
+/// - `start_write {spec, keep, dest, git}`: the same plan written in one step through Create's
+///   writer into a new empty folder, then a first commit and the gate.
+pub fn preview(method: &str, params: &Value) -> Result<Value, String> {
+    preview_in(method, params, &catalog_context()?)
+}
+
+fn preview_in(method: &str, params: &Value, cx: &sy_source::Context) -> Result<Value, String> {
+    match method {
+        "start_fetch" => {
+            let catalog = sy_source::catalog::Catalog::builtin().map_err(|e| e.join("; "))?;
+            let key = params.get("item").ok_or("start_fetch needs an item")?;
+            let key = serde_json::from_value(key.clone()).map_err(|e| format!("item: {e}"))?;
+            serde_json::to_value(sy_plan::preview::fetch(&catalog, &key, cx)?)
+                .map_err(|e| e.to_string())
+        }
+        "start_preview" => {
+            let (plan, shown) = planned(params, cx)?;
+            let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+            let trial = tmp.path().join("workspace");
+            sy_plan::write(&plan, None, &trial)?;
+            let mut v = serde_json::to_value(&shown).map_err(|e| e.to_string())?;
+            v["errors"] = serde_json::to_value(gate(&trial)?).map_err(|e| e.to_string())?;
+            Ok(v)
+        }
+        "start_write" => {
+            let dest = params
+                .get("dest")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .ok_or("pick a folder for the new workspace")?;
+            let dest = Path::new(dest);
+            if !dest.is_absolute() {
+                return Err("pick a full path for the new workspace".to_owned());
+            }
+            let (plan, shown) = planned(params, cx)?;
+            sy_plan::write(&plan, None, dest)?;
+            let git = if params.get("git").and_then(Value::as_bool) == Some(false) {
+                Value::Null
+            } else {
+                match create::git_init(dest) {
+                    Ok(c) => json!({"commit": c}),
+                    Err(e) => json!({"error": e}),
+                }
+            };
+            Ok(json!({
+                "dest": dest.display().to_string(),
+                "files": plan.files.len(),
+                "errors": gate(dest)?,
+                "git": git,
+                "fallbacks": shown.fallbacks,
+            }))
+        }
+        other => Err(format!("no method {other}")),
+    }
+}
+
 pub fn call(method: &str, params: &Value) -> Result<Value, String> {
     let spec = spec(params)?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -213,5 +305,83 @@ mod tests {
         assert_eq!(unnamed["named"], false);
         assert_eq!(b["named"], true);
         assert!(start("start_plan", &json!({"start": "astronaut", "name": "A"})).is_err());
+    }
+
+    /// L6.7: the preview and the write, with no network. A linked item (a connector) needs no
+    /// fetch; copies are covered offline in `sy_plan::preview`'s tests with local repositories.
+    #[test]
+    fn the_preview_groups_every_file_and_the_write_is_one_step_into_a_new_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cx = sy_source::Context::new(tmp.path().join("no-workspace"), tmp.path().join("cache"));
+        let b = start("start_plan", &json!({"start": "blank", "name": "Ada"})).unwrap();
+        let fetch_link = json!({"source": "modelcontextprotocol-servers", "path": "src/fetch"});
+        let f = preview_in("start_fetch", &json!({"item": fetch_link}), &cx).unwrap();
+        assert_eq!(f["state"], "linked");
+        assert!(
+            preview_in(
+                "start_fetch",
+                &json!({"item": {"source": "x", "path": "../y"}}),
+                &cx
+            )
+            .unwrap_err()
+            .contains("isn't in the starter catalog")
+        );
+
+        let p = preview_in(
+            "start_preview",
+            &json!({"spec": b["spec"], "keep": [fetch_link]}),
+            &cx,
+        )
+        .unwrap();
+        assert_eq!(p["errors"], json!([]));
+        assert_eq!(p["fallbacks"], json!([]));
+        let groups: Vec<&str> = p["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(groups, vec!["contract", "skills", "connectors"]);
+        let rows: Vec<&Value> = p["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g["rows"].as_array().unwrap())
+            .collect();
+        assert!(
+            rows.iter()
+                .any(|r| r["origin"] == "link" && r["path"] == "fetch")
+        );
+        assert!(rows.iter().any(|r| r["path"] == "sources.lock"));
+
+        // Dropped: no lock, no link row.
+        let dropped = preview_in(
+            "start_preview",
+            &json!({"spec": b["spec"], "keep": []}),
+            &cx,
+        )
+        .unwrap();
+        assert!(dropped["files"].as_u64() < p["files"].as_u64());
+
+        let out = tempfile::tempdir().unwrap();
+        let dest = out.path().join("ws");
+        let done = preview_in(
+            "start_write",
+            &json!({"spec": b["spec"], "keep": [fetch_link], "dest": dest.display().to_string(), "git": false}),
+            &cx,
+        )
+        .unwrap();
+        assert_eq!(done["errors"], json!([]));
+        assert_eq!(done["files"], p["files"]);
+        assert!(dest.join("sources.lock").is_file());
+        assert!(
+            preview_in(
+                "start_write",
+                &json!({"spec": b["spec"], "dest": dest.display().to_string()}),
+                &cx
+            )
+            .is_err(),
+            "never over a folder with something in it"
+        );
     }
 }

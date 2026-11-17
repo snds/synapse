@@ -21,3 +21,12 @@ test("The interview and its setup have their own views; the interview's result i
 test("Research my public work has its own view", () => {
   assert.equal(validateSearch({ view: "research" }).view, "research");
 });
+
+test("The done screen carries where the workspace was written, its commit and its count", () => {
+  assert.deepEqual(validateSearch({ view: "done", dest: "/Users/ada/Projects/ws", commit: "3f9c2e1", files: "41" }), {
+    view: "done", pick: undefined, dest: "/Users/ada/Projects/ws", commit: "3f9c2e1", files: 41,
+  });
+  assert.equal(validateSearch({ dest: "relative/path" }).dest, undefined);
+  assert.equal(validateSearch({ commit: "not-a-commit" }).commit, undefined);
+  assert.equal(validateSearch({ files: "-1" }).files, undefined);
+});
