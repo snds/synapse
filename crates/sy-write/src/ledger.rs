@@ -12,6 +12,11 @@
 //!   proposal never makes another one's ledger line stale. Compare-and-swap still guards it.
 //! - **Append-only.** Undo never edits the ledger. It puts the proposal's files back and appends
 //!   a closing verdict for the row ([`undo`]): the owner undid it, so it can't hold.
+//! - **Provenance stamps** (Stage L L2.6). A proposal that adds or changes a `sources.lock` entry
+//!   has the entry name its row (`change`) in the same write, so an adopted or combined item can
+//!   always say which row recorded it ([`crate::provenance`]).
+//! - **Revert** ([`revert`]) is undo for one adoption after the lock moved on: only the lock
+//!   parts the adoption touched go back, if they're still as it left them.
 //!
 //! The record is checked against the `change-effect` schema when the proposal is saved
 //! ([`check_record`]), so a row the ledger would refuse never waits for review.
@@ -20,6 +25,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use sy_model::sources::{FILE as LOCK, SourcesLock};
 
 use crate::proposal::{Applied, Change, Refused, inside};
 use crate::store::{ORIGINS, Record, Saved};
@@ -180,6 +187,7 @@ pub fn apply(
             let id = row_id(&saved.id, &text);
             let after = appended(&text, &[row(&record, &id, ts, &reference)]);
             proposal.changes[i] = Change::new(LEDGER, own.before.clone(), after.into_bytes());
+            stamp_lock(&mut proposal.changes, &id);
             let done = crate::apply(root, &proposal, quiet)?;
             let r = saved.record.as_mut().expect("a record");
             r.ledger_id = Some(id);
@@ -195,6 +203,7 @@ pub fn apply(
             proposal
                 .changes
                 .push(Change::new(LEDGER, before, after.into_bytes()));
+            stamp_lock(&mut proposal.changes, &id);
             let done = crate::apply(root, &proposal, quiet)?;
             let r = saved.record.as_mut().expect("a record");
             r.ledger_id = Some(id);
@@ -204,26 +213,48 @@ pub fn apply(
     }
 }
 
+/// The lock change among `changes`, if any, with its new and changed entries naming the ledger
+/// row `id` (L2.6). The stamp is fixed by the row id, so undo can work it out again.
+fn stamp_lock(changes: &mut [Change], id: &str) {
+    if let Some(c) = changes.iter_mut().find(|c| c.path == LOCK && !c.removes)
+        && let Some(after) = crate::sources::stamp(&c.before, &c.after, id)
+    {
+        *c = Change::new(LOCK, std::mem::take(&mut c.before), after);
+    }
+}
+
 /// Undoes an applied proposal. With a ledger row, the ledger is never edited: the proposal's own
 /// files go back (compare and swap, exactly as [`crate::undo`]) and a closing verdict is appended
 /// to the ledger in the same write. Without one, it is [`crate::undo`].
 pub fn undo(root: &Path, saved: &Saved, ts: &str) -> Result<(), Refused> {
-    let applied = saved.applied().map_err(Refused::Io)?;
-    let Some((record, id)) = saved
+    undo_inner(root, saved, ts, false)
+}
+
+/// Reverts an applied adoption or combine (L2.6): [`undo`], except that `sources.lock` may have
+/// moved on since (another item adopted, say). Then only the entries, sources and preference
+/// lists this proposal changed go back, and only when each is still as it left it; the rest of the
+/// lock stays. Every other file is put back exactly, and folders the proposal made go when empty.
+pub fn revert(root: &Path, saved: &Saved, ts: &str) -> Result<(), Refused> {
+    undo_inner(root, saved, ts, true)
+}
+
+fn undo_inner(root: &Path, saved: &Saved, ts: &str, take_back: bool) -> Result<(), Refused> {
+    let mut applied = saved.applied().map_err(Refused::Io)?;
+    let row = saved
         .record
         .as_ref()
-        .and_then(|r| r.ledger_id.as_ref().map(|id| (r, id)))
-    else {
+        .and_then(|r| r.ledger_id.as_ref().map(|id| (r, id)));
+    if let Some((_, id)) = row {
+        // What applying wrote to the lock carried the stamp; the saved text doesn't.
+        stamp_lock(&mut applied.written, id);
+    }
+    if take_back {
+        take_back_lock(root, &mut applied)?;
+    }
+    let Some((record, id)) = row else {
         return crate::undo(root, &applied);
     };
-    let applied = Applied {
-        title: applied.title,
-        written: applied
-            .written
-            .into_iter()
-            .filter(|c| c.path != LEDGER)
-            .collect(),
-    };
+    applied.written.retain(|c| c.path != LEDGER);
     let before = current(root)?;
     let text = String::from_utf8(before.clone())
         .map_err(|_| Refused::Io(format!("{LEDGER} isn't UTF-8 text")))?;
@@ -233,6 +264,42 @@ pub fn undo(root: &Path, saved: &Saved, ts: &str) -> Result<(), Refused> {
         &applied,
         vec![Change::new(LEDGER, before, after.into_bytes())],
     )
+}
+
+/// When the lock moved since `applied` wrote it, its change becomes "from the lock now to the lock
+/// now with this proposal's parts taken back" ([`crate::sources::take_back`]).
+fn take_back_lock(root: &Path, applied: &mut Applied) -> Result<(), Refused> {
+    let Some(c) = applied
+        .written
+        .iter_mut()
+        .find(|c| c.path == LOCK && !c.removes)
+    else {
+        return Ok(());
+    };
+    let path = inside(root, LOCK)?;
+    let now = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Refused::Moved(LOCK.to_owned()));
+        }
+        Err(e) => return Err(Refused::Io(format!("{LOCK}: {e}"))),
+    };
+    if now == c.after {
+        return Ok(());
+    }
+    let read = |b: &[u8]| -> Result<SourcesLock, Refused> {
+        if b.is_empty() {
+            return Ok(SourcesLock::default());
+        }
+        std::str::from_utf8(b)
+            .ok()
+            .and_then(|t| sy_model::sources::parse(t).ok())
+            .ok_or_else(|| Refused::Moved(LOCK.to_owned()))
+    };
+    let target = crate::sources::take_back(&read(&now)?, &read(&c.before)?, &read(&c.after)?)
+        .map_err(Refused::Moved)?;
+    *c = Change::new(LOCK, target.to_text().into_bytes(), now);
+    Ok(())
 }
 
 #[cfg(test)]

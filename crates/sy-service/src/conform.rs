@@ -306,6 +306,7 @@ pub fn after_check(
                     let kept = store.save(&proposal, created).and_then(|mut saved| {
                         saved.state = State::Applied;
                         saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+                        saved.created_dirs = done.created_dirs.clone();
                         store.update(&saved).map(|()| saved)
                     });
                     match kept {

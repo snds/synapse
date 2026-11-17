@@ -96,12 +96,12 @@ Those agent configs change only through this gate or `sy setup` (L1.4).
 ## Exact revert (X6)
 
 Applying the proposal writes the copy, any notice and the lock in one all-or-nothing write.
-Undo puts every file back byte for byte, and removes the files the adopt created.
+Undo puts every file back byte for byte, and removes the files and folders the adopt created.
 Through the change ledger, undo also appends a closing verdict; it never edits the ledger.
+Reverting one adoption after others, and the "where did this come from" answer, are in [provenance.md](provenance.md) (L2.6).
 Tests: `sy-source` `tests/adopt.rs` (`x6_*`, `x7_*`, `ls3_*`).
 
 ## Not settled here
 
 - The gate shows a hook's command, not its cost in tokens per session (SY-26 draws one). Measuring that needs a run of the hook.
-- Folders left empty after an undo stay; only files are compared. Exact revert of folders is L2.6's.
-- `LockEntry.change`, the ledger row that recorded the adoption, is left empty: the row's id is set only when the proposal is applied.
+- Folders and `LockEntry.change` are settled by L2.6: undo removes the folders an adopt made, and applying stamps the entry with its ledger row ([provenance.md](provenance.md)).

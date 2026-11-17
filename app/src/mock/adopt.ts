@@ -84,6 +84,9 @@ let counter = 0;
 
 /** `adopt_preview` and `adopt_propose`, as the sample answers them. */
 export function adoptApi(method: string, p: Record<string, unknown>, proposals: SavedProposal[]): unknown {
+  // L2.6: the sample keeps no lock, so nothing has a provenance and nothing can be reverted.
+  if (method === "adopt_provenance") return p.source || p.path ? { provenance: null } : { items: [] };
+  if (method === "adopt_revert") throw new Error(`No applied proposal adopted ${p.source}/${p.item} as it is now, so there's nothing to revert.`);
   if (method !== "adopt_preview" && method !== "adopt_propose") return undefined;
   const g = p.item === "skills/hidden-helper" ? hidden() : tdd(!!p.link);
   if (method === "adopt_preview") return { gate: g };

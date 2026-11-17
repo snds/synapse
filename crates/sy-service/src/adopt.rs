@@ -9,6 +9,14 @@
 //!   and saves one proposal, only when the hash is the one the person saw, nothing stopped the gate,
 //!   and every tool has a yes. It answers with the saved proposal.
 //!
+//! - `adopt_provenance {source?, item?, path?}` answers "where did this come from" (L2.6): for one
+//!   item by its source and key, or by a workspace file inside its copy, or every adopted item
+//!   when neither is given. Read from `sources.lock` and the change ledger; nothing is written.
+//! - `adopt_revert {source, item}` takes one adoption back (L2.6): the applied proposal that
+//!   adopted the item is undone, its files and folders go, its lock entry goes, and its ledger row
+//!   gets a closing verdict. Other items adopted since stay. It answers with the proposal, now
+//!   undone.
+//!
 //! The proposal is saved like every other write (L1.5, X3): with plan 12's review context, an
 //! `adopt` evaluator record whose test is `none`, and a fence. The fence is Synapse's own (L1.4,
 //! LS7: never project work, never the agent configs the floor protects), with two exceptions the
@@ -165,6 +173,44 @@ pub fn propose(
     }))
 }
 
+/// `adopt_provenance`: one item's provenance (by `source` and `item`, or by `path`), or every
+/// adopted item's.
+pub fn provenance(root: &Path, params: &Value) -> Result<Value, String> {
+    let s = |k: &str| params.get(k).and_then(Value::as_str);
+    use sy_write::provenance as p;
+    match (s("source"), s("item"), s("path")) {
+        (Some(source), Some(item), _) => Ok(json!({ "provenance": p::of(root, source, item)? })),
+        (_, _, Some(path)) => Ok(json!({ "provenance": p::of_path(root, path)? })),
+        (None, None, None) => Ok(json!({ "items": p::all(root)? })),
+        _ => Err("give source and item, or path, or neither for every item".to_owned()),
+    }
+}
+
+/// `adopt_revert`: the applied proposal that adopted `source`/`item`, taken back (L2.6). `open`
+/// unseals a sealed proposal. Returns the proposal, marked undone and saved.
+pub fn revert(
+    root: &Path,
+    store: &Store,
+    params: &Value,
+    ts: &str,
+    open: impl FnOnce(sy_write::store::Saved) -> Result<sy_write::store::Saved, String>,
+) -> Result<sy_write::store::Saved, String> {
+    let s = |k: &str| {
+        params
+            .get(k)
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("missing parameter {k}"))
+    };
+    let found = sy_write::provenance::adopting(root, store, s("source")?, s("item")?)?;
+    let mut saved = open(found)?;
+    sy_write::ledger::revert(root, &saved, ts).map_err(|e| format!("nothing written: {e}"))?;
+    saved.state = sy_write::store::State::Undone;
+    store
+        .update(&saved)
+        .map_err(|e| format!("reverted, but the proposal's state wasn't saved: {e}"))?;
+    Ok(saved)
+}
+
 /// The `adopt_*` methods.
 pub fn api(
     method: &str,
@@ -175,6 +221,21 @@ pub fn api(
     let cx = context(root)?;
     match method {
         "adopt_preview" => preview(root, &cx, params),
+        "adopt_provenance" => provenance(root, params),
+        "adopt_revert" => {
+            let store = store.ok_or("this service keeps no proposals")?;
+            let saved = revert(
+                root,
+                store,
+                params,
+                &crate::reviewed::ledger_now(),
+                |s| match s.sealed {
+                    None => Ok(s),
+                    Some(_) => Err("locked: unlock to revert this adoption".to_owned()),
+                },
+            )?;
+            Ok(json!({ "proposal": crate::api::saved_json(&saved, false) }))
+        }
         "adopt_propose" => {
             let store = store.ok_or("this service keeps no proposals")?;
             let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);

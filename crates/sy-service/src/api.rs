@@ -9,6 +9,7 @@
 //!   committed), `undo`, `dismiss`, `release`.
 //! - **Combine through chat (L2.8):** `overlap_combine_start` and `overlap_combine_finish`.
 //! - **The adopt gate (L2.4):** `adopt_preview` and `adopt_propose`.
+//! - **Provenance and revert (L2.6):** `adopt_provenance` and `adopt_revert`.
 //! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
 //!   answer), `guard_watch` and `guard_answer` (the app only, by the access registry's `ui` role).
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
@@ -1561,6 +1562,28 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             crate::directions::api(&shared.index, shared.store.as_ref(), m, &req.params)
                 .map_err(failed)
         }
+        // Reverting one adoption (Stage L item L2.6), with the device key for a sealed proposal.
+        "adopt_revert" => {
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let saved = crate::adopt::revert(
+                &root,
+                store,
+                &req.params,
+                &crate::reviewed::ledger_now(),
+                |s| open(shared, s).map_err(|e| e.message),
+            )
+            .map_err(failed)?;
+            let mut c = shared.conformance.lock().map_err(failed)?;
+            for path in &saved.written {
+                c.forget(path);
+            }
+            drop(c);
+            Ok(json!({ "proposal": saved_json(&saved, false) }))
+        }
         // The adopt gate (Stage L item L2.4): preview, then one proposal with every yes.
         m if m.starts_with("adopt_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
@@ -2050,6 +2073,7 @@ pub fn apply_saved(shared: &Shared, id: &str, commit: bool) -> Result<Value, Rpc
         .map_err(|e| failed(format!("nothing written: {e}")))?;
     saved.state = State::Applied;
     saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+    saved.created_dirs = done.created_dirs.clone();
     store.update(&saved).map_err(failed)?;
     // A reviewed harness proposal: its new hash is what the gate now accepts (Stage H item 11).
     if let Some(runs) = sy_index::Index::default_path(&root) {

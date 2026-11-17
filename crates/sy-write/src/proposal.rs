@@ -14,6 +14,9 @@
 //! - **Removing a file** is a change too ([`Change::remove`], Stage L item L1.1): checked the same
 //!   way, and undone by writing its bytes back. Moving or retiring an item is a new file plus a
 //!   removal, in one proposal.
+//! - **Folders count too** (Stage L item L2.6): applying records each folder it had to make, and
+//!   undo removes those folders again once they are empty, so the whole tree comes back, not just
+//!   its files.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -102,6 +105,10 @@ impl Proposal {
 pub struct Applied {
     pub title: String,
     pub written: Vec<Change>,
+    /// The folders applying made, shallowest first, as workspace-relative paths (Stage L L2.6).
+    /// Undo removes each one that is empty again; a folder that was there before is never in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub created_dirs: Vec<String>,
 }
 
 /// Why a proposal wasn't applied. Nothing was written.
@@ -205,6 +212,12 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
     for (c, _) in &todo {
         crate::sealed::check(root, &c.path, &c.before, &c.after).map_err(Refused::Sealed)?;
     }
+    let created_dirs = missing_dirs(
+        root,
+        todo.iter()
+            .filter(|(c, _)| !c.removes)
+            .map(|(c, _)| c.path.as_str()),
+    );
     let mut written: Vec<Change> = Vec::new();
     for (c, path) in &todo {
         if let Some(dir) = path.parent() {
@@ -218,9 +231,15 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
         if let Err(e) = wrote {
             for w in written.iter().rev() {
                 if let Ok(p) = inside(root, &w.path) {
-                    let _ = atomic_write(&p, &w.before);
+                    // A file this apply created goes away again, rather than being left empty.
+                    let _ = if w.before.is_empty() && !w.removes {
+                        std::fs::remove_file(&p)
+                    } else {
+                        atomic_write(&p, &w.before)
+                    };
                 }
             }
+            remove_empty_dirs(root, &created_dirs);
             return Err(Refused::Io(format!(
                 "{}: {e}; earlier writes were put back",
                 c.path
@@ -231,12 +250,42 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
     Ok(Applied {
         title: proposal.title.clone(),
         written,
+        created_dirs,
     })
+}
+
+/// The folders that writing `paths` would have to make, shallowest first, each once.
+fn missing_dirs<'a>(root: &Path, paths: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for rel in paths {
+        let parts: Vec<&str> = rel.split('/').collect();
+        for n in 1..parts.len() {
+            let dir = parts[..n].join("/");
+            if !out.contains(&dir) && std::fs::symlink_metadata(root.join(&dir)).is_err() {
+                out.push(dir);
+            }
+        }
+    }
+    out
+}
+
+/// Removes each of `dirs` that is empty, deepest first. A folder that holds anything stays.
+fn remove_empty_dirs(root: &Path, dirs: &[String]) {
+    let mut deepest_first: Vec<&String> = dirs.iter().collect();
+    deepest_first.sort_by_key(|d| std::cmp::Reverse(d.matches('/').count()));
+    for d in deepest_first {
+        if let Ok(path) = inside(root, d)
+            && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir())
+        {
+            // `remove_dir` only removes an empty folder.
+            let _ = std::fs::remove_dir(&path);
+        }
+    }
 }
 
 /// Undoes an applied proposal, with the same compare-and-swap: a file edited since is left alone
 /// and the undo is refused. A file the proposal created (it had no bytes before) is removed, not
-/// left empty.
+/// left empty, and so is each folder it created once that folder is empty again (L2.6).
 pub fn undo(root: &Path, applied: &Applied) -> Result<(), Refused> {
     undo_with(root, applied, Vec::new())
 }
@@ -262,6 +311,7 @@ pub fn undo_with(root: &Path, applied: &Applied, extra: Vec<Change>) -> Result<(
             let _ = std::fs::remove_file(&path);
         }
     }
+    remove_empty_dirs(root, &applied.created_dirs);
     Ok(())
 }
 
@@ -450,6 +500,100 @@ mod tests {
         undo(r, &done).unwrap();
         assert_eq!(std::fs::read(r.join("a.md")).unwrap(), old, "byte for byte");
         assert!(!r.join("_archive/a.md").exists());
+    }
+
+    /// Every folder and file under `root`, with each file's bytes: the whole tree (L2.6).
+    fn whole_tree(root: &Path) -> Vec<(String, Option<Vec<u8>>)> {
+        fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Option<Vec<u8>>)>) {
+            let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
+            entries.sort_by_key(|e| e.file_name());
+            for e in entries {
+                let rel = e
+                    .path()
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                if e.file_type().unwrap().is_dir() {
+                    out.push((format!("{rel}/"), None));
+                    walk(root, &e.path(), out);
+                } else {
+                    out.push((rel, Some(std::fs::read(e.path()).unwrap())));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(root, root, &mut out);
+        out
+    }
+
+    #[test]
+    fn undo_removes_the_folders_the_proposal_made_and_keeps_the_rest() {
+        let d = ws();
+        let r = d.path();
+        // An empty folder that was there before: it stays after undo, though it is empty again.
+        std::fs::create_dir_all(r.join("skills/kept")).unwrap();
+        std::fs::create_dir_all(r.join("notes")).unwrap();
+        std::fs::write(r.join("notes/old.md"), "old\n").unwrap();
+        let before = whole_tree(r);
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![
+                Change::new("skills/new/sub/SKILL.md", vec![], b"x\n".to_vec()),
+                Change::new("skills/new/README.md", vec![], b"y\n".to_vec()),
+                Change::new("skills/kept/SKILL.md", vec![], b"z\n".to_vec()),
+                Change::new("notes/new.md", vec![], b"n\n".to_vec()),
+            ],
+        };
+        let done = apply(r, &p, Duration::ZERO).unwrap();
+        assert_eq!(done.created_dirs, ["skills/new", "skills/new/sub"]);
+        undo(r, &done).unwrap();
+        assert_eq!(whole_tree(r), before, "folders and files, byte for byte");
+    }
+
+    #[test]
+    fn undo_keeps_a_made_folder_that_holds_something_new() {
+        let d = ws();
+        let r = d.path();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![Change::new("made/a.md", vec![], b"a\n".to_vec())],
+        };
+        let done = apply(r, &p, Duration::ZERO).unwrap();
+        std::fs::write(r.join("made/yours.md"), "yours\n").unwrap();
+        undo(r, &done).unwrap();
+        assert!(!r.join("made/a.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(r.join("made/yours.md")).unwrap(),
+            "yours\n",
+            "a file someone else put there keeps its folder"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_write_takes_back_the_files_and_folders_it_made() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = ws();
+        let r = d.path();
+        std::fs::create_dir(r.join("ro")).unwrap();
+        let before = whole_tree(r);
+        std::fs::set_permissions(r.join("ro"), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let p = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![
+                change(r, "a.md", "ONE\n"),
+                Change::new("deep/er/f.md", vec![], b"f\n".to_vec()),
+                Change::new("ro/g.md", vec![], b"g\n".to_vec()),
+            ],
+        };
+        let refused = apply(r, &p, Duration::ZERO);
+        std::fs::set_permissions(r.join("ro"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(refused, Err(Refused::Io(_))), "{refused:?}");
+        assert_eq!(whole_tree(r), before);
     }
 
     #[test]

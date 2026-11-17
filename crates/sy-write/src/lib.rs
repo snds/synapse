@@ -13,6 +13,8 @@
 //!   which becomes a change-ledger row when it is applied (`ledger`, Stage L L1.5).
 //! - **A baton's Live handoff fields** change in place, one line each (`baton`, Stage L L5.7).
 //! - **Retiring an item** moves it to the archive with its provenance (`archive`, Stage L L7.1).
+//! - **Where an adopted item came from** (`provenance`, Stage L L2.6): its lock entry and its
+//!   change-ledger row, and the proposal that adopted it, which `ledger::revert` takes back.
 //! - **The Library's editor** opens and saves files by the same rules (`editor`), with a
 //!   three-way merge when a file changed meanwhile (`merge`).
 //!
@@ -29,6 +31,7 @@ pub mod ledger;
 pub mod linter;
 pub mod merge;
 pub mod proposal;
+pub mod provenance;
 pub mod sealed;
 pub mod sources;
 pub mod store;

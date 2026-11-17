@@ -926,6 +926,7 @@ fn fix(
         })?;
     saved.state = sy_write::store::State::Applied;
     saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+    saved.created_dirs = done.created_dirs.clone();
     store.update(&saved).map_err(err)?;
     summary.proposal = Some(saved.id);
     ix.refresh().map_err(|e| err(e.to_string()))?;
@@ -3116,6 +3117,7 @@ fn apply_saved(args: &[String]) -> (u8, String) {
     };
     saved.state = sy_write::store::State::Applied;
     saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+    saved.created_dirs = done.created_dirs.clone();
     if let Err(e) = store.update(&saved) {
         return (
             1,
@@ -5956,6 +5958,7 @@ fn write_skills(args: &[String]) -> (u8, String) {
         Ok(done) => {
             saved.state = sy_write::store::State::Applied;
             saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+            saved.created_dirs = done.created_dirs.clone();
             let _ = store.update(&saved);
             let n = saved.written.len();
             out.push_str(&format!(

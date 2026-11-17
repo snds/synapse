@@ -52,6 +52,9 @@ pub struct Saved {
     /// The files written when it was applied (unchanged files are skipped).
     #[serde(default)]
     pub written: Vec<String>,
+    /// The folders applying made (Stage L L2.6), so undo removes them again once they're empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub created_dirs: Vec<String>,
     pub changes: Vec<SavedChange>,
     /// The changes' text, sealed with `age`: a JSON list of `[before, after]`, in order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -256,7 +259,15 @@ impl Saved {
                 .into_iter()
                 .filter(|c| self.written.contains(&c.path))
                 .collect(),
+            created_dirs: self.created_dirs.clone(),
         })
+    }
+
+    /// Marks it applied, with what applying wrote and the folders it made (Stage L L2.6).
+    pub fn mark_applied(&mut self, done: &Applied) {
+        self.state = State::Applied;
+        self.written = done.written.iter().map(|c| c.path.clone()).collect();
+        self.created_dirs = done.created_dirs.clone();
     }
 }
 
@@ -391,6 +402,7 @@ impl Store {
             created: created.to_owned(),
             state: State::Proposed,
             written: vec![],
+            created_dirs: vec![],
             changes,
             sealed: None,
             commit: None,
