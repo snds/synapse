@@ -172,5 +172,29 @@
   [data-arrived] { animation: none; }
 }
 
+/* ---- The harness diagram's pulse (L4.3, Graph Edge `State=Pulse`): a dot in the live colour runs
+   along an edge of the chosen node, on the edge's own route (`offset-path`, set where it's drawn).
+   With reduced motion there is no dot: the edge's stronger line stays and says the same. ---- */
+.sy-edge-pulse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--stroke-emphasis) * 3);
+  height: calc(var(--stroke-emphasis) * 3);
+  border-radius: 50%;
+  background: var(--running);
+  offset-anchor: center;
+  offset-rotate: 0deg;
+  pointer-events: none;
+  animation: sy-edge-pulse var(--motion-pulse) var(--motion-ease-pulse) infinite;
+}
+@keyframes sy-edge-pulse {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-edge-pulse { display: none; animation: none; }
+}
+
 /* ---- Type comes from Unicron: Geist and Geist Mono, and the 23 type roles (type-title … type-overline,
    type-measure). Icons are Carbon, drawn as inline SVG, so no icon font loads. ---- */

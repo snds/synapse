@@ -28,3 +28,9 @@ test("the catalog keeps its kind filter and which copy of a harness is open", ()
   assert.equal(validateSearch({ show: "everything" }).show, undefined);
   assert.equal(validateSearch({ harness: "research.finding", from: "library" }).from, "library");
 });
+
+test("a harness's diagram is an address state, with its harness", () => {
+  const s = validateSearch({ tab: "diagram", harness: "design-system.component-spec" });
+  assert.equal(s.tab, "diagram");
+  assert.equal(s.harness, "design-system.component-spec");
+});

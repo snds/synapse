@@ -33,6 +33,10 @@ export default [
   { name: "Harnesses: recent runs", route: "/harnesses?tab=runs" },
   { name: "Harnesses: checks", route: "/harnesses?tab=checks" },
   { name: "Harnesses: gates", route: "/harnesses?tab=gates" },
+  // A harness's diagram, design view (Stage L L4.3, SY-41): reads, steps, gates and tools, with
+  // the legend; its read groups start closed. The second has one node chosen, its edges pulsing.
+  { name: "Harnesses: a harness's diagram", route: "/harnesses?tab=diagram&harness=design-system.component-spec", open: until(`!!document.querySelector("[data-node='step:work']")`) },
+  { name: "Harnesses: a diagram node chosen", route: "/harnesses?tab=diagram&harness=research.finding", open: steps(until(`!!document.querySelector("[data-node='step:self-check']")`), `(() => { document.querySelector("[data-node='step:self-check']").click(); return true; })()`) },
   // The drawn Review (Desktop / 02, Mobile / 02; Y-09): the proposed changes, one open with why,
   // the run that filed it held, the change, Approve and Reject.
   { name: "Harnesses: a harness change to review", route: ROUTE, open: until(`${TITLED} && ${DIFF}`), sean: review("detail", { drawn: BOTH }) },

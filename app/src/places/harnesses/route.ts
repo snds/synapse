@@ -1,11 +1,15 @@
 // Harnesses: `/harnesses` with the harness or the run open. `tab` is the view; `tab=review` with
 // `proposal` is one harness change under review, an address state rather than a view of its own.
+// `tab=diagram` with `harness` is that harness's diagram (SY-41, L4.3), another address state.
 import { layers, oneOf, str, type Layers, type Raw } from "../../shared/search-params.ts";
 
 export const PATH = "/harnesses";
 
-/** The views, and the review of one proposal. The first view (Harnesses) is the address with no `tab`. */
-export const TABS = ["harnesses", "runs", "checkers", "gates", "review"] as const;
+/**
+ * The views, the review of one proposal, and one harness's diagram. The first view (Harnesses) is
+ * the address with no `tab`.
+ */
+export const TABS = ["harnesses", "runs", "checkers", "gates", "review", "diagram"] as const;
 export type Tab = (typeof TABS)[number];
 
 /** The catalog's kind filter (SY-40): one group of harnesses. No `show` is all of them. */
