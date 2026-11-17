@@ -294,6 +294,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/places/harnesses/diagram/DiagramView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/places/overview/OverviewView.tsx",
    "kinds": {
     "mention": 1
@@ -1150,6 +1157,7 @@
    "root": "repo",
    "path": "crates/sy-write/src/provenance/tests.rs",
    "kinds": {
+    "mention": 1,
     "path": 1
    }
   },
