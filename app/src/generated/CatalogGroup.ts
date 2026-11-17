@@ -3,4 +3,4 @@
 /**
  * How the catalog groups a harness (plan 18 §5.4), in the order the screen shows the groups.
  */
-export type CatalogGroup = "output" | "domain" | "role" | "synapse";
+export type CatalogGroup = "output" | "domain" | "role" | "own";

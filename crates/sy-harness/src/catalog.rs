@@ -45,8 +45,9 @@ pub enum Group {
     Domain,
     /// A way of working.
     Role,
-    /// Synapse's own harness, the one its agent's changes pass (L1.4).
-    Synapse,
+    /// The app's own harness, the one its agent's changes pass (L1.4). Named for the app in the
+    /// screens; the code never spells the brand.
+    Own,
 }
 
 /// One harness found in the one index, with its file's text read (or why it couldn't be).
@@ -197,7 +198,7 @@ pub struct Inputs<'a> {
 pub fn group_of(h: &Harness, origin: &Origin) -> Group {
     let own = origin.source == LIBRARY || origin.kind == "workspace";
     if own && h.id == crate::steward::HARNESS {
-        return Group::Synapse;
+        return Group::Own;
     }
     match h.scope.kind.unwrap_or(HarnessKind::Output) {
         HarnessKind::Output => Group::Output,

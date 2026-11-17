@@ -22,7 +22,7 @@ A file that isn't a valid harness is listed too, with why.
 
 | Field | Means |
 |---|---|
-| `group` | `output`, `domain`, `role` or `synapse` (see below) |
+| `group` | `output`, `domain`, `role` or `own` (see below) |
 | `origin` | `library`, or the source id and its kind, and the file's path |
 | `state`, `live` | The switch state from the index (`on`, `muted`, `off`); the library's are always on |
 | `used` | The gate reads this copy for its id |
@@ -57,7 +57,7 @@ A harness can stop an agent in an app only when all of these are true:
 A harness says its group in `scope.kind`: `output` (the default), `domain` or `role`.
 The field is optional in `harness.schema.json`, so existing harnesses keep their hash.
 
-Synapse's own harness (`workspace.correction`, L1.4) is its own group.
+Synapse's own harness (`workspace.correction`, L1.4) is its own group (`own`, shown with the app's name).
 Only the library's or the workspace's copy gets that group.
 A source can't make its harness look like Synapse's own by giving it the same id.
 

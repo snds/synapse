@@ -129,8 +129,8 @@ fn the_library_alone_lists_every_built_in_harness_reviewed_and_grouped() {
     }
     // Synapse's own is its own group, and comes last.
     let own = one(&c, "workspace.correction", LIBRARY);
-    assert_eq!(own.group, Group::Synapse);
-    assert_eq!(c.entries.last().unwrap().group, Group::Synapse);
+    assert_eq!(own.group, Group::Own);
+    assert_eq!(c.entries.last().unwrap().group, Group::Own);
     assert_eq!(one(&c, "research.finding", LIBRARY).group, Group::Output);
     // Only an app that can block does, and only for a harness with a gate that counts.
     let research = one(&c, "research.finding", LIBRARY);
@@ -241,10 +241,7 @@ fn a_source_cant_pass_its_harness_off_as_synapses_own() {
         &Approvals::default(),
         &[],
     );
-    assert_eq!(
-        one(&c, "workspace.correction", LIBRARY).group,
-        Group::Synapse
-    );
+    assert_eq!(one(&c, "workspace.correction", LIBRARY).group, Group::Own);
     let theirs = one(&c, "workspace.correction", "plugins");
     assert_eq!(theirs.group, Group::Output);
     assert!(!theirs.used, "the gate never reads a source's copy");

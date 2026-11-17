@@ -9,7 +9,7 @@ export const TABS = ["harnesses", "runs", "checkers", "gates", "review"] as cons
 export type Tab = (typeof TABS)[number];
 
 /** The catalog's kind filter (SY-40): one group of harnesses. No `show` is all of them. */
-export const SHOWS = ["output", "domain", "role", "synapse"] as const;
+export const SHOWS = ["output", "domain", "role", "own"] as const;
 
 /**
  * `harness` is a harness by its id; `from` names its source when the open copy isn't the one the

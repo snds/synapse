@@ -6,6 +6,7 @@
 //
 // It is Harnesses' first view, in place of the Stage H list: the proposed changes and the
 // decisions that wait in projects still show above it. The drawn "New harness" is L4.6's (SY-44).
+import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -15,7 +16,7 @@ import {
 import { Fragment } from "react";
 import { DetailSheet, SheetSection } from "@/components/DetailSheet";
 import {
-  GROUPS, blocksIn, controlsWords, entryKey, findEntry, gatesWords, groupCounts, grouped, metrics, originWords, runWord, shortName, supportsWords, weekWords,
+  GROUP_ORDER, blocksIn, controlsWords, entryKey, findEntry, gatesWords, groupCounts, grouped, metrics, originWords, runWord, shortName, supportsWords, weekWords, groupWords,
   type CatalogEntry, type Show,
 } from "@/lib/harness-catalog";
 import type { HarnessProposal } from "@/lib/harnesses";
@@ -289,18 +290,18 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
                   onValueChange={(v) => void navigate({ search: (prev) => ({ ...prev, show: v === "all" ? undefined : (v as Exclude<Show, "all">) }), replace: true })}
                 >
                   <FilterChip value="all" count={counts.all}>All</FilterChip>
-                  {GROUPS.map((g) => (
-                    <Fragment key={g.id}>
-                      {counts[g.id] > 0 && (
-                        <FilterChip value={g.id} count={counts[g.id]}>
-                          {g.label}
+                  {GROUP_ORDER.map((g) => (
+                    <Fragment key={g}>
+                      {counts[g] > 0 && (
+                        <FilterChip value={g} count={counts[g]}>
+                          {groupWords(g, brand.name).label}
                         </FilterChip>
                       )}
                     </Fragment>
                   ))}
                 </FilterChipGroup>
                 <Numbers m={metrics(c)} />
-                <CatalogTable rows={grouped(c, show)} open={open} onOpen={pick} />
+                <CatalogTable rows={grouped(c, show, brand.name)} open={open} onOpen={pick} />
               </div>
             </AppFrameInset>
           )}

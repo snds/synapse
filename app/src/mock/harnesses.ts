@@ -1456,7 +1456,7 @@ export const sampleHarnessCatalog: Catalog = {
       "id": "workspace.correction",
       "title": "Synapse's own change",
       "version": 1,
-      "group": "synapse",
+      "group": "own",
       "domain": "workspace",
       "output": "correction",
       "origin": {

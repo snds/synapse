@@ -22,22 +22,23 @@ const catalog: Catalog = {
     entry({ id: "research.finding", title: "Research, ours", origin: { source: "workspace", kind: "workspace", path: "harnesses/research.finding.json" } }),
     entry({ id: "spec.review", title: "Spec review", used: false, state: "muted", live: false, origin: { source: "plugins", kind: "git-repo", path: "harnesses/spec.review.json" }, last_run: { run: "run-b", result: "blocked", blocked: "needs-person", at: "2026-11-16T18:02:00Z" } }),
     entry({ id: "qa.close-out", title: "QA close-out", group: "domain", last_run: { run: "run-c", result: "blocked", blocked: "retry-cap", at: "2026-11-15T10:00:00Z" } }),
-    entry({ id: "workspace.correction", title: "Synapse's own change", group: "synapse" }),
+    entry({ id: "workspace.correction", title: "Synapse's own change", group: "own" }),
   ],
   sources: 3,
   week: { runs: 38, passed: 36, failed: 0, blocked: 2 },
 };
 
 test("groups come in the drawn order, and an empty group isn't shown", () => {
-  assert.deepEqual(grouped(catalog, "all").map((g) => g.id), ["output", "domain", "synapse"]);
-  assert.deepEqual(grouped(catalog, "domain").map((g) => g.rows.length), [1]);
-  assert.deepEqual(grouped(catalog, "role"), []);
-  assert.equal(grouped(catalog, "all")[0].title, "Output // makes a thing");
+  assert.deepEqual(grouped(catalog, "all", "App").map((g) => g.id), ["output", "domain", "own"]);
+  assert.deepEqual(grouped(catalog, "domain", "App").map((g) => g.rows.length), [1]);
+  assert.deepEqual(grouped(catalog, "role", "App"), []);
+  assert.equal(grouped(catalog, "all", "App")[0].title, "Output // makes a thing");
+  assert.equal(grouped(catalog, "own", "App")[0].title, "App's own", "the app's own group is named for the app");
 });
 
 test("the kind filter counts each group, and reads only its own values", () => {
-  assert.deepEqual(groupCounts(catalog), { all: 5, output: 3, domain: 1, role: 0, synapse: 1 });
-  assert.ok(isShow("synapse") && isShow("all"));
+  assert.deepEqual(groupCounts(catalog), { all: 5, output: 3, domain: 1, role: 0, own: 1 });
+  assert.ok(isShow("own") && isShow("all"));
   assert.ok(!isShow("nonsense") && !isShow(undefined));
 });
 

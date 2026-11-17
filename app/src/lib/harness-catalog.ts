@@ -7,32 +7,41 @@ import type { CatalogRun } from "../generated/CatalogRun.ts";
 
 export type { Catalog, CatalogEntry, CatalogGroup };
 
-/** The groups in the order the screen lists them, each with its overline (SY-40). */
-export const GROUPS: { id: CatalogGroup; label: string; title: string }[] = [
-  { id: "output", label: "Output", title: "Output // makes a thing" },
-  { id: "domain", label: "Domain", title: "Domain // a kind of work" },
-  { id: "role", label: "Role", title: "Role // a way of working" },
-  { id: "synapse", label: "Synapse's own", title: "Synapse's own" },
-];
+/** The groups in the order the screen lists them (SY-40). */
+export const GROUP_ORDER: CatalogGroup[] = ["output", "domain", "role", "own"];
+
+/** A group's chip label and its overline. The app's own group is named for the app (`app`). */
+export function groupWords(id: CatalogGroup, app: string): { label: string; title: string } {
+  switch (id) {
+    case "output":
+      return { label: "Output", title: "Output // makes a thing" };
+    case "domain":
+      return { label: "Domain", title: "Domain // a kind of work" };
+    case "role":
+      return { label: "Role", title: "Role // a way of working" };
+    case "own":
+      return { label: `${app}'s own`, title: `${app}'s own` };
+  }
+}
 
 /** The kind filter: everything, or one group. */
 export type Show = "all" | CatalogGroup;
 
 export function isShow(v: unknown): v is Show {
-  return v === "all" || GROUPS.some((g) => g.id === v);
+  return v === "all" || GROUP_ORDER.some((g) => g === v);
 }
 
 /** How many harnesses each chip shows. */
 export function groupCounts(c: Catalog): Record<Show, number> {
-  const out: Record<Show, number> = { all: c.entries.length, output: 0, domain: 0, role: 0, synapse: 0 };
+  const out: Record<Show, number> = { all: c.entries.length, output: 0, domain: 0, role: 0, own: 0 };
   for (const e of c.entries) out[e.group] += 1;
   return out;
 }
 
 /** The groups that hold a harness the filter shows, with their rows, in order. */
-export function grouped(c: Catalog, show: Show): { id: CatalogGroup; title: string; rows: CatalogEntry[] }[] {
-  return GROUPS.filter((g) => show === "all" || g.id === show)
-    .map((g) => ({ id: g.id, title: g.title, rows: c.entries.filter((e) => e.group === g.id) }))
+export function grouped(c: Catalog, show: Show, app: string): { id: CatalogGroup; title: string; rows: CatalogEntry[] }[] {
+  return GROUP_ORDER.filter((g) => show === "all" || g === show)
+    .map((g) => ({ id: g, title: groupWords(g, app).title, rows: c.entries.filter((e) => e.group === g) }))
     .filter((g) => g.rows.length > 0);
 }
 
