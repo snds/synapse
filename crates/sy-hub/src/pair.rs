@@ -655,6 +655,22 @@ impl Offer {
             relay_link: None,
         };
         let mut entry = None;
+        // A removed key never comes back (L5.18): the device must pair again with a new key. The
+        // joining side is told no, so it doesn't wait.
+        let removed_key = match (&h.body.kind, &h.body.device) {
+            (Scope::Full, Some(d)) => roster::key_removed(
+                store,
+                &crate::device_key::key_id(d, &roster::key_bytes(&h.body.sign)?),
+            )?,
+            _ => false,
+        };
+        let removed_note = (matches && removed_key).then(|| {
+            format!(
+                "{} offered a key that was removed; on that desktop, pair again: it makes a new key",
+                h.body.name
+            )
+        });
+        let matches = matches && !removed_key;
         if matches {
             let device = match (&h.body.kind, &h.body.device) {
                 (Scope::Full, Some(d)) => d.clone(),
@@ -712,6 +728,9 @@ impl Offer {
         } else {
             Stage::Declined
         };
+        if let Some(why) = removed_note {
+            self.refused.push(why);
+        }
         Ok(entry)
     }
 
@@ -950,15 +969,26 @@ impl Joining {
     }
 }
 
-/// A desktop's hello: its own device id, name and device key.
+/// A desktop's hello: its own device id, name and device key. A hub that already knows other
+/// devices may have been removed by them, and a removed key is never trusted again, so it sends a
+/// new key ([`crate::device_key::make_next`], L5.18). The new key takes the old one's place only
+/// when the welcome comes ([`take_welcome`]).
 pub fn hub_hello(store: &Store, name: &str) -> Result<HelloBody, String> {
     let key = DeviceKey::load(store)?;
     roster::set_name(store, &key, name)?;
+    let me = store.device()?;
+    let others = roster::devices(store)?.iter().any(|d| d.device != me);
+    let sign = if others {
+        crate::device_key::make_next(store.dir())?
+    } else {
+        crate::device_key::discard_next(store.dir());
+        key.public_b64()
+    };
     Ok(HelloBody {
         kind: Scope::Full,
         name: name.to_owned(),
-        device: Some(store.device()?),
-        sign: key.public_b64(),
+        device: Some(me),
+        sign,
         link: None,
     })
 }
@@ -974,6 +1004,12 @@ pub fn take_welcome(store: &Store, answer: &Answer) -> Result<usize, String> {
         return Ok(0);
     };
     let me = store.device()?;
+    // This hub sent a new key (it had paired before): the new key takes the old one's place now.
+    if let Answer::Welcome { you, .. } = answer
+        && crate::device_key::next_public(store.dir()).as_deref() == Some(you.sign.as_str())
+    {
+        crate::device_key::adopt_next(store)?;
+    }
     let mut n = 0;
     // The sponsor first, so later checks find its key.
     let mut ordered: Vec<&Entry> = roster.iter().filter(|e| e.device == by.device).collect();

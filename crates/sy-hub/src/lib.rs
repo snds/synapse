@@ -750,6 +750,7 @@ pub mod order;
 pub mod pair;
 pub mod phone;
 pub mod registry;
+pub mod removal;
 pub mod roster;
 pub mod score;
 pub mod seal;

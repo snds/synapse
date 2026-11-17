@@ -1,3 +1,0 @@
-# Claude adapter
-
-@AGENTS.md

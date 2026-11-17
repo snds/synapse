@@ -27,8 +27,8 @@
 //!
 //! **Keys.** Leases are signed with this hub's device key ([`crate::device_key`]). Which keys are
 //! trusted is the roster, filled by pairing ([`crate::pair`], [`crate::roster`]); only a key with
-//! the `full` scope may sign a lease (LS14). [`remove_device`] stands in for device removal
-//! (L5.18), and pairing's 24-hour undo uses it.
+//! the `full` scope may sign a lease (LS14). Device removal ([`crate::removal`], L5.18) and
+//! pairing's 24-hour undo stop trusting a device's keys through [`remove_keys`].
 
 use base64::Engine;
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
@@ -500,7 +500,7 @@ pub fn is_live(s: LeaseState) -> bool {
     live(s)
 }
 
-// ---- Keys and epochs (the roster is pairing's, L5.13; device removal proper is L5.18).
+// ---- Keys and epochs (the roster is pairing's, L5.13; device removal is L5.18's `removal`).
 
 /// This hub's lease key: its id and public half, base64.
 pub fn device_key(store: &Store) -> Result<(String, String), String> {
@@ -565,8 +565,17 @@ pub fn trust(store: &Store, device: &str, key: &str, public_b64: &str) -> Result
 
 /// Removes a device: its keys stop being trusted, the key epoch goes up by one, and its live leases
 /// are dropped. Returns the new epoch. A lease signed before is then refused by epoch (LS10, X15b).
-/// TODO(L5.18): device removal proper revokes, rotates and re-wraps; it calls this for leases.
+/// Device removal ([`crate::removal`], L5.18) calls [`remove_keys`], which this is the whole-device
+/// form of.
 pub fn remove_device(store: &Store, device: &str) -> Result<u64, String> {
+    remove_keys(store, device, &[]).map(|(epoch, _)| epoch)
+}
+
+/// Stops trusting some of a device's keys (all of them when `keys` is empty). When any key was
+/// still trusted, the key epoch goes up by one and the device's live leases are dropped. Returns
+/// the epoch now and whether anything changed. A key the device was paired with again later is
+/// left alone when `keys` names only the old ones (L5.18).
+pub fn remove_keys(store: &Store, device: &str, keys: &[String]) -> Result<(u64, bool), String> {
     let mut conn = store.open()?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -574,11 +583,28 @@ pub fn remove_device(store: &Store, device: &str) -> Result<u64, String> {
     if device == me(&tx)? {
         return Err("a machine can't remove itself".to_owned());
     }
-    tx.execute(
-        "UPDATE lease_keys SET removed = 1 WHERE device = ?1",
-        [device],
-    )
-    .map_err(err)?;
+    let live: Vec<String> = {
+        let mut stmt = tx
+            .prepare("SELECT key FROM lease_keys WHERE device = ?1 AND removed = 0")
+            .map_err(err)?;
+        stmt.query_map([device], |r| r.get(0))
+            .map_err(err)?
+            .collect::<Result<_, _>>()
+            .map_err(err)?
+    };
+    let gone: Vec<&String> = live
+        .iter()
+        .filter(|k| keys.is_empty() || keys.contains(k))
+        .collect();
+    if gone.is_empty() {
+        let epoch = read_epoch(&tx)?;
+        tx.commit().map_err(err)?;
+        return Ok((epoch, false));
+    }
+    for k in &gone {
+        tx.execute("UPDATE lease_keys SET removed = 1 WHERE key = ?1", [k])
+            .map_err(err)?;
+    }
     let next = read_epoch(&tx)? + 1;
     tx.execute(
         "UPDATE meta SET value = ?1 WHERE key = 'epoch'",
@@ -620,7 +646,58 @@ pub fn remove_device(store: &Store, device: &str) -> Result<u64, String> {
     tx.commit().map_err(err)?;
     drop(conn);
     let _ = crate::ledger::flush(store);
-    Ok(next)
+    Ok((next, true))
+}
+
+/// After this hub's own key changed (L5.18): the old key's row stops being trusted here, and this
+/// hub's live leases, signed with the old key, are let go. Returns how many were let go.
+pub(crate) fn retire_own_key(store: &Store, old_key: &str) -> Result<usize, String> {
+    let mut conn = store.open()?;
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let device = me(&tx)?;
+    tx.execute(
+        "UPDATE lease_keys SET removed = 1 WHERE key = ?1 AND device = ?2",
+        params![old_key, device],
+    )
+    .map_err(err)?;
+    let at = now();
+    let mine: Vec<(String, String, String)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, repo, session FROM leases
+                 WHERE device = ?1 AND state IN ('held', 'contested')",
+            )
+            .map_err(err)?;
+        stmt.query_map([&device], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(err)?
+            .collect::<Result<_, _>>()
+            .map_err(err)?
+    };
+    for (id, repo, session) in &mine {
+        end_row(&tx, id, LeaseState::Released, at)?;
+        note(
+            &tx,
+            at,
+            repo,
+            "lease-released",
+            Some(session),
+            format!("{id} was let go: this machine's key changed"),
+        )?;
+    }
+    note(
+        &tx,
+        at,
+        "",
+        "device-key-rotated",
+        None,
+        format!("this machine's key changed; {old_key} is no longer used"),
+    )?;
+    tx.commit().map_err(err)?;
+    drop(conn);
+    let _ = crate::ledger::flush(store);
+    Ok(mine.len())
 }
 
 // ---- The same calls at a given reading of the steady clock (tests use these).

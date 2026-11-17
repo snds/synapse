@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PATH, validateSearch } from "./route.ts";
 
-test("Devices opens on pairing a phone", () => {
+test("Devices opens on the device list; pairing is a view", () => {
+  assert.equal(validateSearch({}).view, undefined);
   assert.equal(PATH, "/devices");
   assert.equal(validateSearch({ view: "pair" }).view, "pair");
   assert.equal(validateSearch({ view: "nope" }).view, undefined);

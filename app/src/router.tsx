@@ -77,7 +77,6 @@ const routes = [
     component: settings.View,
   }),
   createRoute({ getParentRoute: () => root, path: workspaces.IMPORT_PATH, validateSearch: workspaces.validateImportSearch, component: workspaces.ImportView }),
-  createRoute({ getParentRoute: () => root, path: workspaces.HOLDING_PATH, validateSearch: workspaces.validateHoldingSearch, component: workspaces.HoldingView }),
   createRoute({ getParentRoute: () => root, path: workspaces.MERGE_PATH, validateSearch: workspaces.validateMergeSearch, component: workspaces.MergeView }),
   createRoute({ getParentRoute: () => root, path: workspaces.CREATE_PATH, validateSearch: workspaces.validateCreateSearch, component: workspaces.CreateView }),
   createRoute({ getParentRoute: () => root, path: welcome.PATH, validateSearch: welcome.validateSearch, component: welcome.View }),

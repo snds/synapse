@@ -615,6 +615,57 @@ pub fn make(store: &Store, key: &DeviceKey, at: u64) -> Result<Made, String> {
     })
 }
 
+/// Renews the live kit's vouches for the desktops still trusted here (L5.18, after a removal): the
+/// same fleet key and generation, so the printed kit keeps working, but a removed desktop is no
+/// longer vouched for, so a backup it made can't be restored from and it can't get a new vouch.
+/// Only a desktop that holds the kit's seed can do it; returns none on any other. The new record
+/// goes to every desktop as a [`Fleet`] note.
+pub fn revouch(store: &Store, key: &DeviceKey, at: u64) -> Result<Option<Fleet>, String> {
+    let Some(kit) = current(store)? else {
+        return Ok(None);
+    };
+    let Some(before) = live(store)? else {
+        return Ok(None);
+    };
+    let fleet_key = kit.fleet();
+    let kept_at: i64 = {
+        let conn = store.open()?;
+        conn.query_row(
+            "SELECT at FROM fleet_keys WHERE key = ?1",
+            [&before.key],
+            |r| r.get(0),
+        )
+        .map_err(err)?
+    };
+    let mut fleet = Fleet {
+        v: VERSION,
+        generation: before.generation,
+        device: fleet_key.device(),
+        key: fleet_key.key_id(),
+        sign: fleet_key.public_b64(),
+        by: store.device()?,
+        by_key: key.id().to_owned(),
+        // Never older than the record it replaces.
+        at: at.max(kept_at.max(0) as u64),
+        vouches: full_devices(store)?
+            .into_iter()
+            .map(|(device, sign)| fleet_key.vouch(&device, &sign))
+            .collect(),
+        sig: String::new(),
+        proof: String::new(),
+    };
+    fleet.sig = key.sign_b64(&fleet.signed_bytes());
+    fleet.proof = fleet_key.sign_b64(&fleet.signed_bytes());
+    take_fleet(store, &fleet)?;
+    roster::record(
+        store,
+        &Note::Fleet {
+            fleet: fleet.clone(),
+        },
+    )?;
+    Ok(Some(fleet))
+}
+
 /// Every trusted desktop key: its device and public key.
 fn full_devices(store: &Store) -> Result<Vec<(String, String)>, String> {
     let conn = store.open()?;
@@ -648,6 +699,21 @@ fn take_fleet(store: &Store, fleet: &Fleet) -> Result<Option<String>, String> {
             "{}: this recovery kit was replaced by a newer one",
             fleet.device
         ));
+    }
+    // The same key again, with its vouches renewed after a removal (L5.18): only a newer record
+    // replaces the one kept, so a late copy of the old one can't bring a removed desktop back.
+    if known.as_deref() == Some("live") {
+        let kept: i64 = tx
+            .query_row(
+                "SELECT at FROM fleet_keys WHERE key = ?1",
+                [&fleet.key],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if (fleet.at as i64) < kept {
+            tx.commit().map_err(err)?;
+            return Ok(None);
+        }
     }
     let top: Option<i64> = tx
         .query_row("SELECT MAX(gen) FROM fleet_keys", [], |r| r.get(0))
@@ -709,7 +775,12 @@ pub(crate) fn apply_fleet(store: &Store, fleet: &Fleet) -> Result<Option<String>
     .ok_or_else(|| format!("{}: may not make a recovery kit", fleet.by_key))?;
     roster::check_sig(&by, &fleet.signed_bytes(), &fleet.sig)?;
     roster::check_sig(&fleet.sign, &fleet.signed_bytes(), &fleet.proof)?;
+    let renewed = live(store)?.is_some_and(|l| l.key == fleet.key);
     let retired = take_fleet(store, fleet)?;
+    if renewed {
+        // The same kit, vouching for fewer desktops after a removal (L5.18).
+        return Ok(retired);
+    }
     let conn = store.open()?;
     conn.execute(
         "INSERT INTO events (at, repo, kind, session, what) VALUES (?1, '', 'kit-made', NULL, ?2)",

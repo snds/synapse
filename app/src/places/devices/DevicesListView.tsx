@@ -1,0 +1,132 @@
+// Devices (SY-70; Figma "Synapse — Stage L designs", page 07 Devices and sync, frame 8:12719).
+// Every paired device with its last sync, its key in words and a state word; the fleet key in one
+// line; choosing a device opens its details beside the list, with removal explained before its
+// button (item L5.18). The engine is sy-hub's `roster` and `removal`, through the service's
+// `devices` and `device_remove`. Removal is undone only by pairing again.
+//
+// Unicron parts: PlaceHead, SectionHeader, Table (selectable), Badge, FieldRow, Button,
+// ConfirmDialog, Banner.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  AppFrameColumn, AppFrameInset, Badge, Banner, Button, ConfirmDialog, FieldRow, SectionHeader,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast,
+} from "@unicron/ui";
+import { useState } from "react";
+import type { DeviceRemoved } from "@/generated/DeviceRemoved";
+import type { KitStatus } from "@/generated/KitStatus";
+import { api } from "@/lib/engine";
+import { PlaceHead } from "@/shared/PlaceHead";
+import { STATE_WORD, canWords, deviceRows, fingerprint, pairedWords, type DevicesAnswer } from "./device-rows";
+
+const DEVICES = ["devices"] as const;
+
+export function DevicesListView() {
+  const qc = useQueryClient();
+  const navigate = useNavigate({ from: "/devices" });
+  const devices = useQuery({ queryKey: DEVICES, queryFn: () => api<DevicesAnswer>("devices"), refetchInterval: 10_000 });
+  const kit = useQuery({ queryKey: ["recovery_state"], queryFn: () => api<KitStatus>("recovery_state") });
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  const rows = devices.data ? deviceRows(devices.data) : [];
+  const picked = rows.find((r) => r.device === chosen) ?? rows.find((r) => !r.this) ?? null;
+  const here = rows.find((r) => r.this)?.name.replace(" · this device", "") ?? "this desktop";
+
+  const remove = useMutation({
+    mutationFn: (device: string) => api<DeviceRemoved>("device_remove", { device }),
+    onSuccess: (r) => {
+      setAsking(false);
+      setChosen(null);
+      toast.success(`${r.name ?? "The device"} was removed. Its key no longer works.`);
+      if (r.fleet === "new-kit-needed") toast.warning("It held your recovery kit. Make a new kit.");
+      void qc.invalidateQueries({ queryKey: DEVICES });
+      void qc.invalidateQueries({ queryKey: ["recovery_state"] });
+    },
+  });
+  const err = (devices.error ?? remove.error) as Error | null;
+  const k = kit.data;
+  const fleetLine = !k?.made
+    ? "No recovery kit yet."
+    : k.here
+      ? `On ${here}. Backups in your recovery kit.`
+      : "On another desktop. Backups in your recovery kit.";
+
+  return (
+    <AppFrameColumn>
+      <div className="flex flex-col gap-8 pb-16">
+        <PlaceHead
+          overline="07 // Devices"
+          title="Devices"
+          actions={<Button onClick={() => void navigate({ search: { view: "pair" } })}>Pair a device</Button>}
+          below={<p className="type-body text-text-secondary">Every device that can reach this workspace, when it last synced, and what its key lets it do.</p>}
+        />
+        <AppFrameInset>
+          {err && <div className="pb-6"><Banner tone="critical" title={err.message} /></div>}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_360px]">
+            <div className="flex min-w-0 flex-col gap-8">
+              <section aria-label="Paired devices" className="flex flex-col">
+                <SectionHeader title="Paired devices" count={rows.length} />
+                <Table label="Paired devices" selectable>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Device</TableHead>
+                      <TableHead>Last sync</TableHead>
+                      <TableHead>Key</TableHead>
+                      <TableHead>State</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((r) => (
+                      <TableRow key={r.device} selected={picked?.device === r.device} onClick={() => setChosen(r.device)}>
+                        <TableCell>{r.name}</TableCell>
+                        <TableCell>{r.lastSync}</TableCell>
+                        <TableCell>{r.keyWords}</TableCell>
+                        <TableCell><Badge tone={r.state === "synced" || r.state === "this" ? "live" : null}>{STATE_WORD[r.state]}</Badge></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </section>
+              <section aria-label="Fleet key" className="flex flex-col gap-3">
+                <SectionHeader title="Fleet key" />
+                <p className="type-body text-text-body">{fleetLine}</p>
+              </section>
+            </div>
+
+            {picked && (
+              <section aria-label={picked.name} className="flex flex-col gap-4">
+                <SectionHeader title={picked.name} />
+                <div className="flex flex-col">
+                  <FieldRow size="stacked" label="Kind">{picked.scope === "phone" ? "Phone" : "Desktop"}</FieldRow>
+                  <FieldRow size="stacked" label="Paired">{pairedWords(picked)}</FieldRow>
+                  <FieldRow size="stacked" label="Key">{`${picked.scope === "phone" ? "Phone key" : "Device key"} ${fingerprint(picked.key)} · ${picked.scope === "phone" ? "limited" : "full access"}`}</FieldRow>
+                  <FieldRow size="stacked" label="Can">{canWords(picked.scope)}</FieldRow>
+                </div>
+                {!picked.this && (
+                  <>
+                    <SectionHeader title="Remove this device" />
+                    <p className="type-body text-text-body">Its key stops working on every other device at once. It loses live state, claims and approvals. Files already on it stay. You can pair it again later.</p>
+                    <div className="flex">
+                      <ConfirmDialog
+                        open={asking}
+                        onOpenChange={setAsking}
+                        trigger={<Button variant="destructive">{`Remove ${picked.name}`}</Button>}
+                        title={`Remove ${picked.name}?`}
+                        description="Its key stops working everywhere. To use it again, pair it again."
+                        confirmLabel="Remove"
+                        tone="destructive"
+                        onConfirm={() => remove.mutateAsync(picked.device)}
+                        error={remove.error ? (remove.error as Error).message : undefined}
+                      />
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+        </AppFrameInset>
+      </div>
+    </AppFrameColumn>
+  );
+}

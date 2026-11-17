@@ -14,7 +14,6 @@
 //!   | `skill-index` | [`skills_sh`] | skills.sh's lock file |
 //!   | `package-manifest` | [`apm`] | `apm.yml` and `apm.lock.yaml` |
 //!   | `mcp-registry` | [`mcp_registry`] | the MCP registry's `v0/servers` list |
-//!   | `holding-area` | [`holding`] | an import's read-only snapshot, classified by its dialect (L6.9) |
 //!
 //! - **What a listing holds:** each item's path in the source, its kind and its content hash
 //!   (the same hash `sources.lock` pins, [`sy_model::sources::content_hash`]). An item whose bytes
@@ -40,7 +39,6 @@ pub mod catalog;
 pub mod drift;
 pub mod folder;
 pub mod git;
-pub mod holding;
 pub mod http;
 pub mod indexed;
 pub mod listen;
@@ -253,8 +251,12 @@ pub fn connector(source: &Source, cx: &Context) -> Result<Box<dyn Connector>, Er
         SourceKind::SkillIndex => Box::new(skills_sh::SkillsSh),
         SourceKind::PackageManifest => Box::new(apm::Apm),
         SourceKind::McpRegistry => Box::new(mcp_registry::McpRegistry),
-        // A read-only snapshot outside the workspace; the import (L6.9) promotes from it.
-        SourceKind::HoldingArea => Box::new(holding::Holding),
+        SourceKind::HoldingArea => {
+            return Err(Error::new(
+                "holding-area",
+                "the holding area is read by the import (L6.9), not by a connector",
+            ));
+        }
     })
 }
 

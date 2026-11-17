@@ -4,8 +4,14 @@
 //!
 //! - **Methods:** `pair_start` (a new code; any earlier one stops working), `pair_state` (reads
 //!   the mailbox and says where it stands), `pair_confirm` (the person's "Matches" or "Don't
-//!   match"), `pair_cancel`, `pair_undo` (a join, within its 24 hours) and `devices` (the roster
-//!   and the joins).
+//!   match"), `pair_cancel`, `pair_undo` (a join, within its 24 hours), `devices` (the roster,
+//!   the joins, each desktop's last sync and the devices still to revoke at the relay) and
+//!   `device_remove` (L5.18, screen SY-70: removal at any time, `sy_hub::removal`).
+//! - **Revoking at the relay** (L5.18). Removal takes the device out of the relay workspace
+//!   through [`set_revoker`] (`sy_relay::client::Client`, which fills `sy_hub::removal::Revoke`).
+//!   Whoever wires the relay into the service (L5.11's Settings) calls it beside [`set_relay`].
+//!   Until then a removal is done everywhere else and the device waits in the hub's list; each
+//!   `devices` call with a revoker set works through that list.
 //! - **The relay.** Messages go through the relay's pairing meeting place
 //!   (`sy_relay::client::PairBox`). Choosing the relay (L5.11, Settings) calls [`set_relay`]. Until
 //!   then `pair_start` says no relay is set up.
@@ -19,6 +25,7 @@ use sy_session::device_key::DeviceKey;
 use sy_session::links::Mailbox;
 use sy_session::pair::Offer;
 use sy_session::registry::{Store, now};
+use sy_session::removal::{self, Revoke};
 use sy_session::roster;
 use sy_session::steady;
 
@@ -30,6 +37,7 @@ pub struct Relay {
 
 static RELAY: Mutex<Option<Relay>> = Mutex::new(None);
 static LIVE: Mutex<Option<Offer>> = Mutex::new(None);
+static REVOKER: Mutex<Option<Box<dyn Revoke + Send>>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -44,6 +52,11 @@ pub fn set_relay(r: Relay) {
 /// answers a phone restoring from it through the same meeting place.
 pub(crate) fn with_mailbox<R>(f: impl FnOnce(&dyn Mailbox) -> R) -> Option<R> {
     lock(&RELAY).as_ref().map(|r| f(r.mailbox.as_ref()))
+}
+
+/// Sets what removal revokes a device at the relay with: the relay's client in this workspace.
+pub fn set_revoker(r: Box<dyn Revoke + Send>) {
+    *lock(&REVOKER) = Some(r);
 }
 
 fn store() -> Result<Store, String> {
@@ -111,12 +124,28 @@ pub fn undo(store: &Store, device: &str) -> Result<Value, String> {
     Ok(json!({"epoch": epoch}))
 }
 
-/// The roster and the joins, for the Devices screens.
+/// The roster and the joins, each desktop's last sync and the devices still to revoke at the
+/// relay, for the Devices screens. With a revoker set, the waiting ones are tried again first.
 pub fn devices(store: &Store) -> Result<Value, String> {
+    if let Some(r) = lock(&REVOKER).as_ref() {
+        let _ = removal::retry_relay(store, r.as_ref());
+    }
     Ok(json!({
         "devices": roster::devices(store)?,
         "joins": roster::joins(store)?,
+        "peers": sy_session::transport::peers(store)?,
+        "relay_pending": removal::pending_relay(store)?,
     }))
+}
+
+/// Removes a device from every device (L5.18): its key stops working everywhere, its leases are
+/// dropped, the relay takes it out, and the recovery kit stops vouching for it.
+pub fn remove(store: &Store, device: &str) -> Result<Value, String> {
+    let key = DeviceKey::load(store)?;
+    let revoker = lock(&REVOKER);
+    let relay = revoker.as_ref().map(|r| r.as_ref() as &dyn Revoke);
+    let done = removal::remove(store, &key, device, now(), relay)?;
+    serde_json::to_value(done).map_err(|e| e.to_string())
 }
 
 /// The API's methods, on the hub's own store.
@@ -147,6 +176,13 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
             undo(&store()?, d)
         }
         "devices" => devices(&store()?),
+        "device_remove" => {
+            let d = params
+                .get("device")
+                .and_then(Value::as_str)
+                .ok_or("name the device")?;
+            remove(&store()?, d)
+        }
         _ => Err(format!("{method}: not a pairing method")),
     }
 }
@@ -200,6 +236,47 @@ mod tests {
         assert!(joining.answer(&net, &me).unwrap().is_some());
         assert_eq!(cancel(), json!(true));
         assert!(state().unwrap().is_null());
+    }
+
+    #[test]
+    fn the_devices_screen_removes_a_phone_and_the_relay_is_told_once_it_is_set() {
+        struct Relay(std::sync::Arc<Mutex<Vec<String>>>);
+        impl Revoke for Relay {
+            fn revoke(&self, device: &str) -> Result<bool, String> {
+                self.0.lock().unwrap().push(device.to_owned());
+                Ok(true)
+            }
+        }
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::at(d.path());
+        s.device().unwrap();
+        let key = DeviceKey::load(&s).unwrap();
+        let phone = ed25519_pub();
+        let e = roster::issue(
+            &s,
+            &key,
+            "p-01",
+            "iPhone",
+            Scope::Phone,
+            &phone,
+            None,
+            now(),
+        )
+        .unwrap();
+        // As a note from this desktop itself: the phone joins the roster.
+        roster::apply(&s, &roster::Note::Join { entry: e }).unwrap();
+        assert_eq!(roster::live_keys(&s, "p-01").unwrap().len(), 1);
+        *lock(&REVOKER) = None;
+        let v = remove(&s, "p-01").unwrap();
+        assert_eq!(v["relay"]["state"], "pending");
+        let v = devices(&s).unwrap();
+        assert_eq!(v["relay_pending"][0], "p-01");
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        set_revoker(Box::new(Relay(seen.clone())));
+        let v = devices(&s).unwrap();
+        assert!(v["relay_pending"].as_array().unwrap().is_empty());
+        assert_eq!(*seen.lock().unwrap(), vec!["p-01".to_owned()]);
+        *lock(&REVOKER) = None;
     }
 
     fn ed25519_pub() -> [u8; 32] {
