@@ -12,7 +12,8 @@
 //   The chat never writes.
 //
 // SY-03's chat (drafting from local knowledge) is this same thread: several replies, then the
-// proposal card. Its draft column and sources table come with L1.7.
+// proposal card. "Gather what I already know about …" opens the draft page (L1.7,
+// places/draft), which drafts from local sources and shows each one it drew from.
 //
 // - **Combine through chat** (L2.8, SY-24): `combine(overlap)` opens the chat scoped to an
 //   overlap's cluster until the address changes. Its message runs `overlap_combine_start`; when the
@@ -30,6 +31,8 @@ import {
 import {
   COMBINE_ASK, combineMeta, combineScope, draftDiff, replyWords, takenSummary, type CombineResult, type CombineTarget, type OverlapRecord,
 } from "@/lib/combine";
+import { gatherTopic } from "@/lib/gather";
+import { useStartGathering } from "@/shared/gather";
 import { useOpenPeek } from "@/shared/peek/open";
 import type { BridgeAccount } from "@/generated/BridgeAccount";
 import type { BridgeRun } from "@/generated/BridgeRun";
@@ -161,8 +164,15 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
     end.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
+  const gather = useStartGathering();
   const send = async (prompt: string) => {
     if (!account || !prompt.trim()) return;
+    // "Gather what I already know about X" drafts a note from local sources on its own page.
+    const topic = scope.overlap ? null : gatherTopic(prompt);
+    if (topic) {
+      setText("");
+      return gather.start(topic, "note");
+    }
     const at = new Date().toISOString();
     const key = scope.key;
     const overlap = scope.overlap;
@@ -258,6 +268,7 @@ function ChatBody({ scope, onClose }: { scope: ChatScope; onClose: () => void })
         ) : (
           turns.map((t) => <TurnView key={t.at} turn={t} onRun={onRun} onCombine={finishCombine} />)
         )}
+        {gather.error && <ChatMessage role="agent" meta="Gathering not started" state="error" error={gather.error} />}
         <div ref={end} />
       </div>
       <div className="shrink-0">

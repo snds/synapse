@@ -222,6 +222,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/gather.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/harnesses.ts",
    "kinds": {
     "mention": 1
@@ -550,6 +557,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-harness/src/gather.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/lib.rs",
    "kinds": {
     "mention": 1
@@ -842,6 +856,13 @@
    "path": "crates/sy-service/src/combine.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/gather.rs",
+   "kinds": {
+    "mention": 3
    }
   },
   {
@@ -1687,6 +1708,13 @@
   {
    "root": "repo",
    "path": "docs/stage-l/agent-bridge.md",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/gather.md",
    "kinds": {
     "mention": 3
    }

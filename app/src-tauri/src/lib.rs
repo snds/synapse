@@ -224,6 +224,9 @@ const ALLOWED: &[&str] = &[
     // The adopt gate (L2.4): preview, then one proposal with every yes (SY-26).
     "adopt_preview",
     "adopt_propose",
+    // "Gather what I already know" (Stage L item L1.7): a note or skill drafted from local sources.
+    "gather_start",
+    "gather_run",
 ];
 
 /// One call to the service's local API, for a method on the list.

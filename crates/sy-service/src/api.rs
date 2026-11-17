@@ -1565,6 +1565,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             crate::adopt::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)
         }
+        // "Gather what I already know" (Stage L item L1.7): search, draft, write, propose.
+        m if m.starts_with("gather_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let bridge = crate::bridge::here().map_err(failed)?;
+            crate::gather::api(crate::gather::here(), bridge, m, &req.params, &root).map_err(failed)
+        }
         // Starts Claude Code (here, or a cloud session) with a prompt you've read (F9).
         "resume_launch" => {
             let mode = crate::resume::Mode::parse(param(&req.params, "mode")?)

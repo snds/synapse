@@ -49,6 +49,7 @@ pub mod directions;
 pub mod externals;
 /// Scheduled lint, live alerts and the weekly digest (Stage L item L7.2, D267).
 pub mod findings;
+pub mod gather;
 pub mod growth;
 pub mod guard;
 pub mod icon;
