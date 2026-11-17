@@ -5617,6 +5617,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "sy-model",
+ "sy-write",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
  "ts-rs",

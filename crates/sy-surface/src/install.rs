@@ -140,8 +140,15 @@ pub fn block_for(workspace: &Path, instance: Option<&Instance>) -> String {
 
 /// Where a block starts and ends in a text (the end includes its line ending).
 fn block_span(text: &str) -> Option<(usize, usize)> {
-    let start = text.find(BEGIN)?;
-    let end_at = text[start..].find(END)? + start + END.len();
+    span_between(text, BEGIN, END)
+}
+
+/// Where a marked block starts and ends: from the first `begin` (a whole marker, or the start of
+/// one) to the first `end` after it, with that line's ending. The contract section (L0.5) uses the
+/// same blocks with its own markers.
+pub(crate) fn span_between(text: &str, begin: &str, end: &str) -> Option<(usize, usize)> {
+    let start = text.find(begin)?;
+    let end_at = text[start..].find(end)? + start + end.len();
     let end = if text[end_at..].starts_with("\r\n") {
         end_at + 2
     } else if text[end_at..].starts_with('\n') {
@@ -154,25 +161,42 @@ fn block_span(text: &str) -> Option<(usize, usize)> {
 
 /// A text with the block placed: replaced where it is, or after everything else.
 pub fn with_block(text: &str, block: &str) -> String {
-    match block_span(text) {
+    place_between(text, block, block_span(text), "\n")
+}
+
+/// `block` placed at `span` (from [`span_between`]), or after everything else with a blank line
+/// before it, using `nl` for the line endings it adds.
+pub(crate) fn place_between(
+    text: &str,
+    block: &str,
+    span: Option<(usize, usize)>,
+    nl: &str,
+) -> String {
+    match span {
         Some((a, b)) => format!("{}{block}{}", &text[..a], &text[b..]),
         None if text.is_empty() => block.to_owned(),
-        None if text.ends_with('\n') => format!("{text}\n{block}"),
-        None => format!("{text}\n\n{block}"),
+        None if text.ends_with(nl) => format!("{text}{nl}{block}"),
+        None => format!("{text}{nl}{nl}{block}"),
     }
 }
 
 /// A text with the block taken out, and the separator `with_block` added before it.
 pub fn without_block(text: &str) -> String {
-    let Some((a, b)) = block_span(text) else {
+    remove_between(text, block_span(text), "\n")
+}
+
+/// The text without the block at `span`, and without the blank line [`place_between`] put before
+/// it when it was last.
+pub(crate) fn remove_between(text: &str, span: Option<(usize, usize)>, nl: &str) -> String {
+    let Some((a, b)) = span else {
         return text.to_owned();
     };
     let before = &text[..a];
     let after = &text[b..];
     let before = if after.is_empty() {
         before
-            .strip_suffix("\n\n")
-            .map(|s| format!("{s}\n"))
+            .strip_suffix(&format!("{nl}{nl}"))
+            .map(|s| format!("{s}{nl}"))
             .unwrap_or_else(|| before.to_owned())
     } else {
         before.to_owned()

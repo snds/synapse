@@ -54,7 +54,7 @@ so on.
 | # | Test | Phase |
 |---|---|---|
 | X1 | Sean's workspace and the ten T2 workspaces parse under the dialect layer, losing nothing against today's index · passed 2026-11-16 ([dialects.md](../model/dialects.md#parity-exit-test-x1-item-l04)) | L0 |
-| X2 | The generated contract section adds at most 300 tokens to session start | L0 |
+| X2 | The generated contract section adds at most 300 tokens to session start · passed 2026-11-16 ([session-start.md](../model/session-start.md#the-budget-exit-test-x2)) | L0 |
 | X3 | On 20 planted requests, every write arrives as a proposal with review context and an evaluator record | L1 |
 | X4 | A destructive tool never runs without asking | L1 |
 | X5 | On three planted, overlapping skill repos, overlap finds at least 90% of planted duplicates, with no more than 10% false clusters | L2 |
