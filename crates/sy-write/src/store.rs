@@ -63,6 +63,55 @@ pub struct Saved {
     /// keep the fixes, unstaged, and the commit can be tried again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit_error: Option<String>,
+    /// Who made it, and the paths it may never write (Stage L, LS7). Set for a proposal Synapse's
+    /// own agent made; [`Saved::proposal`] refuses a change to a fenced path, so the writer
+    /// never applies one, whatever path brought it here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fence: Option<Fence>,
+}
+
+/// The paths a proposal's maker may never write: globs over workspace-relative paths, matched as
+/// the layout map matches ([`sy_model::layout::full_match`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fence {
+    /// Who made the proposal, such as "Synapse's agent".
+    pub by: String,
+    /// Each fenced glob, with why it is fenced.
+    pub refuse: Vec<Fenced>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fenced {
+    pub glob: String,
+    pub why: String,
+}
+
+impl Fence {
+    /// Why `path` is fenced, or none.
+    pub fn refuses(&self, path: &str) -> Option<&Fenced> {
+        self.refuse
+            .iter()
+            .find(|f| sy_model::layout::full_match(path, &f.glob))
+    }
+
+    /// Every fenced path a proposal changes, as one refusal, or none.
+    pub fn check(&self, paths: impl IntoIterator<Item = impl AsRef<str>>) -> Result<(), String> {
+        let refused: Vec<String> = paths
+            .into_iter()
+            .filter_map(|p| {
+                self.refuses(p.as_ref())
+                    .map(|f| format!("{} ({})", p.as_ref(), f.why))
+            })
+            .collect();
+        if refused.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{} writes only the workspace's own folders, so the writer refuses: {}",
+            self.by,
+            refused.join("; ")
+        ))
+    }
 }
 
 impl Saved {
@@ -94,6 +143,10 @@ impl Saved {
     pub fn proposal(&self) -> Result<Proposal, String> {
         if self.sealed.is_some() {
             return Err(format!("proposal {} is sealed: unlock to read it", self.id));
+        }
+        if let Some(f) = &self.fence {
+            f.check(self.changes.iter().map(|c| &c.path))
+                .map_err(|e| format!("proposal {}: {e}", self.id))?;
         }
         let changes = self
             .changes
@@ -230,6 +283,17 @@ impl Store {
 
     /// Saves a new proposal. IDs count up (`001-…`), so the newest sorts last.
     pub fn save(&self, p: &Proposal, created: &str) -> Result<Saved, String> {
+        self.save_as(p, created, None)
+    }
+
+    /// Saves a new proposal that carries its maker's fence (LS7): refused now if it changes a
+    /// fenced path, and refused again by [`Saved::proposal`] if the saved file is edited later.
+    pub fn save_fenced(&self, p: &Proposal, created: &str, fence: &Fence) -> Result<Saved, String> {
+        fence.check(p.effective().map(|c| &c.path))?;
+        self.save_as(p, created, Some(fence.clone()))
+    }
+
+    fn save_as(&self, p: &Proposal, created: &str, fence: Option<Fence>) -> Result<Saved, String> {
         let changes = Self::changes_of(p)?;
         let n = self.list()?.len() + 1;
         let saved = Saved {
@@ -243,6 +307,7 @@ impl Store {
             sealed: None,
             commit: None,
             commit_error: None,
+            fence,
         };
         self.write(&saved)?;
         Ok(saved)
@@ -432,5 +497,49 @@ mod tests {
         let loaded = store.load(&saved.id).unwrap().proposal().unwrap();
         crate::apply(r, &loaded, Duration::ZERO).unwrap();
         assert!(!r.join("a.md").exists());
+    }
+
+    #[test]
+    fn ls7_a_fenced_proposal_never_reaches_a_fenced_path() {
+        // Stage L LS7: the writer refuses a write from Synapse's agent into project work, at save
+        // and again at apply, even when the saved file is edited to point there afterwards.
+        let data = tempfile::tempdir().unwrap();
+        let store = Store::at(&data.path().join("proposals"));
+        let fence = Fence {
+            by: "Synapse's agent".into(),
+            refuse: vec![Fenced {
+                glob: "07-projects/12-x/**".into(),
+                why: "a project's own folder".into(),
+            }],
+        };
+        let into = |path: &str| Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![Change::new(path, vec![], b"x\n".to_vec())],
+        };
+        let err = store
+            .save_fenced(&into("07-projects/12-x/plan.md"), "now", &fence)
+            .unwrap_err();
+        assert!(
+            err.contains("07-projects/12-x/plan.md (a project's own folder)"),
+            "{err}"
+        );
+        assert!(store.list().unwrap().is_empty(), "nothing saved");
+        // Allowed now, then the saved file is moved onto project work by hand.
+        let saved = store
+            .save_fenced(&into("08-knowledge/x.md"), "now", &fence)
+            .unwrap();
+        assert!(store.load(&saved.id).unwrap().proposal().is_ok());
+        let mut edited = saved.clone();
+        edited.changes[0].path = "07-projects/12-x/plan.md".into();
+        store.update(&edited).unwrap();
+        let err = store.load(&saved.id).unwrap().proposal().unwrap_err();
+        assert!(err.contains("the writer refuses"), "{err}");
+        // An unfenced proposal is unchanged on disk: no fence field at all.
+        let plain = store
+            .save(&into("07-projects/12-x/plan.md"), "now")
+            .unwrap();
+        let text = std::fs::read_to_string(store.file(&plain.id).unwrap()).unwrap();
+        assert!(!text.contains("fence"));
     }
 }

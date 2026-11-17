@@ -38,7 +38,7 @@ const ROUTING_KEYS: [&str; 7] = [
     "name",
 ];
 /// Files a generator writes: their change is the generator's, checked by its `--check`.
-const GENERATED: [&str; 5] = [
+pub const GENERATED: [&str; 5] = [
     "skills.registry.json",
     "trigger-routes.md",
     "trigger-routes-digest.md",

@@ -76,6 +76,9 @@ pub struct Workspace {
     /// `sy harness intent` and `checks`, never dropped without a word.
     pub(crate) tool_problems: Vec<(String, String)>,
     pub(crate) router: Arc<Router>,
+    /// Every link in the files' text, as (source, target as written): what Synapse's harness
+    /// reads to see whether a removal leaves a link dangling (L1.4).
+    pub(crate) links: Vec<(String, String)>,
 }
 
 /// What became of one selector.
@@ -326,6 +329,13 @@ impl Workspace {
         }
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         docs.sort_by(|a, b| a.path.cmp(&b.path));
+        let links = ix
+            .edges()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|e| e.kind == "link" || e.kind == "embed")
+            .map(|e| (e.source, e.target))
+            .collect();
         let migrated = std::fs::read_to_string(root.join("workspace.json"))
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
@@ -342,6 +352,7 @@ impl Workspace {
             tools,
             tool_problems,
             router: Arc::new(Router::load(root)),
+            links,
         })
     }
 

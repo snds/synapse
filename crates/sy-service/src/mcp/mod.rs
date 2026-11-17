@@ -32,7 +32,7 @@ use sy_write::{Change, Proposal};
 
 use catalog::Behaviour;
 
-/// The folder retired items go to, unless the move names another place.
+/// The folder retired items go to when the layout names no archive (see `sy_harness::steward::archive_dir`).
 pub const ARCHIVE: &str = "_archive";
 /// The most of an item's text `read` returns.
 const READ_MAX: usize = 60_000;
@@ -254,12 +254,16 @@ impl Surface {
                 ));
             }
         };
+        // Synapse's harness first (L1.4): a person is never asked about a change it refuses.
+        let passed = self.steward_gate(&proposal, args, sy_harness::steward::Kind::Retire)?;
         ask.plan = plan_hash(&proposal);
         match self.guard.ask(&ask) {
             Answer::Yes => {}
             Answer::No(why) => return Err(why),
         }
-        let saved = self.store.save(&proposal, &(self.now)())?;
+        let saved = self
+            .store
+            .save_fenced(&proposal, &(self.now)(), &passed.fence)?;
         Ok(format!(
             "A person confirmed it, and it is saved for review as {}: {}.\n{}\nNothing was written yet; it changes the workspace only when they accept it.",
             saved.id,
@@ -500,6 +504,9 @@ impl Surface {
                 out.push_str(&format!("\n## Notices\n{n}"));
             }
         }
+        // What Synapse's agent reads before acting, and the gates its proposals pass (L1.4).
+        let approvals = sy_harness::gate::Approvals::load(&self.runs);
+        out.push_str(&format!("\n{}", self.steward()?.before(&approvals)));
         Ok(out)
     }
 
@@ -531,6 +538,42 @@ impl Surface {
             store: &self.store,
             now: self.now,
         }))
+    }
+
+    /// Synapse's own harness over this workspace (L1.4).
+    fn steward(&self) -> Result<sy_harness::steward::Steward, String> {
+        sy_harness::steward::Steward::open(
+            &self.root,
+            self.layout.clone(),
+            None,
+            &[],
+            &(self.now)(),
+        )
+    }
+
+    /// Runs Synapse's harness on a proposal before it reaches a person: the rule it serves (LS1,
+    /// T2), the fence (LS7) and the six gates. A refusal is the agent's answer.
+    fn steward_gate(
+        &self,
+        proposal: &Proposal,
+        args: &Value,
+        kind: sy_harness::steward::Kind,
+    ) -> Result<sy_harness::steward::Passed, String> {
+        let kind = match (kind, args["to"].as_str()) {
+            (sy_harness::steward::Kind::Retire, Some(t)) if !t.is_empty() => {
+                sy_harness::steward::Kind::Move
+            }
+            (k, _) => k,
+        };
+        let said = sy_harness::steward::Said {
+            rule: args["rule"].as_str(),
+            effect: args.get("effect").filter(|v| !v.is_null()),
+            kind,
+        };
+        let runs = sy_harness::gate::Runs::at(&self.runs);
+        let approvals = sy_harness::gate::Approvals::load(&self.runs);
+        self.steward()?
+            .gate(proposal, &said, &runs, &approvals, &(self.now)())
     }
 
     fn harness(&self, args: &Value) -> Result<String, String> {
@@ -627,6 +670,13 @@ impl Surface {
             let edits = sy_plan::handoff::edits_of(&args["edits"])?;
             let ix = self.index()?;
             let report = sy_check::run(&ix).map_err(|e| e.to_string())?;
+            // LS7: an issue in project work is the project's to fix; Synapse doesn't write it.
+            if let Some((_, i)) = sy_plan::handoff::with_ids(&report)
+                .into_iter()
+                .find(|(x, _)| x == id)
+            {
+                self.steward()?.fence().check(&i.nodes)?;
+            }
             let note = args["why"].as_str().unwrap_or("");
             let saved = sy_plan::handoff::submit(
                 &self.root,
@@ -698,11 +748,17 @@ impl Surface {
         if proposal.effective().next().is_none() {
             return Err("nothing would change".to_owned());
         }
+        let passed = self.steward_gate(&proposal, args, sy_harness::steward::Kind::Change)?;
         let context = self.review(&proposal);
-        let saved = self.store.save(&proposal, &(self.now)())?;
+        let saved = self
+            .store
+            .save_fenced(&proposal, &(self.now)(), &passed.fence)?;
         Ok(saved_text(
             &saved,
-            &format!("Review context: {}.", context.reason),
+            &format!(
+                "Review context: {}. Synapse's harness passed it (run {}).",
+                context.reason, passed.run
+            ),
         ))
     }
 
@@ -723,13 +779,15 @@ impl Surface {
         let ix = self.index()?;
         let mut changes = Vec::new();
         let (mut removes, mut creates) = (Vec::new(), Vec::new());
+        // The layout's own archive (L1.4): `_archive` in Sean's, `4 Archive` in a PARA workspace.
+        let archive = sy_harness::steward::archive_dir(&self.layout, &self.root);
         for rel in &paths {
             let rel = rel.trim_end_matches('/');
-            if to.is_none() && (rel == ARCHIVE || rel.starts_with(&format!("{ARCHIVE}/"))) {
+            if to.is_none() && (rel == archive || rel.starts_with(&format!("{archive}/"))) {
                 return Err(format!("{rel} is already retired"));
             }
             let full = self.item(&ix, rel)?;
-            let dest = to.map_or_else(|| format!("{ARCHIVE}/{rel}"), str::to_owned);
+            let dest = to.map_or_else(|| format!("{archive}/{rel}"), str::to_owned);
             let dest_full = self.plain_path(&dest)?;
             if dest == rel || dest_full.exists() || creates.contains(&dest) {
                 return Err(format!("{dest} is already there"));

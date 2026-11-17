@@ -416,9 +416,72 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-harness/src/checks.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/checks/steward.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/lib.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/library.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/resolve.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/steward.rs",
+   "kinds": {
+    "mention": 22
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/steward/policy.rs",
+   "kinds": {
+    "mention": 11
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/tests/gate.rs",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/tests/resolve.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/tests/steward.rs",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -617,15 +680,22 @@
    "root": "repo",
    "path": "crates/sy-service/src/mcp/catalog.rs",
    "kinds": {
-    "mention": 10,
+    "mention": 11,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/mcp/guard_tests.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
    "root": "repo",
    "path": "crates/sy-service/src/mcp/mod.rs",
    "kinds": {
-    "mention": 8
+    "mention": 14
    }
   },
   {
@@ -640,6 +710,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/mcp/tests.rs",
    "kinds": {
+    "mention": 4,
     "path": 1
    }
   },
@@ -735,6 +806,13 @@
    "path": "crates/sy-surface/src/wire.rs",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-write/src/store.rs",
+   "kinds": {
+    "mention": 4
    }
   },
   {
@@ -1278,8 +1356,15 @@
    "root": "repo",
    "path": "docs/stage-l/mcp-tools.md",
    "kinds": {
-    "mention": 6,
+    "mention": 7,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/own-harness.md",
+   "kinds": {
+    "mention": 7
    }
   },
   {
@@ -1288,6 +1373,14 @@
    "kinds": {
     "mention": 13,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "harnesses/workspace.correction.json",
+   "kinds": {
+    "mention": 4,
+    "route": 1
    }
   },
   {

@@ -1,0 +1,255 @@
+{
+  "id": "workspace.correction",
+  "type": "harness",
+  "version": 1,
+  "title": "Synapse's own change",
+  "summary": "A change Synapse's agent proposes to the workspace: a course correction, a move, a retirement or a drafted item. It reads the contract, the organising rules, the item's directions and the tighten-only policy chain first, and passes six gates before a person sees it.",
+  "scope": {
+    "domain": "workspace",
+    "area": "organisation",
+    "output": "correction",
+    "triggers": [
+      "course correction",
+      "correct the workspace",
+      "organise the workspace",
+      "tidy the workspace",
+      "synapse correction"
+    ],
+    "terms": [
+      "workspace organisation",
+      "routing map",
+      "organising rules",
+      "workspace contract"
+    ]
+  },
+  "criteria": [
+    {
+      "id": "c1",
+      "level": "must",
+      "statement": "The change names the workspace rule it serves, and that rule is one of the workspace's own organising rules, not a project's.",
+      "why": "Synapse keeps the workspace in line with its rules; a change that serves no rule is project work or an injected order (plan 18 T2).",
+      "supply": [
+        {
+          "reference": {
+            "topic": [
+              "routing map",
+              "organising rules",
+              "workspace ontology",
+              "where things go"
+            ]
+          }
+        },
+        {
+          "framework": {
+            "governs": "workspace",
+            "terms": [
+              "workspace contribution",
+              "contribution",
+              "workspace contract"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.rule-named"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c2",
+      "level": "must",
+      "statement": "Every file the change touches is in the workspace's own folders: no project file, no project code, nothing the policy chain protects.",
+      "why": "Synapse reads project context to direct agents and never writes it.",
+      "supply": [
+        {
+          "reference": {
+            "topic": [
+              "routing map",
+              "organising rules",
+              "workspace ontology",
+              "where things go"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.own-folders"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c3",
+      "level": "must",
+      "statement": "Every file the change adds or edits sits where the routing map says its kind belongs.",
+      "why": "Gate 1.",
+      "supply": [
+        {
+          "reference": {
+            "topic": [
+              "routing map",
+              "organising rules",
+              "workspace ontology",
+              "where things go"
+            ]
+          }
+        },
+        {
+          "framework": {
+            "governs": "workspace",
+            "terms": [
+              "workspace contribution",
+              "contribution",
+              "workspace contract"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.routed"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c4",
+      "level": "must",
+      "statement": "No generated file, and no generated section of a file, is edited by hand.",
+      "why": "Gate 2: a hand edit to generated text is lost on the next run, or hides from the generator's check.",
+      "supply": [
+        {
+          "framework": {
+            "governs": "workspace",
+            "terms": [
+              "workspace contribution",
+              "contribution",
+              "workspace contract"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.no-generated-edit"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c5",
+      "level": "must",
+      "statement": "Links and the registry still validate after the change: no new link dangles, nothing still points at a removed file, and every edited data file and frontmatter block still reads.",
+      "why": "Gate 3.",
+      "supply": [
+        {
+          "framework": {
+            "governs": "workspace",
+            "terms": [
+              "workspace contribution",
+              "contribution",
+              "workspace contract"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.links-validate"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c6",
+      "level": "must",
+      "statement": "The files every session loads stay inside their token budget.",
+      "why": "Gate 4: every session pays for them.",
+      "supply": [
+        {
+          "framework": {
+            "governs": "workspace",
+            "terms": [
+              "workspace contribution",
+              "contribution",
+              "workspace contract"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.auto-load-budget"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c7",
+      "level": "must",
+      "statement": "Any rule added to session start carries a token budget, a scope and an end date inside the policy's limits.",
+      "why": "Gate 5: one fix must not spread across every session (plan 18 T1).",
+      "supply": [
+        {
+          "framework": {
+            "governs": "workspace",
+            "terms": [
+              "workspace contribution",
+              "contribution",
+              "workspace contract"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.session-rule-limits"
+      },
+      "evidence": [
+        "correction"
+      ]
+    },
+    {
+      "id": "c8",
+      "level": "must",
+      "statement": "The change carries a guess, a test and a window, so the change evaluator can judge it later.",
+      "why": "Gate 6 (plan 16).",
+      "supply": [
+        {
+          "knowledge": {
+            "triggers": [
+              "change evaluator",
+              "change ledger",
+              "guess test window"
+            ]
+          }
+        }
+      ],
+      "check": {
+        "class": "measured",
+        "check": "workspace.guess-test-window"
+      },
+      "evidence": [
+        "correction"
+      ]
+    }
+  ],
+  "policy": {
+    "retry_cap": 3,
+    "escape": "blocked:needs-person",
+    "modes": {
+      "explore": "report",
+      "ship": "block"
+    },
+    "proposals_per_day": 20
+  }
+}
