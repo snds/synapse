@@ -288,6 +288,8 @@ export function followEngine(queries: QueryClient): void {
     if (kind === "agent_fix") for (const key of ["agent_fix_jobs", "agent_fix_estimate", "proposals"]) void queries.invalidateQueries({ queryKey: [key] });
     // An import moved on: its step, and once scanned, its findings.
     if (kind === "import") for (const key of ["imports", "import_findings", "import_scores"]) void queries.invalidateQueries({ queryKey: [key] });
+    // The scheduled lint found something, or the weekly digest went out (L7.2).
+    if (kind === "finding" || kind === "digest" || kind === "status") for (const key of ["findings", "digest"]) void queries.invalidateQueries({ queryKey: [key] });
   });
 }
 

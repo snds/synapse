@@ -22,6 +22,7 @@ import { noteCall, patch as patchCases, sampleCase, type Patch } from "@/mock/ca
 import { patch as patchLaneA } from "@/mock/lane-a";
 import { patch as patchLaneB } from "@/mock/lane-b";
 import { patch as patchLaneC } from "@/mock/lane-c";
+import { patch as patchFindings } from "@/mock/findings";
 
 /** What the sample's agent fixes change, as the engine says it (`sy_check::change`). */
 const SAMPLE_CHANGE: Record<string, string> = {
@@ -222,7 +223,7 @@ const sampleFixJobs: unknown[] = [];
  * (mock/cases.ts), in a fixed order: the foundation's, then each lane's. With no case set they
  * pass it on as it came. A lane adds a state to its own file, never to this one.
  */
-const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC];
+const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC, patchFindings];
 
 export function sampleApi(method: string, params: unknown): unknown {
   noteCall(method);

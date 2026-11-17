@@ -826,6 +826,32 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(ix.runs(limit.min(1000) as usize).map_err(failed)?).map_err(failed)
         }
         "impact" => impact(shared, &req.params),
+        // Findings and the weekly digest (L7.2, SY-50 and SY-55): what the scheduled lint keeps.
+        "findings" | "digest" => {
+            let state = crate::findings::default_path()
+                .map(|p| crate::findings::State::load(&p))
+                .unwrap_or_default();
+            let plan = crate::findings::Plan::current();
+            let now = chrono::Local::now().fixed_offset();
+            if req.method == "findings" {
+                serde_json::to_value(state.view(now, &plan)).map_err(failed)
+            } else {
+                let waiting = shared
+                    .store
+                    .as_ref()
+                    .and_then(|s| s.list().ok())
+                    .map_or(0, |l| {
+                        l.iter()
+                            .filter(|s| s.state == sy_write::store::State::Proposed)
+                            .count()
+                    });
+                serde_json::to_value(crate::findings::DigestView {
+                    week: state.week_now(now, &plan, waiting),
+                    digests: state.digests,
+                })
+                .map_err(failed)
+            }
+        }
         // Sean's gate overrides and this device's receipts of them (the History place).
         "overrides" => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();

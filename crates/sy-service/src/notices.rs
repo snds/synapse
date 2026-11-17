@@ -25,6 +25,10 @@ pub fn switch_for(kind: &str) -> Option<(&'static str, bool)> {
         "listener" => Some(("notify.upkeep", true)),
         // A harness run that didn't pass.
         "tool" => Some(("notify.harness", true)),
+        // A finding that blocks or misleads agents, from the scheduled lint (L7.2, D267).
+        "finding" => Some(("notify.findings", true)),
+        // The weekly digest is ready (L7.2).
+        "digest" => Some(("notify.digest", true)),
         _ => None,
     }
 }
@@ -237,6 +241,52 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 title: "A harness run failed".to_owned(),
                 body: "A checked run didn't pass its gate. Open it to see why.".to_owned(),
                 link: format!("sy-app://health?tab=tools&run={}", encode(id)),
+            })
+        }
+        // Findings that block or mislead agents (L7.2, D267): how many, and their summaries
+        // only with details.
+        "finding" => {
+            let n = data["count"].as_u64()?;
+            if n == 0 {
+                return None;
+            }
+            let body = if details {
+                data["summaries"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            } else if n == 1 {
+                "A finding blocks or misleads agents. Open Findings to fix it.".to_owned()
+            } else {
+                format!("{n} findings block or mislead agents. Open Findings to fix them.")
+            };
+            Some(Notice {
+                title: if n == 1 {
+                    "A finding needs you now".to_owned()
+                } else {
+                    format!("{n} findings need you now")
+                },
+                body,
+                link: "sy-app://health?tab=findings".to_owned(),
+            })
+        }
+        // The weekly digest (L7.2): counts only, which are never the workspace's text.
+        "digest" => {
+            let open = data["open"].as_u64()?;
+            let trend = match data["open_before"].as_u64() {
+                Some(b) if b > open => format!(", down from {b}"),
+                Some(b) if b < open => format!(", up from {b}"),
+                _ => String::new(),
+            };
+            let new = data["new"].as_u64().unwrap_or(0);
+            let cleared = data["cleared"].as_u64().unwrap_or(0);
+            let open_words = if open == 1 { "finding" } else { "findings" };
+            Some(Notice {
+                title: "Your weekly digest is ready".to_owned(),
+                body: format!("{open} {open_words} open{trend}. {new} new, {cleared} cleared."),
+                link: "sy-app://health?tab=digest".to_owned(),
             })
         }
         _ => None,

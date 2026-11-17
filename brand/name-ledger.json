@@ -215,9 +215,23 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/findings.ts",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/harnesses.ts",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/checks/findings/model.test.ts",
+   "kinds": {
+    "path": 2
    }
   },
   {

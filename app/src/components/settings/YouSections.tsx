@@ -122,6 +122,8 @@ const NOTICES: { key: string; label: string; description: string; on: boolean }[
   { key: "notify.approvals", label: "An agent asks for your approval", description: "Setup changes, fixes it drafted, anything that waits on you.", on: true },
   { key: "notify.upkeep", label: "Upkeep finds something it can't fix", description: "Only what needs you. Fixes it made on its own go to the activity list.", on: true },
   { key: "notify.harness", label: "A harness run fails", description: "When a checked agent run doesn't pass its gate.", on: true },
+  { key: "notify.findings", label: "A finding blocks or misleads agents", description: "As soon as the checks find it. Everything else waits for the weekly digest.", on: true },
+  { key: "notify.digest", label: "The weekly digest is ready", description: "Once a week: what the checks found and what changed.", on: true },
   { key: "notify.sync", label: "This workspace falls behind", description: "Changes on another device that this one hasn't pulled.", on: false },
 ];
 
