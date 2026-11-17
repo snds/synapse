@@ -35,6 +35,9 @@ pub struct SavedChange {
     pub after_hash: String,
     pub before: String,
     pub after: String,
+    /// The file goes away when applied ([`Change::remove`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removes: bool,
 }
 
 /// A proposal on disk.
@@ -96,7 +99,11 @@ impl Saved {
             .changes
             .iter()
             .map(|c| {
-                let change = Change::new(&c.path, c.before.clone().into(), c.after.clone().into());
+                let change = if c.removes {
+                    Change::remove(&c.path, c.before.clone().into())
+                } else {
+                    Change::new(&c.path, c.before.clone().into(), c.after.clone().into())
+                };
                 if change.before_hash != c.before_hash || change.after_hash != c.after_hash {
                     return Err(format!(
                         "proposal {}: {} doesn't match its hashes; it was edited after it was saved",
@@ -264,6 +271,7 @@ impl Store {
                         .map_err(|_| format!("{} isn't UTF-8", c.path))?,
                     after: String::from_utf8(c.after.clone())
                         .map_err(|_| format!("{}'s new text isn't UTF-8", c.path))?,
+                    removes: c.removes,
                 })
             })
             .collect::<Result<Vec<_>, String>>()
@@ -404,5 +412,25 @@ mod tests {
         let mut saved = store.save(&p, "x").unwrap();
         saved.changes[0].after = "something else\n".into();
         assert!(saved.proposal().unwrap_err().contains("hashes"));
+    }
+
+    #[test]
+    fn a_saved_removal_still_removes_after_loading() {
+        let ws = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let r = ws.path();
+        std::fs::write(r.join("a.md"), "one\n").unwrap();
+        let store = Store::at(&data.path().join("proposals"));
+        let p = Proposal {
+            title: "Remove a".into(),
+            why: "test".into(),
+            changes: vec![Change::remove("a.md", b"one\n".to_vec())],
+        };
+        let saved = store.save(&p, "2026-11-16T10:00:00Z").unwrap();
+        let text = std::fs::read_to_string(store.dir.join(format!("{}.json", saved.id))).unwrap();
+        assert!(text.contains("\"removes\": true"), "{text}");
+        let loaded = store.load(&saved.id).unwrap().proposal().unwrap();
+        crate::apply(r, &loaded, Duration::ZERO).unwrap();
+        assert!(!r.join("a.md").exists());
     }
 }

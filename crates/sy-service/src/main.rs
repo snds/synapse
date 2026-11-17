@@ -6,6 +6,7 @@
 //! sy-service --once        check once, print the status and exit (no tray; for tests and scripts)
 //! sy-service --autostart on|off|status
 //! sy-service --uninstall [--purge]   leave nothing outside the data folder (S12); --purge removes it too
+//! sy-service --mcp <workspace> [--dialect <name>]   the MCP tool surface on stdio (L1.1, D249)
 //! ```
 
 use std::collections::BTreeSet;
@@ -786,6 +787,13 @@ fn uninstall(purge: bool) -> Result<String, String> {
     }
 }
 
+/// `--mcp <workspace>`: the MCP tool surface v2 for a connected agent, on stdio (L1.1). Destructive
+/// tools refuse here: no person is connected to confirm them (L1.6 adds the ask in the app).
+fn mcp(workspace: &str, dialect: Option<&str>) -> Result<String, String> {
+    let surface = sy_service::mcp::Surface::open(Path::new(workspace), dialect)?;
+    sy_service::mcp::server::serve_stdio(surface).map(|()| String::new())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let exe = std::env::current_exe().unwrap_or_default();
@@ -803,7 +811,9 @@ fn main() -> ExitCode {
         ["--version"] => Ok(format!("sy-service {}", env!("CARGO_PKG_VERSION"))),
         ["--uninstall"] => uninstall(false),
         ["--uninstall", "--purge"] => uninstall(true),
-        _ => Err("usage: sy-service [--once | --autostart on|off|status | --uninstall [--purge] | --version]".into()),
+        ["--mcp", ws] => mcp(ws, None),
+        ["--mcp", ws, "--dialect", d] => mcp(ws, Some(d)),
+        _ => Err("usage: sy-service [--once | --autostart on|off|status | --uninstall [--purge] | --mcp <workspace> [--dialect <name>] | --version]".into()),
     };
     match result {
         Ok(text) => {
