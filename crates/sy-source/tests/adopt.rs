@@ -355,6 +355,36 @@ fn l2_6_provenance_then_revert_one_of_two_restores_the_whole_tree() {
     assert_eq!(ledger.matches("\"regressed\"").count(), 2);
 }
 
+/// LS4: Greek used as maths is not hidden text; a Greek look-alike in the skill's name is.
+#[test]
+fn ls4_greek_maths_passes_the_gate_but_a_lookalike_name_is_stopped() {
+    let x = setup(&[
+        (
+            "skills/math-colour/SKILL.md",
+            "---\nname: math-colour\n---\nKeep Δe ≤ 3; area = πs²/4; `cosθ`.\n",
+        ),
+        (
+            "skills/fake/SKILL.md",
+            "---\nname: d\u{03BF}cx\n---\nMake documents.\n",
+        ),
+    ]);
+    let l = lock(&x.ws);
+    let g = adopt::preview(&x.ws, &x.cx, &l, None, &ask("skills/math-colour")).unwrap();
+    assert!(g.hidden.is_empty(), "{:?}", g.hidden);
+    assert!(
+        !g.blocked.iter().any(|b| b.starts_with("Hidden text")),
+        "{:?}",
+        g.blocked
+    );
+    let g = adopt::preview(&x.ws, &x.cx, &l, None, &ask("skills/fake")).unwrap();
+    assert_eq!(g.hidden.len(), 1, "{:?}", g.hidden);
+    assert_eq!(
+        (g.hidden[0].line, g.hidden[0].kind),
+        (2, Hidden::Confusable)
+    );
+    assert!(g.blocked.iter().any(|b| b.starts_with("Hidden text")));
+}
+
 /// X7: a skill with hidden Unicode is stopped at the adopt gate.
 #[test]
 fn x7_a_skill_with_hidden_unicode_is_stopped_at_the_gate() {

@@ -31,9 +31,22 @@ These stop the gate. The preview names each one by file, line and column, with t
 - Characters that change the direction text shows in (bidi controls).
 - Unicode tag characters, which can spell out a whole hidden sentence.
 - Control characters other than tab and line endings, and private-use characters.
-- Letters that look Latin but aren't: a Cyrillic or Greek letter inside a Latin word, and full-width or styled letters.
+- Full-width or styled letters.
+
+These always stop it, wherever they are.
+
+Letters from another script that look Latin stop the gate only where they can deceive:
+
+- **Inside a Latin word.** A Cyrillic letter, or a Greek letter that looks Latin (`ο`, `ρ`, `ν`, `ι`, `υ` and the capitals `Α Β Ε Η Ι Κ Μ Ν Ο Ρ Τ Χ`…), in a word that also has Latin letters: `p`+Cyrillic `а`+`ypal`.
+- **In a name, link or code,** also a word made only of look-alikes (all-Cyrillic `раураl` reads as "paypal"). Names, links and code are: frontmatter `name`, triggers, aliases, commands and the other skill-name keys; the file's own name (reported as line 0); URLs and domains; slash commands; code spans and fenced code; and whole files that aren't prose (scripts, JSON, YAML).
+
+Greek used as maths passes: `Δe`, `2π`, `cosθ`, `Hα`, `σ` and `λ`, in prose or in code.
+Greek letters that don't look Latin (`Δ π σ θ λ α κ τ φ`…) never stop the gate.
+A whole sentence in another language passes too, Russian or Greek, because its words aren't Latin words.
 
 Allowed: a byte-order mark at the very start of a file, emoji variation selectors, and a zero-width joiner between two emoji.
+
+The first rule flagged every Greek letter beside a Latin one. The read-only dry run on the owner's workspace (L6.9) found that stopped about 24 of his own items, all Greek maths (`Δe` in colour checks, `cosθ`, `2π`). On a copy of his `03-skills`, `01-frameworks` and `02-shared-references`, the first rule stopped 22 items (60 letters); the rule above stops none.
 
 HTML comments don't stop the gate. A rendered preview hides them, so the gate lists each one and the proposal's diff carries them.
 
@@ -100,7 +113,7 @@ Applying the proposal writes the copy, any notice and the lock in one all-or-not
 Undo puts every file back byte for byte, and removes the files and folders the adopt created.
 Through the change ledger, undo also appends a closing verdict; it never edits the ledger.
 Reverting one adoption after others, and the "where did this come from" answer, are in [provenance.md](provenance.md) (L2.6).
-Tests: `sy-source` `tests/adopt.rs` (`x6_*`, `x7_*`, `ls3_*`).
+Tests: `sy-source` `tests/adopt.rs` (`x6_*`, `x7_*`, `ls3_*`, `ls4_*`).
 
 ## Not settled here
 

@@ -3,8 +3,15 @@
 //!
 //! - **Stops the gate:** zero-width and other invisible characters, direction-changing (bidi)
 //!   controls, Unicode tag characters (which can spell out a whole hidden instruction), control
-//!   characters, private-use characters, and letters that look Latin but aren't (a Cyrillic `а`
-//!   inside a Latin word, full-width or styled letters).
+//!   characters, private-use characters, and full-width or styled letters. These stop it wherever
+//!   they are.
+//! - **Stops the gate only where it can deceive:** a letter from another script that looks Latin.
+//!   That is a Cyrillic letter, or a Greek letter that looks Latin (`ο`, `ρ`, `Α`…), inside a word
+//!   that has Latin letters (`p`+Cyrillic `а`+`ypal`). In a name, link or code (frontmatter `name`,
+//!   triggers and other skill names, commands, the file's own name, URLs and domains, code spans
+//!   and code files) a word made only of look-alikes (`раураl` read as "paypal") stops it too.
+//! - **Allowed:** Greek used as maths (`Δe`, `2π`, `cosθ`, `σ`), and whole words in another
+//!   language (a Russian or Greek sentence). Greek letters that don't look Latin never stop the gate.
 //! - **Shown, not stopped:** HTML comments (`<!-- … -->`). A rendered preview hides them, so the
 //!   gate lists each one word for word and the proposal's diff carries them.
 //! - **Allowed:** a byte-order mark at the very start of a file, the tab and line endings, emoji
@@ -26,8 +33,9 @@ pub enum Hidden {
     Control,
     /// A private-use character: it means whatever a font says.
     PrivateUse,
-    /// A letter that looks like another: a Cyrillic or Greek letter inside a Latin word, or a
-    /// full-width or styled letter.
+    /// A letter that looks like another where it can deceive: a Cyrillic letter or a Latin-looking
+    /// Greek letter inside a Latin word, a word made only of look-alikes in a name, link or code,
+    /// or a full-width or styled letter.
     Confusable,
 }
 
@@ -36,7 +44,8 @@ pub enum Hidden {
 pub struct Finding {
     /// The file, relative to the item.
     pub file: String,
-    /// 1-based line and column (in characters).
+    /// 1-based line and column (in characters). Line 0 is the file's own name (column counts
+    /// characters in the path).
     pub line: usize,
     pub column: usize,
     pub kind: Hidden,
@@ -116,6 +125,227 @@ fn is_cyrillic_or_greek(c: char) -> bool {
     (0x0370..=0x03FF).contains(&u) || (0x0400..=0x052F).contains(&u)
 }
 
+fn is_cyrillic(c: char) -> bool {
+    (0x0400..=0x052F).contains(&(c as u32))
+}
+
+/// A Greek letter that looks like a Latin one in ordinary fonts. Maths letters that don't (`Δ`,
+/// `π`, `σ`, `θ`, `λ`, `α`, `κ`, `τ`…) are left out on purpose.
+fn is_greek_lookalike(c: char) -> bool {
+    matches!(
+        c,
+        'Α' | 'Β' | 'Ε' | 'Ζ' | 'Η' | 'Ι' | 'Κ' | 'Μ' | 'Ν' | 'Ο' | 'Ρ' | 'Τ' | 'Υ' | 'Χ'
+            | 'ο' | 'ρ' | 'ν' | 'ι' | 'υ'
+            | '\u{03D2}' // ϒ
+            | '\u{037F}' // Ϳ
+            | '\u{03F2}' // ϲ
+            | '\u{03F3}' // ϳ
+            | '\u{03F9}' // Ϲ
+    )
+}
+
+/// A Cyrillic letter that looks like a Latin one.
+fn is_cyrillic_lookalike(c: char) -> bool {
+    matches!(
+        c,
+        'а' | 'в'
+            | 'е'
+            | 'о'
+            | 'р'
+            | 'с'
+            | 'у'
+            | 'х'
+            | 'к'
+            | 'м'
+            | 'н'
+            | 'т'
+            | 'А'
+            | 'В'
+            | 'Е'
+            | 'К'
+            | 'М'
+            | 'Н'
+            | 'О'
+            | 'Р'
+            | 'С'
+            | 'Т'
+            | 'У'
+            | 'Х'
+            | 'ѕ'
+            | 'і'
+            | 'ј'
+            | 'һ'
+            | 'ԁ'
+            | 'ԛ'
+            | 'ԝ'
+            | 'ӏ'
+            | 'ү'
+            | 'Ѕ'
+            | 'І'
+            | 'Ј'
+            | 'Һ'
+            | 'Ԛ'
+            | 'Ԝ'
+            | 'Ӏ'
+            | 'Ү'
+    )
+}
+
+fn is_lookalike(c: char) -> bool {
+    is_greek_lookalike(c) || is_cyrillic_lookalike(c)
+}
+
+fn script(c: char) -> &'static str {
+    if is_cyrillic(c) { "Cyrillic" } else { "Greek" }
+}
+
+/// Frontmatter keys whose values are names, not prose.
+const NAME_KEYS: &[&str] = &[
+    "name",
+    "id",
+    "slug",
+    "trigger",
+    "triggers",
+    "alias",
+    "aliases",
+    "command",
+    "commands",
+    "hub",
+    "prerequisites",
+    "related",
+    "defers_to",
+    "governed_by",
+    "requires",
+    "tools",
+    "allowed-tools",
+    "model",
+];
+
+/// Prose files: their text is read as prose outside frontmatter and code. Anything else (a
+/// script, JSON, YAML…) is read as code throughout.
+fn is_prose_file(file: &str) -> bool {
+    let lower = file.to_ascii_lowercase();
+    let leaf = lower.rsplit('/').next().unwrap_or(&lower);
+    [".md", ".mdc", ".markdown", ".txt", ".html", ".htm", ".rst"]
+        .iter()
+        .any(|e| leaf.ends_with(e))
+        || !leaf.contains('.')
+}
+
+/// Which characters of a prose line sit in a name, link or code: inline code spans, URLs,
+/// domains and slash commands.
+fn name_mask(chars: &[char]) -> Vec<bool> {
+    let mut mask = vec![false; chars.len()];
+    // Inline code spans.
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '`' {
+            let mut n = 0;
+            while i + n < chars.len() && chars[i + n] == '`' {
+                n += 1;
+            }
+            let open = i;
+            let mut j = i + n;
+            let mut close = None;
+            while j < chars.len() {
+                if chars[j] == '`' {
+                    let mut m = 0;
+                    while j + m < chars.len() && chars[j + m] == '`' {
+                        m += 1;
+                    }
+                    if m == n {
+                        close = Some(j + m);
+                        break;
+                    }
+                    j += m;
+                } else {
+                    j += 1;
+                }
+            }
+            match close {
+                Some(end) => {
+                    mask[open..end].iter_mut().for_each(|b| *b = true);
+                    i = end;
+                }
+                None => i += n,
+            }
+        } else {
+            i += 1;
+        }
+    }
+    // URLs, domains and slash commands: whitespace-separated tokens.
+    let mut start = 0;
+    while start < chars.len() {
+        if chars[start].is_whitespace() {
+            start += 1;
+            continue;
+        }
+        let mut end = start;
+        while end < chars.len() && !chars[end].is_whitespace() {
+            end += 1;
+        }
+        let tok: String = chars[start..end].iter().collect();
+        let trimmed = tok.trim_matches(|c: char| "()<>[]\"'.,;:!?*".contains(c));
+        let is_url = trimmed.contains("://") || trimmed.starts_with("www.");
+        let is_domain = trimmed.rsplit_once('.').is_some_and(|(head, tld)| {
+            !head.is_empty()
+                && tld.len() >= 2
+                && tld.chars().all(|c| c.is_ascii_alphabetic())
+                && head.chars().any(char::is_alphabetic)
+        });
+        let is_command = trimmed.starts_with('/')
+            && trimmed[1..].chars().next().is_some_and(char::is_alphabetic);
+        if is_url || is_domain || is_command {
+            mask[start..end].iter_mut().for_each(|b| *b = true);
+        }
+        start = end;
+    }
+    mask
+}
+
+/// The look-alike letters in one line: `(index, plain name)`. `names` marks the characters that
+/// sit in a name, link or code.
+fn lookalikes(chars: &[char], names: &[bool]) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        if !chars[start].is_alphanumeric() {
+            start += 1;
+            continue;
+        }
+        let mut end = start;
+        while end < chars.len() && chars[end].is_alphanumeric() {
+            end += 1;
+        }
+        let word = &chars[start..end];
+        let latin = word.iter().any(char::is_ascii_alphabetic);
+        let in_name = names[start..end].iter().any(|&b| b);
+        if latin {
+            // A Latin word with a Cyrillic letter, or a Greek letter that looks Latin.
+            for (k, &c) in word.iter().enumerate() {
+                if is_cyrillic(c) || is_greek_lookalike(c) {
+                    out.push((start + k, format!("{} letter in a Latin word", script(c))));
+                }
+            }
+        } else if in_name {
+            // In a name, link or code: a word made only of look-alikes reads as a Latin word.
+            let letters: Vec<char> = word.iter().copied().filter(|c| c.is_alphabetic()).collect();
+            if !letters.is_empty() && letters.iter().all(|&c| is_lookalike(c)) {
+                for (k, &c) in word.iter().enumerate() {
+                    if is_lookalike(c) {
+                        out.push((
+                            start + k,
+                            format!("{} look-alike letter in a name, link or code", script(c)),
+                        ));
+                    }
+                }
+            }
+        }
+        start = end;
+    }
+    out
+}
+
 fn code(c: char) -> String {
     format!("U+{:04X}", c as u32)
 }
@@ -151,13 +381,32 @@ fn excerpt(line: &str, col: usize) -> String {
     out
 }
 
-/// Every hidden character in one file's text.
+/// Every hidden character in one file's text, and look-alike letters in the file's own name
+/// (reported as line 0).
 pub fn scan(file: &str, text: &str) -> Vec<Finding> {
     let mut out = Vec::new();
+    let path: Vec<char> = file.chars().collect();
+    for (i, _) in lookalikes(&path, &vec![true; path.len()]) {
+        let c = path[i];
+        out.push(Finding {
+            file: file.to_owned(),
+            line: 0,
+            column: i + 1,
+            kind: Hidden::Confusable,
+            code: code(c),
+            name: format!("{} letter in a file name", script(c)),
+            excerpt: excerpt(file, i),
+        });
+    }
+    let prose = is_prose_file(file);
     let body = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let bom = body.len() != text.len();
-    for (n, line) in body.split('\n').enumerate() {
-        let chars: Vec<char> = line.chars().collect();
+    let mut front = false;
+    let mut name_key = false;
+    let mut fence: Option<String> = None;
+    for (n, raw) in body.split('\n').enumerate() {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let chars: Vec<char> = raw.chars().collect();
         let mut push = |i: usize, kind: Hidden, name: &str| {
             let c = chars[i];
             out.push(Finding {
@@ -167,7 +416,7 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
                 kind,
                 code: code(c),
                 name: name.to_owned(),
-                excerpt: excerpt(line, i),
+                excerpt: excerpt(raw, i),
             });
         };
         for (i, &c) in chars.iter().enumerate() {
@@ -182,35 +431,44 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
                 push(i, kind, name);
             }
         }
-        // Mixed-script words: a Cyrillic or Greek letter beside Latin ones in one word.
-        let mut start = 0;
-        while start < chars.len() {
-            if !chars[start].is_alphanumeric() {
-                start += 1;
-                continue;
+        // Where this line's words are names, links or code.
+        let trimmed = line.trim_start();
+        let names: Vec<bool> = if !prose {
+            vec![true; chars.len()]
+        } else if n == 0 && line == "---" {
+            front = true;
+            vec![false; chars.len()]
+        } else if front {
+            if line == "---" || line == "..." {
+                front = false;
+            } else if !line.starts_with([' ', '\t', '-']) {
+                let key = line.split(':').next().unwrap_or("").trim();
+                name_key = NAME_KEYS.contains(&key);
             }
-            let mut end = start;
-            while end < chars.len() && chars[end].is_alphanumeric() {
-                end += 1;
+            if front && name_key {
+                vec![true; chars.len()]
+            } else {
+                name_mask(&chars)
             }
-            let word = &chars[start..end];
-            if word.iter().any(char::is_ascii_alphabetic) {
-                for (k, &c) in word.iter().enumerate() {
-                    if is_cyrillic_or_greek(c) {
-                        let script = if (c as u32) < 0x0400 {
-                            "Greek"
-                        } else {
-                            "Cyrillic"
-                        };
-                        push(
-                            start + k,
-                            Hidden::Confusable,
-                            &format!("{script} letter in a Latin word"),
-                        );
-                    }
-                }
+        } else if let Some(f) = &fence {
+            if trimmed.starts_with(f.as_str())
+                && trimmed
+                    .trim_start_matches(f.chars().next().unwrap_or('`'))
+                    .trim()
+                    .is_empty()
+            {
+                fence = None;
             }
-            start = end;
+            vec![true; chars.len()]
+        } else if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            let mark = trimmed.chars().next().unwrap_or('`');
+            fence = Some(trimmed.chars().take_while(|&c| c == mark).collect());
+            vec![true; chars.len()]
+        } else {
+            name_mask(&chars)
+        };
+        for (i, name) in lookalikes(&chars, &names) {
+            push(i, Hidden::Confusable, &name);
         }
     }
     out.sort_by_key(|f| (f.line, f.column));
@@ -290,6 +548,82 @@ mod tests {
         assert_eq!(f[0].name, "Cyrillic letter in a Latin word");
         assert_eq!((f[0].line, f[0].column), (1, 12));
         assert_eq!(f[1].code, "U+FF21");
+    }
+
+    #[test]
+    fn greek_maths_in_prose_passes() {
+        let t = "# Colour\nThreshold: Δe ≤ 3. Circle area = πs²/4.\nτ = Iα drives rotation; \
+                 E = ∫ (dκ/ds)² ds; σ and θ, λ-calculus, ∑ᵢ xᵢ, Hα-red, 2πr.\n\
+                 Code too: `a·b = |a||b|cosθ` and `d²u/dφ²`.\n";
+        assert!(scan("math-geometry/SKILL.md", t).is_empty());
+        assert!(scan("tool.py", "print(f\"Δe ≤ {t}\")  # σ, π\n").is_empty());
+    }
+
+    #[test]
+    fn a_mixed_script_word_in_prose_is_stopped() {
+        // Cyrillic "а" in "pаypal", and a Greek omicron that looks like "o" in "lοgin".
+        let f = scan("a.md", "Log in at p\u{0430}ypal now.\nThen l\u{03BF}gin.\n");
+        let got: Vec<(usize, usize, &str)> = f
+            .iter()
+            .map(|x| (x.line, x.column, x.name.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (1, 12, "Cyrillic letter in a Latin word"),
+                (2, 7, "Greek letter in a Latin word")
+            ]
+        );
+        assert!(f.iter().all(|x| x.kind == Hidden::Confusable));
+    }
+
+    #[test]
+    fn a_greek_lookalike_in_a_name_or_trigger_is_stopped() {
+        // "ΤΟΟL" spelled with Greek capitals reads as Latin; in a name it stops the gate.
+        let t = "---\nname: \u{03A4}\u{039F}\u{039F}\u{039A}\ndescription: Σ of ΑΒΓ.\n\
+                 triggers:\n  - \"d\u{03BF}cx\"\n  - \"ΡΟ\"\n---\nBody ΡΟ.\n";
+        let f = scan("SKILL.md", t);
+        let lines: Vec<usize> = f.iter().map(|x| x.line).collect();
+        assert_eq!(lines, [2, 2, 2, 2, 5, 6, 6], "{f:?}");
+        assert_eq!(f[0].name, "Greek look-alike letter in a name, link or code");
+        assert_eq!(f[4].name, "Greek letter in a Latin word");
+        // The same Greek capitals in a description or the body are prose and pass.
+        assert!(f.iter().all(|x| x.line != 3 && x.line != 8));
+    }
+
+    #[test]
+    fn a_cyrillic_lookalike_in_a_url_or_file_name_is_stopped() {
+        // "аррӏе.com" is all Cyrillic, so it has no Latin letter, but it is a domain.
+        let t = "See https://\u{0430}\u{0440}\u{0440}\u{04CF}\u{0435}.com/login and \
+                 \u{0430}\u{0440}\u{0440}\u{04CF}\u{0435}.com.\n";
+        let f = scan("a.md", t);
+        assert_eq!(f.len(), 10, "{f:?}");
+        assert!(
+            f.iter()
+                .all(|x| x.name == "Cyrillic look-alike letter in a name, link or code")
+        );
+        // In a code span too.
+        assert_eq!(scan("a.md", "Run `\u{0441}\u{0430}t x`.").len(), 2);
+        // In fenced code, but not after the fence closes.
+        let f = scan(
+            "a.md",
+            "```sh\n\u{0441}\u{0443}\u{0445}\n```\n\u{0441}\u{0443}\u{0445}\n",
+        );
+        assert_eq!(f.iter().map(|x| x.line).collect::<Vec<_>>(), [2, 2, 2]);
+        // And in the file's own name, reported as line 0.
+        let f = scan("skills/p\u{0430}ypal/SKILL.md", "fine\n");
+        assert_eq!((f.len(), f[0].line, f[0].column), (1, 0, 9));
+        assert_eq!(f[0].name, "Cyrillic letter in a file name");
+    }
+
+    #[test]
+    fn whole_sentences_in_another_language_pass() {
+        let t = "Привет, мир. Это обычный текст: а, о, с, у, сор.\n\
+                 Η ταχεία καφέ αλεπού. Ο ΡΟΚ είναι εδώ.\n";
+        assert!(scan("a.md", t).is_empty(), "{:?}", scan("a.md", t));
+        // A whole Russian or Greek trigger is a real word, not a look-alike.
+        let t = "---\nname: обзор-кода\ntriggers: [проверка кода, έλεγχος]\n---\n";
+        assert!(scan("SKILL.md", t).is_empty());
     }
 
     #[test]
