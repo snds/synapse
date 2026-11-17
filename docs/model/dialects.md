@@ -68,3 +68,14 @@ It goes after the built-in dialects and before the fallback, so it wins only wit
 - `sy-model` (`dialect.rs`) reads a dialect file, checks its signs against a file list, and builds its full layout map.
 - `sy-index` (`dialect.rs`) holds the `Dialect` trait, the built-in set and detection. The index reads every file through a dialect.
 - The parity tests are in `crates/sy-plan/tests/dialect_parity.rs`.
+
+## Parity (exit test X1, item L0.4)
+
+The dialect layer must lose nothing against the index it replaced.
+The parity test compares the two row for row: files, edges, coverage, the content hash and nested repos.
+
+- **The ten T2 workspaces and a copy of Sean's layout** run in CI on every push (`cargo test --workspace`).
+- **Sean's real workspace (T1)** can't run in CI, because it isn't in this repo. Run it by hand:
+  `SY_T1_ROOT=<path to the workspace> cargo test -p sy-plan --test dialect_parity -- --ignored`.
+
+Result on 2026-11-16: all ten T2 workspaces and Sean's workspace (`snds/workspace` at `450480cb`) match exactly. X1 passes.
