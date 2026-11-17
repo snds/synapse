@@ -16,6 +16,13 @@
   },
   {
    "root": "repo",
+   "path": ".github/workflows/relay-image.yml",
+   "kinds": {
+    "path": 9
+   }
+  },
+  {
+   "root": "repo",
    "path": "AGENTS.md",
    "kinds": {
     "mention": 1
@@ -913,6 +920,60 @@
   },
   {
    "root": "repo",
+   "path": "deploy/Dockerfile",
+   "kinds": {
+    "mention": 1,
+    "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "deploy/README.md",
+   "kinds": {
+    "mention": 8,
+    "path": 6
+   }
+  },
+  {
+   "root": "repo",
+   "path": "deploy/compose.yaml",
+   "kinds": {
+    "mention": 3,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "deploy/truenas/app.yaml",
+   "kinds": {
+    "mention": 1,
+    "path": 9
+   }
+  },
+  {
+   "root": "repo",
+   "path": "deploy/truenas/install-via-yaml.yaml",
+   "kinds": {
+    "mention": 3,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "deploy/truenas/ix_values.yaml",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "deploy/unraid/synapse-relay.xml",
+   "kinds": {
+    "path": 17
+   }
+  },
+  {
+   "root": "repo",
    "path": "design/figma-kit/README.md",
    "kinds": {
     "mention": 3,
@@ -974,7 +1035,7 @@
    "root": "repo",
    "path": "docs/model/relay.md",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {
@@ -1508,9 +1569,16 @@
   },
   {
    "root": "repo",
+   "path": "relay/src/link.rs",
+   "kinds": {
+    "mention": 6
+   }
+  },
+  {
+   "root": "repo",
    "path": "relay/src/main.rs",
    "kinds": {
-    "mention": 2
+    "mention": 4
    }
   },
   {

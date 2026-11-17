@@ -123,12 +123,49 @@ Each device still opens what was meant for it.
 
 Pairing secrets (L5.13) and recovery kits (L5.15) don't cross a relay yet. Persona credentials and LiteLLM keys never sync. Anything that later crosses the relay must be added to this test.
 
+## A home relay: linking it (L5.11, D270)
+
+A home relay belongs to one workspace: the first device to link it. Linking needs nothing from the person unless security does.
+
+- **Its link code.** A home relay that isn't linked yet makes a link code (20 letters and digits, 100 bits) and shows it in its log. `--invite` (`SY_RELAY_INVITE`) sets your own. The code goes in `POST /v1/workspaces` as `invite`. Once linked, the code is gone.
+- **No code from the local network.** For 30 minutes after it starts (`--lan-link-minutes`, 0 turns this off), a request straight from a private address may link it with no code. A request with any header a proxy or tunnel adds (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `CF-*`, `Tailscale-*`, `Via`, …) never counts, and nor does loopback, which on a server can be a tunnel's own end.
+- **Once linked**, `POST /v1/workspaces` answers 409. A new device joins by pairing with a trusted device (L5.13), which admits its key.
+- **`GET /v1/link`** is the beacon: `kind`, `linked`, `nearby` (whether this request could link with no code), `relay` (its push key, which the desktop pins) and `public_url` (`--public-url`, its HTTPS address through a tunnel).
+- **Plain HTTP on the local network.** A client accepts `http://` for a private address or a `.local` name, as well as loopback. Frames are sealed and requests signed, so this shows only metadata, and only to the local network.
+
+The desktop's side is `link` in the crate:
+
+| Call | What it does |
+|---|---|
+| `connect_home(hub dir, candidates, code, connect)` | The whole flow: sign in to the saved relay; else find one among the candidates and link it |
+| `sign_in` | The background sign-in: the device key signs a fresh challenge. Tries each saved address, last-working first |
+| `lan_sweep(my address, 8787)` | The addresses on this computer's /24 whose port opens |
+| `parse_pasted` | Reads a pasted code, address, or `address#code=…` |
+| `connect_hosted` | Settings' other choice: Synapse's hosted relay |
+| `adopt` | Saves the link a pairing delivered (L5.13) |
+| `relay_link` | The transport's relay route for the saved link |
+
+It keeps `relay-link.json` in the hub's folder: the choice (hosted or home), addresses, the workspace id and the pinned relay identity. No secret.
+
+| State | When | What the person sees |
+|---|---|---|
+| `linked` | Signed in | Nothing |
+| `needs-code` | A new home relay this device can't link by itself | The link code, pasted or scanned |
+| `needs-trusted-device` | The relay belongs to a workspace this device isn't in, or it was removed | A QR scan from a trusted device |
+| `relay-changed` | A different relay answers at a saved address | A warning; it never signs in |
+| `several` | More than one new home relay answered | A choice |
+| `unreachable` | Nothing answered | The relay is offline |
+
+A relay that moved to a new address is found again by its identity, with nothing to do.
+The container and its templates are in [deploy/](../../deploy/README.md).
+
 ## For the items that build on it
 
 | Item | What it finds here |
 |---|---|
-| L5.11 the home-server container | The `sy-relay` program, its flags and environment variables, `/healthz`, and `--home`. For a small image, build with `strip`, `lto` and `opt-level = "s"` (about 3 MB) |
-| L5.13 pairing | `Client::create` on the first desktop, then `Client::admit` with each new device's id and key |
+| L5.11 the home-server container | Built: the `relay` build profile, `--health`, linking above, and [deploy/](../../deploy/README.md) |
+| L5.12 the update helper | The container in `deploy/`; it adds its part to the same program and image |
+| L5.13 pairing | `Client::create` on the first desktop (for a home relay, `link::connect_home`), then `Client::admit` with each new device's id and key. Pass the trusted device's `relay-link.json` record to the new device, which saves it with `link::adopt` |
 | L5.14 the phone | The protocol above, done with WebCrypto (Ed25519 for signing in); `POST /v1/push` with the `PushSubscription`; `?notify=approval` on the desktop's side; `push::decrypt` is the reference for reading a push |
 | L5.18 device removal | `Client::remove` drops the device's mailbox, bundles and push subscription on the relay |
 | L5.19 Coordination and Devices | `/v1/about` and `/v1/usage` for what the relay sees and holds |

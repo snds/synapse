@@ -21,3 +21,13 @@ all = { level = "warn", priority = -1 }
 # a large debug program (the app shell's tests, about 400 MB) came near the 10-second answer limit.
 [profile.dev.package.sha2]
 opt-level = 3
+
+# The relay's own build (L5.11): small, for the home-server container. `cargo build --profile relay
+# -p sy-relay` puts it in target/relay/. A profile of its own, so no other program's release
+# build changes. Unwinding stays on: a panic in one request's thread must not end the relay.
+[profile.relay]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

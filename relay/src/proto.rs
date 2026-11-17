@@ -219,3 +219,44 @@ pub struct About {
 pub struct Problem {
     pub error: String,
 }
+
+/// What a relay says about linking (L5.11, D270), at `GET /v1/link`. The desktop reads it to find a
+/// home relay and to decide whether linking can happen with no step for the person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkInfo {
+    pub v: u32,
+    /// `hosted` or `home`.
+    pub kind: String,
+    /// A home relay that already belongs to a workspace. A new device then joins by pairing with
+    /// a trusted device (L5.13), never by linking.
+    pub linked: bool,
+    /// Whether this very request could link the relay with no code: a home relay not linked yet,
+    /// asked from the local network, while its first-start window is open.
+    pub nearby: bool,
+    /// The relay's own identity: its push key, base64url. The desktop pins it once linked.
+    pub relay: String,
+    /// The address the person gave the relay for reaching it from outside (a tunnel), if any.
+    #[serde(default)]
+    pub public_url: Option<String>,
+}
+
+/// Whether `ip` is on a private network: RFC 1918, link-local, or IPv6 unique-local and
+/// link-local. Loopback is not counted: on a server it can be a tunnel's own end.
+pub fn private_ip(ip: &std::net::IpAddr) -> bool {
+    match ip.to_canonical() {
+        std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),
+        std::net::IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// Puts a link code in one form: capitals, no spaces or dashes. People may type it either way.
+pub fn link_code_norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}

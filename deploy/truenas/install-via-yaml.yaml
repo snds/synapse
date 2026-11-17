@@ -1,0 +1,33 @@
+# The Synapse home-server container for TrueNAS SCALE 24.10 or later (L5.11, D258), the quick way:
+# Apps, Discover Apps, the menu (three dots), Install via YAML. Name it synapse-relay, paste this
+# file, and choose Save. Nothing to fill in.
+#
+# Then open Synapse on a computer on the same network: it finds the relay and links it by itself.
+# Elsewhere, Synapse asks for the link code in this app's log (Apps, synapse-relay, Workloads, the
+# log icon).
+services:
+  relay:
+    image: ghcr.io/snds/synapse-relay:0.1
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      # A volume Docker makes, owned by the image's own user: no folder or owner to set up.
+      - relay-data:/data
+    environment:
+      # Optional: the https:// address a tunnel gives the relay.
+      SY_RELAY_PUBLIC_URL: ""
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sy-relay", "--health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  relay-data:

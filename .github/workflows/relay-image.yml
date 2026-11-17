@@ -1,0 +1,124 @@
+# The home-server container (Stage L item L5.11, D258): deploy/Dockerfile, the compose file and
+# the Unraid and TrueNAS templates.
+#
+# - A pull request that touches the relay or deploy/: lint the Dockerfile and templates, build the
+#   image, and start it the way each template does. It must become healthy, show its link code in
+#   its log, and answer /v1/link as a home relay. Nothing is published.
+# - "Run workflow" with "Publish" ticked: the same, then the image goes to
+#   ghcr.io/snds/synapse-relay with the tag given. Only Sean runs this.
+name: Relay image
+
+on:
+  pull_request:
+    paths:
+      - "relay/**"
+      - "deploy/**"
+      - "crates/sy-hub/**"
+      - "Cargo.lock"
+      - ".github/workflows/relay-image.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the image to ghcr.io/snds/synapse-relay"
+        type: boolean
+        default: false
+      tag:
+        description: "The image's tag, such as 0.1 (latest is added too)"
+        type: string
+        default: "0.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Lint the Dockerfile (hadolint)
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint - < deploy/Dockerfile
+
+      - name: Check the compose files and the Unraid template
+        run: |
+          docker compose -f deploy/compose.yaml config --quiet
+          docker compose -f deploy/truenas/install-via-yaml.yaml config --quiet
+          python3 -c "import xml.etree.ElementTree as E; E.parse('deploy/unraid/synapse-relay.xml')"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          tags: synapse-relay:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Its size
+        run: docker image ls synapse-relay:test
+
+      - name: Start it as the compose file does, and as the Unraid template does
+        run: |
+          set -eu
+          check() {
+            name=$1 port=$2
+            for _ in $(seq 1 30); do
+              state=$(docker inspect -f '{{.State.Health.Status}}' "$name")
+              [ "$state" = healthy ] && break
+              sleep 2
+            done
+            docker inspect -f '{{.State.Health.Status}}' "$name" | grep -qx healthy
+            docker logs "$name" 2>&1 | grep -q 'link code: [0-9A-Z]\{4\}-'
+            curl -sf "http://127.0.0.1:$port/v1/link" | python3 -c '
+          import json, sys
+          i = json.load(sys.stdin)
+          assert i["kind"] == "home" and not i["linked"], i'
+            echo "$name: healthy, shows its link code, answers as a home relay"
+          }
+          # compose: a named volume, the image's own non-root user.
+          docker volume create relay-data
+          docker run -d --name compose-like -p 18787:8787 -v relay-data:/data \
+            --read-only --cap-drop=ALL --security-opt=no-new-privileges:true synapse-relay:test
+          check compose-like 18787
+          # Unraid: a host folder Docker makes as root, with the template's extra parameters.
+          docker run -d --name unraid-like -p 28787:8787 -v "$RUNNER_TEMP/appdata:/data" \
+            --user=0:0 --cap-drop=ALL --cap-add=DAC_OVERRIDE --read-only \
+            --security-opt=no-new-privileges:true synapse-relay:test
+          check unraid-like 28787
+          # Restarted, it keeps its database and the same code.
+          before=$(docker logs unraid-like 2>&1 | grep -o 'link code: .*')
+          docker restart unraid-like
+          check unraid-like 28787
+          after=$(docker logs unraid-like 2>&1 | grep -o 'link code: .*' | tail -1)
+          [ "$before" = "$after" ]
+
+      - name: Log in to GitHub's registry
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/snds/synapse-relay:${{ inputs.tag }}
+            ghcr.io/snds/synapse-relay:latest
+          cache-from: type=gha

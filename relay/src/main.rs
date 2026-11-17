@@ -21,6 +21,13 @@ Usage: sy-relay [options]
   --invite CODE         ask for this code to make a workspace (SY_RELAY_INVITE)
   --trust-forwarded     read the caller's address from the tunnel's headers (SY_RELAY_TRUST_FORWARDED=1)
   --push-subject S      a mailto: or https: contact for push services (SY_RELAY_PUSH_SUBJECT)
+  --public-url URL      a home relay's https:// address from outside, through a tunnel
+                        (SY_RELAY_PUBLIC_URL)
+  --lan-link-minutes N  how long after start a home relay not linked yet links from the local
+                        network with no code; 0 always asks for the code
+                        (SY_RELAY_LAN_LINK_MINUTES, default 30)
+  --health              ask the running relay on this machine whether it is well, and exit 0 if
+                        so (for a container's health check)
 
 Put TLS in front of it: a tunnel, a proxy or a load balancer.";
 
@@ -67,6 +74,11 @@ fn run() -> Result<(), String> {
     if let Some(v) = env("SY_RELAY_PUSH_SUBJECT") {
         cfg.push_subject = v;
     }
+    cfg.public_url = env("SY_RELAY_PUBLIC_URL");
+    if let Some(v) = env("SY_RELAY_LAN_LINK_MINUTES") {
+        cfg.lan_link_secs = num("SY_RELAY_LAN_LINK_MINUTES", &v)? * 60;
+    }
+    let mut health = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -90,8 +102,17 @@ fn run() -> Result<(), String> {
             "--invite" => cfg.invite = Some(value()?),
             "--trust-forwarded" => cfg.trust_forwarded = true,
             "--push-subject" => cfg.push_subject = value()?,
+            "--public-url" => cfg.public_url = Some(value()?),
+            "--lan-link-minutes" => cfg.lan_link_secs = num(&a, &value()?)? * 60,
+            "--health" => health = true,
             other => return Err(format!("{other}: not an option (see --help)")),
         }
+    }
+    if health {
+        return check_health(cfg.listen);
+    }
+    if let Some(u) = &cfg.public_url {
+        sy_relay::client::url_ok(u).map_err(|e| format!("--public-url: {e}"))?;
     }
     let relay = Relay::start(cfg.clone())?;
     eprintln!(
@@ -100,6 +121,49 @@ fn run() -> Result<(), String> {
         relay.address(),
         cfg.data.display()
     );
+    if let Some(code) = relay.link_code() {
+        let grouped: Vec<&str> = code
+            .as_bytes()
+            .chunks(4)
+            .filter_map(|c| std::str::from_utf8(c).ok())
+            .collect();
+        eprintln!(
+            "sy-relay: not linked yet. Open Synapse on a computer on the same network and it links \
+             by itself. Elsewhere, Synapse asks for this link code: {}",
+            grouped.join("-")
+        );
+    }
     relay.wait();
     Ok(())
+}
+
+/// The container's health check: `GET /healthz` on this machine. The image has no shell or curl.
+fn check_health(listen: std::net::SocketAddr) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let mut at = listen;
+    if at.ip().is_unspecified() {
+        at.set_ip(if at.is_ipv4() {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        });
+    }
+    let wait = std::time::Duration::from_secs(3);
+    let mut s = std::net::TcpStream::connect_timeout(&at, wait)
+        .map_err(|e| format!("not answering on {at}: {e}"))?;
+    s.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
+    s.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .map_err(|e| e.to_string())?;
+    let mut answer = Vec::new();
+    let _ = s.take(4096).read_to_end(&mut answer);
+    let text = String::from_utf8_lossy(&answer);
+    let status_ok = text
+        .lines()
+        .next()
+        .is_some_and(|l| l.split_whitespace().nth(1) == Some("200"));
+    if status_ok && text.contains("\"ok\":true") {
+        Ok(())
+    } else {
+        Err(format!("{at} answered, but not well"))
+    }
 }

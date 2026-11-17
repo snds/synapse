@@ -39,7 +39,11 @@ pub struct Client {
     agent: ureq::Agent,
 }
 
-/// Whether `url` is a relay this client will talk to: HTTPS, or plain HTTP on loopback.
+/// Whether `url` is a relay this client will talk to: HTTPS; or plain HTTP on loopback or, for a
+/// home relay (L5.11), on the local network (a private address or a `.local` name). Plain HTTP is
+/// safe for content, because frames are sealed and requests signed; it shows only metadata, and
+/// only to the local network. `Ok(true)` means the address is on this machine or network, so no
+/// proxy is used.
 pub fn url_ok(url: &str) -> Result<bool, String> {
     if url.starts_with("https://") {
         return Ok(false);
@@ -47,9 +51,21 @@ pub fn url_ok(url: &str) -> Result<bool, String> {
     let rest = url
         .strip_prefix("http://")
         .ok_or("a relay's address must start with https://")?;
-    let host = rest.split(['/', '?']).next().unwrap_or_default();
-    let host = host.rsplit_once(':').map_or(host, |(h, _)| h);
-    if ["127.0.0.1", "localhost", "[::1]"].contains(&host) {
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.rsplit_once(':').map_or(host, |(h, _)| h),
+    };
+    let local = ["127.0.0.1", "localhost", "::1"].contains(&host)
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| proto::private_ip(&ip))
+        || (host.len() > ".local".len()
+            && host.to_ascii_lowercase().ends_with(".local")
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-.".contains(c)));
+    if local {
         Ok(true)
     } else {
         Err("a relay's address must start with https://".to_owned())

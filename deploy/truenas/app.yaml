@@ -1,0 +1,33 @@
+# The Synapse relay as a TrueNAS community app (L5.11, D258), in the shape of the
+# truenas/apps catalog (ix-dev/community/synapse-relay). To list it, these files go to that
+# repository by pull request, where its own checks render and test it.
+app_version: "0.1.0"
+capabilities: []
+categories:
+  - networking
+description: Synapse's relay on your own server. It passes sealed messages between your devices, sends notifications to your phone, and keeps sealed git bundles. It never sees content.
+home: https://github.com/snds/synapse
+host_mounts: []
+icon: https://raw.githubusercontent.com/snds/synapse/main/app/src-tauri/icons/128x128.png
+keywords:
+  - synapse
+  - relay
+  - sync
+lib_version: 2.1.11
+maintainers:
+  - email: dev@synapse.invalid
+    name: snds
+    url: https://github.com/snds
+name: synapse-relay
+run_as_context:
+  - description: The relay runs as this user and group.
+    gid: 568
+    group_name: apps
+    uid: 568
+    user_name: apps
+screenshots: []
+sources:
+  - https://github.com/snds/synapse
+title: Synapse Relay
+train: community
+version: 1.0.0

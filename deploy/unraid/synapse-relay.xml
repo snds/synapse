@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!--
+  The Synapse home-server container for Unraid's Community Apps (Stage L item L5.11, D258).
+  Install: Apps, search "Synapse relay", Install, Apply. Nothing to fill in.
+  Then open Synapse on a computer on the same network: it finds the relay and links it by itself.
+  Elsewhere, Synapse asks for the link code in this container's log.
+
+  It runs as root inside the container with every capability dropped but DAC_OVERRIDE, because
+  Docker makes a missing appdata folder owned by root, and the image has no shell to fix owners.
+  The root file system is read-only and no process can gain privileges.
+-->
+<Container version="2">
+  <Name>synapse-relay</Name>
+  <Repository>ghcr.io/snds/synapse-relay:0.1</Repository>
+  <Registry>https://github.com/snds/synapse/pkgs/container/synapse-relay</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/snds/synapse/issues</Support>
+  <Project>https://github.com/snds/synapse</Project>
+  <Overview>Synapse's relay on your own server. It passes sealed messages between your devices, sends notifications to your phone, and keeps sealed git bundles so devices that are never online together still sync. It never sees content. After installing, open Synapse on a computer on the same network: it links by itself.</Overview>
+  <Category>Network:Other Tools: Productivity:</Category>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/snds/synapse/main/deploy/unraid/synapse-relay.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/snds/synapse/main/app/src-tauri/icons/128x128.png</Icon>
+  <ExtraParams>--user=0:0 --cap-drop=ALL --cap-add=DAC_OVERRIDE --read-only --security-opt=no-new-privileges:true</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Port" Target="8787" Default="8787" Mode="tcp" Description="Where your devices reach the relay." Type="Port" Display="always" Required="true" Mask="false">8787</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/synapse-relay" Mode="rw" Description="The relay's one database. It holds only sealed messages." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/synapse-relay</Config>
+  <Config Name="Public address" Target="SY_RELAY_PUBLIC_URL" Default="" Mode="" Description="Optional. The https:// address a tunnel gives the relay (Cloudflare Tunnel, Tailscale Funnel), so your devices reach it away from home." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Behind a tunnel" Target="SY_RELAY_TRUST_FORWARDED" Default="0|1" Mode="" Description="Optional. 1 when a tunnel or proxy sits in front of the relay." Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
+  <Config Name="Link code" Target="SY_RELAY_INVITE" Default="" Mode="" Description="Optional. Your own link code, at least 8 letters or digits. Left empty, the relay makes one and shows it in its log." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Local linking window (minutes)" Target="SY_RELAY_LAN_LINK_MINUTES" Default="30" Mode="" Description="Optional. How long after starting a new relay links from your own network with no code. 0 always asks for the code." Type="Variable" Display="advanced" Required="false" Mask="false">30</Config>
+</Container>
