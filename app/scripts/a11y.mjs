@@ -35,8 +35,13 @@
 // A clean run means no violation a machine can detect, never "accessible": automated rules find
 // roughly a third of real problems. Keyboard paths and screen-reader use still need people.
 //
-// Usage: node scripts/a11y.mjs [--url <served app>] [--out <results.json>]
+// Every screen's name is printed as it starts and as it ends. Each has a time limit (headless.mjs,
+// SCREEN_MS, 45 s); one that runs out of time fails the run, named, and the walk goes on. The
+// whole run has a cap too (A11Y_MINUTES, 35), well inside CI's 60-minute job.
+//
+// Usage: node scripts/a11y.mjs [--url <served app>] [--out <results.json>] [--only <text>]
 //   Without --url it builds the app if needed and serves dist/ with `vite preview`.
+//   --only walks only the screens whose name holds <text> (any case), for a quick look.
 //   CHROME=<path> picks the browser.
 
 import fs from "node:fs";
@@ -181,7 +186,22 @@ async function serve() {
   return { url, stop };
 }
 
+/**
+ * The whole run's cap, in minutes (A11Y_MINUTES overrides). CI's job has 60 minutes for every
+ * step; this one gets 35 of them. A screen not started by then fails the run, naming it.
+ */
+const CAP_MINUTES = Number(process.env.A11Y_MINUTES) || 35;
+
 async function main() {
+  const started = Date.now();
+  const deadline = started + CAP_MINUTES * 60_000;
+  // If even the cap's own failures can't be written (the browser stopped answering), stop anyway,
+  // with a line that says so, rather than wait for the CI job to be cancelled.
+  setTimeout(() => {
+    console.error(`S10: still running ${CAP_MINUTES + 3} minutes in, past the run's cap; stopped. Nothing after the last "start" line above was checked.`);
+    process.exit(1);
+  }, (CAP_MINUTES + 3) * 60_000).unref();
+  const only = opt("--only")?.toLowerCase();
   const chromePath = findChrome();
   if (!chromePath) {
     console.error("S10: no Chrome or Chromium found; set CHROME=<path>. Nothing was checked.");
@@ -203,13 +223,18 @@ async function main() {
   /** Touch targets under the least size, from the phone's walk. */
   const small = [];
   const squeezed = [];
-  let browser;
-  try {
-    browser = await launch(chromePath, { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height, profile: "sy-a11y-" });
-    const { page, evaluate } = browser;
-    const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
-    const apca = await apcaBundle();
-    for (const viewport of VIEWPORTS) for (const theme of THEMES) {
+  const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
+  const apca = await apcaBundle();
+  /**
+   * One walk: every screen at one size in one theme, in a browser of its own. The walks run side
+   * by side (A11Y_JOBS at a time, 4 by default: one per size and theme), since a walk spends most
+   * of its time waiting on the page. Each browser has one page, so none is a background tab that
+   * the browser slows down.
+   */
+  const walkOne = async (viewport, theme) => {
+    const browser = await launch(chromePath, { width: viewport.width, height: viewport.height, profile: "sy-a11y-" });
+    try {
+      const { page, evaluate } = browser;
       await resize(browser, { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.mobile });
       await page("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 });
       await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
@@ -217,7 +242,7 @@ async function main() {
       // A state that exists only in a wider window (the open sidebar's menu) or a narrower one
       // (the phone's chrome) is left out of the other walk, as the screenshots leave it out.
       const widthOf = (sc) => sc.viewport?.width ?? viewport.width;
-      const list = SCREENS.filter((sc) => (!sc.minWidth || widthOf(sc) >= sc.minWidth) && (!sc.maxWidth || widthOf(sc) <= sc.maxWidth));
+      const list = SCREENS.filter((sc) => !only || sc.name.toLowerCase().includes(only)).filter((sc) => (!sc.minWidth || widthOf(sc) >= sc.minWidth) && (!sc.maxWidth || widthOf(sc) <= sc.maxWidth));
       walked.add(viewport.name);
       for (const sc of list) states.add(`${sc.name}@${viewport.name}`);
       /** A screen built to the design at this size: its entry has `sean`, not `pending`, and isn't for another size only. */
@@ -280,10 +305,19 @@ async function main() {
         },
         failed: (screen, e) => unreached.push({ screen: phone ? `${screen.name} @ phone` : screen.name, theme, why: e.message }),
         missing: (name) => missing.add(`"${name}" (${viewport.name}, ${theme})`),
-      });
+      }, { label: `${viewport.name} ${theme}`, deadline });
+    } finally {
+      await browser.close();
     }
+  };
+  try {
+    const walks = VIEWPORTS.flatMap((viewport) => THEMES.map((theme) => [viewport, theme]));
+    const jobs = Math.max(1, Number(process.env.A11Y_JOBS) || walks.length);
+    const runners = Array.from({ length: Math.min(jobs, walks.length) }, async () => {
+      for (let w = walks.shift(); w; w = walks.shift()) await walkOne(...w);
+    });
+    await Promise.all(runners);
   } finally {
-    await browser?.close();
     await served.stop();
   }
 
@@ -296,7 +330,7 @@ async function main() {
   }
   const count = (rule) => findings.filter((f) => f.rule === rule).reduce((a, f) => a + f.nodes, 0);
   const sizes = VIEWPORTS.filter((v) => walked.has(v.name)).map((v) => `${v.name} ${v.width}×${v.height}`).join(" and ");
-  console.log(`S10 axe-core: ${states.size} screen states and ${asked.size} sample interruptions (${sizes}) × ${THEMES.length} themes; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
+  console.log(`S10 axe-core: ${states.size} screen states and ${asked.size} sample interruptions (${sizes}) × ${THEMES.length} themes in ${Math.round((Date.now() - started) / 60_000)} min; ${findings.length} findings, ${serious.length} serious or critical (WCAG 2.2 A/AA, contrast by APCA Bronze)`);
   console.log(`  contrast: APCA Bronze ${count("color-contrast-apca-bronze")} elements below; Silver+ ${count("color-contrast-apca-silver")}; WCAG fallback ${count("color-contrast")}; ${unmeasured} couldn't be measured`);
   for (const [rule, list] of [...byRule].sort()) {
     const where = [...new Set(list.map((f) => `${f.screen}/${f.theme}`))];
