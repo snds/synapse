@@ -26,6 +26,7 @@ pub mod changes;
 pub mod checks;
 pub mod compile;
 pub mod gate;
+pub mod gather;
 pub mod intent;
 pub mod library;
 pub mod lint;

@@ -208,3 +208,13 @@ test("the block is suppressed on the place that lists its kind", () => {
   assert.equal(needsYou({ runs: waiting.runs }, ownAt("/harnesses", { run: "run-a", tab: "runs" })).first, null);
   assert.equal(needsYou({ runs: waiting.runs }, ownAt("/harnesses", { run: "another", tab: "runs" })).first?.kind, "runs");
 });
+
+test("a draft gathered from local knowledge (L1.7) sits under Knowledge", () => {
+  assert.equal(placeOf("/draft"), "library");
+  assert.equal(currentItem("/draft", {}), "library");
+  assert.deepEqual(crumbs("/draft", { id: "gather-1" }, { workspace: "Personal" }), [
+    { label: "Personal", href: "#/" },
+    { label: "Knowledge", href: "#/library" },
+    { label: "New draft" },
+  ]);
+});

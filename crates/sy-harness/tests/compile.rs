@@ -587,3 +587,46 @@ fn accepting_part_of_a_plan_and_a_stale_plan() {
     assert!(err.contains("compile the plan again"), "{err}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// L1.7: a draft on a topic, with no role behind it, follows the workspace's conventions.
+#[test]
+fn a_topic_draft_follows_the_workspace_conventions() {
+    use sy_harness::compile::{TopicKind, topic_draft, topic_words};
+    assert_eq!(
+        topic_words("What do I already know about the release notes?"),
+        ["release", "notes"]
+    );
+    for (name, root) in fixtures() {
+        let ws = open(&root);
+        let note = topic_draft(&ws, TopicKind::Note, "release notes", "writing", DATE)
+            .unwrap_or_else(|| panic!("{name}: no note"));
+        assert!(
+            note.path.ends_with("release-notes.md"),
+            "{name}: {}",
+            note.path
+        );
+        assert!(!root.join(&note.path).exists(), "{name}: {}", note.path);
+        assert!(note.content.starts_with("---\n"), "{name}");
+        assert!(note.content.contains("\n# Release Notes\n"), "{name}");
+        assert!(note.content.contains("> **To be written.**"), "{name}");
+        assert!(
+            !note.content.contains("What this must make possible"),
+            "{name}: a gathering meets no criteria"
+        );
+        let skill = topic_draft(&ws, TopicKind::Skill, "release notes", "writing", DATE)
+            .unwrap_or_else(|| panic!("{name}: no skill"));
+        assert!(skill.path.ends_with("/SKILL.md"), "{name}: {}", skill.path);
+        assert!(skill.content.contains("tier"), "{name}");
+        // The layout types where it lands, so the index reads it as what it is.
+        let dialect = sy_plan::dialect::detect(&root).dialect;
+        let layout = sy_plan::dialect::layout(&dialect).unwrap();
+        for (path, t) in [(&note.path, "knowledge"), (&skill.path, "skill")] {
+            assert!(
+                matches!(layout.classify(path), sy_model::layout::Class::Typed { node_type, .. } if node_type.as_str() == t),
+                "{name}: {path}"
+            );
+        }
+    }
+    let ws = open(&fixtures()[0].1);
+    assert!(topic_draft(&ws, TopicKind::Note, "the of and", "x", DATE).is_none());
+}

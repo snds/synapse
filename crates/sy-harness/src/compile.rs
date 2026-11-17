@@ -797,13 +797,21 @@ struct DraftSpec<'a> {
 }
 
 fn render(conv: &Convention, d: DraftSpec, role: &Role) -> Draft {
+    render_for(conv, d, &format!("the {} role", role.title))
+}
+
+/// [`render`], for whoever the draft is for: a role, or a gathering from local knowledge (L1.7).
+/// A draft with no criteria to meet has no "What this must make possible" section.
+fn render_for(conv: &Convention, d: DraftSpec, by: &str) -> Draft {
     let (fm, unfilled) = frontmatter(conv, d.fm);
     let (note, how, extras) = sy_plan::create::altitude(&d.level.0, d.level.1.as_deref());
     let mut body = format!(
-        "\n# {}\n\n{OUTLINE} Drafted by the harness compiler for the {} role. Replace each _(…)_ prompt with the real thing; the frontmatter stays the source of the name, description and triggers.\n>\n> **Level:** {note}\n\n",
-        d.heading, role.title
+        "\n# {}\n\n{OUTLINE} Drafted by the harness compiler for {by}. Replace each _(…)_ prompt with the real thing; the frontmatter stays the source of the name, description and triggers.\n>\n> **Level:** {note}\n\n",
+        d.heading
     );
-    body.push_str("## What this must make possible\n\nHarnesses gate work on these criteria; this is what an agent reads to meet them.\n\n");
+    if !d.needs.is_empty() {
+        body.push_str("## What this must make possible\n\nHarnesses gate work on these criteria; this is what an agent reads to meet them.\n\n");
+    }
     for n in d.needs {
         let level = match n.level {
             Level::Must => "must",
@@ -815,7 +823,9 @@ fn render(conv: &Convention, d: DraftSpec, role: &Role) -> Draft {
             n.harness, n.criterion, n.statement
         ));
     }
-    body.push('\n');
+    if !d.needs.is_empty() {
+        body.push('\n');
+    }
     let learned: Vec<(String, String)> = conv
         .headings
         .iter()
@@ -2126,6 +2136,178 @@ fn plural(kind: &str) -> &'static str {
         "framework" => "frameworks",
         "knowledge" => "knowledge notes",
         _ => "references",
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Drafting on a topic (Stage L item L1.7)
+
+/// What a gathering from local knowledge drafts: a knowledge note, or a skill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TopicKind {
+    Note,
+    Skill,
+}
+
+/// Words too common to say what a topic is about.
+const FILLER: [&str; 24] = [
+    "a", "an", "the", "of", "for", "about", "and", "or", "to", "in", "on", "my", "our", "i", "we",
+    "how", "what", "with", "do", "does", "is", "are", "know", "already",
+];
+
+/// A topic's words, in order, lowercased, without filler, at most six.
+pub fn topic_words(topic: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in topic
+        .split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|w| !w.is_empty() && !FILLER.contains(&w.as_str()))
+    {
+        if !out.contains(&w) && out.len() < 6 {
+            out.push(w);
+        }
+    }
+    out
+}
+
+/// A draft on a topic from what the workspace already knows (Stage L item L1.7, plan 18 §3.1):
+/// the compiler's draft step with no role or harness behind it. A note is a knowledge note; a
+/// skill is a spoke with no hub picked yet. It follows this workspace's conventions (D127) and
+/// goes where they put new ones; `domain` fills a knowledge path's `{domain}`. Like every draft
+/// it carries the outline marker until it is written. None when the topic has no words or the
+/// layout types nowhere for the kind.
+pub fn topic_draft(
+    ws: &Workspace,
+    kind: TopicKind,
+    topic: &str,
+    domain: &str,
+    date: &str,
+) -> Option<Draft> {
+    let words = topic_words(topic);
+    if words.is_empty() {
+        return None;
+    }
+    let conv = conventions(ws);
+    let level = ("advanced".to_owned(), None);
+    let s = clip(&slug(&words.join(" ")), 48);
+    let nearby = near(ws, &words, &BTreeSet::new());
+    let id = |conv: &Convention, path: &str| -> Vec<(&'static str, Val)> {
+        if ws.migrated || conv.keys.iter().any(|k| k == "id") {
+            vec![("id", Val::Text(sy_plan::create::node_id("gather", path)))]
+        } else {
+            Vec::new()
+        }
+    };
+    let by = "a gathering from this workspace's own knowledge";
+    match kind {
+        TopicKind::Note => {
+            let c = &conv["knowledge"];
+            let dom = slug(domain);
+            let dom = if dom.is_empty() {
+                "general".to_owned()
+            } else {
+                dom
+            };
+            let fill = |pat: &str| pat.replace("{slug}", &s).replace("{domain}", &dom);
+            let path = place(
+                ws,
+                c.path.as_deref(),
+                &[
+                    "08-knowledge/{domain}/{slug}.md",
+                    "knowledge/{domain}/{slug}.md",
+                    "knowledge/{slug}.md",
+                ],
+                "knowledge",
+                &fill,
+                &BTreeSet::new(),
+            )?;
+            let heading = title(&words.join(" "));
+            let mut tags = words.clone();
+            tags.insert(0, dom.clone());
+            let mut fm: Vec<(&str, Val)> = vec![
+                ("title", Val::Text(heading.clone())),
+                ("tags", Val::List(sorted(&tags))),
+                ("triggers", Val::List(words.clone())),
+                ("status", Val::Text("draft".into())),
+                ("domain", Val::Text(dom.clone())),
+            ];
+            fm.extend(dates(c, date));
+            fm.extend(id(c, &path));
+            if c.keys.iter().any(|k| k == "related_skills") {
+                fm.push(("related_skills", Val::List(skill_names(&nearby))));
+            }
+            Some(render_for(
+                c,
+                DraftSpec {
+                    kind: "knowledge",
+                    path,
+                    name: s.clone(),
+                    heading,
+                    fm,
+                    level,
+                    needs: &[],
+                    nearby: &nearby,
+                    spokes_prompt: None,
+                    hub_link: None,
+                },
+                by,
+            ))
+        }
+        TopicKind::Skill => {
+            let c = &conv["spoke"];
+            let name = format!("{}{s}", c.prefix.clone().unwrap_or_default());
+            let fill = |pat: &str| pat.replace("{name}", &name);
+            let path = place(
+                ws,
+                c.path.as_deref(),
+                &[
+                    "03-skills/{name}/SKILL.md",
+                    ".claude/skills/{name}/SKILL.md",
+                    "skills/{name}/SKILL.md",
+                ],
+                "skill",
+                &fill,
+                &BTreeSet::new(),
+            )?;
+            // A skill's name is its folder: a taken name got a number.
+            let name = Path::new(&path)
+                .parent()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or(name);
+            let desc = format!(
+                "What this workspace already knows about {}, as steps to follow. Use for {}.",
+                words.join(" "),
+                joined(&words)
+            );
+            let mut fm: Vec<(&str, Val)> = vec![
+                ("name", Val::Text(name.clone())),
+                ("description", Val::Text(desc)),
+                ("aliases", Val::List(vec![name.clone()])),
+                ("tier", Val::Text("spoke".into())),
+                ("triggers", Val::List(words.clone())),
+            ];
+            fm.extend(level_fields(c, &level));
+            fm.extend(dates(c, date));
+            fm.extend(id(c, &path));
+            Some(render_for(
+                c,
+                DraftSpec {
+                    kind: "spoke",
+                    path,
+                    name: name.clone(),
+                    heading: title(&name),
+                    fm,
+                    level,
+                    needs: &[],
+                    nearby: &nearby,
+                    spokes_prompt: None,
+                    hub_link: None,
+                },
+                by,
+            ))
+        }
     }
 }
 

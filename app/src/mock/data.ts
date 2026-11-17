@@ -19,6 +19,7 @@ import { importsApi } from "@/mock/imports";
 import { mergeApi } from "@/mock/merge";
 import { chatApi } from "@/mock/chat";
 import { adoptApi } from "@/mock/adopt";
+import { gatherApi } from "@/mock/gather";
 import { noteCall, patch as patchCases, sampleCase, type Patch } from "@/mock/cases";
 import { patch as patchLaneA } from "@/mock/lane-a";
 import { patch as patchLaneB } from "@/mock/lane-b";
@@ -256,7 +257,7 @@ const sampleDevice: { region: string | null; autostart: boolean } = { region: nu
 
 function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
-  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? settingsApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals);
+  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? settingsApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals);
   if (imported !== undefined) return imported;
   switch (method) {
     case "overview":

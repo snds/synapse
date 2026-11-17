@@ -51,7 +51,7 @@ In a plain browser the sample answers the `bridge_*` calls (`app/src/mock/chat.t
 
 ## Not yet
 
-- **SY-03's main column.** The chat side of SY-03 is this thread. The draft shown with its numbered sources is L1.7's, which drafts from local knowledge.
+- **SY-03's main column** is built by L1.7 ([gather.md](gather.md)): "Gather what I already know about …" in the chat opens the draft page.
 - **The panel's width.** Unicron's side panel is 312 wide; the design draws 360.
 - **A scope header component.** DESIGN-L's G13 is built in the Figma library but not in Unicron yet, so the header is drawn from the type roles. Unicron should ship it.
 - **Which account.** The chat takes the first account. Picking one is for Settings (SY-90) and Connect an agent app (SY-91).
