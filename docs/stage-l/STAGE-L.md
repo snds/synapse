@@ -76,7 +76,7 @@ so on.
 | X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone · built; needs Sean's device check | L5 |
 | X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time · built; needs Sean's device check | L6 |
 | X17 | Importing T1c promotes only live items; dead ones stay archived with provenance · passed 2026-11-16 on a fixture in T1c's shape ([holding-area.md](../model/holding-area.md#exit-test-x17), item L6.9) | L6 |
-| X18 | Every generated workspace passes all checks, including `seed.provenance`, and no bundled item lacks a licence that allows use · waits on L6.8 (#164) | L6 |
+| X18 | Every generated workspace passes all checks, including `seed.provenance`, and no bundled item lacks a licence that allows use · passed 2026-11-17 for all nine personas (L6.8) | L6 |
 | X19 | Over two weeks of real use, at least one "make this a skill" proposal is accepted and holds · built; needs two weeks of real use (L7.5) | L7 |
 | XD | Every screen in [DESIGN-L.md](DESIGN-L.md) has a signed-off design in both themes before its build item starts · signed off 2026-11-16 | Design |
 
