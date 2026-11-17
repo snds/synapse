@@ -1,0 +1,15 @@
+{
+  "item": {
+    "source": "anthropics-skills",
+    "path": "skills/figma-use",
+    "kind": "skill",
+    "name": "figma-use"
+  },
+  "kind": "skill",
+  "commit": "c007d5f0adf72a494a692739029ddd45c9d8a356",
+  "licence": "Apache-2.0",
+  "adopted": "2026-11-16",
+  "mode": "copy",
+  "path": "03-skills/figma-use",
+  "change": "adopt-figma-use"
+}

@@ -1,0 +1,23 @@
+{
+  "item": {
+    "source": "my-vault",
+    "path": "03-skills/session-end",
+    "kind": "skill",
+    "name": "session-end"
+  },
+  "steps": [
+    {
+      "path": "AGENTS.md",
+      "depth": "l1",
+      "tokens": 120,
+      "why": "the contract's handoff rules"
+    },
+    {
+      "path": "03-skills/session-end/SKILL.md",
+      "hash": "sha256:62b6bb25fd4e2120908f6075ade264650107cbb382f6786449d10522119d7abb",
+      "depth": "full",
+      "tokens": 1850
+    }
+  ],
+  "generated": "2026-11-16T10:05:00Z"
+}

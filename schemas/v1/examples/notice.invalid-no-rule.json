@@ -1,0 +1,23 @@
+{
+  "id": "split-oversized-baton-warpcore",
+  "created": "2026-11-16T11:20:00Z",
+  "changed": "Moved the Live handoff's older entries to history/2026-10.md.",
+  "why": "The baton passed 12 KB.",
+  "do": "Keep the Live handoff to the newest five entries; older ones go to history/.",
+  "scope": {
+    "level": "project",
+    "name": "warpcore"
+  },
+  "paths": [
+    "07-projects/warpcore/SESSION-STATE.md",
+    "07-projects/warpcore/history/2026-10.md"
+  ],
+  "change": "correct-baton-split-warpcore",
+  "seen_by": [
+    {
+      "session": "45f56b68",
+      "surface": "Claude Code",
+      "at": "2026-11-16T12:01:00Z"
+    }
+  ]
+}

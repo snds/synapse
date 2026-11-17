@@ -1,0 +1,20 @@
+{
+  "id": "lease-figma-use-0007",
+  "holder": {
+    "session": "45f56b68",
+    "device": "Voyager-2",
+    "surface": "Claude Code"
+  },
+  "target": {
+    "item": {
+      "kind": "skill",
+      "path": "03-skills/figma-use/SKILL.md"
+    }
+  },
+  "mode": "exclusive",
+  "duration_s": 300,
+  "grant": 7,
+  "epoch": 2,
+  "issued": "2026-11-16T12:30:00Z",
+  "state": "held"
+}

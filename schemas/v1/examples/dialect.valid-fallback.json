@@ -1,0 +1,13 @@
+{
+  "id": "neutral",
+  "name": "Neutral fallback",
+  "model_version": "1.0",
+  "fallback": true,
+  "extends": "plain",
+  "layout": [
+    {
+      "match": "**/*.md",
+      "type": "note"
+    }
+  ]
+}

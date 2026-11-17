@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:source",
+  "title": "Source (one entry in sources.lock)",
+  "description": "One connected source of skills, rules, harnesses or tools (plan 18 §4, D232, D242). It lives in the workspace's sources.lock. Switches are tags, not copies: turning something off moves no files. A new source is muted, so nothing from it reaches an agent until a person adopts it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kind",
+    "location",
+    "enabled",
+    "muted",
+    "rank"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+    },
+    "kind": {
+      "enum": [
+        "workspace",
+        "git-repo",
+        "skill-index",
+        "plugin-marketplace",
+        "package-manifest",
+        "mcp-registry",
+        "holding-area"
+      ],
+      "description": "How the engine reads it (plan 18 §4.2): the user's own workspace, a git repo cloned read-only, a skills.sh index, a Claude Code plugin marketplace, an apm.yml package manifest, the MCP registry, or the holding area for an import."
+    },
+    "location": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where it is: owner/repo, a URL, or a local path."
+    },
+    "ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The branch or tag the listener follows. Absent means the default branch."
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "The switch for the whole source."
+    },
+    "muted": {
+      "type": "boolean",
+      "default": true,
+      "description": "A muted source is listened to but reaches no agent. New sources start muted."
+    },
+    "rank": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Its place in the order of preference: 1 is used first, the rest are fallbacks."
+    },
+    "rank_by_kind": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "urn:sy:schema:v1:common#/$defs/itemKind"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "A different place in the order for one kind of item, such as skills."
+    },
+    "categories": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Switches per category, where the source has categories. A category not listed follows the source."
+    },
+    "items": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^/~].*"
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Switches per item, keyed by the item's path in the source. An item not listed follows its category, then the source."
+    },
+    "listener": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "every"
+      ],
+      "description": "How often the listener checks the source for changes.",
+      "properties": {
+        "every": {
+          "oneOf": [
+            {
+              "$ref": "urn:sy:schema:v1:common#/$defs/duration"
+            },
+            {
+              "const": "off"
+            }
+          ]
+        },
+        "last_checked": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+        }
+      }
+    },
+    "connected": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 200
+    }
+  }
+}

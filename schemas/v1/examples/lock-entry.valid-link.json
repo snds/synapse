@@ -1,0 +1,13 @@
+{
+  "item": {
+    "source": "mcp-registry",
+    "path": "io.github.example/notes-server",
+    "kind": "mcp-server"
+  },
+  "kind": "mcp-server",
+  "version": "1.4.2",
+  "hash": "sha256:3c9909ef9da6854a0a57409a8ddf2fc9c222899aaf515e533f0f261b2203d21a",
+  "licence": "NONE",
+  "adopted": "2026-11-16",
+  "mode": "link"
+}

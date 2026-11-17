@@ -1,0 +1,23 @@
+{
+  "kind": "change",
+  "id": "adopt-figma-use",
+  "ts": "2026-11-05T15:12:21Z",
+  "ref": "03-skills/figma-use/SKILL.md",
+  "class": "spoke",
+  "guess": "If I adopt anthropics/skills' figma-use, Figma writes stop failing on unloaded fonts.",
+  "test": {
+    "type": "route",
+    "utterance": "build this screen in Figma",
+    "expect": [
+      "figma-use"
+    ]
+  },
+  "window_days": 14,
+  "surface": "claude-code",
+  "family": "claude",
+  "device": "voyager-2",
+  "fires": [
+    "03-skills/figma-use/SKILL.md"
+  ],
+  "origin": "adopt"
+}

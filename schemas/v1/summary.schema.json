@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:summary",
+  "title": "Summaries (one generated file per folder)",
+  "description": "The tiered summaries for one folder: an L0 line and an L1 overview for the folder and each item in it, with the hash of the source each was written from (plan 18 §5.2, D235, D250). An agent reads L0, then L1, then opens the file only if it needs to. A check fails when a summary's source hash no longer matches, so summaries can't quietly drift.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "folder",
+    "summaries"
+  ],
+  "properties": {
+    "folder": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(\\.|[^/~].*)$",
+      "description": "The folder, relative to the workspace root; . for the root."
+    },
+    "summaries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item",
+        "l0",
+        "l1",
+        "source_hash"
+      ],
+      "properties": {
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(\\.|[^/~].*)$",
+          "description": "The item, relative to the folder; . for the folder itself."
+        },
+        "l0": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\n]+$",
+          "description": "L0: one line an agent reads first."
+        },
+        "l1": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "description": "L1: a short paragraph."
+        },
+        "source_hash": {
+          "allOf": [
+            {
+              "$ref": "urn:sy:schema:v1:common#/$defs/sha256"
+            }
+          ],
+          "description": "The hash of the item's source when this summary was written. For a folder, the hash of its sorted listing of names and hashes."
+        },
+        "written": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+        }
+      }
+    }
+  }
+}

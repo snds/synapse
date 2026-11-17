@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:notice",
+  "title": "Notice (a course correction, announced)",
+  "description": "One course correction the engine made, for the next agent in its scope to see at session start (plan 18 §3.3, §5.3, D240, D245). Only the engine writes notices, from typed fields with length limits, never pasted text (security review LS6). Each names the workspace rule it serves. A notice clears once an agent in its scope has seen it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "created",
+    "changed",
+    "why",
+    "do",
+    "rule",
+    "scope"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "created": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+    },
+    "changed": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "What changed."
+    },
+    "why": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Why it changed."
+    },
+    "do": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "What to do differently from now on."
+    },
+    "rule": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The workspace rule the correction serves: a path with an optional #anchor, or a rule id."
+    },
+    "scope": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/scope"
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+      },
+      "description": "The files the correction touched, as they are now."
+    },
+    "change": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+      "description": "The change-effect row (origin correct) that recorded the correction."
+    },
+    "seen_by": {
+      "type": "array",
+      "description": "The sessions that have seen it. Non-empty means cleared.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "at"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1
+          },
+          "surface": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+          }
+        }
+      }
+    }
+  }
+}

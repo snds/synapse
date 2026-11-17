@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:session-rule",
+  "title": "Session rule (an extra rule at session start)",
+  "description": "A rule the engine adds to the workspace contract's generated section when agents need more guidance after a fix (plan 18 §3.3, D240). Every session pays for session start, so each rule carries three limits: a token budget, a scope and an end date. After the end date it retires unless the change evaluator says it still holds. Only the engine writes the section, from these records (security review LS6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "text",
+    "budget_tokens",
+    "scope",
+    "ends",
+    "state"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "description": "The rule, as agents read it."
+    },
+    "budget_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "description": "The most tokens the rule may add to session start. The whole generated section stays within 300 (X2)."
+    },
+    "scope": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/scope"
+    },
+    "added": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "ends": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+        }
+      ],
+      "description": "The date it retires, unless the evaluator says it still holds."
+    },
+    "state": {
+      "enum": [
+        "active",
+        "retired"
+      ]
+    },
+    "notice": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+      "description": "The notice whose fix led to the rule."
+    },
+    "change": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+      "description": "The change-effect row the evaluator judges it by."
+    }
+  }
+}

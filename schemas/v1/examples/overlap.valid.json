@@ -1,0 +1,51 @@
+{
+  "id": "ov-session-end",
+  "kind": "duplicate",
+  "members": [
+    {
+      "item": {
+        "source": "my-vault",
+        "path": "03-skills/session-end",
+        "kind": "skill",
+        "name": "session-end"
+      },
+      "evidence": {
+        "loads": 41,
+        "verdict": "holds",
+        "updated": "2026-11-12"
+      }
+    },
+    {
+      "item": {
+        "source": "obra-superpowers",
+        "path": "skills/finishing-a-development-branch",
+        "kind": "skill"
+      },
+      "evidence": {
+        "loads": 0,
+        "updated": "2026-10-30"
+      }
+    }
+  ],
+  "signals": [
+    {
+      "signal": "triggers",
+      "score": 0.82
+    },
+    {
+      "signal": "description",
+      "score": 0.74
+    },
+    {
+      "signal": "embedding",
+      "score": 0.88
+    }
+  ],
+  "recommendation": {
+    "outcome": "split-triggers",
+    "reason": "Both close out work, but session-end writes the baton and the other merges a branch; share no triggers."
+  },
+  "state": "proposed",
+  "proposal": "split-session-end-triggers",
+  "found": "2026-11-16T09:14:00Z"
+}
