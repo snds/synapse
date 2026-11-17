@@ -10,6 +10,9 @@
 //! - **Combine through chat (L2.8):** `overlap_combine_start` and `overlap_combine_finish`.
 //! - **The adopt gate (L2.4):** `adopt_preview` and `adopt_propose`.
 //! - **Provenance and revert (L2.6):** `adopt_provenance` and `adopt_revert`.
+//! - **Import through the holding area (L6.9):** `holding_look`, `holding_start`, `holding_list`,
+//!   `holding_get`, `holding_overrule`, `holding_layout`, `holding_connect`, `holding_preview`,
+//!   `holding_promote`.
 //! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
 //!   answer), `guard_watch` and `guard_answer` (the app only, by the access registry's `ui` role).
 //! - **Events:** `change` (a [`Change`](crate::live::Change)), `status`, `proposal` (a fix is
@@ -1625,6 +1628,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             }
             drop(c);
             Ok(json!({ "proposal": saved_json(&saved, false) }))
+        }
+        // Import through the holding area (Stage L item L6.9): sort, map, then batches through the gate.
+        m if m.starts_with("holding_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::holding::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)
         }
         // The adopt gate (Stage L item L2.4): preview, then one proposal with every yes.
         m if m.starts_with("adopt_") => {

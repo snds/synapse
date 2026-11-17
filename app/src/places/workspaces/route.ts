@@ -6,6 +6,8 @@ import { flag, layers, oneOf, str, type Layers, type Raw } from "../../shared/se
 export const IMPORT_PATH = "/import";
 export const MERGE_PATH = "/merge";
 export const CREATE_PATH = "/create";
+/** Import through the holding area (L6.9, SY-100 to SY-104): which import, its step, what's open. */
+export const HOLDING_PATH = "/import/holding";
 
 /** The review's filters that an address carries; "all" is the address with none. */
 export const FILTERS = ["waiting", "accept", "edit", "reject"] as const;
@@ -24,3 +26,22 @@ export const validateImportSearch = (s: Raw): ImportSearch => ({
 });
 export const validateMergeSearch = (s: Raw): MergeSearch => ({ path: str(s.path), ...layers(s) });
 export const validateCreateSearch = (s: Raw): CreateSearch => ({ ...layers(s) });
+
+/** The holding area's steps (SY-100 to SY-104) and its verdict filters. */
+export const HOLDING_STEPS = ["pick", "scan", "sort", "promote", "map"] as const;
+export const VERDICTS = ["live", "dead", "unsure"] as const;
+export type HoldingSearch = {
+  id?: string;
+  step?: (typeof HOLDING_STEPS)[number];
+  item?: string;
+  batch?: number;
+  filter?: (typeof VERDICTS)[number];
+} & Layers;
+export const validateHoldingSearch = (s: Raw): HoldingSearch => ({
+  id: str(s.id),
+  step: oneOf(s.step, HOLDING_STEPS),
+  item: str(s.item),
+  batch: typeof s.batch === "number" ? s.batch : Number.isInteger(Number(str(s.batch))) && str(s.batch) ? Number(s.batch) : undefined,
+  filter: oneOf(s.filter, VERDICTS),
+  ...layers(s),
+});
