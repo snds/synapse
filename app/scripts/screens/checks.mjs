@@ -107,6 +107,9 @@ export default [
   { name: "Health: findings", route: "/health?tab=findings", open: until(`!!document.querySelector("ul[aria-label='Live findings'] li")`) },
   { name: "Health: findings, nothing found", route: "/health?tab=findings", sample: "findings:none", open: until(EMPTY("Nothing found.")) },
   { name: "Health: weekly digest", route: "/health?tab=digest", open: until(`!!document.querySelector("ol[aria-label='What changed'] li")`) },
+  // Course corrections (Stage L L3.7; SY-51, with SY-11's record beside the log).
+  { name: "Health: course corrections", route: "/health?tab=corrections", open: until(`!!document.querySelector("section[aria-label=\"The correction's record\"]")`) },
+  { name: "Health: course corrections, none yet", route: "/health?tab=corrections", sample: "corrections:none", open: until(EMPTY("No corrections yet.")) },
   // The scorecards live on Imports now: the old address lands on its Scorecards section.
   { name: "Health: create and import", route: "/health?tab=scores", open: until(`location.hash.startsWith("#/import") && !!document.querySelector("[data-item=scorecards]")`) },
   // Fixes (Y-09): the chips, the waiting fixes first, the first one open beside the list on a desktop.

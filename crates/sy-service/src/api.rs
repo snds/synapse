@@ -340,6 +340,13 @@ pub fn saved_json(s: &Saved, with_diff: bool) -> Value {
     if let Some(r) = &s.review {
         v["proposed_with"] = json!(r);
     }
+    // A course correction's notice, and the correction a directions refresh follows (L3.7).
+    if let Some(n) = &s.notice {
+        v["notice"] = json!(n);
+    }
+    if let Some(f) = &s.follows {
+        v["follows"] = json!(f);
+    }
     v
 }
 
@@ -831,6 +838,26 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(ix.runs(limit.min(1000) as usize).map_err(failed)?).map_err(failed)
         }
         "impact" => impact(shared, &req.params),
+        // Course corrections (L3.7, SY-51): each with its notice, its rule and who has read it.
+        "corrections" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let records = root.join(sy_model::notice::RECORDS);
+            let proposals = match shared.store.as_ref() {
+                Some(s) => s.list().map_err(failed)?,
+                None => Vec::new(),
+            };
+            let marks = sy_session::registry::Store::default_dir()
+                .map(sy_session::registry::Store::at)
+                .and_then(|s| sy_session::seen::marks(&s).ok())
+                .unwrap_or_default();
+            let view = crate::corrections::log(
+                Some(records.as_path()).filter(|d| d.is_dir()),
+                &proposals,
+                &marks,
+            )
+            .map_err(failed)?;
+            serde_json::to_value(view).map_err(failed)
+        }
         // Findings and the weekly digest (L7.2, SY-50 and SY-55): what the scheduled lint keeps.
         "findings" | "digest" => {
             let state = crate::findings::default_path()
@@ -2100,6 +2127,16 @@ pub fn apply_saved(shared: &Shared, id: &str, commit: bool) -> Result<Value, Rpc
         }
     }
     let mut v = saved_json(&saved, false);
+    // A course correction (L3.7): its directions are proposed again from where its files are now,
+    // linked to it. A refresh that can't be made doesn't undo the correction; the answer says so.
+    if sy_write::correction::is_correction(&saved) {
+        let at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+        match crate::corrections::follow_up(store, &root, &saved, &at) {
+            Ok(Some(f)) => v["follow_up"] = json!(f.id),
+            Ok(None) => {}
+            Err(e) => v["follow_up_error"] = json!(e),
+        }
+    }
     if commit {
         commit_saved(shared, &root, &mut saved)?;
         v = saved_json(&saved, false);

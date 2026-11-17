@@ -33,6 +33,7 @@ import type { Search, Severity } from "./route";
 import { ToolsView } from "./Tools";
 import { DigestView } from "./findings/DigestView";
 import { FindingsView } from "./findings/FindingsView";
+import { CorrectionsView } from "./corrections/CorrectionsView";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -50,6 +51,8 @@ export function useViews() {
     { id: "fixes" as const, label: "Fixes", count: proposals.data ? waiting : undefined },
     { id: "tools" as const, label: "Tools", count: tools.data ? offered(tools.data).length : undefined },
     { id: "digest" as const, label: "Digest" },
+    // Course corrections (L3.7, SY-51).
+    { id: "corrections" as const, label: "Corrections" },
   ];
 }
 
@@ -80,7 +83,7 @@ export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
       below={
         <>
           {sub && <p className="type-body pb-4 text-text-secondary">{sub}</p>}
-          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest"]} />
+          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction"]} />
         </>
       }
     />
@@ -420,5 +423,6 @@ export function ChecksView() {
   if (s.tab === "tools") return <ToolsView run={s.run} />;
   if (s.tab === "findings") return <FindingsView />;
   if (s.tab === "digest") return <DigestView digest={s.digest} />;
+  if (s.tab === "corrections") return <CorrectionsView correction={s.correction} />;
   return <ChecksList s={s} />;
 }

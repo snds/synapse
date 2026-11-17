@@ -234,6 +234,8 @@ const ALLOWED: &[&str] = &[
     // Provenance and exact revert (L2.6): where an adopted item came from, and taking it back.
     "adopt_provenance",
     "adopt_revert",
+    // Course corrections (Stage L item L3.7, SY-51): read-only.
+    "corrections",
 ];
 
 /// One call to the service's local API, for a method on the list.

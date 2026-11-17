@@ -146,6 +146,7 @@ fn meta_of(
             ),
             14,
         )),
+        notice: None,
     }
 }
 

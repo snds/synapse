@@ -92,6 +92,7 @@ sy undo <workspace> <proposal>
 - The records live in the workspace, in `.sy/` (L3.8, [session-rules.md](session-rules.md)).
 - A notice's "seen" marks are Synapse's state on each machine, not a workspace write. They go in the hub's live state; the session-start hook records the ids `session_start` shows (L5.2). See [session-rules.md](session-rules.md#notices-who-has-seen-one).
 
+- Notices are written by course corrections when they are applied (L3.7, [corrections.md](../stage-l/corrections.md)).
 - The session-start card's wiring is `sy prime`, run by each app's session-start hook (L5.2, [app-setup.md](app-setup.md)).
 
 The code is `sy_model::notice` (the record types) and `sy_surface::contract` (the generator).

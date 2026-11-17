@@ -44,6 +44,7 @@ pub mod bridge;
 pub mod combine;
 pub mod commit;
 pub mod conform;
+pub mod corrections;
 pub mod creates;
 pub mod directions;
 pub mod externals;

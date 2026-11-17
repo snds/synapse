@@ -116,6 +116,11 @@ fn effect() -> Value {
     json!({"type": "object", "description": "required: what the change should improve and how to tell: guess (one sentence), test (a change-ledger test: route, check, repeat or cost), window_days; optionally origin (adopt, combine, correct, drift or grow; correct by default). It becomes the change ledger's row when a person applies the proposal", "properties": {"guess": {"type": "string"}, "test": {"type": "object"}, "window_days": {"type": "integer", "minimum": 1}, "origin": {"type": "string", "enum": ["adopt", "combine", "correct", "drift", "grow"]}}})
 }
 
+/// A course correction's notice (L3.7, D245): what the next agent is told.
+fn notice() -> Value {
+    json!({"type": "object", "description": "for a correction (origin correct): what the next agent is told at session start. Left out, Synapse writes it from title, why and rule", "properties": {"changed": {"type": "string"}, "why": {"type": "string"}, "do": {"type": "string", "description": "what to do differently"}, "scope": {"type": "string", "description": "workspace (default), project:<name> or surface:<name>"}}})
+}
+
 /// Every tool, in the order an agent usually needs them.
 pub fn specs() -> Vec<Spec> {
     vec![
@@ -189,6 +194,7 @@ pub fn specs() -> Vec<Spec> {
                 "harness": {"type": "object", "description": "a harness proposal with its evidence: harness, run, task, required, friction, change, proof"},
                 "rule": s(RULE),
                 "effect": effect(),
+                "notice": notice(),
             }),
             required: &[],
         },
@@ -211,6 +217,7 @@ pub fn specs() -> Vec<Spec> {
                 "why": s("the request or rule it serves, in one sentence"),
                 "rule": s(RULE),
                 "effect": effect(),
+                "notice": notice(),
             }),
             required: &["paths", "why"],
         },

@@ -927,7 +927,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/mcp/catalog.rs",
    "kinds": {
-    "mention": 11,
+    "mention": 12,
     "path": 1
    }
   },
@@ -1808,7 +1808,7 @@
    "root": "repo",
    "path": "docs/stage-l/security-review.md",
    "kinds": {
-    "mention": 14,
+    "mention": 15,
     "path": 1
    }
   },
