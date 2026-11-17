@@ -6,6 +6,7 @@ export type LeaseItem = {
  */
 kind: string, 
 /**
- * Relative to the workspace root.
+ * The item's key, relative to the workspace root: a skill's folder, or the item's file. A
+ * lease on it covers every file inside (L5.5).
  */
 path: string, };

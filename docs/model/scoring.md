@@ -11,7 +11,7 @@ A session wants a file when any of these is true:
 
 - it changed the file in its worktree, committed or not;
 - it claimed the file (plan 13's `paths` claims);
-- it holds a live **exclusive** lease that covers the file: an item lease on that path, or a pattern lease that matches it (L5.4).
+- it holds a live **exclusive** lease that covers the file: an item lease on that path or on an item whose folder holds it ([claims.md](claims.md), L5.5), or a pattern lease that matches it (L5.4).
 
 A shared lease doesn't count. Shared leases are for reading side by side.
 

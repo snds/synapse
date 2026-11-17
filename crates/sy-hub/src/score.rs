@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::lease::{LeaseMode, LeaseState, LeaseTarget, LeaseView};
+use crate::lease::{LeaseMode, LeaseState, LeaseView};
 use crate::registry::{Paused, Rank, Registry, Session, Store, now, overlaps, rank_of, read_work};
 use crate::{Options, Place, git, places};
 
@@ -427,7 +427,7 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
         .filter(|v| v.lease.mode == LeaseMode::Exclusive)
         .filter(|v| v.repo == me.repo && v.lease.holder.session != me.id)
         .collect();
-    let covers = |v: &LeaseView, p: &str| v.lease.target.overlaps(&LeaseTarget::item("file", p));
+    let covers = |v: &LeaseView, p: &str| v.lease.target.covers(p);
 
     let mut verdict = Verdict {
         session: id.to_owned(),
@@ -440,7 +440,7 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
         let mine = of_session(&me, &r, at, one);
         let mut stopped: Option<Paused> = None;
         for o in &others {
-            let changed = place_of(o).is_some_and(|pl| pl.changed.contains(p));
+            let changed = place_of(o).is_some_and(|pl| touches(&pl.changed, p));
             let claimed = r
                 .claims_of(&o.id)
                 .any(|c| c.kind == "paths" && c.values.iter().any(|v| overlaps(v, p)));
@@ -466,7 +466,7 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
             }
         }
         for pl in &strangers {
-            if !pl.changed.contains(p) {
+            if !touches(&pl.changed, p) {
                 continue;
             }
             let theirs = of_place(pl, one);
@@ -552,6 +552,13 @@ pub fn check_paths(store: &Store, id: &str, paths: &[String]) -> Result<Verdict,
         Ok(())
     })?;
     Ok(verdict)
+}
+
+/// Whether changed files touch `p`: the file itself, or, when `p` is an item's folder (a leased
+/// skill, L5.5), any file inside it.
+fn touches(changed: &[String], p: &str) -> bool {
+    let dir = format!("{}/", p.trim_end_matches('/'));
+    changed.iter().any(|c| c == p || c.starts_with(&dir))
 }
 
 fn canon(p: &str) -> PathBuf {

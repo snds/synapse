@@ -98,7 +98,7 @@ What happened goes to the git ledger as entries of kind `lease`, `lease-released
 
 | Item | What it finds here |
 |---|---|
-| L5.5 claims on context items | `LeaseTarget::item`, and `grant` for each claim |
+| L5.5 claims on context items | `LeaseTarget::item`, and `grant` for each claim. Built: an item covers its folder and files ([claims.md](claims.md)) |
 | L5.6 scoring and the pre-commit guard | `fence` on the commit message; contested pairs from `list`. Built: [scoring.md](scoring.md) |
 | L5.7 handoffs | Built: a lease named in a handoff is kept for the next session and passed as a new grant ([handoffs.md](handoffs.md)) |
 | L5.8 the event stream | Lease entries in the ledger; signed leases to send |

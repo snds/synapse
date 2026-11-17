@@ -97,4 +97,4 @@ Without `--db` it works in memory, so it never touches the tray service's index 
 - **L3.4, directions:** a step names an item; `item_for_file` and `item` find it, and its `hash` is the step's hash.
 - **L3.6, organising checks:** read the items with `items`, and the files with `Index::files`.
 - **L4.1, the catalog:** harness items are rows of their kinds.
-- **L5.5, claims on context items:** an item's key is `source` plus `path`.
+- **L5.5, claims on context items:** an item's key is `source` plus `path`. Built: `Index::claim_item` finds a workspace item by key, file or name ([claims.md](claims.md)).
