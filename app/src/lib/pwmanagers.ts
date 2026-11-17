@@ -70,3 +70,18 @@ const NAMES: Record<PwManager, string> = { lockdown: "Lockdown", "one-password":
 export function managerName(m: PwManager): string {
   return NAMES[m];
 }
+
+/** Lockdown's answer to a second approval for a joining device (L5.17, asked from pairing by L5.19). */
+export type SecondApproval = "approved" | "refused" | "not-asked";
+
+/**
+ * Asks Lockdown for its second approval of a device joining, when it gives one. In a plain browser
+ * there is no Lockdown: `not-asked`, and pairing goes ahead on the person's own approval.
+ */
+export async function secondApproval(ask: { workspace: string; device: string; kind: string; phrase: string }, call: typeof invoke = invoke): Promise<SecondApproval> {
+  if (!IN_APP) return "not-asked";
+  return call<SecondApproval>("pw_second_approval", ask).catch(asError);
+}
+
+/** Whether pairing finishes after the person said the words match: anything but Lockdown's no. */
+export const pairingGoesAhead = (a: SecondApproval) => a !== "refused";

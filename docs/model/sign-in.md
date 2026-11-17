@@ -105,7 +105,7 @@ For single sign-on the relay is the owner's own server.
 
 ## Still to come
 
-- **The desktop's side on screen.** `pair_answer` and `Client::signin_requests` exist; the Devices place (L5.19) is to show waiting requests and a way to scan or paste a sign-in link. Until the service is wired to the relay (L5.11's follow-up), nothing polls the requests.
+- **The desktop's side on screen.** Built in L5.19: each sync round reads `Client::signin_requests`; SY-70 shows a waiting one as Needs You, and SY-73 takes a pasted sign-in link; both answer with `pair_answer` ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)).
 - **A scanner inside the phone app.** iPhone's browser has no barcode reader, so a paired phone scans with the camera app.
 - **SAML.**
 - **Device checks** on a real iPhone: the installed app opening single sign-on and coming back, and the QR scanned from the Mac.

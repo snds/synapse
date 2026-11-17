@@ -11,6 +11,8 @@ export type DevicesAnswer = {
   joins: DeviceJoin[];
   peers: PeerStatus[];
   relay_pending: string[];
+  /** When this desktop last sent each phone its view (L5.19): a phone's last sync. */
+  phones_sent?: Record<string, number>;
 };
 
 export type DeviceRow = {
@@ -37,7 +39,9 @@ export function fingerprint(key: string): string {
 
 export function deviceRows(a: DevicesAnswer, now = Date.now() / 1000): DeviceRow[] {
   const names = new Map(a.devices.filter((d) => d.name).map((d) => [d.device, d.name as string]));
-  const seen = new Map(a.peers.map((p) => [p.device, p.seen_at]));
+  const seen = new Map<string, number | null>(a.peers.map((p) => [p.device, p.seen_at]));
+  // A phone sends only its decisions: its last sync is when it was last sent its view.
+  for (const [d, at] of Object.entries(a.phones_sent ?? {})) seen.set(d, at);
   const rows = a.devices
     .filter((d) => !d.removed && !d.device.startsWith("fleet-"))
     .map((d): DeviceRow => {

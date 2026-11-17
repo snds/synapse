@@ -4,20 +4,39 @@
 // button (item L5.18). The engine is sy-hub's `roster` and `removal`, through the service's
 // `devices` and `device_remove`. Removal is undone only by pairing again.
 //
+// L5.19: the Devices place's views (the list, sync, the home server) sit under the head; a phone's
+// last sync is when this desktop last sent it its view; and a sign-in request from the fallback
+// sign-in page (L5.16) waits here as the Needs You block, answered with `pair_answer`, which then
+// runs as a pairing does (the words on SY-73).
+//
 // Unicron parts: PlaceHead, SectionHeader, Table (selectable), Badge, FieldRow, Button,
 // ConfirmDialog, Banner.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Badge, Banner, Button, ConfirmDialog, FieldRow, SectionHeader,
+  AppFrameColumn, AppFrameInset, Badge, Banner, Button, ConfirmDialog, FieldRow, NeedsYou, SectionHeader,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast,
 } from "@unicron/ui";
 import { useState } from "react";
 import type { DeviceRemoved } from "@/generated/DeviceRemoved";
 import type { KitStatus } from "@/generated/KitStatus";
+import type { PairState } from "@/generated/PairState";
 import { api } from "@/lib/engine";
+import { ViewsRow } from "@/shared/list-detail";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { STATE_WORD, canWords, deviceRows, fingerprint, pairedWords, type DevicesAnswer } from "./device-rows";
+import type { RelayState } from "./sync-words";
+
+const VIEWS = [
+  { id: "list", label: "Devices" },
+  { id: "sync", label: "Sync" },
+  { id: "server", label: "Home server" },
+] as const;
+
+/** The Devices place's views, under each head. Pairing and the recovery kit open from the list. */
+export function DevicesViews() {
+  return <ViewsRow label="Devices' views" param="view" views={VIEWS} />;
+}
 
 const DEVICES = ["devices"] as const;
 
@@ -26,6 +45,15 @@ export function DevicesListView() {
   const navigate = useNavigate({ from: "/devices" });
   const devices = useQuery({ queryKey: DEVICES, queryFn: () => api<DevicesAnswer>("devices"), refetchInterval: 10_000 });
   const kit = useQuery({ queryKey: ["recovery_state"], queryFn: () => api<KitStatus>("recovery_state") });
+  const relay = useQuery({ queryKey: ["relay_state"], queryFn: () => api<RelayState>("relay_state"), refetchInterval: 10_000 });
+  const request = relay.data?.signin[0];
+  const answer = useMutation({
+    mutationFn: (link: string) => api<PairState>("pair_answer", { link }),
+    onSuccess: (s) => {
+      qc.setQueryData(["pair_state"], s);
+      void navigate({ search: { view: "pair" } });
+    },
+  });
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
 
@@ -44,7 +72,7 @@ export function DevicesListView() {
       void qc.invalidateQueries({ queryKey: ["recovery_state"] });
     },
   });
-  const err = (devices.error ?? remove.error) as Error | null;
+  const err = (devices.error ?? remove.error ?? answer.error) as Error | null;
   const k = kit.data;
   const fleetLine = !k?.made
     ? "No recovery kit yet."
@@ -58,11 +86,26 @@ export function DevicesListView() {
         <PlaceHead
           overline="07 // Devices"
           title="Devices"
+          waiting={!request}
           actions={<Button onClick={() => void navigate({ search: { view: "pair" } })}>Pair a device</Button>}
-          below={<p className="type-body text-text-secondary">Every device that can reach this workspace, when it last synced, and what its key lets it do.</p>}
+          below={
+            <>
+              <p className="type-body text-text-secondary">Every device that can reach this workspace, when it last synced, and what its key lets it do.</p>
+              <DevicesViews />
+            </>
+          }
         />
         <AppFrameInset>
           {err && <div className="pb-6"><Banner tone="critical" title={err.message} /></div>}
+          {request && (
+            <div className="pb-8">
+              <NeedsYou
+                title={`Needs you // ${relay.data!.signin.length} sign-in request${relay.data!.signin.length === 1 ? "" : "s"}`}
+                body={`${request.name} asks to join this workspace${request.via === "sso" ? `, signed in as ${request.who}` : `, through ${request.who}`}. You check four words next.`}
+                action={<Button variant="needs-you" loading={answer.isPending} onClick={() => answer.mutate(request.link)}>Check the words</Button>}
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_360px]">
             <div className="flex min-w-0 flex-col gap-8">
               <section aria-label="Paired devices" className="flex flex-col">

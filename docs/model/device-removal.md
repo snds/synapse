@@ -75,11 +75,9 @@ is explained before its button, then confirmed. "Pair a device" opens SY-73 (`/d
 
 ## Still to settle
 
-- **The relay client in the service.** Whoever wires the relay into the service (L5.11's Settings)
-  calls `pairing::set_revoker` with the relay's `Client`, beside `set_relay`. Until then removals
-  wait in the list. When a removed device is paired again, its relay admission must remove the old
-  admission first (the relay keeps one key per device).
+- **The relay client in the service.** Built in L5.19: linking sets `pairing::set_revoker` beside
+  `set_relay`, and admission removes a device's old key first when it pairs again ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)).
 - **A phone's last sync.** The table shows "Not yet" for phones: the transport tracks desktops
-  only. L5.19 can read the phone's last view from `phone_sent`.
+  only. L5.19 reads the phone's last view from `phone_sent` (`phone::last_sent`).
 - **Kind.** The details say Desktop or Phone. The model and system ("MacBook Pro · macOS 26") need
   the device to report them at pairing.

@@ -44,3 +44,11 @@ test("fingerprints and the paired line", () => {
   const pc = deviceRows(answer, NOW).find((r) => r.device === "d-pc")!;
   assert.match(pairedWords(pc), /^\d{4}-\d{2}-\d{2}, by Voyager-2$/);
 });
+
+test("a phone's last sync is when this desktop last sent it its view (L5.19)", () => {
+  const rows = deviceRows({ ...answer, phones_sent: { "p-1": NOW - 120 } }, NOW);
+  const phone = rows.find((r) => r.device === "p-1")!;
+  assert.equal(phone.lastSync, "2 min ago");
+  assert.equal(phone.state, "synced");
+  assert.equal(deviceRows(answer, NOW).find((r) => r.device === "p-1")!.lastSync, "Not yet");
+});

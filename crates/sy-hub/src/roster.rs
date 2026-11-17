@@ -810,6 +810,52 @@ pub fn devices(store: &Store) -> Result<Vec<Device>, String> {
         .collect())
 }
 
+/// A trusted device's key, with its public half: what the relay is told to admit (L5.19).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedKey {
+    pub device: String,
+    pub scope: Scope,
+    /// The key's id.
+    pub key: String,
+    /// Its ed25519 public key, base64.
+    pub public: String,
+}
+
+/// Every trusted device's live key, oldest first. Interim keys and removed keys are left out.
+pub fn trusted_keys(store: &Store) -> Result<Vec<TrustedKey>, String> {
+    if !store.db().exists() {
+        return Ok(Vec::new());
+    }
+    let conn = store.open()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT device, scope, key, public FROM lease_keys
+             WHERE removed = 0 AND key NOT LIKE '%-interim' ORDER BY rowid",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    Ok(rows
+        .into_iter()
+        .map(|(device, scope, key, public)| TrustedKey {
+            device,
+            scope: Scope::parse(&scope).unwrap_or(Scope::Phone),
+            key,
+            public,
+        })
+        .collect())
+}
+
 /// A roster row: device, name, scope, public key, link key, entry.
 type KeyRow = (
     String,

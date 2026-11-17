@@ -102,6 +102,6 @@ Every one takes `--json`.
 | L5.2 session-start hook | `handoff::pending_for(repo, surface)` for a new session to show first, and `take_notices(session)` for each live one. Linking a fork or side chat at start (`family::link`) where the app says which session it came from |
 | L5.8 the event stream | Built: the new kinds above are in the stream's `handoff` family |
 | L5.9 the transport | Handing to another machine: carry the offer, and pass leases through `receive` there |
-| L5.19 the Coordination place | The handoff queue is `handoff::list` with state `offered` |
+| L5.19 the Coordination place | Built: SY-63 offers and cancels handoffs, and SY-64 draws the tree ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)) |
 
 Still to come: the baton fragments merge of plan 13 §6.5 (two fragments that disagree on Next action keep both and ask) belongs with the checkpoint work, not here.

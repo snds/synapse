@@ -405,6 +405,38 @@ fn tray_loop(
                     }
                 });
             }
+            // Sync (L5.19): every 30 seconds, once a relay is linked, this desktop signs in with
+            // its device key, admits paired devices, runs one transport round walled by the access
+            // policy, serves the recovery kit's phones and backs up when due. A proposal a phone
+            // approved is applied as the app's Apply would. With no relay, nothing happens.
+            {
+                let (ix, shared) = (ix.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    let access = sy_access::daemon::data_dir().unwrap_or_default();
+                    loop {
+                        std::thread::sleep(sy_service::sync::TICK);
+                        let Some(dir) = sy_session::registry::Store::default_dir() else {
+                            continue;
+                        };
+                        let hub = sy_session::registry::Store::at(dir);
+                        let root = ix.lock().ok().map(|i| i.root().to_path_buf());
+                        let round = sy_service::sync::tick(
+                            &hub,
+                            root.as_deref(),
+                            &access,
+                            shared.store.as_ref(),
+                        );
+                        for id in round.approved {
+                            if let Err(e) = sy_service::api::apply_saved(&shared, &id, false) {
+                                eprintln!(
+                                    "sy-service: applying {id} from the phone: {}",
+                                    e.message
+                                );
+                            }
+                        }
+                    }
+                });
+            }
             // Log watching (L5.3): once a minute, sessions in apps with no hooks join the hub's
             // registry from their logs. Only who, where and when is kept (LS8). Off per app with
             // `sy sessions watch off <app>`.

@@ -37,6 +37,8 @@ sy-session = { path = "../sy-session" }
 # Sources read in place are re-listed into the one index when they change (L3.2).
 sy-source = { path = "../sy-source" }
 sy-surface = { path = "../sy-surface" }
+# The relay's client, linking and the recovery kit on the relay (L5.19 wires them in).
+sy-relay = { path = "../../relay" }
 sy-write = { path = "../sy-write" }
 # Create's gate checks a trial copy in a temporary folder.
 tempfile = "3.27.0"

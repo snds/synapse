@@ -28,6 +28,7 @@
 import { has, press } from "./headless.mjs";
 import agents from "./screens/agents.mjs";
 import checks from "./screens/checks.mjs";
+import coordination from "./screens/coordination.mjs";
 import graph from "./screens/graph.mjs";
 import harnesses from "./screens/harnesses.mjs";
 import history from "./screens/history.mjs";
@@ -118,6 +119,7 @@ export const SCREENS = [
   ...personas, ...agents, ...settings, ...search, ...workspaces, ...welcome, ...shell,
   ...devices,
   ...sources,
+  ...coordination,
 ];
 
 /** The app follows the system's light or dark setting until someone picks one, so the browser's is set. */

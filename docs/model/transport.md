@@ -96,7 +96,7 @@ SY-71 ("Sync and transport") reads `TransportStatus` (generated as `app/src/gene
 - the routes set up, in order, and whether the relay is hosted or a home server;
 - per device: the route the last frame took (or none), when, the route its frames come by, and whether it is behind.
 
-Still to come for the screen: a service call that returns it (the service has no paired devices until L5.13), the relay address and choice (L5.10, L5.11), and the git drop's remote setting.
+L5.19 built the service call (`transport_status`), the relay choice, and a sync round every 30 seconds over the relay, walled by `transport::walls` ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)). Still to come: the direct route's peer addresses, iroh, and the git drop's remote setting.
 
 ## For the items that build on it
 

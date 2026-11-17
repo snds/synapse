@@ -87,8 +87,9 @@ Lockdown reads as `unavailable` and nothing is sent to it.
 
 **The second approval** (`lockdown::second_approval`) is optional. If Lockdown isn't there or
 doesn't offer it, pairing goes ahead on its own approval (`not-asked`). If Lockdown offers it and
-says no, or doesn't answer, the new device doesn't join. Pairing (L5.13) doesn't call it yet: that
-waits for the real channel.
+says no, or doesn't answer, the new device doesn't join. L5.19 asks it when the person chooses
+"Matches" on SY-73 (the shell's `pw_second_approval`); it answers `not-asked` until Lockdown's real
+channel exists ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)).
 
 ## Still to settle
 

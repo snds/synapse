@@ -7,10 +7,12 @@
 // Safety Phrase (G11) aren't in Unicron's code library yet: here the QR is Unicron's QrCode with
 // its line under it, and the words are four stacked Field Rows in the lead type.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AppFrameColumn, AppFrameInset, Banner, Button, FieldRow, FieldRowAction, QrCode, Step, Steps, toast } from "@unicron/ui";
-import { useEffect } from "react";
+import { AppFrameColumn, AppFrameInset, Banner, Button, FieldRow, FieldRowAction, QrCode, Step, Steps, TextField, toast } from "@unicron/ui";
+import { useEffect, useState } from "react";
+import brand from "@brand/brand.json";
 import type { PairState } from "@/generated/PairState";
 import { api } from "@/lib/engine";
+import { pairingGoesAhead, secondApproval } from "@/lib/pwmanagers";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { canWords, cantWords, mmss, stepOf } from "./pair-words";
 
@@ -21,7 +23,25 @@ export function PairView() {
   const state = useQuery({ queryKey: STATE, queryFn: () => api<PairState | null>("pair_state"), refetchInterval: 1000 });
   const set = (s: PairState | null) => qc.setQueryData(STATE, s);
   const start = useMutation({ mutationFn: () => api<PairState>("pair_start", {}), onSuccess: set });
-  const confirm = useMutation({ mutationFn: (matches: boolean) => api<PairState>("pair_confirm", { matches }), onSuccess: set });
+  // A device on the fallback sign-in page shows a code; its link, scanned or pasted here, is answered
+  // like a pairing (L5.16, `pair_answer`), and the words follow.
+  const [pasted, setPasted] = useState("");
+  const answer = useMutation({ mutationFn: (link: string) => api<PairState>("pair_answer", { link }), onSuccess: set });
+  // "Matches" asks Lockdown's second approval first, when Lockdown gives one (L5.17): its no, or no
+  // answer, is a no here too. Without Lockdown, the person's own approval is enough.
+  const confirm = useMutation({
+    mutationFn: async (matches: boolean) => {
+      if (matches && s) {
+        const a = await secondApproval({ workspace: brand.name, device: s.joining ?? "a new device", kind: s.scope ?? "phone", phrase: (s.words ?? []).join(" ") });
+        if (!pairingGoesAhead(a)) {
+          toast.warning("Lockdown said no. Nothing was shared.");
+          return api<PairState>("pair_confirm", { matches: false });
+        }
+      }
+      return api<PairState>("pair_confirm", { matches });
+    },
+    onSuccess: set,
+  });
   const undo = useMutation({
     mutationFn: (device: string) => api<{ epoch: number }>("pair_undo", { device }),
     onSuccess: () => {
@@ -36,7 +56,7 @@ export function PairView() {
   }, [state.isSuccess, s, start]);
 
   const step = stepOf(s ?? null);
-  const err = (start.error ?? confirm.error ?? undo.error) as Error | null;
+  const err = (start.error ?? confirm.error ?? undo.error ?? answer.error) as Error | null;
   const paired = s?.stage === "paired";
 
   return (
@@ -63,6 +83,16 @@ export function PairView() {
             )}
             <p className="type-body text-text-body">Open the camera on your iPhone and point it at the code. It works once and expires in 2 minutes.</p>
             {s?.code && <p className="type-caption text-text-secondary">{`No camera? Type ${s.code} on the phone.`}</p>}
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pasted.trim()) answer.mutate(pasted.trim());
+              }}
+            >
+              <TextField label="Or paste a sign-in link" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="From the other device's sign-in page" />
+              <div><Button type="submit" variant="secondary" disabled={!pasted.trim()} loading={answer.isPending}>Answer it</Button></div>
+            </form>
           </section>
 
           <section aria-label="Check the words" className="flex flex-col gap-4">

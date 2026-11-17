@@ -84,6 +84,6 @@ Paths with no extension get `index.html`. Hidden files, `..` and unknown file ki
 
 ## Still to come
 
-- **Sources of asks.** Nothing calls `phone::offer` yet: the gateway's ask-first calls and proposals that wait on a person should.
-- **Admitting the phone to the relay.** The pairing desktop must `Client::admit` the phone's id and key, as for a desktop (L5.11, Settings), and hand on its relay link.
+- **Sources of asks.** L5.19 offers each proposal waiting for review, once; an approved one is applied as the app's Apply would. The gateway's ask-first calls are still answered only in the app (LS2) ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)).
+- **Admitting the phone to the relay.** Built in L5.19: each round admits every paired device, phones included.
 - **Device checks** on a real iPhone: see the PR.
