@@ -73,6 +73,15 @@ removals. Each desktop lists a join with its 24-hour undo (`roster::joins`).
 The Windows PC joins the same way: it answers with its own hub's device id and device key, and gets
 the `full` scope. `pair::hub_hello` and `pair::take_welcome` are its side.
 
+The pairing desktop also hands on its relay link (`relay-link.json`, L5.11: addresses, the relay's
+workspace and identity, no secret) inside the sealed welcome (`Offer::with_relay_link`). The PC saves
+it with `sy_relay::link::adopt` and signs in to the same relay by itself.
+
+## What it writes
+
+Only hub state: rows in `hub.sqlite` and the `device-key` file. Pairing writes nothing to the
+workspace, so it makes no proposal (L1.5).
+
 ## From the interim key
 
 Before pairing, each hub signed with `lease-key.interim` (L5.4), with the id `<device>-interim`.

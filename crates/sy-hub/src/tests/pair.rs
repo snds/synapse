@@ -780,6 +780,7 @@ fn the_phone_web_app_shares_this_test_vector() {
         you: Some(you.clone()),
         roster: vec![],
         epoch: 3,
+        relay_link: None,
     })
     .unwrap();
     let welcome_nonce = [9u8; 12];

@@ -311,6 +311,11 @@ pub struct WelcomeBody {
     /// The fleet's key epoch.
     #[serde(default)]
     pub epoch: u64,
+    /// The pairing desktop's relay link (`sy_relay::link::LinkRecord`: addresses, the relay's
+    /// workspace and identity; no secret), so a desktop that joins signs in to the same relay by
+    /// itself (`link::adopt`). Opaque here: the hub doesn't depend on the relay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_link: Option<serde_json::Value>,
 }
 
 /// The mailbox to the desktop.
@@ -411,9 +416,16 @@ pub struct Offer {
     heard: Option<Heard>,
     device: Option<String>,
     refused: Vec<String>,
+    relay_link: Option<serde_json::Value>,
 }
 
 impl Offer {
+    /// Hands this desktop's relay link to the device that joins, in the sealed welcome.
+    pub fn with_relay_link(mut self, link: serde_json::Value) -> Offer {
+        self.relay_link = Some(link);
+        self
+    }
+
     /// Makes a pairing code on this desktop, and leaves the desktop's sealed offer in the typed
     /// code's mailbox. Only a hub whose own key has the full scope makes one (LS13).
     pub fn new(
@@ -455,6 +467,7 @@ impl Offer {
             heard: None,
             device: None,
             refused: Vec::new(),
+            relay_link: None,
         };
         let body = OfferBody {
             k: b64u().encode(o.eph_pub),
@@ -631,6 +644,7 @@ impl Offer {
             you: None,
             roster: Vec::new(),
             epoch: 0,
+            relay_link: None,
         };
         let mut entry = None;
         if matches {
@@ -663,6 +677,7 @@ impl Offer {
                 you: Some(e.clone()),
                 roster: roster::vouch_all(store, &key, at)?,
                 epoch: crate::lease::epoch(store)?,
+                relay_link: self.relay_link.clone(),
             };
             self.device = Some(device);
             entry = Some(e);
@@ -807,6 +822,8 @@ pub enum Answer {
         by: Sponsor,
         roster: Vec<Entry>,
         epoch: u64,
+        /// The sponsor's relay link, for `sy_relay::link::adopt`.
+        relay_link: Option<serde_json::Value>,
     },
     /// The person chose "Don't match" on the desktop.
     Declined,
@@ -918,6 +935,7 @@ impl Joining {
                 by,
                 roster: w.roster,
                 epoch: w.epoch,
+                relay_link: w.relay_link,
             }));
         }
         Ok(None)
