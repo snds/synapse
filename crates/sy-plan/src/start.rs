@@ -156,6 +156,7 @@ pub fn spec(catalog: &Catalog, start: &Start, person: &Person) -> Result<Started
         projects: Vec::new(),
         knowledge: Vec::new(),
         defaults: Vec::new(),
+        adopted: Vec::new(),
     };
     apply(catalog, start, base)
 }
