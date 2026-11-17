@@ -402,6 +402,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-model/src/notice.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/handoff.rs",
    "kinds": {
     "mention": 16
@@ -489,6 +496,21 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-surface/src/contract.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-surface/src/contract_tests.rs",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
     "mention": 29
@@ -516,6 +538,13 @@
    "kinds": {
     "mention": 14,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/session-start.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {

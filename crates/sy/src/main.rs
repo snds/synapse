@@ -150,6 +150,17 @@ Commands:
                         replay (step 6a, before the agent bridge): a held-out task set run in
                         copies before and after a change, graded blind by someone other than its
                         author; score proposes the verdict
+  contract show <workspace> --records <dir> [--project <name>] [--surface <name>]
+                [--today <YYYY-MM-DD>] [--file AGENTS.md] [--json]
+  contract plan <workspace> --records <dir> [--today <YYYY-MM-DD>] [--file AGENTS.md]
+                [--db <path>] [--json]
+                        the contract section and notice block (plan 18 §3.3, L0.5): generated
+                        from the typed session-rule and notice records in <dir>/session-rules and
+                        <dir>/notices, never pasted text. show prints what a session on --project
+                        through --surface gets at start, its token count (at most 300, X2) and
+                        whether the file's section is in place or was edited by hand. plan saves
+                        a proposal that places or replaces only the marked section; 'sy apply'
+                        and 'sy undo' take it. Over budget is an error naming what to retire
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -435,6 +446,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("asks") => asks(&args[1..]),
         Some("calibrate") => calibrate(&args[1..]),
         Some("changes") => changes(&args[1..]),
+        Some("contract") => contract(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1434,6 +1446,105 @@ fn propose(args: &[String]) -> (u8, String) {
         }
     };
     save_and_show("propose", args, &proposal, json)
+}
+
+/// `sy contract show|plan <workspace> --records <dir> …` (Stage L item L0.5): the contract
+/// section and the session-start notice block, from typed records only (LS6, X2).
+fn contract(args: &[String]) -> (u8, String) {
+    use sy_surface::contract as c;
+    let usage = "sy contract: use 'contract show <workspace> --records <dir> [--project <name>] [--surface <name>]' or 'contract plan <workspace> --records <dir>'. Run 'sy --help'.";
+    let sub = args.first().map(String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    let pos = positionals(
+        rest,
+        &[
+            "--records",
+            "--project",
+            "--surface",
+            "--today",
+            "--file",
+            "--db",
+        ],
+    );
+    let (Some(root_s), Some(records)) = (pos.first(), flag(rest, "--records")) else {
+        return (2, usage.to_owned());
+    };
+    let root = std::path::Path::new(root_s);
+    let json = rest.iter().any(|a| a == "--json");
+    let today = flag(rest, "--today")
+        .map(str::to_owned)
+        .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+    if !sy_model::notice::is_date(&today) {
+        return (2, format!("sy contract: --today {today} isn't YYYY-MM-DD"));
+    }
+    let file = flag(rest, "--file").unwrap_or(c::CONTRACT_FILE);
+    let (rules, notices) = match c::load(std::path::Path::new(records)) {
+        Ok(x) => x,
+        Err(e) => return (1, format!("sy contract: {e}")),
+    };
+    match sub {
+        Some("show") => {
+            let project = flag(rest, "--project");
+            let surface = flag(rest, "--surface");
+            let start = match c::session_start(&rules, &notices, project, surface, &today) {
+                Ok(s) => s,
+                Err(e) => return (1, format!("sy contract: {e}")),
+            };
+            let found = std::fs::read_to_string(root.join(file))
+                .map_err(|e| e.to_string())
+                .and_then(|t| c::inspect(&t).map(|(f, _)| f));
+            let state = match &found {
+                Ok(c::Found::Missing) => "no contract section yet".to_owned(),
+                Ok(c::Found::InPlace { .. }) => "in place".to_owned(),
+                Ok(c::Found::HandEdited { .. }) => {
+                    "edited by hand; 'sy contract plan' replaces it".to_owned()
+                }
+                Err(e) => format!("can't read it: {e}"),
+            };
+            if json {
+                let v = serde_json::json!({
+                    "section": start.section, "notices": start.notices, "shown": start.shown,
+                    "tokens": start.tokens, "budget": c::BUDGET, "file": file, "file_state": state,
+                });
+                return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+            }
+            let mut out = format!(
+                "Session start adds {} of {} tokens. {file}: {state}.\n",
+                start.tokens,
+                c::BUDGET
+            );
+            out.push_str(&format!(
+                "\n{}",
+                start
+                    .section
+                    .as_deref()
+                    .unwrap_or("No session rule is in force.\n")
+            ));
+            out.push_str(&format!(
+                "\n{}",
+                start
+                    .notices
+                    .as_deref()
+                    .unwrap_or("No notice is waiting for this session.\n")
+            ));
+            (0, out.trim_end().to_owned())
+        }
+        Some("plan") => match c::propose(root, file, &rules, &today) {
+            Ok(c::Plan {
+                proposal: Some(p), ..
+            }) => save_and_show("contract", rest, &p, json),
+            Ok(_) => (
+                0,
+                if json {
+                    "null".to_owned()
+                } else {
+                    format!("{file}'s contract section is already up to date.")
+                },
+            ),
+            Err(e) => (1, format!("sy contract: {e}")),
+        },
+        _ => (2, usage.to_owned()),
+    }
 }
 
 /// `sy apply <workspace> <proposal> [--db <file>] [--json]`: applies a saved proposal, all or
@@ -8030,6 +8141,69 @@ mod tests {
             "k",
             "github.com",
             "git-upload-pack 'a/b'",
+        ]));
+        assert_eq!(code, 2, "{out}");
+    }
+
+    #[test]
+    fn contract_show_and_plan() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        let rec = d.path().join("rec");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(rec.join("session-rules")).unwrap();
+        std::fs::write(ws.join("AGENTS.md"), "# Mine\n").unwrap();
+        std::fs::write(
+            rec.join("session-rules/r.json"),
+            include_str!("../../../schemas/v1/examples/session-rule.valid.json"),
+        )
+        .unwrap();
+        let (w, r) = (ws.to_str().unwrap(), rec.to_str().unwrap());
+        let db = d.path().join("ix.db");
+        let db = db.to_str().unwrap();
+        let (code, out) = run(&args(&[
+            "contract",
+            "show",
+            w,
+            "--records",
+            r,
+            "--today",
+            "2026-11-16",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("of 300 tokens") && out.contains("no contract section yet"),
+            "{out}"
+        );
+        let (code, out) = run(&args(&[
+            "contract",
+            "plan",
+            w,
+            "--records",
+            r,
+            "--today",
+            "2026-11-16",
+            "--db",
+            db,
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("Update the contract section in AGENTS.md"),
+            "{out}"
+        );
+        assert_eq!(
+            run(&args(&["contract", "show", w])).0,
+            2,
+            "--records is required"
+        );
+        let (code, out) = run(&args(&[
+            "contract",
+            "show",
+            w,
+            "--records",
+            r,
+            "--today",
+            "16/11/2026",
         ]));
         assert_eq!(code, 2, "{out}");
     }

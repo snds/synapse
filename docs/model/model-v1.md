@@ -554,4 +554,4 @@ Stage L adds nine kinds and one field ([plan 18 §8](../plan/18-workspace-layers
 
 **`change-effect` gains `origin`.** A change row may say where the change came from: `adopt`, `combine`, `correct`, `drift` or `grow`. The evaluator uses it to judge each layer's changes apart. The field is optional, so rows written before Stage L stay valid.
 
-**Readers come later.** L0.3 builds the dialect layer ([dialects.md](dialects.md)). L0.5 builds the contract section and the notice block. L0.6 builds the `sources.lock` reader and writer.
+**Readers come later.** L0.3 builds the dialect layer ([dialects.md](dialects.md)). L0.5 builds the contract section and the notice block ([session-start.md](session-start.md)). L0.6 builds the `sources.lock` reader and writer ([sources-lock.md](sources-lock.md)).
