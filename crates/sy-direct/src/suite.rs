@@ -9,7 +9,7 @@
 //! - **directions-request** (gate, X9): each skill's own trigger, asked as a request, gets a path
 //!   that reads the skill's `SKILL.md` in full, in the router's load order.
 //! - **route-files** (gate, X8): the route files on disk pass the hash check (`directions.stale`).
-//!   A route file whose directions are no longer what would be made now is a warning.
+//!   A route file whose direction is no longer what would be made now is a warning.
 //! - **tokens** (gate, X10): what a cold agent reads to reach each skill's file from
 //!   `directions` (one call's answer, then the files it reads in full) against today's route files
 //!   (`skills.registry.json` and `trigger-routes.json`, then every `SKILL.md` in the chain in
@@ -53,8 +53,8 @@ pub struct Cost {
     /// One `directions` call: its answer (steps and the summaries they read), then each whole
     /// file it names.
     pub call: u64,
-    /// From the route file instead: the folder's `_directions.json`, the `_summaries.json` of
-    /// each folder an L1 step reads from, then each whole file.
+    /// From the route file instead: the item's own route file (`_directions/<item>.json`, which
+    /// carries the summaries its L1 steps read), then each whole file.
     pub route_file: u64,
 }
 
@@ -195,26 +195,16 @@ fn again<'a>(i: &Inputs<'a>) -> Inputs<'a> {
 struct Pricer<'a> {
     root: &'a Path,
     map: u64,
-    /// Each folder's route file as it would be written now, in tokens.
+    /// Each item's route file as it would be written now, in tokens.
     route_files: BTreeMap<String, u64>,
-    /// Each folder's summaries file on disk, in tokens.
-    summary_files: std::cell::RefCell<BTreeMap<String, u64>>,
 }
 
 impl Pricer<'_> {
-    fn summaries_file(&self, folder: &str) -> u64 {
-        *self
-            .summary_files
-            .borrow_mut()
-            .entry(folder.to_owned())
-            .or_insert_with(|| file_tokens(self.root, &summaries::file_of(folder)))
-    }
-
     fn cost(
         &self,
         d: &directions::ItemDirections,
         chain_files: &[String],
-        route_folder: Option<&str>,
+        route_item: Option<&str>,
     ) -> Cost {
         let floor: u64 = chain_files.iter().map(|f| file_tokens(self.root, f)).sum();
         let whole: u64 = d
@@ -225,20 +215,10 @@ impl Pricer<'_> {
             .filter_map(|s| s.tokens)
             .sum();
         let answer = tokens_of_len(serde_json::to_string(d).map_or(0, |s| s.len() as u64));
-        let l1_folders: BTreeSet<&str> = d
-            .direction
-            .steps
-            .iter()
-            .filter(|s| s.depth != Depth::Full)
-            .map(|s| parent(&s.path))
-            .collect();
-        let route_file = route_folder
-            .and_then(|f| self.route_files.get(f).copied())
+        // An item's route file carries its summaries' text, so nothing else is read first.
+        let route_file = route_item
+            .and_then(|i| self.route_files.get(i).copied())
             .unwrap_or(answer)
-            + l1_folders
-                .iter()
-                .map(|f| self.summaries_file(f))
-                .sum::<u64>()
             + whole;
         Cost {
             today: self.map + floor,
@@ -289,15 +269,11 @@ pub fn run(inputs: Inputs, paths: &[String], now: &str) -> Report {
         map: TODAY.iter().map(|f| file_tokens(root, f)).sum(),
         route_files: wanted
             .iter()
-            .map(|(folder, ds)| {
-                let text = routes::to_text(&routes::RouteFile {
-                    folder: folder.clone(),
-                    directions: ds.clone(),
-                });
-                (folder.clone(), tokens_of_len(text.len() as u64))
+            .map(|(item, f)| {
+                let text = routes::to_text(f);
+                (item.clone(), tokens_of_len(text.len() as u64))
             })
             .collect(),
-        summary_files: Default::default(),
     };
     let mut tokens = Tokens {
         map: pricer.map,
@@ -382,7 +358,7 @@ pub fn run(inputs: Inputs, paths: &[String], now: &str) -> Report {
                 // A skill the router doesn't list: today an agent reads its file alone.
                 chain_files.push(own.clone());
             }
-            let cost = pricer.cost(&d, &chain_files, Some(parent(&i.path)));
+            let cost = pricer.cost(&d, &chain_files, Some(&i.path));
             tokens.skills += 1;
             if d.direction.steps.iter().any(|s| s.depth != Depth::Full) {
                 tokens.with_summaries += 1;
@@ -503,26 +479,38 @@ pub fn run(inputs: Inputs, paths: &[String], now: &str) -> Report {
             ),
         );
     }
-    for folder in v.files.iter().filter_map(|f| routes::folder_of_file(f)) {
-        let Ok(Some(file)) = routes::read(root, folder) else {
-            continue;
-        };
-        let now_made: BTreeMap<&str, &directions::Direction> = wanted
-            .get(folder)
-            .map(|ds| ds.iter().map(|d| (d.item.path.as_str(), d)).collect())
-            .unwrap_or_default();
-        for d in &file.directions {
+    for rel in &v.files {
+        let on_disk: Vec<(directions::Direction, Option<BTreeMap<String, String>>)> =
+            match routes::item_of_file(rel) {
+                Some(item) => match routes::read(root, item) {
+                    Ok(Some(f)) => vec![(f.direction, Some(f.summaries))],
+                    _ => continue,
+                },
+                // The first shape, one file per folder: every direction in it is replaced by the
+                // next proposal.
+                None => routes::read_all(root, std::slice::from_ref(rel))
+                    .0
+                    .into_iter()
+                    .flat_map(|(_, ds)| ds)
+                    .map(|d| (d, None))
+                    .collect(),
+            };
+        for (d, sums) in on_disk {
             let fresh = !stale.contains(d.item.path.as_str());
             r.count("route-files", fresh);
             if !fresh {
                 continue;
             }
-            if now_made
-                .get(d.item.path.as_str())
-                .is_none_or(|m| m.steps != d.steps)
-            {
+            let current = sums.is_some_and(|sums| {
+                wanted.get(d.item.path.as_str()).is_some_and(|m| {
+                    m.direction.item == d.item
+                        && m.direction.steps == d.steps
+                        && m.summaries == sums
+                })
+            });
+            if !current {
                 rf.out_of_date += 1;
-                r.note("route-files", Severity::Warn, Some(&d.item.path), None, format!("in {}, its direction isn't what would be made now (a summary turned fresh or stale, or the item went); run 'sy directions propose'", routes::file_of(folder)));
+                r.note("route-files", Severity::Warn, Some(&d.item.path), None, format!("in {rel}, its direction isn't what would be made now (a summary turned fresh or stale, the item went, or the file is in the first one-per-folder shape); run 'sy directions propose'"));
             }
         }
     }
@@ -570,7 +558,7 @@ pub fn run(inputs: Inputs, paths: &[String], now: &str) -> Report {
             );
         }
         if b.route_file >= b.today {
-            r.note("tokens", Severity::Warn, None, None, format!("reaching every skill from the route files costs {} tokens, more than today's {}: a folder's route file and summaries file are read whole, so in a folder of many items one call is the cheap way", b.route_file, b.today));
+            r.note("tokens", Severity::Warn, None, None, format!("reaching every skill from the route files costs {} tokens, more than today's {}", b.route_file, b.today));
         }
         if tokens.with_summaries == 0 {
             r.note("tokens", Severity::Info, None, None, "no skill's path reads a fresh summary, so every step is a whole file: directions save only today's route files ('sy summaries propose' adds the rest)".to_owned());

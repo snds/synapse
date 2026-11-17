@@ -2,14 +2,14 @@
 //! item, what an agent should read, in what order, and how deep (`direction.schema.json`).
 //!
 //! - **Summaries keep it cheap.** A step an agent reads only for context (a skill that loads
-//!   before the one asked about) is read at **L1**, from its folder's summaries file, when that
-//!   summary is fresh. The item itself, and any step without a fresh summary, is read in full.
+//!   before the one asked about) is read at **L1** when its summary is fresh and cheaper than its
+//!   file. The item itself, and any step without a fresh summary, is read in full.
 //! - **Each step carries a hash** (`sha256:`, the one index's content hash). A file that moved or
 //!   changed then fails [`routes::verify`] (the `directions.stale` check, X8) instead of sending an
 //!   agent to the wrong place.
 //! - **Two ways to read them.** [`for_item`] and [`for_request`] answer one question (the MCP
 //!   `directions` tool, the chat's packer, SY-31). [`routes`] writes them into generated route
-//!   files, one per folder, that any surface reads with no Synapse running. Route files are
+//!   files, one small file per item, that any surface reads with no Synapse running. Route files are
 //!   written only through `sy-write` proposals.
 //!
 //! Reference: `docs/model/directions.md`.
@@ -322,31 +322,44 @@ impl<'a> Directory<'a> {
         })
     }
 
-    /// A step read only for context: the item's L1 when its summary is fresh, else its file in
-    /// full. The text an L1 step reads goes in `summaries`.
+    /// A step read only for context: the cheaper of the item's L1 (when its summary is fresh) and
+    /// its file in full. A file no larger than its summary as read (the text under the item's
+    /// path) is read whole, since the summary would cost more and say less. The text an L1 step
+    /// reads goes in `summaries`.
     fn context(
         &self,
         item: &IndexItem,
         why: &str,
         summaries: &mut BTreeMap<String, String>,
     ) -> Option<Step> {
-        if let (Some(s), Some(hash)) = (self.summary(item), item.hash.as_ref()) {
-            let text = format!("L0: {}\nL1: {}", s.l0, s.l1);
-            summaries.insert(item.path.clone(), text);
-            return Some(Step {
-                path: item.path.clone(),
-                hash: hash.clone(),
-                depth: Depth::L1,
-                tokens: Some(text_tokens(&s.l0) + text_tokens(&s.l1)),
-                why: Some(why.to_owned()),
-            });
-        }
         let file = if item.kind == ItemKind::Skill {
             self.skill_file(item)
         } else {
             item.path.clone()
         };
-        self.full(&file, why)
+        let whole = self.full(&file, why);
+        if let (Some(s), Some(hash)) = (self.summary(item), item.hash.as_ref()) {
+            let text = format!("L0: {}\nL1: {}", s.l0, s.l1);
+            let tokens = text_tokens(&text);
+            // As read, a summary comes under its item's path (in the answer's and the route
+            // file's `summaries`), so that counts toward it too.
+            let read = text_tokens(&item.path) + tokens;
+            if whole
+                .as_ref()
+                .is_some_and(|w| w.tokens.unwrap_or(u64::MAX) <= read)
+            {
+                return whole;
+            }
+            summaries.insert(item.path.clone(), text);
+            return Some(Step {
+                path: item.path.clone(),
+                hash: hash.clone(),
+                depth: Depth::L1,
+                tokens: Some(tokens),
+                why: Some(why.to_owned()),
+            });
+        }
+        whole
     }
 
     /// One skill's load chain as steps: what loads before it at L1, then the skill in full.
@@ -437,7 +450,8 @@ impl<'a> Directory<'a> {
     }
 }
 
-fn target_path<'b>(t: &'b Target) -> &'b str {
+/// The workspace path a target answers to: an item's path, a project's folder or a file.
+pub fn target_path<'b>(t: &'b Target) -> &'b str {
     match t {
         Target::Item(i) => &i.path,
         Target::Project(p) => &p.folder,
@@ -468,7 +482,8 @@ pub fn for_item(inputs: Inputs, item: &str, now: &str) -> Result<ItemDirections,
 }
 
 /// `directions(request)`: the skills a request loads, foundations first. A skill the request
-/// matched is read in full; one that only loads before it is read at L1 when its summary is fresh.
+/// matched is read in full; one that only loads before it is read at L1 when its summary is fresh
+/// and cheaper than its file.
 pub fn for_request(inputs: Inputs, request: &str, now: &str) -> Result<ItemDirections, String> {
     let set = inputs.router.load_set(request);
     let d = Directory::new(inputs);

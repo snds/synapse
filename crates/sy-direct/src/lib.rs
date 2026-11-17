@@ -4,9 +4,9 @@
 //!   every workspace item and every folder that holds one, kept in one generated file per folder
 //!   with the hash of each source, so a stale summary is caught instead of quietly drifting.
 //! - **Directions** (item L3.4) are [`directions`]: an item's ordered read path, each step with its
-//!   hash and depth, answered one item at a time or written into one route file per folder.
+//!   hash and depth, answered one item at a time or written into one small route file per item.
 //! - **After a course correction** (item L3.7), [`corrections`] proposes the route files of the
-//!   folders it touched, so its directions don't go stale.
+//!   items in the folders it touched, so its directions don't go stale.
 //!
 //! Reference: `docs/model/summaries.md`, `docs/model/directions.md`.
 
