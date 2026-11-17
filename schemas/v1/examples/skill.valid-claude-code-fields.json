@@ -1,0 +1,23 @@
+{
+  "name": "draft-content",
+  "description": "Draft blog posts, newsletters and social copy. Use when asked to write or draft content.",
+  "argument-hint": "<topic>",
+  "user-invocable": true,
+  "disable-model-invocation": false,
+  "version": "1.2.0",
+  "allowed-tools": [
+    "Read",
+    "Write"
+  ],
+  "model": "inherit",
+  "effort": "high",
+  "context": "fork",
+  "agent": "general-purpose",
+  "paths": "docs/**",
+  "license": "Apache-2.0",
+  "compatibility": "Claude Code",
+  "metadata": {
+    "id": "n-4q8w2c7j",
+    "tier": "cross-cutting"
+  }
+}

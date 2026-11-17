@@ -178,6 +178,11 @@ A skill folder may contain further skills in `skills/<name>/SKILL.md`. Example: 
 
 **Top level, allowed fields only:** `name`, `description`, `license`, `compatibility`, `allowed-tools`, `metadata`, plus `aliases` (D52: kept inside the workspace for Obsidian, removed on export).
 
+**Claude Code's skill fields are allowed too** (Stage L follow-up to L6.7): `when_to_use`, `argument-hint`, `arguments`, `disable-model-invocation`, `user-invocable`, `disallowed-tools`, `model`, `effort`, `context`, `agent`, `background`, `hooks`, `paths`, `shell`, and `version`, which its plugins write.
+Catalog skills carry them, and a copy keeps its pinned bytes, so they stay at the top level.
+The schema gives each its type (`user-invocable` is true or false, `effort` is one of five levels, and so on), and `allowed-tools` may be a block list as Claude Code allows.
+Any other top-level key is still refused, by the schema and by `skills.spec`.
+
 - `name` must equal the folder name: 1–64 characters, lowercase letters, digits and single hyphens.
 - `description` must be 1–1,024 characters (D53 fixes the 52 that are longer).
 - **All lists must be YAML block style.** The official validator rejects inline lists.

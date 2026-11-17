@@ -1,6 +1,8 @@
 //! The skill checks:
 //! - `skills.spec`: the official Agent Skills validator's rules (`skills-ref` 0.1.0,
-//!   `validator.py`), with one exception: `aliases` may stay at the top level (D52).
+//!   `validator.py`), with two exceptions: `aliases` may stay at the top level (D52), and so may
+//!   the fields Claude Code documents for a skill ([`CLAUDE_CODE`]), which catalog skills carry
+//!   and whose bytes a copy keeps. The skill schema types them; any other key is refused.
 //! - `skills.description-length`: descriptions of 1,024 characters or fewer.
 //! - `chain.acyclic`: no cycles over the hard edges (prerequisites and hub), as
 //!   `build-registry.py` checks.
@@ -14,13 +16,33 @@ use unicode_normalization::UnicodeNormalization;
 use crate::{Issue, Severity, Snapshot};
 
 /// The top-level fields the Agent Skills spec allows.
-const ALLOWED: [&str; 6] = [
+pub(crate) const ALLOWED: [&str; 6] = [
     "name",
     "description",
     "license",
     "allowed-tools",
     "metadata",
     "compatibility",
+];
+/// The top-level fields Claude Code documents for a skill (code.claude.com/docs/en/skills), and
+/// `version`, which its plugins write. Copied catalog skills keep them where they are: a copy's
+/// bytes are its pin's. `schemas/v1/skill.schema.json` gives each its type.
+pub(crate) const CLAUDE_CODE: [&str; 15] = [
+    "when_to_use",
+    "argument-hint",
+    "arguments",
+    "disable-model-invocation",
+    "user-invocable",
+    "disallowed-tools",
+    "model",
+    "effort",
+    "context",
+    "agent",
+    "background",
+    "hooks",
+    "paths",
+    "shell",
+    "version",
 ];
 const MAX_NAME: usize = 64;
 const MAX_DESCRIPTION: usize = 1024;
@@ -190,7 +212,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         let extra: Vec<&str> = fm
             .keys()
             .map(String::as_str)
-            .filter(|k| !ALLOWED.contains(k) && *k != "aliases")
+            .filter(|k| !ALLOWED.contains(k) && !CLAUDE_CODE.contains(k) && *k != "aliases")
             .collect();
         let raw =
             sy_model::text::read_to_string_capped(snap.root.join(&f.path)).unwrap_or_default();

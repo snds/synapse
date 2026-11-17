@@ -78,6 +78,8 @@ fn every_persona_becomes_a_spec_with_its_bundles_defaults_and_passes_the_create_
                     assert_eq!((p.mode.as_str(), p.place.as_deref()), ("link", None));
                 }
                 ItemKind::Skill | ItemKind::Plugin => {
+                    // Before its files are read; the copy then goes under the skill's own
+                    // `name` (`start::adopted`, tested in preview_tests).
                     assert_eq!(p.mode, "copy");
                     assert_eq!(p.place, Some(format!("03-skills/{}", slug(&i.name))));
                 }

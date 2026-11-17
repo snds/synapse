@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sy:schema:v1:skill",
   "title": "Skill (SKILL.md frontmatter, Agent Skills compliant)",
-  "description": "Top level is limited to the Agent Skills fields plus aliases (D52, workspace only; removed on export). metadata holds text values only (spec).",
+  "description": "Top level is limited to the Agent Skills fields, the documented Claude Code skill fields (code.claude.com/docs/en/skills) and the plugins' version, plus aliases (D52, workspace only; removed on export). Unknown keys are refused. metadata holds text values only (spec).",
   "type": "object",
   "required": [
     "name",
@@ -27,7 +27,122 @@
       "maxLength": 500
     },
     "allowed-tools": {
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Agent Skills: a space-separated string. Claude Code also takes a YAML list."
+    },
+    "when_to_use": {
+      "type": "string",
+      "description": "Claude Code: added to the description in the skill listing."
+    },
+    "argument-hint": {
+      "type": "string",
+      "description": "Claude Code: the hint shown while typing the command, e.g. [issue-number]."
+    },
+    "arguments": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Claude Code: named positional arguments."
+    },
+    "disable-model-invocation": {
+      "type": "boolean",
+      "description": "Claude Code: only the person can run it."
+    },
+    "user-invocable": {
+      "type": "boolean",
+      "description": "Claude Code: false hides it from the / menu."
+    },
+    "disallowed-tools": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Claude Code: tools removed while the skill runs."
+    },
+    "model": {
+      "type": "string",
+      "description": "Claude Code: the model for the turn, or inherit."
+    },
+    "effort": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "Claude Code: the reasoning effort."
+    },
+    "context": {
+      "enum": [
+        "fork"
+      ],
+      "description": "Claude Code: run in a forked subagent."
+    },
+    "agent": {
+      "type": "string",
+      "description": "Claude Code: the subagent type, with context: fork."
+    },
+    "background": {
+      "type": "boolean",
+      "description": "Claude Code: with context: fork, run in the background."
+    },
+    "hooks": {
+      "type": "object",
+      "description": "Claude Code: hooks registered while the skill runs."
+    },
+    "paths": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Claude Code: globs that limit automatic loading."
+    },
+    "shell": {
+      "enum": [
+        "bash",
+        "powershell"
+      ],
+      "description": "Claude Code: the shell for !`command` blocks."
+    },
+    "version": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "The skill's own version, as Claude Code plugins write it."
     },
     "aliases": {
       "$ref": "urn:sy:schema:v1:common#/$defs/stringList"

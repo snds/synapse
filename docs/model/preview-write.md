@@ -71,11 +71,11 @@ The seam is clearly named on both sides:
 
 `cargo test -p sy-plan --lib real_catalog -- --ignored --nocapture` reads every persona's items from GitHub at their pins (it needs the network).
 On 2026-11-17 every item of all nine personas was read. Five fell back to links because they hold a binary file: superpowers and claude-md-management (developer), canvas-design and theme-factory (designer), jupyter-notebook (data).
-The Create gate then still fails on things the catalog's own files hold, which this item doesn't decide:
+All nine persona workspaces now pass the Create gate. Three things the catalog's own files hold used to fail it; each is now handled without changing a copy's bytes:
 
-- **Claude Code's own frontmatter fields** (`argument-hint`, `user-invocable`, `disable-model-invocation`, `version`) at a skill's top level. The workspace's skill schema and `skills.spec` refuse them. Nearly every knowledge-work-plugins skill has one. Either the schema allows them, or the copy moves them under `metadata` (which changes the pinned bytes).
-- **A folder name that isn't the skill's name:** `blader-humanizer` holds a skill named `humanizer` (writer). The placement takes the catalog item's name; it should take the skill's.
-- **A link to a note that isn't there:** `second-brain` (founder) links `[[Microplastics Detox]]`.
+- **Claude Code's own frontmatter fields** (`argument-hint`, `user-invocable`, `disable-model-invocation`, `version` and the rest Claude Code documents) at a skill's top level. The skill schema and `skills.spec` now allow them, each with its type (model-v1 §4.2). Unknown keys are still refused.
+- **A folder name that isn't the skill's name.** `blader-humanizer` holds a skill named `humanizer`. A copied skill now goes under its own frontmatter `name` (`start::skill_name`, applied in `start::adopted`), else the catalog item's name. Before its files are read, a placement still shows the catalog's name. A copy whose name is already taken, by one of Create's skills or another copy, is refused.
+- **A link to a note that isn't there.** `second-brain` (founder) links `[[Microplastics Detox]]`. A broken link inside an adopted copy (a `mode: copy` entry in `sources.lock`) is now info that names the source and its commit, not an error. The person's own files' broken links still fail. Cleanup offers no fix for it.
 
 ## Open questions
 

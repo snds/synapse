@@ -10,6 +10,10 @@
 //! - `09-tools/build-registry.py`: hub, prerequisite, `governed_by` and `related` names that
 //!   match no skill (`links.resolve`).
 //!
+//! A broken link inside a copy adopted from a source (a `mode: copy` entry in `sources.lock`) is
+//! info that names the source, not an error: a copy keeps its pinned bytes, so it can't be fixed
+//! here (D234). The person's own files' broken links stay errors.
+//!
 //! The Python tools read git's tracked files; this reads the index, which walks the same files
 //! (it honors `.gitignore`).
 
@@ -179,6 +183,75 @@ fn relations(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The copies adopted from sources: each `mode: copy` entry's place in the workspace (a folder or
+/// a file) and the source it came from, as a person reads it (`source path@commit`).
+fn adopted_copies(snap: &Snapshot) -> Vec<(String, String)> {
+    let Ok(text) = std::fs::read_to_string(snap.root.join(sy_model::sources::FILE)) else {
+        return Vec::new();
+    };
+    // An unreadable lock is reported by `sources.lock`; nothing is a copy until it reads.
+    let Ok(lock) = sy_model::sources::parse(&text) else {
+        return Vec::new();
+    };
+    lock.entries
+        .iter()
+        .filter(|e| e.mode == sy_model::sources::Mode::Copy)
+        .filter_map(|e| {
+            let place = e.path.as_deref()?.trim_end_matches('/').to_owned();
+            let at = e
+                .commit
+                .as_deref()
+                .or(e.version.as_deref())
+                .map(|c| format!("@{}", c.chars().take(12).collect::<String>()))
+                .unwrap_or_default();
+            Some((place, format!("{} {}{at}", e.item.source, e.item.path)))
+        })
+        .collect()
+}
+
+/// The source a file was copied from, when it sits in an adopted copy.
+fn copied_from<'a>(copies: &'a [(String, String)], rel: &str) -> Option<&'a str> {
+    copies
+        .iter()
+        .find(|(place, _)| {
+            rel == place
+                || rel
+                    .strip_prefix(place.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
+        .map(|(_, from)| from.as_str())
+}
+
+/// A `links.resolve` finding: an error in the person's own file, info in an adopted copy.
+fn dangling(
+    copies: &[(String, String)],
+    severity: Severity,
+    rel: &str,
+    summary: String,
+    fix: &str,
+) -> Issue {
+    match copied_from(copies, rel) {
+        Some(from) => issue(
+            "links.resolve",
+            Severity::Info,
+            "dangling-link",
+            rel,
+            format!("{summary} It's in a copy of {from}, kept as pinned, so it isn't fixed here."),
+            "Leave it, or ask the source to fix it; add a note by that name if you want the link to work.",
+            "decide",
+        ),
+        None => issue(
+            "links.resolve",
+            severity,
+            "dangling-link",
+            rel,
+            summary,
+            fix,
+            "edit",
+        ),
+    }
+}
+
 fn issue(
     check: &str,
     severity: Severity,
@@ -192,6 +265,7 @@ fn issue(
 }
 
 pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
+    let copies = adopted_copies(snap);
     // Every markdown file's text, read once (lossy, as the Python tools read it).
     let texts: BTreeMap<&str, String> = snap
         .files
@@ -280,14 +354,12 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         let mut seen = BTreeSet::new();
         for target in wikilink_targets(text) {
             if !resolves(&target) && seen.insert(target.clone()) {
-                issues.push(issue(
-                    "links.resolve",
+                issues.push(dangling(
+                    &copies,
                     Severity::High,
-                    "dangling-link",
                     rel,
                     format!("[[{target}]] doesn't resolve to any file, alias or skill."),
                     "Point the link at the file's new name, or remove it.",
-                    "edit",
                 ));
             }
         }
@@ -336,12 +408,12 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         }
     }
 
-    related(&texts, issues);
-    skill_edges(snap, issues);
+    related(&texts, &copies, issues);
+    skill_edges(snap, &copies, issues);
 }
 
 /// validate-links.py over the top-level skills' `## Related` blocks.
-fn related(texts: &BTreeMap<&str, String>, issues: &mut Vec<Issue>) {
+fn related(texts: &BTreeMap<&str, String>, copies: &[(String, String)], issues: &mut Vec<Issue>) {
     struct Skill {
         path: String,
         rels: Vec<(String, String)>,
@@ -370,14 +442,12 @@ fn related(texts: &BTreeMap<&str, String>, issues: &mut Vec<Issue>) {
     for (name, skill) in &skills {
         for (rel, target) in &skill.rels {
             let Some(target_name) = alias_to.get(target) else {
-                issues.push(issue(
-                    "links.resolve",
+                issues.push(dangling(
+                    copies,
                     Severity::High,
-                    "dangling-link",
                     &skill.path,
                     format!("`{rel} → [[{target}]]` in Related names no skill."),
                     "Point it at an existing skill or alias.",
-                    "edit",
                 ));
                 continue;
             };
@@ -412,7 +482,7 @@ fn related(texts: &BTreeMap<&str, String>, issues: &mut Vec<Issue>) {
 
 /// build-registry.py's dangling references: names in a top-level skill's hub, prerequisites,
 /// `governed_by` and `related` that match no skill.
-fn skill_edges(snap: &Snapshot, issues: &mut Vec<Issue>) {
+fn skill_edges(snap: &Snapshot, copies: &[(String, String)], issues: &mut Vec<Issue>) {
     let mut name_of: HashMap<&str, String> = HashMap::new();
     for f in &snap.files {
         let parts: Vec<&str> = f.path.split('/').collect();
@@ -442,14 +512,12 @@ fn skill_edges(snap: &Snapshot, issues: &mut Vec<Issue>) {
             _ => continue,
         };
         if reported.insert((e.source.clone(), label.to_owned(), e.target.clone())) {
-            issues.push(issue(
-                "links.resolve",
+            issues.push(dangling(
+                copies,
                 severity,
-                "dangling-link",
                 &e.source,
                 format!("The {label} skill `{}` doesn't exist.", e.target),
                 "Name an existing skill, or remove the reference.",
-                "edit",
             ));
         }
     }

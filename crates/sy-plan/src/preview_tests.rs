@@ -406,6 +406,60 @@ fn the_seam_makes_a_copy_or_a_link_with_its_lock_entry() {
     );
 }
 
+#[test]
+fn a_copied_skill_goes_under_its_own_name_and_a_clash_is_refused() {
+    let f = fixture();
+    let s = started(&f);
+    // A catalog item named apart from the skill it holds (`blader-humanizer` holds `humanizer`).
+    let mut pdf = item(&f.catalog, &key("skills/pdf")).unwrap();
+    pdf.name = "acme-pdf".to_owned();
+    assert_eq!(
+        crate::start::placement(&pdf).place.as_deref(),
+        Some("03-skills/acme-pdf"),
+        "before its files are read, the catalog's name is all there is"
+    );
+    let files =
+        sy_source::catalog::fetch::files(&pdf.provenance, pdf.kind, &pdf.name, &f.cx).unwrap();
+    assert_eq!(crate::start::skill_name(&files).as_deref(), Some("pdf"));
+    let c = crate::start::adopted(&pdf, Some(files.clone()), DATE);
+    assert_eq!(c.place.as_deref(), Some("03-skills/pdf"));
+    assert_eq!(c.entry.path.as_deref(), Some("03-skills/pdf"));
+    let plan = build(&s.spec, std::slice::from_ref(&c), DATE).unwrap();
+    assert!(
+        plan.files
+            .iter()
+            .any(|x| x.path == "03-skills/pdf/SKILL.md")
+    );
+    assert_eq!(gate(&plan), Vec::<String>::new());
+
+    // Two items holding skills of one name: the second is refused, not renamed.
+    let e = build(&s.spec, &[c.clone(), c], DATE).unwrap_err();
+    assert!(e.contains("a skill of that name"), "{e}");
+
+    // A name that can't be a folder: the catalog's name is kept (skills.spec then says so).
+    let mut odd = files;
+    odd[0].text = odd[0].text.replacen("name: pdf", "name: PDF Tools", 1);
+    assert_eq!(crate::start::skill_name(&odd), None);
+    let c = crate::start::adopted(&pdf, Some(odd), DATE);
+    assert_eq!(c.place.as_deref(), Some("03-skills/acme-pdf"));
+}
+
+#[test]
+fn a_copy_that_takes_the_name_of_one_of_creates_skills_is_refused() {
+    let f = fixture();
+    let s = started(&f);
+    let pdf = item(&f.catalog, &key("skills/pdf")).unwrap();
+    let mut files =
+        sy_source::catalog::fetch::files(&pdf.provenance, pdf.kind, &pdf.name, &f.cx).unwrap();
+    files[0].text = files[0]
+        .text
+        .replacen("name: pdf", "name: session-start", 1);
+    let c = crate::start::adopted(&pdf, Some(files), DATE);
+    assert_eq!(c.place.as_deref(), Some("03-skills/session-start"));
+    let e = build(&s.spec, &[c], DATE).unwrap_err();
+    assert!(e.contains("already in the workspace"), "{e}");
+}
+
 /// Needs the network: every persona's catalog items read from GitHub at their pins, written with
 /// the persona's workspace, and the Create gate. Run it by hand:
 /// `cargo test -p sy-plan --lib real_catalog -- --ignored --nocapture`.
