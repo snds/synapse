@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:sources-lock",
+  "title": "sources.lock (the workspace's sources and adopted items)",
+  "description": "The whole sources.lock file at the workspace root (plan 18 §4, §8; D232, D234). It holds the connected sources and the items adopted from them, each pinned by commit or version and content hash. The engine writes it as sorted, two-space JSON so a diff shows only what changed; every write is a proposal a person applies.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sources",
+    "entries"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "The format version of this file."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:sy:schema:v1:source"
+      },
+      "description": "Every connected source, sorted by id."
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:sy:schema:v1:lock-entry"
+      },
+      "description": "Every adopted item, sorted by source id, then path. An entry may name a source that has since been disconnected, so nothing adopted loses its origin."
+    }
+  }
+}

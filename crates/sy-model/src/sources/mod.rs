@@ -1,0 +1,390 @@
+//! `sources.lock` (Stage L item L0.6; plan 18 §4, §8; D232, D234): the workspace's connected
+//! sources and the items adopted from them.
+//!
+//! - **Where:** one file, `sources.lock`, at the workspace root, beside `AGENTS.md`.
+//! - **Format:** JSON, as every other model file is (`workspace.json`, the schemas, the catalogs).
+//!   Two-space indent, a final newline, sources sorted by id and entries by source then path, and
+//!   map keys sorted, so a diff shows only what changed.
+//! - **Reading** validates against `sources-lock.schema.json`, each record against `source` or
+//!   `lock-entry`, then checks that ids are unique. An error names the failing record.
+//! - **Writing** goes through `sy-write` as a proposal (`sy_write::sources`). Reading then writing
+//!   an unchanged lock writes nothing, so its bytes stay exactly as they were.
+//! - **Pins** (security review LS3, LS5): [`content_hash`] and [`LockEntry::check`] tell whether
+//!   an adopted copy still matches its pinned hash. The listener that acts on it is L2.
+//! - **Migration** from Claude Code's plugin settings: [`migrate`].
+
+pub mod migrate;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+/// The lock's file name, at the workspace root.
+pub const FILE: &str = "sources.lock";
+
+/// The format version this crate reads and writes.
+pub const VERSION: u32 = 1;
+
+/// The whole `sources.lock`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourcesLock {
+    pub version: u32,
+    pub sources: Vec<Source>,
+    pub entries: Vec<LockEntry>,
+}
+
+impl Default for SourcesLock {
+    fn default() -> Self {
+        SourcesLock {
+            version: VERSION,
+            sources: Vec::new(),
+            entries: Vec::new(),
+        }
+    }
+}
+
+/// How the engine reads a source (plan 18 §4.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceKind {
+    Workspace,
+    GitRepo,
+    SkillIndex,
+    PluginMarketplace,
+    PackageManifest,
+    McpRegistry,
+    HoldingArea,
+}
+
+/// One connected source (`source.schema.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    pub id: String,
+    pub kind: SourceKind,
+    pub location: String,
+    #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
+    pub git_ref: Option<String>,
+    pub enabled: bool,
+    pub muted: bool,
+    pub rank: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank_by_kind: Option<BTreeMap<String, u32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub categories: Option<BTreeMap<String, bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<BTreeMap<String, bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listener: Option<Listener>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// How often the listener checks a source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listener {
+    /// An ISO 8601 duration such as `P1D`, or `off`.
+    pub every: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_checked: Option<String>,
+}
+
+/// What an item is (`common.schema.json` `itemKind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ItemKind {
+    Skill,
+    Rule,
+    Harness,
+    Tool,
+    Knowledge,
+    Framework,
+    Reference,
+    Plugin,
+    McpServer,
+    Hook,
+    Command,
+    Agent,
+    Baton,
+    PlanItem,
+    Project,
+    Folder,
+}
+
+/// One item in one source: the source's id and the item's path inside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemRef {
+    pub source: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ItemKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Copy the item into the workspace, or read it in place (D246).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Mode {
+    Copy,
+    Link,
+}
+
+/// One adopted item, pinned (`lock-entry.schema.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockEntry {
+    pub item: ItemRef,
+    pub kind: ItemKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub hash: String,
+    pub licence: String,
+    pub adopted: String,
+    pub mode: Mode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combined_from: Option<Vec<ItemRef>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
+}
+
+/// Why a lock was refused: one line per problem, each naming its record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockError {
+    pub problems: Vec<String>,
+}
+
+impl std::fmt::Display for LockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{FILE} isn't valid:")?;
+        for p in &self.problems {
+            write!(f, "\n- {p}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for LockError {}
+
+fn refuse(problems: Vec<String>) -> LockError {
+    LockError { problems }
+}
+
+/// A short label for a record, so an error says which one failed.
+fn label(what: &str, i: usize, v: &Value) -> String {
+    let named = match what {
+        "source" => v.get("id").and_then(Value::as_str).map(str::to_owned),
+        _ => {
+            let item = v.get("item");
+            let s = item.and_then(|i| i.get("source")).and_then(Value::as_str);
+            let p = item.and_then(|i| i.get("path")).and_then(Value::as_str);
+            match (s, p) {
+                (Some(s), Some(p)) => Some(format!("{s}/{p}")),
+                _ => None,
+            }
+        }
+    };
+    match named {
+        Some(n) => format!("{what} {} ({n})", i + 1),
+        None => format!("{what} {}", i + 1),
+    }
+}
+
+/// Reads and validates a lock.
+pub fn parse(text: &str) -> Result<SourcesLock, LockError> {
+    let value: Value =
+        serde_json::from_str(text).map_err(|e| refuse(vec![format!("not JSON: {e}")]))?;
+    let schemas = crate::schema::Schemas::load().map_err(|e| refuse(vec![e]))?;
+    let mut problems = Vec::new();
+    // Each record on its own first, so every error names the record it belongs to.
+    let mut top = value.clone();
+    for (field, schema, what) in [
+        ("sources", "source", "source"),
+        ("entries", "lock-entry", "entry"),
+    ] {
+        if let Some(list) = value.get(field).and_then(Value::as_array) {
+            for (i, rec) in list.iter().enumerate() {
+                if let Err(errs) = schemas.validate(schema, rec) {
+                    let at = label(what, i, rec);
+                    problems.extend(errs.into_iter().map(|e| format!("{at}: {e}")));
+                }
+            }
+            top[field] = Value::Array(Vec::new());
+        }
+    }
+    if let Err(errs) = schemas.validate("sources-lock", &top) {
+        problems.extend(errs.into_iter().map(|e| format!("the file: {e}")));
+    }
+    if !problems.is_empty() {
+        return Err(refuse(problems));
+    }
+    let lock: SourcesLock =
+        serde_json::from_value(value).map_err(|e| refuse(vec![format!("the file: {e}")]))?;
+    let mut seen = BTreeSet::new();
+    for (i, s) in lock.sources.iter().enumerate() {
+        if !seen.insert(s.id.as_str()) {
+            problems.push(format!(
+                "source {} ({}): another source already has this id",
+                i + 1,
+                s.id
+            ));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for (i, e) in lock.entries.iter().enumerate() {
+        if !seen.insert((e.item.source.as_str(), e.item.path.as_str())) {
+            problems.push(format!(
+                "entry {} ({}/{}): this item is already adopted in an earlier entry",
+                i + 1,
+                e.item.source,
+                e.item.path
+            ));
+        }
+    }
+    if problems.is_empty() {
+        Ok(lock)
+    } else {
+        Err(refuse(problems))
+    }
+}
+
+impl SourcesLock {
+    /// The same lock in its written order: sources by id, entries by source then path.
+    pub fn sorted(&self) -> SourcesLock {
+        let mut out = self.clone();
+        out.sources.sort_by(|a, b| a.id.cmp(&b.id));
+        out.entries
+            .sort_by(|a, b| (&a.item.source, &a.item.path).cmp(&(&b.item.source, &b.item.path)));
+        out
+    }
+
+    /// The file's text: sorted, two-space JSON with a final newline.
+    pub fn to_text(&self) -> String {
+        let mut s = serde_json::to_string_pretty(&self.sorted()).expect("the lock serializes");
+        s.push('\n');
+        s
+    }
+
+    /// The source with this id.
+    pub fn source(&self, id: &str) -> Option<&Source> {
+        self.sources.iter().find(|s| s.id == id)
+    }
+}
+
+/// The content hash of an adopted item (`sha256:` plus 64 hex characters).
+///
+/// - A file: SHA-256 of its bytes, the same as `shasum -a 256`.
+/// - A folder: every file under it counts, in byte order of its `/`-separated path relative to the
+///   folder. For each file the hash takes the path, a zero byte, the length as 8 big-endian bytes,
+///   then the bytes. A symlink is refused, since it could point anywhere.
+pub fn content_hash(path: &Path) -> std::io::Result<String> {
+    let meta = std::fs::symlink_metadata(path)?;
+    let digest = if meta.file_type().is_symlink() {
+        return Err(symlink(path));
+    } else if meta.is_file() {
+        Sha256::digest(crate::text::read_capped(path)?)
+    } else {
+        let mut files = Vec::new();
+        walk(path, "", &mut files)?;
+        files.sort();
+        let mut h = Sha256::new();
+        for rel in files {
+            let bytes = crate::text::read_capped(path.join(&rel))?;
+            h.update(rel.as_bytes());
+            h.update([0u8]);
+            h.update((bytes.len() as u64).to_be_bytes());
+            h.update(&bytes);
+        }
+        h.finalize()
+    };
+    Ok(format!(
+        "sha256:{}",
+        digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ))
+}
+
+fn symlink(path: &Path) -> std::io::Error {
+    std::io::Error::other(format!(
+        "{} is a symlink; an adopted item can't contain one",
+        path.display()
+    ))
+}
+
+fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let t = e.file_type()?;
+        if t.is_symlink() {
+            return Err(symlink(&e.path()));
+        } else if t.is_dir() {
+            walk(&e.path(), &rel, out)?;
+        } else {
+            out.push(rel);
+        }
+    }
+    Ok(())
+}
+
+/// Whether an adopted copy still matches its pin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HashCheck {
+    /// The bytes on disk hash to the pinned hash.
+    Matches,
+    /// They don't: a hand edit, or something else wrote there. Drift, not an error (D234).
+    Differs { found: String },
+    /// Nothing is at the entry's path.
+    Missing,
+    /// A linked item has no copy in the workspace to check.
+    NotACopy,
+}
+
+impl LockEntry {
+    /// Compares the copy at this entry's path, under the workspace `root`, with the pinned hash.
+    pub fn check(&self, root: &Path) -> std::io::Result<HashCheck> {
+        let Some(rel) = self.path.as_deref().filter(|_| self.mode == Mode::Copy) else {
+            return Ok(HashCheck::NotACopy);
+        };
+        if !Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Err(std::io::Error::other(format!(
+                "{rel}: not a plain path inside the workspace"
+            )));
+        }
+        let at = root.join(rel);
+        if std::fs::symlink_metadata(&at).is_err() {
+            return Ok(HashCheck::Missing);
+        }
+        let found = content_hash(&at)?;
+        Ok(if found == self.hash {
+            HashCheck::Matches
+        } else {
+            HashCheck::Differs { found }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

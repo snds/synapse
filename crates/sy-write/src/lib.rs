@@ -23,6 +23,7 @@ pub mod linter;
 pub mod merge;
 pub mod proposal;
 pub mod sealed;
+pub mod sources;
 pub mod store;
 
 use std::path::Path;
