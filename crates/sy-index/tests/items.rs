@@ -480,3 +480,31 @@ fn a_new_dialect_rebuilds_the_files_and_keeps_every_other_source() {
     assert!(ix.item("repo", "skills/lint").unwrap().is_some());
     assert_eq!(ix.runs(5).unwrap().len(), 1);
 }
+
+/// L4.1: a workspace's own harness file is a harness item, named by its id, with its title and
+/// version, whatever its dialect calls it; only files directly in the root's `harnesses/` count.
+#[test]
+fn a_workspaces_own_harness_files_are_harness_items() {
+    let ws = workspace();
+    write(
+        ws.path(),
+        "harnesses/research.finding.json",
+        r#"{"id": "research.finding", "title": "Research finding", "version": 3}"#,
+    );
+    write(ws.path(), "harnesses/notes/old.json", "{}");
+    write(ws.path(), "07-projects/app/harnesses/x.json", "{}");
+    save_lock(ws.path(), &two_sources());
+    let db = tempfile::tempdir().unwrap();
+    let mut ix = open(ws.path(), &db.path().join("ix.sqlite"));
+    ix.sync_items(None).unwrap();
+    let found = ix.items(&ItemQuery::kind(ItemKind::Harness)).unwrap();
+    assert_eq!(paths(&found), ["vault:harnesses/research.finding.json"]);
+    let h = &found[0];
+    assert_eq!(h.name, "research.finding");
+    assert_eq!(h.description.as_deref(), Some("Research finding"));
+    assert_eq!(h.version.as_deref(), Some("3"));
+    assert!(h.hash.is_some() && h.live);
+    assert!(sy_index::items::is_harness_file("harnesses/a.json"));
+    assert!(!sy_index::items::is_harness_file("harnesses/.json"));
+    assert!(!sy_index::items::is_harness_file("x/harnesses/a.json"));
+}

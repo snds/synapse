@@ -3,10 +3,17 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/engine";
 import type { Harnesses } from "@/lib/harnesses";
+import type { Catalog } from "@/lib/harness-catalog";
 import type { SetupStatus } from "@/lib/setup";
 
 /** Harnesses, their runs, checkers and proposed changes (Stage H item 14). */
 export const harnessesQuery = queryOptions({ queryKey: ["harnesses"], queryFn: () => api<Harnesses>("harnesses"), staleTime: 30_000 });
+
+/**
+ * The harness catalog (Stage L L4.1): every harness from the library, the workspace and every
+ * source. Under `harnesses`, so whatever refreshes the harnesses refreshes it too.
+ */
+export const harnessCatalogQuery = queryOptions({ queryKey: ["harnesses", "catalog"], queryFn: () => api<Catalog>("harness_catalog"), staleTime: 30_000 });
 
 /** Workspace setup (D147): its installers, and the changes agents asked for. */
 export const setupQuery = queryOptions({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup"), staleTime: 15_000 });

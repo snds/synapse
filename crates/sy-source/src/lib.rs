@@ -308,6 +308,49 @@ pub fn fetch(source: &Source, item: &Item, cx: &Context, dest: &Path) -> Result<
     Ok(got)
 }
 
+/// Reads one listed file item's text where its source's last listing left it, with no network
+/// and no copy: a local folder in place, a git source from the cache's checkout (L4.1, the
+/// harness catalog reads source harnesses this way). When the listing pinned a hash, the bytes
+/// must still have it; if not, the error says to list the source again. Never writes anything.
+pub fn read_listed(
+    source: &Source,
+    rel: &str,
+    hash: Option<&str>,
+    cx: &Context,
+) -> Result<String, String> {
+    let safe = tree::safe_rel(rel).ok_or_else(|| format!("{rel}: not a path inside the source"))?;
+    let root = match tree::Where::of(&source.location, cx)? {
+        tree::Where::Folder(p) => p,
+        tree::Where::Git(url) => {
+            let dir = tree::checkout_dir(&url, source.git_ref.as_deref(), cx);
+            if !dir.join(".git").is_dir() {
+                return Err(format!("{}: not read yet; list the source", source.id));
+            }
+            dir
+        }
+    };
+    let path = root.join(&safe);
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("{rel} is a symlink; it isn't read"));
+    }
+    if !path.is_file() {
+        return Err(format!(
+            "{rel}: not in {}'s last listing on disk",
+            source.id
+        ));
+    }
+    if let Some(want) = hash {
+        let got = tree::hash(&root, rel).map_err(|e| format!("{rel}: {e}"))?;
+        if got != want {
+            return Err(format!(
+                "{rel} changed since {} was listed; list it again",
+                source.id
+            ));
+        }
+    }
+    sy_model::text::read_to_string_capped(&path).map_err(|e| format!("{rel}: {e}"))
+}
+
 /// Refuses a fetch folder that is missing or inside the workspace.
 fn outside_workspace(dest: &Path, workspace: &Path) -> Result<(), String> {
     let d = dest

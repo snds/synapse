@@ -744,6 +744,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::region::effective(setting.as_deref())).map_err(failed)
         }
         "harnesses" => harnesses(shared),
+        "harness_catalog" => harness_catalog(shared, chrono::Utc::now()),
         "harness_trust_tool" => {
             // A person trusts a workspace tool to decide the checks it implements (D140, D143), or
             // withdraws that trust (`revoke`).
@@ -1864,6 +1865,93 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
         "checks": checks, "tools": tools, "proposals": proposals, "calibration": calibration,
         "unreadable": unreadable,
     }))
+}
+
+/// The harness catalog (Stage L L4.1, SY-40): every harness from the library, the workspace and
+/// every source, found through the one index (L3.2), with what each controls, gates and relies
+/// on, its last run and whether it can block in each agent app. Read-only: a source's harness is
+/// read where its last listing left it, never fetched.
+pub fn harness_catalog(
+    shared: &Shared,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Value, RpcError> {
+    use sy_model::sources::ItemKind;
+    let (root, layout, items, lock) = {
+        let ix = shared.index.lock().map_err(failed)?;
+        let items = ix
+            .items(&sy_index::ItemQuery::kind(ItemKind::Harness))
+            .map_err(failed)?;
+        let lock = ix.items_lock().map_err(failed)?;
+        (ix.root().to_path_buf(), ix.layout().clone(), items, lock)
+    };
+    let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
+    let runs = harness_runs(&root)?;
+    let approvals = sy_harness::gate::Approvals::load(&runs.dir);
+    let library = sy_harness::library::harnesses().map_err(failed)?;
+    let cx = sy_source::Context::default_cache().map(|c| sy_source::Context::new(&root, c));
+    let found: Vec<sy_harness::catalog::Found> = items
+        .iter()
+        .map(|i| {
+            let at = i.dir.clone().unwrap_or_else(|| i.path.clone());
+            let text = if i.source_kind == sy_model::sources::SourceKind::Workspace {
+                sy_source::tree::safe_rel(&at)
+                    .ok_or_else(|| format!("{at}: not a path inside the workspace"))
+                    .and_then(|p| {
+                        sy_model::text::read_to_string_capped(root.join(p))
+                            .map_err(|e| format!("{at}: {e}"))
+                    })
+            } else {
+                match (lock.source(&i.source), cx.as_ref()) {
+                    (Some(s), Some(cx)) => sy_source::read_listed(s, &at, i.hash.as_deref(), cx),
+                    (None, _) => Err(format!("{} is no longer in sources.lock", i.source)),
+                    (_, None) => Err("no cache folder to read sources from".to_owned()),
+                }
+            };
+            sy_harness::catalog::Found {
+                source: i.source.clone(),
+                source_kind: serde_json::to_value(i.source_kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+                path: i.path.clone(),
+                state: i.state.as_str().to_owned(),
+                live: i.live,
+                text,
+            }
+        })
+        .collect();
+    // Where a workspace file came from: the source an adopted item was taken from, by the lock's
+    // record of where it landed; anything else is the workspace's own.
+    let adopted: Vec<(String, String)> = lock
+        .entries
+        .iter()
+        .filter_map(|e| Some((e.path.clone()?, e.item.source.clone())))
+        .collect();
+    let source_of = |path: &str| {
+        adopted
+            .iter()
+            .find(|(at, _)| {
+                path == at
+                    || path
+                        .strip_prefix(at.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+            })
+            .map(|(_, s)| s.clone())
+    };
+    let surfaces: Value = serde_json::from_str(sy_surface::CATALOG).map_err(failed)?;
+    let reach = sy_harness::surface::reach(&surfaces);
+    let list = runs.list();
+    let cat = sy_harness::catalog::catalog(sy_harness::catalog::Inputs {
+        ws: &ws,
+        found,
+        library: &library,
+        approvals: &approvals,
+        runs: &list,
+        reach: &reach,
+        now,
+        source_of: &source_of,
+    });
+    serde_json::to_value(cat).map_err(failed)
 }
 
 /// Applies a saved proposal: writes it, records a reviewed harness change, and tells conformance

@@ -16,9 +16,12 @@
 //! [`calibrate`] schedules and scores calibration rounds against the owner's sealed notes (plan 15).
 //! [`steward`] is Synapse's own harness (Stage L, L1.4): what its agent reads before acting, the
 //! tighten-only policy chain, and the gate every proposal it makes passes before a person sees it.
+//! [`catalog`] lists every harness from the library, the workspace and every source, with what
+//! each controls, gates and relies on (Stage L, L4.1).
 pub mod accept;
 pub mod brief;
 pub mod calibrate;
+pub mod catalog;
 pub mod changes;
 pub mod checks;
 pub mod compile;

@@ -923,9 +923,22 @@ fn is_skill_file(rel: &str) -> bool {
     rel == "SKILL.md" || rel.ends_with("/SKILL.md")
 }
 
+/// The folder at the workspace's root that holds its own harnesses, one `<id>.json` each (the
+/// gate reads them from there, model-v1 `harness`).
+pub const HARNESS_DIR: &str = "harnesses";
+
+/// A workspace's own harness file: `harnesses/<id>.json`, directly in the root's harness folder.
+/// Its type doesn't matter: the gate reads it by where it sits (L4.1).
+pub fn is_harness_file(rel: &str) -> bool {
+    rel.strip_prefix(HARNESS_DIR)
+        .and_then(|r| r.strip_prefix('/'))
+        .is_some_and(|n| n.ends_with(".json") && !n.contains('/') && n.len() > ".json".len())
+}
+
 /// The workspace's items from every file in it, each with the type its dialect gives it (none
 /// for a file that isn't typed). A folder holding `SKILL.md` is one skill, and the files inside
-/// it belong to it; any other typed file of an item kind is an item of its own. In path order.
+/// it belong to it; any other typed file of an item kind is an item of its own. A harness file
+/// (`harnesses/<id>.json`) is a harness item whatever its type. In path order.
 pub fn workspace_items(files: &[(&str, Option<NodeType>)]) -> Vec<WorkspaceItem> {
     let skill_dirs: BTreeSet<&str> = files
         .iter()
@@ -947,6 +960,13 @@ pub fn workspace_items(files: &[(&str, Option<NodeType>)]) -> Vec<WorkspaceItem>
     let mut out: Vec<WorkspaceItem> = files
         .iter()
         .filter_map(|(f, t)| {
+            if is_harness_file(f) {
+                return Some(WorkspaceItem {
+                    path: (*f).to_owned(),
+                    kind: ItemKind::Harness,
+                    file: (*f).to_owned(),
+                });
+            }
             let kind = item_kind((*t)?)?;
             if is_skill_file(f) {
                 Some(WorkspaceItem {
@@ -970,7 +990,8 @@ pub fn workspace_items(files: &[(&str, Option<NodeType>)]) -> Vec<WorkspaceItem>
 }
 
 /// One workspace item as a listing holds it: its name and words from its file's frontmatter
-/// (Markdown only), else its file or folder name, and its content hash.
+/// (Markdown only), else its file or folder name, and its content hash. A harness is named by its
+/// file (its id), with its title as its words and its version.
 pub fn workspace_listed(
     root: &Path,
     w: &WorkspaceItem,
@@ -997,8 +1018,34 @@ pub fn workspace_listed(
     let mut item = ListedItem::new(w.path.clone(), w.kind, field("name").unwrap_or(stem));
     item.description = field("description");
     item.version = field("version");
+    if w.kind == ItemKind::Harness {
+        let (title, version) = harness_words(&root.join(&w.file));
+        item.description = title;
+        item.version = version;
+    }
     item.hash = Some(hash);
     Ok(item)
+}
+
+/// A harness file's title and version, when it reads as JSON. A file that doesn't is still an
+/// item; the catalog says why it can't be used.
+pub fn harness_words(path: &Path) -> (Option<String>, Option<String>) {
+    let v: Option<Value> = sy_model::text::read_to_string_capped(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok());
+    let title = v
+        .as_ref()
+        .and_then(|v| v.get("title"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let version = v
+        .as_ref()
+        .and_then(|v| v.get("version"))
+        .and_then(Value::as_u64)
+        .map(|n| n.to_string());
+    (title, version)
 }
 
 /// An item's content hash inside a tree, as `sources.lock` pins it

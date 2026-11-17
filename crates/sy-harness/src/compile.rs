@@ -1155,6 +1155,7 @@ fn skeleton(role: &Role, output: &str, terms: &[String]) -> Option<Harness> {
             domain,
             area: area.to_owned(),
             output: tail.to_owned(),
+            kind: None,
             triggers: terms.to_vec(),
             terms: terms.to_vec(),
         },

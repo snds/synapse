@@ -59,3 +59,43 @@ fn an_item_holding_a_symlink_is_left_out_and_named() {
         l.notes
     );
 }
+
+/// L4.1: a source's `harnesses/*.json` are harness items, named by their file, with their title
+/// and version; the catalog reads one where the listing left it, and refuses a changed or
+/// symlinked one.
+#[test]
+fn a_sources_harnesses_are_listed_and_read_in_place() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("src");
+    copy_tree(&fixture("skills-repo"), &dir);
+    std::fs::create_dir_all(dir.join("harnesses")).unwrap();
+    let text = r#"{"id": "spec.review", "title": "Spec review", "version": 2}"#;
+    std::fs::write(dir.join("harnesses/spec.review.json"), text).unwrap();
+    let cx = context(t.path());
+    let s = source("src", SourceKind::GitRepo, dir.to_str().unwrap());
+    let l = sy_source::list(&s, &cx).unwrap();
+    let h = item(&l, "harnesses/spec.review.json");
+    assert_eq!(h.kind, ItemKind::Harness);
+    assert_eq!(h.name, "spec.review");
+    assert_eq!(h.description.as_deref(), Some("Spec review"));
+    assert_eq!(h.version.as_deref(), Some("2"));
+    let read = sy_source::read_listed(&s, &h.path, h.hash.as_deref(), &cx).unwrap();
+    assert_eq!(read, text);
+    assert!(sy_source::read_listed(&s, "../x.json", None, &cx).is_err());
+    std::fs::write(dir.join("harnesses/spec.review.json"), "{}").unwrap();
+    let changed = sy_source::read_listed(&s, &h.path, h.hash.as_deref(), &cx).unwrap_err();
+    assert!(changed.contains("list it again"), "{changed}");
+    std::os::unix::fs::symlink("/etc/hosts", dir.join("harnesses/hosts.json")).unwrap();
+    let linked = sy_source::read_listed(&s, "harnesses/hosts.json", None, &cx).unwrap_err();
+    assert!(linked.contains("symlink"), "{linked}");
+}
+
+#[test]
+fn a_git_source_not_yet_checked_out_is_not_read() {
+    let t = tempfile::tempdir().unwrap();
+    let cx = context(t.path());
+    let s = source("far", SourceKind::GitRepo, "https://example.org/far.git");
+    let e = sy_source::read_listed(&s, "harnesses/a.json", None, &cx).unwrap_err();
+    assert!(e.contains("not read yet"), "{e}");
+    assert!(!cx.cache.join("git").exists(), "nothing was fetched");
+}

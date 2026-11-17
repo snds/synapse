@@ -1,4 +1,5 @@
 import type { Harnesses, WorkspaceCheck } from "@/lib/harnesses";
+import type { Catalog } from "@/lib/harness-catalog";
 
 /**
  * Sample data for the Harnesses screen in a plain browser: the shapes the service's `harnesses`
@@ -747,3 +748,872 @@ export function sampleHarnessAction(method: string, p: Record<string, unknown>):
   }
   throw new Error(`no sample for ${method}`);
 }
+
+/**
+ * Sample data for the harness catalog (Stage L L4.1, SY-40): the service's `harness_catalog` as it
+ * read `corpus/t2/researcher` on 2026-11-16 (the six library harnesses, four agent apps kept of the
+ * catalog's 39), with sample last runs, and a muted source holding a role harness and a file it
+ * hasn't read yet.
+ */
+export const sampleHarnessCatalog: Catalog = {
+  "entries": [
+    {
+      "id": "visual-qa.review",
+      "title": "A context-bound visual review",
+      "version": 4,
+      "group": "output",
+      "domain": "quality",
+      "output": "visual-review",
+      "origin": {
+        "source": "library",
+        "kind": "library",
+        "path": null
+      },
+      "state": "on",
+      "live": true,
+      "used": true,
+      "reviewed": true,
+      "controls": [],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "Expectations come from the bound context: each names its source and layer; every layer is covered or skipped with a reason; references are opened; the stage and audience are named; IA and content expectations say whom they serve.",
+          "class": "measured",
+          "by": "review.context",
+          "counts": true
+        },
+        {
+          "id": "c2",
+          "level": "must",
+          "statement": "Every interactive element and trigger the context lists has each state it implies (hover, focus, active, disabled where it can be; triggered, and intermediate where it animates), captured and looked at, or skipped with a reason; each says how it's reached.",
+          "class": "measured",
+          "by": "review.states",
+          "counts": true
+        },
+        {
+          "id": "c3",
+          "level": "must",
+          "statement": "Each finding rests on a capture with enough resolution for the detail it judges, at the scale it was looked at; a call the capture can't support is inconclusive.",
+          "class": "measured",
+          "by": "review.resolution",
+          "counts": true
+        },
+        {
+          "id": "c4",
+          "level": "must",
+          "statement": "Each finding says its class (visual, implementation, technical, solution risk), its layer, its expected result's source, what was seen and what to do; fidelity cites the reference it was judged against, and severity follows the stage.",
+          "class": "measured",
+          "by": "review.findings",
+          "counts": true
+        },
+        {
+          "id": "c5",
+          "level": "must-not",
+          "statement": "No finding is dropped or downgraded without the owner's sign-off.",
+          "class": "person",
+          "by": "the owner",
+          "counts": true
+        },
+        {
+          "id": "c6",
+          "level": "must",
+          "statement": "Every expectation inferred from the context is answered: met, with the captured states that show it; an issue, with its findings; or inconclusive, with a reason. Motion is judged from frames (`vqa motion`), never from a still.",
+          "class": "measured",
+          "by": "review.expectations",
+          "counts": true
+        },
+        {
+          "id": "c7",
+          "level": "must",
+          "statement": "Every capture the review lists is present and verified, and each intermediate state differs from its triggered and default states.",
+          "class": "measured",
+          "by": "vqa.review-captures",
+          "counts": false
+        }
+      ],
+      "supports": [
+        {
+          "kind": "check",
+          "name": "review.context",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "review.states",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "review.resolution",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "review.findings",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "review.expectations",
+          "from": "built in"
+        }
+      ],
+      "gaps": 13,
+      "last_run": null,
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+          "can_block": true
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude desktop app (chat)",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor (editor and agent)",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex CLI and desktop",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    },
+    {
+      "id": "design-system.component-spec",
+      "title": "A design-system component spec",
+      "version": 1,
+      "group": "output",
+      "domain": "design",
+      "output": "component-spec",
+      "origin": {
+        "source": "library",
+        "kind": "library",
+        "path": null
+      },
+      "state": "on",
+      "live": true,
+      "used": true,
+      "reviewed": true,
+      "controls": [],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "The spec states what the component is for and when not to use it, naming the component to use instead.",
+          "class": "judged",
+          "by": "a judge",
+          "counts": false
+        },
+        {
+          "id": "c2",
+          "level": "must",
+          "statement": "The anatomy lists every part, each as a named slot marked required or optional, with what it may contain.",
+          "class": "measured",
+          "by": "ds.spec-anatomy",
+          "counts": false
+        },
+        {
+          "id": "c3",
+          "level": "must",
+          "statement": "Every variant and every state is listed, with a matrix of the combinations that are valid and the ones that are not.",
+          "class": "measured",
+          "by": "ds.spec-state-matrix",
+          "counts": false
+        },
+        {
+          "id": "c4",
+          "level": "must",
+          "statement": "Every visual value references a semantic or component token, never a primitive or a raw value.",
+          "class": "measured",
+          "by": "values.on-token",
+          "counts": true
+        },
+        {
+          "id": "c5",
+          "level": "must",
+          "statement": "Accessibility is specified per state: role, accessible name, keyboard behavior, focus order and contrast, with the success criteria each meets.",
+          "class": "measured",
+          "by": "a11y.spec-per-state",
+          "counts": false
+        },
+        {
+          "id": "c6",
+          "level": "must",
+          "statement": "The prop API matches the design: every variant and state maps to a prop or a derived state, using the names and defaults the code uses.",
+          "class": "measured",
+          "by": "ds.design-code-parity",
+          "counts": false
+        },
+        {
+          "id": "c8",
+          "level": "must-not",
+          "statement": "No behavior the component has is left out of the spec.",
+          "class": "person",
+          "by": "the owner",
+          "counts": true
+        }
+      ],
+      "supports": [
+        {
+          "kind": "check",
+          "name": "values.on-token",
+          "from": "built in"
+        }
+      ],
+      "gaps": 12,
+      "last_run": null,
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+          "can_block": true
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude desktop app (chat)",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor (editor and agent)",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex CLI and desktop",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    },
+    {
+      "id": "visual-qa.literal",
+      "title": "A literal visual match",
+      "version": 1,
+      "group": "output",
+      "domain": "quality",
+      "output": "capture-match",
+      "origin": {
+        "source": "library",
+        "kind": "library",
+        "path": null
+      },
+      "state": "on",
+      "live": true,
+      "used": true,
+      "reviewed": true,
+      "controls": [],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "The capture is of the build under review, with its provenance: app, build, viewport, theme and time.",
+          "class": "measured",
+          "by": "capture.provenance",
+          "counts": true
+        },
+        {
+          "id": "c2",
+          "level": "must",
+          "statement": "Every region matches the reference within the threshold scouted from the reference itself.",
+          "class": "measured",
+          "by": "vqa.literal-diff",
+          "counts": false
+        },
+        {
+          "id": "c3",
+          "level": "must",
+          "statement": "Text in the capture reads the same as in the reference.",
+          "class": "measured",
+          "by": "vqa.ocr-match",
+          "counts": false
+        },
+        {
+          "id": "c4",
+          "level": "must",
+          "statement": "The check catches every defect planted in a copy of the reference.",
+          "class": "measured",
+          "by": "vqa.planted-defect",
+          "counts": false
+        },
+        {
+          "id": "c5",
+          "level": "must-not",
+          "statement": "No difference is waved through as expected without the owner's sign-off.",
+          "class": "person",
+          "by": "the owner",
+          "counts": true
+        }
+      ],
+      "supports": [
+        {
+          "kind": "check",
+          "name": "capture.provenance",
+          "from": "built in"
+        }
+      ],
+      "gaps": 8,
+      "last_run": {
+        "run": "run-3f0e9d1a77b2c401",
+        "result": "blocked",
+        "blocked": "needs-person",
+        "at": "2026-11-16T18:02:00-08:00"
+      },
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+          "can_block": true
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude desktop app (chat)",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor (editor and agent)",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex CLI and desktop",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    },
+    {
+      "id": "research.finding",
+      "title": "A research finding",
+      "version": 1,
+      "group": "output",
+      "domain": "research",
+      "output": "finding",
+      "origin": {
+        "source": "library",
+        "kind": "library",
+        "path": null
+      },
+      "state": "on",
+      "live": true,
+      "used": true,
+      "reviewed": true,
+      "controls": [
+        "03-skills/literature-review/SKILL.md",
+        "03-skills/research-methods/SKILL.md"
+      ],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "Every claim cites a source, and every cited source resolves.",
+          "class": "measured",
+          "by": "research.citations-resolve",
+          "counts": true
+        },
+        {
+          "id": "c2",
+          "level": "must",
+          "statement": "Every source has a date, and every dated claim says as of when.",
+          "class": "measured",
+          "by": "research.dates",
+          "counts": true
+        },
+        {
+          "id": "c3",
+          "level": "must",
+          "statement": "The finding states its confidence: low, medium or high.",
+          "class": "measured",
+          "by": "research.confidence-stated",
+          "counts": true
+        },
+        {
+          "id": "c4",
+          "level": "must-not",
+          "statement": "No quote runs longer than 15 words.",
+          "class": "measured",
+          "by": "research.quote-length",
+          "counts": true
+        },
+        {
+          "id": "c5",
+          "level": "must",
+          "statement": "Each claim is supported by the source it cites.",
+          "class": "judged",
+          "by": "a judge",
+          "counts": false
+        }
+      ],
+      "supports": [
+        {
+          "kind": "reading",
+          "name": "03-skills/research-methods/SKILL.md",
+          "from": "workspace"
+        },
+        {
+          "kind": "reading",
+          "name": "03-skills/literature-review/SKILL.md",
+          "from": "workspace"
+        },
+        {
+          "kind": "check",
+          "name": "research.citations-resolve",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "research.dates",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "research.confidence-stated",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "research.quote-length",
+          "from": "built in"
+        }
+      ],
+      "gaps": 4,
+      "last_run": {
+        "run": "run-c517c0ba11a5a24b",
+        "result": "pass",
+        "blocked": null,
+        "at": "2026-11-16T16:10:00-08:00"
+      },
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+          "can_block": true
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude desktop app (chat)",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor (editor and agent)",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex CLI and desktop",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    },
+    {
+      "id": "ui.screen",
+      "title": "A UI screen",
+      "version": 1,
+      "group": "output",
+      "domain": "design",
+      "output": "screen",
+      "origin": {
+        "source": "library",
+        "kind": "library",
+        "path": null
+      },
+      "state": "on",
+      "live": true,
+      "used": true,
+      "reviewed": true,
+      "controls": [],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "The screen is built from the target system's components, not hand-drawn lookalikes.",
+          "class": "measured",
+          "by": "design.library-instances",
+          "counts": true
+        },
+        {
+          "id": "c2",
+          "level": "must",
+          "statement": "Every color, space and type value comes from the target system's tokens.",
+          "class": "measured",
+          "by": "values.on-token",
+          "counts": true
+        },
+        {
+          "id": "c3",
+          "level": "must",
+          "statement": "Text meets APCA Bronze: Lc 75 under 16 px, Lc 60 at 16 px and above.",
+          "class": "measured",
+          "by": "a11y.contrast-apca",
+          "counts": true
+        },
+        {
+          "id": "c4",
+          "level": "must",
+          "statement": "The text levels read apart as drawn: each level at least Lc 12 from the next, and none overlapping.",
+          "class": "measured",
+          "by": "emphasis.drawn-levels",
+          "counts": true
+        },
+        {
+          "id": "c5",
+          "level": "must",
+          "statement": "Every state the screen can be in is drawn: empty, loading, error and full.",
+          "class": "measured",
+          "by": "ux.state-matrix",
+          "counts": true
+        }
+      ],
+      "supports": [
+        {
+          "kind": "check",
+          "name": "design.library-instances",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "values.on-token",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "a11y.contrast-apca",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "emphasis.drawn-levels",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "ux.state-matrix",
+          "from": "built in"
+        }
+      ],
+      "gaps": 13,
+      "last_run": {
+        "run": "run-77aa00bb11cc22dd",
+        "result": "pass",
+        "blocked": null,
+        "at": "2026-11-10T09:30:00-08:00"
+      },
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+          "can_block": true
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude desktop app (chat)",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor (editor and agent)",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex CLI and desktop",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    },
+    {
+      "id": "qa.close-out",
+      "title": "qa.close-out",
+      "version": 0,
+      "group": "output",
+      "domain": "",
+      "output": "",
+      "origin": {
+        "source": "design-kit",
+        "kind": "git-repo",
+        "path": "harnesses/qa.close-out.json"
+      },
+      "state": "muted",
+      "live": false,
+      "used": false,
+      "reviewed": false,
+      "controls": [],
+      "gates": [],
+      "supports": [],
+      "gaps": 0,
+      "last_run": null,
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code",
+          "can_block": false
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude Desktop",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex",
+          "can_block": false
+        }
+      ],
+      "problem": "design-kit: not read yet; list the source"
+    },
+    {
+      "id": "design.engineer",
+      "title": "Design engineer",
+      "version": 2,
+      "group": "role",
+      "domain": "design",
+      "output": "component",
+      "origin": {
+        "source": "design-kit",
+        "kind": "git-repo",
+        "path": "harnesses/design.engineer.json"
+      },
+      "state": "muted",
+      "live": false,
+      "used": false,
+      "reviewed": false,
+      "controls": [
+        "03-skills/design-engineer/SKILL.md"
+      ],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "Every colour, space and radius is bound to a semantic token.",
+          "class": "measured",
+          "by": "values.on-token",
+          "counts": true
+        },
+        {
+          "id": "c2",
+          "level": "must-not",
+          "statement": "No raw colour values in the component.",
+          "class": "person",
+          "by": "the owner",
+          "counts": true
+        }
+      ],
+      "supports": [
+        {
+          "kind": "reading",
+          "name": "03-skills/design-engineer/SKILL.md",
+          "from": "workspace"
+        },
+        {
+          "kind": "check",
+          "name": "values.on-token",
+          "from": "built in"
+        }
+      ],
+      "gaps": 0,
+      "last_run": null,
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code",
+          "can_block": false
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude Desktop",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    },
+    {
+      "id": "workspace.correction",
+      "title": "Synapse's own change",
+      "version": 1,
+      "group": "own",
+      "domain": "workspace",
+      "output": "correction",
+      "origin": {
+        "source": "library",
+        "kind": "library",
+        "path": null
+      },
+      "state": "on",
+      "live": true,
+      "used": true,
+      "reviewed": true,
+      "controls": [],
+      "gates": [
+        {
+          "id": "c1",
+          "level": "must",
+          "statement": "The change names the workspace rule it serves, and that rule is one of the workspace's own organising rules, not a project's.",
+          "class": "measured",
+          "by": "workspace.rule-named",
+          "counts": true
+        },
+        {
+          "id": "c2",
+          "level": "must",
+          "statement": "Every file the change touches is in the workspace's own folders: no project file, no project code, nothing the policy chain protects.",
+          "class": "measured",
+          "by": "workspace.own-folders",
+          "counts": true
+        },
+        {
+          "id": "c3",
+          "level": "must",
+          "statement": "Every file the change adds or edits sits where the routing map says its kind belongs.",
+          "class": "measured",
+          "by": "workspace.routed",
+          "counts": true
+        },
+        {
+          "id": "c4",
+          "level": "must",
+          "statement": "No generated file, and no generated section of a file, is edited by hand.",
+          "class": "measured",
+          "by": "workspace.no-generated-edit",
+          "counts": true
+        },
+        {
+          "id": "c5",
+          "level": "must",
+          "statement": "Links and the registry still validate after the change: no new link dangles, nothing still points at a removed file, and every edited data file and frontmatter block still reads.",
+          "class": "measured",
+          "by": "workspace.links-validate",
+          "counts": true
+        },
+        {
+          "id": "c6",
+          "level": "must",
+          "statement": "The files every session loads stay inside their token budget.",
+          "class": "measured",
+          "by": "workspace.auto-load-budget",
+          "counts": true
+        },
+        {
+          "id": "c7",
+          "level": "must",
+          "statement": "Any rule added to session start carries a token budget, a scope and an end date inside the policy's limits.",
+          "class": "measured",
+          "by": "workspace.session-rule-limits",
+          "counts": true
+        },
+        {
+          "id": "c8",
+          "level": "must",
+          "statement": "The change carries a guess, a test and a window, so the change evaluator can judge it later.",
+          "class": "measured",
+          "by": "workspace.guess-test-window",
+          "counts": true
+        }
+      ],
+      "supports": [
+        {
+          "kind": "check",
+          "name": "workspace.rule-named",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.own-folders",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.routed",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.no-generated-edit",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.links-validate",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.auto-load-budget",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.session-rule-limits",
+          "from": "built in"
+        },
+        {
+          "kind": "check",
+          "name": "workspace.guess-test-window",
+          "from": "built in"
+        }
+      ],
+      "gaps": 10,
+      "last_run": {
+        "run": "run-9a1b2c3d4e5f6071",
+        "result": "pass",
+        "blocked": null,
+        "at": "2026-11-16T14:20:00-08:00"
+      },
+      "surfaces": [
+        {
+          "surface": "claude-code",
+          "label": "Claude Code (terminal, desktop Code tab, IDE extension)",
+          "can_block": true
+        },
+        {
+          "surface": "claude-desktop",
+          "label": "Claude desktop app (chat)",
+          "can_block": false
+        },
+        {
+          "surface": "cursor",
+          "label": "Cursor (editor and agent)",
+          "can_block": false
+        },
+        {
+          "surface": "codex",
+          "label": "Codex CLI and desktop",
+          "can_block": false
+        }
+      ],
+      "problem": null
+    }
+  ],
+  "sources": 2,
+  "week": {
+    "runs": 38,
+    "passed": 36,
+    "failed": 0,
+    "blocked": 2
+  }
+};

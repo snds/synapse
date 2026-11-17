@@ -96,5 +96,5 @@ Without `--db` it works in memory, so it never touches the tray service's index 
 - **L3.3, summaries:** a parser `Update` carries `items`, the items a batch changed; regenerate those.
 - **L3.4, directions:** a step names an item; `item_for_file` and `item` find it, and its `hash` is the step's hash.
 - **L3.6, organising checks:** read the items with `items`, and the files with `Index::files`.
-- **L4.1, the catalog:** harness items are rows of their kinds.
+- **L4.1, the catalog:** harness items are rows of their kinds. A workspace's `harnesses/<id>.json` and a source's `harnesses/*.json` are items of kind `harness`, named by their file, with their title and version ([harness-catalog.md](harness-catalog.md)).
 - **L5.5, claims on context items:** an item's key is `source` plus `path`. Built: `Index::claim_item` finds a workspace item by key, file or name ([claims.md](claims.md)).

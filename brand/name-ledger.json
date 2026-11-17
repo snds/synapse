@@ -158,6 +158,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/harness-catalog.test.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/prefs-words.ts",
    "kinds": {
     "mention": 1
@@ -204,6 +211,20 @@
    "kinds": {
     "mention": 6,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/mock/harnesses.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/harnesses/catalog/CatalogView.tsx",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -459,6 +480,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-harness/src/catalog.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/checks.rs",
    "kinds": {
     "mention": 2
@@ -481,6 +509,13 @@
   {
    "root": "repo",
    "path": "crates/sy-harness/src/library.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/src/model.rs",
    "kinds": {
     "mention": 1
    }
@@ -511,6 +546,13 @@
    "path": "crates/sy-harness/src/steward/policy.rs",
    "kinds": {
     "mention": 11
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/tests/catalog.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -1049,6 +1091,13 @@
    "path": "docs/model/handoffs.md",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/harness-catalog.md",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1660,6 +1709,13 @@
     "mention": 1,
     "path": 1,
     "route": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "schemas/v1/harness.schema.json",
+   "kinds": {
+    "mention": 1
    }
   },
   {

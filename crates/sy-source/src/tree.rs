@@ -133,12 +133,8 @@ impl Held {
     }
 }
 
-/// Brings the cache's checkout of `url` up to `git_ref` (the remote's default branch when none):
-/// it fetches the one commit, checks it out detached, and removes anything else in the folder.
-pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checkout, String> {
-    if url.starts_with('-') || git_ref.is_some_and(|r| r.starts_with('-')) {
-        return Err(format!("{url}: a location or ref can't start with '-'"));
-    }
+/// The cache folder that holds the checkout of `url` at `git_ref`.
+pub fn checkout_dir(url: &str, git_ref: Option<&str>, cx: &Context) -> PathBuf {
     let key = {
         let mut h = Sha256::new();
         h.update(url.as_bytes());
@@ -150,7 +146,16 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     };
-    let dir = cx.cache.join("git").join(key);
+    cx.cache.join("git").join(key)
+}
+
+/// Brings the cache's checkout of `url` up to `git_ref` (the remote's default branch when none):
+/// it fetches the one commit, checks it out detached, and removes anything else in the folder.
+pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checkout, String> {
+    if url.starts_with('-') || git_ref.is_some_and(|r| r.starts_with('-')) {
+        return Err(format!("{url}: a location or ref can't start with '-'"));
+    }
+    let dir = checkout_dir(url, git_ref, cx);
     // One reader at a time per folder: a second list of the same source waits here rather than
     // moving the folder under the first (L2.1 left the cache unlocked).
     let held = Held::take(&dir)?;
