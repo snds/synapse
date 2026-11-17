@@ -109,7 +109,7 @@ Each app's status has `state` (`idle`, `not_installed`, `off`, `up_to_date`, `av
 The home-server screen shows, per app: its name, the running version, and the state.
 It offers **Check for updates** always, **Restart to update** when `state` is `available` (with `offered`), and **Roll back** when `previous` is set.
 `off` and `error` are one line each. `not_installed` means no container on the server is labelled for the app.
-The engine needs nothing more from the screen; the screen itself waits for Settings (SY-90, L5.19).
+Built in L5.19 as the Devices place's Home server view (`/devices?view=server`), through `server_check`, `server_update` and `server_rollback` ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)).
 
 ## Turning it on for Warpcore
 

@@ -5757,6 +5757,7 @@ dependencies = [
  "sy-os",
  "sy-overlap",
  "sy-plan",
+ "sy-relay",
  "sy-route",
  "sy-session",
  "sy-source",

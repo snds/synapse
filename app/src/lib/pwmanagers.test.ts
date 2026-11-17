@@ -44,3 +44,12 @@ test("the sample saves to a ready manager and refuses a locked one", async () =>
   await assert.rejects(c.save("bitwarden", "w"), /locked/);
   await assert.rejects(c.save("lockdown", "w"), /isn't ready/);
 });
+
+test("pairing asks Lockdown's second approval, and only its no stops the join (L5.19)", async () => {
+  const { pairingGoesAhead, secondApproval } = await import("./pwmanagers.ts");
+  assert.equal(pairingGoesAhead("approved"), true);
+  assert.equal(pairingGoesAhead("not-asked"), true);
+  assert.equal(pairingGoesAhead("refused"), false);
+  // Outside the app there is no Lockdown to ask.
+  assert.equal(await secondApproval({ workspace: "w", device: "iPhone", kind: "phone", phrase: "a b c d" }), "not-asked");
+});

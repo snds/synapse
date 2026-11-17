@@ -9045,14 +9045,7 @@ fn sessions_hook(
             let started = std::time::Instant::now();
             let answer = match sy_session::score::check_paths(store, &id, &[path.to_owned()]) {
                 Ok(verdict) if !verdict.paused.is_empty() => {
-                    let p = &verdict.paused[0];
-                    (
-                        2,
-                        format!(
-                            "Synapse paused writes to {} for this session. {} Wait for it to merge, take other work that doesn't touch this file, or write a handoff and stop. A person can put this session first in the app.",
-                            p.path, p.why
-                        ),
-                    )
+                    (2, sy_session::contend::enforced_stop(&verdict.paused[0]))
                 }
                 // Fails open: a check that can't run lets the write through.
                 _ => (0, String::new()),
@@ -9248,14 +9241,7 @@ fn harness_gate_events(
 
 /// The warning an advised app's session hears at its next prompt (D266, L5.6).
 fn advised_warning(paused: &[sy_session::registry::Paused]) -> String {
-    let lines: Vec<String> = paused
-        .iter()
-        .map(|p| format!("- {}: {}", p.path, p.why))
-        .collect();
-    format!(
-        "Synapse: another session continues on files you want. Don't write them for now:\n{}\nYour app can't be paused, so this is a warning. A commit that touches them will be stopped. Take other work, wait, or write a handoff and stop. A person can put this session first in the app.",
-        lines.join("\n")
-    )
+    sy_session::contend::advised_warning(paused)
 }
 
 /// `sy sessions lease …` (Stage L items L5.4 and L5.6): take, renew and release leases, and list

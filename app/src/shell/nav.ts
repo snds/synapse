@@ -13,7 +13,8 @@ export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
   | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices"
   | "sources"
-  | "workspace";
+  | "workspace"
+  | "coordination";
 
 export type PlaceItem = {
   id: Place;
@@ -44,6 +45,8 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
   { group: "Work", items: [
     { id: "projects", label: "Projects", icon: "roadmap" },
     { id: "history", label: "History", icon: "recently-viewed" },
+    // Coordination (Stage L item L5.19, D247; DESIGN-L §2 place 6): live sessions, claims, handoffs.
+    { id: "coordination", label: "Coordination", icon: "partnership" },
   ] },
   { group: "Agents", items: [
     { id: "agents", label: "Agents", icon: "bot" },
@@ -67,6 +70,7 @@ export const ADDRESS: Record<Place, string> = {
   devices: "/devices",
   sources: "/sources",
   workspace: "/workspace",
+  coordination: "/coordination",
 };
 
 /** The place an address belongs to; an address with no place reads as the Overview, as it always has. */

@@ -556,6 +556,26 @@ pub fn phones(store: &Store) -> Result<Vec<Phone>, String> {
         .collect()
 }
 
+/// When this hub last sent each phone its view, in seconds since 1970: a phone's last sync, as
+/// the Devices list shows it (L5.19).
+pub fn last_sent(store: &Store) -> Result<BTreeMap<String, u64>, String> {
+    if !store.db().exists() {
+        return Ok(BTreeMap::new());
+    }
+    let conn = store.open()?;
+    let mut stmt = conn
+        .prepare("SELECT device, at FROM phone_sent")
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))
+        })
+        .map_err(err)?
+        .collect::<Result<BTreeMap<_, _>, _>>()
+        .map_err(err)?;
+    Ok(rows)
+}
+
 /// Whether a frame comes from a phone this hub trusts: its sender, when it does.
 pub fn from_phone(store: &Store, frame: &[u8]) -> Result<Option<Phone>, String> {
     let Some((from, _)) = seal::peek(frame) else {

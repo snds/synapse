@@ -114,6 +114,27 @@ const ALLOWED: &[&str] = &[
     "devices",
     // Device removal (L5.18, SY-70).
     "device_remove",
+    // A sign-in request from the fallback sign-in page, answered here (L5.16, L5.19).
+    "pair_answer",
+    // The Coordination place (L5.19, SY-60 to SY-64): live sessions, claims, a collision, handoffs
+    // and the family tree; offering and cancelling a handoff.
+    "coord_sessions",
+    "coord_claims",
+    "coord_collision",
+    "coord_handoffs",
+    "coord_family",
+    "handoff_offer",
+    "handoff_cancel",
+    // Sync and the relay (L5.19, SY-71 and SY-72): the relay choice, the transport, the git bundle
+    // store, and the home server's app updates.
+    "relay_state",
+    "relay_choose",
+    "relay_forget",
+    "relay_bundles",
+    "transport_status",
+    "server_check",
+    "server_update",
+    "server_rollback",
     // Methods the window already calls that L5.15 (SY-74) and L7.3 (SY-52) left off the list.
     "recovery_state",
     "recovery_make",
@@ -516,6 +537,31 @@ async fn pw_save(manager: String, workspace: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Lockdown's second approval for a device joining (L5.17, wired by L5.19): asked when the person
+/// says the words match, before pairing finishes. `not-asked` when Lockdown isn't there or doesn't
+/// give second approvals; then pairing goes ahead on the person's own approval.
+#[tauri::command]
+async fn pw_second_approval(
+    workspace: String,
+    device: String,
+    kind: String,
+    phrase: String,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let ask = pwmanagers::lockdown::DeviceAsk {
+            workspace,
+            device,
+            kind,
+            phrase,
+        };
+        let tools = pwmanagers::Tools::here();
+        let answer = pwmanagers::lockdown::second_approval(tools.lockdown.as_ref(), &ask);
+        serde_json::to_value(answer).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Sends the window every change in what's waiting (`sy:approvals`), and a notification for a new
 /// call while the window isn't in front.
 fn follow_approvals(app: tauri::AppHandle) {
@@ -767,6 +813,7 @@ pub fn run() {
             identity_forget,
             pw_managers,
             pw_save,
+            pw_second_approval,
             update_commands::update_status,
             update_commands::update_check,
             update_commands::update_restart,

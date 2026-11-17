@@ -52,6 +52,13 @@ pub fn state(store: &Store) -> Result<Value, String> {
 pub fn make(store: &Store) -> Result<Value, String> {
     let key = DeviceKey::load(store)?;
     let made = kit::make(store, &key, now())?;
+    // The new kit's fleet key joins the relay workspace and the retired one leaves (L5.19).
+    let fleet = made.kit.fleet();
+    crate::sync::after_kit(
+        &fleet.device(),
+        &fleet.public_b64(),
+        made.retired.as_deref(),
+    );
     Ok(json!({
         "fleet": made.kit.fleet().device(),
         "retired": made.retired,

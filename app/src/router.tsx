@@ -2,6 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, redirect
 import { Shell } from "@/components/Shell";
 import * as agents from "@/places/agents";
 import * as checks from "@/places/checks";
+import * as coordination from "@/places/coordination";
 import * as devices from "@/places/devices";
 import * as draft from "@/places/draft";
 import * as graph from "@/places/graph";
@@ -84,6 +85,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: workspaces.CREATE_PATH, validateSearch: workspaces.validateCreateSearch, component: workspaces.CreateView }),
   createRoute({ getParentRoute: () => root, path: welcome.PATH, validateSearch: welcome.validateSearch, component: welcome.View }),
   createRoute({ getParentRoute: () => root, path: start.PATH, validateSearch: start.validateSearch, component: start.View }),
+  createRoute({ getParentRoute: () => root, path: coordination.PATH, validateSearch: coordination.validateSearch, component: coordination.View }),
   createRoute({ getParentRoute: () => root, path: devices.PATH, validateSearch: devices.validateSearch, component: devices.View }),
   createRoute({ getParentRoute: () => root, path: draft.PATH, validateSearch: draft.validateSearch, component: draft.View }),
   createRoute({ getParentRoute: () => root, path: sources.PATH, validateSearch: sources.validateSearch, component: sources.View }),

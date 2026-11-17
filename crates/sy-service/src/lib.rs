@@ -45,7 +45,9 @@ pub mod bridge;
 pub mod cleanup;
 pub mod combine;
 pub mod commit;
+// The Coordination place (Stage L item L5.19, SY-60 to SY-64).
 pub mod conform;
+pub mod coordination;
 pub mod corrections;
 pub mod creates;
 pub mod directions;
@@ -95,6 +97,8 @@ pub mod source_watch;
 pub mod sources;
 pub mod status;
 pub mod summaries;
+// Sync and the relay, wired in (Stage L item L5.19, SY-71 and SY-72).
+pub mod sync;
 pub mod transport;
 pub mod uninstall;
 pub mod upkeep;

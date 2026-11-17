@@ -4,6 +4,8 @@
 
 import { pairingSample } from "./pairing";
 import { recoverySample } from "./recovery";
+import { coordinationSample } from "./coordination";
+import { syncSample } from "./sync";
 import { settingsApi } from "@/mock/settings";
 import { sampleHarnessAction, sampleHarnessCatalog, sampleHarnesses } from "@/mock/harnesses";
 import { sampleHarnessGraph } from "@/mock/harness-graphs";
@@ -695,6 +697,26 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "devices":
     case "device_remove":
       return pairingSample(method, p);
+    case "pair_answer":
+      return pairingSample("pair_start", p);
+    // The Coordination place and sync (L5.19).
+    case "coord_sessions":
+    case "coord_claims":
+    case "coord_collision":
+    case "coord_handoffs":
+    case "coord_family":
+    case "handoff_offer":
+    case "handoff_cancel":
+      return coordinationSample(method, p);
+    case "relay_state":
+    case "relay_choose":
+    case "relay_forget":
+    case "relay_bundles":
+    case "transport_status":
+    case "server_check":
+    case "server_update":
+    case "server_rollback":
+      return syncSample(method, p);
     case "recovery_state":
     case "recovery_make":
     case "recovery_words":

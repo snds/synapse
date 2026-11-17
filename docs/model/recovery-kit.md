@@ -86,6 +86,7 @@ existing workspace, so there is no proposal.
 | L5.18 device removal | Removal re-wraps under the fleet key: the next kit vouches only for the desktops that stay (`kit::make` vouches for every trusted desktop), and `Client::remove` drops a removed desktop's backups on the relay. Rotating a device key keeps the fleet key; rotating the fleet key is "Make a new kit". A desktop removed and restored from the kit comes back as a new device. Built: `kit::revouch` renews the vouches for the desktops that stay ([device-removal.md](device-removal.md)) |
 | L5.19 the Devices place | `recovery_state` for the fleet key line on SY-70 ("On Voyager-2. Backups in Lockdown and your recovery kit") |
 | Whoever wires the relay into the service | After `recovery_make`, call `recover::enroll` with the new fleet key and `Made::retired`; call `recover::backup` on the sync cadence; with the relay's `Client`, `recover::serve_phones` admits restored phones. Until then `recovery_state` answers phones through the pairing mailbox, but can't admit them to the relay |
+| L5.19 | Built: `recovery_make` enrolls the new kit on the relay; each sync round serves restored phones and leaves a backup every 6 hours ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)) |
 
 L5.17 is built: [password-managers.md](password-managers.md).
 

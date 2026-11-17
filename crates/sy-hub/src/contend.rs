@@ -239,6 +239,27 @@ pub fn guard(store: &Store, dir: &Path, staged: &[String]) -> Result<CommitGuard
     Ok(g)
 }
 
+/// What an advised session (D266) is told at its next prompt when what it wants is paused: the
+/// exact words, so the Coordination place (SY-62) shows what the agent hears.
+pub fn advised_warning(paused: &[crate::registry::Paused]) -> String {
+    let lines: Vec<String> = paused
+        .iter()
+        .map(|p| format!("- {}: {}", p.path, p.why))
+        .collect();
+    format!(
+        "Synapse: another session continues on files you want. Don't write them for now:\n{}\nYour app can't be paused, so this is a warning. A commit that touches them will be stopped. Take other work, wait, or write a handoff and stop. A person can put this session first in the app.",
+        lines.join("\n")
+    )
+}
+
+/// What an enforced session's hook says when it stops a write (D266): the exact words.
+pub fn enforced_stop(p: &crate::registry::Paused) -> String {
+    format!(
+        "Synapse paused writes to {} for this session. {} Wait for it to merge, take other work that doesn't touch this file, or write a handoff and stop. A person can put this session first in the app.",
+        p.path, p.why
+    )
+}
+
 /// The commit-msg check: each lease trailer's verdict. A `stale` one means a late commit from an old
 /// holder, which the hook stops; `contested` and `unknown` don't stop it.
 pub fn fence(store: &Store, message: &str) -> Result<Vec<Fence>, String> {

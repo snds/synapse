@@ -49,6 +49,12 @@ pub fn set_relay(r: Relay) {
     *lock(&RELAY) = Some(r);
 }
 
+/// Stops pairing through a relay (Settings forgot it, L5.19).
+pub fn clear_relay() {
+    *lock(&RELAY) = None;
+    *lock(&REVOKER) = None;
+}
+
 /// Runs `f` with the relay's pairing mailbox, when a relay is set up. The recovery kit (L5.15)
 /// answers a phone restoring from it through the same meeting place.
 pub(crate) fn with_mailbox<R>(f: impl FnOnce(&dyn Mailbox) -> R) -> Option<R> {
@@ -80,6 +86,10 @@ pub fn start(store: &Store, workspace: &str) -> Result<Value, String> {
     }
     let t = steady::now();
     let mut offer = Offer::new(store, r.mailbox.as_ref(), &r.url, workspace, t)?;
+    // A desktop that joins signs in to the same relay by itself (L5.11, D270).
+    if let Some(link) = crate::sync::link_for_pairing() {
+        offer = offer.with_relay_link(link);
+    }
     let view = offer.view(t);
     *lock(&LIVE) = Some(offer);
     serde_json::to_value(view).map_err(|e| e.to_string())
@@ -156,6 +166,8 @@ pub fn devices(store: &Store) -> Result<Value, String> {
         "joins": roster::joins(store)?,
         "peers": sy_session::transport::peers(store)?,
         "relay_pending": removal::pending_relay(store)?,
+        // A phone's last sync: when this desktop last sent it its view (L5.19).
+        "phones_sent": sy_session::phone::last_sent(store)?,
     }))
 }
 

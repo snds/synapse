@@ -1580,6 +1580,34 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         | "recovery_save" | "recovery_copy" => {
             crate::recovery::call(&req.method, &req.params).map_err(failed)
         }
+        // The Coordination place (L5.19, SY-60 to SY-64): read-only views of the hub, and cancelling
+        // a handoff. A new handoff's baton change is saved here as a proposal for review.
+        "coord_sessions" | "coord_claims" | "coord_collision" | "coord_handoffs"
+        | "coord_family" | "handoff_cancel" => {
+            crate::coordination::call(&req.method, &req.params).map_err(failed)
+        }
+        "handoff_offer" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let o = crate::coordination::offer_params(&req.params).map_err(failed)?;
+            let hub = crate::coordination::store().map_err(failed)?;
+            let (h, proposal) = crate::coordination::offer(&hub, &root, &o).map_err(failed)?;
+            let saved = match (proposal, shared.store.as_ref()) {
+                (Some(p), Some(store)) => {
+                    let created =
+                        chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                    Some(saved_json(&store.save(&p, &created).map_err(failed)?, true))
+                }
+                _ => None,
+            };
+            Ok(json!({"handoff": h, "proposal": saved}))
+        }
+        // Sync and the relay (L5.19, SY-71 and SY-72): the relay choice, the transport, the git
+        // bundle store and the home server's app updates. Sign-in requests come with `relay_state`.
+        "relay_state" | "relay_choose" | "relay_forget" | "relay_bundles" | "transport_status"
+        | "server_check" | "server_update" | "server_rollback" => {
+            let access = sy_access::daemon::data_dir().unwrap_or_default();
+            crate::sync::call(&req.method, &req.params, &access).map_err(failed)
+        }
         "session_pin" => {
             let id = param(&req.params, "id")?;
             let on = req
