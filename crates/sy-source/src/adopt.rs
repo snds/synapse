@@ -13,7 +13,8 @@
 //!    - the hash is still the one the person saw ([`Answer::hash`]): the bytes they consent to are
 //!      the bytes written;
 //!    - nothing stopped the gate ([`Gate::blocked`]): hidden text (LS4, X7), a file that isn't
-//!      text in a copy, a place that is taken, a source with nothing to pin;
+//!      text in a copy, a place that is taken, a source with nothing to pin (a local folder that
+//!      isn't a git repository is pinned by its hash alone, `version: "hash:<hash>"`);
 //!    - every hook, MCP server and script has the person's yes ([`Answer::consent`]). Each is
 //!      refused until it gets one (LS3).
 //!
@@ -444,11 +445,20 @@ fn build(
     }
     let files = files_of(&got.path)?;
     let commit = got.commit.clone().or_else(|| listing.commit.clone());
-    let version = got
+    let mut version = got
         .version
         .clone()
         .or_else(|| item.version.clone())
         .or_else(|| listing.version.clone());
+    // A local folder that isn't a git repository has no commit or version: it is pinned by its
+    // hash alone (L2.5 settles L2.1 against L2.4; `sy_model::sources::hash_pin`).
+    if commit.is_none()
+        && version.is_none()
+        && item.remote.is_none()
+        && matches!(Where::of(&source.location, cx), Ok(Where::Folder(_)))
+    {
+        version = Some(sy_model::sources::hash_pin(&got.hash));
+    }
 
     let mut blocked = Vec::new();
     let place = match (&existing, mode) {
@@ -602,8 +612,7 @@ fn build(
     }
     if commit.is_none() && version.is_none() {
         blocked.push(format!(
-            "{} has no commit or version to pin it to. Make the folder a git repository, then \
-             adopt again.",
+            "{} has no commit or version to pin it to.",
             source.id
         ));
     }
@@ -783,7 +792,7 @@ fn is_notice(name: &str) -> bool {
 }
 
 /// The item's licence, and the notice files beside its licence that the copy doesn't hold already.
-fn licence_of(
+pub(crate) fn licence_of(
     source: &Source,
     item: &Item,
     cx: &Context,

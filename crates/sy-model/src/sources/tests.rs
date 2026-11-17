@@ -529,3 +529,90 @@ fn hashes_of_bytes_not_yet_written_match_the_hash_on_disk() {
         content_hash(&skill).unwrap()
     );
 }
+
+/// L2.5 / L6.8: Create adds a permanent ID line to every markdown file it writes, adopted copies
+/// too, while the pin is the hash of the source's bytes. That line alone is not drift.
+#[test]
+fn a_copy_with_only_creates_id_line_still_matches_its_pin() {
+    let d = tempfile::tempdir().unwrap();
+    let skill = d.path().join("03-skills/figma-use");
+    std::fs::create_dir_all(skill.join("refs")).unwrap();
+    let upstream_skill = "---\nname: figma-use\nmetadata:\n  tier: spoke\n---\n# Figma use\n";
+    let upstream_ref = "# A reference\n";
+    std::fs::write(skill.join("SKILL.md"), upstream_skill).unwrap();
+    std::fs::write(skill.join("refs/a.md"), upstream_ref).unwrap();
+    std::fs::write(skill.join("refs/data.json"), "{}\n").unwrap();
+    let pinned = content_hash(&skill).unwrap();
+    let mut lock = parse(CANONICAL).unwrap();
+    let entry = &mut lock.entries[0];
+    entry.hash = pinned.clone();
+
+    // Create's ID lines: under the skill's metadata, and a new block on a note without one.
+    std::fs::write(
+        skill.join("SKILL.md"),
+        crate::id::with_id(upstream_skill, "n-7f3k9q2m"),
+    )
+    .unwrap();
+    std::fs::write(
+        skill.join("refs/a.md"),
+        crate::id::with_id(upstream_ref, "n-v1jhd2e8"),
+    )
+    .unwrap();
+    assert_ne!(content_hash(&skill).unwrap(), pinned);
+    assert_eq!(entry.check(d.path()).unwrap(), HashCheck::Matches);
+
+    // Any other edit is still drift, ID line or not.
+    std::fs::write(
+        skill.join("refs/a.md"),
+        crate::id::with_id("# A reference, edited\n", "n-v1jhd2e8"),
+    )
+    .unwrap();
+    assert!(matches!(
+        entry.check(d.path()).unwrap(),
+        HashCheck::Differs { .. }
+    ));
+
+    // A one-file item: the same.
+    let one = d.path().join("rules/style.md");
+    std::fs::create_dir_all(one.parent().unwrap()).unwrap();
+    std::fs::write(&one, "---\ndescription: x\n---\nBe brief.\n").unwrap();
+    entry.hash = content_hash(&one).unwrap();
+    entry.path = Some("rules/style.md".to_owned());
+    std::fs::write(
+        &one,
+        crate::id::with_id("---\ndescription: x\n---\nBe brief.\n", "n-7f3k9q2m"),
+    )
+    .unwrap();
+    assert_eq!(entry.check(d.path()).unwrap(), HashCheck::Matches);
+}
+
+/// L2.5 settles L2.1 against L2.4: a local folder that isn't a git repository is pinned by its
+/// hash alone, written as `version: "hash:<hash>"`, with no schema change. The version must name
+/// the entry's own hash.
+#[test]
+fn a_folder_item_is_pinned_by_its_hash_alone() {
+    let mut v: Value = serde_json::from_str(CANONICAL).unwrap();
+    let e = &mut v["entries"][0];
+    let hash = e["hash"].as_str().unwrap().to_owned();
+    e.as_object_mut().unwrap().remove("commit");
+    e["version"] = json!(hash_pin(&hash));
+    let lock = parse(&v.to_string()).expect("a hash-only pin reads");
+    assert!(lock.entries[0].pinned_by_hash());
+    assert_eq!(
+        lock.entries[0].version.as_deref(),
+        Some(format!("hash:{hash}").as_str())
+    );
+    assert!(!parse(CANONICAL).unwrap().entries[0].pinned_by_hash());
+
+    v["entries"][0]["version"] = json!(hash_pin(
+        "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    ));
+    let err = parse(&v.to_string()).unwrap_err();
+    assert!(
+        err.problems
+            .iter()
+            .any(|p| p.contains("pins a different hash")),
+        "{:?}",
+        err.problems
+    );
+}

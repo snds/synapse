@@ -27,7 +27,7 @@ The record's `origin` says which layer made the change, so the evaluator can jud
 | `grow` | The agent, for the growth loop, when its `effect` says so |
 | `combine` | The agent, combining overlapping items (L2.8), when its `effect` says so |
 | `adopt` | The sources' listener (an upstream update) and `sy sources` switches, orders and mutes |
-| `drift` | The agent putting back a hand edit to an adopted item (L2.5), when its `effect` says so |
+| `drift` | Keeping or putting back a hand edit to an adopted item (L2.5, `sy sources drift`), or the agent doing so when its `effect` says so |
 
 An agent names the origin in `effect.origin`. Anything outside the five is refused.
 

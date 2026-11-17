@@ -364,16 +364,10 @@ pub fn node_id(seed: &str, path: &str) -> String {
 }
 
 /// A markdown text with its permanent ID: under a skill's `metadata`, else first in its
-/// frontmatter, else in a new frontmatter block.
+/// frontmatter, else in a new frontmatter block. The model owns the rule, so the drift audit
+/// (L2.5) can undo it exactly when it compares an adopted copy with its pin.
 fn with_id(text: &str, id: &str) -> String {
-    if let Some(rest) = text.strip_prefix("---\n") {
-        if let Some(at) = rest.find("\nmetadata:\n") {
-            let split = 4 + at + "\nmetadata:\n".len();
-            return format!("{}  id: {id}\n{}", &text[..split], &text[split..]);
-        }
-        return format!("---\nid: {id}\n{rest}");
-    }
-    format!("---\nid: {id}\n---\n\n{text}")
+    sy_model::id::with_id(text, id)
 }
 
 fn file(path: &str, text: String, purpose: &str) -> PlanFile {

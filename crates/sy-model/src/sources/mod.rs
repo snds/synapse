@@ -10,7 +10,10 @@
 //! - **Writing** goes through `sy-write` as a proposal (`sy_write::sources`). Reading then writing
 //!   an unchanged lock writes nothing, so its bytes stay exactly as they were.
 //! - **Pins** (security review LS3, LS5): [`content_hash`] and [`LockEntry::check`] tell whether
-//!   an adopted copy still matches its pinned hash. The listener that acts on it is L2.
+//!   an adopted copy still matches its pinned hash. The listener that acts on it is L2.3; the
+//!   drift audit is L2.5 (`sy_source::drift`). A copy matches its pin also when the only change is
+//!   the permanent ID line Create adds to markdown ([`hashes_without_ids`]). A local folder that
+//!   isn't a git repository is pinned by its hash alone ([`hash_pin`]).
 //! - **Migration** from Claude Code's plugin settings: [`migrate`].
 //! - **Item keys:** an item is keyed by its path in its source, except a plugin in a plugin
 //!   marketplace, which is keyed by its name (as Claude Code's `enabledPlugins` keys it). The same
@@ -347,6 +350,17 @@ pub fn parse(text: &str) -> Result<SourcesLock, LockError> {
                 e.item.path
             ));
         }
+        // A pin by hash alone names the same hash the entry pins (L2.5).
+        if let Some(v) = e.version.as_deref().filter(|v| v.starts_with(HASH_PIN))
+            && v != hash_pin(&e.hash)
+        {
+            problems.push(format!(
+                "entry {} ({}/{}): its version {v} pins a different hash from its hash",
+                i + 1,
+                e.item.source,
+                e.item.path
+            ));
+        }
     }
     if problems.is_empty() {
         Ok(lock)
@@ -508,12 +522,80 @@ impl LockEntry {
             return Ok(HashCheck::Missing);
         }
         let found = content_hash(&at)?;
-        Ok(if found == self.hash {
-            HashCheck::Matches
-        } else {
-            HashCheck::Differs { found }
-        })
+        Ok(
+            if found == self.hash || hashes_without_ids(&at)?.contains(&self.hash) {
+                HashCheck::Matches
+            } else {
+                HashCheck::Differs { found }
+            },
+        )
     }
+
+    /// True when the entry is pinned by its hash alone: a local folder that isn't a git
+    /// repository has no commit or version, so its `version` is [`hash_pin`] of the hash (L2.5).
+    pub fn pinned_by_hash(&self) -> bool {
+        self.commit.is_none() && self.version.as_deref() == Some(hash_pin(&self.hash).as_str())
+    }
+}
+
+/// How a pin with no commit or version is written: `version` is `hash:` and the content hash
+/// (`hash:sha256:…`). A local folder that isn't a git repository is pinned this way (L2.5).
+pub fn hash_pin(hash: &str) -> String {
+    format!("{HASH_PIN}{hash}")
+}
+
+/// The prefix of a [`hash_pin`] version.
+pub const HASH_PIN: &str = "hash:";
+
+/// The content hashes an item at `path` would have had before Create gave its markdown files a
+/// permanent ID ([`crate::id::with_id`]). Create adds that line to every markdown file it writes,
+/// adopted copies too, while the pin is the hash of the source's bytes (L2.5, L6.8). Empty when no
+/// markdown file in it has such a line.
+pub fn hashes_without_ids(path: &Path) -> std::io::Result<Vec<String>> {
+    let md = |p: &str| p.ends_with(".md");
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.is_file() {
+        if !md(&path.to_string_lossy()) {
+            return Ok(Vec::new());
+        }
+        let bytes = crate::text::read_capped(path)?;
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return Ok(Vec::new());
+        };
+        return Ok(crate::id::undo_with_id(text)
+            .into_iter()
+            .map(|(before, _)| bytes_hash(before.as_bytes()))
+            .collect());
+    }
+    if !meta.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut rels = Vec::new();
+    walk(path, "", &mut rels)?;
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut undone = false;
+    for rel in rels {
+        let bytes = crate::text::read_capped(path.join(&rel))?;
+        let before = md(&rel)
+            .then(|| std::str::from_utf8(&bytes).ok())
+            .flatten()
+            .and_then(crate::id::without_id);
+        match before {
+            Some((b, _)) => {
+                undone = true;
+                files.push((rel, b.into_bytes()));
+            }
+            None => files.push((rel, bytes)),
+        }
+    }
+    if !undone {
+        return Ok(Vec::new());
+    }
+    let refs: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(r, b)| (r.as_str(), b.as_slice()))
+        .collect();
+    Ok(vec![folder_hash(&refs)])
 }
 
 #[cfg(test)]

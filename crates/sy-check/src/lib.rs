@@ -26,6 +26,7 @@ pub mod projects;
 pub mod proposals;
 pub mod rules;
 mod skills;
+pub mod sources;
 pub mod tools;
 pub mod validity;
 mod values;
@@ -274,6 +275,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     rules::check(snap, &mut issues);
     validity::check(snap, &mut issues);
     directions::check(snap, &mut issues);
+    sources::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);

@@ -36,10 +36,85 @@ pub fn generate_unique(existing: &std::collections::HashSet<String>) -> String {
     }
 }
 
+/// A markdown text with a permanent ID added the way Create adds one: under a skill's `metadata`,
+/// else first in its frontmatter, else in a new frontmatter block.
+pub fn with_id(text: &str, id: &str) -> String {
+    if let Some(rest) = text.strip_prefix("---\n") {
+        if let Some(at) = rest.find("\nmetadata:\n") {
+            let split = 4 + at + "\nmetadata:\n".len();
+            return format!("{}  id: {id}\n{}", &text[..split], &text[split..]);
+        }
+        return format!("---\nid: {id}\n{rest}");
+    }
+    format!("---\nid: {id}\n---\n\n{text}")
+}
+
+/// The text before [`with_id`] added its ID line, and that ID: what an adopted copy's bytes were
+/// before Create gave it a permanent ID (L2.5). None when the text has no such line. Each guess is
+/// proved by adding the ID back, so only an exact undo of [`with_id`] counts.
+pub fn without_id(text: &str) -> Option<(String, String)> {
+    undo_with_id(text).into_iter().next()
+}
+
+/// Every text that [`with_id`] turns into `text`, with its ID; most likely first. There can be
+/// two: an ID in a new block over a text with none looks like one added to an empty frontmatter.
+pub fn undo_with_id(text: &str) -> Vec<(String, String)> {
+    let take = |s: &str| -> Option<String> {
+        let id = s.get(..10)?;
+        (is_valid(id) && s[10..].starts_with('\n')).then(|| id.to_owned())
+    };
+    let mut guesses: Vec<(String, String)> = Vec::new();
+    if let Some(rest) = text.strip_prefix("---\nid: ")
+        && let Some(id) = take(rest)
+    {
+        let after = &rest[11..];
+        // A new frontmatter block holding only the ID.
+        if let Some(body) = after.strip_prefix("---\n\n") {
+            guesses.push((body.to_owned(), id.clone()));
+        }
+        // The ID first in the frontmatter there was.
+        guesses.push((format!("---\n{after}"), id));
+    }
+    // Under a skill's `metadata`.
+    if let Some(rest) = text.strip_prefix("---\n")
+        && let Some(at) = rest.find("\nmetadata:\n")
+    {
+        let split = 4 + at + "\nmetadata:\n".len();
+        if let Some(line) = text[split..].strip_prefix("  id: ")
+            && let Some(id) = take(line)
+        {
+            guesses.push((format!("{}{}", &text[..split], &line[11..]), id.to_owned()));
+        }
+    }
+    guesses.retain(|(before, id)| with_id(before, id) == text);
+    guesses
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn without_id_undoes_with_id_exactly() {
+        let id = "n-7f3k9q2m";
+        for text in [
+            "# Plain\n\nNo frontmatter.\n",
+            "---\nname: x\ndescription: y\n---\n\n# X\n",
+            "---\nname: x\nmetadata:\n  tier: hub\n---\nBody\n",
+            "---\n---\n\nEmpty frontmatter\n",
+            "",
+        ] {
+            let added = with_id(text, id);
+            let (before, found) = without_id(&added).expect("finds the ID it added");
+            assert_eq!(found, id);
+            assert_eq!(with_id(&before, id), added, "{text:?}");
+        }
+        // Text without an added ID line has nothing to undo.
+        assert_eq!(without_id("---\nname: x\n---\n"), None);
+        assert_eq!(without_id("---\nid: not-an-id\n---\n"), None);
+        assert_eq!(without_id("# no frontmatter\n"), None);
+    }
 
     #[test]
     fn generated_ids_are_valid_and_distinct() {

@@ -295,6 +295,10 @@ pub struct SourceState {
     /// Why the last check failed, when it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Each adopted item's licence as last read upstream, by item key (L2.5): the drift audit
+    /// compares it with the pinned one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub licences: BTreeMap<String, String>,
 }
 
 /// A proposal raised for one adopted item, and the upstream state it carries.
@@ -739,6 +743,10 @@ pub struct Stopped {
     /// the person's yes at the gate (LS3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
+    /// The source no longer licenses the item for use (L2.5, plan 18 T10): the licence upstream
+    /// now. No update comes from it until it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<String>,
 }
 
 /// What an update for an adopted item came to.
@@ -762,6 +770,7 @@ pub fn gate_check(
     let mut out = Stopped {
         hidden: Vec::new(),
         tools: Vec::new(),
+        licence: None,
     };
     for (f, bytes) in new {
         let shown = if f.is_empty() { leaf } else { f.as_str() };
@@ -823,9 +832,14 @@ pub fn propose_update(
         .iter_mut()
         .find(|e| e.item.source == source.id && e.item.path == *path)
         .ok_or_else(|| format!("{}/{path} isn't adopted", source.id))?;
+    let by_hash = e.pinned_by_hash();
     e.hash.clone_from(&got.hash);
     e.commit = got.commit.clone().or_else(|| up.commit.clone());
     e.version = got.version.clone().or_else(|| up.version.clone());
+    // A local folder's item stays pinned by its hash alone (L2.5).
+    if by_hash && e.commit.is_none() && e.version.is_none() {
+        e.version = Some(sy_model::sources::hash_pin(&got.hash));
+    }
 
     let title = format!("Update {path} from {}", source.id);
     let mut why = vec![format!(
@@ -1001,15 +1015,31 @@ pub fn run(
     };
     let mut lists = Vec::new();
     for s in todo {
-        lists.push((s, crate::list(s, cx)));
+        let got = crate::list(s, cx);
+        // Each adopted item's licence upstream, for the drift audit and the licence rule (L2.5).
+        let mut licences = BTreeMap::new();
+        if let Ok(l) = &got {
+            for e in lock.entries.iter().filter(|e| e.item.source == s.id) {
+                if let Some(i) = l.items.iter().find(|i| i.path == e.item.path) {
+                    licences.insert(
+                        e.item.path.clone(),
+                        crate::adopt::licence_of(s, i, cx).0.spdx,
+                    );
+                }
+            }
+        }
+        lists.push((s, got, licences));
     }
     let mut work: Vec<(&Source, Update)> = Vec::new();
     State::with(state_at, |state| {
-        for (s, got) in &lists {
+        for (s, got, licences) in &lists {
             pass.checked.push(s.id.clone());
             match got {
                 Ok(l) => {
                     let found = check(&lock, s, l, state, &stamp);
+                    if let Some(st) = state.sources.get_mut(&s.id) {
+                        st.licences.clone_from(licences);
+                    }
                     if let Some(id) = found.entry {
                         pass.entries.push(
                             state
@@ -1036,7 +1066,21 @@ pub fn run(
     let mut gated: Vec<(String, Raised, Stopped)> = Vec::new();
     for (s, up) in &work {
         let k = key(&s.id, &up.entry.item.path);
-        let p = match propose_update(root, &lock, s, up, cx) {
+        // A source that no longer licenses the item for use drops out (plan 18 T10).
+        let now = lists
+            .iter()
+            .find(|(x, _, _)| x.id == s.id)
+            .and_then(|(_, _, l)| l.get(&up.entry.item.path));
+        let gone = now.filter(|n| crate::drift::lost(&up.entry.licence, n));
+        let p = match gone {
+            Some(n) => Ok(Gated::Stopped(Stopped {
+                hidden: Vec::new(),
+                tools: Vec::new(),
+                licence: Some(n.clone()),
+            })),
+            None => propose_update(root, &lock, s, up, cx),
+        };
+        let p = match p {
             Ok(Gated::Ready(p)) => p,
             Ok(Gated::Stopped(why)) => {
                 pass.stopped.push((k.clone(), why.clone()));

@@ -112,6 +112,30 @@ const CHANGES: &[(&str, &str)] = &[
         "The description says what the skill does and when to use it.",
     ),
     (
+        "sources.disconnected",
+        "Nothing changes: the entry stays so you can see where the item came from.",
+    ),
+    (
+        "sources.licence",
+        "The item is checked against its new licence, then kept, replaced or retired.",
+    ),
+    (
+        "sources.local-drift",
+        "Your edits to the adopted copy are kept and judged, or the pinned bytes are put back.",
+    ),
+    (
+        "sources.lock",
+        "The sources list is corrected so it reads again.",
+    ),
+    (
+        "sources.missing",
+        "The adopted copy is put back, or its entry is removed from the sources list.",
+    ),
+    (
+        "sources.upstream-drift",
+        "The update from the source is applied, or left waiting.",
+    ),
+    (
         "structure.schema",
         "Each value that doesn't fit its file type is corrected.",
     ),

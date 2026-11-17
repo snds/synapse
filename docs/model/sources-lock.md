@@ -61,8 +61,13 @@ A symlink inside an item is refused, because it could point anywhere.
 
 `LockEntry::check` compares an adopted copy with its pin.
 The answer is one of: it matches, it differs, it is missing, or the item is linked rather than copied.
+A copy still matches when the only change is the permanent ID line Create adds to a markdown file.
 A difference is drift, not an error (D234).
-Listening for upstream changes is L2.3 ([listener.md](listener.md)); acting on drift is L2.5 (security review LS5).
+Listening for upstream changes is L2.3 ([listener.md](listener.md)); the drift audit is L2.5 ([drift.md](drift.md), security review LS5).
+
+Every entry has a commit or a version.
+A local folder that isn't a git repository has neither, so its entry is pinned by its hash alone: `version` is `hash:` and the entry's own hash, such as `hash:sha256:9153…0741`.
+The reader refuses a `hash:` version that names a different hash.
 
 ## The migration from today's settings
 
