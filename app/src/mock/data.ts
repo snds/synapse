@@ -3,7 +3,7 @@
 // no engine at all. Each place it appears is marked "Sample".
 
 import { settingsApi } from "@/mock/settings";
-import { sampleHarnessAction, sampleHarnesses } from "@/mock/harnesses";
+import { sampleHarnessAction, sampleHarnessCatalog, sampleHarnesses } from "@/mock/harnesses";
 import { sampleOverrides } from "@/mock/overrides";
 import { sampleAccess, sampleActivity, sampleExplain, sampleIdentities, samplePlan, sampleResolve, sampleRules, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
@@ -274,6 +274,8 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "harnesses":
       // A copy, so a change the sample's actions make reads as new data.
       return structuredClone(sampleHarnesses);
+    case "harness_catalog":
+      return structuredClone(sampleHarnessCatalog);
     case "access":
       return sampleAccess;
     case "access_resolve":

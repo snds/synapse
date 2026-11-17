@@ -10,6 +10,7 @@
 //! | `hooks/hooks.json` | `hook` | the file |
 //! | `.mcp.json` | `mcp-server` | the file |
 //! | `.cursor/rules/**/*.mdc`, `rules/**/*.md` | `rule` | the file |
+//! | `harnesses/*.json` | `harness` | the file, named by its file (the harness's id) |
 //!
 //! `README.md` files, `.git` and `node_modules` are never items. An item that can't be hashed
 //! (it holds a symlink, say) is left out and named in the notes.
@@ -157,6 +158,13 @@ fn dir(
         } else if let Some(kind) = kind_of_file(&path) {
             let fm = if name.ends_with(".md") || name.ends_with(".mdc") {
                 frontmatter(&e.path())
+            } else if kind == ItemKind::Harness {
+                let (title, version) = sy_index::items::harness_words(&e.path());
+                Meta {
+                    name: None,
+                    description: title,
+                    version,
+                }
             } else {
                 Meta::default()
             };
@@ -201,6 +209,9 @@ fn kind_of_file(path: &str) -> Option<ItemKind> {
     }
     if name.ends_with(".md") && under("rules") {
         return Some(ItemKind::Rule);
+    }
+    if name.ends_with(".json") && name.len() > ".json".len() && parent == Some("harnesses") {
+        return Some(ItemKind::Harness);
     }
     None
 }

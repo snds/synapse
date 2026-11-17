@@ -19,9 +19,14 @@ const DIFF = `(!!document.querySelector("main [data-slot=diff-block]") || !!docu
 const PRESS = (words) => `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && (b.getAttribute("aria-label") === ${JSON.stringify(words)} || b.textContent.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`;
 
 export default [
+  // The catalog (Stage L L4.1, SY-40): every harness by kind, with what it controls, gates and relies on.
   { name: "Harnesses", route: "/harnesses", sean: { area: "harnesses", screen: "list", drawn: BOTH } },
-  // One harness beside the list (Desktop / 07; Y-16): Field Rows and its criteria. Pushed on a phone.
+  // The catalog filtered to one kind.
+  { name: "Harnesses: one kind", route: "/harnesses?show=role" },
+  // One harness opened from the catalog: where it comes from, its state, and what it can block.
   { name: "Harnesses: a harness's sheet", route: "/harnesses?harness=visual-qa.literal", sean: { area: "harnesses", screen: "detail", drawn: ["desktop"] } },
+  // A muted source's harness the app hasn't read yet: listed with why.
+  { name: "Harnesses: a source's harness it can't read", route: "/harnesses?harness=qa.close-out&from=design-kit" },
   // The sample's run that waits for a person's call (src/mock/harnesses.ts). Until 2026-11-13 this
   // named a run the sample no longer has, so the screen was Harnesses with nothing open.
   { name: "Harnesses: a run waiting for a person", route: "/harnesses?run=run-c517c0ba11a5a24b" },

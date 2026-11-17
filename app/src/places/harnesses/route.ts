@@ -8,7 +8,14 @@ export const PATH = "/harnesses";
 export const TABS = ["harnesses", "runs", "checkers", "gates", "review"] as const;
 export type Tab = (typeof TABS)[number];
 
-export type Search = { harness?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string } & Layers;
+/** The catalog's kind filter (SY-40): one group of harnesses. No `show` is all of them. */
+export const SHOWS = ["output", "domain", "role", "synapse"] as const;
+
+/**
+ * `harness` is a harness by its id; `from` names its source when the open copy isn't the one the
+ * gate uses (the same id can be in the library, the workspace and a source).
+ */
+export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number] } & Layers;
 
 /** What a link may say: a view by its name, or `checks`, which is what Checkers was called until 2026-11. */
 export type LinkSearch = Omit<Search, "tab"> & { tab?: Tab | "checks" };
@@ -17,9 +24,11 @@ export function validateSearch(s: Raw): Search {
   const tab = s.tab === "checks" ? "checkers" : oneOf(s.tab, TABS);
   return {
     harness: str(s.harness),
+    from: str(s.from),
     run: str(s.run),
     tab: tab === "harnesses" ? undefined : tab,
     proposal: str(s.proposal),
+    show: oneOf(s.show, SHOWS),
     ...layers(s),
   };
 }

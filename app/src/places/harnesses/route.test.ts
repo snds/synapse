@@ -19,6 +19,12 @@ test("today's `checks` lands on checkers", () => {
 
 test("a harness change under review is an address state, with its proposal", () => {
   assert.deepEqual(validateSearch({ tab: "review", proposal: "002-harness-research-finding-v2" }), {
-    harness: undefined, run: undefined, tab: "review", proposal: "002-harness-research-finding-v2", peek: undefined, focus: undefined,
+    harness: undefined, from: undefined, run: undefined, tab: "review", proposal: "002-harness-research-finding-v2", show: undefined, peek: undefined, focus: undefined,
   });
+});
+
+test("the catalog keeps its kind filter and which copy of a harness is open", () => {
+  assert.equal(validateSearch({ show: "role" }).show, "role");
+  assert.equal(validateSearch({ show: "everything" }).show, undefined);
+  assert.equal(validateSearch({ harness: "research.finding", from: "library" }).from, "library");
 });

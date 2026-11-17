@@ -47,7 +47,7 @@ export const failure = (method: string): Error => new Error(`${method}: the samp
 
 /** The reads every place makes of the workspace: what "loading" and "failed" hold back with no methods named. */
 export const WORKSPACE_READS = [
-  "overview", "projects", "skills", "files", "harnesses", "history", "overrides", "proposals", "tools", "tool_jobs", "agent_fix_jobs", "imports",
+  "overview", "projects", "skills", "files", "harnesses", "harness_catalog", "history", "overrides", "proposals", "tools", "tool_jobs", "agent_fix_jobs", "imports",
 ];
 
 /** A case's name as its state and the methods it names: `loading:overview,skills`. */

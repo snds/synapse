@@ -61,6 +61,14 @@
           "$ref": "urn:sy:schema:v1:common#/$defs/slug",
           "description": "The kind of output: `screen`, `finding`, `capture-match`."
         },
+        "kind": {
+          "enum": [
+            "output",
+            "domain",
+            "role"
+          ],
+          "description": "How the catalog groups it (plan 18 §5.4): `output` makes one kind of thing (the default), `domain` holds a kind of work to a standard whatever it makes, `role` is a way of working. Synapse's own harness is grouped as its own, never by this field."
+        },
         "triggers": {
           "$ref": "#/$defs/terms",
           "description": "Request phrases that select this harness."

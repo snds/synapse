@@ -44,8 +44,24 @@ pub struct Scope {
     pub domain: String,
     pub area: String,
     pub output: String,
+    /// How the catalog groups it: output (the default), domain or role (L4.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<HarnessKind>,
     pub triggers: Vec<String>,
     pub terms: Vec<String>,
+}
+
+/// How the catalog groups a harness (plan 18 §5.4). Synapse's own harness is a fourth group, set
+/// by its id and where it comes from, never by this field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HarnessKind {
+    /// Makes one kind of thing (a spec, a screen).
+    Output,
+    /// Holds a kind of work to a standard, whatever it makes.
+    Domain,
+    /// A way of working.
+    Role,
 }
 
 /// One numbered, testable statement, what to read before meeting it, and how it's decided.
