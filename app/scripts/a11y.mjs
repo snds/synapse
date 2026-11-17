@@ -335,6 +335,9 @@ async function main() {
   for (const [rule, list] of [...byRule].sort()) {
     const where = [...new Set(list.map((f) => `${f.screen}/${f.theme}`))];
     console.log(`  ${rule}: ${list.reduce((a, f) => a + f.nodes, 0)} elements on ${where.length} screen states, e.g. ${list[0].selector} (${where.slice(0, 3).join("; ")})`);
+    // A finding that fails the run says why, so the log alone is enough to fix it.
+    const fails = list.find((f) => f.gate && (f.severity === "serious" || f.severity === "critical"));
+    if (fails) console.log(`    why: ${(fails.examples[0]?.summary ?? "").replace(/\s+/g, " ").slice(0, 300)}`);
   }
   // Touch targets, from the phone's walk: the same control on many screens is one line.
   const targets = (list) => {

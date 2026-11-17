@@ -180,7 +180,10 @@ export function Interview() {
                 <Button onClick={() => void navigate({ to: PATH, search: { view: researchFirst(session) ? "research" : "setup" } })}>See your setup</Button>
               </div>
             ) : (
-              <Composer value={text} onValueChange={setText} onSend={send} label="Your answer" placeholder={'Type your answer, or say "skip"'} sending={waiting} />
+              // Unicron's Composer draws its field 40 px tall; on a touch screen it takes 44 (contract 6.6) until Unicron does.
+              <div className="pointer-coarse:[&_[data-slot=composer-field]]:min-h-11">
+                <Composer value={text} onValueChange={setText} onSend={send} label="Your answer" placeholder={'Type your answer, or say "skip"'} sending={waiting} />
+              </div>
             )}
             <div ref={end} />
           </section>

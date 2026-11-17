@@ -243,7 +243,7 @@ export function CleanupView({ group }: { group?: string }) {
                     >
                       {archiveLabel(pick.list.length)}
                     </Button>
-                    <p className="type-caption text-text-faint">Undo any time from the archive</p>
+                    <p className="type-caption text-text-secondary">Undo any time from the archive</p>
                   </div>
                 </section>
                 <div className={wide ? "grid grid-cols-[minmax(0,1fr)_--spacing(100)] items-start gap-10" : "flex flex-col gap-8"}>

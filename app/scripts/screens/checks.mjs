@@ -108,7 +108,7 @@ export default [
   { name: "Health: findings, nothing found", route: "/health?tab=findings", sample: "findings:none", open: until(EMPTY("Nothing found.")) },
   { name: "Health: weekly digest", route: "/health?tab=digest", open: until(`!!document.querySelector("ol[aria-label='What changed'] li")`) },
   // Course corrections (Stage L L3.7; SY-51, with SY-11's record beside the log).
-  { name: "Health: course corrections", route: "/health?tab=corrections", open: until(`!!document.querySelector("section[aria-label=\"The correction's record\"]")`) },
+  { name: "Health: course corrections", route: "/health?tab=corrections", open: until(`!!document.querySelector("section[aria-label=\\"The correction's record\\"]")`) },
   { name: "Health: course corrections, none yet", route: "/health?tab=corrections", sample: "corrections:none", open: until(EMPTY("No corrections yet.")) },
   // Proposals and "make this a skill" (Stage L L7.3; SY-52): the yellow block, the evidence and the loop's lists.
   { name: "Health: proposals, make this a skill", route: "/health?tab=proposals&offer=ms-1a2b3c4d5e6f7a8b", open: until(`!!document.querySelector("[data-slot=needs-you]") && !!document.querySelector("table[aria-label='Sessions with the same steps'] tbody tr")`) },
