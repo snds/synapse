@@ -13,6 +13,7 @@
 // (StepsFolio stands in), Code Block's line numbers and right-hand meta (the token count goes in
 // its label), and the QR Block (QrCode with its line under it, as on Pair a phone).
 import { useEffect, useMemo, useRef, useState } from "react";
+import brand from "@brand/brand.json";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -292,7 +293,7 @@ export function Done({ search }: { search: Search }) {
       footer={
         <>
           <p className="type-caption flex-1 text-text-secondary">{search.dest ? writtenLine(search.dest, search.commit, search.files) : "Written."}</p>
-          <Link to="/" className={cn(buttonVariants({}))}>Open Synapse</Link>
+          <Link to="/" className={cn(buttonVariants({}))}>{`Open ${brand.name}`}</Link>
         </>
       }
     >

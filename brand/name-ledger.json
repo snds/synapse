@@ -179,6 +179,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/PreviewRow.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/RelayKind.ts",
    "kinds": {
     "mention": 1
@@ -320,6 +327,20 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/preview.test.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/preview.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/remedy.test.ts",
    "kinds": {
     "mention": 1
@@ -409,6 +430,13 @@
   {
    "root": "repo",
    "path": "app/src/mock/harnesses.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/mock/preview.ts",
    "kinds": {
     "mention": 1
    }
@@ -596,6 +624,13 @@
   {
    "root": "repo",
    "path": "app/src/places/sources/SourcesList.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/start/PreviewView.tsx",
    "kinds": {
     "mention": 1
    }
@@ -1189,6 +1224,20 @@
    "path": "crates/sy-plan/src/interview.rs",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/preview.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/preview_tests.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -1859,6 +1908,13 @@
   {
    "root": "repo",
    "path": "docs/model/password-managers.md",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/preview-write.md",
    "kinds": {
     "mention": 3
    }
