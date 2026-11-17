@@ -290,8 +290,8 @@ function Review({ form }: { form: Form }) {
 }
 
 /**
- * A spec's files, the Create gate, and the write into a new folder. The wizard's last step, and
- * the step after a starter persona or blank is picked (L6.6), until the preview (SY-87, L6.7).
+ * A spec's files, the Create gate, and the write into a new folder: the Create wizard's last step.
+ * A starter persona, blank or the interview's setup goes to the preview instead (SY-87, L6.7).
  */
 export function SpecReview({ spec }: { spec: Spec }) {
   const plan = useQuery({ queryKey: ["create_plan", JSON.stringify(spec)], queryFn: () => api<Planned>("create_plan", { spec }), staleTime: Infinity });

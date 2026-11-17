@@ -219,6 +219,10 @@ const ALLOWED: &[&str] = &[
     // Skip to a starter persona or a blank workspace (Stage L item L6.6): the cards, then a choice's plan.
     "start_options",
     "start_plan",
+    // Preview and write (L6.7): one catalog item fetched, the grouped preview, the write.
+    "start_fetch",
+    "start_preview",
+    "start_write",
     // Personas & access, read-only (D146): what the device holds, and the handoff hook's answer.
     "access",
     "access_resolve",

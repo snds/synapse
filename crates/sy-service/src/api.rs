@@ -59,6 +59,9 @@
 //!   `research_said` (the person's own links, read-only within a budget; findings to keep or reject).
 //! - **Skip to a persona or blank (L6.6):** `start_options` (the nine persona cards) and
 //!   `start_plan` (a choice made into Create's spec, its files, skeleton and gate).
+//! - **Preview and write (L6.7):** `start_fetch` (one catalog item read at its pin, into the
+//!   cache), `start_preview` (every file grouped, with origins, licences and fallbacks, and the
+//!   gate) and `start_write` (one step into a new folder, then the first commit).
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
 //!   `surface_install` (only the writes you reviewed), `surface_uninstall` and `surface_records`. An `import` event carries each change.
 //!
@@ -1120,6 +1123,10 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "start_options" | "start_plan" => {
             crate::creates::start(&req.method, &req.params).map_err(failed)
+        }
+        // Preview and write (L6.7, SY-87): one item fetched, the grouped preview, the write.
+        "start_fetch" | "start_preview" | "start_write" => {
+            crate::creates::preview(&req.method, &req.params).map_err(failed)
         }
         "surface_plan" | "surface_install" | "surface_uninstall" | "surface_records" => {
             crate::installs::call(shared, &req.method, &req.params).map_err(failed)

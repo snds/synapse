@@ -22,6 +22,7 @@
 //!   can't carry, is never bundled: it becomes a discovery link instead.
 
 pub mod bundle;
+pub mod fetch;
 pub mod index;
 pub mod licence;
 

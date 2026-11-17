@@ -166,6 +166,20 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
         git(&dir, &["remote", "add", "origin", url])?;
     }
     let want = git_ref.unwrap_or("HEAD");
+    // A full commit never changes: when the folder already holds it, it is read with no network
+    // (L6.7: a catalog item read again at its pin, for the preview and then the write).
+    if is_commit(want) && git(&dir, &["rev-parse", "HEAD"]).is_ok_and(|h| h == want) {
+        git(
+            &dir,
+            &["checkout", "--quiet", "--force", "--detach", "HEAD"],
+        )?;
+        git(&dir, &["clean", "-ffdxq"])?;
+        return Ok(Checkout {
+            root: dir,
+            commit: want.to_owned(),
+            held,
+        });
+    }
     git(
         &dir,
         &[
@@ -191,6 +205,11 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
         commit,
         held,
     })
+}
+
+/// A full commit id: 40 (SHA-1) or 64 (SHA-256) lowercase hex digits.
+pub fn is_commit(r: &str) -> bool {
+    matches!(r.len(), 40 | 64) && r.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Runs git in `dir` with the safety settings on, and returns its trimmed output.

@@ -1,0 +1,83 @@
+# Preview and write
+
+Before anything is written, the person sees every file the new workspace will hold and where each one came from.
+Then one step writes it.
+This is Stage L item L6.7 ([plan 18 §7.2](../plan/18-workspace-layers.md#72-the-guided-start-d243), steps 5 and 6; screens SY-87 and SY-88).
+The code is `sy_plan::preview`; the service's half is in `sy-service`'s `creates` module.
+
+It comes after a starter persona, blank (both [starter-pick.md](starter-pick.md)) or the interview's tailored setup ([interview.md](interview.md)).
+All three give Create's spec and a list of placements: the catalog items the setup turns on.
+
+## The steps
+
+1. **Fetch.** The app reads each catalog item to copy, one at a time, with `start_fetch {item}`.
+   It shows "Getting 3 of 17" and each failure.
+2. **Preview.** `start_preview {spec, keep}` gives every file, grouped, and the Create gate on a trial copy.
+   `keep` is the catalog items the person kept. Unticking an item drops it; "Put back" returns it.
+3. **Write.** `start_write {spec, keep, dest, git}` writes the same plan into a new, empty folder.
+   Then it makes the first commit (unless `git` is false) and runs the gate.
+4. **Done.** SY-88 shows the agent apps and whether each is connected, the recovery kit, pairing a phone, and where the workspace went.
+
+## Reading a catalog item
+
+`sy_source::catalog::fetch::files` reads one item at its pinned commit:
+
+- It goes through sy-source's git connector, at the commit itself. The checkout lives in the app's source cache, never in a workspace.
+- A commit never changes. Once the cache holds it, later reads use no network (`tree::checkout` skips the fetch). So the preview and the write read the item again for free.
+- The copy must match the pin: the same content hash and the same commit. Anything else is refused.
+- Every file must be text, since Create writes text. An item with a picture or other binary file is refused.
+
+An item that can't be read is **linked instead**: no files are written for it, and `sources.lock` records it as a link.
+The preview lists these under "Linked instead", each with the reason.
+
+The app names an item only by its source and path. The service looks it up in the catalog this build carries, so the app can never choose where to read from.
+
+## What the preview shows
+
+Three groups, as SY-87 draws them:
+
+| Group | Holds |
+|---|---|
+| Contract and context | `AGENTS.md` first, then context, preferences, frameworks, knowledge, projects, and the agent apps' pointers |
+| Skills | Each skill folder as one row, the skills index and the registry |
+| Connectors and checks | The checks' skills (done gate, close-out, plan-ahead, self-improve), `sources.lock`, the change ledger, `workspace.json`, and each linked connector |
+
+Each row says where it came from: a Synapse default by name, a catalog source (`anthropics/skills`) with its licence, or what the file is for.
+Choosing a row shows the start of its text on the right (80 lines at most), with about how many tokens it is.
+
+## The write
+
+The write is one step through Create's writer (`sy_plan::write`): one proposal through sy-write, all or nothing, into a new or empty folder.
+A folder that has anything in it is refused, and a failed write leaves the folder as it was.
+
+## Until L6.8 lands (PR #164)
+
+L6.8 gives Create an `adopted` list and a seed record. Until it is merged, this item puts the copies into Create's plan itself.
+The seam is clearly named on both sides:
+
+- `sy_plan::start::adopted(item, files, date)` makes one item into a `start::Copy`: its place, its files and its lock entry from `Provenance::lock_entry`.
+  A `Copy` has the same fields as #164's `create::Adopted`.
+- `sy_plan::preview::place(plan, copies, seed)` puts the copies into the plan Create built, gives each markdown file its permanent ID, and writes `sources.lock`.
+
+**When #164 lands, connect it like this:**
+
+1. In `preview::build`, set `spec.adopted` from the copies (each `Copy` becomes an `Adopted`, field for field) and call `create::build` alone. Delete `preview::place` and `id_for_copy`.
+2. Create then joins copied skills to the registry, writes the seed record, and gives each file its catalog source. `seed.provenance` checks them.
+3. Check #164's handling of a copied `SKILL.md`. With no `metadata` block (most of the catalog's skills), `sy_model::id::with_id` puts the ID at the top of the frontmatter, which `skills.spec` refuses. With a `metadata` block but no `tier`, the skill schema refuses it. `preview::id_for_copy` gives both an ID and `tier: cross-cutting` under `metadata`. #164 needs the same answer, or the gate fails on real catalog skills.
+4. `sy create --persona` can then copy the items too, through the same fetch.
+
+## On the real catalog
+
+`cargo test -p sy-plan --lib real_catalog -- --ignored --nocapture` reads every persona's items from GitHub at their pins (it needs the network).
+On 2026-11-17 every item of all nine personas was read. Five fell back to links because they hold a binary file: superpowers and claude-md-management (developer), canvas-design and theme-factory (designer), jupyter-notebook (data).
+The Create gate then still fails on things the catalog's own files hold, which this item doesn't decide:
+
+- **Claude Code's own frontmatter fields** (`argument-hint`, `user-invocable`, `disable-model-invocation`, `version`) at a skill's top level. The workspace's skill schema and `skills.spec` refuse them. Nearly every knowledge-work-plugins skill has one. Either the schema allows them, or the copy moves them under `metadata` (which changes the pinned bytes).
+- **A folder name that isn't the skill's name:** `blader-humanizer` holds a skill named `humanizer` (writer). The placement takes the catalog item's name; it should take the skill's.
+- **A link to a note that isn't there:** `second-brain` (founder) links `[[Microplastics Detox]]`.
+
+## Open questions
+
+- **The tier of a copied skill.** A catalog skill names no tier, so it gets `cross-cutting`, the one tier the skill schema allows with no hub and no triggers. A person may want to place it under a hub later.
+- **The done screen's apps.** SY-88 shows each agent app this computer has, and "Connected" when Synapse's entries are in it (`surface_records`). Wiring the new workspace into the apps is L6.1 and SY-81; the "tested 14:19" time the design shows needs a test run that doesn't exist yet.
+- **Opening the new workspace.** The app can't switch workspaces yet, so "Open Synapse" goes to the open one.

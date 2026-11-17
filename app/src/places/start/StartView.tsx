@@ -3,7 +3,8 @@
 // - The welcome (SY-80): three ways in (the interview, a starter persona, blank), then import.
 // - The starter personas (SY-85): all nine at once, none marked recommended.
 // - Blank (SY-86): the skeleton as a small tree, and what each part is for.
-// - After a pick: the person's name, then the files and the write (the preview, SY-87, is L6.7).
+// - After a pick: the person's name, then the preview (SY-87) and the write, then done (SY-88): L6.7,
+//   in PreviewView.
 // - The interview (L6.2, SY-82) and the setup it builds (SY-84) are in InterviewView; its result
 //   comes back here as the pick `interview`, named and written like a persona's.
 // The engine's `start_options` and `start_plan` (sy_plan::start) give every card, part and count.
@@ -16,19 +17,19 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import brand from "@brand/brand.json";
 import {
-  AppLockup, Badge, Button, EmptyState, Icon, ListRow, SectionHeader, Skeleton, StepsFolio, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextField, Tile, buttonVariants, cn, useAppFrame,
+  AppLockup, Badge, Button, EmptyState, Icon, ListRow, SectionHeader, Skeleton, StepsFolio, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tile, buttonVariants, cn, useAppFrame,
 } from "@unicron/ui";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
-import { SpecReview } from "@/components/CreateView";
 import type { Placement } from "@/generated/Placement";
 import type { SkeletonPart } from "@/generated/SkeletonPart";
 import type { StartOptions } from "@/generated/StartOptions";
 import type { Spec } from "@/lib/create";
 import { api } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
-import { evidence, index, isPick, partRow, shared } from "@/lib/start";
+import { evidence, index, partRow, shared } from "@/lib/start";
 import { IMPORT_PATH } from "@/places/workspaces/route";
-import { Interview, Setup, hasSavedInterview, useInterviewPreview } from "./InterviewView";
+import { Interview, Setup, hasSavedInterview } from "./InterviewView";
+import { Done, Preview } from "./PreviewView";
 import { ResearchStep } from "./ResearchView";
 import { PATH, type Search } from "./route";
 
@@ -50,13 +51,15 @@ const planQuery = (start: string, name = "") => ({
 });
 
 export function StartView() {
-  const { view, pick }: Search = useSearch({ from: PATH });
+  const search: Search = useSearch({ from: PATH });
+  const { view, pick } = search;
   if (view === "personas") return <Personas />;
   if (view === "interview") return <Interview />;
   if (view === "setup") return <Setup />;
   if (view === "research") return <ResearchStep />;
   if (view === "blank") return <Blank />;
-  if (view === "preview" && pick) return <Picked pick={pick} />;
+  if (view === "preview" && pick) return <Preview pick={pick} />;
+  if (view === "done") return <Done search={search} />;
   return <Welcome />;
 }
 
@@ -250,64 +253,6 @@ function Blank() {
               ))}
             </TableBody>
           </Table>
-        </div>
-      )}
-    </Frame>
-  );
-}
-
-/** After a pick: the person's name for the contract, then the files, the gate and the write. */
-function Picked({ pick }: { pick: string }) {
-  const options = useQuery(optionsQuery);
-  const [name, setName] = useState("");
-  const [given, setGiven] = useState("");
-  const interview = pick === "interview";
-  const picked = useQuery({ ...planQuery(pick, given), enabled: !interview && !!given && isPick(pick, options.data) });
-  const tailored = useInterviewPreview(interview ? given : "");
-  const plan = interview ? tailored : picked;
-  const persona = options.data?.personas.find((p) => p.id === pick);
-  const title = interview ? "Your tailored setup" : pick === "blank" ? "A blank workspace" : (persona?.name ?? pick);
-  const back = interview ? "setup" : pick === "blank" ? "blank" : "personas";
-  const copies = plan.data?.placements ?? [];
-  return (
-    <Frame step={interview ? { current: 4, total: 4, title: "Preview" } : { current: 2, total: 2, title: "Preview" }} action={exit}>
-      <Head overline={interview ? `Step 4 of 4 // ${title}` : `Step 2 of 2 // ${title}`} title="Your workspace" line="Your name goes in the contract. Nothing is written until you choose where it goes." />
-      {options.data && !interview && !isPick(pick, options.data) ? (
-        <EmptyState overline="Start // not found" title={`No starter persona called ${pick}.`} body="Pick one of the nine." actionLabel="See the personas" onAction={() => history.back()} />
-      ) : (
-        <div className="flex max-w-180 flex-col gap-6">
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setGiven(name.trim());
-            }}
-          >
-            <div className="min-w-0 flex-1">
-              <TextField label="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-            </div>
-            <Button type="submit" disabled={!name.trim() || name.trim() === given}>Use this name</Button>
-          </form>
-          {plan.isPending && given ? (
-            <Skeleton variant="row" />
-          ) : plan.isError ? (
-            <p role="alert" className="type-caption text-critical-text">{String(plan.error)}</p>
-          ) : plan.data ? (
-            <>
-              <SpecReview spec={plan.data.spec} />
-              {copies.length > 0 && (
-                <section aria-label="From the catalog, not written yet" className="flex flex-col">
-                  <SectionHeader title="From the catalog, not written yet" count={copies.length} />
-                  <ul className="flex flex-col">
-                    {copies.map((c) => (
-                      <ListRow key={`${c.source}/${c.path}`} render={<li />} size="compact" title={c.name} meta={`${c.mode === "copy" ? c.place : "linked"} · ${c.licence}`} metaStyle="plain" />
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </>
-          ) : null}
-          <Link to={PATH} search={{ view: back }} className={cn(buttonVariants({ variant: "secondary" }), "self-start")}>Back</Link>
         </div>
       )}
     </Frame>
