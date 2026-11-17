@@ -157,6 +157,7 @@ A skill folder may contain further skills in `skills/<name>/SKILL.md`. Example: 
 | `status` | text | May. Type-specific values. |
 | `created`, `updated` | date (`YYYY-MM-DD`) | Should |
 | `as_of` | date | May. When the content was last true. Drives freshness. |
+| `valid_from`, `valid_until` | date | May. The first and last day the note holds (L7.4, [validity.md](validity.md)). Skills put them in `metadata`. |
 | `confidence` | `low` / `medium` / `high` | May |
 | `relations` | map of typed edges | May (§5) |
 | `sealed` | object | Only on sealed notes (§9) |
@@ -229,7 +230,7 @@ An edge has a source, a target, a kind, a strength (hard or soft) and an origin 
 | `defers_to` | skill metadata | Wins on conflict |
 | `uses` | skill `metadata.uses`, or a domain's shared capability areas | On demand: loads only when the task needs it, never as part of the load chain, and freely across domains (D67) |
 | `belongs_to` | `domain`, `area`, `project`, `persona` fields | Grouping |
-| `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies` | `relations` map, using the workspace's own vocabulary (vault graph conventions). `refutes` marks the target as superseded or wrong. Targets are wikilinks. Plain note names are accepted, and the writer turns them into wikilinks. | Typed relation |
+| `builds-on`, `relates-to`, `contradicts`, `refutes`, `exemplifies` | `relations` map, using the workspace's own vocabulary (vault graph conventions). `refutes` marks the target as superseded or wrong. Targets are wikilinks. Plain note names are accepted, and the writer turns them into wikilinks. An item in another connected source is named `<source id>:<item key>` (L7.4, [validity.md](validity.md)). | Typed relation |
 | `routes_to` | route files | Load hint |
 | `implements` | `tool.json` → `implements` | — |
 | `owns` | persona file | Wall boundary |
@@ -439,6 +440,8 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | `frontmatter.portable` | Values that YAML 1.1 and 1.2 read differently, unquoted wikilinks, tabs, duplicate keys (D74) | warning | `scripts/standards-lint.py` (new) |
 | `names.ledger` | Every appearance of the app's name is in the name ledger, and no identifier carries it (D37, D43) | error | `scripts/name-ledger.py` (new) |
 | `freshness.stale` | Knowledge and memory older than their freshness rule | warning | `vault-health.py` |
+| `validity.expired` | A live item past its `valid_until` (L7.4) | warning | — (new) |
+| `validity.range` | Validity dates that aren't real dates, or end before they start (L7.4) | warning | — (new) |
 | `walls.persona-content` | No employer content in personal areas | error | `wall_guard.py`, `check-secrets.py` |
 | `secrets.none` | No tokens or keys in any file | error | `check-secrets.py` |
 | `generated.untouched` | Adapters and wrappers aren't hand-edited | error | `closure.py`, `build-local-skill-plugin.py` |

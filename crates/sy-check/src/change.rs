@@ -125,6 +125,14 @@ const CHANGES: &[(&str, &str)] = &[
     ),
     ("tools.run", "The tool's settings are fixed so it runs."),
     (
+        "validity.expired",
+        "Its last valid day moves later, or it moves to the archive with what replaced it.",
+    ),
+    (
+        "validity.range",
+        "Its dates are written as real dates, the last on or after the first.",
+    ),
+    (
         "values.standard-form",
         "Dates, times and languages are written in their standard form.",
     ),

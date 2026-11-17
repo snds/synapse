@@ -1,0 +1,13 @@
+{
+  "id": "n-7q2w4e6r",
+  "type": "decision",
+  "title": "Squash merges on the release branch",
+  "valid_from": "2026-01-01",
+  "valid_until": "2026-12-31",
+  "relations": {
+    "contradicts": [
+      "[[rules/history]]",
+      "team-handbook:rules/merging.md"
+    ]
+  }
+}

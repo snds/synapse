@@ -523,6 +523,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-overlap/src/contradicts.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/defaults.rs",
    "kinds": {
     "path": 1

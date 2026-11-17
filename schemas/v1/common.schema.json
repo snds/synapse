@@ -112,7 +112,7 @@
     "relationTarget": {
       "type": "string",
       "pattern": "^(\\[\\[[^\\]]+\\]\\]|[^\\[\\]\\n]+)$",
-      "description": "A wikilink, or a plain note name that the writer normalizes to a wikilink."
+      "description": "A wikilink, or a plain note name that the writer normalizes to a wikilink. An item in another connected source, which a wikilink can't reach, is named <source id>:<item key> (Stage L L7.4)."
     },
     "sha256": {
       "type": "string",

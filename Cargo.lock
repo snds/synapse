@@ -5625,6 +5625,8 @@ dependencies = [
  "sy-index",
  "sy-model",
  "sy-source",
+ "sy-write",
+ "tempfile",
 ]
 
 [[package]]

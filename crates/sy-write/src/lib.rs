@@ -53,6 +53,28 @@ pub fn set_frontmatter(
     Ok(Change::new(rel, bytes, encoding::encode(&out, enc)))
 }
 
+/// A change that sets `key` under the mapping `parent` (`relations.contradicts`), D79. A file
+/// with no frontmatter gets a new block at the top holding only that key, so the review shows
+/// exactly what is added.
+pub fn set_frontmatter_in(
+    root: &Path,
+    rel: &str,
+    parent: &str,
+    key: &str,
+    value: &frontmatter::FmValue,
+) -> Result<Change, String> {
+    let (bytes, text, enc) = read(root, rel)?;
+    let e = enc.ending;
+    let text = if frontmatter::has_block(&text) {
+        text
+    } else {
+        format!("---{e}---{e}{text}")
+    };
+    let out = frontmatter::set_value_in(&text, parent, key, value, e)
+        .map_err(|x| format!("{rel}: {x}"))?;
+    Ok(Change::new(rel, bytes, encoding::encode(&out, enc)))
+}
+
 /// A change that removes one frontmatter key (D79).
 pub fn remove_frontmatter(root: &Path, rel: &str, key: &str) -> Result<Change, String> {
     let (bytes, text, enc) = read(root, rel)?;
