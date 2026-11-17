@@ -20,6 +20,7 @@ pub mod fixes;
 mod integrity;
 pub mod names;
 pub mod portable;
+pub mod projects;
 pub mod rules;
 mod skills;
 pub mod tools;
@@ -189,7 +190,10 @@ impl Snapshot {
 pub fn run(index: &Index) -> Result<CheckReport, String> {
     let snap = Snapshot::read(index)?;
     let schemas = Schemas::load()?;
-    Ok(run_on(&snap, &schemas))
+    let mut report = run_on(&snap, &schemas);
+    // Needs the layout, which a snapshot doesn't carry (L3.6).
+    projects::check(&snap, index.layout(), &mut report.issues);
+    Ok(report)
 }
 
 /// Runs each checking tool's read-only, offline run (`tools::check_run`) and turns failures into
