@@ -50,7 +50,7 @@ fn ask(from: &str, pass: &[&str], let_go: &[&str]) -> Ask {
     Ask {
         from: from.to_owned(),
         to_surface: "codex".to_owned(),
-        project: Some("26-synapse".to_owned()),
+        project: Some("26-tray".to_owned()),
         fields: vec![(
             "Next action".to_owned(),
             "build the tray fallback".to_owned(),
@@ -226,7 +226,7 @@ fn leases_let_go_are_released_and_others_are_told_once() {
     assert_eq!(h.told, vec![watcher.clone()]);
     assert!(
         h.notice
-            .contains("26-synapse passes from claude-code to codex"),
+            .contains("26-tray passes from claude-code to codex"),
         "{}",
         h.notice
     );
@@ -277,9 +277,9 @@ fn the_baton_changes_only_through_a_proposal() {
     let reg = tempfile::tempdir().unwrap();
     let store = Store::at(reg.path());
     let ws = tempfile::tempdir().unwrap();
-    let baton = "07-projects/26-synapse/SESSION-STATE.md";
+    let baton = "07-projects/26-tray/SESSION-STATE.md";
     let before = "# SESSION-STATE\n\n### Live handoff\n\n- **Next action**: old\n- **Blocked on**: nothing\n";
-    std::fs::create_dir_all(ws.path().join("07-projects/26-synapse")).unwrap();
+    std::fs::create_dir_all(ws.path().join("07-projects/26-tray")).unwrap();
     std::fs::write(ws.path().join(baton), before).unwrap();
     let a = begin(&store, &clone, "cc-a", "claude-code");
     let mut x = ask(&a, &[], &[]);

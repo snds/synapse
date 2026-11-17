@@ -1,6 +1,6 @@
 {
   "id": "h-4f1a9c2e7b3d5a60",
-  "repo": "/Users/sean/Projects/synapse/.git",
+  "repo": "/Users/sean/Projects/tray/.git",
   "from": {
     "session": "cc-45f56b68",
     "surface": "claude-code",
@@ -11,8 +11,8 @@
     "surface": "codex",
     "session": "codex-7d21"
   },
-  "project": "26-synapse",
-  "baton": "07-projects/26-synapse/SESSION-STATE.md",
+  "project": "26-tray",
+  "baton": "07-projects/26-tray/SESSION-STATE.md",
   "fields": [
     {
       "label": "Next action",
@@ -39,8 +39,8 @@
       "grant": null
     }
   ],
-  "prompt": "You are taking over 26-synapse from claude-code session cc-45f56b68.\n1. Accept the handoff first: `sy sessions handoff accept h-4f1a9c2e7b3d5a60 --id <your session id>`.\n2. Read the baton first: 07-projects/26-synapse/SESSION-STATE.md, its Live handoff section.\n3. Then the next action: Build the tray fallback on codex/tray-fallback; L5.6 waits on it.",
-  "notice": "26-synapse passes from claude-code to codex at 2026-11-16T11:30:00Z. crates/sy-service/src/main.rs move with it. skill 03-skills/figma-use/SKILL.md are let go.",
+  "prompt": "You are taking over 26-tray from claude-code session cc-45f56b68.\n1. Accept the handoff first: `sy sessions handoff accept h-4f1a9c2e7b3d5a60 --id <your session id>`.\n2. Read the baton first: 07-projects/26-tray/SESSION-STATE.md, its Live handoff section.\n3. Then the next action: Build the tray fallback on codex/tray-fallback; L5.6 waits on it.",
+  "notice": "26-tray passes from claude-code to codex at 2026-11-16T11:30:00Z. crates/sy-service/src/main.rs move with it. skill 03-skills/figma-use/SKILL.md are let go.",
   "told": [
     "cursor-2b9e"
   ],

@@ -664,6 +664,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/handoffs.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/hub.md",
    "kinds": {
     "mention": 1
