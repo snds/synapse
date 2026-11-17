@@ -150,17 +150,30 @@ Commands:
                         replay (step 6a, before the agent bridge): a held-out task set run in
                         copies before and after a change, graded blind by someone other than its
                         author; score proposes the verdict
-  contract show <workspace> --records <dir> [--project <name>] [--surface <name>]
+  contract show <workspace> [--records <dir>] [--project <name>] [--surface <name>]
                 [--today <YYYY-MM-DD>] [--file AGENTS.md] [--json]
-  contract plan <workspace> --records <dir> [--today <YYYY-MM-DD>] [--file AGENTS.md]
+  contract plan <workspace> [--records <dir>] [--today <YYYY-MM-DD>] [--file AGENTS.md]
                 [--db <path>] [--json]
                         the contract section and notice block (plan 18 §3.3, L0.5): generated
                         from the typed session-rule and notice records in <dir>/session-rules and
-                        <dir>/notices, never pasted text. show prints what a session on --project
+                        <dir>/notices (<dir> is <workspace>/.sy unless --records names another),
+                        never pasted text. show prints what a session on --project
                         through --surface gets at start, its token count (at most 300, X2) and
                         whether the file's section is in place or was edited by hand. plan saves
                         a proposal that places or replaces only the marked section; 'sy apply'
                         and 'sy undo' take it. Over budget is an error naming what to retire
+  rules list <workspace> [--today <YYYY-MM-DD>] [--json]
+  rules add <workspace> <id> --text <rule> --budget <tokens> --scope <workspace|project:NAME|
+            surface:NAME> --ends <YYYY-MM-DD> --guess <sentence> [--pattern <slug>]
+            [--notice <id>] [--device <name>] [--db <path>] [--json]
+  rules review <workspace> [--today <YYYY-MM-DD>] [--device <name>] [--db <path>] [--json]
+                        session rules (plan 18 §3.3, L3.8): each has a token budget, a scope and
+                        an end date, and a change-ledger row the change evaluator judges it by.
+                        Records live in <workspace>/.sy/session-rules. add saves one proposal: the
+                        record, its ledger row and the contract section; --pattern gives the row a
+                        repeat test, else only the owner can say it holds. review retires a rule
+                        judged regressed or dead, and on its end date every rule not judged
+                        holds; one that holds runs one more term under a new row
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -451,6 +464,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("calibrate") => calibrate(&args[1..]),
         Some("changes") => changes(&args[1..]),
         Some("contract") => contract(&args[1..]),
+        Some("rules") => rules(&args[1..]),
         Some("--version") | Some("-V") => (
             0,
             format!(
@@ -1456,7 +1470,7 @@ fn propose(args: &[String]) -> (u8, String) {
 /// section and the session-start notice block, from typed records only (LS6, X2).
 fn contract(args: &[String]) -> (u8, String) {
     use sy_surface::contract as c;
-    let usage = "sy contract: use 'contract show <workspace> --records <dir> [--project <name>] [--surface <name>]' or 'contract plan <workspace> --records <dir>'. Run 'sy --help'.";
+    let usage = "sy contract: use 'contract show <workspace> [--records <dir>] [--project <name>] [--surface <name>]' or 'contract plan <workspace> [--records <dir>]'. Run 'sy --help'.";
     let sub = args.first().map(String::as_str);
     let rest = args.get(1..).unwrap_or_default();
     let pos = positionals(
@@ -1470,10 +1484,15 @@ fn contract(args: &[String]) -> (u8, String) {
             "--db",
         ],
     );
-    let (Some(root_s), Some(records)) = (pos.first(), flag(rest, "--records")) else {
+    let Some(root_s) = pos.first() else {
         return (2, usage.to_owned());
     };
     let root = std::path::Path::new(root_s);
+    // The records live in the workspace (L3.8); --records names another folder.
+    let default_records = root.join(sy_model::notice::RECORDS);
+    let records = flag(rest, "--records")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(default_records);
     let json = rest.iter().any(|a| a == "--json");
     let today = flag(rest, "--today")
         .map(str::to_owned)
@@ -1482,7 +1501,7 @@ fn contract(args: &[String]) -> (u8, String) {
         return (2, format!("sy contract: --today {today} isn't YYYY-MM-DD"));
     }
     let file = flag(rest, "--file").unwrap_or(c::CONTRACT_FILE);
-    let (rules, notices) = match c::load(std::path::Path::new(records)) {
+    let (rules, notices) = match c::load(&records) {
         Ok(x) => x,
         Err(e) => return (1, format!("sy contract: {e}")),
     };
@@ -1547,6 +1566,303 @@ fn contract(args: &[String]) -> (u8, String) {
             ),
             Err(e) => (1, format!("sy contract: {e}")),
         },
+        _ => (2, usage.to_owned()),
+    }
+}
+
+/// `sy rules list|add|review <workspace> …` (Stage L item L3.8, plan 18 §3.3, T1): session rules
+/// with a token budget, a scope and an end date, each judged by its change-ledger row. Review
+/// retires the rules the change evaluator doesn't say still hold. Every change is a proposal.
+fn rules(args: &[String]) -> (u8, String) {
+    use sy_harness::changes as c;
+    use sy_model::notice::{Level, RuleState, Scope};
+    use sy_surface::rules as r;
+    let usage = "sy rules: use 'rules list <workspace>', 'rules add <workspace> <id> --text … --budget … --scope … --ends … --guess …' or 'rules review <workspace>'. Run 'sy --help'.";
+    let sub = args.first().map(String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    let pos = positionals(
+        rest,
+        &[
+            "--text",
+            "--budget",
+            "--scope",
+            "--ends",
+            "--guess",
+            "--pattern",
+            "--notice",
+            "--today",
+            "--file",
+            "--db",
+            "--device",
+        ],
+    );
+    let Some(root_s) = pos.first() else {
+        return (2, usage.to_owned());
+    };
+    let root = std::path::Path::new(root_s);
+    if !root.is_dir() {
+        return (2, format!("sy rules: can't find the folder {root_s}"));
+    }
+    let json = rest.iter().any(|a| a == "--json");
+    let today = flag(rest, "--today")
+        .map(str::to_owned)
+        .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+    if !sy_model::notice::is_date(&today) {
+        return (2, format!("sy rules: --today {today} isn't YYYY-MM-DD"));
+    }
+    let file = flag(rest, "--file").unwrap_or(sy_surface::contract::CONTRACT_FILE);
+    let device = flag(rest, "--device").unwrap_or("unknown");
+    let who = r::Who::engine(device);
+    let now = chrono::Utc::now();
+    let ts = c::stamp(now);
+    let rules = match sy_model::notice::load(&root.join(sy_model::notice::RECORDS)) {
+        Ok((rules, _)) => rules,
+        Err(e) => return (1, format!("sy rules: {e}")),
+    };
+    let ledger = c::load(root);
+    let routes = std::env::var_os("HOME")
+        .map(|h| c::read_routes(&c::route_log_dir(std::path::Path::new(&h))))
+        .unwrap_or_default();
+    let states = c::state(&ledger, &routes);
+    // Each active rule's verdict, by its change id. A recorded closing verdict counts at any time;
+    // once the end date has come, an open change is evaluated now and its verdict recorded with
+    // the review.
+    let mut judged = std::collections::BTreeMap::new();
+    let mut verdict_rows = Vec::new();
+    for rule in rules.iter().filter(|x| x.state == RuleState::Active) {
+        let Some(id) = rule.change.as_deref() else {
+            continue;
+        };
+        let Some(st) = states.iter().find(|st| st.id() == id) else {
+            continue;
+        };
+        let ended = today.as_str() >= rule.ends.as_str();
+        if !ended && st.closed.is_none() {
+            continue;
+        }
+        let Some((o, recorded)) = c::judge(st, root) else {
+            continue;
+        };
+        if !recorded {
+            verdict_rows.push(c::verdict_row(&o, now, device));
+        }
+        if let Some(v) = r::Verdict::parse(&o.verdict) {
+            judged.insert(
+                id.to_owned(),
+                r::Judged {
+                    verdict: v,
+                    evidence: o.evidence,
+                },
+            );
+        }
+    }
+    match sub {
+        Some("list") => {
+            let decisions = r::review(&rules, &judged, &today);
+            let mut sorted: Vec<&sy_model::notice::SessionRule> = rules.iter().collect();
+            sorted.sort_by(|a, b| a.id.cmp(&b.id));
+            let rows: Vec<serde_json::Value> = sorted
+                .iter()
+                .map(|x| {
+                    let verdict = x
+                        .change
+                        .as_ref()
+                        .and_then(|id| judged.get(id))
+                        .map_or("open", |j| j.verdict.word());
+                    let next = decisions.iter().find(|d| d.rule == x.id);
+                    serde_json::json!({
+                        "id": x.id, "state": x.state, "scope": x.scope,
+                        "budget_tokens": x.budget_tokens,
+                        "tokens": sy_surface::contract::tokens(&sy_surface::contract::rule_line(x)),
+                        "ends": x.ends, "in_force": x.in_force(&today), "change": x.change,
+                        "verdict": verdict, "review": next,
+                    })
+                })
+                .collect();
+            if json {
+                return (0, serde_json::to_string_pretty(&rows).unwrap_or_default());
+            }
+            if rows.is_empty() {
+                return (0, "No session rules yet.".to_owned());
+            }
+            let lines: Vec<String> = sorted
+                .iter()
+                .zip(&rows)
+                .map(|(x, row)| {
+                    let scope = match (&x.scope.level, &x.scope.name) {
+                        (Level::Workspace, _) => "workspace".to_owned(),
+                        (Level::Project, n) => format!("project {}", n.as_deref().unwrap_or("")),
+                        (Level::Surface, n) => format!("surface {}", n.as_deref().unwrap_or("")),
+                    };
+                    let state = if x.state == RuleState::Retired {
+                        "retired".to_owned()
+                    } else if x.in_force(&today) {
+                        format!("until {}", x.ends)
+                    } else {
+                        format!("ended {}", x.ends)
+                    };
+                    let next = match decisions.iter().find(|d| d.rule == x.id) {
+                        Some(d) => match &d.action {
+                            r::Action::Retire => "; review retires it".to_owned(),
+                            r::Action::Renew { ends, .. } => {
+                                format!("; review renews it to {ends}")
+                            }
+                        },
+                        None => String::new(),
+                    };
+                    format!(
+                        "{:<28} {:<20} {:>3}/{:<3} tokens  {:<16} verdict {}{next}",
+                        x.id,
+                        scope,
+                        row["tokens"],
+                        x.budget_tokens,
+                        state,
+                        row["verdict"].as_str().unwrap_or("open")
+                    )
+                })
+                .collect();
+            (0, lines.join("\n"))
+        }
+        Some("add") => {
+            let Some(id) = pos.get(1) else {
+                return (2, usage.to_owned());
+            };
+            let (Some(text), Some(budget), Some(scope), Some(ends), Some(guess)) = (
+                flag(rest, "--text"),
+                flag(rest, "--budget"),
+                flag(rest, "--scope"),
+                flag(rest, "--ends"),
+                flag(rest, "--guess"),
+            ) else {
+                return (
+                    2,
+                    "sy rules add: --text, --budget, --scope, --ends and --guess are all required: every rule carries a budget, a scope and an end date, and the guess it is judged by".to_owned(),
+                );
+            };
+            let Ok(budget_tokens) = budget.parse::<u32>() else {
+                return (
+                    2,
+                    format!("sy rules add: --budget {budget} isn't a number of tokens"),
+                );
+            };
+            let scope = match scope.split_once(':') {
+                None if scope == "workspace" => Scope::workspace(),
+                Some(("project", n)) => Scope {
+                    level: Level::Project,
+                    name: Some(n.to_owned()),
+                },
+                Some(("surface", n)) => Scope {
+                    level: Level::Surface,
+                    name: Some(n.to_owned()),
+                },
+                _ => {
+                    return (
+                        2,
+                        format!(
+                            "sy rules add: --scope {scope} isn't workspace, project:NAME or surface:NAME"
+                        ),
+                    );
+                }
+            };
+            let new = r::NewRule {
+                id: (*id).to_owned(),
+                text: text.to_owned(),
+                budget_tokens,
+                scope,
+                ends: ends.to_owned(),
+                guess: guess.to_owned(),
+                pattern: flag(rest, "--pattern").map(str::to_owned),
+                notice: flag(rest, "--notice").map(str::to_owned),
+            };
+            let (rule, row) = match r::new_rule(&new, &rules, &today, &ts, who) {
+                Ok(x) => x,
+                Err(e) => return (1, format!("sy rules add: {e}")),
+            };
+            let change = rule.change.clone().unwrap_or_default();
+            if states.iter().any(|st| st.id() == change) {
+                return (
+                    1,
+                    format!(
+                        "sy rules add: the change ledger already has a change {change}; pick another id or end date"
+                    ),
+                );
+            }
+            let mut after = rules.clone();
+            after.push(rule.clone());
+            let mut changes = match r::plan(root, file, &rules, &after, &today) {
+                Ok(x) => x,
+                Err(e) => return (1, format!("sy rules add: {e}")),
+            };
+            changes.extend(c::ledger_change(root, &[row]));
+            let p = sy_write::Proposal {
+                title: format!("Add session rule {}", rule.id),
+                why: format!(
+                    "A session-start rule of at most {} tokens until {}, judged by change {change} in the change ledger.",
+                    rule.budget_tokens, rule.ends
+                ),
+                changes,
+            };
+            save_and_show("rules", rest, &p, json)
+        }
+        Some("review") => {
+            let decisions = r::review(&rules, &judged, &today);
+            if decisions.is_empty() {
+                return (
+                    0,
+                    if json {
+                        "null".to_owned()
+                    } else {
+                        "No session rule needs a review.".to_owned()
+                    },
+                );
+            }
+            let after = r::after_review(&rules, &decisions);
+            let mut changes = match r::plan(root, file, &rules, &after, &today) {
+                Ok(x) => x,
+                Err(e) => return (1, format!("sy rules review: {e}")),
+            };
+            let mut rows = verdict_rows;
+            for d in &decisions {
+                let r::Action::Renew { ends, change } = &d.action else {
+                    continue;
+                };
+                let Some(rule) = rules.iter().find(|x| x.id == d.rule) else {
+                    continue;
+                };
+                let window = r::days_between(&today, ends).unwrap_or(r::DEFAULT_TERM_DAYS);
+                let earlier = rule
+                    .change
+                    .as_deref()
+                    .and_then(|id| states.iter().find(|st| st.id() == id));
+                rows.push(match earlier {
+                    Some(st) => r::renewal_row(&st.change, change, window, &ts, who),
+                    None => r::change_row(
+                        rule,
+                        change,
+                        "If agents keep reading this rule, its mistake stays away.",
+                        serde_json::json!({"type": "none"}),
+                        window,
+                        &ts,
+                        who,
+                    ),
+                });
+            }
+            changes.extend(c::ledger_change(root, &rows));
+            let why: Vec<String> = decisions
+                .iter()
+                .map(|d| format!("{}: {}", d.rule, d.why))
+                .collect();
+            let p = sy_write::Proposal {
+                title: format!(
+                    "Review {} session rule{}",
+                    decisions.len(),
+                    if decisions.len() == 1 { "" } else { "s" }
+                ),
+                why: why.join(" "),
+                changes,
+            };
+            save_and_show("rules", rest, &p, json)
+        }
         _ => (2, usage.to_owned()),
     }
 }
@@ -8232,10 +8548,14 @@ mod tests {
             out.contains("Update the contract section in AGENTS.md"),
             "{out}"
         );
+        // Without --records it reads the workspace's own records (.sy), here none.
+        let (code, out) = run(&args(&["contract", "show", w]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("No session rule is in force"), "{out}");
         assert_eq!(
-            run(&args(&["contract", "show", w])).0,
+            run(&args(&["contract", "show"])).0,
             2,
-            "--records is required"
+            "a workspace is required"
         );
         let (code, out) = run(&args(&[
             "contract",
@@ -8247,6 +8567,164 @@ mod tests {
             "16/11/2026",
         ]));
         assert_eq!(code, 2, "{out}");
+    }
+
+    /// L3.8: a rule is added with its ledger row, then reviewed on its end date: retired when
+    /// nothing says it holds, renewed under a new row when the evaluator says it does.
+    #[test]
+    fn rules_add_then_review_retires_or_renews() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        std::fs::create_dir_all(ws.join("06-context")).unwrap();
+        std::fs::write(ws.join("AGENTS.md"), "# Mine\n").unwrap();
+        settle(&ws.join("AGENTS.md"));
+        let w = ws.to_str().unwrap();
+        let db = d.path().join("ix.db");
+        let db = db.to_str().unwrap();
+        let add = |id: &str, pattern: Option<&str>| {
+            let mut a = vec![
+                "rules",
+                "add",
+                w,
+                id,
+                "--text",
+                "Keep the Live handoff to five entries.",
+                "--budget",
+                "20",
+                "--scope",
+                "project:warpcore",
+                "--ends",
+                "2026-12-16",
+                "--guess",
+                "If agents read this, batons stay under 12 KB.",
+                "--today",
+                "2026-11-16",
+                "--device",
+                "mbp",
+                "--db",
+                db,
+                "--json",
+            ];
+            if let Some(p) = pattern {
+                a.extend(["--pattern", p]);
+            }
+            run(&args(&a))
+        };
+        let apply = |out: &str| {
+            let v: serde_json::Value = serde_json::from_str(out).unwrap();
+            let id = v["id"].as_str().unwrap().to_owned();
+            let (code, out) = run(&args(&["apply", w, &id, "--db", db]));
+            assert_eq!(code, 0, "{out}");
+            for f in ["AGENTS.md", "06-context/change-ledger.jsonl"] {
+                settle(&ws.join(f));
+            }
+            for e in std::fs::read_dir(ws.join(".sy/session-rules")).unwrap() {
+                settle(&e.unwrap().path());
+            }
+        };
+        let (code, out) = add("handoff-five", Some("baton-size"));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains(".sy/session-rules/handoff-five.json")
+                && out.contains("06-context/change-ledger.jsonl")
+                && out.contains("AGENTS.md"),
+            "one proposal holds the record, its ledger row and the section: {out}"
+        );
+        apply(&out);
+        let (code, out) = add("unproven", None);
+        assert_eq!(code, 0, "{out}");
+        apply(&out);
+        assert_eq!(add("unproven", None).0, 1, "an id is used once");
+        let agents = std::fs::read_to_string(ws.join("AGENTS.md")).unwrap();
+        assert!(
+            agents.contains("- In project warpcore: Keep the Live handoff"),
+            "{agents}"
+        );
+
+        // Mid-term: nothing to review.
+        let (code, out) = run(&args(&[
+            "rules",
+            "review",
+            w,
+            "--today",
+            "2026-11-20",
+            "--db",
+            db,
+        ]));
+        assert_eq!((code, out.as_str()), (0, "No session rule needs a review."));
+
+        // On the end date: the repeat test holds (the pattern never came back), so handoff-five
+        // renews; unproven has a `none` test, so it retires.
+        let (code, out) = run(&args(&[
+            "rules",
+            "list",
+            w,
+            "--today",
+            "2026-12-16",
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        let list: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(list[0]["id"], "handoff-five");
+        assert_eq!(list[0]["review"]["action"], "renew", "{out}");
+        assert_eq!(list[1]["review"]["action"], "retire", "{out}");
+        let (code, out) = run(&args(&[
+            "rules",
+            "review",
+            w,
+            "--today",
+            "2026-12-16",
+            "--device",
+            "mbp",
+            "--db",
+            db,
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        apply(&out);
+        let ledger = std::fs::read_to_string(ws.join("06-context/change-ledger.jsonl")).unwrap();
+        let rows: Vec<serde_json::Value> = ledger
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let kinds: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|r| (r["kind"].as_str().unwrap(), r["id"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                ("change", "handoff-five-2026-12-16"),
+                ("change", "unproven-2026-12-16"),
+                ("verdict", "handoff-five-2026-12-16"),
+                ("verdict", "unproven-2026-12-16"),
+                ("change", "handoff-five-2027-01-15"),
+            ],
+            "the verdicts that decided it, then the renewed term's row"
+        );
+        let schemas = sy_model::schema::Schemas::load().unwrap();
+        assert!(sy_check::changes::problems(&ledger, &schemas).is_empty());
+        let (rules, _) = sy_model::notice::load(&ws.join(".sy")).unwrap();
+        let by = |id: &str| rules.iter().find(|r| r.id == id).unwrap().clone();
+        assert_eq!(by("handoff-five").ends, "2027-01-15");
+        assert_eq!(by("unproven").state, sy_model::notice::RuleState::Retired);
+        let agents = std::fs::read_to_string(ws.join("AGENTS.md")).unwrap();
+        assert!(agents.contains("Keep the Live handoff"), "{agents}");
+        // `sy contract` reads the workspace's own records with no --records.
+        let (code, out) = run(&args(&[
+            "contract",
+            "show",
+            w,
+            "--project",
+            "warpcore",
+            "--today",
+            "2026-12-20",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("In project warpcore: Keep the Live handoff") && out.contains("in place"),
+            "{out}"
+        );
     }
 
     #[test]

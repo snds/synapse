@@ -15,6 +15,7 @@ pub mod install;
 pub mod instances;
 #[cfg(test)]
 mod instances_tests;
+pub mod rules;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

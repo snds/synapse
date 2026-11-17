@@ -20,6 +20,7 @@ pub mod fixes;
 mod integrity;
 pub mod names;
 pub mod portable;
+pub mod rules;
 mod skills;
 pub mod tools;
 mod values;
@@ -262,6 +263,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     values::check(snap, &mut issues);
     facts::check(snap, &mut issues);
     changes::check(snap, schemas, &mut issues);
+    rules::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);

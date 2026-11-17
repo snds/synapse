@@ -21,9 +21,10 @@ This is Stage L item L0.5 ([plan 18 §3.3](../plan/18-workspace-layers.md#33-the
 - A **notice** is a `notice` record ([schema](../../schemas/v1/notice.schema.json)).
   It says what changed, why, what to do now, and which rule it serves.
   It shows to sessions in its scope until one of them has seen it.
-- For now the records are JSON files in two folders: `session-rules/` and `notices/`.
-  `sy contract` reads them from the folder named by `--records`.
+- The records are JSON files in the workspace: `.sy/session-rules/` and `.sy/notices/`.
+  `sy contract` reads them from there, or from the folder named by `--records`.
   Each file is checked against its schema first.
+- How a rule is added, judged, renewed and retired is in [session-rules.md](session-rules.md) (L3.8).
 
 ## What the section looks like
 
@@ -77,8 +78,8 @@ This is Stage L item L0.5 ([plan 18 §3.3](../plan/18-workspace-layers.md#33-the
 ## Commands
 
 ```sh
-sy contract show <workspace> --records <dir> --project warpcore --surface cursor
-sy contract plan <workspace> --records <dir>
+sy contract show <workspace> --project warpcore --surface cursor
+sy contract plan <workspace>
 sy apply <workspace> <proposal>
 sy undo <workspace> <proposal>
 ```
@@ -86,10 +87,13 @@ sy undo <workspace> <proposal>
 - `show` prints what a session gets, its token count and the state of the section in the file.
 - `plan` saves the proposal. `--today` sets the date; `--file` names another contract file.
 
+## Settled since
+
+- The records live in the workspace, in `.sy/` (L3.8, [session-rules.md](session-rules.md)).
+- A notice's "seen" marks are Synapse's state on each machine, not a workspace write. The hub keeps and syncs them (L5.1); the session-start hook records the ids `session_start` shows (L5.2). See [session-rules.md](session-rules.md#notices-who-has-seen-one).
+
 ## Not settled yet
 
-- Where the records live for good. Today they are files in a folder you name.
-- How a session marks a notice seen. `session_start` returns the ids it showed, for the card to record.
-- How the session-start card reads the notice block. The library renders it; the card's wiring comes later.
+- How the session-start card reads the notice block. The library renders it; the card's wiring is L5.2.
 
 The code is `sy_model::notice` (the record types) and `sy_surface::contract` (the generator).

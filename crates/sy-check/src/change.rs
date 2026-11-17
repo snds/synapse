@@ -79,6 +79,22 @@ const CHANGES: &[(&str, &str)] = &[
         "Each unfinished part is written, or its marker removed.",
     ),
     (
+        "session-rules.ended",
+        "The rule is retired, or runs one more term if the change evaluator says it still holds.",
+    ),
+    (
+        "session-rules.records",
+        "The session-start record is corrected so it matches its format.",
+    ),
+    (
+        "session-rules.unjudged",
+        "The rule gets a change-ledger row with a test, or retires at its end date.",
+    ),
+    (
+        "session-rules.verdict",
+        "The rule is retired, since the change evaluator found it didn't help.",
+    ),
+    (
         "skills.description-length",
         "Each description is cut to 1,024 characters or fewer, its detail moved into the skill's body.",
     ),

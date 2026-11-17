@@ -5456,6 +5456,7 @@ dependencies = [
 name = "sy-check"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "nix 0.30.1",
  "regex",
  "serde",
@@ -5620,6 +5621,7 @@ dependencies = [
 name = "sy-surface"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "directories",
  "plist",
  "serde",

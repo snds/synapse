@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};
 use serde_json::{Value, json};
+use sy_check::changes::CLOSING;
 
 /// Where the ledger lives (D190).
 pub const LEDGER: &str = "06-context/change-ledger.jsonl";
@@ -49,7 +50,6 @@ pub const FLOOR: [&str; 4] = [
 const DEFAULT_WINDOW_SESSIONS: i64 = 5;
 const DEFAULT_MAX_INCREASE: i64 = 200;
 const WINDOW_CAP: i64 = 4;
-const CLOSING: [&str; 3] = ["holds", "regressed", "dead"];
 /// The most verdicts one proposal carries. A first import's rules all come due together (332 on
 /// Sean's workspace); with the service's "no second proposal while one waits", a cap turns that
 /// into reviews of this size, the ones that need the owner first.
@@ -496,6 +496,50 @@ pub fn appended(before: &str, rows: &[Value]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// A change's verdict now, and whether the ledger already records it. A closing verdict in the
+/// ledger (by the check or the owner) wins. Otherwise the evaluator runs now, and its verdict is
+/// for the caller to record beside what it decides (session rules, L3.8). A workspace with its own
+/// evaluator is never run here: only what its ledger records counts, and none when it records
+/// nothing.
+pub fn judge(s: &State, root: &Path) -> Option<(Outcome, bool)> {
+    let recorded = |v: &Value| Outcome {
+        id: s.id().to_owned(),
+        verdict: v
+            .get("verdict")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        evidence: v
+            .get("evidence")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        needs_owner: false,
+    };
+    if let Some(closed) = &s.closed {
+        let v = s
+            .verdicts
+            .iter()
+            .rev()
+            .find(|v| v.get("verdict").and_then(Value::as_str) == Some(closed))?;
+        return Some((recorded(v), true));
+    }
+    if root.join(OWN_TOOL).is_file() {
+        return s.verdicts.last().map(|v| (recorded(v), true));
+    }
+    Some((evaluate(s, root), false))
+}
+
+/// The ledger's change for a proposal that appends `rows`, or none when there are none.
+pub fn ledger_change(root: &Path, rows: &[Value]) -> Option<sy_write::Change> {
+    if rows.is_empty() {
+        return None;
+    }
+    let before = std::fs::read(root.join(LEDGER)).unwrap_or_default();
+    let after = appended(&String::from_utf8_lossy(&before), rows);
+    Some(sy_write::Change::new(LEDGER, before, after.into_bytes()))
 }
 
 /// The service's proposal for the due changes: their verdicts appended to the ledger, for the
@@ -1192,5 +1236,42 @@ mod tests {
         assert!(p.why.contains("5 more are due"), "{}", p.why);
         let after = String::from_utf8(p.changes[0].after.clone()).unwrap();
         assert_eq!(after.lines().count(), 30 + MAX_PER_PROPOSAL);
+    }
+
+    #[test]
+    fn judge_prefers_the_recorded_verdict_and_runs_the_test_otherwise() {
+        let d = ws();
+        let mut rows = vec![change(
+            "a",
+            json!({"type":"repeat","pattern":"gap"}),
+            json!({}),
+        )];
+        let (o, recorded) = judge(&state(&rows, &[])[0], d.path()).unwrap();
+        assert_eq!((o.verdict.as_str(), recorded), ("holds", false));
+        rows.push(
+            json!({"kind":"verdict","id":"a","ts":"2026-10-16T00:00:00Z","verdict":"dead",
+            "evidence":"never fired","by":"owner"}),
+        );
+        let (o, recorded) = judge(&state(&rows, &[])[0], d.path()).unwrap();
+        assert_eq!(
+            (o.verdict.as_str(), o.evidence.as_str(), recorded),
+            ("dead", "never fired", true)
+        );
+        // A workspace with its own evaluator: only what its ledger records.
+        std::fs::create_dir_all(d.path().join("09-tools")).unwrap();
+        std::fs::write(d.path().join(OWN_TOOL), "").unwrap();
+        assert!(judge(&state(&rows[..1], &[])[0], d.path()).is_none());
+    }
+
+    #[test]
+    fn ledger_change_appends_and_keeps_what_was_there() {
+        let d = ws();
+        assert!(ledger_change(d.path(), &[]).is_none());
+        std::fs::write(d.path().join(LEDGER), "{\"kind\":\"change\"}").unwrap();
+        let c = ledger_change(d.path(), &[json!({"kind":"verdict"})]).unwrap();
+        assert_eq!(
+            String::from_utf8(c.after).unwrap(),
+            "{\"kind\":\"change\"}\n{\"kind\":\"verdict\"}\n"
+        );
     }
 }
