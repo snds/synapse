@@ -1450,6 +1450,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             crate::resume::open_url(param(&req.params, "url")?).map_err(failed)?;
             Ok(json!(true))
         }
+        // The agent bridge (Stage L item L1.2): accounts, checks, runs.
+        m if m.starts_with("bridge_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let bridge = crate::bridge::here().map_err(failed)?;
+            crate::bridge::api(bridge, m, &req.params, &root).map_err(failed)
+        }
         // Starts Claude Code (here, or a cloud session) with a prompt you've read (F9).
         "resume_launch" => {
             let mode = crate::resume::Mode::parse(param(&req.params, "mode")?)

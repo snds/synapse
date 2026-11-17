@@ -79,7 +79,7 @@ fn connect(client: &str) -> Result<Client, String> {
 }
 
 /// The service methods the window may call, and nothing else (threat T2).
-const ALLOWED: [&str; 101] = [
+const ALLOWED: &[&str] = &[
     "overview",
     "overrides",
     "draft_fixes",
@@ -193,6 +193,17 @@ const ALLOWED: [&str; 101] = [
     "harness_decide",
     "harness_trust_tool",
     "harness_intent",
+    // The agent bridge (Stage L item L1.2): the agent apps and accounts, a check of what a run
+    // starts, the entry for any MCP client, and runs (start, follow, stop).
+    "bridge_agents",
+    "bridge_connect",
+    "bridge_disconnect",
+    "bridge_check",
+    "bridge_entry",
+    "bridge_start",
+    "bridge_run",
+    "bridge_runs",
+    "bridge_stop",
 ];
 
 /// One call to the service's local API, for a method on the list.

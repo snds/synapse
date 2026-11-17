@@ -38,6 +38,8 @@ tokio = { version = "1.53.3", features = ["rt", "io-std", "io-util", "macros", "
 tao = "0.37"
 tray-icon = "0.25"
 ts-rs = "12.0.1"
+# The agent bridge talks to Ollama on this machine (L1.2).
+ureq = { version = "3", default-features = false, features = ["json"] }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.30", default-features = false, features = ["socket", "user", "hostname"] }

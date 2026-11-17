@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","session_id":"sdk-7c8d9e0f","tools":["mcp__sy__search","mcp__sy__read"],"mcp_servers":[{"name":"sy","status":"connected"}],"model":"claude-sonnet-4-5","permissionMode":"dontAsk","apiKeySource":"ANTHROPIC_API_KEY"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_11","name":"mcp__sy__search","input":{"query":"tidy"}}]},"parent_tool_use_id":null,"session_id":"sdk-7c8d9e0f"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_11","type":"tool_result","content":"03-skills/tidy/SKILL.md"}]},"parent_tool_use_id":null,"session_id":"sdk-7c8d9e0f"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"One skill matches: tidy."}]},"parent_tool_use_id":null,"session_id":"sdk-7c8d9e0f"}
+{"type":"result","subtype":"success","is_error":false,"duration_ms":2100,"num_turns":2,"result":"One skill matches: tidy.","session_id":"sdk-7c8d9e0f","total_cost_usd":0.004,"usage":{"input_tokens":600,"output_tokens":20}}
