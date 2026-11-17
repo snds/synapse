@@ -23,6 +23,7 @@ pub mod portable;
 pub mod rules;
 mod skills;
 pub mod tools;
+pub mod validity;
 mod values;
 
 use std::collections::BTreeMap;
@@ -264,6 +265,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     facts::check(snap, &mut issues);
     changes::check(snap, schemas, &mut issues);
     rules::check(snap, &mut issues);
+    validity::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);

@@ -15,4 +15,5 @@ pub mod notice;
 pub mod schema;
 pub mod sources;
 pub mod text;
+pub mod validity;
 pub mod values;

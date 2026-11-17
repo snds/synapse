@@ -134,6 +134,31 @@
       "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
       "description": "The change-effect row of the proposal, once there is one."
     },
+    "contradicts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lines"
+      ],
+      "description": "For conflicting rules only: the two lines that clash, and the proposal that links the rules with a contradicts relation once a person asks for one (Stage L L7.4).",
+      "properties": {
+        "lines": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The first-ranked member's line, then the other's.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "proposal": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+          "description": "The change-effect row of the link proposal, once there is one."
+        }
+      }
+    },
     "found": {
       "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
     }
@@ -154,6 +179,27 @@
         "required": [
           "proposal"
         ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "conflicting-rules"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "contradicts"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "contradicts"
+          ]
+        }
       }
     }
   ]

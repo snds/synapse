@@ -90,6 +90,14 @@
         },
         "uses": {
           "$ref": "urn:sy:schema:v1:common#/$defs/commaList"
+        },
+        "valid_from": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDate",
+          "description": "The first day the skill holds (Stage L L7.4)."
+        },
+        "valid_until": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDate",
+          "description": "The last day the skill holds; after it, validity.expired flags it (Stage L L7.4)."
         }
       },
       "additionalProperties": {

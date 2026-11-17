@@ -16,6 +16,7 @@
 //! Everything runs offline and is deterministic: no network, no model, and the same input always
 //! gives the same clusters, in the same order, with the same ids.
 
+pub mod contradicts;
 pub mod load;
 pub mod signals;
 pub mod text;
@@ -152,6 +153,17 @@ pub struct Agreed {
     pub score: f64,
 }
 
+/// For conflicting rules: the two lines that clash, and the proposal that links the rules with
+/// `contradicts` once a person asks for one (Stage L L7.4, [`contradicts::propose`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Contradiction {
+    /// The first-ranked member's line, then the other's.
+    pub lines: [String; 2],
+    /// The change-effect row of the link proposal, once there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<String>,
+}
+
 /// A cluster, exactly as `overlap.schema.json` describes it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Overlap {
@@ -164,6 +176,9 @@ pub struct Overlap {
     pub state: State,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposal: Option<String>,
+    /// Set exactly when `kind` is conflicting rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contradicts: Option<Contradiction>,
     pub found: String,
 }
 
@@ -393,6 +408,10 @@ fn build(
         recommendation,
         state: State::Open,
         proposal: None,
+        contradicts: clash.as_ref().map(|(x, y)| Contradiction {
+            lines: [x.clone(), y.clone()],
+            proposal: None,
+        }),
         found: opts.found.clone(),
     };
     Cluster {
@@ -606,7 +625,8 @@ pub fn cluster_id(members: &[ItemRef]) -> String {
 }
 
 /// Carries a person's decisions over from an earlier run: a cluster with the same id keeps its
-/// state and proposal, so a dismissed overlap stays dismissed. New clusters stay open.
+/// state and proposal, and a conflicting-rules cluster its link proposal, so a dismissed overlap
+/// stays dismissed. New clusters stay open.
 pub fn carry(previous: &[Overlap], report: &mut Report) {
     let before: BTreeMap<&str, &Overlap> = previous.iter().map(|o| (o.id.as_str(), o)).collect();
     for c in &mut report.clusters {
@@ -614,6 +634,9 @@ pub fn carry(previous: &[Overlap], report: &mut Report) {
             c.overlap.state = old.state;
             c.overlap.proposal = old.proposal.clone();
             c.overlap.found = old.found.clone();
+            if let (Some(now), Some(then)) = (&mut c.overlap.contradicts, &old.contradicts) {
+                now.proposal = then.proposal.clone();
+            }
         }
     }
 }

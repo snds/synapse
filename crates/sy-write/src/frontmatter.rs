@@ -27,6 +27,11 @@ fn block(text: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// True when `text` starts with a frontmatter block.
+pub fn has_block(text: &str) -> bool {
+    block(text).is_some()
+}
+
 /// Lines of `text[from..to]`, as (start, end) byte offsets including their line ending.
 fn lines(text: &str, from: usize, to: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
@@ -193,9 +198,11 @@ fn child_range(text: &str, parent: &str, key: &str) -> Result<Option<Child>, Str
             end: b,
         }));
     };
+    // A child's own lines: deeper ones, and list items at the child's indent (`key:\n  - a`).
     let deeper = |l: &str| {
         !l.trim().is_empty()
-            && l.chars().take_while(|c| *c == ' ' || *c == '\t').count() > indent.len()
+            && (l.chars().take_while(|c| *c == ' ' || *c == '\t').count() > indent.len()
+                || l.starts_with(&format!("{indent}- ")))
     };
     let mut j = i + 1;
     while j < ls.len() && deeper(&text[ls[j].0..ls[j].1]) {
@@ -254,6 +261,53 @@ pub fn set_in(
             "{}{parent}:{ending}  {key}: {}{ending}{}",
             &text[..close],
             scalar(value),
+            &text[close..]
+        ),
+    })
+}
+
+/// Sets `key` under the mapping `parent` (`relations.contradicts`) to a text or a block list: only
+/// that key's lines change, a new key goes after the mapping's last line, and a missing mapping is
+/// added before the closing `---`. List items sit two spaces deeper than the key (D74).
+pub fn set_value_in(
+    text: &str,
+    parent: &str,
+    key: &str,
+    value: &FmValue,
+    ending: &str,
+) -> Result<String, String> {
+    if let FmValue::Text(s) = value {
+        return set_in(text, parent, key, s, ending);
+    }
+    let (_, close) = block(text).ok_or("no frontmatter block")?;
+    let lines = |indent: &str| {
+        render(key, value, ending)
+            .split_inclusive(ending)
+            .map(|l| format!("{indent}{l}"))
+            .collect::<String>()
+    };
+    Ok(match child_range(text, parent, key)? {
+        Some(Child {
+            lines: Some((a, b)),
+            indent,
+            ..
+        }) => format!("{}{}{}", &text[..a], lines(&indent), &text[b..]),
+        Some(Child {
+            lines: None,
+            indent,
+            end,
+        }) => {
+            let gap = if text[..end].ends_with('\n') {
+                ""
+            } else {
+                ending
+            };
+            format!("{}{gap}{}{}", &text[..end], lines(&indent), &text[end..])
+        }
+        None => format!(
+            "{}{parent}:{ending}{}{}",
+            &text[..close],
+            lines("  "),
             &text[close..]
         ),
     })
@@ -346,6 +400,48 @@ mod tests {
         let crlf = skill.replace('\n', "\r\n");
         let out = set_in(&crlf, "metadata", "tier", "spoke", "\r\n").unwrap();
         assert_eq!(out, crlf.replace("tier: hub", "tier: spoke"));
+    }
+
+    #[test]
+    fn nested_lists_change_only_their_lines() {
+        let note = "---\ntitle: A\nrelations:\n  builds-on:\n    - \"[[b]]\"\n---\nBody\n";
+        let list = FmValue::List(vec!["[[c]]".into(), "team:rules/x.md".into()]);
+        let out = set_value_in(note, "relations", "contradicts", &list, "\n").unwrap();
+        assert_eq!(
+            out,
+            note.replace(
+                "    - \"[[b]]\"\n",
+                "    - \"[[b]]\"\n  contradicts:\n    - \"[[c]]\"\n    - team:rules/x.md\n"
+            )
+        );
+        // Setting it again replaces only its own lines, list items at the key's indent included.
+        let one = FmValue::List(vec!["[[d]]".into()]);
+        let again = set_value_in(&out, "relations", "contradicts", &one, "\n").unwrap();
+        assert_eq!(
+            again,
+            note.replace(
+                "    - \"[[b]]\"\n",
+                "    - \"[[b]]\"\n  contradicts:\n    - \"[[d]]\"\n"
+            )
+        );
+        let flat = "---\nrelations:\n  contradicts:\n  - \"[[c]]\"\n  refutes: \"[[o]]\"\n---\n";
+        let out = set_value_in(flat, "relations", "contradicts", &one, "\n").unwrap();
+        assert_eq!(
+            out,
+            "---\nrelations:\n  contradicts:\n    - \"[[d]]\"\n  refutes: \"[[o]]\"\n---\n"
+        );
+        let bare = "---\ntitle: A\n---\n";
+        let out = set_value_in(bare, "relations", "contradicts", &one, "\n").unwrap();
+        assert_eq!(
+            out,
+            "---\ntitle: A\nrelations:\n  contradicts:\n    - \"[[d]]\"\n---\n"
+        );
+        let crlf = bare.replace('\n', "\r\n");
+        let out = set_value_in(&crlf, "relations", "contradicts", &one, "\r\n").unwrap();
+        assert_eq!(
+            out,
+            "---\r\ntitle: A\r\nrelations:\r\n  contradicts:\r\n    - \"[[d]]\"\r\n---\r\n"
+        );
     }
 
     #[test]

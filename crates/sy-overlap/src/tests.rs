@@ -458,3 +458,183 @@ fn compare_explains_a_pair() {
     assert!(s.iter().any(|s| s.signal == Signal::Embedding));
     assert!(s.iter().all(|s| s.score < 0.3), "{s:?}");
 }
+
+/// Two contradicting rules, the first from `ws` and the second from `other`.
+fn conflicting(ws: &str, other: &str) -> (Vec<Candidate>, Report) {
+    let items = vec![
+        rule(
+            ws,
+            "history",
+            "Never squash the commits of a branch when you merge it.\n\
+Delete the merged branch afterwards.\n",
+        ),
+        rule(
+            other,
+            "merging",
+            "Always squash the commits of a branch into one commit when you merge it.\n\
+Delete the branch after it is merged.\n",
+        ),
+    ];
+    let idx = index(&items, &[(ws, 1), (other, 2)], Vec::new());
+    let r = detect(&items, &idx, &EvidenceMap::new(), &opts());
+    (items, r)
+}
+
+#[test]
+fn a_conflicting_rules_record_carries_both_lines_and_fits_the_schema() {
+    let (_, r) = conflicting("vault", "team");
+    let o = &r.clusters[0].overlap;
+    let c = o.contradicts.as_ref().expect("lines");
+    assert!(c.lines[0].starts_with("Never") && c.lines[1].starts_with("Always"));
+    let schemas = Schemas::load().expect("schemas");
+    schemas
+        .validate("overlap", &serde_json::to_value(o).unwrap())
+        .expect("valid");
+    // A duplicate has no contradiction slot.
+    let items = pair();
+    let idx = index(&items, &[("alpha", 1), ("beta", 2)], Vec::new());
+    let d = detect(&items, &idx, &EvidenceMap::new(), &opts());
+    assert!(d.clusters[0].overlap.contradicts.is_none());
+}
+
+#[test]
+fn the_link_proposal_survives_a_new_run() {
+    let (_, r) = conflicting("vault", "team");
+    let mut old = r.clusters[0].overlap.clone();
+    old.contradicts.as_mut().unwrap().proposal = Some("link-history".into());
+    let (_, mut again) = conflicting("vault", "team");
+    carry(&[old], &mut again);
+    let c = again.clusters[0].overlap.contradicts.as_ref().unwrap();
+    assert_eq!(c.proposal.as_deref(), Some("link-history"));
+}
+
+mod links {
+    use super::*;
+    use std::time::Duration;
+
+    fn ws(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        for (p, t) in files {
+            let path = d.path().join(p);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, t).unwrap();
+        }
+        d
+    }
+
+    fn read(d: &tempfile::TempDir, p: &str) -> String {
+        std::fs::read_to_string(d.path().join(p)).unwrap()
+    }
+
+    #[test]
+    fn both_rules_in_the_workspace_link_each_other_through_the_writer() {
+        let (_, r) = conflicting("vault", "vault2");
+        // Put both members in the workspace source.
+        let mut o = r.clusters[0].overlap.clone();
+        for m in &mut o.members {
+            m.item.source = "vault".into();
+        }
+        o.members[1].item.path = "rules/team/merging.md".into();
+        let before_history = "---\ntitle: History\nrelations:\n  builds-on:\n    - \"[[git]]\"\n---\nNever squash.\n";
+        let before_merging = "# Merging\n\nAlways squash.\n";
+        let d = ws(&[
+            ("rules/history.md", before_history),
+            ("rules/team/merging.md", before_merging),
+        ]);
+        let linked = contradicts::propose(d.path(), "vault", &o).unwrap();
+        let p = linked.proposal.expect("a proposal");
+        assert!(p.title.contains("contradicting"), "{}", p.title);
+        assert!(p.why.contains("Never squash"), "{}", p.why);
+        assert_eq!(p.changes.len(), 2);
+        assert_eq!(
+            read(&d, "rules/history.md"),
+            before_history,
+            "nothing written yet"
+        );
+
+        let applied = sy_write::apply(d.path(), &p, Duration::ZERO).unwrap();
+        assert_eq!(
+            read(&d, "rules/history.md"),
+            before_history.replace(
+                "    - \"[[git]]\"\n",
+                "    - \"[[git]]\"\n  contradicts:\n    - \"[[rules/team/merging]]\"\n"
+            ),
+            "only the new lines are added"
+        );
+        assert_eq!(
+            read(&d, "rules/team/merging.md"),
+            format!(
+                "---\nrelations:\n  contradicts:\n    - \"[[rules/history]]\"\n---\n{before_merging}"
+            )
+        );
+        // The index reads each link as a typed contradicts edge.
+        let parsed = sy_index::parse::parse(
+            "rules/history.md",
+            read(&d, "rules/history.md").as_bytes(),
+            None,
+        );
+        assert!(
+            parsed
+                .edges
+                .iter()
+                .any(|e| e.kind == sy_model::node::EdgeKind::Contradicts
+                    && e.target == "rules/team/merging"
+                    && e.origin == "relations.contradicts"),
+            "{:?}",
+            parsed.edges
+        );
+
+        // Asking again proposes nothing new.
+        let again = contradicts::propose(d.path(), "vault", &o).unwrap();
+        assert!(again.proposal.is_none());
+        assert_eq!(again.notes.len(), 2, "{:?}", again.notes);
+
+        sy_write::undo(d.path(), &applied).unwrap();
+        assert_eq!(read(&d, "rules/history.md"), before_history);
+        assert_eq!(read(&d, "rules/team/merging.md"), before_merging);
+    }
+
+    #[test]
+    fn a_rule_from_another_source_is_named_from_the_workspace_side_only() {
+        let (_, r) = conflicting("vault", "team");
+        let o = &r.clusters[0].overlap;
+        assert_eq!(o.members[0].item.source, "vault");
+        let d = ws(&[(
+            "rules/history.md",
+            "---\nrelations:\n  contradicts: \"[[older]]\"\n---\nNever squash.\n",
+        )]);
+        let linked = contradicts::propose(d.path(), "vault", o).unwrap();
+        assert_eq!(linked.notes.len(), 1, "{:?}", linked.notes);
+        assert!(linked.notes[0].starts_with("team:rules/merging.md"));
+        let p = linked.proposal.unwrap();
+        assert_eq!(p.changes.len(), 1);
+        sy_write::apply(d.path(), &p, Duration::ZERO).unwrap();
+        assert_eq!(
+            read(&d, "rules/history.md"),
+            "---\nrelations:\n  contradicts:\n    - \"[[older]]\"\n    - team:rules/merging.md\n---\nNever squash.\n",
+            "the existing target stays first"
+        );
+        let fm = match sy_index::parse::frontmatter_of(&read(&d, "rules/history.md")) {
+            sy_index::parse::Frontmatter::Ok(v) => v,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            sy_model::validity::contradicts(&fm),
+            vec!["older", "team:rules/merging.md"]
+        );
+    }
+
+    #[test]
+    fn nothing_in_the_workspace_means_no_proposal_and_duplicates_are_refused() {
+        let (_, r) = conflicting("team", "other");
+        let d = ws(&[]);
+        let linked = contradicts::propose(d.path(), "vault", &r.clusters[0].overlap).unwrap();
+        assert!(linked.proposal.is_none());
+        assert_eq!(linked.notes.len(), 2);
+
+        let items = pair();
+        let idx = index(&items, &[("alpha", 1), ("beta", 2)], Vec::new());
+        let dup = detect(&items, &idx, &EvidenceMap::new(), &opts());
+        assert!(contradicts::propose(d.path(), "alpha", &dup.clusters[0].overlap).is_err());
+    }
+}

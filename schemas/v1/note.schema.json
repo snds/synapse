@@ -41,6 +41,20 @@
     "as-of": {
       "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
     },
+    "valid_from": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate",
+      "description": "The first day it holds (Stage L L7.4)."
+    },
+    "valid-from": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "valid_until": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate",
+      "description": "The last day it holds. After it, the check validity.expired flags the note (Stage L L7.4)."
+    },
+    "valid-until": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
     "confidence": {
       "$ref": "urn:sy:schema:v1:common#/$defs/confidence"
     },

@@ -32,6 +32,7 @@ They are fields of `Thresholds`, so a caller can change them.
 Two rules conflict when they are linked and one lines up with the other but says the opposite.
 "Always squash the commits when you merge" and "Never squash the commits when you merge" line up, and one says do where the other says don't.
 The cluster's `kind` is then `conflicting-rules`, and the screen shows both lines (`clash`).
+The record keeps them too, in `contradicts.lines`, and a person can turn the cluster into "contradicts" links between the rules ([validity.md](validity.md#from-conflicting-rules-to-a-link), L7.4).
 
 ## How a cluster is ranked
 
@@ -56,7 +57,7 @@ Each recommendation comes with a plain reason of at most 300 characters.
 
 - A new cluster is `open`, with no proposal.
 - Only a person moves it on. `proposed` and `applied` name the proposal (`proposal`), as the schema asks.
-- `carry` keeps a person's decision across runs: a cluster with the same id keeps its state, proposal and first-found time. So a dismissed cluster stays dismissed.
+- `carry` keeps a person's decision across runs: a cluster with the same id keeps its state, proposal, link proposal and first-found time. So a dismissed cluster stays dismissed.
 - A cluster's id comes from its members, whatever their order: `ov-<first key's name>-<8 hex digits>`.
 
 ## Reading items
@@ -88,5 +89,5 @@ CI runs it in the checks job.
 - **SY-24's actions:** "keep the first" is a preference list (`switches::prefer`) plus switching the rest off; a person's reorder is `switches::prefer`. Each goes through review as a proposal.
 - **L2.8, combine through chat:** starts from a `combine` cluster. The draft quotes what it takes from each member.
 - **L2.9:** stores each run's records and calls `carry` with the last run's, so decisions stick.
-- **L7.4, "contradicts" links:** start from `conflicting-rules` clusters.
+- **L7.4, "contradicts" links (built):** `contradicts::propose` turns a `conflicting-rules` cluster into a proposal that links the rules ([validity.md](validity.md)).
 - **Evidence:** the route log's loads and the change evaluator's verdicts are passed in as `EvidenceMap`. Nothing fills it yet; until then members rank by the order of preference alone.
