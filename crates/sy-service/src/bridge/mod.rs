@@ -16,8 +16,9 @@
 //! - **Synapse's tools attached, nothing else.** The agent gets `sy-service --mcp <workspace>`
 //!   (L1.1) as its only MCP server, no built-in shell or file tools, and runs in an empty folder of
 //!   its own, so the workspace is reached only through tools whose writes are proposals.
-//! - **The item as context** ([`Packer`]): L1.3 builds the packer. Until then [`Pointer`] names
-//!   the item and tells the agent which tools to start with.
+//! - **The item as context** ([`Packer`]): [`pack::Context`] (L1.3) packs the item and its
+//!   directions within a token budget, fenced as data. [`Pointer`] only names the item, for a
+//!   whole-workspace chat or when the tools can't open.
 //!
 //! Reference: `docs/stage-l/agent-bridge.md`.
 
@@ -25,6 +26,7 @@ pub mod accounts;
 pub mod claude;
 pub mod codex;
 pub mod ollama;
+pub mod pack;
 pub mod process;
 #[cfg(test)]
 mod tests;
@@ -221,12 +223,13 @@ impl Scope {
     }
 }
 
-/// Packs a chat's context. L1.3 builds the real packer (the item plus its directions).
+/// Packs a chat's context: [`pack::Context`] (L1.3) is the item plus its directions.
 pub trait Packer: Send + Sync {
     fn pack(&self, workspace: &Path, scope: &Scope) -> String;
 }
 
-/// The packer until L1.3: it names the item and points the agent at the tools that read it.
+/// The plain packer: it names the item and points the agent at the tools that read it. The bridge
+/// uses it for a whole-workspace chat, and when the tools can't open the workspace.
 pub struct Pointer;
 
 impl Packer for Pointer {
@@ -395,7 +398,7 @@ impl Bridge {
             sy: None,
             access: None,
             parent_env,
-            packer: Box::new(Pointer),
+            packer: Box::new(pack::Context::default()),
             timeout: TIMEOUT,
             open_tools: Arc::new(|ws: &Path| {
                 crate::mcp::Surface::open(ws, None).map(|s| Box::new(s) as Box<dyn ToolHost>)

@@ -163,4 +163,20 @@ export default [
       until(`location.hash.replace(/^#/, "").split("?")[0] === "/" && ${SCROLLER}?.scrollTop === 0 && !${SCROLLED}`),
     ),
   },
+  // The chat panel (SY-02, L1.3), opened with ⌘J on a skill: scoped to it, asked for a change,
+  // and followed until the sample run leaves its proposal card. Desktop: the panel is a column there.
+  {
+    name: "Chat: scoped to a skill",
+    route: "/skills?skill=03-skills%2Fuid-color-for-ui%2FSKILL.md",
+    minWidth: 1024,
+    open: steps(
+      `(document.dispatchEvent(new KeyboardEvent("keydown", { key: "j", metaKey: true, ctrlKey: true, bubbles: true })), true)`,
+      until(`document.querySelector("[data-slot=chat-panel] textarea")`),
+      `(() => { const t = document.querySelector("[data-slot=chat-panel] textarea"); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "Make its description shorter"); t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`,
+      `(async () => { await new Promise((r) => setTimeout(r, 100)); const b = [...document.querySelectorAll("[data-slot=chat-panel] form button")].pop(); b?.click(); return !!b; })()`,
+      `(async () => { for (let i = 0; i < 120; i++) { if ([...document.querySelectorAll("[data-slot=chat-panel] button")].some((b) => b.textContent.trim() === "Review proposal")) return true; await new Promise((r) => setTimeout(r, 50)); } return false; })()`,
+      AT_REST,
+    ),
+    sean: desktop("chat", true),
+  },
 ];

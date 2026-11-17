@@ -186,6 +186,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/chat.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/data.ts",
    "kinds": {
     "mention": 6,
@@ -652,6 +659,13 @@
    "path": "crates/sy-service/src/bridge/ollama.rs",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/pack.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {

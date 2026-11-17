@@ -48,7 +48,7 @@ Accounts live in the service's data folder (`bridge/accounts.json`), never in gi
 - **Synapse's tools and nothing else.** Its only MCP server is `sy-service --mcp <workspace>` ([mcp-tools.md](mcp-tools.md)), named `sy`. On Linux and macOS the server starts with a clean environment of its own (`/usr/bin/env -i`), so the agent's key never reaches it.
 - **No shell and no file edits.** Claude Code gets no built-in tools (`--tools ""`). Codex runs with a read-only sandbox. Every write is a proposal through the tools.
 - **An empty folder of its own** to run in (`bridge/runs/<id>/work`). No workspace file is loaded as instructions.
-- **The chat's context.** A prompt is the preamble, the packed context, then the person's words. L1.3 builds the packer (`bridge::Packer`). Until then `Pointer` names the item and tells the agent to start with `directions` and `read`.
+- **The chat's context.** A prompt is the preamble, the packed context, then the person's words. The packer is L1.3's `pack::Context`: the item and its directions within a token budget, fenced as data ([chat-context.md](chat-context.md)).
 
 A run's record is kept in `bridge/runs/<id>/run.json`.
 Its events carry tool names only, never their arguments.

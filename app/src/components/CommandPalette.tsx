@@ -47,12 +47,14 @@ const offer = (o: Offer): Offer => o;
  * covers commands, places, projects, skills, files and Settings, and the last offer asks what the
  * words would load.
  */
-export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
+export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink, onChat }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTheme: (t: "light" | "dark" | "system") => void;
   /** Copy a link to what's on screen (D107, ⌘⇧C). */
   onCopyLink: () => void;
+  /** Opens the chat, scoped to what's on screen (⌘J; SY-02, L1.3). */
+  onChat?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const goTo = useGoTo();
@@ -90,6 +92,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
       ...(dark ? [stone, graphite] : [graphite, stone]),
       { id: "theme-system", label: "Theme: System", icon: "contrast", detail: "Follows this computer", run: () => onTheme("system") },
       { id: "copy-link", label: "Copy a link to this", icon: "link", detail: `${keys("⌘⇧C")} · for the app and your phone`, run: onCopyLink },
+      ...(onChat ? [{ id: "chat", label: "Chat about this", icon: "chat" as const, detail: `${keys("⌘J")} · starts with what's on screen`, keywords: "ask agent", run: onChat }] : []),
       { id: "merge", label: "Import into this workspace", icon: "workspace--import", detail: "Another workspace, or parts of one", run: () => goTo("merge") },
       ...updateCommands,
       // Browser only: the sample data at its extremes, to judge layouts against what breaks them (F3).
@@ -106,7 +109,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
           }]
         : []),
     ];
-  }, [dark, goTo, onTheme, queries, updateCommands]);
+  }, [dark, goTo, onTheme, onChat, queries, updateCommands]);
 
   const openProject = (path: string, resume = false) => void navigate({ to: "/projects", search: { project: path, resume: resume || undefined } });
   const projectOffer = (p: NonNullable<typeof projects.data>[number]): Offer => ({

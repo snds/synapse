@@ -1,0 +1,88 @@
+// The agent bridge in a plain browser (L1.3, SY-02): one connected account, and runs that answer
+// as a real one does, in steps over a few seconds. A question about an item reads its directions,
+// then answers, and a question that asks for a change also leaves a proposal, so the chat's card
+// can be tried. Each call is noted for `syDev.calls()` by the sample's own entry point.
+import type { BridgeAccount } from "../generated/BridgeAccount.ts";
+import type { BridgeEvent } from "../generated/BridgeEvent.ts";
+import type { BridgeRun } from "../generated/BridgeRun.ts";
+import type { BridgeScope } from "../generated/BridgeScope.ts";
+import type { SavedProposal } from "../lib/engine.ts";
+
+const ACCOUNT: BridgeAccount = {
+  id: "claude-code@personal", kind: "claude-code", program: null, command: [], folder: "~/.claude-personal",
+  identity: null, model: null, endpoint: null,
+};
+
+type Planned = { run: BridgeRun; at: number; proposes: boolean };
+const runs = new Map<string, Planned>();
+let counter = 0;
+
+/** The words a change asks for: a run whose prompt has one leaves a proposal. */
+const CHANGE = /\b(make|change|add|mute|fix|draft|write|rename|retire|move)\b/i;
+
+const name = (item: string | null) => (item ? (item.split("/").filter(Boolean).slice(-2).find((p) => !/\.md$/i.test(p)) ?? item) : "this workspace");
+
+function answer(scope: BridgeScope, proposes: boolean): string {
+  const n = name(scope.item);
+  const first = scope.item
+    ? `I read ${n}'s directions first, then the file itself. It does one job, and nothing else in the workspace loads it twice.`
+    : "I read the workspace's rules first. Everything checks out, and nothing waits on you.";
+  return proposes ? `${first}\n\nI've drafted the change as a proposal. Nothing is written until you approve it.` : first;
+}
+
+/** Where a sample run stands `ms` after it started. */
+function step(p: Planned, now: number, proposals: SavedProposal[]): BridgeRun {
+  const ms = now - p.at;
+  const r = p.run;
+  if (r.state === "stopped") return r;
+  const events: BridgeEvent[] = [{ kind: "started", session: "sample", tools: ["mcp__sy__read", "mcp__sy__directions"] }];
+  if (ms > 600) events.push({ kind: "tool", name: "mcp__sy__directions" });
+  if (ms > 1200) events.push({ kind: "tool", name: "mcp__sy__read" });
+  if (p.proposes && ms > 1800) events.push({ kind: "tool", name: "mcp__sy__propose_change" });
+  const text = answer(r.scope, p.proposes);
+  if (ms > 2200) events.push({ kind: "text", text });
+  if (ms <= 3000) return { ...r, events };
+  if (r.state === "running") {
+    if (p.proposes) {
+      const n = name(r.scope.item);
+      proposals.push({
+        id: `9${String(++counter).padStart(2, "0")}-chat-${n}`, title: `Tidy ${n}'s description`, why: "Asked in the chat (proposed by claude-code through Synapse's MCP tools)",
+        created: new Date(p.at + 1900).toISOString(), state: "proposed", files: [r.scope.item ?? "AGENTS.md"], written: [],
+      });
+    }
+    p.run = { ...r, state: "done", ended: new Date(p.at + 3000).toISOString(), events: [...events, { kind: "done", answer: text, cost_usd: 0.02, tokens: 1840 }], answer: text };
+  }
+  return p.run;
+}
+
+/** Answers the `bridge_*` methods the chat uses; anything else is left to the rest of the sample. */
+export function chatApi(method: string, p: Record<string, unknown>, proposals: SavedProposal[]): unknown {
+  switch (method) {
+    case "bridge_agents":
+      return { kinds: [], accounts: [ACCOUNT], sy_beside: true };
+    case "bridge_start": {
+      const at = Date.now();
+      const scope = (p.scope ?? { item: null, label: null }) as BridgeScope;
+      const prompt = String(p.prompt ?? "");
+      const id = `sample-${at}-${runs.size}`;
+      const run: BridgeRun = { id, account: ACCOUNT.id, kind: ACCOUNT.kind, scope, state: "running", started: new Date(at).toISOString(), ended: null, events: [], answer: null };
+      runs.set(id, { run, at, proposes: CHANGE.test(prompt) });
+      return run;
+    }
+    case "bridge_run": {
+      const planned = runs.get(String(p.id));
+      if (!planned) throw new Error(`no run ${String(p.id)}`);
+      return step(planned, Date.now(), proposals);
+    }
+    case "bridge_runs":
+      return [...runs.values()].map((r) => step(r, Date.now(), proposals)).reverse();
+    case "bridge_stop": {
+      const planned = runs.get(String(p.id));
+      if (!planned || planned.run.state !== "running") return false;
+      planned.run = { ...planned.run, state: "stopped", ended: new Date().toISOString() };
+      return true;
+    }
+    default:
+      return undefined;
+  }
+}
