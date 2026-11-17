@@ -93,7 +93,7 @@ fn an_unreadable_old_registry_is_set_aside_not_fatal() {
 }
 
 #[test]
-fn a_store_from_a_newer_synapse_is_refused_not_changed() {
+fn a_store_from_a_newer_version_is_refused_not_changed() {
     let reg = tempfile::tempdir().unwrap();
     let store = Store::at(reg.path());
     store.change(|_, _| Ok(())).unwrap();
