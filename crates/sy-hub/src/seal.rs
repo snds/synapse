@@ -65,6 +65,15 @@ impl LinkKey {
         }
     }
 
+    /// A link key from a raw X25519 secret: a phone's own link key, in tests that stand in for
+    /// the phone web app.
+    #[cfg(test)]
+    pub(crate) fn from_secret(secret: [u8; 32]) -> LinkKey {
+        LinkKey {
+            secret: StaticSecret::from(secret),
+        }
+    }
+
     /// The public half, as peers derive it from the device key.
     pub fn public(&self) -> [u8; 32] {
         PublicKey::from(&self.secret).to_bytes()
@@ -106,6 +115,22 @@ pub fn seal(
 ) -> Result<Vec<u8>, String> {
     let mut eph_seed = [0u8; 32];
     getrandom::fill(&mut eph_seed).map_err(|e| format!("a frame key: {e}"))?;
+    let mut nonce = [0u8; 24];
+    getrandom::fill(&mut nonce).map_err(|e| format!("a nonce: {e}"))?;
+    seal_fixed(key, from, to, theirs, plain, eph_seed, nonce)
+}
+
+/// [`seal`] with the ephemeral key and nonce given: for the phone web app's shared test vector
+/// only (`pwa/src/phone/vector.json`). A real frame always gets fresh ones.
+pub(crate) fn seal_fixed(
+    key: &LinkKey,
+    from: &str,
+    to: &str,
+    theirs: &[u8; 32],
+    plain: &[u8],
+    eph_seed: [u8; 32],
+    nonce: [u8; 24],
+) -> Result<Vec<u8>, String> {
     let eph = StaticSecret::from(eph_seed);
     let eph_pub = PublicKey::from(&eph).to_bytes();
     let their = PublicKey::from(*theirs);
@@ -117,8 +142,6 @@ pub fn seal(
         from,
         to,
     )?;
-    let mut nonce = [0u8; 24];
-    getrandom::fill(&mut nonce).map_err(|e| format!("a nonce: {e}"))?;
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut w = Wire {
         v: VERSION,

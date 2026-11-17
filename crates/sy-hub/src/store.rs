@@ -95,6 +95,13 @@ pub const STEPS: &[&str] = &[
                          undo_until INTEGER NOT NULL, state TEXT NOT NULL, json TEXT NOT NULL);
      CREATE TABLE roster_notes (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL);
      CREATE TABLE roster_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL);",
+    // 8 (L5.14): the phone. What this hub asks a phone to approve, each with its one-time value
+    // and deadline, and how it ended (LS15); what each phone was last sent, so an unchanged view
+    // isn't sent again. Only `sy_hub::phone` writes them.
+    "CREATE TABLE phone_asks (id TEXT PRIMARY KEY, nonce TEXT NOT NULL, deadline INTEGER NOT NULL,
+                             state TEXT NOT NULL, notified INTEGER NOT NULL DEFAULT 0,
+                             decided_at INTEGER, decided_by TEXT, json TEXT NOT NULL);
+     CREATE TABLE phone_sent (device TEXT PRIMARY KEY, digest TEXT NOT NULL, at INTEGER NOT NULL);",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

@@ -238,8 +238,11 @@ export async function readOffer(t: Ticket, mailbox: Mailbox): Promise<Ticket> {
 }
 
 /** The answer from the desktop, checked. */
+/** The pairing desktop's relay link (`sy_relay::link::LinkRecord`): where the phone signs in. No secret. */
+export type RelayLink = { v: number; kind: string; urls: string[]; workspace: string; relay: string; linked_at: number };
+
 export type Answer =
-  | { kind: "welcome"; you: Entry; by: Sponsor; roster: Entry[]; epoch: number }
+  | { kind: "welcome"; you: Entry; by: Sponsor; roster: Entry[]; epoch: number; relayLink: RelayLink | null }
   | { kind: "declined" };
 
 /** One pairing on the phone, between its hello and the desktop's answer. */
@@ -263,7 +266,7 @@ export class Joining {
       const m = dec(f);
       if (m?.t !== "welcome" || m.v !== VERSION) continue;
       const w = JSON.parse(td.decode(await openWith(this.k.welcome, b64uDecode(m.n), LABEL_WELCOME, this.ticket.id, b64uDecode(m.b)))) as {
-        ok: boolean; by?: Sponsor; you?: Entry; roster?: Entry[]; epoch?: number;
+        ok: boolean; by?: Sponsor; you?: Entry; roster?: Entry[]; epoch?: number; relay_link?: RelayLink;
       };
       if (!w.ok) return { kind: "declined" };
       if (!w.you || !w.by) throw new Error("The desktop's answer has no entry.");
@@ -271,7 +274,7 @@ export class Joining {
       if (w.you.sign !== this.me.sign || w.you.scope !== this.me.kind || w.you.by !== w.by.device || w.you.by_key !== w.by.key) {
         throw new Error("The desktop's answer isn't for this phone.");
       }
-      return { kind: "welcome", you: w.you, by: w.by, roster: w.roster ?? [], epoch: w.epoch ?? 0 };
+      return { kind: "welcome", you: w.you, by: w.by, roster: w.roster ?? [], epoch: w.epoch ?? 0, relayLink: w.relay_link ?? null };
     }
     return null;
   }

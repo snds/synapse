@@ -589,7 +589,7 @@ pub struct Sealed {
     pub signature: LeaseSignature,
 }
 
-fn signed_bytes(s: &Sealed) -> Result<Vec<u8>, String> {
+pub(crate) fn signed_bytes(s: &Sealed) -> Result<Vec<u8>, String> {
     #[derive(Serialize)]
     struct Signed<'a> {
         domain: &'a str,
