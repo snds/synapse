@@ -28,12 +28,15 @@
 //!   most one proposal. Each checkout in the cache is locked while it is read ([`tree::Held`]).
 //! - **The adopt gate** (L2.4): [`adopt`] previews an item, scans it for hidden text and for the
 //!   hooks, MCP servers and scripts it brings, and makes one proposal that copies it and pins it.
+//! - **The drift audit** (L2.5): [`drift`] compares each adopted item with its pin, its copy and
+//!   the listener's last listing, and turns a hand edit into a proposal to keep it or put it back.
 //! - **Offline tests.** Git works on local repositories as it does on remote ones, and the
 //!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
 
 pub mod adopt;
 pub mod apm;
 pub mod catalog;
+pub mod drift;
 pub mod folder;
 pub mod git;
 pub mod http;

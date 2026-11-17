@@ -63,7 +63,9 @@ fn adopt(cx: &sy_source::Context, s: &Source, key: &str, commit: &str) -> LockEn
         commit: Some(commit.to_owned()),
         version: None,
         hash: got.hash,
-        licence: "MIT".to_owned(),
+        // What the gate reads from the fixture, which has no licence file. A pin that says MIT
+        // would make the listener see the licence lost upstream (L2.5) and stop every update.
+        licence: "NONE".to_owned(),
         adopted: "2026-11-16".to_owned(),
         mode: Mode::Copy,
         path: Some(rel),

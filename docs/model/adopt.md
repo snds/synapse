@@ -68,7 +68,8 @@ A place that is already taken stops the gate.
 The proposal adds the item's entry to `sources.lock`: source and key, kind, commit (or version), content hash, licence, date and place.
 The copy's own bytes stay exactly the source's, so its hash equals the pin.
 That is what lets the listener (L2.3) and the drift audit (L2.5) compare them.
-A source with nothing to pin by (a local folder that isn't a git repository) stops the gate.
+A local folder that isn't a git repository has no commit, so it is pinned by its hash alone: `version` is `hash:` and the hash ([drift.md](drift.md#folders-pinned-by-their-hash)).
+Any other source with nothing to pin by stops the gate.
 
 ## Licence notices
 

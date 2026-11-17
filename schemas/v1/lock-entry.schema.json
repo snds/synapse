@@ -31,7 +31,7 @@
     "version": {
       "type": "string",
       "minLength": 1,
-      "description": "The published version, for a source with versions instead of commits (the MCP registry, a package manifest)."
+      "description": "The published version, for a source with versions instead of commits (the MCP registry, a package manifest). A local folder that isn't a git repository has neither, so it is pinned by its hash alone: the version is hash: and the entry's own hash (hash:sha256:\u2026)."
     },
     "hash": {
       "allOf": [

@@ -1,0 +1,15 @@
+{
+  "item": {
+    "source": "team-folder",
+    "path": "skills/review",
+    "kind": "skill",
+    "name": "review"
+  },
+  "kind": "skill",
+  "version": "hash:sha256:915310c893fd983ed2a37baabadf583cd7df0eb66f0849eaa9d5af7dbbd10741",
+  "hash": "sha256:915310c893fd983ed2a37baabadf583cd7df0eb66f0849eaa9d5af7dbbd10741",
+  "licence": "NONE",
+  "adopted": "2026-11-17",
+  "mode": "copy",
+  "path": "03-skills/review"
+}

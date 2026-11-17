@@ -45,6 +45,7 @@ When an adopted item's bytes upstream no longer match its pin:
    - If the copy was edited after adoption, the proposal says so; the diff shows those edits being replaced.
    - **The update passes the adopt gate's checks first** (L2.4, [adopt.md](adopt.md)). If its new bytes hold hidden text, or it adds or changes a hook or an MCP server, no proposal is made. The inbox entry's change carries `gate` with why, the pass lists it under `stopped`, and the person takes it through the adopt gate, which scans it and asks for each yes. The same upstream state isn't stopped twice.
 4. **A muted source's listener only reports.** No proposal is made. Unmuting it lets the next check raise one.
+5. **A source that loses its licence drops out** (L2.5, plan 18 T10). The listener reads each adopted item's licence upstream on every check and keeps it in its state. When the pin's licence allowed use and the one upstream now doesn't (none, unreadable, or never copied), no proposal is made: the update is stopped with `gate.licence`. The drift audit reports it ([drift.md](drift.md)).
 
 A linked item (no copy) gets a proposal that moves only its pin.
 
@@ -54,7 +55,7 @@ Its state is not in the workspace.
 Writing `listener.last_checked` into `sources.lock` would need a proposal on every check, so the listener leaves that field alone.
 It keeps one JSON file per workspace in the app's data folder (`<data>/listener/<hash of the workspace path>.json`):
 
-- for each source: when it was last checked, what it held, and the last error;
+- for each source: when it was last checked, what it held, the last error, and each adopted item's licence upstream;
 - the inbox, newest last, at most 500 entries;
 - the proposal raised for each adopted item, and the upstream state it carries.
 

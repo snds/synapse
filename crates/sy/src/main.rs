@@ -245,6 +245,13 @@ Commands:
                         service checks each source when due; check runs every source now. A
                         change goes to the inbox; an adopted item whose source changed gets at
                         most one proposal, never a silent update, and none while muted
+  sources drift <workspace> [--state <file>] [--json]
+  sources drift <workspace> <source> <item> keep|put-back [--cache <dir>] [--db <path>]
+                        the drift audit (plan 18 §4.5, L2.5): each adopted item against its pin.
+                        A hand edit is local drift; upstream drift is what the listener saw last.
+                        keep records the edit for the change evaluator; put-back rebuilds the
+                        pinned bytes and puts them back. Each saves a proposal. sy check runs the
+                        same audit as its sources.* checks
   catalog check|show [<persona>]|index|pin [--dir <catalog>] [--mirror <dir>] [--cache <dir>]
                 [--today <YYYY-MM-DD>] [--json]
                         the starter-persona catalog (plan 18a, L6.4) in catalog/starter: check
@@ -2077,6 +2084,7 @@ fn sources(args: &[String]) -> (u8, String) {
             "--place",
             "--hash",
             "--yes",
+            "--device",
         ],
     );
     let Some(root_s) = pos.first() else {
@@ -2092,6 +2100,9 @@ fn sources(args: &[String]) -> (u8, String) {
     }
     if sub == Some("adopt") {
         return sources_adopt(root, rest, &pos[1..], json);
+    }
+    if sub == Some("drift") {
+        return sources_drift(root, rest, &pos[1..], json);
     }
     let lock = match sy_write::sources::read(root) {
         Ok(l) => l.unwrap_or_default(),
@@ -2462,6 +2473,118 @@ fn sources_adopt(
             format!(
                 "{}\n\nSaved as proposal {}. Apply it with: sy apply {} {}",
                 a.proposal.diff(),
+                saved.id,
+                root.display(),
+                saved.id
+            ),
+        ),
+        Err(e) => (1, format!("sy sources: {e}")),
+    }
+}
+
+/// `sy sources drift <workspace> [<source> <item> keep|put-back]` (Stage L item L2.5): the drift
+/// audit, and the two answers to a hand edit, each a proposal with a `drift` record.
+fn sources_drift(
+    root: &std::path::Path,
+    rest: &[String],
+    pos: &[&str],
+    json: bool,
+) -> (u8, String) {
+    use sy_source::drift;
+    let lock = match sy_write::sources::read(root) {
+        Ok(Some(l)) => l,
+        Ok(None) => return (0, "No sources.lock: nothing is adopted.".to_owned()),
+        Err(e) => return (1, format!("sy sources: {e}")),
+    };
+    let (Some(source), Some(item), Some(what)) = (pos.first(), pos.get(1), pos.get(2)) else {
+        if !pos.is_empty() {
+            return (
+                2,
+                "sy sources: use 'sources drift <workspace> [<source> <item> keep|put-back]'"
+                    .to_owned(),
+            );
+        }
+        let state = match flag(rest, "--state")
+            .map(PathBuf::from)
+            .or_else(|| sy_source::listen::state_path(root))
+        {
+            Some(p) => match sy_source::listen::State::load(&p) {
+                Ok(s) => Some(s),
+                Err(e) => return (1, format!("sy sources: {e}")),
+            },
+            None => None,
+        };
+        let found = drift::audit(root, &lock, state.as_ref());
+        if json {
+            return (0, serde_json::to_string_pretty(&found).unwrap_or_default());
+        }
+        if found.is_empty() {
+            return (0, "Every adopted item matches its pin.".to_owned());
+        }
+        let lines: Vec<String> = found
+            .iter()
+            .map(|d| {
+                let kind = serde_json::to_value(d.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                format!("{kind}: {}", d.summary)
+            })
+            .collect();
+        return (0, lines.join("\n"));
+    };
+    let proposal = match *what {
+        "keep" => {
+            let today = now().get(..10).unwrap_or_default().to_owned();
+            drift::keep(root, &lock, source, item, &today)
+        }
+        "put-back" => {
+            let Some(cache) = flag(rest, "--cache")
+                .map(PathBuf::from)
+                .or_else(sy_source::Context::default_cache)
+            else {
+                return (
+                    2,
+                    "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+                );
+            };
+            drift::put_back(
+                root,
+                &lock,
+                source,
+                item,
+                &sy_source::Context::new(root, cache),
+            )
+        }
+        other => return (2, format!("sy sources: {other}: use keep or put-back")),
+    };
+    let p = match proposal {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy sources: {e}")),
+    };
+    let mut ws_args = vec![root.to_string_lossy().into_owned()];
+    ws_args.extend(rest.iter().cloned());
+    let (_, store) = match open_store("sources", &ws_args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let device = flag(rest, "--device").unwrap_or("unknown");
+    let meta = sy_write::store::Meta {
+        fence: None,
+        review: Some(review_of(root, &p)),
+        record: Some(drift::drift_record(&p, "synapse", device)),
+        notice: None,
+    };
+    match store.save_with(&p, &now(), &meta) {
+        Ok(saved) if json => (
+            0,
+            serde_json::to_string_pretty(&saved_json(&saved)).unwrap_or_default(),
+        ),
+        Ok(saved) => (
+            0,
+            format!(
+                "{}\n\nSaved as proposal {}. Apply it with: sy apply {} {}",
+                p.diff(),
                 saved.id,
                 root.display(),
                 saved.id
@@ -12532,6 +12655,120 @@ mod tests {
         );
         let (code, _) = run(&args(&["catalog", "show", "nobody", "--dir", &d]));
         assert_eq!(code, 2);
+    }
+
+    /// L2.5: a folder source is adopted and pinned by its hash alone; a hand edit shows as local
+    /// drift; keep saves a proposal with a drift record; applied, the edit shows as kept.
+    #[test]
+    fn sources_drift_finds_a_hand_edit_and_keep_records_it() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        std::fs::create_dir_all(ws.join("skills")).unwrap();
+        let up = d.path().join("up");
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../sy-source/tests/fixtures/skills-repo/skills/pdf");
+        std::fs::create_dir_all(up.join("skills/pdf")).unwrap();
+        for f in ["SKILL.md", "reference.md"] {
+            std::fs::copy(fixture.join(f), up.join("skills/pdf").join(f)).unwrap();
+        }
+        let (lock, _) = sy_source::connect(
+            &sy_model::sources::SourcesLock::default(),
+            sy_model::sources::SourceKind::GitRepo,
+            up.to_str().unwrap(),
+            None,
+            "2026-11-17",
+        )
+        .unwrap();
+        let id = lock.sources[0].id.clone();
+        std::fs::write(ws.join("sources.lock"), lock.to_text()).unwrap();
+        settle(&ws.join("sources.lock"));
+        let (w, cache, db) = (
+            ws.to_str().unwrap(),
+            d.path().join("cache"),
+            d.path().join("ix.db"),
+        );
+        let (cache, db) = (cache.to_str().unwrap(), db.to_str().unwrap());
+        let state = d.path().join("state.json");
+        let state = state.to_str().unwrap();
+        let (code, out) = run(&args(&[
+            "sources",
+            "adopt",
+            w,
+            &id,
+            "skills/pdf",
+            "--place",
+            "skills/pdf",
+            "--cache",
+            cache,
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        let gate: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let hash = gate["hash"].as_str().unwrap();
+        let (code, out) = run(&args(&[
+            "sources",
+            "adopt",
+            w,
+            &id,
+            "skills/pdf",
+            "--place",
+            "skills/pdf",
+            "--cache",
+            cache,
+            "--hash",
+            hash,
+            "--db",
+            db,
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        let saved: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let pid = saved["id"].as_str().unwrap().to_owned();
+        let (code, out) = run(&args(&["apply", w, &pid, "--db", db]));
+        assert_eq!(code, 0, "{out}");
+        let pinned = sy_write::sources::read(&ws).unwrap().unwrap().entries[0].clone();
+        assert!(pinned.pinned_by_hash(), "{pinned:?}");
+
+        let (code, out) = run(&args(&["sources", "drift", w, "--state", state]));
+        assert_eq!(
+            (code, out.as_str()),
+            (0, "Every adopted item matches its pin.")
+        );
+        std::fs::write(ws.join("skills/pdf/SKILL.md"), "mine now\n").unwrap();
+        let (code, out) = run(&args(&["sources", "drift", w, "--state", state]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.starts_with("local: skills/pdf was edited by hand"),
+            "{out}"
+        );
+
+        let (code, out) = run(&args(&[
+            "sources",
+            "drift",
+            w,
+            &id,
+            "skills/pdf",
+            "keep",
+            "--db",
+            db,
+            "--json",
+        ]));
+        assert_eq!(code, 0, "{out}");
+        let saved: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let pid = saved["id"].as_str().unwrap().to_owned();
+        let store =
+            sy_write::store::Store::at(&std::path::Path::new(db).with_extension("proposals"));
+        let rec = store.load(&pid).unwrap().record.unwrap();
+        assert_eq!(rec.origin, "drift");
+        // The adopt's own ledger row was written a moment ago.
+        settle(&ws.join("06-context/change-ledger.jsonl"));
+        let (code, out) = run(&args(&["apply", w, &pid, "--db", db]));
+        assert_eq!(code, 0, "{out}");
+        let (_, out) = run(&args(&["sources", "drift", w, "--state", state]));
+        assert!(
+            out.starts_with("kept: skills/pdf holds edits you kept"),
+            "{out}"
+        );
     }
 
     #[test]

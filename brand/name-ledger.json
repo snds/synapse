@@ -1060,6 +1060,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-source/src/drift.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-source/src/listen.rs",
    "kinds": {
     "mention": 1,
@@ -1078,6 +1085,13 @@
    "path": "crates/sy-source/tests/catalog.rs",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-source/tests/drift.rs",
+   "kinds": {
+    "path": 2
    }
   },
   {
@@ -1173,7 +1187,7 @@
    "path": "crates/sy/src/main.rs",
    "kinds": {
     "mention": 53,
-    "path": 5
+    "path": 6
    }
   },
   {
