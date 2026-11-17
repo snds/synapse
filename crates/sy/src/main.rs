@@ -16,11 +16,15 @@ Commands:
                         the skills a request loads (foundations first), in skill-loadset.py's
                         formats; exits 2 when nothing loads. --hints adds the Layer 0 lines
   routing test <workspace> [--cases <file>] [--exceptions <file>] [--json] [--strict] [--all]
-                       [--max-tokens <n>]
+                       [--max-tokens <n>] [--no-directions]
                         the routing suite (plan 11): cases written from the workspace itself
                         (own triggers, description phrases, chains, reach, everyday sentences,
                         architecture) plus its routing cases file; exits 1 on a failure, and
-                        on a warning too with --strict. --all lists every finding
+                        on a warning too with --strict. --all lists every finding.
+                        It runs again on directions (L3.5): every routed item's path, each own
+                        trigger's path, the route files' hash check (X8) and the tokens a cold
+                        agent spends from directions against today's route files (X9, X10);
+                        --no-directions skips that
   routing hubs <workspace> [--exceptions <file>] [--json] [--all]
                         hub depth (plan 11 §7): each hub's sections sorted into routing,
                         standard, duplicate, spoke territory or homeless depth, with the words
@@ -3452,7 +3456,19 @@ fn routing(args: &[String]) -> (u8, String) {
         Ok(e) => e,
         Err(e) => return (2, format!("sy routing test: {e}")),
     };
-    let report = suite::run_with(root, &cases, &budget, &exceptions);
+    let mut report = suite::run_with(root, &cases, &budget, &exceptions);
+    // The same suite on directions (Stage L item L3.5: X9, X10 and the route files' X8 check).
+    let directions = if rest.iter().any(|a| a == "--no-directions") {
+        None
+    } else {
+        match routing_directions(root) {
+            Ok(d) => {
+                sy_direct::suite::merge(&mut report, &d, &exceptions);
+                Some(d)
+            }
+            Err(e) => return (2, format!("sy routing test: {e}")),
+        }
+    };
     let strict = rest.iter().any(|a| a == "--strict");
     let code = if report.failed() > 0 || (strict && report.warned() > 0) {
         1
@@ -3460,10 +3476,11 @@ fn routing(args: &[String]) -> (u8, String) {
         0
     };
     if rest.iter().any(|a| a == "--json") {
-        return (
-            code,
-            serde_json::to_string_pretty(&report).unwrap_or_default(),
-        );
+        let mut j = serde_json::to_value(&report).unwrap_or_default();
+        if let Some(d) = &directions {
+            j["directions"] = serde_json::to_value(d).unwrap_or_default();
+        }
+        return (code, serde_json::to_string_pretty(&j).unwrap_or_default());
     }
     let m = &report.metrics;
     let pct = |x: f64| format!("{:.1}%", x * 100.0);
@@ -3527,9 +3544,27 @@ fn routing(args: &[String]) -> (u8, String) {
             "  answers loading a foundation late (across chains): {}",
             m.foundation_late
         ),
+    ];
+    if let Some(d) = &directions {
+        let t = &d.tokens;
+        let pct = |saved: f64| format!("{:.1}%", saved * 100.0);
+        out.push(format!(
+            "  directions: {} routed items; {} of {} skills read a fresh summary; route files {}, {} stale, {} out of date",
+            d.routed, t.with_summaries, t.skills, d.route_files.files, d.route_files.stale, d.route_files.out_of_date
+        ));
+        out.push(format!(
+            "  tokens to reach every skill: today {} (route files {} each time), directions {} ({} saved; {} against the chain's files alone), from the route files {}",
+            t.by_skill.today, t.map, t.by_skill.call, pct(t.saving), pct(t.saving_over_floor), t.by_skill.route_file
+        ));
+        out.push(format!(
+            "  tokens to answer every own trigger: today {}, directions {}",
+            t.by_request.today, t.by_request.call
+        ));
+    }
+    out.extend([
         String::new(),
         "Family        run   pass  fail  warn".to_owned(),
-    ];
+    ]);
     for (name, t) in &report.families {
         out.push(format!(
             "{name:<12} {:>5} {:>6} {:>5} {:>5}",
@@ -3597,6 +3632,31 @@ fn routing(args: &[String]) -> (u8, String) {
         ));
     }
     (code, out.join("\n"))
+}
+
+/// The routing suite's directions families (Stage L item L3.5) on one in-memory parse of the
+/// workspace, read with its own dialect. Read-only.
+fn routing_directions(root: &std::path::Path) -> Result<sy_direct::suite::Report, String> {
+    let (dialect, _) = sy_index::Dialects::builtin().detect(root);
+    let (items, files, paths) = sy_index::Index::open_in_memory(root, dialect)
+        .and_then(|mut ix| {
+            ix.refresh()?;
+            ix.sync_items(None)?;
+            Ok((
+                ix.items(&sy_index::ItemQuery::default())?,
+                ix.files()?,
+                ix.paths()?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let router = sy_route::Router::load(root);
+    let inputs = sy_direct::directions::Inputs {
+        root,
+        items: &items,
+        files: &files,
+        router: &router,
+    };
+    Ok(sy_direct::suite::run(inputs, &paths, &now()))
 }
 
 /// `sy routing hubs <workspace> [--json] [--all]`: hub depth (plan 11 §7). Read-only; exits 0.
@@ -12007,6 +12067,55 @@ mod tests {
         ]));
         assert_eq!(code, 1, "{text}");
         assert!(text.contains("x: expected skill `close-out`"), "{text}");
+    }
+
+    #[test]
+    fn routing_test_runs_on_directions_too() {
+        // Stage L item L3.5: the directions families join the report (X9, X10, X8).
+        let ws = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/t2/minimal");
+        let (code, json) = run(&args(&["routing", "test", ws, "--json"]));
+        assert_eq!(code, 0, "{json}");
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        for fam in ["directions", "directions-request", "tokens"] {
+            assert!(v["families"][fam]["run"].as_u64().unwrap() > 0, "{fam}");
+            assert_eq!(v["families"][fam]["failed"], 0, "{fam}");
+        }
+        let t = &v["directions"]["tokens"]["by_skill"];
+        assert!(t["call"].as_u64().unwrap() < t["today"].as_u64().unwrap());
+        let (code, text) = run(&args(&["routing", "test", ws]));
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            text.contains("tokens to reach every skill: today"),
+            "{text}"
+        );
+        let (_, json) = run(&args(&["routing", "test", ws, "--json", "--no-directions"]));
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(v.get("directions").is_none());
+        assert!(v["families"].get("directions").is_none());
+
+        // A route file that sends an agent to a moved file fails the run.
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        std::fs::create_dir_all(ws.join("03-skills/a")).unwrap();
+        std::fs::write(ws.join("AGENTS.md"), "# Rules\n").unwrap();
+        std::fs::write(
+            ws.join("03-skills/skills.registry.json"),
+            r#"{"skills": {"a": {"tier": "hub", "triggers": ["alpha work"]}}, "load_chains": {"a": ["a"]}}"#,
+        )
+        .unwrap();
+        std::fs::write(ws.join("03-skills/a/SKILL.md"), "---\nname: a\n---\n# A\n").unwrap();
+        std::fs::write(
+            ws.join("03-skills/_directions.json"),
+            format!(
+                r#"{{"folder": "03-skills", "directions": [{{"item": {{"source": "workspace", "path": "03-skills/a"}}, "steps": [{{"path": "03-skills/a/SKILL.md", "hash": "sha256:{}", "depth": "full"}}], "generated": "2026-11-16T10:00:00Z"}}]}}"#,
+                "0".repeat(64)
+            ),
+        )
+        .unwrap();
+        let ws = ws.to_str().unwrap();
+        let (code, text) = run(&args(&["routing", "test", ws, "--all"]));
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains("route-files"), "{text}");
     }
 
     #[test]

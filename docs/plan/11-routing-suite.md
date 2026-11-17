@@ -164,3 +164,6 @@ review kept (accepted by Claude's review, reported to Sean). One flag stays open
 |---|---|---|---|
 | D137 | **Approved by Sean 2026-10-23; built:** the routing scripts read the workspace's accepted exceptions. A finding or hub section one covers is listed as accepted, with its reason, and counts as neither a failure nor a warning; an exception that matches nothing is reported for removal. Every exception carries a reason, who accepted it and when | Reviewed findings the owner keeps shouldn't come back every run, and accepting one stays visible and reversible | Suppress by editing the thresholds; no exceptions; exceptions without provenance |
 
+## 9. Directions (Stage L item L3.5)
+
+`sy routing test` also runs the suite on directions (plan 18 §5.2): every routed item's path, each own trigger asked as a request, the route files' hash check (X8), and the tokens a cold agent spends from directions against today's route files (X9, X10). It works in both dialects. The families, the token counts and the results are in [routing-directions.md](../model/routing-directions.md). `--no-directions` skips them.

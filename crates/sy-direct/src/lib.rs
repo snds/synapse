@@ -9,4 +9,7 @@
 //! Reference: `docs/model/summaries.md`, `docs/model/directions.md`.
 
 pub mod directions;
+/// The routing suite on directions (item L3.5): X9 in both dialects, the X10 token test and the
+/// route files' X8 check. Reference: `docs/model/routing-directions.md`.
+pub mod suite;
 pub mod summaries;
