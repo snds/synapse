@@ -102,6 +102,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/CommitGuard.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/Overview.ts",
    "kinds": {
     "mention": 1
@@ -423,6 +430,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-hub/src/contend.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-hub/src/lib.rs",
    "kinds": {
     "mention": 1
@@ -432,7 +446,7 @@
    "root": "repo",
    "path": "crates/sy-hub/src/score.rs",
    "kinds": {
-    "mention": 2
+    "mention": 3
    }
   },
   {
@@ -593,7 +607,7 @@
    "root": "repo",
    "path": "crates/sy-surface/src/connect.rs",
    "kinds": {
-    "mention": 16
+    "mention": 17
    }
   },
   {
@@ -620,9 +634,16 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-surface/src/guard.rs",
+   "kinds": {
+    "mention": 6
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-surface/src/install.rs",
    "kinds": {
-    "mention": 2
+    "mention": 3
    }
   },
   {
@@ -636,8 +657,15 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 44,
+    "mention": 53,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy/tests/x13_collision.rs",
+   "kinds": {
+    "mention": 3
    }
   },
   {
@@ -690,6 +718,13 @@
    "kinds": {
     "mention": 14,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/scoring.md",
+   "kinds": {
+    "mention": 4
    }
   },
   {

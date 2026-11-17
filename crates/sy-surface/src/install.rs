@@ -462,6 +462,13 @@ pub fn apply(plan: &InstallPlan, backups: &Path, now: &str) -> Result<Vec<Record
         let tmp = path.with_extension("sy-tmp");
         std::fs::write(&tmp, &w.after).map_err(|e| format!("{}: {e}", tmp.display()))?;
         std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+        // A git hook (the commit guard, L5.6) only runs when it may be executed.
+        #[cfg(unix)]
+        if w.mode == "marked-block" && w.content.iter().any(|c| c == "hooks") {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+        }
         records.push(Record {
             surface_instance: plan.surface.clone(),
             path: w.path.clone(),
@@ -507,6 +514,46 @@ pub fn uninstall(records: &[Record]) -> Removed {
             continue;
         };
         match r.mode.as_str() {
+            // The git commit guard's block (L5.6): the hook as it was while it is as Synapse left
+            // it; otherwise only the block comes out.
+            "marked-block" if crate::guard::is_guard(r) => {
+                let text = String::from_utf8_lossy(&now).into_owned();
+                let Some((a, b)) = crate::guard::block_span(&text) else {
+                    out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: "its block isn't there any more".to_owned(),
+                    });
+                    continue;
+                };
+                let rest = crate::guard::without_block(&text);
+                let backup = r.backup.as_ref().and_then(|p| std::fs::read(p).ok());
+                let result = match &backup {
+                    Some(orig)
+                        if crate::guard::with_block(
+                            &String::from_utf8_lossy(orig),
+                            &text[a..b],
+                        )
+                        .is_ok_and(|t| t.as_bytes() == now.as_slice()) =>
+                    {
+                        out.restored.push(r.path.clone());
+                        std::fs::write(path, orig)
+                    }
+                    None if crate::guard::nothing_else(&rest) => {
+                        out.deleted.push(r.path.clone());
+                        std::fs::remove_file(path)
+                    }
+                    _ => {
+                        out.unblocked.push(r.path.clone());
+                        std::fs::write(path, rest.as_bytes())
+                    }
+                };
+                if let Err(e) = result {
+                    out.kept.push(Skipped {
+                        path: r.path.clone(),
+                        why: e.to_string(),
+                    });
+                }
+            }
             "marked-block" => {
                 let text = String::from_utf8_lossy(&now).into_owned();
                 let Some((a, b)) = block_span(&text) else {
@@ -628,6 +675,14 @@ pub fn reach(records: &[Record]) -> Vec<(String, &'static str)> {
         .map(|r| {
             let state = match std::fs::read(&r.path) {
                 Err(_) => "missing",
+                Ok(b) if crate::guard::is_guard(r) => {
+                    let text = String::from_utf8_lossy(&b).into_owned();
+                    match crate::guard::block_span(&text) {
+                        Some((a, e)) if sha(&text.as_bytes()[a..e]) == r.fingerprint => "in place",
+                        Some(_) => "changed",
+                        None => "missing",
+                    }
+                }
                 Ok(b) if r.mode == "marked-block" => {
                     let text = String::from_utf8_lossy(&b).into_owned();
                     match block_span(&text) {

@@ -734,6 +734,7 @@ pub fn render(r: &SessionReport) -> String {
 }
 
 pub mod asks;
+pub mod contend;
 pub mod copies;
 pub mod family;
 pub mod handoff;

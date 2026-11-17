@@ -26,7 +26,7 @@ An agent's shell is refused, as for the MCP entries.
 | Codex | `~/.codex/hooks.json` | SessionStart, UserPromptSubmit, Stop | Advised |
 | Cursor | `~/.cursor/hooks.json` | sessionStart, beforeSubmitPrompt, stop | Advised |
 
-- Advised (D266) means Synapse warns about a collision, and the git pre-commit hook is the hard stop (L5.6).
+- Advised (D266) means Synapse warns about a collision, and the git pre-commit hook is the hard stop. `sy setup git <repo>` places it ([scoring.md](scoring.md), L5.6).
 - Codex edits files through `apply_patch`, which its PreToolUse doesn't cover, so it is advised.
 - Claude Code's format is checked on a device. Codex's and Cursor's follow the vendors' docs and still need a check on a device.
 - Every other app is advised: it gets its rules block and MCP entry, and runs `sy prime` itself when its rules say so. Detecting and wiring every app at once is L6.1: [detect-and-wire.md](detect-and-wire.md).

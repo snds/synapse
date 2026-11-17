@@ -388,6 +388,11 @@ Commands:
                         `sy setup <app>` does for one. Writes nothing; --apply writes the whole
                         plan (a person's shell only), and nothing if a file changed since the
                         plan or the plan id isn't --expect's
+  setup git <repo> [--apply | --uninstall] [--store <dir>] [--installs <dir>] [--json]
+                        the commit guard (L5.6): a block in the repo's pre-commit and commit-msg
+                        hooks. A commit staging a file paused for its session stops, and so does
+                        one with a stale lease trailer; the hard stop for advised apps (D266).
+                        Shows the plan; --apply writes it (a person's shell only)
   prime <app> <workspace> [--hook] [--session <id>] [--project <name>] [--store <dir>]
                         what a session hears at start: registers it with the hub, prints the
                         notices for its project and app not yet seen, and marks them seen.
@@ -426,6 +431,14 @@ Commands:
                         (0 for all), in order, each with its family. --follow keeps waiting for
                         new ones, one JSON line each with --json. Local only: every repository
                         shows here; the persona walls apply when events leave the machine
+  sessions lease take <session> <kind> <path> [--shared] [--for <seconds>] [--json]
+                        lease an item (<kind> skill, rule, baton…), a pattern or a branch, for
+                        900 s unless --for. A clash is refused with who would continue on the
+                        score and why; exits 1. renew <lease>, release <lease>, release-all
+                        <session>, list [--json] (with contested pairs, scored)
+  sessions guard pre-commit [--staged-z] | commit-msg <file>
+                        the commit guard's checks, run by the hooks `sy setup git` places. Exits 1
+                        to stop the commit; fails open
   sessions watch [on|off <app>] [--json]
                         look once at the session logs of apps with no hooks (L5.3): Claude Code,
                         Codex and Cursor. Only who, where and when is kept, never a prompt; a
@@ -5878,6 +5891,10 @@ fn setup(args: &[String]) -> (u8, String) {
     if args.first().is_some_and(|a| a == "detected") {
         return setup_detected(&args[1..]);
     }
+    // `sy setup git <repo>` (L5.6): the commit guard.
+    if args.first().is_some_and(|a| a == "git") {
+        return setup_git(&args[1..]);
+    }
     // `sy setup <surface> <workspace>` (L5.2): an agent app's connector.
     if let Some(surface) = args.first().filter(|a| !a.starts_with('-'))
         && !matches!(surface.as_str(), "request" | "status")
@@ -6170,6 +6187,156 @@ fn mcp_entry_in_place(surface: &str, ws: &str) -> bool {
                         .is_some_and(|a| a.iter().any(|x| x == ws))
                 })
         })
+}
+
+/// `sy setup git <repo> [--apply | --uninstall] [--store <dir>] [--installs <dir>] [--json]` (Stage
+/// L item L5.6, D266): the commit guard in a repository's `pre-commit` and `commit-msg` hooks, the
+/// hard stop for apps whose hooks can't pause a write. The plan comes first and writes nothing;
+/// only a person applies or undoes it.
+fn setup_git(args: &[String]) -> (u8, String) {
+    use sy_surface::{guard, install};
+    let usage =
+        "sy setup git: <repo> [--apply | --uninstall] [--store <dir>] [--installs <dir>] [--json]";
+    let pos = positionals(args, &["--installs", "--store"]);
+    let Some(repo) = pos.first() else {
+        return (2, usage.to_owned());
+    };
+    let repo = std::path::absolute(repo).unwrap_or_else(|_| PathBuf::from(repo));
+    let json = args.iter().any(|a| a == "--json");
+    let apply = args.iter().any(|a| a == "--apply");
+    let undo = args.iter().any(|a| a == "--uninstall");
+    let Some(installs) = flag(args, "--installs")
+        .map(PathBuf::from)
+        .or_else(|| sy_access::uninstall::Where::here().map(|w| w.installs()))
+    else {
+        return (2, "sy setup git: no data folder".to_owned());
+    };
+    if (apply || undo)
+        && let Some(sign) = sy_access::install::agent_sign(&|k| std::env::var(k).ok())
+    {
+        return (
+            1,
+            format!(
+                "sy setup git: {sign} is set, so this looks like an agent's shell. Only a person places the commit guard; run it in your own terminal."
+            ),
+        );
+    }
+    let (hooks, _) = match guard::hooks_dir(&repo) {
+        Ok(h) => h,
+        Err(e) => return (1, format!("sy setup git: {e}")),
+    };
+    let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let in_repo = |r: &install::Record| {
+        std::path::Path::new(&r.path)
+            .parent()
+            .is_some_and(|d| canon(d) == canon(&hooks))
+    };
+    let mut records = install::load_records(&installs, guard::RECORDS);
+    if undo {
+        let (mine, rest): (Vec<_>, Vec<_>) = records.into_iter().partition(|r| in_repo(r));
+        let r = install::uninstall(&mine);
+        let kept: Vec<_> = mine
+            .into_iter()
+            .filter(|h| {
+                r.kept.iter().any(|k| {
+                    k.path == h.path
+                        && k.why != "already gone"
+                        && k.why != "its block isn't there any more"
+                })
+            })
+            .collect();
+        let mut left = rest;
+        left.extend(kept);
+        if let Err(e) = install::save_records(&installs, guard::RECORDS, &left) {
+            return (1, format!("sy setup git: the records: {e}"));
+        }
+        if json {
+            return (0, serde_json::to_string_pretty(&r).unwrap_or_default());
+        }
+        let mut out = vec![];
+        for (label, list) in [
+            ("put back exactly as it was", &r.restored),
+            (
+                "only Synapse's block taken out; later changes kept",
+                &r.unblocked,
+            ),
+            ("removed (Synapse made it)", &r.deleted),
+        ] {
+            out.extend(list.iter().map(|p| format!("  {p}: {label}")));
+        }
+        out.extend(
+            r.kept
+                .iter()
+                .map(|k| format!("  {}: left as it is ({})", k.path, k.why)),
+        );
+        if out.is_empty() {
+            out.push("Synapse hasn't placed the commit guard here.".to_owned());
+        } else {
+            out.insert(0, "The commit guard:".to_owned());
+        }
+        return (0, out.join("\n"));
+    }
+    let sy = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_else(|_| PathBuf::from("sy"));
+    let store =
+        flag(args, "--store").map(|s| std::path::absolute(s).unwrap_or_else(|_| PathBuf::from(s)));
+    let plan = match guard::plan(&repo, &sy, store.as_deref()) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy setup git: {e}")),
+    };
+    if json && !apply {
+        let v = serde_json::json!({ "writes": plan.writes, "skipped": plan.skipped });
+        return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    let mut out = vec!["The commit guard: a commit that touches a file paused for its session is stopped, and so is one with an out-of-date lease trailer.".to_owned()];
+    for w in &plan.writes {
+        out.push(format!(
+            "  {} (a marked block after its first line):\n      {}",
+            w.path,
+            w.shown.trim_end().replace('\n', "\n      ")
+        ));
+    }
+    out.extend(
+        plan.skipped
+            .iter()
+            .map(|k| format!("  {}: {}", k.path, k.why)),
+    );
+    if plan.writes.is_empty() {
+        return (0, out.join("\n"));
+    }
+    if !apply {
+        out.push(format!(
+            "Nothing was written. To place it: sy setup git {} --apply",
+            shell_word(&repo.display().to_string())
+        ));
+        return (0, out.join("\n"));
+    }
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    match install::apply(&plan, &installs.join("backups"), &now) {
+        Ok(made) => {
+            for mut m in made {
+                if let Some(earlier) = records.iter().find(|r| r.path == m.path) {
+                    m.backup = earlier.backup.clone();
+                }
+                records.retain(|r| r.path != m.path);
+                records.push(m);
+            }
+            if let Err(e) = install::save_records(&installs, guard::RECORDS, &records) {
+                return (
+                    1,
+                    format!("sy setup git: written, but the records weren't saved: {e}"),
+                );
+            }
+            out.insert(0, "Written, each file backed up:".to_owned());
+            out.push(format!(
+                "To undo: sy setup git {} --uninstall",
+                shell_word(&repo.display().to_string())
+            ));
+            (0, out.join("\n"))
+        }
+        Err(e) => (1, format!("sy setup git: stopped: {e}")),
+    }
 }
 
 /// `sy setup <surface> <workspace> [--apply | --uninstall] [--installs <dir>] [--json]` (Stage L
@@ -7650,7 +7817,8 @@ fn asks(args: &[String]) -> (u8, String) {
 /// `sy sessions …` (plan 13): W0's collision report, and W1's registry, claims, reserved numbers,
 /// write check and the Claude Code hooks.
 fn sessions(args: &[String]) -> (u8, String) {
-    const VALUED: [&str; 13] = [
+    const VALUED: [&str; 14] = [
+        "--for",
         "--base",
         "--days",
         "--dir",
@@ -7820,7 +7988,9 @@ fn sessions(args: &[String]) -> (u8, String) {
         Some("handoff") => sessions_handoff(&store, args, json),
         Some("tree") => sessions_tree(&store, args, json),
         Some("link") => sessions_link(&store, args, json),
-        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, events, hook, hooks, watch, handoff, tree or link. Run 'sy --help'.".to_owned()),
+        Some("lease") => sessions_lease(&store, &pos, args, json),
+        Some("guard") => sessions_guard(&store, &pos, args),
+        _ => (2, "sy sessions: check, begin, heartbeat, end, list, item, claim, release, reserve, check-paths, pin, unpin, ledger, events, hook, hooks, watch, handoff, tree, link, lease or guard. Run 'sy --help'.".to_owned()),
     }
 }
 
@@ -7943,7 +8113,13 @@ fn sessions_hook(
             if reg::heartbeat(store, &id, true).is_err() {
                 let _ = begin().and_then(|_| reg::heartbeat(store, &id, true));
             }
-            (0, d.output(Event::Prompt, ""))
+            // Advised (D266, L5.6): its hooks can't stop a write, so what it wants is checked
+            // now and a pause is said as a warning. The commit guard is the hard stop.
+            let warning = match sy_session::contend::review(store, &id) {
+                Ok(v) if !v.paused.is_empty() => advised_warning(&v.paused),
+                _ => String::new(),
+            };
+            (0, d.output(Event::Prompt, &warning))
         }
         Some("prompt") => {
             if reg::heartbeat(store, &id, true).is_err() {
@@ -8009,6 +8185,297 @@ fn sessions_hook(
             (0, String::new())
         }
         _ => (0, String::new()),
+    }
+}
+
+/// The warning an advised app's session hears at its next prompt (D266, L5.6).
+fn advised_warning(paused: &[sy_session::registry::Paused]) -> String {
+    let lines: Vec<String> = paused
+        .iter()
+        .map(|p| format!("- {}: {}", p.path, p.why))
+        .collect();
+    format!(
+        "Synapse: another session continues on files you want. Don't write them for now:\n{}\nYour app can't be paused, so this is a warning. A commit that touches them will be stopped. Take other work, wait, or write a handoff and stop. A person can put this session first in the app.",
+        lines.join("\n")
+    )
+}
+
+/// `sy sessions lease …` (Stage L items L5.4 and L5.6): take, renew and release leases, and list
+/// them with any contested pairs scored. A clash is refused, with who would continue and why.
+fn sessions_lease(
+    store: &sy_session::registry::Store,
+    pos: &[&str],
+    args: &[String],
+    json: bool,
+) -> (u8, String) {
+    use sy_session::contend;
+    use sy_session::lease::{self, LeaseMode, LeaseTarget, LeaseView};
+    const USAGE: &str = "sy sessions lease take <session> <kind> <path> [--shared] [--for <seconds>] | renew <lease> | release <lease> | release-all <session> | list [--json]";
+    let held = |v: &LeaseView| {
+        format!(
+            "{} holds {} ({}, {} s, grant {}) as {}",
+            v.lease.holder.session,
+            v.lease.target.words(),
+            if v.lease.mode == LeaseMode::Shared {
+                "shared"
+            } else {
+                "exclusive"
+            },
+            v.lease.duration_s,
+            v.lease.grant,
+            v.lease.id
+        )
+    };
+    match pos.get(1).copied() {
+        Some("take") => {
+            let (Some(session), Some(kind), Some(what)) = (pos.get(2), pos.get(3), pos.get(4))
+            else {
+                return (
+                    2,
+                    format!(
+                        "{USAGE}\n  <kind> is an item kind (skill, rule, baton, plan-item…), pattern or branch"
+                    ),
+                );
+            };
+            let target = match *kind {
+                "pattern" => LeaseTarget::pattern(what),
+                "branch" => LeaseTarget::branch(what),
+                k => LeaseTarget::item(k, what),
+            };
+            let mode = if args.iter().any(|a| a == "--shared") {
+                LeaseMode::Shared
+            } else {
+                LeaseMode::Exclusive
+            };
+            let duration = match flag(args, "--for").map(str::parse::<u64>) {
+                None => 900,
+                Some(Ok(n)) => n,
+                Some(Err(_)) => {
+                    return (2, "sy sessions lease take: --for takes seconds".to_owned());
+                }
+            };
+            match contend::take(store, session, &target, mode, duration) {
+                Ok(t) if json => (
+                    u8::from(t.lease.is_none()),
+                    serde_json::to_string_pretty(&t).unwrap_or_default(),
+                ),
+                Ok(t) => match &t.lease {
+                    Some(v) => (
+                        0,
+                        format!(
+                            "{}.\nAdd this trailer to its commits: {}",
+                            held(v),
+                            lease::trailer(&v.lease)
+                        ),
+                    ),
+                    None => {
+                        let mut out = vec![format!(
+                            "✗ not granted: another session holds {}",
+                            target.words()
+                        )];
+                        for c in &t.contests {
+                            out.push(format!(
+                                "  {} ({} s left). {}",
+                                held(&c.lease),
+                                c.lease.others_left_s,
+                                c.verdict
+                            ));
+                            out.push(if c.asker_continues {
+                                format!("  You continue on the score: {}'s writes there are paused at its next check.", c.holder)
+                            } else {
+                                format!("  {} continues: wait, take other work, or ask a person to put this session first.", c.holder)
+                            });
+                        }
+                        (1, out.join("\n"))
+                    }
+                },
+                Err(e) => (2, format!("sy sessions lease take: {e}")),
+            }
+        }
+        Some("renew") => match pos.get(2) {
+            Some(id) => match lease::renew(store, id) {
+                Ok(g) => match g.lease {
+                    Some(v) => (
+                        0,
+                        format!(
+                            "{}.\nAdd this trailer to its commits: {}",
+                            held(&v),
+                            lease::trailer(&v.lease)
+                        ),
+                    ),
+                    None => (
+                        1,
+                        format!("✗ not renewed: {} clashing lease(s) now", g.conflicts.len()),
+                    ),
+                },
+                Err(e) => (2, format!("sy sessions lease renew: {e}")),
+            },
+            None => (2, USAGE.to_owned()),
+        },
+        Some("release") => match pos.get(2) {
+            Some(id) => match lease::release(store, id) {
+                Ok(true) => (0, format!("{id} released")),
+                Ok(false) => (0, format!("{id} wasn't live")),
+                Err(e) => (2, format!("sy sessions lease release: {e}")),
+            },
+            None => (2, USAGE.to_owned()),
+        },
+        Some("release-all") => match pos.get(2) {
+            Some(s) => match lease::release_session(store, s) {
+                Ok(n) => (0, format!("{s} released {n} lease(s)")),
+                Err(e) => (2, format!("sy sessions lease release-all: {e}")),
+            },
+            None => (2, USAGE.to_owned()),
+        },
+        Some("list") => {
+            let (views, pairs) = match (lease::list(store), contend::contested(store)) {
+                (Ok(v), Ok(p)) => (v, p),
+                (Err(e), _) | (_, Err(e)) => return (2, format!("sy sessions lease list: {e}")),
+            };
+            if json {
+                let v = serde_json::json!({ "leases": views, "contested": pairs });
+                return (0, serde_json::to_string_pretty(&v).unwrap_or_default());
+            }
+            let mut out: Vec<String> = views
+                .iter()
+                .map(|v| {
+                    let state = serde_json::to_value(v.state)
+                        .ok()
+                        .and_then(|x| x.as_str().map(str::to_owned))
+                        .unwrap_or_default();
+                    format!(
+                        "· {} · {state} · {} s left{}",
+                        held(v),
+                        v.others_left_s,
+                        if v.local { "" } else { " · another device" }
+                    )
+                })
+                .collect();
+            if out.is_empty() {
+                out.push("No leases.".to_owned());
+            }
+            for p in &pairs {
+                out.push(format!(
+                    "! contested: {} and {} both hold {}. {}",
+                    p.a.lease.id,
+                    p.b.lease.id,
+                    p.a.lease.target.words(),
+                    p.verdict
+                ));
+            }
+            (0, out.join("\n"))
+        }
+        _ => (2, USAGE.to_owned()),
+    }
+}
+
+/// `sy sessions guard pre-commit [--staged-z] [--dir <folder>]` and `sy sessions guard commit-msg
+/// <file>` (Stage L item L5.6, D266): the git hooks `sy setup git` places. pre-commit stops a
+/// commit that stages a file whose writes are paused for the committing session; commit-msg stops
+/// one whose `Sy-Lease` trailer is stale. Both fail open (LS11): a check that can't run lets the
+/// commit through.
+fn sessions_guard(
+    store: &sy_session::registry::Store,
+    pos: &[&str],
+    args: &[String],
+) -> (u8, String) {
+    use sy_session::contend;
+    let skip = |e: String| {
+        (
+            0,
+            format!("Synapse's commit check didn't run ({e}); the commit goes on."),
+        )
+    };
+    match pos.get(1).copied() {
+        Some("pre-commit") => {
+            let dir = PathBuf::from(flag(args, "--dir").unwrap_or("."));
+            let raw = if args.iter().any(|a| a == "--staged-z") {
+                let mut b = Vec::new();
+                let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut b);
+                b
+            } else {
+                match std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&dir)
+                    .args(["diff", "--cached", "--name-only", "-z"])
+                    .output()
+                {
+                    Ok(o) if o.status.success() => o.stdout,
+                    Ok(o) => return skip(String::from_utf8_lossy(&o.stderr).trim().to_owned()),
+                    Err(e) => return skip(e.to_string()),
+                }
+            };
+            let staged: Vec<String> = String::from_utf8_lossy(&raw)
+                .split('\0')
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned)
+                .collect();
+            match contend::guard(store, &dir, &staged) {
+                Ok(g) if g.blocks() => {
+                    let lines: Vec<String> = g
+                        .paused
+                        .iter()
+                        .map(|p| format!("  {}: {}", p.path, p.why))
+                        .collect();
+                    (
+                        1,
+                        format!(
+                            "Synapse stopped this commit: writes to these files are paused for {}.\n{}\nTake them out of the commit (git restore --staged <file>), wait for the other session to merge, or ask a person to put this session first in the app.",
+                            g.session.as_deref().unwrap_or("this session"),
+                            lines.join("\n")
+                        ),
+                    )
+                }
+                Ok(g) => (
+                    0,
+                    g.notices
+                        .iter()
+                        .map(|n| format!("Synapse: {n}"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                Err(e) => skip(e),
+            }
+        }
+        Some("commit-msg") => {
+            let Some(file) = pos.get(2) else {
+                return (2, "sy sessions guard commit-msg <message file>".to_owned());
+            };
+            let message = match std::fs::read_to_string(file) {
+                Ok(m) => m,
+                Err(e) => return skip(format!("{file}: {e}")),
+            };
+            match contend::fence(store, &message) {
+                Ok(f) => {
+                    let stale: Vec<String> = f
+                        .iter()
+                        .filter(|x| x.verdict == "stale")
+                        .map(|x| format!("  {}", x.what))
+                        .collect();
+                    if !stale.is_empty() {
+                        return (
+                            1,
+                            format!(
+                                "Synapse stopped this commit: its lease trailer is out of date.\n{}\nTake the lease again (sy sessions lease take …) and use the new trailer.",
+                                stale.join("\n")
+                            ),
+                        );
+                    }
+                    let said: Vec<String> = f
+                        .iter()
+                        .filter(|x| x.verdict == "contested")
+                        .map(|x| format!("Synapse: {}", x.what))
+                        .collect();
+                    (0, said.join("\n"))
+                }
+                Err(e) => skip(e),
+            }
+        }
+        _ => (
+            2,
+            "sy sessions guard pre-commit [--staged-z] [--dir <folder>] | commit-msg <file>"
+                .to_owned(),
+        ),
     }
 }
 
