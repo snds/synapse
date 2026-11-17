@@ -11,7 +11,8 @@ import type { IconName } from "@unicron/ui";
  */
 export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
-  | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices";
+  | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices"
+  | "sources";
 
 export type PlaceItem = {
   id: Place;
@@ -28,6 +29,8 @@ export type PlaceItem = {
 export const PLACES: { group: string; items: PlaceItem[] }[] = [
   { group: "Workspace", items: [
     { id: "home", label: "Overview", icon: "dashboard" },
+    // Sources (D247, L2.9): where skills, rules and tools come from.
+    { id: "sources", label: "Sources", icon: "chart--relationship" },
     { id: "skills", label: "Skills", icon: "skill-level" },
     { id: "library", label: "Knowledge", icon: "book" },
     { id: "graph", label: "Graph", icon: "chart--network", under: "library" },
@@ -59,6 +62,7 @@ export const ADDRESS: Record<Place, string> = {
   projects: "/projects", history: "/history", personas: "/personas", agents: "/agents", settings: "/settings",
   search: "/search", welcome: "/welcome", create: "/create", import: "/import", merge: "/merge",
   devices: "/devices",
+  sources: "/sources",
 };
 
 /** The place an address belongs to; an address with no place reads as the Overview, as it always has. */

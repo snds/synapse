@@ -60,15 +60,18 @@ use sy_model::sources::{ItemKind, Source, SourceKind, SourcesLock};
 pub use http::Http;
 
 /// One item in a source.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export, rename = "SourceItem")]
 pub struct Item {
     /// The item's key in the source, `/`-separated; `.` is the source's root. It is the key of the
     /// item's switch in `sources.lock` and of its lock entry. For most items it is also where its
     /// bytes are; when it isn't, [`Item::dir`] says where.
     pub path: String,
+    #[ts(type = "string")]
     pub kind: ItemKind,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub description: Option<String>,
     /// `sha256:` plus 64 hex characters, over the bytes [`fetch`] would copy. None when the bytes
     /// are in another repository ([`Item::remote`]) or nothing holds them locally.
@@ -76,18 +79,23 @@ pub struct Item {
     /// Where the bytes are inside the source, when not at `path`: a marketplace plugin's key is
     /// its name, and its bytes are in its folder.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub dir: Option<String>,
     /// The source's own category for the item, where it has categories.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub category: Option<String>,
     /// The plugin the item ships in, by name.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub plugin: Option<String>,
     /// The version the source states for the item.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub version: Option<String>,
     /// Where the bytes are when another repository holds them.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub remote: Option<Remote>,
 }
 
@@ -114,36 +122,46 @@ impl Item {
 }
 
 /// An item's bytes in another git repository.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export, rename = "SourceRemote")]
 pub struct Remote {
     /// A git address: an `https://` URL, `owner/repo` on GitHub, or a local path.
     pub url: String,
     /// The folder or file inside that repository; none for the whole repository.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub path: Option<String>,
     #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub git_ref: Option<String>,
     /// The commit the source pins it to.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub commit: Option<String>,
     /// The source's own hash of the item's folder (skills.sh records git's tree hash).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub tree: Option<String>,
 }
 
 /// What a source holds right now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Listing {
     /// The source's id in `sources.lock`.
     pub source: String,
+    #[ts(type = "string")]
     pub kind: SourceKind,
     /// The adapter that read it, such as `git` or `marketplace`.
+    #[ts(type = "string")]
     pub format: &'static str,
     /// The commit the listing was read at, for a source in git.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub commit: Option<String>,
     /// The version the source states, for one with versions instead of commits.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub version: Option<String>,
     /// Sorted by path; every path appears once.
     pub items: Vec<Item>,

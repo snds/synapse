@@ -301,6 +301,8 @@ export function followEngine(queries: QueryClient): void {
     if (kind === "import") for (const key of ["imports", "import_findings", "import_scores"]) void queries.invalidateQueries({ queryKey: [key] });
     // The scheduled lint found something, or the weekly digest went out (L7.2).
     if (kind === "finding" || kind === "digest" || kind === "status") for (const key of ["findings", "digest"]) void queries.invalidateQueries({ queryKey: [key] });
+    // The listener found something, or a change (an applied sources proposal) moved the lock (L2.9).
+    if (kind === "listener" || kind === "applied" || kind === "change") void queries.invalidateQueries({ queryKey: ["sources"] });
   });
 }
 

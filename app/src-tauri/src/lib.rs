@@ -262,6 +262,27 @@ const ALLOWED: &[&str] = &[
     "holding_preview",
     "holding_promote",
     "recovery_copy",
+    // The Sources place (Stage L item L2.9, SY-20 to SY-25): reads, then each change to
+    // sources.lock as a proposal; the inbox's read marks and the overlap runs stay in the data folder.
+    "sources_list",
+    "sources_source",
+    "sources_detect",
+    "sources_items",
+    "sources_inbox",
+    "sources_inbox_read",
+    "sources_file",
+    "sources_overlaps",
+    "sources_overlaps_run",
+    "sources_refresh",
+    "sources_connect",
+    "sources_switch",
+    "sources_order",
+    "sources_prefer",
+    "sources_mute",
+    "sources_listen",
+    "sources_keep_first",
+    "sources_drift_keep",
+    "sources_drift_put_back",
 ];
 
 /// One call to the service's local API, for a method on the list.
