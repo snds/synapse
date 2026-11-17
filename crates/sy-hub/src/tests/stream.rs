@@ -488,3 +488,112 @@ fn a_hub_from_before_the_stream_steps_up_and_keeps_its_log() {
     assert_eq!(b.events[0].data, None);
     assert_eq!(b.events[1].session.as_deref(), Some(a.as_str()));
 }
+
+#[test]
+fn gate_runs_group_a_harnesss_events_by_run_newest_first() {
+    use crate::stream::RunRef;
+    let (_d, clone) = repo();
+    let (_r, store) = hub();
+    let id = session(&store, &clone, "cc-run1");
+    let gate = |tool: &str, outcome, gate: Option<&str>| Gate {
+        session: id.clone(),
+        hook: "Stop".to_owned(),
+        tool: tool.to_owned(),
+        outcome,
+        gate: gate.map(str::to_owned),
+        path: None,
+        ms: None,
+    };
+    let r1 = RunRef {
+        harness: "research.finding".to_owned(),
+        run: "run-aaaa".to_owned(),
+    };
+    let r2 = RunRef {
+        run: "run-bbbb".to_owned(),
+        ..r1.clone()
+    };
+    let other = RunRef {
+        harness: "ui.screen".to_owned(),
+        run: "run-cccc".to_owned(),
+    };
+    stream::record_gate_in(
+        &store,
+        &gate("judge", GateOutcome::Allow, Some("c1")),
+        Some(&r1),
+    )
+    .unwrap();
+    stream::record_gate_in(
+        &store,
+        &gate("x.y", GateOutcome::Allow, Some("c1")),
+        Some(&other),
+    )
+    .unwrap();
+    // Outside any run: not part of the view.
+    stream::record_gate(&store, &gate("Edit", GateOutcome::Allow, None)).unwrap();
+    stream::record_gate_in(
+        &store,
+        &gate("research.quote-length", GateOutcome::Block, Some("c4")),
+        Some(&r2),
+    )
+    .unwrap();
+    stream::record_gate_in(
+        &store,
+        &gate("judge", GateOutcome::Allow, Some("c1")),
+        Some(&r2),
+    )
+    .unwrap();
+
+    let runs = stream::gate_runs(&store, "research.finding").unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].run, "run-bbbb", "the newest run is the last run");
+    assert_eq!(runs[0].events.len(), 2);
+    assert_eq!(runs[0].events[0].data.as_ref().unwrap()["gate"], "c4");
+    assert_eq!(runs[0].events[0].data.as_ref().unwrap()["outcome"], "block");
+    assert_eq!(runs[0].session.as_deref(), Some(id.as_str()));
+    assert_eq!(runs[1].run, "run-aaaa");
+    assert_eq!(stream::gate_runs(&store, "ui.screen").unwrap().len(), 1);
+    assert!(stream::gate_runs(&store, "nothing").unwrap().is_empty());
+
+    // A run's ids are names, never free text.
+    let bad = RunRef {
+        harness: "research finding; rm".to_owned(),
+        run: "run-1".to_owned(),
+    };
+    assert!(
+        stream::record_gate_in(&store, &gate("judge", GateOutcome::Allow, None), Some(&bad))
+            .is_err()
+    );
+}
+
+#[test]
+fn a_run_tagged_gate_still_crosses_the_walls_and_is_accepted() {
+    use crate::stream::RunRef;
+    let (_d, clone) = repo();
+    let (_r, a) = hub();
+    let (_s, b) = hub();
+    let id = session(&a, &clone, "cc-run2");
+    stream::record_gate_in(
+        &a,
+        &Gate {
+            session: id,
+            hook: "PreToolUse".to_owned(),
+            tool: "Edit".to_owned(),
+            outcome: GateOutcome::Block,
+            gate: Some("sy.pause".to_owned()),
+            path: Some("a.txt".to_owned()),
+            ms: Some(3),
+        },
+        Some(&RunRef {
+            harness: "research.finding".to_owned(),
+            run: "run-dddd".to_owned(),
+        }),
+    )
+    .unwrap();
+    pair(&a, &b);
+    let key = InterimKey::load(&a).unwrap();
+    let walls = |_: &str| Some(SENDABLE.to_owned());
+    let batch = stream::outbound(&a, &walls, &key, 0, 100).unwrap();
+    let gate = batch.events.iter().find(|e| e.kind == "gate").unwrap();
+    assert_eq!(gate.data.as_ref().unwrap()["run"], "run-dddd");
+    assert!(stream::accept(&b, &batch, 0).is_ok());
+}

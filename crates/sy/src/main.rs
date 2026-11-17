@@ -302,9 +302,10 @@ Commands:
   harness start <workspace> <harness> --task <request> --evidence <folder> [--session <id>]
                         opens a run for an agent session and prints its brief; the session's stop
                         hook gates it when the agent tries to finish
-  harness hook stop <workspace>
+  harness hook stop <workspace> [--store <hub dir>]
                         Claude Code's Stop hook (JSON on stdin): a failed verdict keeps the agent
-                        working with what to fix; a blocked one lets it stop and says why
+                        working with what to fix; a blocked one lets it stop and says why. Each
+                        criterion it decided goes into the hub's stream as a gate event (L4.4)
   harness mcp <workspace>
                         the harness MCP server on stdio: harness_find, harness_brief, harness_open,
                         harness_gate, harness_escalate, harness_propose
@@ -579,7 +580,9 @@ Commands:
                         else is reported. A proposal records them, via=github
   sessions hooks        the Claude Code hook entries to paste into its settings (not written, D142);
                         sessions hook <event> [--surface <app>] is what they run (`sy setup`
-                        writes them). Every hook fails open
+                        writes them). Every hook fails open. PreToolUse and Stop log their
+                        decision in the hub's stream, with the harness run the session is in
+                        (--runs <dir>, else the working folder's run store; L4.4)
                         All of them take --store <dir> for another registry folder
 
 Options:
@@ -5041,7 +5044,7 @@ fn harness_finish(args: &[String]) -> (u8, String) {
 /// lets the agent stop, with a message when there was a run.
 fn harness_hook(args: &[String]) -> (u8, String) {
     use std::io::Read;
-    let pos = positionals(args, &["--runs", "--dialect"]);
+    let pos = positionals(args, &["--runs", "--dialect", "--store"]);
     let ["stop", root] = pos.as_slice() else {
         return (2, "sy harness hook: stop <workspace>".to_owned());
     };
@@ -5057,7 +5060,17 @@ fn harness_hook(args: &[String]) -> (u8, String) {
         Ok(r) => r,
         Err(e) => return e,
     };
-    match sy_harness::surface::stop_hook(&input, rootp, &ws, &runs, &now()) {
+    // The run this stop gates, read before the gate finishes it (L4.4).
+    let sid = input["session_id"].as_str().unwrap_or("default");
+    let gated = sy_harness::surface::active(&runs, sid)
+        .or_else(|| sy_harness::surface::active(&runs, "default"));
+    let answer = sy_harness::surface::stop_hook(&input, rootp, &ws, &runs, &now());
+    if let Some(a) = &gated
+        && answer.is_ok()
+    {
+        harness_gate_events(&input, &runs, a, flag(args, "--store"));
+    }
+    match answer {
         Ok(Some(v)) => (0, v.to_string()),
         Ok(None) => (0, String::new()),
         // A broken gate never traps the agent: it may stop, and the person sees why.
@@ -8672,7 +8685,8 @@ fn asks(args: &[String]) -> (u8, String) {
 /// `sy sessions …` (plan 13): W0's collision report, and W1's registry, claims, reserved numbers,
 /// write check and the Claude Code hooks.
 fn sessions(args: &[String]) -> (u8, String) {
-    const VALUED: [&str; 14] = [
+    const VALUED: [&str; 15] = [
+        "--runs",
         "--for",
         "--base",
         "--days",
@@ -8837,7 +8851,12 @@ fn sessions(args: &[String]) -> (u8, String) {
         }
         Some("ledger") => sessions_ledger(&store, args.iter().any(|a| a == "--all"), json),
         Some("events") => sessions_events(&store, args, json),
-        Some("hook") => sessions_hook(&store, pos.get(1).copied(), flag(args, "--surface")),
+        Some("hook") => sessions_hook(
+            &store,
+            pos.get(1).copied(),
+            flag(args, "--surface"),
+            flag(args, "--runs"),
+        ),
         Some("hooks") => (0, sessions_hooks()),
         Some("watch") => sessions_watch(&store, &pos, json),
         Some("handoff") => sessions_handoff(&store, args, json),
@@ -8944,6 +8963,7 @@ fn sessions_hook(
     store: &sy_session::registry::Store,
     event: Option<&str>,
     surface: Option<&str>,
+    runs: Option<&str>,
 ) -> (u8, String) {
     use sy_session::registry as reg;
     use sy_surface::connect::{self, Event};
@@ -9016,7 +9036,8 @@ fn sessions_hook(
             } else {
                 let _ = reg::heartbeat(store, &id, false);
             }
-            match sy_session::score::check_paths(store, &id, &[path.to_owned()]) {
+            let started = std::time::Instant::now();
+            let answer = match sy_session::score::check_paths(store, &id, &[path.to_owned()]) {
                 Ok(verdict) if !verdict.paused.is_empty() => {
                     let p = &verdict.paused[0];
                     (
@@ -9029,10 +9050,51 @@ fn sessions_hook(
                 }
                 // Fails open: a check that can't run lets the write through.
                 _ => (0, String::new()),
-            }
+            };
+            // The decision goes into the hub's stream, typed (L4.4, X12): the last-run view and
+            // "make this a skill" read it. Names only, never the tool's input (LS8, LS12).
+            let blocked = answer.0 == 2;
+            hook_gate(
+                store,
+                d,
+                &v,
+                HookGate {
+                    session: &id,
+                    hook: "PreToolUse",
+                    tool: v["tool_name"].as_str().unwrap_or("tool"),
+                    outcome: if blocked {
+                        sy_session::stream::GateOutcome::Block
+                    } else {
+                        sy_session::stream::GateOutcome::Allow
+                    },
+                    gate: blocked.then_some(PAUSE_GATE),
+                    path: Some(path),
+                    ms: Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+                },
+                runs,
+            );
+            answer
         }
         Some("stop") => {
             let _ = reg::heartbeat(store, &id, false);
+            // Only inside a harness run: the agent's stop is the run's last step (L4.4).
+            if hook_run(d, &v, runs).is_some() {
+                hook_gate(
+                    store,
+                    d,
+                    &v,
+                    HookGate {
+                        session: &id,
+                        hook: "Stop",
+                        tool: "agent",
+                        outcome: sy_session::stream::GateOutcome::Allow,
+                        gate: None,
+                        path: None,
+                        ms: None,
+                    },
+                    runs,
+                );
+            }
             (0, String::new())
         }
         Some("session-end") => {
@@ -9040,6 +9102,141 @@ fn sessions_hook(
             (0, String::new())
         }
         _ => (0, String::new()),
+    }
+}
+
+/// The gate id Synapse's own write pause records (L4.4): a session paused on a contested file.
+const PAUSE_GATE: &str = "sy.pause";
+
+/// One hook decision, for [`hook_gate`].
+struct HookGate<'a> {
+    session: &'a str,
+    hook: &'a str,
+    tool: &'a str,
+    outcome: sy_session::stream::GateOutcome,
+    gate: Option<&'a str>,
+    path: Option<&'a str>,
+    ms: Option<u64>,
+}
+
+/// Logs a hook's decision in the hub's stream, with the harness run the session is in (L4.4).
+/// Best effort: a hook never fails because the log couldn't be written.
+fn hook_gate(
+    store: &sy_session::registry::Store,
+    d: &sy_surface::connect::Dialect,
+    input: &serde_json::Value,
+    g: HookGate<'_>,
+    runs: Option<&str>,
+) {
+    let gate = sy_session::stream::Gate {
+        session: g.session.to_owned(),
+        hook: g.hook.to_owned(),
+        tool: g.tool.to_owned(),
+        outcome: g.outcome,
+        gate: g.gate.map(str::to_owned),
+        path: g.path.map(str::to_owned),
+        ms: g.ms,
+    };
+    let run = hook_run(d, input, runs);
+    let _ = sy_session::stream::record_gate_in(store, &gate, run.as_ref());
+}
+
+/// The harness run a hook's session is in: the harness gate's active run for the app's session id
+/// (or `default`), in `runs` or else in the run store of the hook's working folder or the nearest
+/// folder above it that has one (`sy harness start` makes it).
+fn hook_run(
+    d: &sy_surface::connect::Dialect,
+    input: &serde_json::Value,
+    runs: Option<&str>,
+) -> Option<sy_session::stream::RunRef> {
+    use sy_harness::surface::active;
+    let sid = d
+        .session_keys
+        .iter()
+        .find_map(|k| input[*k].as_str().filter(|s| !s.is_empty()))?;
+    let look = |r: &sy_harness::gate::Runs| active(r, sid).or_else(|| active(r, "default"));
+    let a = match runs {
+        Some(dir) => look(&sy_harness::gate::Runs::at(std::path::Path::new(dir))),
+        None => {
+            let cwd = input["cwd"]
+                .as_str()
+                .or_else(|| input["workspace_roots"][0].as_str())?;
+            std::path::Path::new(cwd).ancestors().find_map(|dir| {
+                let p = sy_index::Index::default_path(dir)?.with_extension("runs");
+                if p.is_dir() {
+                    look(&sy_harness::gate::Runs::at(&p))
+                } else {
+                    None
+                }
+            })
+        }
+    }?;
+    Some(sy_session::stream::RunRef {
+        harness: a.harness,
+        run: a.run,
+    })
+}
+
+/// After the harness gate's Stop hook: each criterion it decided goes into the hub's stream as a
+/// gate event of the run (L4.4). A criterion it didn't run is left out, so the last-run view shows
+/// it skipped. Best effort, like every hook.
+fn harness_gate_events(
+    input: &serde_json::Value,
+    runs: &sy_harness::gate::Runs,
+    a: &sy_harness::surface::Active,
+    store: Option<&str>,
+) {
+    use sy_session::stream::{self, Gate, GateOutcome, RunRef};
+    let Some(d) = sy_surface::connect::dialect("claude-code") else {
+        return;
+    };
+    let Some(session) = d.session_id(input) else {
+        return;
+    };
+    let Some(store) = store
+        .map(std::path::PathBuf::from)
+        .or_else(sy_session::registry::Store::default_dir)
+        .map(sy_session::registry::Store::at)
+    else {
+        return;
+    };
+    let Some(verdict) = runs
+        .load(&a.run)
+        .and_then(|r| r.attempts.last().map(|x| x.verdict.clone()))
+    else {
+        return;
+    };
+    let run = RunRef {
+        harness: a.harness.clone(),
+        run: a.run.clone(),
+    };
+    for c in verdict["criteria"].as_array().into_iter().flatten() {
+        let Some(id) = c["id"].as_str() else {
+            continue;
+        };
+        let class = c["class"].as_str().unwrap_or("");
+        let outcome = match (c["result"].as_str().unwrap_or(""), class) {
+            ("pass", _) => GateOutcome::Allow,
+            ("fail", _) if c["level"] == "should" => GateOutcome::Warn,
+            ("fail", _) => GateOutcome::Block,
+            // Waits on a person: the run stops here until one decides.
+            (_, "person") if c["level"] != "should" => GateOutcome::Ask,
+            _ => continue,
+        };
+        let tool = c["check"]["id"].as_str().unwrap_or(class);
+        let _ = stream::record_gate_in(
+            &store,
+            &Gate {
+                session: session.clone(),
+                hook: "Stop".to_owned(),
+                tool: if tool.is_empty() { "gate" } else { tool }.to_owned(),
+                outcome,
+                gate: Some(id.to_owned()),
+                path: None,
+                ms: None,
+            },
+            Some(&run),
+        );
     }
 }
 

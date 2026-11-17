@@ -4,8 +4,15 @@
 // gates, and the tools the gates call, left to right, built from the files and never laid out by
 // hand (D248, X11).
 //
-// Above the canvas: Design / Last run (the run view is L4.4's) and the legend, which names each
-// edge kind in words. On the canvas: drag or scroll to pan, pinch or Ctrl-scroll to zoom, and the
+// Above the canvas: Design / Last run and, in Design, the legend, which names each edge kind in
+// words. Last run (SY-42, L4.4, `view=last-run`) keeps the same canvas, so nothing moves when the
+// view switches; only the states change. They come from the hooks' gate events, laid onto the
+// nodes by the service (`harness_last_run`), never inferred: a node that ran is ticked, a skipped
+// branch is dashed and faint, a gate that stopped the run is blocked, each in words as well as
+// colour. Replay steps through the events with the progress bar, the step and its time in words;
+// the event table beside the canvas is the proof, and choosing a row moves the replay there. A dot
+// pulses along the edges into where the replay is, except with reduced motion. The last run is
+// the harness's newest; the run picker, and `run`, choose another. On the canvas: drag or scroll to pan, pinch or Ctrl-scroll to zoom, and the
 // zoom buttons. Large harnesses start with groups closed; a closed group opens when chosen, and the
 // Groups menu opens or closes any of them. The minimap shows when the diagram runs past the canvas.
 // By keyboard, Tab reaches one node and the arrow keys move between nodes. Each node's name says
@@ -14,10 +21,11 @@
 // along them; with reduced motion there is no dot. The node side panel (SY-41's right column) is
 // L4.7's: `HarnessCanvas` hands it the chosen node through `onSelect`.
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AppFrameColumn, AppFrameInset, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger, EmptyState,
-  IconButton, ToggleGroup, ToggleGroupItem, useReducedMotion,
+  Icon, IconButton, NativeSelect, NativeSelectOption, Progress, SectionHeader, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
+  useReducedMotion,
 } from "@unicron/ui";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,8 +34,15 @@ import {
 } from "@/lib/harness-diagram";
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
-import { harnessCatalogQuery, harnessGraphQuery } from "@/shared/queries";
-import { EdgePulse, EdgeSample, GraphEdge, GraphNode, Minimap } from "./parts";
+import {
+  boxStates, boxesOf, clock, edgeRan, frame, pulseEdges, resultWord, runNumber, runResultWord, stepWords, summary,
+  type LastRun, type LastRunNodeState, type LastRunView,
+} from "@/lib/harness-run";
+import { harnessCatalogQuery, harnessGraphQuery, harnessLastRunQuery } from "@/shared/queries";
+import { EdgePulse, EdgeSample, GraphEdge, GraphNode, Minimap, RUN } from "./parts";
+
+/** How long a replay step shows before the next. */
+const REPLAY_MS = 900;
 
 const KEYS: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 
@@ -47,9 +62,16 @@ function Legend() {
 
 /**
  * The canvas: the diagram with pan, zoom, keyboard moves and the minimap. `states` gives a node a
- * Graph Node state (L4.4's run states); with none, a node is Idle, or Selected when chosen.
+ * Graph Node state; with none, a node is Idle, or Selected when chosen. `run` is the last-run
+ * view's (L4.4): each node's run state, by node id (a closed group takes its members'), and the
+ * nodes the replay just reached, which the pulse runs into.
  */
-export function HarnessCanvas({ graph, states, onSelect }: { graph: HarnessGraph; states?: Record<string, NodeState>; onSelect?: (id: string | undefined) => void }) {
+export function HarnessCanvas({ graph, states, run, onSelect }: {
+  graph: HarnessGraph;
+  states?: Record<string, NodeState>;
+  run?: { states: Record<string, LastRunNodeState>; current: string[] };
+  onSelect?: (id: string | undefined) => void;
+}) {
   const base = useId();
   const still = useReducedMotion();
   const [collapsed, setCollapsed] = useState(() => startCollapsed(graph));
@@ -187,8 +209,16 @@ export function HarnessCanvas({ graph, states, onSelect }: { graph: HarnessGraph
     }
   };
 
-  const stateOf = (id: string): NodeState => (selected === id ? "selected" : (states?.[id] ?? "idle"));
+  const boxes = useMemo(() => (run ? boxStates(dg, run.states) : undefined), [dg, run]);
+  const reached = useMemo(() => (run ? boxesOf(dg, run.current) : new Set<string>()), [dg, run]);
+  const runPulse = useMemo(() => (boxes ? pulseEdges(dg, boxes, reached) : []), [dg, boxes, reached]);
+  const stateOf = (id: string): NodeState => (selected === id ? "selected" : (boxes?.[id] ?? states?.[id] ?? "idle"));
   const pulsing = (e: { from: string; to: string }) => !!selected && (e.from === selected || e.to === selected);
+  const edgeState = (e: (typeof dg.edges)[number]) => (pulsing(e) ? "pulse" : boxes && edgeRan(e, boxes) ? "ran" : "idle");
+  const named = (d: (typeof dg.nodes)[number]) => {
+    const word = RUN[boxes?.[d.id] ?? "idle"]?.word;
+    return word ? `${nodeName(d)}, ${word.toLowerCase()}` : nodeName(d);
+  };
   const showMap = size.w > 0 && overflows(view, dg.width, dg.height, size.w, size.h);
   const hint = `${base}-hint`;
 
@@ -213,10 +243,11 @@ export function HarnessCanvas({ graph, states, onSelect }: { graph: HarnessGraph
         <div className="absolute left-0 top-0 origin-top-left" style={{ width: dg.width, height: dg.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           <svg aria-hidden width={dg.width} height={dg.height} className="absolute left-0 top-0 overflow-visible">
             {dg.edges.map((e) => (
-              <GraphEdge key={e.id} e={e} state={pulsing(e) ? "pulse" : "idle"} />
+              <GraphEdge key={e.id} e={e} state={edgeState(e)} />
             ))}
           </svg>
           {!still && dg.edges.filter(pulsing).map((e) => <EdgePulse key={e.id} e={e} />)}
+          {!still && runPulse.map((e) => <EdgePulse key={`run-${e.id}`} e={e} tone="run" />)}
           {dg.nodes.map((d, i) => (
             <GraphNode
               key={d.id}
@@ -227,7 +258,7 @@ export function HarnessCanvas({ graph, states, onSelect }: { graph: HarnessGraph
               d={d}
               state={stateOf(d.id)}
               tabbable={d.id === tabStop}
-              name={nodeName(d)}
+              name={named(d)}
               describedBy={`${base}-n${i}`}
               onChoose={() => choose(d.id)}
               onFocus={() => setFocus(d.id)}
@@ -291,30 +322,133 @@ export function HarnessCanvas({ graph, states, onSelect }: { graph: HarnessGraph
   );
 }
 
-export function DiagramView({ harness }: { harness?: string }) {
+/** The replay: a position in the run's events, playing or still. At the end when untouched. */
+function useReplay(run: LastRun | null | undefined) {
+  const n = run?.steps.length ?? 0;
+  const [step, setStep] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  // A new run starts at its end, still.
+  useEffect(() => {
+    setStep(null);
+    setPlaying(false);
+  }, [run?.run]);
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => {
+      setStep((k) => {
+        const next = (k ?? 0) + 1;
+        if (next >= n) setPlaying(false);
+        return Math.min(next, n);
+      });
+    }, REPLAY_MS);
+    return () => clearInterval(t);
+  }, [playing, n]);
+  const at = step ?? n;
+  return {
+    at,
+    playing,
+    play: () => {
+      if (at >= n) setStep(0);
+      setPlaying(true);
+    },
+    pause: () => setPlaying(false),
+    goTo: (k: number) => {
+      setPlaying(false);
+      setStep(Math.max(0, Math.min(k, n)));
+    },
+  };
+}
+
+/** The run panel (SY-42's right column): how the run ended, and its hook events in order. */
+function RunPanel({ view, run, graph, at, goTo }: { view: LastRunView; run: LastRun; graph: HarnessGraph; at: number; goTo: (k: number) => void }) {
+  const titleOf = (id: string) => graph.nodes.find((n) => n.id === id)?.title;
+  return (
+    <section aria-label="This run" className="flex w-full shrink-0 flex-col gap-3 rounded-sm border border-line-rule bg-surface-raised px-5 py-4 lg:w-[320px]">
+      <p className="type-overline text-text-label">
+        Run {runNumber(view, run.run)} // {runResultWord(run.result)}
+      </p>
+      <p className="type-subtitle text-text-body">{summary(run, titleOf)}</p>
+      <SectionHeader title="Events" count={run.steps.length} level={3} />
+      <Table selectable label="The run's hook events">
+        <TableHeader>
+          <TableRow>
+            <TableHead>What happened</TableHead>
+            <TableHead>Result</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {run.steps.map((s, i) => (
+            <TableRow key={s.seq} selected={i === at - 1} onClick={() => goTo(i + 1)} title={`${s.hook} ${s.tool}, ${clock(s.at)}`}>
+              <TableCell>{s.words}</TableCell>
+              <TableCell>{resultWord(s)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
+export function DiagramView({ harness, view, run }: { harness?: string; view?: "last-run"; run?: string }) {
+  const lastRun = view === "last-run";
+  const navigate = useNavigate({ from: "/harnesses" });
   const q = useQuery({ ...harnessGraphQuery(harness ?? ""), enabled: !!harness });
+  const lr = useQuery({ ...harnessLastRunQuery(harness ?? "", run), enabled: !!harness && lastRun });
   const catalog = useQuery(harnessCatalogQuery);
   const g = q.data;
+  const shown = lastRun ? lr.data?.run : undefined;
+  const replay = useReplay(shown);
+  const fr = useMemo(() => (shown ? frame(shown, replay.at) : undefined), [shown, replay.at]);
+  const canvasRun = useMemo(() => (fr ? { states: fr.states, current: fr.current } : undefined), [fr]);
   // The copy the gate reads is the one drawn: the workspace's file when there is one.
   const used = catalog.data?.entries.find((e) => e.id === harness && e.used);
   const builtFrom = used?.origin.path ?? (used ? `the ${used.origin.source === "library" ? "library" : used.origin.source}` : undefined);
+  const setView = (v: string | undefined) => void navigate({ search: (prev) => ({ ...prev, view: v === "last-run" ? "last-run" : undefined, run: undefined }), replace: true });
+  const pick = (r: string) => void navigate({ search: (prev) => ({ ...prev, run: lr.data?.runs[0]?.run === r ? undefined : r }), replace: true });
   const back = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/harnesses" search={{ harness }} />}>All harnesses</Button>;
+  const picker = lastRun && lr.data && lr.data.runs.length > 1 && shown && (
+    <NativeSelect aria-label="Which run" value={shown.run} onChange={(e) => pick(e.target.value)}>
+      {lr.data.runs.map((r) => (
+        <NativeSelectOption key={r.run} value={r.run}>
+          Run {runNumber(lr.data!, r.run)} // {runResultWord(r.result)} // {clock(r.to)}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
+  const n = shown?.steps.length ?? 0;
   return (
     <AppFrameColumn>
       <div className="flex h-full min-h-0 flex-col gap-4 pb-6">
         <PlaceHead
-          overline="Harnesses // Diagram"
+          overline={lastRun && shown && lr.data ? `Harnesses // Last run // Run ${runNumber(lr.data, shown.run)}` : "Harnesses // Diagram"}
           title={g?.title ?? harness ?? "Diagram"}
-          actions={back}
+          actions={
+            <div className="flex items-center gap-2">
+              {picker}
+              {back}
+            </div>
+          }
           below={
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-              <ToggleGroup spacing={0} variant="outline" aria-label="Which view" value={["design"]}>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <ToggleGroup spacing={0} variant="outline" aria-label="Which view" value={[lastRun ? "last-run" : "design"]} onValueChange={(v: string[]) => v[0] && setView(v[0])}>
                 <ToggleGroupItem value="design">Design</ToggleGroupItem>
-                <ToggleGroupItem value="last-run" disabled>
-                  Last run
-                </ToggleGroupItem>
+                <ToggleGroupItem value="last-run">Last run</ToggleGroupItem>
               </ToggleGroup>
-              <Legend />
+              {!lastRun && <Legend />}
+              {lastRun && shown && (
+                <>
+                  <Button variant="outline" disabled={n === 0} onClick={replay.playing ? replay.pause : replay.play}>
+                    <Icon name={replay.playing ? "pause" : "play"} />
+                    {replay.playing ? "Pause" : "Replay run"}
+                  </Button>
+                  <IconButton label="Step back" icon="chevron--left" size="icon-sm" disabled={replay.at <= 1} onClick={() => replay.goTo(replay.at - 1)} />
+                  <IconButton label="Step forward" icon="chevron--right" size="icon-sm" disabled={replay.at >= n} onClick={() => replay.goTo(replay.at + 1)} />
+                  <Progress className="min-w-24 flex-1" tone="primary" value={replay.at} max={Math.max(n, 1)} aria-label="Replay" aria-valuetext={stepWords(shown, replay.at)} />
+                  <p aria-live="polite" className="type-meta uppercase text-text-secondary">
+                    {stepWords(shown, replay.at)}
+                  </p>
+                </>
+              )}
             </div>
           }
         />
@@ -326,9 +460,22 @@ export function DiagramView({ harness }: { harness?: string }) {
           <ListRead name="Diagram" loadingLabel="Drawing the diagram" read={q} empty={!!g && g.nodes.length === 0} emptyWords={{ title: "This harness has nothing to draw." }} failedTitle="Couldn't draw this harness">
             {g && (
               <AppFrameInset>
-                <div className="flex h-full min-h-0 flex-col gap-2">
-                  {builtFrom && <p className="type-meta uppercase text-text-label">Built from {builtFrom}</p>}
-                  <HarnessCanvas graph={g} />
+                <div className="flex h-full min-h-0 flex-col gap-6 lg:flex-row lg:items-start">
+                  <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2">
+                    {lastRun && shown && lr.data ? (
+                      <p className="type-meta uppercase text-text-label">
+                        Run {runNumber(lr.data, shown.run)} // from hook events{shown.session ? ` // session ${shown.session}` : ""}
+                      </p>
+                    ) : (
+                      builtFrom && <p className="type-meta uppercase text-text-label">Built from {builtFrom}</p>
+                    )}
+                    <HarnessCanvas graph={g} run={canvasRun} />
+                  </div>
+                  {lastRun && (
+                    <ListRead name="Last run" loadingLabel="Reading the hooks' events" read={lr} empty={!!lr.data && !lr.data.run} emptyWords={{ title: run ? "That run isn't here." : "No runs yet.", body: "A run shows here once an agent works under this harness with Synapse's hooks in place." }} failedTitle="Couldn't read the last run">
+                      {lr.data && shown && <RunPanel view={lr.data} run={shown} graph={g} at={replay.at} goTo={replay.goTo} />}
+                    </ListRead>
+                  )}
                 </div>
               </AppFrameInset>
             )}

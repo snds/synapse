@@ -5483,6 +5483,7 @@ dependencies = [
  "sy-model",
  "sy-plan",
  "sy-route",
+ "sy-service",
  "sy-session",
  "sy-source",
  "sy-surface",

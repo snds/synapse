@@ -19,7 +19,7 @@ test("today's `checks` lands on checkers", () => {
 
 test("a harness change under review is an address state, with its proposal", () => {
   assert.deepEqual(validateSearch({ tab: "review", proposal: "002-harness-research-finding-v2" }), {
-    harness: undefined, from: undefined, run: undefined, tab: "review", proposal: "002-harness-research-finding-v2", show: undefined, peek: undefined, focus: undefined,
+    harness: undefined, from: undefined, run: undefined, tab: "review", proposal: "002-harness-research-finding-v2", show: undefined, view: undefined, peek: undefined, focus: undefined,
   });
 });
 
@@ -33,4 +33,11 @@ test("a harness's diagram is an address state, with its harness", () => {
   const s = validateSearch({ tab: "diagram", harness: "design-system.component-spec" });
   assert.equal(s.tab, "diagram");
   assert.equal(s.harness, "design-system.component-spec");
+});
+
+test("a diagram's last run is an address state, with the run picked", () => {
+  const s = validateSearch({ tab: "diagram", harness: "research.finding", view: "last-run", run: "run-0b7a3c9de4f21865" });
+  assert.equal(s.view, "last-run");
+  assert.equal(s.run, "run-0b7a3c9de4f21865");
+  assert.equal(validateSearch({ tab: "diagram", view: "design" }).view, undefined, "Design is the address with no view");
 });

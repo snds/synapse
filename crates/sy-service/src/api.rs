@@ -769,6 +769,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "harnesses" => harnesses(shared),
         "harness_catalog" => harness_catalog(shared, chrono::Utc::now()),
         "harness_graph" => harness_graph(shared, param(&req.params, "id")?),
+        // The last-run view (L4.4, SY-42): the harness's runs from the hub's gate events.
+        "harness_last_run" => harness_last_run(
+            shared,
+            param(&req.params, "id")?,
+            req.params.get("run").and_then(Value::as_str),
+        ),
         "harness_trust_tool" => {
             // A person trusts a workspace tool to decide the checks it implements (D140, D143), or
             // withdraws that trust (`revoke`).
@@ -2128,6 +2134,11 @@ fn adopted_from(adopted: &[(String, String)], path: &str) -> Option<String> {
 /// layout built from the files. The copy drawn is the one the gate reads: the workspace's own
 /// `harnesses/<id>.json`, else the library's. Read-only.
 pub fn harness_graph(shared: &Shared, id: &str) -> Result<Value, RpcError> {
+    serde_json::to_value(design_graph(shared, id)?).map_err(failed)
+}
+
+/// The design view's graph of a harness, for [`harness_graph`] and [`harness_last_run`].
+fn design_graph(shared: &Shared, id: &str) -> Result<sy_harness::graph::Graph, RpcError> {
     let (root, layout, lock) = {
         let ix = shared.index.lock().map_err(failed)?;
         let lock = ix.items_lock().map_err(failed)?;
@@ -2136,8 +2147,22 @@ pub fn harness_graph(shared: &Shared, id: &str) -> Result<Value, RpcError> {
     let (h, _) = sy_harness::gate::harness_for(&root, id).map_err(failed)?;
     let ws = sy_harness::Workspace::open(&root, layout).map_err(failed)?;
     let adopted = adopted(&lock);
-    let g = sy_harness::graph::graph(&h, &ws, &|path: &str| adopted_from(&adopted, path));
-    serde_json::to_value(g).map_err(failed)
+    Ok(sy_harness::graph::graph(&h, &ws, &|path: &str| {
+        adopted_from(&adopted, path)
+    }))
+}
+
+/// A harness's last-run view (Stage L L4.4, SY-42): its runs as this machine's hooks recorded them
+/// in the hub's stream, newest first, and the chosen one (`run`, else the last) laid onto the
+/// design view's nodes. Built only from events. Read-only.
+pub fn harness_last_run(shared: &Shared, id: &str, run: Option<&str>) -> Result<Value, RpcError> {
+    let g = design_graph(shared, id)?;
+    let runs = match sy_session::registry::Store::default_dir() {
+        Some(dir) => sy_session::stream::gate_runs(&sy_session::registry::Store::at(dir), id)
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    serde_json::to_value(crate::last_run::view(&g, &runs, run)).map_err(failed)
 }
 
 /// Applies a saved proposal: writes it, records a reviewed harness change, and tells conformance

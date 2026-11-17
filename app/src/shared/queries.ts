@@ -5,6 +5,7 @@ import { api } from "@/lib/engine";
 import type { Harnesses } from "@/lib/harnesses";
 import type { Catalog } from "@/lib/harness-catalog";
 import type { HarnessGraph } from "@/generated/HarnessGraph";
+import type { LastRunView } from "@/generated/LastRunView";
 import type { SetupStatus } from "@/lib/setup";
 
 /** Harnesses, their runs, checkers and proposed changes (Stage H item 14). */
@@ -32,3 +33,16 @@ export const agentAppsQuery = queryOptions({
  */
 export const harnessGraphQuery = (id: string) =>
   queryOptions({ queryKey: ["harnesses", "graph", id], queryFn: () => api<HarnessGraph>("harness_graph", { id }), staleTime: 30_000 });
+
+/**
+ * One harness's last-run view (Stage L L4.4, SY-42): its runs from the hooks' gate events, newest
+ * first, and `run` (else the last) laid onto the diagram's nodes. Refreshed every few seconds, so a
+ * run going on shows its new events.
+ */
+export const harnessLastRunQuery = (id: string, run?: string) =>
+  queryOptions({
+    queryKey: ["harnesses", "last-run", id, run ?? null],
+    queryFn: () => api<LastRunView>("harness_last_run", run ? { id, run } : { id }),
+    staleTime: 5_000,
+    refetchInterval: 5_000,
+  });

@@ -217,6 +217,8 @@ const ALLOWED: &[&str] = &[
     "harnesses",
     "harness_catalog",
     "harness_graph",
+    // The last-run view (Stage L item L4.4): a harness's runs from the hub's gate events, read-only.
+    "harness_last_run",
     "harness_decide",
     "harness_trust_tool",
     "harness_intent",

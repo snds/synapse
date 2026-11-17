@@ -64,7 +64,7 @@ so on.
 | X9 | The routing suite passes on directions in both dialects | L3 |
 | X10 | A cold agent reaches the right file from `directions` in fewer tokens than from today's route files | L3 |
 | X11 | Every harness in Sean's workspace draws with no hand layout | L4 |
-| X12 | A planted PreToolUse block shows at the right gate in the last-run view | L4 |
+| X12 | A planted PreToolUse block shows at the right gate in the last-run view · passed 2026-11-16 ([last-run.md](../model/last-run.md#exit-test-x12), item L4.4) | L4 |
 | X13 | Two live sessions on different apps, about to edit one skill: the lower-scored one is paused (enforced) or warned (advised), as its app allows | L5 |
 | X14 | A killed session's lease expires on time | L5 |
 | X15 | With the relay down, claims survive through git | L5 |

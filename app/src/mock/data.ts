@@ -7,6 +7,7 @@ import { recoverySample } from "./recovery";
 import { settingsApi } from "@/mock/settings";
 import { sampleHarnessAction, sampleHarnessCatalog, sampleHarnesses } from "@/mock/harnesses";
 import { sampleHarnessGraph } from "@/mock/harness-graphs";
+import { sampleHarnessLastRun } from "@/mock/harness-runs";
 import { sampleOverrides } from "@/mock/overrides";
 import { sampleAccess, sampleActivity, sampleExplain, sampleIdentities, samplePlan, sampleResolve, sampleRules, sampleSetup } from "@/mock/access";
 import type { Issue } from "@/generated/Issue";
@@ -293,6 +294,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return structuredClone(sampleHarnessCatalog);
     case "harness_graph":
       return sampleHarnessGraph(p.id);
+    case "harness_last_run":
+      return sampleHarnessLastRun(p.id, p.run);
     case "access":
       return sampleAccess;
     case "access_resolve":
