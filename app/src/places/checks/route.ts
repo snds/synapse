@@ -8,7 +8,7 @@ export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const
 export type Severity = (typeof SEVERITIES)[number];
 
 /** The views a link may name. `checks` is the first view; `issues` was its name until 2026-11. */
-export const TABS = ["checks", "issues", "fixes", "tools", "scores", "findings", "digest", "corrections", "proposals"] as const;
+export const TABS = ["checks", "issues", "fixes", "tools", "scores", "findings", "digest", "corrections", "proposals", "cleanup"] as const;
 export type Tab = (typeof TABS)[number];
 
 /**
@@ -28,12 +28,14 @@ export type Search = {
   /** The chip: `upkeep` or `migration`. None is Failing. */
   show?: Show;
   severity?: Severity;
-  tab?: "fixes" | "tools" | "scores" | "findings" | "digest" | "corrections" | "proposals";
+  tab?: "fixes" | "tools" | "scores" | "findings" | "digest" | "corrections" | "proposals" | "cleanup";
   fix?: string;
   /** Proposals (L7.3): a "make this a skill" offer not drafted yet, by its key. */
   offer?: string;
   /** Digest (L7.2): an earlier digest, by the day its week began (`2026-11-02`). None is the latest. */
   digest?: string;
+  /** The clean-up scan (L6.10): the group whose items are open, by its key. */
+  group?: string;
   /** Course corrections (L3.7): the correction whose record is open, by its notice's id. */
   correction?: string;
   run?: string;
@@ -53,11 +55,12 @@ export function validateSearch(s: Raw): Search {
     issue: str(s.issue),
     show: oneOf(s.show, SHOWS),
     severity: oneOf(s.severity, SEVERITIES),
-    tab: tab === "fixes" || tab === "tools" || tab === "scores" || tab === "findings" || tab === "digest" || tab === "corrections" || tab === "proposals" ? tab : undefined,
+    tab: tab === "fixes" || tab === "tools" || tab === "scores" || tab === "findings" || tab === "digest" || tab === "corrections" || tab === "proposals" || tab === "cleanup" ? tab : undefined,
     fix: str(s.fix),
     offer: str(s.offer),
     digest: str(s.digest),
     correction: str(s.correction),
+    group: str(s.group),
     run: str(s.run),
     remedy: oneOf(s.remedy, ["decision"] as const),
     from: oneOf(s.from, ["decision"] as const),

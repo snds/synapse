@@ -42,6 +42,7 @@ pub mod author;
 pub mod autostart;
 /// The agent bridge (Stage L item L1.2): connected agent apps, each on its own account.
 pub mod bridge;
+pub mod cleanup;
 pub mod combine;
 pub mod commit;
 pub mod conform;

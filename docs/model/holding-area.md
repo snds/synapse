@@ -104,5 +104,5 @@ Two more tests check the layout map and that silence with no route log is unsure
 - **A workspace's own dialect** is written by the layout map, but nothing loads a workspace's own dialect file yet.
 - **Routing tests after each batch** (J6's "done when"): the batch's proposal carries plan 12's review context, which runs the routing suite on review. An automatic undo when it fails isn't built.
 - **The deep scan** stays Stage 3's, started from Imports. Its findings don't feed the verdicts yet.
-- **The clean-up scan** that archives dead items in one step is L6.10.
+- **The clean-up scan** that archives dead items in one step is L6.10 ([cleanup.md](cleanup.md)). It also suggests verdicts for unsure items.
 - **Hidden-text false alarms.** On Sean's workspace the gate stops about 24 items for Greek letters used as maths (Δ, π), which it reads as look-alike letters. That is the adopt gate's rule (L2.4).

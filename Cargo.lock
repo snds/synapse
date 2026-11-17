@@ -5549,6 +5549,7 @@ dependencies = [
  "sy-direct",
  "sy-index",
  "sy-model",
+ "sy-overlap",
  "sy-source",
  "sy-write",
  "tempfile",

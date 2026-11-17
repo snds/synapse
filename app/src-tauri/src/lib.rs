@@ -272,6 +272,12 @@ const ALLOWED: &[&str] = &[
     "holding_connect",
     "holding_preview",
     "holding_promote",
+    // The clean-up scan (Stage L item L6.10, SY-53): the scan, one archive proposal for what is
+    // ticked, one proposal per move, baton or link, and the person's keeps.
+    "cleanup_scan",
+    "cleanup_archive",
+    "cleanup_propose",
+    "cleanup_keep",
     "recovery_copy",
     // The Sources place (Stage L item L2.9, SY-20 to SY-25): reads, then each change to
     // sources.lock as a proposal; the inbox's read marks and the overlap runs stay in the data folder.
