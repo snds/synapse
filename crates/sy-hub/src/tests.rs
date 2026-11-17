@@ -1937,5 +1937,6 @@ mod lease;
 mod pair;
 mod phone;
 mod removal;
+mod signin;
 mod stream;
 mod transport;

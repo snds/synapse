@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { alerts, devices, sessions, waiting, type AskOf, type SessionOf, type View } from "../phone/view.ts";
 import { demoView } from "./demo.ts";
 import { ApprovalSheet, StatusSheet } from "./sheets.tsx";
+import { SignIn } from "../pages/SignIn.tsx";
 import { DETAILS_SLOT, usePhone } from "./usePhone.ts";
 import { ago, appName, count3, day, hhmm, sessionTitle, status, when } from "./words.ts";
 
@@ -71,14 +72,17 @@ export function PhoneApp() {
   };
 
   if (phone.phase === "loading") return <div className="min-h-dvh bg-surface-ground" />;
+  // Not paired: the fallback sign-in page (SY-P9, L5.16) is the first screen. In the installed app
+  // too, where a pairing done in the browser may not have carried over.
+  if (phone.phase === "unpaired") return <SignIn />;
   if (phone.phase !== "open" || !phone.view) {
-    return <Locked unpaired={phone.phase === "unpaired"} busy={phone.unlocking} error={phone.error} onUnlock={() => void phone.unlock()} />;
+    return <Locked busy={phone.unlocking} error={phone.error} onUnlock={() => void phone.unlock()} />;
   }
   return <Open phone={phone} view={phone.view} tab={tab} go={go} />;
 }
 
 /** SY-S11: locked. Nothing live shows: no tab bar, no strip. */
-function Locked({ unpaired, busy, error, onUnlock }: { unpaired: boolean; busy: boolean; error: string | null; onUnlock: () => void }) {
+function Locked({ busy, error, onUnlock }: { busy: boolean; error: string | null; onUnlock: () => void }) {
   return (
     <div className="flex min-h-dvh flex-col bg-surface-ground px-4 pt-[max(env(safe-area-inset-top),16px)] pb-[max(env(safe-area-inset-bottom),16px)]">
       <div className="flex h-12 items-center">
@@ -86,15 +90,13 @@ function Locked({ unpaired, busy, error, onUnlock }: { unpaired: boolean; busy: 
       </div>
       <main className="flex flex-1 flex-col justify-center gap-4">
         <Icon name="locked" size={32} />
-        <h1 className="type-title text-text-body">{unpaired ? "Not paired" : "Locked"}</h1>
-        <p className="type-body text-text-secondary">{unpaired ? "Pair this phone from your Mac: Devices › Pair a phone." : "Unlock to see sessions and approvals."}</p>
+        <h1 className="type-title text-text-body">Locked</h1>
+        <p className="type-body text-text-secondary">Unlock to see sessions and approvals.</p>
         {error && <Banner tone="critical" title={error} />}
-        {unpaired ? (
-          <Button block variant="outline" onClick={() => location.assign("/pair")}>Type a pairing code</Button>
-        ) : (
-          <Button block loading={busy} onClick={onUnlock}>Unlock with Face ID</Button>
-        )}
-        {!unpaired && <p className="type-caption text-text-secondary">Locks after 5 minutes away. Change this on your Mac in Settings › Security.</p>}
+        <Button block loading={busy} onClick={onUnlock}>Unlock with Face ID</Button>
+        {/* The passkey path failed: the fallback sign-in page (L5.16). */}
+        {error && <Button block variant="outline" onClick={() => location.assign("/signin")}>Other ways to sign in</Button>}
+        <p className="type-caption text-text-secondary">Locks after 5 minutes away. Change this on your Mac in Settings › Security.</p>
       </main>
     </div>
   );

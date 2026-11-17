@@ -156,6 +156,19 @@ impl Db {
             .map_err(err)
     }
 
+    /// A workspace `device` is a member of: for a recovery kit's fleet key signing in with its
+    /// words alone (L5.16), whose id is made from its key.
+    pub fn workspace_of(&self, device: &str) -> Result<Option<String>, String> {
+        self.c()
+            .query_row(
+                "SELECT ws FROM devices WHERE id = ?1 ORDER BY added DESC LIMIT 1",
+                params![device],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)
+    }
+
     /// Lets `device` in. A device already in keeps its key: a key is changed only by removing the
     /// device and admitting it again.
     pub fn admit(&self, ws: &str, device: &str, key: &str, at: u64) -> Result<bool, String> {

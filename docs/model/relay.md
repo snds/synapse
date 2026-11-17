@@ -185,3 +185,7 @@ The container and its templates are in [deploy/](../../deploy/README.md).
 | L5.15 the recovery kit | The kit's fleet key is a member (`recover::enroll`); desktops leave it a `kit-backup` bundle; `recover::restore` signs in with the kit alone, reads the newest backup without deleting it (`Client::read_bundle`) and takes each sender's key from `Usage::keys` ([recovery-kit.md](recovery-kit.md)) |
 | L5.18 device removal | `Client::remove` drops the device's mailbox, bundles and push subscription on the relay |
 | L5.19 Coordination and Devices | `/v1/about` and `/v1/usage` for what the relay sees and holds |
+
+## The fallback sign-in page (L5.16)
+
+`GET /v1/signin`, single sign-on (`/v1/signin/sso/…`), the kit check (`POST /v1/signin/kit`), sign-in requests for the desktops (`POST /v1/signin/requests`, `POST /v1/signin/ask`) and the attempt limit: see [sign-in.md](sign-in.md).

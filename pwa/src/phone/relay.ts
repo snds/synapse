@@ -32,6 +32,8 @@ export type RelayClient = {
   /** The relay's push key (VAPID), for the browser's subscription. */
   pushKey(): Promise<string>;
   subscribe(sub: PushSub): Promise<void>;
+  /** Hands on a sign-in request this phone scanned, for the workspace's desktops (L5.16). */
+  signinAsk?(link: string): Promise<void>;
 };
 
 export type RelayOptions = {
@@ -87,6 +89,9 @@ export function relayClient(o: RelayOptions): RelayClient {
     },
     async subscribe(sub) {
       await call("POST", "/v1/push", te.encode(JSON.stringify(sub)), true);
+    },
+    async signinAsk(link) {
+      await call("POST", "/v1/signin/ask", te.encode(JSON.stringify({ link })), true);
     },
   };
 }

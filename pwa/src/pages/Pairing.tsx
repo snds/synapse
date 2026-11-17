@@ -25,9 +25,13 @@ type Stage =
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
-/** The page: from a QR's link, or a typed code when there was no camera. */
-export function Pairing() {
+/**
+ * The page: from a QR's link, or a typed code when there was no camera. The fallback sign-in page
+ * (L5.16) hands over here with `joined` once a desktop answered its request: the words come next.
+ */
+export function Pairing({ joined }: { joined?: { joining: Joining; keys: DeviceKeys } } = {}) {
   const [stage, setStage] = useState<Stage>(() => {
+    if (joined) return { at: "words", joining: joined.joining, keys: joined.keys, matched: null, answer: null };
     try {
       return location.hash.startsWith("#1.") ? { at: "landing", ticket: parseLink(location.href) } : { at: "code" };
     } catch (e) {

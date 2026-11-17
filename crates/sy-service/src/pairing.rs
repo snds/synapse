@@ -2,7 +2,8 @@
 //! phone". The engine is `sy_hub::pair`; this keeps the one pairing in progress, with its secrets,
 //! in this process's memory only, and talks to the relay's mailbox.
 //!
-//! - **Methods:** `pair_start` (a new code; any earlier one stops working), `pair_state` (reads
+//! - **Methods:** `pair_start` (a new code; any earlier one stops working), `pair_answer` (answers
+//!   a sign-in request from the fallback sign-in page, L5.16), `pair_state` (reads
 //!   the mailbox and says where it stands), `pair_confirm` (the person's "Matches" or "Don't
 //!   match"), `pair_cancel`, `pair_undo` (a join, within its 24 hours), `devices` (the roster,
 //!   the joins, each desktop's last sync and the devices still to revoke at the relay) and
@@ -84,6 +85,26 @@ pub fn start(store: &Store, workspace: &str) -> Result<Value, String> {
     serde_json::to_value(view).map_err(|e| e.to_string())
 }
 
+/// Answers a sign-in request (L5.16, D260): the QR code a device that isn't paired shows on the
+/// fallback sign-in page, read here (scanned or pasted), or one the relay handed on after single
+/// sign-on. From here it runs as a pairing does: `pair_state` shows the four words, and
+/// `pair_confirm` is the person's "Matches". Any earlier pairing stops.
+pub fn answer(store: &Store, link: &str, workspace: &str) -> Result<Value, String> {
+    let relay = lock(&RELAY);
+    let Some(r) = relay.as_ref() else {
+        return Err("No relay is set up yet.".to_owned());
+    };
+    let request = sy_session::pair::parse_request(link)?;
+    if request.relay.trim_end_matches('/') != r.url.trim_end_matches('/') {
+        return Err("This sign-in is for another relay.".to_owned());
+    }
+    let t = steady::now();
+    let mut offer = Offer::answering(store, r.mailbox.as_ref(), &request, workspace, t)?;
+    let view = offer.view(t);
+    *lock(&LIVE) = Some(offer);
+    serde_json::to_value(view).map_err(|e| e.to_string())
+}
+
 /// The pairing in progress, after reading the mailbox; null when there is none.
 pub fn state() -> Result<Value, String> {
     let mut live = lock(&LIVE);
@@ -158,6 +179,18 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
                 .unwrap_or("")
                 .to_owned();
             start(&store()?, &w)
+        }
+        "pair_answer" => {
+            let link = params
+                .get("link")
+                .and_then(Value::as_str)
+                .ok_or("give the sign-in link")?;
+            let w = params
+                .get("workspace")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            answer(&store()?, link, &w)
         }
         "pair_state" => state(),
         "pair_confirm" => {
@@ -236,6 +269,28 @@ mod tests {
         assert!(joining.answer(&net, &me).unwrap().is_some());
         assert_eq!(cancel(), json!(true));
         assert!(state().unwrap().is_null());
+
+        // L5.16: a device on the fallback sign-in page shows a request; this desktop answers it.
+        // (In this one test: the relay and the pairing in progress are this process's globals.)
+        let request = pair::Request::generate("https://relay.example", "Pixel").unwrap();
+        let elsewhere = pair::Request::generate("https://other.example", "Pixel").unwrap();
+        assert!(
+            call("pair_answer", &json!({"link": elsewhere.link()}))
+                .unwrap_err()
+                .contains("another relay")
+        );
+        assert!(call("pair_answer", &json!({"link": "nope"})).is_err());
+        let v = answer(&s, &request.link(), "snds/workspace").unwrap();
+        assert_eq!(v["stage"], "waiting");
+        assert!(v["link"].is_null() && v["code"].is_null());
+        let joining = pair::join(request.ticket(), &me, &net).unwrap();
+        let v = state().unwrap();
+        assert_eq!(v["stage"], "words");
+        let words: Vec<String> = serde_json::from_value(v["words"].clone()).unwrap();
+        assert_eq!(words, joining.words());
+        assert_eq!(confirm(&s, true).unwrap()["stage"], "paired");
+        assert!(joining.answer(&net, &me).unwrap().is_some());
+        cancel();
     }
 
     #[test]

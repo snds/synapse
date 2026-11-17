@@ -62,6 +62,8 @@
 //!   `workspace_item` ([`crate::workspace`]).
 //! - **Pairing (Stage L item L5.13):** `pair_start`, `pair_state`, `pair_confirm`, `pair_cancel`,
 //!   `pair_undo` and `devices` ([`crate::pairing`]). Device removal (L5.18): `device_remove`.
+//! - **The fallback sign-in page (Stage L item L5.16):** `pair_answer` (a device's sign-in request,
+//!   then the words and `pair_confirm` as for pairing) ([`crate::pairing::answer`]).
 //!
 //! Who may connect is the transport's job ([`crate::server`]): the same user, on this computer.
 
@@ -1563,8 +1565,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         // A person puts a session first, or not (plan 13 §6.3). The window is a person's click;
         // agents reach the registry through the CLI, which asks at a terminal for this.
         // Pairing (L5.13, screen SY-73): a code, the words, the person's answer, the 24-hour undo.
+        // Pairing, device removal (L5.18) and the fallback sign-in page's answer (L5.16, D260).
         "pair_start" | "pair_state" | "pair_confirm" | "pair_cancel" | "pair_undo" | "devices"
-        | "device_remove" => crate::pairing::call(&req.method, &req.params).map_err(failed),
+        | "device_remove" | "pair_answer" => {
+            crate::pairing::call(&req.method, &req.params).map_err(failed)
+        }
         // The recovery kit (L5.15, screen SY-74): make one, show its words, print or save it, and
         // where its copies are. Locked, the gate above refuses these like any other.
         "recovery_state" | "recovery_make" | "recovery_words" | "recovery_print"

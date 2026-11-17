@@ -354,6 +354,109 @@ pub struct LinkBody {
     pub w: String,
 }
 
+/// The path of the phone web app's sign-in page (L5.16, D260), under the relay's address.
+pub const SIGNIN_PAGE: &str = "/signin";
+
+/// A sign-in request (L5.16, D260): the reverse of a pairing code. A device that isn't paired (a
+/// phone whose passkey path failed, or a new browser) makes one and shows it as a QR code for
+/// `<relay>/signin#1.<payload>`. A desktop that reads it answers with [`Offer::answering`], and
+/// from there it runs as a typed code does: the device reads the desktop's sealed offer, answers,
+/// both show the four words, and the person confirms on the desktop. The request grants nothing
+/// by itself: only a desktop's "Matches" adds a device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// The relay whose meeting place the device is watching.
+    pub relay: String,
+    /// The one-time id: the meeting place's mailbox names come from it.
+    pub id: [u8; 16],
+    pub(crate) psk: [u8; 32],
+    /// What the device calls itself, as it asks to be named.
+    pub name: String,
+}
+
+/// What a sign-in request's link holds after `#1.`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequestBody {
+    /// The relay's address.
+    pub r: String,
+    /// The one-time id.
+    pub i: String,
+    /// The secret.
+    pub s: String,
+    /// The device's name.
+    pub n: String,
+}
+
+impl Request {
+    /// A new request from a device that isn't paired. Fresh id and secret each time.
+    pub fn generate(relay: &str, name: &str) -> Result<Request, String> {
+        Ok(Request {
+            relay: relay.trim_end_matches('/').to_owned(),
+            id: random()?,
+            psk: random()?,
+            name: name.to_owned(),
+        })
+    }
+
+    /// The QR code's link: the sign-in page on the relay, with the request after `#`.
+    pub fn link(&self) -> String {
+        let body = RequestBody {
+            r: self.relay.clone(),
+            i: b64u().encode(self.id),
+            s: b64u().encode(self.psk),
+            n: self.name.clone(),
+        };
+        let json = serde_json::to_vec(&body).unwrap_or_default();
+        format!("{}{SIGNIN_PAGE}#1.{}", self.relay, b64u().encode(json))
+    }
+
+    /// What the asking device holds while it waits: a ticket like a typed code's, whose
+    /// desktop key comes from the desktop's sealed offer.
+    pub fn ticket(&self) -> Ticket {
+        Ticket {
+            relay: self.relay.clone(),
+            id: self.id,
+            psk: self.psk,
+            desktop: None,
+            name: None,
+            workspace: None,
+        }
+    }
+}
+
+/// Reads a sign-in request's link (`<relay>/signin#1.<payload>`), from anywhere in `text`.
+pub fn parse_request(text: &str) -> Result<Request, String> {
+    let marker = format!("{SIGNIN_PAGE}#1.");
+    let at = text.find(&marker).ok_or("not a sign-in link")?;
+    let rest = &text[at + marker.len()..];
+    let end = rest
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_')))
+        .unwrap_or(rest.len());
+    let json = b64u()
+        .decode(&rest[..end])
+        .map_err(|_| "the sign-in link is damaged")?;
+    let b: RequestBody =
+        serde_json::from_slice(&json).map_err(|_| "the sign-in link is damaged")?;
+    let relay = b.r.trim_end_matches('/').to_owned();
+    if !(relay.starts_with("https://") || relay.starts_with("http://")) {
+        return Err("the sign-in link names no relay".to_owned());
+    }
+    let name = b.n.trim();
+    if name.is_empty()
+        || name.chars().count() > roster::NAME_MAX
+        || name.chars().any(char::is_control)
+    {
+        return Err("the sign-in link's device name isn't usable".to_owned());
+    }
+    Ok(Request {
+        relay,
+        id: arr(&b.i, "the link's id")?,
+        psk: arr(&b.s, "the link's secret")?,
+        name: name.to_owned(),
+    })
+}
+
 // ---- The desktop's side.
 
 /// Where a pairing stands on the desktop, for screen SY-73.
@@ -425,6 +528,8 @@ pub struct Offer {
     device: Option<String>,
     refused: Vec<String>,
     relay_link: Option<serde_json::Value>,
+    /// Made to answer a sign-in request: no QR code or typed code of its own to show.
+    answering: bool,
 }
 
 impl Offer {
@@ -443,6 +548,52 @@ impl Offer {
         workspace: &str,
         t: Tick,
     ) -> Result<Offer, String> {
+        let code: String = random::<8>()?
+            .iter()
+            .map(|b| ALPHABET[(*b & 31) as usize] as char)
+            .collect();
+        let (code_id, code_psk) = code_keys(&code)?;
+        Offer::make(store, mailbox, relay, workspace, t, code, code_id, code_psk)
+    }
+
+    /// Answers a sign-in request (L5.16, D260): a device that isn't paired shows a QR code for
+    /// `<relay>/signin#1.<request>`, and this desktop read it (scanned, pasted, or handed on by
+    /// the relay after single sign-on). The desktop leaves its sealed offer under the request's
+    /// id, sealed with the request's secret, exactly as for a typed code; the device then answers
+    /// as it would a typed code, both show the four words, and the person confirms here.
+    /// Only a desktop answers one (LS13). The offer has no QR code or typed code of its own.
+    pub fn answering(
+        store: &Store,
+        mailbox: &dyn Mailbox,
+        request: &Request,
+        workspace: &str,
+        t: Tick,
+    ) -> Result<Offer, String> {
+        let mut o = Offer::make(
+            store,
+            mailbox,
+            &request.relay,
+            workspace,
+            t,
+            String::new(),
+            request.id,
+            request.psk,
+        )?;
+        o.answering = true;
+        Ok(o)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn make(
+        store: &Store,
+        mailbox: &dyn Mailbox,
+        relay: &str,
+        workspace: &str,
+        t: Tick,
+        code: String,
+        code_id: [u8; 16],
+        code_psk: [u8; 32],
+    ) -> Result<Offer, String> {
         let key = DeviceKey::load(store)?;
         if !roster::allows(store, key.id(), roster::Ability::AddDevices)? {
             return Err("only a desktop makes pairing codes".to_owned());
@@ -452,11 +603,6 @@ impl Offer {
         if !(relay.starts_with("https://") || relay.starts_with("http://")) {
             return Err("the relay's address starts with https://".to_owned());
         }
-        let code: String = random::<8>()?
-            .iter()
-            .map(|b| ALPHABET[(*b & 31) as usize] as char)
-            .collect();
-        let (code_id, code_psk) = code_keys(&code)?;
         let eph = StaticSecret::from(random::<32>()?);
         let eph_pub = PublicKey::from(&eph).to_bytes();
         let o = Offer {
@@ -476,6 +622,7 @@ impl Offer {
             device: None,
             refused: Vec::new(),
             relay_link: None,
+            answering: false,
         };
         let body = OfferBody {
             k: b64u().encode(o.eph_pub),
@@ -760,8 +907,8 @@ impl Offer {
         OfferView {
             id: self.id(),
             stage: self.stage,
-            link: open.then(|| self.link()),
-            code: open.then(|| self.code()),
+            link: (open && !self.answering).then(|| self.link()),
+            code: (open && !self.answering).then(|| self.code()),
             seconds_left: match (&self.stage, &self.heard) {
                 (Stage::Waiting, _) => left(self.made, TTL_MS),
                 (Stage::Words, Some(h)) => left(h.at, CONFIRM_MS),
