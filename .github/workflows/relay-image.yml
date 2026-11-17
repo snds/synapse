@@ -50,6 +50,7 @@ jobs:
       - name: Check the compose files and the Unraid template
         run: |
           docker compose -f deploy/compose.yaml config --quiet
+          docker compose -f deploy/compose.yaml -f deploy/compose.updates.yaml config --quiet
           docker compose -f deploy/truenas/install-via-yaml.yaml config --quiet
           python3 -c "import xml.etree.ElementTree as E; E.parse('deploy/unraid/synapse-relay.xml')"
 

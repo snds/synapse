@@ -1,0 +1,31 @@
+# The update helper for your server apps (Stage L item L5.12, D258), added to compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.updates.yaml up -d
+#
+# The helper needs the Docker API to swap an app's containers, and that is as powerful as root on
+# this server. So the relay never gets the Docker socket. A small proxy holds it and allows only the
+# container, image and network calls; everything else (exec, volumes, swarm, secrets, the system
+# calls) is refused. The helper only touches containers labelled org.snds.update.app=<app>.
+# How it works, and the risk: docs/model/server-updates.md.
+services:
+  relay:
+    environment:
+      SY_RELAY_UPDATES: "1"
+      SY_RELAY_DOCKER: "tcp://docker-proxy:2375"
+    depends_on:
+      - docker-proxy
+
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: synapse-docker-proxy
+    restart: unless-stopped
+    # No published port: only the relay, on this project's own network, reaches it.
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      NETWORKS: "1"
+      POST: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    security_opt:
+      - no-new-privileges:true

@@ -27,6 +27,15 @@ Usage: sy-relay [options]
                         network with no code; 0 always asks for the code
                         (SY_RELAY_LAN_LINK_MINUTES, default 30)
   --pwa DIR             serve the phone web app's built files from DIR (SY_RELAY_PWA)
+  --updates             on a home relay, keep your server apps up to date (Warpcore first):
+                        check their signed releases, update and roll back (SY_RELAY_UPDATES=1).
+                        Off unless turned on; it needs the Docker API (see deploy/README.md)
+  --docker ADDR         the Docker API for --updates: tcp://host:port (a socket proxy) or
+                        unix:///var/run/docker.sock (SY_RELAY_DOCKER, default the socket)
+  --update-health-secs N  how long an updated app has to become healthy before it is rolled
+                        back (SY_RELAY_UPDATE_HEALTH_SECS, default 120)
+  --release-statement APP VERSION SERVICE IMAGE
+                        print the bytes a server app's release signature covers, for CI to sign
   --health              ask the running relay on this machine whether it is well, and exit 0 if
                         so (for a container's health check)
 
@@ -81,6 +90,13 @@ fn run() -> Result<(), String> {
         cfg.lan_link_secs = num("SY_RELAY_LAN_LINK_MINUTES", &v)? * 60;
     }
     let mut health = false;
+    let mut updates = flag("SY_RELAY_UPDATES");
+    let mut docker = env("SY_RELAY_DOCKER").unwrap_or_else(|| "unix:///var/run/docker.sock".into());
+    let mut update_settings = sy_relay::updates::Settings::default();
+    if let Some(v) = env("SY_RELAY_UPDATE_HEALTH_SECS") {
+        update_settings.health_wait =
+            std::time::Duration::from_secs(num("SY_RELAY_UPDATE_HEALTH_SECS", &v)?);
+    }
 
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -108,6 +124,26 @@ fn run() -> Result<(), String> {
             "--pwa" => cfg.pwa = Some(PathBuf::from(value()?)),
             "--lan-link-minutes" => cfg.lan_link_secs = num(&a, &value()?)? * 60,
             "--health" => health = true,
+            "--updates" => updates = true,
+            "--docker" => docker = value()?,
+            "--update-health-secs" => {
+                update_settings.health_wait = std::time::Duration::from_secs(num(&a, &value()?)?);
+            }
+            "--release-statement" => {
+                let mut four = Vec::new();
+                for _ in 0..4 {
+                    four.push(
+                        args.next()
+                            .ok_or("--release-statement needs APP VERSION SERVICE IMAGE")?,
+                    );
+                }
+                sy_relay::updates::release::image_ok(&four[3])?;
+                print!(
+                    "{}",
+                    sy_relay::updates::release::statement(&four[0], &four[1], &four[2], &four[3])
+                );
+                return Ok(());
+            }
             other => return Err(format!("{other}: not an option (see --help)")),
         }
     }
@@ -117,6 +153,17 @@ fn run() -> Result<(), String> {
     if let Some(u) = &cfg.public_url {
         sy_relay::client::url_ok(u).map_err(|e| format!("--public-url: {e}"))?;
     }
+    if updates {
+        if cfg.hosted {
+            return Err("--updates is for a home relay (--home)".into());
+        }
+        let at = sy_relay::updates::docker::Address::parse(&docker)?;
+        let engine = sy_relay::updates::docker::Docker::new(at);
+        cfg.updates = Some(sy_relay::updates::Helper::new(
+            update_settings,
+            Box::new(engine),
+        ));
+    }
     let relay = Relay::start(cfg.clone())?;
     eprintln!(
         "sy-relay: {} relay answering on {}, data in {}",
@@ -124,6 +171,12 @@ fn run() -> Result<(), String> {
         relay.address(),
         cfg.data.display()
     );
+    if cfg.updates.is_some() {
+        eprintln!(
+            "sy-relay: the update helper is on, using the Docker API at {docker}. It updates only \
+             containers labelled org.snds.update.app."
+        );
+    }
     if let Some(code) = relay.link_code() {
         let grouped: Vec<&str> = code
             .as_bytes()

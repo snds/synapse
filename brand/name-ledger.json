@@ -1215,6 +1215,13 @@
   },
   {
    "root": "repo",
+   "path": "deploy/compose.updates.yaml",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "deploy/compose.yaml",
    "kinds": {
     "mention": 3,

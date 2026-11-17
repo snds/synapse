@@ -31,6 +31,9 @@ ureq = { version = "3", default-features = false, features = ["rustls", "platfor
 # Web Push (RFC 8291 message encryption, RFC 8292 VAPID).
 p256 = { version = "0.13.2", features = ["ecdh", "ecdsa"] }
 aes-gcm = "0.10.3"
+# The update helper for server apps (L5.12): the desktop kit's signature check and version order.
+minisign-verify = "0.3.0"
+semver = "1.0.28"
 
 [dev-dependencies]
 tempfile = "3.27.0"
