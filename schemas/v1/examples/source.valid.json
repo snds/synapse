@@ -1,0 +1,26 @@
+{
+  "id": "obra-superpowers",
+  "kind": "plugin-marketplace",
+  "location": "obra/superpowers",
+  "ref": "main",
+  "enabled": true,
+  "muted": true,
+  "rank": 3,
+  "rank_by_kind": {
+    "skill": 2
+  },
+  "categories": {
+    "testing": true,
+    "collaboration": false
+  },
+  "items": {
+    "skills/brainstorming": true,
+    "skills/using-git-worktrees": false
+  },
+  "listener": {
+    "every": "P1D",
+    "last_checked": "2026-11-16T07:00:00Z"
+  },
+  "connected": "2026-11-16",
+  "note": "Developer starter persona's method (D262); muted until adopted"
+}

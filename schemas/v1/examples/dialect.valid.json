@@ -1,0 +1,44 @@
+{
+  "id": "para",
+  "name": "PARA (projects, areas, resources, archive)",
+  "model_version": "1.0",
+  "detect": {
+    "any": [
+      "1 Projects/**",
+      "Projects/**"
+    ],
+    "all": [
+      "*Areas*/**",
+      "*Resources*/**"
+    ]
+  },
+  "layout": [
+    {
+      "match": "*Projects/*/README.md",
+      "type": "project"
+    },
+    {
+      "match": "*Projects/**",
+      "type": "note"
+    },
+    {
+      "match": "*Areas/**",
+      "type": "context"
+    },
+    {
+      "match": "*Resources/**",
+      "type": "knowledge"
+    },
+    {
+      "match": "*Archive*/**",
+      "type": "archive"
+    }
+  ],
+  "exclude": [
+    {
+      "match": ".git/**",
+      "reason": "git internals"
+    }
+  ],
+  "note": "Tiago Forte's PARA folders, in plain or numbered form."
+}

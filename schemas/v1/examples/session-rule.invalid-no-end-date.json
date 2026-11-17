@@ -1,0 +1,11 @@
+{
+  "id": "figma-library-components",
+  "text": "In Figma, place library components; never draw shapes by hand.",
+  "budget_tokens": 20,
+  "scope": {
+    "level": "workspace"
+  },
+  "added": "2026-11-16",
+  "state": "active",
+  "change": "rule-figma-library-components"
+}

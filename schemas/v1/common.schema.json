@@ -113,6 +113,113 @@
       "type": "string",
       "pattern": "^(\\[\\[[^\\]]+\\]\\]|[^\\[\\]\\n]+)$",
       "description": "A wikilink, or a plain note name that the writer normalizes to a wikilink."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "A content hash: sha256: plus 64 lowercase hex characters."
+    },
+    "gitCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+      "description": "A full git commit id: 40 hex characters (SHA-1), or 64 (SHA-256 repositories)."
+    },
+    "itemKind": {
+      "enum": [
+        "skill",
+        "rule",
+        "harness",
+        "tool",
+        "knowledge",
+        "framework",
+        "reference",
+        "plugin",
+        "mcp-server",
+        "hook",
+        "command",
+        "agent",
+        "baton",
+        "plan-item",
+        "project",
+        "folder"
+      ],
+      "description": "What an item is. Skills, rules, batons, plan items and harnesses are context items, which Coordination can claim as well as files (D238)."
+    },
+    "itemRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "path"
+      ],
+      "description": "One item in one source: the source's id and the item's path inside that source.",
+      "properties": {
+        "source": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/~].*",
+          "description": "The item's path inside its source, relative to the source's root."
+        },
+        "kind": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/itemKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level"
+      ],
+      "description": "Where a notice or session rule applies: the whole workspace, one project, or one surface. A project or surface scope names it.",
+      "properties": {
+        "level": {
+          "enum": [
+            "workspace",
+            "project",
+            "surface"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "if": {
+        "properties": {
+          "level": {
+            "enum": [
+              "project",
+              "surface"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "name"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "name"
+          ]
+        }
+      }
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^P(\\d+D)?(T(\\d+H)?(\\d+M)?)?$",
+      "minLength": 3,
+      "description": "An ISO 8601 duration in days, hours and minutes: PT6H, P1D, P7D."
     }
   }
 }

@@ -1,0 +1,18 @@
+{
+  "folder": "03-skills/figma-use",
+  "summaries": [
+    {
+      "item": ".",
+      "l0": "How to call Figma's Plugin API through use_figma without the usual failures.",
+      "l1": "The figma-use skill is the required first read before any use_figma call. It covers loading pages, fonts and components before writing, batching edits, and reading results back. Its references folder holds the API gotchas.",
+      "source_hash": "sha256:f3efdc04c424a86594a75350ec6a9bbdc102ec0b2a57b019240eb5b88cfca2ef",
+      "written": "2026-11-16T10:02:00Z"
+    },
+    {
+      "item": "SKILL.md",
+      "l0": "Two lines.\nNot allowed.",
+      "l1": "Load the page and fonts first, write through library components, never hand-built shapes, and verify with a screenshot.",
+      "source_hash": "sha256:dd53cc67afd27759d63e9f54db706bb14921dc9ab958d1e7d689fb3006ad4784"
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:lock-entry",
+  "title": "Lock entry (one adopted item in sources.lock)",
+  "description": "An item the user adopted from a source, pinned to its source commit and content hash (plan 18 §4.5, D234, D246). A drift audit rebuilds the adopted state and compares it to the tree; a difference becomes a change-effect row with origin drift. The pinned hash is checked on every parse (security review LS3, LS5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "kind",
+    "hash",
+    "licence",
+    "adopted",
+    "mode"
+  ],
+  "properties": {
+    "item": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/itemRef"
+    },
+    "kind": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/itemKind"
+    },
+    "commit": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/gitCommit"
+        }
+      ],
+      "description": "The source commit the item was adopted at."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The published version, for a source with versions instead of commits (the MCP registry, a package manifest)."
+    },
+    "hash": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/sha256"
+        }
+      ],
+      "description": "The hash of the adopted bytes. Every file of a multi-file item counts, in path order."
+    },
+    "licence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An SPDX licence expression, or NONE when the item has none, or NOASSERTION when it can't be read. The adopt gate warns on AGPL, BSL and NONE."
+    },
+    "adopted": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+    },
+    "mode": {
+      "enum": [
+        "copy",
+        "link"
+      ],
+      "description": "copy places the item in the workspace with a provenance stamp; link reads it in place (D246)."
+    },
+    "path": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+        }
+      ],
+      "description": "Where the copy lives in the workspace."
+    },
+    "combined_from": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "urn:sy:schema:v1:common#/$defs/itemRef"
+      },
+      "description": "For an item made by combining an overlap: every item it took passages from."
+    },
+    "change": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+      "description": "The change-effect row that recorded the adoption."
+    }
+  },
+  "allOf": [
+    {
+      "anyOf": [
+        {
+          "required": [
+            "commit"
+          ]
+        },
+        {
+          "required": [
+            "version"
+          ]
+        }
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "copy"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "path"
+        ]
+      }
+    }
+  ]
+}

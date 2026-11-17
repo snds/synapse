@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:overlap",
+  "title": "Overlap (a cluster of items that do the same job)",
+  "description": "Items across sources that do the same job, or always-on rules that contradict each other (plan 18 §4.4, D233). A cluster forms when two or more signals agree. Members are ranked by the order of preference, then by evidence. The recommendation is always a proposal; the engine never merges by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kind",
+    "members",
+    "signals",
+    "recommendation",
+    "state",
+    "found"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "kind": {
+      "enum": [
+        "duplicate",
+        "conflicting-rules"
+      ],
+      "description": "Items that look alike, or rules that contradict each other."
+    },
+    "members": {
+      "type": "array",
+      "minItems": 2,
+      "description": "The items in the cluster, in ranked order: the first is the one that would be used.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "urn:sy:schema:v1:common#/$defs/itemRef"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "What the ranking used after the order of preference.",
+            "properties": {
+              "loads": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Times the route log shows it loading in the evidence window."
+              },
+              "verdict": {
+                "enum": [
+                  "holds",
+                  "probation",
+                  "regressed",
+                  "dead"
+                ],
+                "description": "The change evaluator's latest verdict on it."
+              },
+              "updated": {
+                "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "signals": {
+      "type": "array",
+      "minItems": 2,
+      "description": "The signals that agreed.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signal"
+        ],
+        "properties": {
+          "signal": {
+            "enum": [
+              "name",
+              "triggers",
+              "description",
+              "embedding",
+              "body-diff"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How strongly it matched, 0 to 1."
+          }
+        }
+      }
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "reason"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "keep-first",
+            "combine",
+            "split-triggers",
+            "retire"
+          ],
+          "description": "keep-first mutes the rest; combine drafts one item that takes the best of each; split-triggers keeps both because they do different jobs; retire removes what nothing loads."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "state": {
+      "enum": [
+        "open",
+        "proposed",
+        "applied",
+        "dismissed"
+      ],
+      "description": "open: found, not yet proposed; proposed: a proposal is waiting for a person; applied: a person accepted it; dismissed: a person declined it."
+    },
+    "proposal": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+      "description": "The change-effect row of the proposal, once there is one."
+    },
+    "found": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "proposed",
+              "applied"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "proposal"
+        ]
+      }
+    }
+  ]
+}

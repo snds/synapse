@@ -521,3 +521,37 @@ Measured on the T1 snapshot with [`scripts/model-fit.py`](../../scripts/model-fi
 | D74 | (Approved 2026-10-15.) Frontmatter Synapse writes reads the same in YAML 1.1 and 1.2. Date-times without an offset are read as local time, with a fix offered. |
 | D77 | (Approved 2026-10-15.) Sealed notes keep the armored block in a fenced code block, print an anchored recovery command, and derive passkey keys through HKDF. |
 | D78 | (Approved 2026-10-15.) A tool's runs may override its safety, network, output and timeout, and `params` declares run inputs. |
+
+## 17. Stage L kinds (plan 18)
+
+Stage L adds nine kinds and one field ([plan 18 §8](../plan/18-workspace-layers.md#8-the-model-whats-new), item L0.2). Each has a schema in `schemas/v1/` and examples in `schemas/v1/examples/`. This is a minor version: everything is new or optional, so v1 files stay valid.
+
+| Kind | What it holds | Lives in | Schema |
+|---|---|---|---|
+| `source` | One connected source: its kind and location, switches for the whole source, each category and each item, mute, its place in the order of preference, and the listener's schedule | `sources.lock` | `source.schema.json` |
+| `lock-entry` | One adopted item: its source, the commit or version, the content hash, the licence, the adopt date, and copy or link | `sources.lock` | `lock-entry.schema.json` |
+| `overlap` | A cluster of items that do the same job, or rules that contradict: the members in ranked order, the signals that agreed, the recommendation and its state | The app's state; proposals in the change ledger | `overlap.schema.json` |
+| `summary` | The L0 line and L1 overview for a folder and each item in it, each with its source's hash | One generated file per folder (D250) | `summary.schema.json` |
+| `direction` | One item's ordered read path, with a hash and a depth (L0, L1 or full) per step | Generated route files | `direction.schema.json` |
+| `notice` | A course correction: what changed, why, what to do differently, the rule it serves, its scope, and who has seen it | The session-start card | `notice.schema.json` |
+| `session-rule` | An extra session-start rule with its token budget, scope and end date | The contract's generated section | `session-rule.schema.json` |
+| `lease` | A claim: its holder, an item or a pattern or a branch, exclusive or shared, a duration, a grant counter, an epoch and a signature | The hub's SQLite; history in git | `lease.schema.json` |
+| `dialect` | The signs that recognise a folder shape, and the layout rules that map it onto the model's types | Engine adapters | `dialect.schema.json` |
+
+**Shared definitions.** `common.schema.json` gains `sha256`, `gitCommit`, `itemKind`, `itemRef`, `scope` and `duration`. An `itemRef` names one item by its source's id and its path inside that source. A `scope` is the whole workspace, one named project, or one named surface.
+
+**Rules the schemas enforce:**
+
+- **Hashes are content hashes.** Every hash is `sha256:` plus 64 hex characters.
+- **Adopted items are pinned.** A lock entry must carry a hash and either a commit or a version. A copy must say where it lives.
+- **A cluster needs agreement.** An overlap has at least two members and at least two signals. A proposed or applied overlap names its proposal.
+- **L0 is one line.** It fits in 200 characters, with no line break.
+- **Every step of a direction carries a hash.** A moved or changed file then fails the check.
+- **Notices are typed, not pasted.** Each text field has a length limit. Every notice names the rule it serves.
+- **Session rules carry all three limits.** The budget is at most 300 tokens. The scope and the end date are required.
+- **Leases use durations, not clock times.** A lease has no expiry time, only `duration_s` from receipt. It must be signed, and it must carry its grant counter and epoch. Its target is exactly one of an item, a pattern or a branch.
+- **A dialect says how to recognise it,** unless it is the fallback. Its layout rules are the same as `workspace.json`'s.
+
+**`change-effect` gains `origin`.** A change row may say where the change came from: `adopt`, `combine`, `correct`, `drift` or `grow`. The evaluator uses it to judge each layer's changes apart. The field is optional, so rows written before Stage L stay valid.
+
+**Readers come later.** L0.3 builds the dialect layer. L0.5 builds the contract section and the notice block. L0.6 builds the `sources.lock` reader and writer.

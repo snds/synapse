@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:lease",
+  "title": "Lease (a claim with a time limit)",
+  "description": "A claim on an item, a path pattern or a branch, held by one session (plan 18 §6.2, §6.5, D238, D239). It is exclusive or shared. It lasts a duration counted from receipt on each device's own steady clock, never a clock time. Each grant has a counter that goes into the commit trailer, so a late commit from an old holder is caught. It is signed by the holder's device key, and a lease from an older epoch is refused, so a removed device's leases stop working (security review LS10). Live leases sit in the hub's SQLite; their history is in git.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "holder",
+    "target",
+    "mode",
+    "duration_s",
+    "grant",
+    "epoch",
+    "signature"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "holder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session",
+        "device",
+        "surface"
+      ],
+      "properties": {
+        "session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device": {
+          "type": "string",
+          "minLength": 1
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "description": "Exactly one of: a context item, a path pattern, or a branch.",
+      "properties": {
+        "item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "urn:sy:schema:v1:common#/$defs/itemKind"
+            },
+            "path": {
+              "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+            }
+          }
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/~].*",
+          "description": "A glob relative to the workspace root."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "mode": {
+      "enum": [
+        "exclusive",
+        "shared"
+      ]
+    },
+    "duration_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "description": "Seconds the lease is valid from receipt. The holder treats it as over a little early, everyone else a little late."
+    },
+    "grant": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The grant counter for this target. It rises with every grant and is written into the commit trailer."
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The fleet's key epoch at grant. Removing a device bumps it."
+    },
+    "issued": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+        }
+      ],
+      "description": "For the history only. Never used to time the lease."
+    },
+    "state": {
+      "enum": [
+        "held",
+        "released",
+        "expired",
+        "contested"
+      ],
+      "description": "contested: two hubs granted it while cut off from each other; collision scoring flags the pair and git's merge stays the judge."
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "key",
+        "sig"
+      ],
+      "description": "The holder device's signature over every other field.",
+      "properties": {
+        "alg": {
+          "const": "ed25519"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The device key's id."
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/_-]+={0,2}$",
+          "minLength": 16,
+          "description": "The signature, base64."
+        }
+      }
+    }
+  }
+}

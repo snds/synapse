@@ -1,0 +1,20 @@
+{
+  "id": "lease-branch-stage-l",
+  "holder": {
+    "session": "b71c09aa",
+    "device": "Work MBP",
+    "surface": "Cursor"
+  },
+  "target": {
+    "pattern": "07-projects/warpcore/plan/**"
+  },
+  "mode": "shared",
+  "duration_s": 900,
+  "grant": 1,
+  "epoch": 2,
+  "signature": {
+    "alg": "ed25519",
+    "key": "work-mbp-k1",
+    "sig": "Zm9yLXRoZS1leGFtcGxlLW9ubHktbm90LWEtcmVhbC1zaWc="
+  }
+}

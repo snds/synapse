@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sy:schema:v1:direction",
+  "title": "Direction (where to send an agent)",
+  "description": "The ordered read path for one tool, skill, harness or project: what to read, in what order, and how deep (plan 18 §5.2, D235). Each step carries the hash of the file it points at, so a moved or changed file fails a check instead of sending an agent to the wrong place (X8). Written into generated route files and returned by directions(item).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "steps",
+    "generated"
+  ],
+  "properties": {
+    "item": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/itemRef"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "hash"
+        ],
+        "properties": {
+          "path": {
+            "allOf": [
+              {
+                "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+              }
+            ],
+            "description": "The file to read, relative to the workspace root."
+          },
+          "hash": {
+            "allOf": [
+              {
+                "$ref": "urn:sy:schema:v1:common#/$defs/sha256"
+              }
+            ],
+            "description": "The file's hash when the direction was generated."
+          },
+          "depth": {
+            "enum": [
+              "l0",
+              "l1",
+              "full"
+            ],
+            "default": "full",
+            "description": "How far to read: the L0 line, the L1 overview, or the whole file."
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "About how many tokens the step costs at that depth."
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      }
+    },
+    "generated": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/isoDateTime"
+    }
+  }
+}

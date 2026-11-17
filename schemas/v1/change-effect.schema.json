@@ -227,6 +227,16 @@
         "note": {
           "type": "string",
           "maxLength": 200
+        },
+        "origin": {
+          "enum": [
+            "adopt",
+            "combine",
+            "correct",
+            "drift",
+            "grow"
+          ],
+          "description": "Which Stage L layer made the change, so the evaluator can judge each layer apart (plan 18 §8): adopt (an item brought in from a source), combine (an overlap merged into one item), correct (a course correction), drift (a hand edit to an adopted item, found by the drift audit), grow (the growth loop). Optional: rows written before Stage L have none."
         }
       },
       "allOf": [

@@ -1,0 +1,8 @@
+{
+  "id": "my-vault",
+  "kind": "workspace",
+  "location": ".",
+  "enabled": true,
+  "muted": false,
+  "rank": 1
+}
