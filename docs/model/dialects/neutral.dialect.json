@@ -5,6 +5,7 @@
   "fallback": true,
   "extends": "obsidian-vault",
   "layout": [
+    { "match": "**/_summaries.json", "type": "data", "subtype": "summaries" },
     { "match": "**/SKILL.md", "type": "skill" },
     { "match": "**/*.markdown", "type": "note" },
     { "match": "**/*.org", "type": "note" },

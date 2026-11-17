@@ -15,6 +15,7 @@
   },
   "extends": "obsidian-vault",
   "layout": [
+    { "match": "**/_summaries.json", "type": "data", "subtype": "summaries" },
     { "match": "**/[Tt]emplates/**", "type": "template" },
     { "match": "**/[Aa]rchive/**", "type": "archive" },
     { "match": "**/[Ii]nbox/**/*.md", "type": "note", "subtype": "fleeting" },
