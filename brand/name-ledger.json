@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-16",
+ "updated": "2026-11-17",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -228,6 +228,20 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/harness-author.test.ts",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/harness-author.ts",
+   "kinds": {
+    "mention": 5
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/harness-catalog.test.ts",
    "kinds": {
     "mention": 1
@@ -328,6 +342,14 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/harness-author.ts",
+   "kinds": {
+    "mention": 3,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/harness-runs.ts",
    "kinds": {
     "mention": 2
@@ -408,6 +430,20 @@
   {
    "root": "repo",
    "path": "app/src/places/devices/RecoveryView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/harnesses/author/AuthorView.tsx",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/harnesses/author/actions.tsx",
    "kinds": {
     "mention": 1
    }
@@ -764,6 +800,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-harness/src/author.rs",
+   "kinds": {
+    "mention": 10
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/catalog.rs",
    "kinds": {
     "mention": 2
@@ -837,6 +880,14 @@
    "path": "crates/sy-harness/src/steward/policy.rs",
    "kinds": {
     "mention": 11
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-harness/tests/author.rs",
+   "kinds": {
+    "mention": 4,
+    "path": 2
    }
   },
   {
@@ -1060,6 +1111,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/author.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/author/tests.rs",
+   "kinds": {
+    "mention": 5
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/bridge/accounts.rs",
    "kinds": {
     "mention": 1
@@ -1207,7 +1272,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/mcp/mod.rs",
    "kinds": {
-    "mention": 17
+    "mention": 19
    }
   },
   {
@@ -2125,6 +2190,13 @@
    "path": "docs/stage-l/guard.md",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/harness-authoring.md",
+   "kinds": {
+    "mention": 5
    }
   },
   {

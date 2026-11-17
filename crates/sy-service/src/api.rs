@@ -1681,6 +1681,12 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             crate::adopt::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)
         }
+        // Make, edit and retire a harness (Stage L item L4.6, SY-44): drafts, the chat, proposals.
+        m if m.starts_with("harness_author_") || m == "harness_retire" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let bridge = crate::bridge::here().ok();
+            crate::author::api(crate::author::here(), bridge, m, &req.params, &root).map_err(failed)
+        }
         // "Gather what I already know" (Stage L item L1.7): search, draft, write, propose.
         m if m.starts_with("gather_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();

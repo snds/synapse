@@ -6,7 +6,8 @@
 // the gate uses links to its diagram (L4.3, SY-41).
 //
 // It is Harnesses' first view, in place of the Stage H list: the proposed changes and the
-// decisions that wait in projects still show above it. The drawn "New harness" is L4.6's (SY-44).
+// decisions that wait in projects still show above it. The drawn "New harness" opens SY-44 (L4.6,
+// places/harnesses/author), and an open harness can be edited or retired from its sheet.
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -26,6 +27,7 @@ import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { harnessCatalogQuery } from "@/shared/queries";
 import { ViewsRow } from "@/shared/list-detail";
+import { HarnessActions, useStartDraft } from "../author/actions";
 
 const LEVEL: Record<string, string> = { must: "Must", "must-not": "Must not" };
 
@@ -136,6 +138,9 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
               </Button>
             </div>
           )}
+          <div className="flex flex-wrap gap-2 px-4 pt-4 empty:hidden">
+            <HarnessActions e={e} />
+          </div>
           <SheetSection title="Where it comes from" defaultOpen>
             <div className="flex flex-col">
               <FieldRow label="Source">{originWords(e)}</FieldRow>
@@ -246,6 +251,8 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
   const navigate = useNavigate({ from: "/harnesses" });
   const q = useQuery(harnessCatalogQuery);
   const c = q.data;
+  // SY-40's "New harness" opens an empty draft, led by the chat (SY-44).
+  const draft = useStartDraft();
   const show: Show = search.show ?? "all";
   const open = findEntry(c, search.harness, search.from);
   const counts = c ? groupCounts(c) : undefined;
@@ -260,6 +267,11 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
           overline={c ? `Harnesses // ${formatNavCount(c.entries.length)}${proposed.length ? ` // ${formatNavCount(proposed.length)} proposed` : ""}` : "Harnesses"}
           title="Harnesses"
           count={c ? c.entries.length : undefined}
+          actions={
+            <Button loading={draft.busy} disabledReason={draft.error ?? undefined} onClick={() => void draft.start("harness_author_new")}>
+              New harness
+            </Button>
+          }
           below={<ViewsRow label="Harnesses' views" views={views} clears={["harness", "from", "run", "proposal", "show"]} />}
         />
         {notices}

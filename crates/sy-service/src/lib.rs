@@ -38,6 +38,7 @@ pub mod build {
 }
 /// The adopt gate (Stage L item L2.4): preview, scans, consent, one proposal.
 pub mod adopt;
+pub mod author;
 pub mod autostart;
 /// The agent bridge (Stage L item L1.2): connected agent apps, each on its own account.
 pub mod bridge;
