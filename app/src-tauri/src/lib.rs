@@ -216,6 +216,9 @@ const ALLOWED: &[&str] = &[
     // Combine through chat (L2.8): an overlap's draft through the bridge, then one proposal.
     "overlap_combine_start",
     "overlap_combine_finish",
+    // Findings and the weekly digest (Stage L item L7.2): read-only.
+    "findings",
+    "digest",
 ];
 
 /// One call to the service's local API, for a method on the list.

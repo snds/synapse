@@ -103,6 +103,10 @@ export default [
   { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", open: until(detailTitled("Fix 1 issue in 1 file") + " && " + DIFF), sean: fixes("detail") },
   { name: "Health: tools", route: "/health?tab=tools" },
   { name: "Health: a tool run's sheet", route: "/health?tab=tools&run=run-2" },
+  // Findings and the weekly digest (Stage L L7.2; SY-50, SY-55).
+  { name: "Health: findings", route: "/health?tab=findings", open: until(`!!document.querySelector("ul[aria-label='Live findings'] li")`) },
+  { name: "Health: findings, nothing found", route: "/health?tab=findings", sample: "findings:none", open: until(EMPTY("Nothing found.")) },
+  { name: "Health: weekly digest", route: "/health?tab=digest", open: until(`!!document.querySelector("ol[aria-label='What changed'] li")`) },
   // The scorecards live on Imports now: the old address lands on its Scorecards section.
   { name: "Health: create and import", route: "/health?tab=scores", open: until(`location.hash.startsWith("#/import") && !!document.querySelector("[data-item=scorecards]")`) },
   // Fixes (Y-09): the chips, the waiting fixes first, the first one open beside the list on a desktop.

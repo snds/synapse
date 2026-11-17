@@ -3,7 +3,7 @@
 // (Checks, Fixes, Tools), the chips (Failing, Upkeep, Migration), then the list in groups by what
 // fixes them, beside the open check's detail. It proves the list + detail pattern every section
 // uses (shared/list-detail).
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -31,6 +31,8 @@ import { harnessesQuery } from "@/shared/queries";
 import { actionWords, chipCounts, findRow, headerAction, metaLine, rowAction, sectionsOf, shownBy, count3, type HeaderAction, type Row, type Section, type Show } from "./model";
 import type { Search, Severity } from "./route";
 import { ToolsView } from "./Tools";
+import { DigestView } from "./findings/DigestView";
+import { FindingsView } from "./findings/FindingsView";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -43,13 +45,26 @@ export function useViews() {
   const waiting = fixesOf(proposals.data ?? [], harnesses.data?.proposals).filter((p) => p.state === "proposed").length;
   return [
     { id: "checks" as const, label: "Checks" },
+    // Findings and the weekly digest (L7.2, SY-50 and SY-55).
+    { id: "findings" as const, label: "Findings" },
     { id: "fixes" as const, label: "Fixes", count: proposals.data ? waiting : undefined },
     { id: "tools" as const, label: "Tools", count: tools.data ? offered(tools.data).length : undefined },
+    { id: "digest" as const, label: "Digest" },
   ];
 }
 
 /** The head of any of Checks' views: the overline and title of the view, then the views row. */
-export function ChecksHead({ overline, title, count }: { overline: string; title: string; count?: number }) {
+export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
+  overline: string;
+  title: string;
+  count?: number;
+  /** One line under the title on what the view holds (Findings, the digest). */
+  sub?: string;
+  /** The view's own controls at the end of the head. */
+  actions?: ReactNode;
+  /** The needs-you block under the head; a view with no detail beside it always shows it there. */
+  waiting?: boolean;
+}) {
   const frame = useAppFrame();
   const views = useViews();
   const { checkAgain } = useShellActions();
@@ -60,9 +75,14 @@ export function ChecksHead({ overline, title, count }: { overline: string; title
       title={title}
       count={count}
       // Beside the detail the block stands at its top; on a desktop "Check again" is in the status line.
-      waiting={blockHere}
-      actions={frame.phone ? <Button variant="ghost" size="sm" onClick={checkAgain}>Check again</Button> : undefined}
-      below={<ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from"]} />}
+      waiting={waiting ?? blockHere}
+      actions={actions ?? (frame.phone ? <Button variant="ghost" size="sm" onClick={checkAgain}>Check again</Button> : undefined)}
+      below={
+        <>
+          {sub && <p className="type-body pb-4 text-text-secondary">{sub}</p>}
+          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest"]} />
+        </>
+      }
     />
   );
 }
@@ -398,5 +418,7 @@ export function ChecksView() {
   if (moved) return null;
   if (s.tab === "fixes") return <FixesView fix={s.fix} />;
   if (s.tab === "tools") return <ToolsView run={s.run} />;
+  if (s.tab === "findings") return <FindingsView />;
+  if (s.tab === "digest") return <DigestView digest={s.digest} />;
   return <ChecksList s={s} />;
 }

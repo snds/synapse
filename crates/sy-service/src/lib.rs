@@ -45,6 +45,8 @@ pub mod conform;
 pub mod creates;
 pub mod directions;
 pub mod externals;
+/// Scheduled lint, live alerts and the weekly digest (Stage L item L7.2, D267).
+pub mod findings;
 pub mod guard;
 pub mod icon;
 pub mod imports;

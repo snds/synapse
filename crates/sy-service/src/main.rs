@@ -456,6 +456,65 @@ fn tray_loop(
                     }
                 });
             }
+            // Scheduled lint and the weekly digest (L7.2, D267): once a minute, the checks' latest
+            // report is read for findings. Each day at the person's time the checks run afresh.
+            // A finding that blocks or misleads agents alerts once; the rest wait for the weekly
+            // digest, which may notify when it's ready. Both go through Settings → Notifications.
+            if let Some(path) = sy_service::findings::default_path() {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    let mut runner = sy_service::findings::Runner::at(path);
+                    loop {
+                        std::thread::sleep(sy_service::findings::TICK);
+                        let latest = shared.checks.lock().ok().and_then(|c| c.clone());
+                        let pass = runner.tick(
+                            chrono::Local::now().fixed_offset(),
+                            &sy_service::findings::Plan::current(),
+                            latest,
+                            || check(&ix).0,
+                            |report| {
+                                let Ok(ix) = ix.lock() else {
+                                    return Vec::new();
+                                };
+                                sy_check::Snapshot::read(&ix)
+                                    .map(|snap| {
+                                        sy_check::projects::report(
+                                            &snap,
+                                            ix.layout(),
+                                            &report.issues,
+                                        )
+                                    })
+                                    .unwrap_or_default()
+                            },
+                            || needs_you(&shared).fixes,
+                        );
+                        if let Some(report) = pass.linted {
+                            if let Ok(ix) = ix.lock() {
+                                let at = chrono::Local::now()
+                                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                                let _ = ix.record_run(&at, Status::counts(&report));
+                            }
+                            if let Ok(mut slot) = shared.checks.lock() {
+                                *slot = Some(report);
+                            }
+                        }
+                        let events = sy_service::findings::alert_event(&pass.alerts)
+                            .map(|d| ("finding", d))
+                            .into_iter()
+                            .chain(
+                                pass.digest
+                                    .as_ref()
+                                    .map(|d| ("digest", sy_service::findings::digest_event(d))),
+                            );
+                        for (kind, data) in events {
+                            notify(&shared, kind, &data);
+                            if let Some(api) = &api {
+                                api.broadcast(kind, shared.event_data(kind, data));
+                            }
+                        }
+                    }
+                });
+            }
             // And each agent fix run (round 2, F22): its files stay out of the event while locked.
             if let Some(api) = api.clone() {
                 let quiet = Arc::downgrade(&shared);

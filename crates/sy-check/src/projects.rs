@@ -583,7 +583,8 @@ pub fn check(snap: &Snapshot, layout: &Layout, issues: &mut Vec<Issue>) {
 }
 
 /// How each check's findings reach a person (D267): live when it blocks or misleads agents.
-fn delivery(check: &str) -> FindingDelivery {
+/// The scheduled lint and the weekly digest (L7.2) mark every finding with it.
+pub fn delivery(check: &str) -> FindingDelivery {
     match check {
         "projects.baton"
         | "projects.next-action"

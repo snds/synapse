@@ -46,3 +46,8 @@ test("a check's row and the chip are part of the address", () => {
   assert.equal(validateSearch({ show: "migration" }).show, "migration");
   for (const show of ["failing", "passing", 3, undefined]) assert.equal(validateSearch({ show }).show, undefined, String(show));
 });
+
+test("Findings and the weekly digest are views, and a digest is named by its week's first day (L7.2)", () => {
+  assert.equal(validateSearch({ tab: "findings" }).tab, "findings");
+  assert.deepEqual(only({ tab: "digest", digest: "2026-11-02" }), { tab: "digest", digest: "2026-11-02" });
+});

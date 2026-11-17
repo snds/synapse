@@ -18,7 +18,7 @@ const SHOWS: Record<string, string[]> = {
   graph: ["node", "view", "flat", "height"],
   skills: ["skill", "q"],
   skill: ["path"],
-  health: ["check", "issue", "show", "severity", "tab", "fix", "run"],
+  health: ["check", "issue", "show", "severity", "tab", "fix", "run", "digest"],
   projects: ["project", "item"],
   // Agent apps and personas are places now; the two older forms still open (the router sends them on).
   agents: ["app"],

@@ -8,7 +8,7 @@ export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const
 export type Severity = (typeof SEVERITIES)[number];
 
 /** The views a link may name. `checks` is the first view; `issues` was its name until 2026-11. */
-export const TABS = ["checks", "issues", "fixes", "tools", "scores"] as const;
+export const TABS = ["checks", "issues", "fixes", "tools", "scores", "findings", "digest"] as const;
 export type Tab = (typeof TABS)[number];
 
 /**
@@ -28,8 +28,10 @@ export type Search = {
   /** The chip: `upkeep` or `migration`. None is Failing. */
   show?: Show;
   severity?: Severity;
-  tab?: "fixes" | "tools" | "scores";
+  tab?: "fixes" | "tools" | "scores" | "findings" | "digest";
   fix?: string;
+  /** Digest (L7.2): an earlier digest, by the day its week began (`2026-11-02`). None is the latest. */
+  digest?: string;
   run?: string;
   /** Lands on one group of the list: the issues that need your decision. */
   remedy?: "decision";
@@ -47,8 +49,9 @@ export function validateSearch(s: Raw): Search {
     issue: str(s.issue),
     show: oneOf(s.show, SHOWS),
     severity: oneOf(s.severity, SEVERITIES),
-    tab: tab === "fixes" || tab === "tools" || tab === "scores" ? tab : undefined,
+    tab: tab === "fixes" || tab === "tools" || tab === "scores" || tab === "findings" || tab === "digest" ? tab : undefined,
     fix: str(s.fix),
+    digest: str(s.digest),
     run: str(s.run),
     remedy: oneOf(s.remedy, ["decision"] as const),
     from: oneOf(s.from, ["decision"] as const),
