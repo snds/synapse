@@ -328,6 +328,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/harness-runs.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/harnesses.ts",
    "kinds": {
     "mention": 1
@@ -1155,6 +1162,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/last_run.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/last_run_tests.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/main.rs",
    "kinds": {
     "mention": 3
@@ -1398,6 +1419,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy/tests/x12_last_run.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy/tests/x13_collision.rs",
    "kinds": {
     "mention": 3
@@ -1548,6 +1576,13 @@
    "path": "docs/model/interview.md",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/last-run.md",
+   "kinds": {
+    "mention": 4
    }
   },
   {
