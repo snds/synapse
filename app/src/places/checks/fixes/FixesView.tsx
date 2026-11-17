@@ -9,7 +9,9 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AppFrameInset, FilterChip, FilterChipGroup, TruncatedText, useAppFrame } from "@unicron/ui";
-import { proposalsQuery, type SavedProposal } from "@/lib/engine";
+import { growthQuery, proposalsQuery, type SavedProposal } from "@/lib/engine";
+import type { GrowthItem } from "@/generated/GrowthItem";
+import { byId, loopFacts, loopStatus } from "@/shared/review/growth";
 import { Gone, ListDetail, NothingChosen, choosesFirst, useAddressSelection, useCopyItemLink } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { harnessesQuery } from "@/shared/queries";
@@ -22,14 +24,15 @@ import { ClockTime, metaLine } from "@/shared/ClockTime";
 const CHIP_WORD: Record<Chip, string> = { waiting: "Waiting", applied: "Applied", closed: "Closed" };
 
 /** One fix in the list: its title, `{n} FILES // {ago}` (and who filed it), its state's word. Tap or swipe right to open. */
-function FixRow({ p, selected, onOpen }: { p: SavedProposal; selected: boolean; onOpen: () => void }) {
+function FixRow({ p, loop, selected, onOpen }: { p: SavedProposal; loop?: GrowthItem; selected: boolean; onOpen: () => void }) {
   const by = useFiledBy(p.id);
   const copy = useCopyItemLink({ ...reviewAddress("fix", p.id), webPath: p.files[0] });
   return (
     <RowWithActions
       title={<TruncatedText lines={2}>{p.title}</TruncatedText>}
-      meta={metaLine(rowMeta({ files: p.files.length }), <ClockTime at={p.created} />, by)}
-      status={STATUS_WORD[asState(p.state)]}
+      meta={metaLine(rowMeta({ files: p.files.length }), <ClockTime at={p.created} />, by, ...loopFacts(loop))}
+      // Its place in the growth loop (L7.1, SY-52): on trial it counts the days.
+      status={loopStatus(loop) ?? STATUS_WORD[asState(p.state)]}
       selected={selected}
       onClick={onOpen}
       actions={{ leading: { label: "Open", icon: "document", run: onOpen, reversible: true }, menu: [{ label: "Copy link", icon: "link", run: copy }] }}
@@ -42,6 +45,7 @@ export function FixesView({ fix }: { fix?: string }) {
   const navigate = useNavigate();
   const proposals = useQuery(proposalsQuery);
   const harnesses = useQuery(harnessesQuery);
+  const loop = byId(useQuery(growthQuery).data?.items);
   const [, select] = useAddressSelection("fix");
   const all = proposals.data ?? [];
   const fixes = byReviewOrder(fixesOf(all, harnesses.data?.proposals));
@@ -96,7 +100,7 @@ export function FixesView({ fix }: { fix?: string }) {
         >
           <ul aria-label="Fixes" className="flex flex-col">
             {rows.map((p) => (
-              <FixRow key={p.id} p={p} selected={frame.split && open?.id === p.id} onOpen={() => select(p.id)} />
+              <FixRow key={p.id} p={p} loop={loop.get(p.id)} selected={frame.split && open?.id === p.id} onOpen={() => select(p.id)} />
             ))}
           </ul>
         </ListRead>

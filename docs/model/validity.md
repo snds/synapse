@@ -48,6 +48,7 @@ A newer rule retires an older one with provenance (plan 18 §5.5):
 3. The newer one says `refutes` the older one in its `relations`.
 
 Each step is a proposal through the writer. L7.1 (propose, apply, archive) owns the flow.
+It runs when the newer item's change holds its trial: [growth-loop.md](../stage-l/growth-loop.md).
 
 ## "Contradicts" links
 

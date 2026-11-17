@@ -473,6 +473,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-check/src/growth.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-check/src/growth_tests.rs",
+   "kinds": {
+    "path": 4
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-check/src/projects.rs",
    "kinds": {
     "mention": 4
@@ -814,6 +828,14 @@
    "path": "crates/sy-service/src/combine.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/growth.rs",
+   "kinds": {
+    "mention": 3,
+    "path": 3
    }
   },
   {
@@ -1643,6 +1665,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-l/growth-loop.md",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-l/guard.md",
    "kinds": {
     "mention": 3
@@ -1674,7 +1703,7 @@
    "root": "repo",
    "path": "docs/stage-l/proposals.md",
    "kinds": {
-    "mention": 4
+    "mention": 5
    }
   },
   {

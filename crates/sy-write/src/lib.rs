@@ -12,11 +12,13 @@
 //! - **Every proposal from Synapse's agent** carries its review context and an evaluator record,
 //!   which becomes a change-ledger row when it is applied (`ledger`, Stage L L1.5).
 //! - **A baton's Live handoff fields** change in place, one line each (`baton`, Stage L L5.7).
+//! - **Retiring an item** moves it to the archive with its provenance (`archive`, Stage L L7.1).
 //! - **The Library's editor** opens and saves files by the same rules (`editor`), with a
 //!   three-way merge when a file changed meanwhile (`merge`).
 //!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 8 (E6).
 
+pub mod archive;
 pub mod baton;
 pub mod editor;
 pub mod edits;

@@ -322,6 +322,9 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "proposals":
       return sampleProposals;
+    // The growth loop (L7.1): the samples wait for review; none is on trial yet.
+    case "growth":
+      return { items: sampleProposals.map((p) => ({ id: p.id, title: p.title, stage: p.state === "proposed" ? "review" : "archived" })), pending: [] };
     case "draft_fixes": {
       // The sample drafts one automatic fix the first time, then has nothing left to draft.
       if (sampleProposals.some((x) => x.id === "006-drafted")) return { proposal: null, fixed: 0, left: [] };

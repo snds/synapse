@@ -18,6 +18,7 @@ pub mod changes;
 pub mod directions;
 pub mod facts;
 pub mod fixes;
+pub mod growth;
 mod integrity;
 pub mod names;
 pub mod portable;
