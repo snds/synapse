@@ -250,6 +250,7 @@ const ALLOWED: &[&str] = &[
     "corrections",
     // "Make this a skill" (Stage L item L7.3, SY-52).
     // The recovery kit (Stage L item L5.15, SY-74).
+    // The recovery kit (Stage L item L5.15, SY-74).
     // Import through the holding area (L6.9): the quick look and scan, the sort, the layout map,
     // then each batch through the adopt gate as one proposal (SY-100 to SY-104).
     "holding_look",

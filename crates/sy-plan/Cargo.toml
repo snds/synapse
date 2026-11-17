@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 blake3 = "1.8.7"
+# The holding area (L6.9) dates its evidence.
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 directories = "6.0.0"
 ignore = "0.4.33"
 regex = "1.13.1"
@@ -20,7 +22,8 @@ sy-check = { path = "../sy-check" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-route = { path = "../sy-route" }
-# The persona pick (L6.6) reads the starter catalog's bundles.
+# The persona pick (L6.6) reads the starter catalog's bundles; import through the holding
+# area (L6.9) uses its connector and the adopt gate.
 sy-source = { path = "../sy-source" }
 sy-write = { path = "../sy-write" }
 # Fix-back makes its branch in a temporary worktree.

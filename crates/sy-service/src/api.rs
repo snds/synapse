@@ -1643,6 +1643,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             drop(c);
             Ok(json!({ "proposal": saved_json(&saved, false) }))
         }
+        // Import through the holding area (Stage L item L6.9): sort, map, then batches through the gate.
+        m if m.starts_with("holding_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::holding::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)
+        }
         // The adopt gate (Stage L item L2.4): preview, then one proposal with every yes.
         m if m.starts_with("adopt_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();

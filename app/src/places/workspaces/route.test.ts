@@ -26,3 +26,16 @@ test("Import into this workspace takes the folder to read; Create takes nothing"
   assert.equal(validateMergeSearch({}).path, undefined);
   assert.deepEqual(validateCreateSearch({ name: "x" }), { peek: undefined, focus: undefined });
 });
+
+test("the holding area keeps its step, the item and batch open, and the verdict filter", async () => {
+  const { HOLDING_PATH, validateHoldingSearch } = await import("./route.ts");
+  assert.equal(HOLDING_PATH, "/import/holding");
+  assert.deepEqual(validateHoldingSearch({ id: "workspace", step: "sort", item: "03-skills/legion-project", filter: "dead" }), {
+    id: "workspace", step: "sort", item: "03-skills/legion-project", batch: undefined, filter: "dead", peek: undefined, focus: undefined,
+  });
+  assert.equal(validateHoldingSearch({ batch: 2 }).batch, 2);
+  assert.equal(validateHoldingSearch({ batch: "3" }).batch, 3);
+  assert.equal(validateHoldingSearch({ batch: "x" }).batch, undefined);
+  assert.equal(validateHoldingSearch({ step: "nowhere", filter: "all" }).step, undefined);
+  assert.equal(validateHoldingSearch({ filter: "all" }).filter, undefined);
+});

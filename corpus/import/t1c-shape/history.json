@@ -1,0 +1,15 @@
+[
+  {
+    "date": "2026-01-10T09:00:00Z",
+    "message": "first",
+    "files": "all"
+  },
+  {
+    "date": "2026-10-30T09:00:00Z",
+    "message": "close-out: tighten",
+    "append": {
+      "03-skills/close-out/SKILL.md": "\nThen hand off.\n",
+      "09-tools/check.py": "print('and more')\n"
+    }
+  }
+]

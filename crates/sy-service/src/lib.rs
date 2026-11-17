@@ -53,6 +53,7 @@ pub mod findings;
 pub mod gather;
 pub mod growth;
 pub mod guard;
+pub mod holding;
 pub mod icon;
 pub mod imports;
 pub mod installs;
