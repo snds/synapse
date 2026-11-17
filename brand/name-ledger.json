@@ -937,6 +937,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-l/AGENT-BRIEF.md",
+   "kinds": {
+    "mention": 1,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-l/DESIGN-L.md",
    "kinds": {
     "mention": 10,
