@@ -18,7 +18,7 @@ test("the last run is the newest, and the runs are numbered oldest first", () =>
   assert.equal(runNumber(view, view.runs[1].run), 1);
   const older = sampleHarnessLastRun("research.finding", view.runs[1].run).run!;
   assert.equal(older.result, "blocked");
-  assert.equal(sampleHarnessLastRun("design-system.component-spec", undefined).run, null, "a harness with no runs has no last run");
+  assert.equal(sampleHarnessLastRun("visual-qa.review", undefined).run, null, "a harness with no runs has no last run");
 });
 
 test("a replay frame draws only what the events so far left, and skipped only at the end", () => {

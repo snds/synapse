@@ -509,6 +509,26 @@ export const sampleHarnesses: Harnesses = {
       ],
       "proposals": [],
       "decisions": {}
+    },
+    {
+      // The component spec's run its gate blocked (SY-43, L4.5; mock/harness-runs.ts).
+      "run": "run-4c9e2b71d0a8f356",
+      "harness": "design-system.component-spec",
+      "task": "spec the button",
+      "attempts": 1,
+      "result": "blocked",
+      "blocked": { "reason": "needs-person", "note": "c8 waits on the owner" },
+      "at": "2026-11-16T18:42:01+00:00",
+      "mode": "ship",
+      "criteria": [
+        { "id": "c1", "level": "must", "class": "judged", "result": "not-run", "counted": false, "note": "a judge decides this once judges are built; shown, not counted" },
+        { "id": "c2", "level": "must", "class": "measured", "result": "not-run", "counted": false, "note": "no built-in check `ds.spec-anatomy` and no workspace tool implements it; a person decides" },
+        { "id": "c4", "level": "must", "class": "measured", "result": "fail", "counted": true, "note": "states.hover.fill uses the primitive blue-500; states.focus.ring is a raw value #2f6feb; anatomy.label.size is a raw value 13px" },
+        { "id": "c8", "level": "must-not", "class": "person", "result": "not-run", "counted": false, "note": "the owner decides" }
+      ],
+      "proposals": [],
+      "decisions": {},
+      "item": null
     }
   ],
   surfaces: [

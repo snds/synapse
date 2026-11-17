@@ -1,7 +1,8 @@
 // Sample data for the last-run view (Stage L L4.4, SY-42): the service's `harness_last_run` for
 // `research.finding`, laid out as `sy_service::last_run` lays it. Two runs: the last one passed
 // with the judged gate (c5) skipped, and an older one Synapse's write pause stopped at the work
-// step. The other harnesses have no runs in this sample.
+// step. `design-system.component-spec` has one run its gate blocked (SY-43, L4.5): the token check
+// (c4) failed and the owner's criterion (c8) waits on a person. The other harnesses have no runs.
 import type { LastRun } from "../generated/LastRun.ts";
 import type { LastRunNodeState } from "../generated/LastRunNodeState.ts";
 import type { LastRunStep } from "../generated/LastRunStep.ts";
@@ -80,10 +81,38 @@ const paused = laid({
 
 const RUNS = [passed, paused];
 
+const SPEC = "design-system.component-spec";
+const S = T + 7200;
+/** A Stop-hook gate event for the component spec: what its gate decided for one criterion. */
+function specGate(seq: number, s: number, c: string, tool: string, outcome: string, words: string): LastRunStep {
+  const state: LastRunNodeState = outcome === "block" || outcome === "ask" ? "blocked" : "ran";
+  return at(seq, s, "Stop", tool, outcome, {
+    gate: c,
+    nodes: [{ node: "step:self-check", state: "ran" }, ...(tool.startsWith("sy check ") ? [{ node: `tool:${tool.slice(9)}`, state: "ran" as const }] : []), { node: `gate:${c}`, state }],
+    words,
+  });
+}
+const specBlocked = laid({
+  run: "run-4c9e2b71d0a8f356",
+  session: "cc-9d03e6b2",
+  result: "blocked",
+  steps: [
+    edit(61, S, "Write", "specs/button.md", 4),
+    edit(64, S + 52, "Edit", "specs/button.md", 3),
+    specGate(70, S + 118, "c8", "owner", "ask", "No behavior the component has is left out of the spec."),
+    specGate(71, S + 119, "c4", "sy check values.on-token", "block", "Every visual value references a semantic or component token, never a primitive or a raw value."),
+    at(72, S + 121, "Stop", "agent", "allow", { nodes: [], words: "The agent stopped" }),
+  ],
+  skipped: ["gate:c1", "gate:c2", "gate:c3", "gate:c5", "gate:c6", "tool:ds.spec-anatomy", "tool:ds.spec-state-matrix", "tool:a11y.spec-per-state", "tool:ds.design-code-parity"],
+  stopped_at: "gate:c4",
+});
+
+const RUNS_OF: Record<string, LastRun[]> = { [HARNESS]: RUNS, [SPEC]: [specBlocked] };
+
 /** The sample service's `harness_last_run`: the harness's runs, and the one asked for or the last. */
 export function sampleHarnessLastRun(id: unknown, run: unknown): LastRunView {
   if (typeof id !== "string" || !sampleHarnessGraphs[id]) throw new Error(`harness_last_run: no harness named ${String(id)} in this sample`);
-  const runs = id === HARNESS ? RUNS : [];
+  const runs = RUNS_OF[id] ?? [];
   const chosen = typeof run === "string" ? runs.find((r) => r.run === run) : runs[0];
   return structuredClone({
     harness: id,

@@ -18,8 +18,14 @@
 // By keyboard, Tab reaches one node and the arrow keys move between nodes. Each node's name says
 // what it is, its description says where its edges come from and go to, and every edge is listed
 // in words for a screen reader. Choosing a node selects it, its edges draw stronger and a dot runs
-// along them; with reduced motion there is no dot. The node side panel (SY-41's right column) is
-// L4.7's: `HarnessCanvas` hands it the chosen node through `onSelect`.
+// along them; with reduced motion there is no dot. The chosen node is in the address (`node`).
+//
+// The right column (NodePanel.tsx): the chosen node's side panel (SY-41, L4.7): what it is, its
+// edges, Open the file and Ask about this. On the last run, a node the run stopped at shows the
+// blocked gate instead (SY-43, L4.5): why, the evidence, Fix or Override. With nothing chosen, the
+// last run shows its events, and a blocked run offers to show where it stopped. Synapse's own write
+// pause has no node of its own: it isn't in the harness's files, so it shows at the work step it
+// stopped, as L4.4 drew it, and its panel says so.
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -38,7 +44,9 @@ import {
   boxStates, boxesOf, clock, edgeRan, frame, pulseEdges, resultWord, runNumber, runResultWord, stepWords, summary,
   type LastRun, type LastRunNodeState, type LastRunView,
 } from "@/lib/harness-run";
-import { harnessCatalogQuery, harnessGraphQuery, harnessLastRunQuery } from "@/shared/queries";
+import { harnessCatalogQuery, harnessGraphQuery, harnessLastRunQuery, harnessesQuery } from "@/shared/queries";
+import { holdOf, workFile } from "@/lib/harness-panel";
+import { GatePanel, NodePanel } from "./NodePanel";
 import { EdgePulse, EdgeSample, GraphEdge, GraphNode, Minimap, RUN } from "./parts";
 
 /** How long a replay step shows before the next. */
@@ -66,11 +74,13 @@ function Legend() {
  * view's (L4.4): each node's run state, by node id (a closed group takes its members'), and the
  * nodes the replay just reached, which the pulse runs into.
  */
-export function HarnessCanvas({ graph, states, run, onSelect }: {
+export function HarnessCanvas({ graph, states, run, onSelect, chosen }: {
   graph: HarnessGraph;
   states?: Record<string, NodeState>;
   run?: { states: Record<string, LastRunNodeState>; current: string[] };
   onSelect?: (id: string | undefined) => void;
+  /** The chosen node, when the caller keeps it (the diagram keeps it in the address); null is none. */
+  chosen?: string | null;
 }) {
   const base = useId();
   const still = useReducedMotion();
@@ -78,7 +88,9 @@ export function HarnessCanvas({ graph, states, run, onSelect }: {
   const dg = useMemo(() => diagram(graph, collapsed), [graph, collapsed]);
   const groups = useMemo(() => collapsible(graph), [graph]);
   const [focus, setFocus] = useState<string | undefined>();
-  const [selected, setSelected] = useState<string | undefined>();
+  const [own, setOwn] = useState<string | undefined>();
+  const selected = chosen === undefined ? own : (chosen ?? undefined);
+  const setSelected = setOwn;
   const viewport = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLButtonElement>());
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -360,7 +372,7 @@ function useReplay(run: LastRun | null | undefined) {
 }
 
 /** The run panel (SY-42's right column): how the run ended, and its hook events in order. */
-function RunPanel({ view, run, graph, at, goTo }: { view: LastRunView; run: LastRun; graph: HarnessGraph; at: number; goTo: (k: number) => void }) {
+function RunPanel({ view, run, graph, at, goTo, onStop }: { view: LastRunView; run: LastRun; graph: HarnessGraph; at: number; goTo: (k: number) => void; onStop?: () => void }) {
   const titleOf = (id: string) => graph.nodes.find((n) => n.id === id)?.title;
   return (
     <section aria-label="This run" className="flex w-full shrink-0 flex-col gap-3 rounded-sm border border-line-rule bg-surface-raised px-5 py-4 lg:w-[320px]">
@@ -368,6 +380,11 @@ function RunPanel({ view, run, graph, at, goTo }: { view: LastRunView; run: Last
         Run {runNumber(view, run.run)} // {runResultWord(run.result)}
       </p>
       <p className="type-subtitle text-text-body">{summary(run, titleOf)}</p>
+      {onStop && (
+        <Button variant="outline" block onClick={onStop}>
+          <Icon name="warning--alt" /> Show where it stopped
+        </Button>
+      )}
       <SectionHeader title="Events" count={run.steps.length} level={3} />
       <Table selectable label="The run's hook events">
         <TableHeader>
@@ -389,12 +406,23 @@ function RunPanel({ view, run, graph, at, goTo }: { view: LastRunView; run: Last
   );
 }
 
-export function DiagramView({ harness, view, run }: { harness?: string; view?: "last-run"; run?: string }) {
+/** With nothing chosen on the design view: the panel's place, saying how to fill it. */
+function NoNode() {
+  return (
+    <section aria-label="Node details" className="flex w-full shrink-0 flex-col gap-3 rounded-sm border border-line-rule bg-surface-raised px-5 py-4 lg:w-[320px]">
+      <EmptyState size="sm" overline="Node // none chosen" title="Choose a node." body="Its details, its edges and Ask about this show here." />
+    </section>
+  );
+}
+
+export function DiagramView({ harness, view, run, node }: { harness?: string; view?: "last-run"; run?: string; node?: string }) {
   const lastRun = view === "last-run";
   const navigate = useNavigate({ from: "/harnesses" });
   const q = useQuery({ ...harnessGraphQuery(harness ?? ""), enabled: !!harness });
   const lr = useQuery({ ...harnessLastRunQuery(harness ?? "", run), enabled: !!harness && lastRun });
   const catalog = useQuery(harnessCatalogQuery);
+  // The run's own record (each criterion's result and note), for a blocked gate's detail (SY-43).
+  const records = useQuery({ ...harnessesQuery, enabled: !!harness && lastRun });
   const g = q.data;
   const shown = lastRun ? lr.data?.run : undefined;
   const replay = useReplay(shown);
@@ -404,6 +432,11 @@ export function DiagramView({ harness, view, run }: { harness?: string; view?: "
   const used = catalog.data?.entries.find((e) => e.id === harness && e.used);
   const builtFrom = used?.origin.path ?? (used ? `the ${used.origin.source === "library" ? "library" : used.origin.source}` : undefined);
   const setView = (v: string | undefined) => void navigate({ search: (prev) => ({ ...prev, view: v === "last-run" ? "last-run" : undefined, run: undefined }), replace: true });
+  const choose = (id: string | undefined) => void navigate({ search: (prev) => ({ ...prev, node: id }), replace: true });
+  const chosen = g?.nodes.find((x) => x.id === node);
+  const record = shown ? records.data?.runs.find((r) => r.run === shown.run) : undefined;
+  const hold = chosen && shown ? holdOf(shown, chosen, record) : null;
+  const harnessFile = used?.origin.path ?? null;
   const pick = (r: string) => void navigate({ search: (prev) => ({ ...prev, run: lr.data?.runs[0]?.run === r ? undefined : r }), replace: true });
   const back = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/harnesses" search={{ harness }} />}>All harnesses</Button>;
   const picker = lastRun && lr.data && lr.data.runs.length > 1 && shown && (
@@ -469,12 +502,20 @@ export function DiagramView({ harness, view, run }: { harness?: string; view?: "
                     ) : (
                       builtFrom && <p className="type-meta uppercase text-text-label">Built from {builtFrom}</p>
                     )}
-                    <HarnessCanvas graph={g} run={canvasRun} />
+                    <HarnessCanvas graph={g} run={canvasRun} chosen={chosen?.id ?? null} onSelect={choose} />
                   </div>
-                  {lastRun && (
+                  {chosen && hold && shown ? (
+                    <GatePanel graph={g} node={chosen} hold={hold} run={shown.run} work={workFile(shown)} harness={records.data?.harnesses.find((h) => h.id === g.harness)} harnessFile={harnessFile} />
+                  ) : chosen ? (
+                    <NodePanel graph={g} node={chosen} state={shown?.states[chosen.id]} harnessFile={harnessFile} />
+                  ) : lastRun ? (
                     <ListRead name="Last run" loadingLabel="Reading the hooks' events" read={lr} empty={!!lr.data && !lr.data.run} emptyWords={{ title: run ? "That run isn't here." : "No runs yet.", body: "A run shows here once an agent works under this harness with Synapse's hooks in place." }} failedTitle="Couldn't read the last run">
-                      {lr.data && shown && <RunPanel view={lr.data} run={shown} graph={g} at={replay.at} goTo={replay.goTo} />}
+                      {lr.data && shown && (
+                        <RunPanel view={lr.data} run={shown} graph={g} at={replay.at} goTo={replay.goTo} onStop={shown.result === "blocked" && shown.stopped_at ? () => choose(shown.stopped_at!) : undefined} />
+                      )}
                     </ListRead>
+                  ) : (
+                    <NoNode />
                   )}
                 </div>
               </AppFrameInset>

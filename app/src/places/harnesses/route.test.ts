@@ -46,3 +46,9 @@ test("a harness being made or edited is an address state, with its draft", () =>
   assert.equal(validateSearch({ draft: "harness-draft-1" }).draft, "harness-draft-1");
   assert.equal("draft" in validateSearch({}), false, "no draft, no key");
 });
+
+test("a diagram's chosen node is an address state", () => {
+  const s = validateSearch({ tab: "diagram", harness: "research.finding", view: "last-run", node: "gate:c1" });
+  assert.equal(s.node, "gate:c1");
+  assert.equal("node" in validateSearch({ tab: "diagram" }), false, "no node, no key");
+});

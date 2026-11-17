@@ -17,6 +17,8 @@ export type ChatScope = BridgeScope & {
   key: string;
   /** A chat about an overlap's cluster (L2.8): its first message drafts the combined item. */
   overlap?: OverlapRecord;
+  /** Words put in the composer for the person to send (a harness gate's Fix, L4.5). Never sent by itself. */
+  prompt?: string;
 };
 
 const WHOLE: ChatScope = { item: null, label: null, title: "This workspace", kind: null, key: "workspace" };
