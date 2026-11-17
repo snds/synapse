@@ -29,9 +29,9 @@ It also says which part of the workspace it fills (contract, method, skill, fili
 - **link:** shown in discovery only, never copied.
 
 A manifest also lists the **Synapse defaults** that fill its gaps (18a §4), by id.
-L6.5 writes them in `templates/defaults/<id>`.
+They are written in `templates/defaults/` ([starter-defaults.md](starter-defaults.md), L6.5).
 Two ids are not in 18a §4's table: `adr-folder` (developer) and `analysis-log` (data).
-Plan 18a's persona rows name them, but §4 has no row for them.
+Plan 18a's persona rows name them, but §4 has no row for them; L6.5 writes them anyway.
 
 ## The rules
 

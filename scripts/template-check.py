@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create's templates hold nobody's private content (Stage 3 item 9, threat U9, D105).
 
-Every file in templates/create/ is checked for what personal or employer content looks like
+Every file in templates/create/ and templates/defaults/ is checked for what personal or employer content looks like
 without naming it: email addresses, web addresses other than example domains, home-folder paths,
 phone numbers and the app's codename (its one home is brand/brand.json). The real deny list is
 private and stays on Sean's Mac; this is the shape check CI can run. `--self-test` plants one of
@@ -16,6 +16,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "templates" / "create"
+# The starter defaults (Stage L item L6.5) go into new workspaces too.
+DEFAULTS = REPO / "templates" / "defaults"
 NAME = json.loads((REPO / "brand" / "brand.json").read_text())["name"]
 
 PATTERNS = [
@@ -44,7 +46,7 @@ def main():
         print(f"template check self-test: PASS — {len(PATTERNS)} kinds caught, none on clean text")
         return 0
     bad = []
-    files = sorted(p for p in TEMPLATES.rglob("*") if p.is_file())
+    files = sorted(p for d in (TEMPLATES, DEFAULTS) for p in d.rglob("*") if p.is_file())
     for p in files:
         for what, hit in findings(p.read_text()):
             bad.append(f"{p.relative_to(REPO)}: {what}: {hit}")
