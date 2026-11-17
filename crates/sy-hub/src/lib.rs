@@ -735,6 +735,8 @@ pub fn render(r: &SessionReport) -> String {
 
 pub mod asks;
 pub mod copies;
+pub mod family;
+pub mod handoff;
 pub mod home;
 pub mod lease;
 mod lease_key;

@@ -39,7 +39,7 @@ The code is `sy_hub::stream`.
 | `claim` | `claim`, `release`, `reserve`, `paused`, `cleared` | The registry |
 | `lease` | `lease`, `lease-released`, `lease-expired`, `lease-contested`, `lease-refused`, `device-removed` | [Leases](leases.md) (L5.4) |
 | `gate` | `gate` | A hook's decision (below) |
-| `handoff` | `handoff`, and any kind starting `handoff-` | Handoffs (L5.7) |
+| `handoff` | `handoff`, `handoff-accepted`, `handoff-cancelled`, `handoff-lapsed` (any kind starting `handoff-`), `lease-passed` and `family` | [Handoffs and the family tree](handoffs.md) (L5.7) |
 | `other` | Anything else | A later item; it flows through with no change here |
 
 ### Gates

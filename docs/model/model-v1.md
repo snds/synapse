@@ -538,6 +538,8 @@ Stage L adds nine kinds and one field ([plan 18 §8](../plan/18-workspace-layers
 | `lease` | A claim: its holder, an item or a pattern or a branch, exclusive or shared, a duration, a grant counter, an epoch and a signature | The hub's SQLite; history in git | `lease.schema.json` |
 | `dialect` | The signs that recognise a folder shape, and the layout rules that map it onto the model's types | Engine adapters | `dialect.schema.json` |
 
+**L5.7 adds `handoff`:** one session passing its work to the next. It holds who hands off, the app it goes to, the baton fields it sets (one line each, Next action required), the leases kept, passed or let go, the ready prompt and the notice. It lives in the hub's SQLite, with its history in git. Schema: `handoff.schema.json` ([handoffs.md](handoffs.md)).
+
 **Shared definitions.** `common.schema.json` gains `sha256`, `gitCommit`, `itemKind`, `itemRef`, `scope` and `duration`. An `itemRef` names one item by its source's id and its path inside that source. A `scope` is the whole workspace, one named project, or one named surface.
 
 **Rules the schemas enforce:**

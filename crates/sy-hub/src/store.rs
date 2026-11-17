@@ -10,7 +10,8 @@
 //!   entries go on to the git ledger ([`crate::ledger`]), which keeps them all; the file keeps the
 //!   newest [`LOG_MAX`] that are already there, and everything not yet written.
 //! - **Grows by numbered steps.** Each schema change is one more entry in [`STEPS`], run once, in
-//!   order (`PRAGMA user_version`). Later Stage L items add theirs the same way (leases are L5.4).
+//!   order (`PRAGMA user_version`). Later Stage L items add theirs the same way (leases are L5.4,
+//!   handoffs and the family tree L5.7).
 //!   A file from a newer Synapse is refused, never changed.
 //! - **The old registry** (`registry.json`, from before L5.1) is read in once and kept beside it as
 //!   `registry.json.imported`.
@@ -66,6 +67,15 @@ pub const STEPS: &[&str] = &[
     // 4 (L5.8): the event stream's typed facts for an entry, as JSON (a gate's hook, tool and
     // outcome). Only `sy_hub::stream` writes it, from typed records.
     "ALTER TABLE events ADD COLUMN data TEXT;",
+    // 5 (L5.7): the family tree (which session started which, kept a month) and handoffs, with
+    // the leases each one keeps for the next session.
+    "CREATE TABLE family (session TEXT PRIMARY KEY, parent TEXT, repo TEXT NOT NULL,
+                         at INTEGER NOT NULL, json TEXT NOT NULL);
+     CREATE INDEX family_repo ON family (repo);
+     CREATE TABLE handoffs (id TEXT PRIMARY KEY, repo TEXT NOT NULL, state TEXT NOT NULL,
+                           from_session TEXT NOT NULL, at INTEGER NOT NULL, json TEXT NOT NULL);
+     CREATE INDEX handoffs_state ON handoffs (state);
+     CREATE TABLE handoff_leases (lease TEXT PRIMARY KEY, handoff TEXT NOT NULL);",
 ];
 
 /// Where the hub keeps its state: a folder holding [`DB`] and the ledger.

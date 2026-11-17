@@ -716,9 +716,11 @@ pub(crate) fn list_at(store: &Store, t: Tick) -> Result<Vec<LeaseView>, String> 
 
 pub(crate) fn holds_at(store: &Store, id: &str, t: Tick) -> Result<bool, String> {
     let views = list_at(store, t)?;
-    Ok(views
+    let held = views
         .iter()
-        .any(|v| v.lease.id == id && v.local && v.holder_left_s > 0 && live(v.state)))
+        .any(|v| v.lease.id == id && v.local && v.holder_left_s > 0 && live(v.state));
+    // A lease offered in a handoff (L5.7) is kept for the next session; its holder has let it go.
+    Ok(held && !crate::handoff::in_open_handoff(&store.open()?, id)?)
 }
 
 pub(crate) fn receive_at(
@@ -927,6 +929,124 @@ pub(crate) fn fence_at(store: &Store, message: &str, t: Tick) -> Result<Vec<Fenc
     Ok(out)
 }
 
+// ---- Passing a lease on in a handoff (L5.7), inside the handoff's own transaction.
+
+/// A live lease held on this machine by `session`, as it stands at `t`, after ending what has run
+/// out. Refuses one it doesn't hold.
+pub(crate) fn held_in(
+    tx: &Transaction,
+    id: &str,
+    session: &str,
+    t: Tick,
+) -> Result<LeaseView, String> {
+    let device = me(tx)?;
+    let r = row_by_id(tx, id)?.ok_or_else(|| format!("{id}: no such lease"))?;
+    if r.lease.holder.device != device || r.lease.holder.session != session {
+        return Err(format!("{id} isn't held by {session} on this machine"));
+    }
+    let v = r.view(&device, t);
+    if !live(v.state) || v.holder_left_s == 0 {
+        return Err(format!("{id} has ended or is about to; take a new lease"));
+    }
+    Ok(v)
+}
+
+/// Ends what has run out, in the caller's transaction. Returns whether it logged.
+pub(crate) fn sweep_in(tx: &Transaction, t: Tick, at: u64) -> Result<bool, String> {
+    let device = me(tx)?;
+    sweep(tx, &device, t, at)
+}
+
+/// Releases a lease its holder lets go in a handoff.
+pub(crate) fn let_go_in(tx: &Transaction, id: &str, why: &str, at: u64) -> Result<(), String> {
+    let r = row_by_id(tx, id)?.ok_or_else(|| format!("{id}: no such lease"))?;
+    end_row(tx, id, LeaseState::Released, at)?;
+    note(
+        tx,
+        at,
+        &r.repo,
+        "lease-released",
+        Some(&r.lease.holder.session),
+        format!("{} let go of {id}: {why}", r.lease.holder.session),
+    )
+}
+
+/// Passes a live lease to `to`, a live session on this machine, in one step with no gap: the old
+/// grant is released and a new one is made for `to` on the same target, with the same mode and
+/// duration. The new grant takes the next number, so a late commit carrying the old holder's
+/// trailer is caught as stale by [`fence`]; it is signed by this machine's key like any grant, and
+/// counted from now. A contested lease stays contested. Returns `None` when the lease ran out
+/// before it could be passed (it is never revived).
+pub(crate) fn pass_in(
+    store: &Store,
+    tx: &Transaction,
+    id: &str,
+    to: &str,
+    t: Tick,
+    at: u64,
+) -> Result<Option<LeaseView>, String> {
+    let device = me(tx)?;
+    let Some(old) = row_by_id(tx, id)? else {
+        return Ok(None);
+    };
+    if !live(old.state) || old.lease.holder.device != device {
+        return Ok(None);
+    }
+    let s = session_row(tx, to)?.ok_or_else(|| format!("{to}: no such session"))?;
+    if !s.live(at) {
+        return Err(format!("{to} isn't live; begin it again"));
+    }
+    if s.repo != old.repo {
+        return Err(format!("{to} works in another repository than {id}"));
+    }
+    let (key_id, key) = my_key(store, tx)?;
+    let tkey = old.lease.target.key();
+    end_row(tx, id, LeaseState::Released, at)?;
+    let n = top_grant(tx, &tkey)? + 1;
+    let mut lease = Lease {
+        id: new_id()?,
+        holder: LeaseHolder {
+            session: to.to_owned(),
+            device: device.clone(),
+            surface: s.surface.clone(),
+        },
+        target: old.lease.target.clone(),
+        mode: old.lease.mode,
+        duration_s: old.lease.duration_s,
+        grant: n,
+        epoch: read_epoch(tx)?,
+        issued: Some(crate::ledger::iso(at)),
+        state: None,
+        signature: LeaseSignature {
+            alg: "ed25519".to_owned(),
+            key: key_id,
+            sig: String::new(),
+        },
+    };
+    lease.signature.sig = sign(&key, &lease)?;
+    let state = if old.state == LeaseState::Contested {
+        LeaseState::Contested
+    } else {
+        LeaseState::Held
+    };
+    insert(tx, &lease, &old.repo, state, t)?;
+    note(
+        tx,
+        at,
+        &old.repo,
+        "lease-passed",
+        Some(to),
+        format!(
+            "{} passed {} to {to} as {} (grant {n})",
+            old.lease.holder.session,
+            old.lease.target.words(),
+            lease.id
+        ),
+    )?;
+    let row = row_by_id(tx, &lease.id)?.ok_or("the passed lease went missing")?;
+    Ok(Some(row.view(&device, t)))
+}
+
 // ---- Inside.
 
 const COLS: &str = "id, target, grant_n, repo, state, mono_ms, boot_ms, holder_over, json";
@@ -1088,7 +1208,8 @@ fn sweep(tx: &Transaction, device: &str, t: Tick, at: u64) -> Result<bool, Strin
         }
         if r.lease.holder.device == device {
             let gone = session_row(tx, &r.lease.holder.session)?.is_none_or(|s| !s.live(at));
-            if gone {
+            // A lease offered in a handoff waits for the next session (L5.7); its time still runs.
+            if gone && !crate::handoff::in_open_handoff(tx, &r.lease.id)? {
                 end_row(tx, &r.lease.id, LeaseState::Released, at)?;
                 note(
                     tx,
