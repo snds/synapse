@@ -25,5 +25,6 @@ sy-access = { path = "../sy-access" }
 zeroize = "1.9.1"
 age = "0.12"
 sy-session = { path = "../sy-session" }
+sy-source = { path = "../sy-source" }
 # The scorecard's copy imports go in temporary folders.
 tempfile = "3.27.0"

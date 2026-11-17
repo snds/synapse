@@ -1,0 +1,493 @@
+//! Connectors (Stage L item L2.1; plan 18 §4.1–§4.3, §4.6, T8; D232): list the items a connected
+//! source holds, and fetch one of them into a scratch folder.
+//!
+//! - **One adapter per format** (plan 18 T8). Each reads one format and has its own fixture test,
+//!   so a format that changes breaks one adapter, not the app. [`list_all`] lists every source on
+//!   its own: one failing source never stops the rest.
+//!
+//!   | Source kind | Adapter | Reads |
+//!   |---|---|---|
+//!   | `workspace` | [`workspace`] | the workspace's files, classified by its dialect |
+//!   | `git-repo` | [`git`] | a read-only checkout in the cache, then the [`scan`] |
+//!   | `git-repo` at a local folder that isn't a repository | [`folder`] | the folder in place, then the [`scan`] |
+//!   | `plugin-marketplace` | [`marketplace`] | `.claude-plugin/marketplace.json` |
+//!   | `skill-index` | [`skills_sh`] | skills.sh's lock file |
+//!   | `package-manifest` | [`apm`] | `apm.yml` and `apm.lock.yaml` |
+//!   | `mcp-registry` | [`mcp_registry`] | the MCP registry's `v0/servers` list |
+//!
+//! - **What a listing holds:** each item's path in the source, its kind and its content hash
+//!   (the same hash `sources.lock` pins, [`sy_model::sources::content_hash`]). An item whose bytes
+//!   live in another repository has no hash yet; its [`Remote`] says where they are.
+//! - **Connectors never write the workspace and never adopt.** [`fetch`] copies an item into a
+//!   folder outside the workspace and checks it still has the hash it was listed with. Adopting
+//!   it is the adopt gate's job (L2.4).
+//! - **New sources start muted** (security review LS3): [`new_source`] makes the record, and the
+//!   lock changes only through a proposal (`sy_write::sources::propose`).
+//! - **Offline tests.** Git works on local repositories as it does on remote ones, and the
+//!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
+
+pub mod apm;
+pub mod folder;
+pub mod git;
+pub mod http;
+pub mod marketplace;
+pub mod mcp_registry;
+pub mod scan;
+pub mod skills_sh;
+pub mod tree;
+pub mod workspace;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::Serialize;
+use sy_model::sources::{ItemKind, Source, SourceKind, SourcesLock};
+
+pub use http::Http;
+
+/// One item in a source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Item {
+    /// The item's key in the source, `/`-separated; `.` is the source's root. It is the key of the
+    /// item's switch in `sources.lock` and of its lock entry. For most items it is also where its
+    /// bytes are; when it isn't, [`Item::dir`] says where.
+    pub path: String,
+    pub kind: ItemKind,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// `sha256:` plus 64 hex characters, over the bytes [`fetch`] would copy. None when the bytes
+    /// are in another repository ([`Item::remote`]) or nothing holds them locally.
+    pub hash: Option<String>,
+    /// Where the bytes are inside the source, when not at `path`: a marketplace plugin's key is
+    /// its name, and its bytes are in its folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// The source's own category for the item, where it has categories.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// The plugin the item ships in, by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+    /// The version the source states for the item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Where the bytes are when another repository holds them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Remote>,
+}
+
+impl Item {
+    pub fn new(path: impl Into<String>, kind: ItemKind, name: impl Into<String>) -> Item {
+        Item {
+            path: path.into(),
+            kind,
+            name: name.into(),
+            description: None,
+            hash: None,
+            dir: None,
+            category: None,
+            plugin: None,
+            version: None,
+            remote: None,
+        }
+    }
+
+    /// Where the item's bytes are inside the source.
+    pub fn bytes_at(&self) -> &str {
+        self.dir.as_deref().unwrap_or(&self.path)
+    }
+}
+
+/// An item's bytes in another git repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Remote {
+    /// A git address: an `https://` URL, `owner/repo` on GitHub, or a local path.
+    pub url: String,
+    /// The folder or file inside that repository; none for the whole repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub git_ref: Option<String>,
+    /// The commit the source pins it to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The source's own hash of the item's folder (skills.sh records git's tree hash).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+}
+
+/// What a source holds right now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Listing {
+    /// The source's id in `sources.lock`.
+    pub source: String,
+    pub kind: SourceKind,
+    /// The adapter that read it, such as `git` or `marketplace`.
+    pub format: &'static str,
+    /// The commit the listing was read at, for a source in git.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The version the source states, for one with versions instead of commits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Sorted by path; every path appears once.
+    pub items: Vec<Item>,
+    /// What the adapter left out, and why. Nothing is dropped silently.
+    pub notes: Vec<String>,
+}
+
+/// An item copied into a scratch folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Fetched {
+    /// The copy: a folder or a file inside the folder [`fetch`] was given.
+    pub path: PathBuf,
+    /// The copy's content hash. It equals the listed hash, when there was one.
+    pub hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// Why a connector couldn't list or fetch. It names the adapter, so a format that changed shows
+/// up as one adapter's error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub format: &'static str,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(format: &'static str, message: impl Into<String>) -> Error {
+        Error {
+            format,
+            message: message.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.format, self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// What every connector needs.
+#[derive(Clone)]
+pub struct Context {
+    /// The workspace root. Local locations are read relative to it, and nothing is fetched into it.
+    pub workspace: PathBuf,
+    /// The connectors' own folder: read-only checkouts live here, never in the workspace.
+    pub cache: PathBuf,
+    /// How the registry adapter reaches the network.
+    pub http: Arc<dyn Http>,
+}
+
+impl Context {
+    /// A context that reaches the network over HTTPS.
+    pub fn new(workspace: impl Into<PathBuf>, cache: impl Into<PathBuf>) -> Context {
+        Context {
+            workspace: workspace.into(),
+            cache: cache.into(),
+            http: Arc::new(http::Https),
+        }
+    }
+
+    pub fn with_http(mut self, http: Arc<dyn Http>) -> Context {
+        self.http = http;
+        self
+    }
+
+    /// The connectors' default cache: `sources/` in the app's own cache folder.
+    pub fn default_cache() -> Option<PathBuf> {
+        directories::ProjectDirs::from("design", "snds", "sy")
+            .map(|d| d.cache_dir().join("sources"))
+    }
+}
+
+/// One format's reader.
+pub trait Connector {
+    /// The adapter's name, such as `git`.
+    fn format(&self) -> &'static str;
+    /// The source's items, as they are now.
+    fn list(&self, source: &Source, cx: &Context) -> Result<Listing, Error>;
+    /// Copies one listed item into `dest`, a folder outside the workspace. Callers use [`fetch`],
+    /// which checks the folder and the hash.
+    fn fetch(
+        &self,
+        source: &Source,
+        item: &Item,
+        cx: &Context,
+        dest: &Path,
+    ) -> Result<Fetched, Error>;
+}
+
+/// The adapter that reads this source.
+pub fn connector(source: &Source, cx: &Context) -> Result<Box<dyn Connector>, Error> {
+    Ok(match source.kind {
+        SourceKind::Workspace => Box::new(workspace::Workspace),
+        SourceKind::GitRepo => match tree::Where::of(&source.location, cx) {
+            Ok(tree::Where::Folder(_)) => Box::new(folder::Folder),
+            _ => Box::new(git::Git),
+        },
+        SourceKind::PluginMarketplace => Box::new(marketplace::Marketplace),
+        SourceKind::SkillIndex => Box::new(skills_sh::SkillsSh),
+        SourceKind::PackageManifest => Box::new(apm::Apm),
+        SourceKind::McpRegistry => Box::new(mcp_registry::McpRegistry),
+        SourceKind::HoldingArea => {
+            return Err(Error::new(
+                "holding-area",
+                "the holding area is read by the import (L6.9), not by a connector",
+            ));
+        }
+    })
+}
+
+/// Lists one source. Items come back sorted by path, each path once.
+pub fn list(source: &Source, cx: &Context) -> Result<Listing, Error> {
+    let c = connector(source, cx)?;
+    let mut listing = c.list(source, cx)?;
+    listing.items.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut seen = BTreeSet::new();
+    let mut dupes = Vec::new();
+    listing.items.retain(|i| {
+        let fresh = seen.insert(i.path.clone());
+        if !fresh {
+            dupes.push(i.path.clone());
+        }
+        fresh
+    });
+    for d in dupes {
+        listing.notes.push(format!(
+            "left out: a second item at {d}; the first one is kept"
+        ));
+    }
+    Ok(listing)
+}
+
+/// Lists every source in the lock, each on its own: one source's error never stops another's.
+pub fn list_all(lock: &SourcesLock, cx: &Context) -> Vec<(String, Result<Listing, Error>)> {
+    lock.sorted()
+        .sources
+        .iter()
+        .map(|s| (s.id.clone(), list(s, cx)))
+        .collect()
+}
+
+/// Copies one listed item into `dest`, which must be an existing folder outside the workspace.
+/// When the item was listed with a hash, the copy must still have it; if not, the copy is removed
+/// and the error says to list the source again.
+pub fn fetch(source: &Source, item: &Item, cx: &Context, dest: &Path) -> Result<Fetched, Error> {
+    let c = connector(source, cx)?;
+    let format = c.format();
+    outside_workspace(dest, &cx.workspace).map_err(|m| Error::new(format, m))?;
+    let got = c.fetch(source, item, cx, dest)?;
+    if let Some(want) = &item.hash
+        && *want != got.hash
+    {
+        tree::remove(&got.path);
+        return Err(Error::new(
+            format,
+            format!(
+                "{} changed since it was listed ({want}, now {}); list the source again",
+                item.path, got.hash
+            ),
+        ));
+    }
+    Ok(got)
+}
+
+/// Refuses a fetch folder that is missing or inside the workspace.
+fn outside_workspace(dest: &Path, workspace: &Path) -> Result<(), String> {
+    let d = dest
+        .canonicalize()
+        .map_err(|e| format!("can't fetch into {}: {e}", dest.display()))?;
+    if !d.is_dir() {
+        return Err(format!("can't fetch into {}: not a folder", dest.display()));
+    }
+    if let Ok(w) = workspace.canonicalize()
+        && d.starts_with(&w)
+    {
+        return Err(format!(
+            "refused: {} is inside the workspace; a connector never writes the workspace, so \
+             fetch into a scratch folder",
+            dest.display()
+        ));
+    }
+    Ok(())
+}
+
+/// The kind of source a pasted location most likely is, for a "paste a URL" step (SY-21):
+///
+/// - an `https://` address with no path: an MCP registry;
+/// - a local `apm.yml`, or a folder holding one: a package manifest;
+/// - a local skills.sh lock, or a folder holding one: a skill index;
+/// - a git repository or folder holding `.claude-plugin/marketplace.json`: a plugin marketplace
+///   (a remote repository is checked out into the cache to look);
+/// - any other repository or folder: a git repo.
+///
+/// The person confirms the guess; nothing is connected here.
+pub fn detect(location: &str, cx: &Context) -> Result<SourceKind, Error> {
+    const FORMAT: &str = "detect";
+    let l = location.trim();
+    if let Some(rest) = l.strip_prefix("https://")
+        && !rest.trim_end_matches('/').contains('/')
+    {
+        return Ok(SourceKind::McpRegistry);
+    }
+    let local = tree::local_path(l, cx);
+    let file_kind = |name: &str| {
+        if name == apm::FILE {
+            Some(SourceKind::PackageManifest)
+        } else if skills_sh::FILES.contains(&name) {
+            Some(SourceKind::SkillIndex)
+        } else {
+            None
+        }
+    };
+    if local.is_file() {
+        let name = local
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return file_kind(&name)
+            .ok_or_else(|| Error::new(FORMAT, format!("{l}: not a file any connector reads")));
+    }
+    let root = match tree::Where::of(l, cx).map_err(|e| Error::new(FORMAT, e))? {
+        tree::Where::Folder(p) => {
+            if let Some(k) = std::iter::once(apm::FILE)
+                .chain(skills_sh::FILES)
+                .find(|f| p.join(f).is_file())
+                .and_then(file_kind)
+            {
+                return Ok(k);
+            }
+            p
+        }
+        tree::Where::Git(url) => {
+            tree::checkout(&url, None, cx)
+                .map_err(|e| Error::new(FORMAT, e))?
+                .root
+        }
+    };
+    Ok(if root.join(marketplace::FILE).is_file() {
+        SourceKind::PluginMarketplace
+    } else {
+        SourceKind::GitRepo
+    })
+}
+
+/// A new source record for this kind and location. It starts muted, so nothing from it reaches an
+/// agent until a person adopts it (security review LS3), and it ranks after every source the lock
+/// has. Its id comes from the location, made unique. `today` is `YYYY-MM-DD`.
+pub fn new_source(
+    lock: &SourcesLock,
+    kind: SourceKind,
+    location: &str,
+    git_ref: Option<&str>,
+    today: &str,
+) -> Result<Source, String> {
+    let location = location.trim();
+    if location.is_empty() {
+        return Err("a source needs a location".to_owned());
+    }
+    if location.starts_with('-') {
+        return Err(format!("{location}: a location can't start with '-'"));
+    }
+    if let Some(same) = lock
+        .sources
+        .iter()
+        .find(|s| s.kind == kind && s.location == location && s.git_ref.as_deref() == git_ref)
+    {
+        return Err(format!("{location} is already connected, as {}", same.id));
+    }
+    if !sy_model::notice::is_date(today) {
+        return Err(format!("{today} isn't YYYY-MM-DD"));
+    }
+    let base = slug(&id_hint(location));
+    let base = if base.is_empty() {
+        "source".to_owned()
+    } else {
+        base
+    };
+    let mut id = base.clone();
+    let mut n = 2;
+    while lock.source(&id).is_some() {
+        let tail = format!("-{n}");
+        let keep = base.len().min(64 - tail.len());
+        id = format!("{}{tail}", base[..keep].trim_end_matches('-'));
+        n += 1;
+    }
+    Ok(Source {
+        id,
+        kind,
+        location: location.to_owned(),
+        git_ref: git_ref.map(str::to_owned),
+        enabled: true,
+        muted: true,
+        rank: lock.sources.iter().map(|s| s.rank).max().unwrap_or(0) + 1,
+        rank_by_kind: None,
+        categories: None,
+        items: None,
+        listener: None,
+        connected: Some(today.to_owned()),
+        note: None,
+    })
+}
+
+/// The lock with a new, muted source added ([`new_source`]), checked by the lock's own reader.
+/// Writing it is a proposal: pass it to `sy_write::sources::propose`.
+pub fn connect(
+    lock: &SourcesLock,
+    kind: SourceKind,
+    location: &str,
+    git_ref: Option<&str>,
+    today: &str,
+) -> Result<(SourcesLock, Source), String> {
+    let source = new_source(lock, kind, location, git_ref, today)?;
+    let mut out = lock.clone();
+    out.sources.push(source.clone());
+    sy_model::sources::parse(&out.to_text()).map_err(|e| e.to_string())?;
+    Ok((out, source))
+}
+
+/// The part of a location an id is made from: a local folder's own name, or the last two parts
+/// of an address (`owner/repo`).
+fn id_hint(location: &str) -> String {
+    let l = ["https://", "ssh://", "file://", "git@"]
+        .iter()
+        .fold(location, |l, p| l.strip_prefix(p).unwrap_or(l))
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
+    let parts: Vec<&str> = l.split(['/', ':']).filter(|p| !p.is_empty()).collect();
+    let local = l.starts_with(['/', '.', '~']);
+    let keep = if local { 1 } else { 2 };
+    parts[parts.len().saturating_sub(keep)..].join("-")
+}
+
+/// A slug for an id: lowercase letters and digits joined by single hyphens, at most 64 long.
+pub fn slug(text: &str) -> String {
+    let text = text
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_start_matches("github.com/")
+        .trim_end_matches(".git");
+    let mut out = String::new();
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let mut out = out.trim_end_matches('-').to_owned();
+    if out.len() > 64 {
+        out.truncate(64);
+        out = out.trim_end_matches('-').to_owned();
+    }
+    out
+}

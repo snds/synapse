@@ -1,0 +1,11 @@
+name: team-setup
+version: 1.4.0
+dependencies:
+  apm:
+    - example/apm-sample-package
+    - example/awesome-prompts/prompts/code-review.prompt.md#main
+    - gitlab.com/example/rules/skills/security@sec
+    - -bad
+  mcp:
+    - io.github.example/github-mcp-server
+    - name: io.github.example/search
