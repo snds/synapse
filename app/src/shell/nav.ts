@@ -12,7 +12,7 @@ import type { IconName } from "@unicron/ui";
 export type Place =
   | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
   | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices"
-  | "sources";
+  | "sources"
   | "workspace";
 
 export type PlaceItem = {
