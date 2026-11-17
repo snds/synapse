@@ -55,30 +55,30 @@ so on.
 |---|---|---|
 | X1 | Sean's workspace and the ten T2 workspaces parse under the dialect layer, losing nothing against today's index · passed 2026-11-16 ([dialects.md](../model/dialects.md#parity-exit-test-x1-item-l04)) | L0 |
 | X2 | The generated contract section adds at most 300 tokens to session start · passed 2026-11-16 ([session-start.md](../model/session-start.md#the-budget-exit-test-x2)) | L0 |
-| X3 | On 20 planted requests, every write arrives as a proposal with review context and an evaluator record | L1 |
-| X4 | A destructive tool never runs without asking | L1 |
-| X5 | On three planted, overlapping skill repos, overlap finds at least 90% of planted duplicates, with no more than 10% false clusters | L2 |
+| X3 | On 20 planted requests, every write arrives as a proposal with review context and an evaluator record · passed 2026-11-16 | L1 |
+| X4 | A destructive tool never runs without asking · passed 2026-11-16 | L1 |
+| X5 | On three planted, overlapping skill repos, overlap finds at least 90% of planted duplicates, with no more than 10% false clusters · passed 2026-11-16 | L2 |
 | X6 | Adopting an item and then reverting it restores the exact bytes · passed 2026-11-16 ([adopt.md](../model/adopt.md#exact-revert-x6), item L2.4); whole tree, folders too, and one revert among several, 2026-11-16 ([provenance.md](../model/provenance.md#exact-revert-x6), item L2.6) | L2 |
 | X7 | A skill with hidden Unicode is stopped at the adopt gate · passed 2026-11-16 ([adopt.md](../model/adopt.md#hidden-text-ls4-x7), item L2.4) | L2 |
-| X8 | After a file moves, every stale direction fails its check within one parse | L3 |
-| X9 | The routing suite passes on directions in both dialects | L3 |
-| X10 | A cold agent reaches the right file from `directions` in fewer tokens than from today's route files | L3 |
-| X11 | Every harness in Sean's workspace draws with no hand layout | L4 |
+| X8 | After a file moves, every stale direction fails its check within one parse · passed 2026-11-16 | L3 |
+| X9 | The routing suite passes on directions in both dialects · passed 2026-11-16 | L3 |
+| X10 | A cold agent reaches the right file from `directions` in fewer tokens than from today's route files · passed 2026-11-16 | L3 |
+| X11 | Every harness in Sean's workspace draws with no hand layout · passed 2026-11-16 | L4 |
 | X12 | A planted PreToolUse block shows at the right gate in the last-run view · passed 2026-11-16 ([last-run.md](../model/last-run.md#exit-test-x12), item L4.4) | L4 |
-| X13 | Two live sessions on different apps, about to edit one skill: the lower-scored one is paused (enforced) or warned (advised), as its app allows | L5 |
-| X14 | A killed session's lease expires on time | L5 |
-| X15 | With the relay down, claims survive through git | L5 |
-| X15a | A phone pairs and shows live sessions in 10 steps or fewer, with no server and no password manager; later opens take one biometric touch | L5 |
-| X15b | A replayed or expired pairing QR is refused; a removed device's leases are refused by epoch | L5 |
-| X15c | Nothing on plan 18 §6.5's "never in the clear" list crosses the relay unencrypted (checked by capturing relay traffic) | L5 |
-| X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file | L5 |
-| X15e | The container updates Warpcore to a new signed release, then rolls it back | L5 |
-| X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone | L5 |
-| X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time | L6 |
+| X13 | Two live sessions on different apps, about to edit one skill: the lower-scored one is paused (enforced) or warned (advised), as its app allows · passed 2026-11-16 | L5 |
+| X14 | A killed session's lease expires on time · passed 2026-11-16 | L5 |
+| X15 | With the relay down, claims survive through git · passed 2026-11-16 | L5 |
+| X15a | A phone pairs and shows live sessions in 10 steps or fewer, with no server and no password manager; later opens take one biometric touch · built; needs Sean's device check | L5 |
+| X15b | A replayed or expired pairing QR is refused; a removed device's leases are refused by epoch · passed 2026-11-16 | L5 |
+| X15c | Nothing on plan 18 §6.5's "never in the clear" list crosses the relay unencrypted (checked by capturing relay traffic) · passed 2026-11-16 | L5 |
+| X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file · built; needs Sean's device check | L5 |
+| X15e | The container updates Warpcore to a new signed release, then rolls it back · passed offline 2026-11-17; the real-server run is Sean's | L5 |
+| X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone · built; needs Sean's device check | L5 |
+| X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time · built; needs Sean's device check | L6 |
 | X17 | Importing T1c promotes only live items; dead ones stay archived with provenance · passed 2026-11-16 on a fixture in T1c's shape ([holding-area.md](../model/holding-area.md#exit-test-x17), item L6.9) | L6 |
-| X18 | Every generated workspace passes all checks, including `seed.provenance`, and no bundled item lacks a licence that allows use | L6 |
-| X19 | Over two weeks of real use, at least one "make this a skill" proposal is accepted and holds | L7 |
-| XD | Every screen in [DESIGN-L.md](DESIGN-L.md) has a signed-off design in both themes before its build item starts | Design |
+| X18 | Every generated workspace passes all checks, including `seed.provenance`, and no bundled item lacks a licence that allows use · waits on L6.8 (#164) | L6 |
+| X19 | Over two weeks of real use, at least one "make this a skill" proposal is accepted and holds · built; needs two weeks of real use (L7.5) | L7 |
+| XD | Every screen in [DESIGN-L.md](DESIGN-L.md) has a signed-off design in both themes before its build item starts · signed off 2026-11-16 | Design |
 
 ## Work items
 
