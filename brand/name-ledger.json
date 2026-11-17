@@ -137,6 +137,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/StartBase.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/lib/app-extension.test.ts",
    "kinds": {
     "mention": 2
@@ -804,6 +811,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/start.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/adopt.rs",
    "kinds": {
     "mention": 2
@@ -1298,6 +1312,13 @@
    "kinds": {
     "mention": 1,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/starter-pick.md",
+   "kinds": {
+    "mention": 2
    }
   },
   {
