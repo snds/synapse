@@ -31,6 +31,7 @@ pub mod install;
 pub mod login_item;
 pub mod mcp_oauth;
 pub mod policy;
+pub mod relay;
 pub mod run;
 pub mod screens;
 pub mod setup;
@@ -877,6 +878,8 @@ mod install_tests;
 mod mcp_oauth_tests;
 #[cfg(test)]
 mod policy_tests;
+#[cfg(all(test, unix))]
+mod relay_tests;
 #[cfg(test)]
 mod screens_tests;
 #[cfg(test)]

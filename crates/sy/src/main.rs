@@ -11186,7 +11186,8 @@ fn git_credential(args: &[String]) -> (u8, String) {
 /// `sy mcp <service>` (Stage 4 item 12): the gateway's relay. An agent app starts it like any
 /// local MCP server; it asks the access process to open the service for this folder's repo, then
 /// passes lines between the app (stdin, stdout) and the access process, which holds the token
-/// and talks to the real server. A refusal goes to stderr and the relay exits.
+/// and talks to the real server. A refusal goes to stderr and, since an agent app hides that, to
+/// the app as the answer to its `initialize` request ([`mcp_refuse`]); then the relay exits.
 fn mcp_relay(args: &[String]) -> (u8, String) {
     #[cfg(unix)]
     {
@@ -11199,35 +11200,14 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
         };
         let remotes = sy_access::policy::remotes_in(&cwd).unwrap_or_default();
         let surface = flag(args, "--surface").unwrap_or("mcp").to_owned();
-        let mut client = match sy_access::client::Client::connect(&data, "sy mcp") {
+        let client = match sy_access::relay::open(&data, service, &remotes, &surface) {
             Ok(c) => c,
-            Err(e) => {
-                eprintln!(
-                    "sy mcp {service}: refused: {e}. Fix: {}.",
-                    sy_access::client::fix_for(&e)
-                );
+            Err(r) => {
+                eprintln!("{}", r.line(service));
+                mcp_refuse(service, &r);
                 return (1, String::new());
             }
         };
-        let opened = match client.call(
-            "gateway.open",
-            serde_json::json!({"service": service, "remotes": remotes, "surface": surface}),
-        ) {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("sy mcp {service}: refused: {e}");
-                return (1, String::new());
-            }
-        };
-        if opened["relay"] != true {
-            let o = &opened["outcome"];
-            eprintln!(
-                "sy mcp {service}: refused: {}. {}",
-                o["reason"].as_str().unwrap_or("refused"),
-                o["fix"].as_str().unwrap_or("")
-            );
-            return (1, String::new());
-        }
         let (mut from_access, mut to_access) = client.into_relay();
         // The app's lines go up on their own thread; answers come back here.
         std::thread::spawn(move || {
@@ -11263,6 +11243,32 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
             "sy mcp: the access process isn't built for Windows yet (item 17)".to_owned(),
         )
     }
+}
+
+/// Tells the agent app why `sy mcp <service>` was refused: its `initialize` request is answered
+/// with the reason and the fix, which the app shows where it would otherwise say only that the
+/// connection closed. A person's terminal already has the line on stderr, so nothing is waited
+/// for there; an app that sends nothing is given up on after the access process's own limit.
+#[cfg(unix)]
+fn mcp_refuse(service: &str, r: &sy_access::relay::Refusal) {
+    use std::io::{BufRead, IsTerminal};
+    if std::io::stdin().is_terminal() {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let until = std::time::Instant::now() + sy_access::client::WAIT;
+    let lines = std::iter::from_fn(|| {
+        rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
+            .ok()
+    });
+    sy_access::relay::answer(lines, std::io::stdout().lock(), service, r);
 }
 
 /// `sy gh [--shim-dir <dir>] -- <gh args>` (Stage 4 item 8): the `gh` stand-in. It asks the access
