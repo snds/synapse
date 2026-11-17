@@ -17,6 +17,8 @@ serde_json = "1.0.154"
 sy-direct = { path = "../sy-direct" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
+# The clean-up scan (L6.10) finds items that do the same job with the overlap detector (L2.7).
+sy-overlap = { path = "../sy-overlap" }
 # The drift audit (L2.5) reads adopted items against their pins and the listener's state.
 sy-source = { path = "../sy-source" }
 sy-write = { path = "../sy-write" }

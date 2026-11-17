@@ -13,6 +13,8 @@
 //! - **Import through the holding area (L6.9):** `holding_look`, `holding_start`, `holding_list`,
 //!   `holding_get`, `holding_overrule`, `holding_layout`, `holding_connect`, `holding_preview`,
 //!   `holding_promote`.
+//! - **The clean-up scan (L6.10):** `cleanup_scan`, `cleanup_archive`, `cleanup_propose`,
+//!   `cleanup_keep`.
 //! - **The Sources place (L2.9):** `sources_*` ([`crate::sources`]): the list, a source's items,
 //!   connect, switches, the order, mute, the inbox, drift, overlaps.
 //! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
@@ -1675,6 +1677,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             }
             drop(c);
             Ok(json!({ "proposal": saved_json(&saved, false) }))
+        }
+        // The clean-up scan (Stage L item L6.10, SY-53): findings by rule, each with a proposal.
+        m if m.starts_with("cleanup_") => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::cleanup::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)
         }
         // Import through the holding area (Stage L item L6.9): sort, map, then batches through the gate.
         m if m.starts_with("holding_") => {

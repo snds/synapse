@@ -35,6 +35,7 @@ import { DigestView } from "./findings/DigestView";
 import { ProposalsView } from "./proposals/ProposalsView";
 import { FindingsView } from "./findings/FindingsView";
 import { CorrectionsView } from "./corrections/CorrectionsView";
+import { CleanupView } from "./cleanup/CleanupView";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -56,6 +57,8 @@ export function useViews() {
     { id: "corrections" as const, label: "Corrections" },
     // The growth loop's proposals and "make this a skill" (L7.1, L7.3; SY-52).
     { id: "proposals" as const, label: "Proposals" },
+    // The clean-up scan (L6.10, SY-53).
+    { id: "cleanup" as const, label: "Clean-up" },
   ];
 }
 
@@ -86,7 +89,7 @@ export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
       below={
         <>
           {sub && <p className="type-body pb-4 text-text-secondary">{sub}</p>}
-          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction", "offer"]} />
+          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction", "offer", "group"]} />
         </>
       }
     />
@@ -428,5 +431,6 @@ export function ChecksView() {
   if (s.tab === "digest") return <DigestView digest={s.digest} />;
   if (s.tab === "corrections") return <CorrectionsView correction={s.correction} />;
   if (s.tab === "proposals") return <ProposalsView fix={s.fix} offer={s.offer} />;
+  if (s.tab === "cleanup") return <CleanupView group={s.group} />;
   return <ChecksList s={s} />;
 }

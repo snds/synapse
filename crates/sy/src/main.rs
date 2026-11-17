@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+mod cleanup_cli;
 mod holding_cli;
 use std::process::ExitCode;
 
@@ -120,6 +121,10 @@ Commands:
   import promote <workspace> <id> [--batch <n>] [--hold <item>]... [--yes <tool>]...
                  [--confirm <digest>] [--cache <dir>]
                         L6.9: a batch through the adopt gate; with --confirm, one proposal
+  cleanup <workspace> [--routes <dir>] [--json]
+                        L6.10: the clean-up scan, read only: duplicates, stale items, orphans,
+                        misplaced files, oversized batons and broken links, each with its rule
+                        and proposal; [x] marks what is safe to remove in one step
 
   create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
                         Stage 3 item 10: an agent with no tools writes each outline skill at the
@@ -608,6 +613,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("surfaces") => surfaces(&args[1..]),
         Some("plan") => plan(&args[1..]),
         Some("import") => import(&args[1..]),
+        Some("cleanup") => cleanup_cli::run(&args[1..]),
         Some("score") => score(&args[1..]),
         Some("create") => create(&args[1..]),
         Some("harness") => harness(&args[1..]),

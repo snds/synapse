@@ -16,6 +16,7 @@
 //!   reproduces the folder; it is the identity import the scorecard starts from.
 
 pub mod author;
+pub mod cleanup;
 pub mod create;
 pub mod defaults;
 pub mod dialect;
