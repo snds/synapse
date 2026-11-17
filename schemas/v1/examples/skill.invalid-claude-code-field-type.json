@@ -1,0 +1,9 @@
+{
+  "name": "draft-content",
+  "description": "Draft content.",
+  "user-invocable": "no",
+  "metadata": {
+    "id": "n-4q8w2c7j",
+    "tier": "cross-cutting"
+  }
+}

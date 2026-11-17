@@ -99,9 +99,13 @@ pub fn slug(name: &str) -> String {
         .join("-")
 }
 
-/// Where one bundle item goes. Skills and plugins are copied into the skills area, so the router
+/// Where one bundle item goes, before its files are read. Skills and plugins are copied into the skills area, so the router
 /// loads them like any other skill; a folder (a filing template) into `00-bootstrap/templates/`;
 /// a connector, or any other kind, is linked: read in place, never copied (plan 18 §4.3, D246).
+///
+/// The folder is named for the catalog item here. Once its files are read, a copied skill goes
+/// under its own name instead ([`skill_name`], in [`adopted`]): a skill's folder must match its
+/// `name`, and a catalog item's name can differ (`blader-humanizer` holds `humanizer`).
 pub fn placement(i: &BundleItem) -> Placement {
     let name = slug(&i.name);
     let place = match i.kind {
@@ -214,10 +218,23 @@ pub struct CopyFile {
     pub text: String,
 }
 
+/// The `name` in a copy's own `SKILL.md` (at the top of the copy), when it is a valid skill name:
+/// lowercase letters, digits and single inner hyphens, 64 characters at most. A copied skill is
+/// placed under it, since its bytes can't change to match a folder.
+pub fn skill_name(files: &[sy_source::catalog::fetch::CopiedFile]) -> Option<String> {
+    let skill = files.iter().find(|f| f.path == "SKILL.md")?;
+    let sy_index::parse::Frontmatter::Ok(fm) = sy_index::parse::frontmatter_of(&skill.text) else {
+        return None;
+    };
+    let name = fm.get("name")?.as_str()?.trim();
+    (!name.is_empty() && name.len() <= 64 && slug(name) == name).then(|| name.to_owned())
+}
+
 /// **The seam for L6.8's `adopted` (PR #164).** One bundle item made into what the write takes:
 /// copied at its [`placement`] with `files` (read at its pin by `sy_source::catalog::fetch`), or
-/// linked when it is a link by kind or when its files couldn't be read (`files` is none). Its lock
-/// entry is `Provenance::lock_entry`, dated `adopted` (`YYYY-MM-DD`).
+/// linked when it is a link by kind or when its files couldn't be read (`files` is none). A skill
+/// goes under its own frontmatter `name` ([`skill_name`]), else the catalog item's. Its lock
+/// entry is `Provenance::lock_entry`, dated `adopted` (`YYYY-MM-DD`), with the copy's place.
 ///
 /// Today [`crate::preview::place`] puts these into the plan Create built. When #164 lands, the
 /// caller sets `spec.adopted` from them before `create::build` instead (each [`Copy`] is an
@@ -229,19 +246,25 @@ pub fn adopted(
 ) -> Copy {
     let at = placement(item);
     match (at.place, files) {
-        (Some(place), Some(files)) => Copy {
-            entry: item
-                .provenance
-                .lock_entry(item.kind, &item.name, adopted, Some(&place)),
-            place: Some(place),
-            files: files
-                .into_iter()
-                .map(|f| CopyFile {
-                    path: f.path,
-                    text: f.text,
-                })
-                .collect(),
-        },
+        (Some(place), Some(files)) => {
+            let place = match (item.kind, skill_name(&files)) {
+                (ItemKind::Skill | ItemKind::Plugin, Some(name)) => format!("03-skills/{name}"),
+                _ => place,
+            };
+            Copy {
+                entry: item
+                    .provenance
+                    .lock_entry(item.kind, &item.name, adopted, Some(&place)),
+                place: Some(place),
+                files: files
+                    .into_iter()
+                    .map(|f| CopyFile {
+                        path: f.path,
+                        text: f.text,
+                    })
+                    .collect(),
+            }
+        }
         _ => Copy {
             place: None,
             files: Vec::new(),

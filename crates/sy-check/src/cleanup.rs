@@ -40,7 +40,7 @@ use sy_model::sources::ItemKind;
 use sy_write::archive::{self, Retire};
 use sy_write::{Change, Proposal};
 
-use crate::{Issue, Snapshot};
+use crate::{Issue, Severity, Snapshot};
 
 /// The rule ids, as each finding names them.
 pub const DUPLICATE: &str = "cleanup.duplicate";
@@ -907,6 +907,8 @@ pub fn scan_with(
                 f.kind = "baton".to_owned();
                 out.push(f);
             }
+            // Info: a broken link in an adopted copy, which keeps its pinned bytes.
+            "links.resolve" if issue.severity == Severity::Info => {}
             "links.resolve" => {
                 let Some(link) = issue
                     .summary

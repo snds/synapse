@@ -745,3 +745,118 @@ fn files_over_the_read_limit_are_indexed_but_not_read() {
         "its links aren't read"
     );
 }
+
+#[test]
+fn claude_code_fields_are_allowed_at_a_skills_top_level_and_unknown_keys_are_not() {
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "workspace.json", r#"{"model_version": "1.0"}"#);
+    write(
+        r,
+        "03-skills/draft/SKILL.md",
+        "---\nname: draft\ndescription: Draft blog posts and newsletters. Use when asked to draft content.\nargument-hint: \"<topic>\"\nuser-invocable: true\ndisable-model-invocation: false\nversion: 1.2.0\nmodel: inherit\nallowed-tools:\n  - Read\n  - Write\nmetadata:\n  id: n-0000bbbb\n  tier: cross-cutting\n---\n# Draft\n",
+    );
+    write(
+        r,
+        "03-skills/typo/SKILL.md",
+        "---\nname: typo\ndescription: A skill with a misspelt field. Use when testing.\nargument-hints: \"<topic>\"\nmetadata:\n  id: n-0000cccc\n  tier: cross-cutting\n---\n# Typo\n",
+    );
+    write(
+        r,
+        "03-skills/wrong-type/SKILL.md",
+        "---\nname: wrong-type\ndescription: A Claude Code field of the wrong type. Use when testing.\nuser-invocable: sometimes\nmetadata:\n  id: n-0000dddd\n  tier: cross-cutting\n---\n# Wrong\n",
+    );
+    let rep = report(r);
+    assert!(rep.migrated);
+    let draft = "03-skills/draft/SKILL.md";
+    assert!(find(&rep, "skills.spec", draft).is_empty(), "{rep:?}");
+    assert!(find(&rep, "structure.schema", draft).is_empty(), "{rep:?}");
+    let typo = find(&rep, "skills.spec", "03-skills/typo/SKILL.md");
+    assert!(typo[0].summary.contains("argument-hints"), "{typo:?}");
+    assert!(!find(&rep, "structure.schema", "03-skills/typo/SKILL.md").is_empty());
+    // The schema types them: a text where a flag goes is refused.
+    let wrong = find(&rep, "structure.schema", "03-skills/wrong-type/SKILL.md");
+    assert_eq!(wrong.len(), 1, "{wrong:?}");
+    assert!(find(&rep, "skills.spec", "03-skills/wrong-type/SKILL.md").is_empty());
+}
+
+#[test]
+fn skills_spec_allows_exactly_the_schemas_top_level_fields() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../../../schemas/v1/skill.schema.json")).unwrap();
+    let mut from_schema: Vec<&str> = schema["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .filter(|k| *k != "aliases")
+        .collect();
+    from_schema.sort_unstable();
+    let mut allowed: Vec<&str> = crate::skills::ALLOWED
+        .iter()
+        .chain(crate::skills::CLAUDE_CODE.iter())
+        .copied()
+        .collect();
+    allowed.sort_unstable();
+    assert_eq!(allowed, from_schema);
+}
+
+#[test]
+fn a_broken_link_in_an_adopted_copy_is_info_naming_its_source() {
+    use sy_model::sources::{ItemKind, ItemRef, LockEntry, Mode, SourcesLock};
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "workspace.json", r#"{"model_version": "1.0"}"#);
+    write(
+        r,
+        "03-skills/second-brain/SKILL.md",
+        "---\nname: second-brain\ndescription: Keep a second brain of notes. Use when filing a note.\nmetadata:\n  id: n-0000eeee\n  tier: cross-cutting\n---\nSee [[Microplastics Detox]].\n",
+    );
+    write(r, "08-knowledge/mine.md", "My note: [[Nowhere]].\n");
+    let entry = |path: &str, mode: Mode, place: Option<&str>| LockEntry {
+        item: ItemRef {
+            source: "skills-repo".to_owned(),
+            path: path.to_owned(),
+            kind: Some(ItemKind::Skill),
+            name: Some("second-brain".to_owned()),
+        },
+        kind: ItemKind::Skill,
+        commit: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+        version: None,
+        hash: format!("sha256:{}", "0".repeat(64)),
+        licence: "MIT".to_owned(),
+        adopted: "2026-11-17".to_owned(),
+        mode,
+        path: place.map(str::to_owned),
+        combined_from: None,
+        change: None,
+    };
+    let lock = SourcesLock {
+        entries: vec![
+            entry(
+                "skills/second-brain",
+                Mode::Copy,
+                Some("03-skills/second-brain"),
+            ),
+            entry("skills/other", Mode::Link, None),
+        ],
+        ..Default::default()
+    };
+    write(r, "sources.lock", &lock.sorted().to_text());
+    let rep = report(r);
+    let copied = find(&rep, "links.resolve", "03-skills/second-brain/SKILL.md");
+    assert_eq!(copied.len(), 1, "{copied:?}");
+    assert_eq!(copied[0].severity, Severity::Info);
+    assert!(copied[0].summary.contains("[[Microplastics Detox]]"));
+    assert!(
+        copied[0]
+            .summary
+            .contains("skills-repo skills/second-brain@0123456789ab"),
+        "{}",
+        copied[0].summary
+    );
+    // The person's own file: still an error.
+    let mine = find(&rep, "links.resolve", "08-knowledge/mine.md");
+    assert_eq!(mine.len(), 1, "{mine:?}");
+    assert_eq!(mine[0].severity, Severity::High);
+}

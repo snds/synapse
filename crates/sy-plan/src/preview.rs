@@ -150,7 +150,8 @@ fn reference(c: &Copy) -> String {
 
 /// **Until L6.8 (PR #164) lands:** the copies put into the plan Create built: each copy's files
 /// at its place, and `sources.lock` with every item's entry (copied or linked). An item whose
-/// place Create already fills is refused. When #164 lands, `spec.adopted` takes the copies before
+/// place is already filled, by Create or by an earlier copy, is refused: a copied skill keeps
+/// its own name, so two skills of one name clash rather than one being renamed. When #164 lands, `spec.adopted` takes the copies before
 /// `create::build` and this goes (Create then also writes the seed record and joins the copied
 /// skills to the registry).
 ///
@@ -170,8 +171,13 @@ pub fn place(mut plan: Plan, copies: &[Copy], seed: &str) -> Result<Plan, String
             .iter()
             .any(|f| f.path == at || f.path.starts_with(&format!("{at}/")))
         {
+            let what = if at.starts_with("03-skills/") {
+                "a skill of that name"
+            } else {
+                "that place"
+            };
             return Err(format!(
-                "{}/{}: {at} is already in the workspace",
+                "{}/{}: {at} is already in the workspace ({what} is there)",
                 c.entry.item.source, c.entry.item.path
             ));
         }
