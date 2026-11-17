@@ -242,6 +242,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/lib/sources.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/chat.ts",
    "kinds": {
     "mention": 1
@@ -366,6 +373,20 @@
   {
    "root": "repo",
    "path": "app/src/places/overview/OverviewView.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/sources/ConnectDialog.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/places/sources/SourcesList.tsx",
    "kinds": {
     "mention": 1
    }
@@ -1465,6 +1486,13 @@
    "path": "docs/model/session-start.md",
    "kinds": {
     "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/sources-place.md",
+   "kinds": {
+    "mention": 1
    }
   },
   {
