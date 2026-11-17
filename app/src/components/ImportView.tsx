@@ -56,7 +56,13 @@ export function ImportView() {
         overline={list.data ? `Imports // ${count3(all.length)}` : "Imports"}
         title="Imports"
         waiting={blockHere}
-        actions={<Button variant="secondary" onClick={() => setStarting(true)}><Icon name="folder" /> Import a folder</Button>}
+        actions={
+          <>
+            {/* L6.9: a long-grown workspace comes in through the holding area (SY-100). */}
+            <Button variant="ghost" onClick={() => void navigate({ to: "/import/holding" })}>Bring a workspace</Button>
+            <Button variant="secondary" onClick={() => setStarting(true)}><Icon name="folder" /> Import a folder</Button>
+          </>
+        }
       />
       <ListRead
         name="Imports"
