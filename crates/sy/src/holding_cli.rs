@@ -198,6 +198,7 @@ fn save(
             note: Some(note.to_owned()),
             ..sy_source::listen::adopt_record(p, "synapse", device)
         }),
+        notice: None,
     };
     match store.save_with(p, &now(), &meta) {
         Ok(saved) if json => (
