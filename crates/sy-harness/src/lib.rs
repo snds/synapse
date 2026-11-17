@@ -19,7 +19,10 @@
 //! [`catalog`] lists every harness from the library, the workspace and every source, with what
 //! each controls, gates and relies on (Stage L, L4.1). [`graph`] derives a harness's diagram: nodes,
 //! typed ports and edges, and a layout drawn from the files, never by hand (Stage L, L4.2).
+//! [`author`] makes, edits and retires a harness through a form or the chat, with the compiler
+//! finding its supply gaps and the intent gate holding every edit (Stage L, L4.6).
 pub mod accept;
+pub mod author;
 pub mod brief;
 pub mod calibrate;
 pub mod catalog;

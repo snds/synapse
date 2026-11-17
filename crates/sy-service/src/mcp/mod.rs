@@ -989,6 +989,28 @@ fn saved_text(saved: &Saved, note: &str) -> String {
     )
 }
 
+impl Surface {
+    /// A proposal Synapse built itself (Stage L L4.6: a harness made, edited or retired from the
+    /// app), saved through the same door as any agent's write: Synapse's harness first (the rule it
+    /// serves in `args["rule"]`, the fence, the six gates), then the review context and the
+    /// evaluator record from `args["effect"]`. The person asked for it in the app, so no one else
+    /// is asked. `agent` names the agent app that drafted it, if one did.
+    pub fn propose_prepared(
+        &self,
+        proposal: &Proposal,
+        args: &Value,
+        kind: sy_harness::steward::Kind,
+        agent: Option<&str>,
+    ) -> Result<Saved, String> {
+        if proposal.effective().next().is_none() {
+            return Err("nothing would change".to_owned());
+        }
+        let passed = self.steward_gate(proposal, args, kind)?;
+        let meta = self.meta(proposal, args, passed, agent)?;
+        self.store.save_with(proposal, &(self.now)(), &meta)
+    }
+}
+
 fn result((text, is_error): Outcome) -> Result<String, String> {
     if is_error { Err(text) } else { Ok(text) }
 }

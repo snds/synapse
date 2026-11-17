@@ -24,9 +24,18 @@ export const SHOWS = ["output", "domain", "role", "own"] as const;
 export const VIEWS = ["last-run"] as const;
 
 export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number]; view?: (typeof VIEWS)[number] } & Layers;
+export type Search = { harness?: string; from?: string; run?: string; tab?: Exclude<Tab, "harnesses">; proposal?: string; show?: (typeof SHOWS)[number] } & Draft & Layers;
+/** A harness being made or edited (SY-44, L4.6): the service's draft, by its id. */
+export type Draft = { draft?: string };
 
 /** What a link may say: a view by its name, or `checks`, which is what Checkers was called until 2026-11. */
 export type LinkSearch = Omit<Search, "tab"> & { tab?: Tab | "checks" };
+
+/** The draft an address names; no key at all when it names none. */
+export function draftOf(s: Raw): Draft {
+  const draft = str(s.draft);
+  return draft ? { draft } : {};
+}
 
 export function validateSearch(s: Raw): Search {
   const tab = s.tab === "checks" ? "checkers" : oneOf(s.tab, TABS);
@@ -38,6 +47,7 @@ export function validateSearch(s: Raw): Search {
     proposal: str(s.proposal),
     show: oneOf(s.show, SHOWS),
     view: oneOf(s.view, VIEWS),
+    ...draftOf(s),
     ...layers(s),
   };
 }

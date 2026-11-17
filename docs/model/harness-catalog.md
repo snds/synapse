@@ -65,4 +65,4 @@ A source can't make its harness look like Synapse's own by giving it the same id
 
 - **L4.2, graph derivation:** a row's `controls`, `gates` and `supports` are the nodes the diagram draws.
   It is built: see [harness-graph.md](harness-graph.md).
-- **L4.6, create and edit:** the drawn "New harness" button belongs there; the catalog doesn't show it yet.
+- **L4.6, create and edit:** built. "New harness" opens SY-44, and an open harness can be edited or retired: see [harness-authoring.md](../stage-l/harness-authoring.md).
