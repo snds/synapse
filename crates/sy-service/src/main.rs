@@ -612,6 +612,27 @@ fn tray_loop(
                                     Err(e) => eprintln!("sy-service: change ledger: {e}"),
                                 }
                             }
+                            // The growth loop (L7.1): each change whose window closed gets its
+                            // follow-up (keep and archive, revert, or retire) as a proposal.
+                            let key = shared.lock.lock().ok().and_then(|l| l.key().cloned());
+                            match sy_service::growth::tick(&root, &store, key.as_ref()) {
+                                Ok(made) => {
+                                    for saved in made {
+                                        let files: Vec<&str> =
+                                            saved.changes.iter().map(|c| c.path.as_str()).collect();
+                                        let data = serde_json::json!({"id": saved.id,
+                                            "title": saved.title, "files": files});
+                                        notify(&shared, "proposal", &data);
+                                        if let Some(api) = &api {
+                                            api.broadcast(
+                                                "proposal",
+                                                shared.event_data("proposal", data),
+                                            );
+                                        }
+                                    }
+                                }
+                                Err(e) => eprintln!("sy-service: growth loop: {e}"),
+                            }
                         }
                         std::thread::sleep(Duration::from_secs(24 * 3600));
                     }

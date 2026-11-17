@@ -129,6 +129,8 @@ const ALLOWED: &[&str] = &[
     "impact",
     "proposals",
     "proposal",
+    // The growth loop (Stage L item L7.1, SY-52): each proposal's place in it.
+    "growth",
     "apply",
     "commit",
     "undo",

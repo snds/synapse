@@ -2,6 +2,8 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Backlink } from "@/generated/Backlink";
+import type { GrowthItem } from "@/generated/GrowthItem";
+import type { GrowthStep } from "@/generated/GrowthStep";
 import type { Overrides } from "@/generated/Overrides";
 import type { Connection } from "@/generated/Connection";
 import type { Entry } from "@/generated/Entry";
@@ -201,6 +203,11 @@ export const skillsQuery = queryOptions({ queryKey: ["skills"], queryFn: () => a
 export const overridesQuery = queryOptions({ queryKey: ["overrides"], queryFn: () => api<Overrides>("overrides"), staleTime: 30_000 });
 export const historyQuery = queryOptions({ queryKey: ["history"], queryFn: () => api<Run[]>("history", { limit: 60 }), staleTime: 30_000 });
 export const proposalsQuery = queryOptions({ queryKey: ["proposals"], queryFn: () => api<SavedProposal[]>("proposals"), staleTime: 30_000 });
+/** A change whose window closed and whose follow-up can't be proposed, with why (L7.1). */
+export type GrowthPending = { change: string; verdict: string; step: GrowthStep; title: string | null; blocked: string | null };
+/** The growth loop (L7.1, SY-52): each proposal's place in it (to review, on trial, archived). */
+export type Growth = { items: GrowthItem[]; pending: GrowthPending[] };
+export const growthQuery = queryOptions({ queryKey: ["growth"], queryFn: () => api<Growth>("growth"), staleTime: 30_000 });
 export const proposalQuery = (id: string) =>
   queryOptions({ queryKey: ["proposal", id], queryFn: () => api<SavedProposal>("proposal", { id }) });
 export const simulateQuery = (request: string) =>
@@ -281,6 +288,7 @@ export function followEngine(queries: QueryClient): void {
       for (const key of ["overview", "projects", "skills", "history", "files", "file", "backlinks", "agent_fix_estimate"]) void queries.invalidateQueries({ queryKey: [key] });
     }
     if (kind === "proposal" || kind === "applied" || kind === "contested" || kind === "change") void queries.invalidateQueries({ queryKey: ["proposals"] });
+    if (kind === "proposal" || kind === "applied" || kind === "change") void queries.invalidateQueries({ queryKey: ["growth"] });
     // A tool run ended: its result, and its issues in Health's list.
     if (kind === "tool") for (const key of ["tool_jobs", "overview"]) void queries.invalidateQueries({ queryKey: [key] });
     if (kind === "change") void queries.invalidateQueries({ queryKey: ["tools"] });

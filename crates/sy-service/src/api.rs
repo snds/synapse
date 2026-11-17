@@ -1070,6 +1070,9 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "proposals" | "proposal" | "apply" | "commit" | "undo" | "dismiss" | "release"
         | "draft_fixes" => proposals(shared, &req.method, &req.params),
+        // The growth loop (L7.1, SY-52): each proposal's place in it, and the blocked follow-ups.
+        // With `propose`, the follow-ups due now are saved first.
+        "growth" => growth(shared, &req.params),
         "graph" => {
             let ix = shared.index.lock().map_err(failed)?;
             let issues = shared
@@ -2073,6 +2076,20 @@ fn commit_saved(
 }
 
 /// The proposal methods: list, show, apply, undo, dismiss, and release a set-aside file.
+/// The growth loop's view (L7.1, SY-52), after proposing the follow-ups due when asked.
+fn growth(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let key = shared.lock.lock().map_err(failed)?.key().cloned();
+    if params.get("propose").and_then(Value::as_bool) == Some(true) {
+        crate::growth::tick(&root, store, key.as_ref()).map_err(failed)?;
+    }
+    crate::growth::view(&root, store, key.as_ref()).map_err(failed)
+}
+
 fn proposals(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcError> {
     if method == "release" {
         let path = param(params, "path")?;

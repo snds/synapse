@@ -49,6 +49,8 @@ That is the honest answer for writes no test can judge, such as an upstream upda
 
 Combine through chat (L2.8) saves its proposal with `save_with`: Synapse's fence, review context and a `combine` record naming the agent app that drafted it, whose test is `none` ([combine.md](../model/combine.md)).
 
+The growth loop (L7.1) saves its follow-ups the same way: Synapse's fence, review context showing the verdict, and a `grow` record ([growth-loop.md](growth-loop.md)).
+
 ## The ledger row
 
 The ledger is `06-context/change-ledger.jsonl` (D190).
