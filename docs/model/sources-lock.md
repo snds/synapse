@@ -10,16 +10,18 @@ The file sits at the workspace root, beside `AGENTS.md`.
 It is JSON, like every other file the model defines.
 JSON also needs no new parser, and the schemas already describe it.
 
-The file has three parts:
+The file has these parts:
 
 - `version`: the format version, which is `1`.
-- `sources`: one record per connected source ([`source.schema.json`](../../schemas/v1/source.schema.json)).
+- `sources`: one record per connected source ([`source.schema.json`](../../schemas/v1/source.schema.json)), with its switches and its place in the order.
+- `prefer`, when there is one: lists of items that do the same job, each in the person's order ([switches.md](switches.md)). A lock with none leaves the field out.
 - `entries`: one record per adopted item ([`lock-entry.schema.json`](../../schemas/v1/lock-entry.schema.json)).
 
 The whole file has its own schema, [`sources-lock.schema.json`](../../schemas/v1/sources-lock.schema.json).
 
 The engine always writes it the same way.
 Sources are sorted by id.
+Preference lists keep their own order, and are sorted by their first item.
 Entries are sorted by source, then by path.
 Keys inside the switch maps are sorted too, and the indent is two spaces.
 So a diff of the file shows only what really changed.
@@ -30,7 +32,12 @@ That is on purpose: disconnecting a source keeps what was adopted, and its origi
 ## Reading
 
 The reader checks each record against its schema, then the file as a whole.
-It also refuses two sources with the same id, and the same item adopted twice.
+It also refuses two sources with the same id, the same item adopted twice, and an item in two preference lists.
+
+## Item keys
+
+An item is named by its key in its source: its path, or, for a plugin in a plugin marketplace, the plugin's name.
+Its switch, its place in a preference list and its lock entry all use that key ([switches.md](switches.md)).
 Each error names its record, such as `source 2 (obra-superpowers): /muted: "yes" is not of type "boolean"`.
 
 ## Writing

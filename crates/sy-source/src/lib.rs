@@ -34,6 +34,7 @@ pub mod marketplace;
 pub mod mcp_registry;
 pub mod scan;
 pub mod skills_sh;
+pub mod switches;
 pub mod tree;
 pub mod workspace;
 

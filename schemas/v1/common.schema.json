@@ -152,7 +152,7 @@
         "source",
         "path"
       ],
-      "description": "One item in one source: the source's id and the item's path inside that source.",
+      "description": "One item in one source: the source's id and the item's key inside that source.",
       "properties": {
         "source": {
           "$ref": "urn:sy:schema:v1:common#/$defs/slug"
@@ -161,7 +161,7 @@
           "type": "string",
           "minLength": 1,
           "pattern": "^[^/~].*",
-          "description": "The item's path inside its source, relative to the source's root."
+          "description": "The item's key inside its source: its path relative to the source's root, or a plugin marketplace's plugin name."
         },
         "kind": {
           "$ref": "urn:sy:schema:v1:common#/$defs/itemKind"

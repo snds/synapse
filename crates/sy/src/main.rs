@@ -183,6 +183,18 @@ Commands:
                         saves a proposal that adds a source, muted, ranked last. <kind> is
                         git-repo, plugin-marketplace, skill-index, package-manifest or
                         mcp-registry; auto guesses it from the location
+  sources switch <workspace> <source> on|off|follow [--category <name> | --item <key>]
+  sources order <workspace> <source>... [--kind <kind> [--clear]]
+  sources prefer <workspace> <source>:<key> <source>:<key>... [--note <text>] [--clear]
+  sources index <workspace> [--kind <kind>] [--live] [--cache <dir>] [--json]
+                        switches and the order of preference (plan 18 §4.3, L2.2). Switches are
+                        tags in sources.lock: no file moves. switch, order and prefer each save a
+                        proposal. An item's key is its path in the source, or a marketplace
+                        plugin's name. follow drops a category's or item's own switch. order names
+                        every source, first used first; --kind sets one kind's own order. prefer
+                        orders items that do the same job; --clear drops the list holding the one
+                        named. index lists every item in order: on, off, or muted (on, but its
+                        source reaches no agent); --live shows only what reaches an agent
   harness intent <workspace> [--record] [--json]
                         the intent gate: replays each workspace tool that decides checks against
                         its intent.lock.json; --record trusts each merged version whose lock holds
@@ -1884,15 +1896,30 @@ fn rules(args: &[String]) -> (u8, String) {
 /// `sy sources list|connect <workspace> …` (Stage L item L2.1): what each connected source holds,
 /// and connecting a new one (muted, as a proposal). Listing never writes the workspace.
 fn sources(args: &[String]) -> (u8, String) {
-    let usage = "sy sources: use 'sources list <workspace> [<source>]' or 'sources connect <workspace> <kind> <location> [--ref <ref>]'. Run 'sy --help'.";
+    let usage = "sy sources: use 'sources list|connect|switch|order|prefer|index <workspace> …'. Run 'sy --help'.";
     let sub = args.first().map(String::as_str);
     let rest = args.get(1..).unwrap_or_default();
-    let pos = positionals(rest, &["--cache", "--ref", "--today", "--db"]);
+    let pos = positionals(
+        rest,
+        &[
+            "--cache",
+            "--ref",
+            "--today",
+            "--db",
+            "--category",
+            "--item",
+            "--kind",
+            "--note",
+        ],
+    );
     let Some(root_s) = pos.first() else {
         return (2, usage.to_owned());
     };
     let root = std::path::Path::new(root_s);
     let json = rest.iter().any(|a| a == "--json");
+    if let Some(s @ ("switch" | "order" | "prefer" | "index")) = sub {
+        return sources_switches(s, root, rest, &pos[1..], json);
+    }
     let lock = match sy_write::sources::read(root) {
         Ok(l) => l.unwrap_or_default(),
         Err(e) => return (1, format!("sy sources: {e}")),
@@ -2017,6 +2044,174 @@ fn sources(args: &[String]) -> (u8, String) {
         }
         _ => (2, usage.to_owned()),
     }
+}
+
+/// `sy sources switch|order|prefer|index <workspace> …` (Stage L item L2.2): switches and the
+/// order of preference. The first three save a proposal on sources.lock; index lists every item of
+/// every source with its switch, in order.
+fn sources_switches(
+    sub: &str,
+    root: &std::path::Path,
+    rest: &[String],
+    pos: &[&str],
+    json: bool,
+) -> (u8, String) {
+    use sy_source::switches::{self, Set, Target};
+    let lock = match sy_write::sources::read(root) {
+        Ok(Some(l)) => l,
+        Ok(None) => return (2, "sy sources: there is no sources.lock yet".to_owned()),
+        Err(e) => return (1, format!("sy sources: {e}")),
+    };
+    let kind = match flag(rest, "--kind") {
+        Some(k) => match sy_model::sources::ItemKind::parse(k) {
+            Some(k) => Some(k),
+            None => return (2, format!("sy sources: {k} isn't a kind of item")),
+        },
+        None => None,
+    };
+    let clear = rest.iter().any(|a| a == "--clear");
+    let item_ref = |s: &str| -> Result<sy_model::sources::ItemRef, String> {
+        let (source, path) = s
+            .split_once(':')
+            .filter(|(s, p)| !s.is_empty() && !p.is_empty())
+            .ok_or_else(|| format!("{s}: name an item as <source>:<key>"))?;
+        Ok(sy_model::sources::ItemRef {
+            source: source.to_owned(),
+            path: path.to_owned(),
+            kind: None,
+            name: None,
+        })
+    };
+    let edit = match sub {
+        "switch" => {
+            let (Some(id), Some(set)) = (pos.first(), pos.get(1)) else {
+                return (
+                    2,
+                    "sy sources: use 'sources switch <workspace> <source> on|off|follow [--category <name> | --item <key>]'".to_owned(),
+                );
+            };
+            let Some(set) = Set::parse(set) else {
+                return (2, format!("sy sources: {set} isn't on, off or follow"));
+            };
+            let target = match (flag(rest, "--category"), flag(rest, "--item")) {
+                (Some(_), Some(_)) => {
+                    return (
+                        2,
+                        "sy sources: name a category or an item, not both".to_owned(),
+                    );
+                }
+                (Some(c), None) => Target::Category(c),
+                (None, Some(i)) => Target::Item(i),
+                (None, None) => Target::Source,
+            };
+            switches::switch(&lock, id, target, set)
+        }
+        "order" => match (kind, clear) {
+            (Some(k), true) => switches::clear_order_kind(&lock, k),
+            (None, true) => {
+                return (
+                    2,
+                    "sy sources: --clear clears one --kind's order".to_owned(),
+                );
+            }
+            (Some(k), false) => switches::order_kind(&lock, k, pos),
+            (None, false) => switches::order(&lock, pos),
+        },
+        "prefer" => {
+            let refs: Result<Vec<_>, _> = pos.iter().map(|s| item_ref(s)).collect();
+            let refs = match refs {
+                Ok(r) => r,
+                Err(e) => return (2, format!("sy sources: {e}")),
+            };
+            if clear {
+                let [one] = refs.as_slice() else {
+                    return (2, "sy sources: --clear names one item".to_owned());
+                };
+                switches::unprefer(&lock, one)
+            } else {
+                switches::prefer(&lock, &refs, flag(rest, "--note"))
+            }
+        }
+        _ => return sources_index(root, &lock, rest, kind, json),
+    };
+    let edit = match edit {
+        Ok(e) => e,
+        Err(e) => return (2, format!("sy sources: {e}")),
+    };
+    match sy_write::sources::propose(root, &edit.lock, &edit.title, &edit.why) {
+        Ok(Some(p)) => save_and_show("sources", rest, &p, json),
+        Ok(None) => (0, "Nothing to change.".to_owned()),
+        Err(e) => (1, format!("sy sources: {e}")),
+    }
+}
+
+/// `sy sources index`: every item of every connected source, in order, with its switch.
+fn sources_index(
+    root: &std::path::Path,
+    lock: &sy_model::sources::SourcesLock,
+    rest: &[String],
+    kind: Option<sy_model::sources::ItemKind>,
+    json: bool,
+) -> (u8, String) {
+    let Some(cache) = flag(rest, "--cache")
+        .map(PathBuf::from)
+        .or_else(sy_source::Context::default_cache)
+    else {
+        return (
+            2,
+            "sy sources: no cache folder; pass --cache <dir>".to_owned(),
+        );
+    };
+    let cx = sy_source::Context::new(root, cache);
+    let mut listings = Vec::new();
+    let mut failed = Vec::new();
+    for (id, r) in sy_source::list_all(lock, &cx) {
+        match r {
+            Ok(l) => listings.push(l),
+            Err(e) => failed.push(format!("{id}: can't list it: {e}")),
+        }
+    }
+    let ix = sy_source::switches::index(lock, &listings);
+    let live_only = rest.iter().any(|a| a == "--live");
+    let shown: Vec<&sy_index::sources::Entry> = ix
+        .entries()
+        .iter()
+        .filter(|e| kind.is_none_or(|k| e.kind == k) && (!live_only || e.live))
+        .collect();
+    let code = u8::from(!failed.is_empty());
+    if json {
+        let v = serde_json::json!({"items": shown, "notes": ix.notes, "failed": failed});
+        return (code, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+    let mut out = String::new();
+    let mut last = None;
+    for e in &shown {
+        if last != Some(e.kind) {
+            out.push_str(&format!(
+                "{}:
+",
+                e.kind.as_str()
+            ));
+            last = Some(e.kind);
+        }
+        let state = match (e.on, e.muted) {
+            (true, false) => "on",
+            (true, true) => "muted",
+            (false, _) => "off",
+        };
+        out.push_str(&format!(
+            "  {state:<6} {:<24} {}
+",
+            e.source, e.path
+        ));
+    }
+    if shown.is_empty() {
+        out.push_str("No items.\n");
+    }
+    for n in ix.notes.iter().chain(&failed) {
+        out.push_str(&format!("note: {n}\n"));
+    }
+    (code, out.trim_end().to_owned())
 }
 
 /// `sy apply <workspace> <proposal> [--db <file>] [--json]`: applies a saved proposal, all or
@@ -9375,5 +9570,94 @@ mod tests {
         assert!(out.contains("skills/pdf"), "{out}");
         let names: Vec<_> = std::fs::read_dir(&ws).unwrap().flatten().collect();
         assert_eq!(names.len(), 1, "only sources.lock is there");
+    }
+
+    #[test]
+    fn sources_switch_saves_a_proposal_and_index_shows_the_order() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        let fixtures =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sy-source/tests/fixtures");
+        let (lock, _) = sy_model::sources::migrate::from_claude_plugins(
+            None,
+            &Default::default(),
+            "2026-11-16",
+        );
+        let (lock, _) = sy_source::connect(
+            &lock,
+            sy_model::sources::SourceKind::GitRepo,
+            fixtures.join("skills-repo").to_str().unwrap(),
+            None,
+            "2026-11-16",
+        )
+        .unwrap();
+        std::fs::write(ws.join("sources.lock"), lock.to_text()).unwrap();
+        let before = std::fs::read(ws.join("sources.lock")).unwrap();
+        let w = ws.to_str().unwrap();
+        let db = d.path().join("store.db");
+        let db = db.to_str().unwrap();
+        let cache = d.path().join("cache");
+        let cache = cache.to_str().unwrap();
+
+        // Muted: the items are listed and on, but none reaches an agent.
+        let (code, out) = run(&args(&["sources", "index", w, "--cache", cache]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("muted  skills-repo"), "{out}");
+        let (code, out) = run(&args(&["sources", "index", w, "--cache", cache, "--live"]));
+        assert_eq!(code, 0, "{out}");
+        assert!(!out.contains("skills-repo"), "{out}");
+
+        let (code, out) = run(&args(&[
+            "sources",
+            "switch",
+            w,
+            "skills-repo",
+            "off",
+            "--item",
+            "skills/pdf",
+            "--db",
+            db,
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.contains("Switch skills/pdf in skills-repo off"),
+            "{out}"
+        );
+        assert_eq!(
+            std::fs::read(ws.join("sources.lock")).unwrap(),
+            before,
+            "a proposal, not a write"
+        );
+
+        let (code, out) = run(&args(&["sources", "order", w, "skills-repo", "--db", db]));
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("missing: workspace"), "{out}");
+        let (code, out) = run(&args(&[
+            "sources",
+            "order",
+            w,
+            "skills-repo",
+            "workspace",
+            "--kind",
+            "skill",
+            "--db",
+            db,
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("Set the order for skill items"), "{out}");
+        let (code, out) = run(&args(&[
+            "sources",
+            "prefer",
+            w,
+            "skills-repo:skills/pdf",
+            "workspace:03-skills/pdf",
+            "--db",
+            db,
+        ]));
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("Prefer skills-repo/skills/pdf first"), "{out}");
+        let (code, out) = run(&args(&["sources", "prefer", w, "nocolon", "--db", db]));
+        assert_eq!(code, 2, "{out}");
     }
 }

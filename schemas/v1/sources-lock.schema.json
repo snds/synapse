@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sy:schema:v1:sources-lock",
   "title": "sources.lock (the workspace's sources and adopted items)",
-  "description": "The whole sources.lock file at the workspace root (plan 18 §4, §8; D232, D234). It holds the connected sources and the items adopted from them, each pinned by commit or version and content hash. The engine writes it as sorted, two-space JSON so a diff shows only what changed; every write is a proposal a person applies.",
+  "description": "The whole sources.lock file at the workspace root (plan 18 §4, §8; D232, D234). It holds the connected sources, the person's order for items that do the same job, and the items adopted from them, each pinned by commit or version and content hash. The engine writes it as sorted, two-space JSON so a diff shows only what changed; every write is a proposal a person applies.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,6 +21,32 @@
         "$ref": "urn:sy:schema:v1:source"
       },
       "description": "Every connected source, sorted by id."
+    },
+    "prefer": {
+      "type": "array",
+      "description": "The person's order for items that do the same job, such as one overlap cluster (plan 18 §4.3). Each list puts its items in order: the first is used, the rest are fallbacks. It reorders only the items it names, among the places they already hold in the order by source. An item is in at most one list. Lists are sorted by their first item.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "urn:sy:schema:v1:common#/$defs/itemRef"
+            },
+            "description": "The items, first preferred."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
     },
     "entries": {
       "type": "array",
