@@ -473,6 +473,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-direct/src/directions/mod.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-direct/src/directions/routes.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-direct/src/summaries/agent.rs",
    "kinds": {
     "mention": 3
@@ -1089,6 +1103,13 @@
   {
    "root": "repo",
    "path": "docs/model/detect-and-wire.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/directions.md",
    "kinds": {
     "mention": 1
    }
@@ -1741,6 +1762,13 @@
    "kinds": {
     "mention": 3,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "schemas/v1/directions.schema.json",
+   "kinds": {
+    "mention": 1
    }
   },
   {
