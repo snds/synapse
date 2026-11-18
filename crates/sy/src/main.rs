@@ -2,7 +2,7 @@
 //! CI and agents. Every command takes `--json`. Changes are proposals: shown as a diff, saved in the
 //! app's data folder, applied whole, and undone the same way.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 mod cleanup_cli;
 mod holding_cli;
@@ -7485,7 +7485,7 @@ fn prime(args: &[String]) -> (u8, String) {
         .or_else(sy_session::registry::Store::default_dir)
         .map(sy_session::registry::Store::at);
     let mut begin = match d {
-        Some(d) => hook_begin(d, &input, wanted.clone()),
+        Some(d) => hook_begin(d, &input, wanted.clone(), Some(&root)),
         None => sy_session::registry::Begin {
             id: wanted.clone(),
             surface: surface.to_owned(),
@@ -8983,7 +8983,7 @@ fn sessions_hook(
     let Some(id) = d.session_id(&v) else {
         return (0, String::new());
     };
-    let begin = || reg::begin(store, &hook_begin(d, &v, Some(id.clone())));
+    let begin = || reg::begin(store, &hook_begin(d, &v, Some(id.clone()), None));
     match event {
         Some("session-start") => match begin() {
             // What it says goes into the session's context.
@@ -10003,14 +10003,19 @@ fn hook_begin(
     d: &sy_surface::connect::Dialect,
     v: &serde_json::Value,
     id: Option<String>,
+    workspace: Option<&Path>,
 ) -> sy_session::registry::Begin {
-    let cwd = v["cwd"]
+    // The app's folder for the session; with none (a Cursor window with no folder open), the
+    // workspace `sy prime` was given, so the session still registers.
+    let dir = v["cwd"]
         .as_str()
         .or_else(|| v["workspace_roots"][0].as_str())
-        .unwrap_or(".");
+        .map(std::path::PathBuf::from)
+        .or_else(|| workspace.map(Path::to_path_buf))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
     sy_session::registry::Begin {
         id,
-        dir: std::path::PathBuf::from(cwd),
+        dir,
         surface: d.surface.to_owned(),
         agent: match d.surface {
             "claude-code" => "claude",
@@ -12117,6 +12122,30 @@ mod tests {
         assert_eq!(code, 0);
         assert!(out.contains("can't be read"), "{out}");
         assert_eq!(run(&args(&["prime", "claude-code"])).0, 2);
+    }
+
+    #[test]
+    fn a_hook_with_no_folder_registers_in_the_workspace() {
+        // Cursor with no folder open sends no cwd and an empty workspace_roots; the session
+        // then belongs to the workspace `sy prime` was given, not the hook's own folder.
+        let d = sy_surface::connect::dialect("cursor").unwrap();
+        let v = serde_json::json!({"session_id": "c-1", "workspace_roots": []});
+        let ws = std::path::Path::new("/w/space");
+        assert_eq!(super::hook_begin(d, &v, None, Some(ws)).dir, ws);
+        assert_eq!(
+            super::hook_begin(d, &v, None, None).dir,
+            std::path::Path::new(".")
+        );
+        let v = serde_json::json!({"workspace_roots": ["/repo"]});
+        assert_eq!(
+            super::hook_begin(d, &v, None, Some(ws)).dir,
+            std::path::Path::new("/repo")
+        );
+        let v = serde_json::json!({"cwd": "/here", "workspace_roots": ["/repo"]});
+        assert_eq!(
+            super::hook_begin(d, &v, None, Some(ws)).dir,
+            std::path::Path::new("/here")
+        );
     }
 
     #[test]
