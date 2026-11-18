@@ -168,8 +168,8 @@ fn a_canary_prompt_line_never_appears_in_the_hubs_state() {
         actions(&look),
         vec![
             (format!("cc-{CC_ID}"), "begun".to_owned()),
-            (format!("codex-{CODEX_ID}"), "begun".to_owned()),
             (format!("cursor-{CURSOR_ID}"), "begun".to_owned()),
+            (format!("cx-{CODEX_ID}"), "begun".to_owned()),
         ]
     );
 
@@ -220,7 +220,7 @@ fn each_apps_log_gives_identity_path_and_timings() {
     assert_eq!(cc.started, parse_iso("2026-11-16T09:58:00Z"));
     assert!(at - cc.last <= 5);
 
-    let cx = by(&format!("codex-{CODEX_ID}"));
+    let cx = by(&format!("cx-{CODEX_ID}"));
     assert_eq!(cx.surface, "codex");
     assert_eq!(cx.dir, w.repo);
     assert_eq!(cx.started, parse_iso("2026-11-16T09:57:00Z"));
@@ -266,7 +266,7 @@ fn an_app_switched_off_is_not_read_and_a_damaged_setting_turns_all_off() {
         w.store
             .read()
             .unwrap()
-            .session(&format!("codex-{CODEX_ID}"))
+            .session(&format!("cx-{CODEX_ID}"))
             .is_none()
     );
 
@@ -277,7 +277,7 @@ fn an_app_switched_off_is_not_read_and_a_damaged_setting_turns_all_off() {
             .unwrap()
             .outcomes
             .iter()
-            .any(|o| o.id == format!("codex-{CODEX_ID}") && o.action == "begun")
+            .any(|o| o.id == format!("cx-{CODEX_ID}") && o.action == "begun")
     );
 
     // A file that doesn't read never widens what is read.

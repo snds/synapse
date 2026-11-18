@@ -14,8 +14,9 @@ The code is `sy_hub::logwatch`.
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-…jsonl` (or `$CODEX_HOME/sessions`) | `id`, `cwd` and `timestamp` from the first line, `session_meta` |
 | Cursor | its `workspaceStorage` folder (`~/Library/Application Support/Cursor/User/…` on a Mac) | The folder from `workspace.json`; the time `state.vscdb` was last written. The database itself, which holds the chats, is never opened |
 
-Each one becomes a session in the hub's registry with the id its hook would use: `cc-<id>`, `codex-<id>` or `cursor-<id>`.
-So a Claude Code session seen by its hook and by its log is one session.
+Each one becomes a session in the hub's registry.
+Claude Code and Codex sessions get the id their hook uses, `cc-<id>` and `cx-<id>`, so a session seen by its hook and by its log is one session.
+A Cursor folder gets `cursor-<folder hash>`: Cursor's files name no chat, so it can't match the hook's `cu-<chat>`.
 The repository, worktree and branch come from git, not from the log.
 
 ## How it keeps prompts out
