@@ -89,11 +89,11 @@ jobs:
           }
           # compose: a named volume, the image's own non-root user.
           docker volume create relay-data
-          docker run -d --name compose-like -p 18787:8787 -v relay-data:/data \
+          docker run -d --name compose-like -p 18787:18787 -v relay-data:/data \
             --read-only --cap-drop=ALL --security-opt=no-new-privileges:true synapse-relay:test
           check compose-like 18787
           # Unraid: a host folder Docker makes as root, with the template's extra parameters.
-          docker run -d --name unraid-like -p 28787:8787 -v "$RUNNER_TEMP/appdata:/data" \
+          docker run -d --name unraid-like -p 28787:18787 -v "$RUNNER_TEMP/appdata:/data" \
             --user=0:0 --cap-drop=ALL --cap-add=DAC_OVERRIDE --read-only \
             --security-opt=no-new-privileges:true synapse-relay:test
           check unraid-like 28787

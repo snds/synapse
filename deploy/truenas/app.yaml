@@ -1,7 +1,7 @@
 # The Synapse relay as a TrueNAS community app (L5.11, D258), in the shape of the
 # truenas/apps catalog (ix-dev/community/synapse-relay). To list it, these files go to that
 # repository by pull request, where its own checks render and test it.
-app_version: "0.1.0"
+app_version: "0.2.0"
 capabilities: []
 categories:
   - networking
@@ -30,4 +30,4 @@ sources:
   - https://github.com/snds/synapse
 title: Synapse Relay
 train: community
-version: 1.0.0
+version: 1.0.1

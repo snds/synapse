@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The Synapse home-server container (Stage L item L5.11; plan 18 §6.5; D258): one image, one port.
 # It runs the relay (`sy-relay --home`), which also sends Web Push and keeps sealed git bundles.
-# Nothing to configure: the defaults below are a home relay on port 8787 with its data in /data.
+# Nothing to configure: the defaults below are a home relay on port 18787 with its data in /data.
 #
 # Build it from the repository's root folder:
 #   docker build -f deploy/Dockerfile -t synapse-relay .
@@ -31,11 +31,11 @@ COPY --from=build /out/sy-relay /usr/local/bin/sy-relay
 COPY --from=build --chown=65532:65532 /out/data /data
 # SQLite's own temporary files go beside its database, so the root file system can be read-only.
 ENV SY_RELAY_HOME=1 \
-    SY_RELAY_LISTEN=0.0.0.0:8787 \
+    SY_RELAY_LISTEN=0.0.0.0:18787 \
     SY_RELAY_DATA=/data \
     SQLITE_TMPDIR=/data
 USER 65532:65532
-EXPOSE 8787
+EXPOSE 18787
 VOLUME ["/data"]
 # The image has no shell or curl: the program checks itself.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

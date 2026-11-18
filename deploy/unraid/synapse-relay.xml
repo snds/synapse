@@ -11,7 +11,7 @@
 -->
 <Container version="2">
   <Name>synapse-relay</Name>
-  <Repository>ghcr.io/snds/synapse-relay:0.1</Repository>
+  <Repository>ghcr.io/snds/synapse-relay:0.2</Repository>
   <Registry>https://github.com/snds/synapse/pkgs/container/synapse-relay</Registry>
   <Network>bridge</Network>
   <MyIP/>
@@ -31,7 +31,7 @@
   <DonateText/>
   <DonateLink/>
   <Requires/>
-  <Config Name="Port" Target="8787" Default="8787" Mode="tcp" Description="Where your devices reach the relay." Type="Port" Display="always" Required="true" Mask="false">8787</Config>
+  <Config Name="Port" Target="18787" Default="18787" Mode="tcp" Description="Where your devices reach the relay." Type="Port" Display="always" Required="true" Mask="false">18787</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/synapse-relay" Mode="rw" Description="The relay's one database. It holds only sealed messages." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/synapse-relay</Config>
   <Config Name="Public address" Target="SY_RELAY_PUBLIC_URL" Default="" Mode="" Description="Optional. The https:// address a tunnel gives the relay (Cloudflare Tunnel, Tailscale Funnel), so your devices reach it away from home." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Behind a tunnel" Target="SY_RELAY_TRUST_FORWARDED" Default="0|1" Mode="" Description="Optional. 1 when a tunnel or proxy sits in front of the relay." Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>

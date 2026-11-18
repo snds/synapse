@@ -1,6 +1,6 @@
 # The home-server container
 
-One image, one port (8787), one folder of data. It runs Synapse's relay on your own server: it passes sealed messages between your devices, sends notifications to your phone, and keeps sealed git bundles. It never sees content.
+One image, one port (18787), one folder of data. The port isn't 8787 because Readarr, a common home-server app, uses that one. It runs Synapse's relay on your own server: it passes sealed messages between your devices, sends notifications to your phone, and keeps sealed git bundles. It never sees content.
 
 This is Stage L item L5.11 ([plan 18 §6.5](../docs/plan/18-workspace-layers.md#65-sync-across-devices-the-phone-and-sign-in-d254); D258, D270). The relay itself is L5.10: [docs/model/relay.md](../docs/model/relay.md).
 
@@ -10,7 +10,7 @@ Pick the one for your server. None asks you to edit a file.
 
 | Server | How |
 |---|---|
-| Unraid | Community Apps: search "Synapse relay", Install, Apply. The template is [unraid/synapse-relay.xml](unraid/synapse-relay.xml) |
+| Unraid | Community Apps: search "Synapse relay", Install, Apply, once it is listed there. Until then, save the template to the server first (below). The template is [unraid/synapse-relay.xml](unraid/synapse-relay.xml) |
 | TrueNAS SCALE 24.10 or later | Apps, Discover Apps, the menu, Install via YAML. Paste [truenas/install-via-yaml.yaml](truenas/install-via-yaml.yaml) and save. The catalog version is in [truenas/](truenas/) |
 | Plain Docker or Synology | `docker compose up -d` with [compose.yaml](compose.yaml) |
 
@@ -24,7 +24,7 @@ That works for 30 minutes after the container first starts. After that, or from 
 sy-relay: not linked yet. ... link code: ABCD-EFGH-JKMN-PQRS-TVWX
 ```
 
-Paste the code, or the server's address with the code (`http://192.168.1.20:8787#code=ABCD-EFGH-…`), into Synapse.
+Paste the code, or the server's address with the code (`http://192.168.1.20:18787#code=ABCD-EFGH-…`), into Synapse.
 
 Every other device joins by pairing with a device you already trust. After that, each device signs in by itself in the background.
 
@@ -75,8 +75,8 @@ The helper only touches containers labelled `org.snds.update.app=<app>`. How it 
 
 X15d passes when a novice installs from the Unraid or TrueNAS template and links it from the desktop without editing a config file. It needs a real server and the published image:
 
-1. Publish the image: Actions, "Relay image", Run workflow, tick Publish, tag `0.1`. Make the `synapse-relay` package public on GitHub, so servers can pull it without signing in.
-2. **Unraid:** add the template (Docker, Add Container, Template: paste the raw URL of `unraid/synapse-relay.xml`, until it is listed in Community Apps). Choose Apply with nothing changed.
+1. Publish the image: Actions, "Relay image", Run workflow, tick Publish, tag `0.2` (`0.1` used port 8787). Make the `synapse-relay` package public on GitHub, so servers can pull it without signing in.
+2. **Unraid:** Add Container's Template field lists only templates saved on the server; it takes no web address, and this repository is private, so the server can't fetch the file. Until the template is in Community Apps, save it from Unraid's terminal (the `>_` icon): `cat > /boot/config/plugins/dockerMan/templates-user/my-synapse-relay.xml`, paste the file's text, then Ctrl-D. Then Docker, Add Container, pick `synapse-relay` under the user templates, and Apply with nothing changed.
 3. **TrueNAS:** Apps, Discover Apps, the menu, Install via YAML. Paste `truenas/install-via-yaml.yaml`, name it `synapse-relay`, Save.
 4. Wait for the container to show healthy.
 5. On a Mac on the same network, within 30 minutes, open Synapse and choose the self-hosted relay. It should link with no further step.

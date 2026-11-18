@@ -32,7 +32,7 @@ use crate::proto::{self, LinkInfo};
 /// The link record's file, in the hub's folder.
 pub const RECORD: &str = "relay-link.json";
 /// The port a home relay answers on unless told otherwise.
-pub const PORT: u16 = 8787;
+pub const PORT: u16 = 18787;
 /// How long one look at an address may take.
 const PROBE: Duration = Duration::from_secs(3);
 /// How long the local-network sweep waits for each address's port to open.
