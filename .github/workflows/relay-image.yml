@@ -64,7 +64,7 @@ jobs:
           load: true
           tags: synapse-relay:test
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=max,ignore-error=true
 
       - name: Its size
         run: docker image ls synapse-relay:test
