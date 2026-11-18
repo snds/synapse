@@ -289,13 +289,13 @@ mod tests {
         make(&s).unwrap();
         std::fs::write(
             s.dir().join("relay-link.json"),
-            r#"{"v":1,"kind":"home","urls":["http://192.168.1.20:8787"],"workspace":"ws-7","relay":"x","linked_at":0}"#,
+            r#"{"v":1,"kind":"home","urls":["http://192.168.1.20:18787"],"workspace":"ws-7","relay":"x","linked_at":0}"#,
         )
         .unwrap();
         let w = words(&s).unwrap();
         let link = w["link"].as_str().unwrap();
         assert!(
-            link.starts_with("http://192.168.1.20:8787/restore#1."),
+            link.starts_with("http://192.168.1.20:18787/restore#1."),
             "{link}"
         );
         let (_, at) = kit::Kit::parse(link).unwrap();

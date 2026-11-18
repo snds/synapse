@@ -4,7 +4,7 @@
 //! ```text
 //! cargo run -p sy-relay --example link-home                 # find it on this network
 //! cargo run -p sy-relay --example link-home -- ABCD-EFGH-…  # with the link code
-//! cargo run -p sy-relay --example link-home -- http://192.168.1.20:8787#code=ABCD-…
+//! cargo run -p sy-relay --example link-home -- http://192.168.1.20:18787#code=ABCD-…
 //! ```
 //!
 //! It uses this computer's hub folder (`SY_HUB_DIR` to use another) and its device key.

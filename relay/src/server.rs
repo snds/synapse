@@ -106,7 +106,7 @@ impl Default for Config {
     fn default() -> Config {
         Config {
             data: PathBuf::from("relay-data"),
-            listen: SocketAddr::from(([0, 0, 0, 0], 8787)),
+            listen: SocketAddr::from(([0, 0, 0, 0], 18787)),
             hosted: true,
             workspace_bytes: 256 * MIB,
             frame_bytes: sy_hub::seal::FRAME_MAX as u64,

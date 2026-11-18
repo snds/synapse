@@ -8,7 +8,7 @@ name: synapse
 
 services:
   relay:
-    image: ghcr.io/snds/synapse-relay:0.1
+    image: ghcr.io/snds/synapse-relay:0.2
     # To build it yourself instead, from the repository's root folder:
     # build:
     #   context: ..
@@ -16,7 +16,7 @@ services:
     container_name: synapse-relay
     restart: unless-stopped
     ports:
-      - "8787:8787"
+      - "18787:18787"
     volumes:
       - relay-data:/data
     environment:

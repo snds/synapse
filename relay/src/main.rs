@@ -10,7 +10,7 @@ devices, sends Web Push to your phone, and keeps sealed git bundles. It never se
 
 Usage: sy-relay [options]
 
-  --listen ADDR         where to answer (SY_RELAY_LISTEN, default 0.0.0.0:8787)
+  --listen ADDR         where to answer (SY_RELAY_LISTEN, default 0.0.0.0:18787)
   --data DIR            where to keep its database (SY_RELAY_DATA, default ./relay-data)
   --home                a relay on your own server (SY_RELAY_HOME=1); the default is hosted
   --workspace-mb N      the cap on what one workspace holds (SY_RELAY_WORKSPACE_MB, default 256)

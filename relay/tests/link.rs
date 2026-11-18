@@ -374,7 +374,7 @@ fn pasted_addresses_and_codes_are_read_as_people_type_them() {
     );
     assert_eq!(
         p("192.168.1.20").url.as_deref(),
-        Some("http://192.168.1.20:8787")
+        Some("http://192.168.1.20:18787")
     );
     assert_eq!(
         p("tower.local:9000").url.as_deref(),
@@ -388,12 +388,12 @@ fn pasted_addresses_and_codes_are_read_as_people_type_them() {
     assert_eq!(both.url.as_deref(), Some("https://relay.example.com"));
     assert_eq!(both.code.as_deref(), Some("ABCDEFGHJKMN"));
     // Plain HTTP to the internet is never accepted.
-    assert_eq!(p("http://203.0.113.9:8787").url, None);
+    assert_eq!(p("http://203.0.113.9:18787").url, None);
     assert_eq!(p("").url, None);
 
-    assert_eq!(url_ok("http://10.0.0.4:8787"), Ok(true));
-    assert_eq!(url_ok("http://[fd00::4]:8787"), Ok(true));
-    assert_eq!(url_ok("http://[::1]:8787"), Ok(true));
+    assert_eq!(url_ok("http://10.0.0.4:18787"), Ok(true));
+    assert_eq!(url_ok("http://[fd00::4]:18787"), Ok(true));
+    assert_eq!(url_ok("http://[::1]:18787"), Ok(true));
     assert_eq!(url_ok("https://relay.example.com"), Ok(false));
     for bad in [
         "http://203.0.113.9",
@@ -408,7 +408,7 @@ fn pasted_addresses_and_codes_are_read_as_people_type_them() {
 
 #[test]
 fn the_lan_sweep_finds_open_ports_and_skips_public_networks() {
-    assert!(link::lan_sweep("203.0.113.9".parse().unwrap(), 8787).is_empty());
+    assert!(link::lan_sweep("203.0.113.9".parse().unwrap(), 18787).is_empty());
     // A private /24 with nothing on an unused port finds nothing, quickly.
     let t = Instant::now();
     let found = link::lan_sweep("10.255.255.1".parse().unwrap(), 1);

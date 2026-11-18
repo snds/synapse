@@ -17,8 +17,8 @@ It speaks plain HTTP. Put TLS in front of it: a tunnel (Cloudflare, Tailscale), 
 Nothing depends on TLS for secrecy, because frames are sealed and every request is signed. TLS still hides the push addresses and who is calling.
 
 ```
-sy-relay --listen 0.0.0.0:8787 --data /data            # hosted
-sy-relay --listen 0.0.0.0:8787 --data /data --home     # your own server
+sy-relay --listen 0.0.0.0:18787 --data /data            # hosted
+sy-relay --listen 0.0.0.0:18787 --data /data --home     # your own server
 ```
 
 Every flag has an environment variable (`SY_RELAY_LISTEN`, `SY_RELAY_DATA`, `SY_RELAY_HOME`, …), so a container needs no config file. `sy-relay --help` lists them. `GET /healthz` answers `{"ok":true}` for a container's health check.
@@ -154,7 +154,7 @@ The desktop's side is `link` in the crate:
 |---|---|
 | `connect_home(hub dir, candidates, code, connect)` | The whole flow: sign in to the saved relay; else find one among the candidates and link it |
 | `sign_in` | The background sign-in: the device key signs a fresh challenge. Tries each saved address, last-working first |
-| `lan_sweep(my address, 8787)` | The addresses on this computer's /24 whose port opens |
+| `lan_sweep(my address, 18787)` | The addresses on this computer's /24 whose port opens |
 | `parse_pasted` | Reads a pasted code, address, or `address#code=…` |
 | `connect_hosted` | Settings' other choice: Synapse's hosted relay |
 | `adopt` | Saves the link a pairing delivered (L5.13) |
