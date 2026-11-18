@@ -9998,6 +9998,11 @@ fn sessions_watch(store: &sy_session::registry::Store, pos: &[&str], json: bool)
     }
 }
 
+/// Whether a folder is inside a git repository (a `.git` folder or file in it or above it).
+fn in_repo(dir: &Path) -> bool {
+    dir.ancestors().any(|a| a.join(".git").exists())
+}
+
 /// A session as an app's hook input describes it: its folder, the app and its model (L5.2).
 fn hook_begin(
     d: &sy_surface::connect::Dialect,
@@ -10005,14 +10010,19 @@ fn hook_begin(
     id: Option<String>,
     workspace: Option<&Path>,
 ) -> sy_session::registry::Begin {
-    // The app's folder for the session; with none (a Cursor window with no folder open), the
-    // workspace `sy prime` was given, so the session still registers.
-    let dir = v["cwd"]
+    // The app's folder for the session. With none (a Cursor window with no folder open), or one
+    // outside any repository (a Codex desktop chat's scratch folder), the workspace `sy prime`
+    // was given, so the session still registers.
+    let given = v["cwd"]
         .as_str()
         .or_else(|| v["workspace_roots"][0].as_str())
-        .map(std::path::PathBuf::from)
-        .or_else(|| workspace.map(Path::to_path_buf))
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
+        .map(std::path::PathBuf::from);
+    let dir = match (given, workspace) {
+        (Some(d), Some(ws)) if !in_repo(&d) => ws.to_path_buf(),
+        (Some(d), _) => d,
+        (None, Some(ws)) => ws.to_path_buf(),
+        (None, None) => std::path::PathBuf::from("."),
+    };
     sy_session::registry::Begin {
         id,
         dir,
@@ -12125,7 +12135,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hook_with_no_folder_registers_in_the_workspace() {
+    fn a_hook_with_no_folder_or_repo_registers_in_the_workspace() {
         // Cursor with no folder open sends no cwd and an empty workspace_roots; the session
         // then belongs to the workspace `sy prime` was given, not the hook's own folder.
         let d = sy_surface::connect::dialect("cursor").unwrap();
@@ -12136,14 +12146,22 @@ mod tests {
             super::hook_begin(d, &v, None, None).dir,
             std::path::Path::new(".")
         );
-        let v = serde_json::json!({"workspace_roots": ["/repo"]});
+        let repo = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(repo.path().join(".git")).unwrap();
+        let root = repo.path().to_str().unwrap();
+        let v = serde_json::json!({"workspace_roots": [root]});
+        assert_eq!(super::hook_begin(d, &v, None, Some(ws)).dir, repo.path());
+        // A folder outside any repository (a Codex desktop chat's scratch folder): the workspace.
+        let v = serde_json::json!({"cwd": "/no/such/scratch", "workspace_roots": [root]});
+        assert_eq!(super::hook_begin(d, &v, None, Some(ws)).dir, ws);
+        // A folder in a repository is kept.
+        let inside = repo.path().join("sub");
+        let v = serde_json::json!({"cwd": inside.to_str().unwrap()});
+        assert_eq!(super::hook_begin(d, &v, None, Some(ws)).dir, inside);
+        // Without a workspace (`sy sessions hook`), the app's folder is used as given.
+        let v = serde_json::json!({"cwd": "/here"});
         assert_eq!(
-            super::hook_begin(d, &v, None, Some(ws)).dir,
-            std::path::Path::new("/repo")
-        );
-        let v = serde_json::json!({"cwd": "/here", "workspace_roots": ["/repo"]});
-        assert_eq!(
-            super::hook_begin(d, &v, None, Some(ws)).dir,
+            super::hook_begin(d, &v, None, None).dir,
             std::path::Path::new("/here")
         );
     }

@@ -153,8 +153,9 @@ pub fn switch(store: &Store, surface: &str, on: bool) -> Result<Settings, String
 pub struct Seen {
     /// `claude-code`, `codex` or `cursor`.
     pub surface: String,
-    /// The hub's id for it, the same one the app's hook would use: `cc-<id>`, `codex-<id>`,
-    /// `cursor-<id>`.
+    /// The hub's id for it: `cc-<id>` and `cx-<id>`, the same ones the app's hook uses (so a
+    /// session seen both ways is one session), or `cursor-<folder hash>`, one per Cursor folder,
+    /// since Cursor's files name no chat.
     pub id: String,
     /// The folder it works in.
     pub dir: PathBuf,
@@ -375,7 +376,7 @@ fn codex(root: &Path, now: u64, out: &mut Vec<Seen>) {
                     };
                     out.push(Seen {
                         surface: "codex".to_owned(),
-                        id: format!("codex-{id}"),
+                        id: format!("cx-{id}"),
                         dir,
                         started: p.timestamp.as_deref().and_then(parse_iso),
                         last,
