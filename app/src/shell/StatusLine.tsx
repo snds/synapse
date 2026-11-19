@@ -12,6 +12,7 @@ import { HEALTH_TOOLS } from "@/lib/tools";
 import { worstCase } from "@/mock/worst";
 import { useLive, useNavCounts } from "@/shared/hooks";
 import { useShellActions, useShellParts } from "./actions";
+import { ChatButton } from "./chat/ChatPanel";
 import { crumbs, placeOf } from "./nav";
 import { statusWords } from "./status";
 import { useWorkspaceList, useWorkspaceSwitch } from "./workspaces";
@@ -95,6 +96,8 @@ export function StatusLine() {
       )}
       {/* A place's own fact shows even before the workspace has been read once. */}
       {fact && !words.some((w) => w.kind === "fact") && <StatusItem key="fact" text={fact} />}
+      {/* The chat's way in, last on the line, as the design's top bar draws it: the panel takes no column while it is closed. */}
+      <ChatButton />
     </AppFrameStatusLine>
   );
 }

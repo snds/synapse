@@ -61,7 +61,7 @@ type ChatState = {
 
 const ChatContext = createContext<ChatState | null>(null);
 
-/** Opens and closes the chat from anywhere in the shell (the rail, the command menu, ⌘J). */
+/** Opens and closes the chat from anywhere in the shell (the status line's button, the command menu, ⌘J). */
 export function useChat(): ChatState {
   const c = useContext(ChatContext);
   if (!c) throw new Error("useChat is only for parts inside the Shell");
@@ -121,15 +121,23 @@ function ThreadsProvider({ children }: { children: ReactNode }) {
   return <ThreadsContext.Provider value={value}>{children}</ThreadsContext.Provider>;
 }
 
+/** What the chat is about now: the scope it holds (an overlap), or what the address shows. */
+function useChatScope(): ChatScope {
+  const { focus } = useChat();
+  const location = useRouterState({ select: (s) => s.location });
+  return focus ?? scopeFor(location.pathname, location.search as Record<string, unknown>);
+}
+
 /**
- * The panel, as the last column of the content. Closed at the expanded width it is a rail with
- * one button, so the chat is a press away on every screen.
+ * The panel, as the last column of the content while it is open. Closed, it takes no room: the
+ * way in is the chat button at the end of the status line (ChatButton), ⌘J, or the command menu.
+ * (Until Stage L's layout review it stood closed as a rail of its own, a column with a full-height
+ * rule; the design has no such gutter.)
  */
 export function ChatPanel() {
-  const { open, setOpen, focus, clearFocus } = useChat();
-  const frame = useAppFrame();
+  const { open, setOpen, clearFocus } = useChat();
   const location = useRouterState({ select: (s) => s.location });
-  const scope = focus ?? scopeFor(location.pathname, location.search as Record<string, unknown>);
+  const scope = useChatScope();
   // An overlap's scope holds until the person goes somewhere else.
   const href = location.href;
   const seen = useRef(href);
@@ -140,16 +148,32 @@ export function ChatPanel() {
     }
   }, [href, clearFocus]);
   return (
-    <>
-      <AppFrameSidePanel open={open} onOpenChange={setOpen} title={`Chat about ${scope.title}`} minContent="detail">
-        <ChatBody scope={scope} onClose={() => setOpen(false)} />
-      </AppFrameSidePanel>
-      {!open && frame.split && !frame.phone && (
-        <div data-slot="chat-rail" className="flex shrink-0 flex-col items-center ps-3 pt-2 rule-l">
-          <IconButton icon="chat" label={`Chat about ${scope.title}`} shortcut="⌘J" variant="ghost" onClick={() => setOpen(true)} />
-        </div>
-      )}
-    </>
+    <AppFrameSidePanel open={open} onOpenChange={setOpen} title={`Chat about ${scope.title}`} minContent="detail">
+      <ChatBody scope={scope} onClose={() => setOpen(false)} />
+    </AppFrameSidePanel>
+  );
+}
+
+/**
+ * The chat's button on a desktop, at the end of the status line (the design's top bar draws it
+ * there): it opens and closes the panel, scoped to what's on screen, and says which it does.
+ */
+export function ChatButton() {
+  const { open, toggle } = useChat();
+  const frame = useAppFrame();
+  const scope = useChatScope();
+  if (frame.phone) return null;
+  return (
+    <IconButton
+      data-slot="chat-button"
+      icon="chat"
+      label={open ? "Close the chat" : `Chat about ${scope.title}`}
+      shortcut="⌘J"
+      variant="ghost"
+      size="icon-sm"
+      aria-expanded={open}
+      onClick={toggle}
+    />
   );
 }
 

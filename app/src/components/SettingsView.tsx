@@ -2,6 +2,8 @@ import { AppFrameInset, SectionHeader, Empty, EmptyDescription, EmptyHeader, Emp
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { PlaceHead } from "@/shared/PlaceHead";
+import { useShellParts } from "@/shell/actions";
+import { useRailShown } from "@/shell/rail";
 import { WaitingBlock } from "@/shell/WaitingBlock";
 import { AboutSection } from "@/components/settings/AboutSection";
 import { AccessSection } from "@/components/settings/AccessSection";
@@ -56,6 +58,12 @@ export function SettingsView() {
   const navigate = useNavigate({ from: "/settings" });
   const frame = useAppFrame();
   const stacked = frame.phone || frame.layout === "medium";
+  // Beside an open section on a desktop, the section's own title is the big heading; the list's
+  // name is a quiet overline over it (still the page's one h1), so two large titles don't compete.
+  // Where the sidebar is its rail, the head stays the place's head: there it is how you switch workspace.
+  const { collapsed } = useShellParts();
+  const rail = useRailShown(collapsed);
+  const quietHead = frame.split && !frame.phone && !rail;
   // On a phone and at medium width no section is the list itself; on a desktop Workspace shows,
   // the drawn Settings screen (Y-29: it opens first).
   const section: SettingsSection | null = chosen ?? (stacked ? null : "workspaces");
@@ -79,7 +87,11 @@ export function SettingsView() {
       value={section}
       onValueChange={open}
       // The needs-you block stands at the top of the content column, not in the narrow list's head.
-      head={<PlaceHead title="Settings" waiting={false} />}
+      head={quietHead ? (
+        <AppFrameInset>
+          <h1 data-slot="settings-head" className="type-overline pb-8 text-text-label">Settings</h1>
+        </AppFrameInset>
+      ) : <PlaceHead title="Settings" waiting={false} />}
       search={<SearchField label="Find a setting" value={find} onValueChange={setFind} />}
       // On a phone, the drawn rows in their honest form above the full list (Y-29, "Phone").
       overview={<PhoneSources />}

@@ -12,7 +12,7 @@
   "dependencies": {
     "@noble/ciphers": "2.4.0",
     "@unicron/tokens": "file:../app/vendor/unicron/unicron-tokens-1.1.0.tgz",
-    "@unicron/ui": "file:../app/vendor/unicron/unicron-ui-1.1.0.tgz",
+    "@unicron/ui": "file:../app/vendor/unicron/unicron-ui-1.1.1-pre.1.tgz",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

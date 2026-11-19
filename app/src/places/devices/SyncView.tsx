@@ -48,7 +48,7 @@ export function SyncView() {
 
   return (
     <AppFrameColumn>
-      <div className="flex flex-col gap-8 pb-16">
+      <div className="flex flex-col pb-16">
         <PlaceHead
           overline="07 // Devices // Sync"
           title="Sync and transport"

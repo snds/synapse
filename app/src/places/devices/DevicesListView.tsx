@@ -46,6 +46,8 @@ export function DevicesListView() {
   const devices = useQuery({ queryKey: DEVICES, queryFn: () => api<DevicesAnswer>("devices"), refetchInterval: 10_000 });
   const kit = useQuery({ queryKey: ["recovery_state"], queryFn: () => api<KitStatus>("recovery_state") });
   const relay = useQuery({ queryKey: ["relay_state"], queryFn: () => api<RelayState>("relay_state"), refetchInterval: 10_000 });
+  // This device's name as its system gives it, and which system: "Voyager-2 · this Mac".
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => api<{ device: string; system: string }>("profile") });
   const request = relay.data?.signin[0];
   const server = relay.data ? serverRow(relay.data) : null;
   const answer = useMutation({
@@ -58,9 +60,12 @@ export function DevicesListView() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
 
-  const rows = devices.data ? deviceRows(devices.data) : [];
+  // Until the profile answers, the system from the browser's own words, so the row never reads "this computer" on a Mac first.
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const here = { device: profile.data?.device, system: profile.data?.system ?? (/Mac/.test(ua) ? "macos" : /Windows/.test(ua) ? "windows" : null) };
+  const rows = devices.data ? deviceRows(devices.data, undefined, here) : [];
   const picked = rows.find((r) => r.device === chosen) ?? rows.find((r) => !r.this) ?? null;
-  const here = rows.find((r) => r.this)?.name.replace(" · this device", "") ?? "this desktop";
+  const thisName = rows.find((r) => r.this)?.deviceName ?? "this desktop";
 
   const remove = useMutation({
     mutationFn: (device: string) => api<DeviceRemoved>("device_remove", { device }),
@@ -78,12 +83,13 @@ export function DevicesListView() {
   const fleetLine = !k?.made
     ? "No recovery kit yet."
     : k.here
-      ? `On ${here}. Backups in your recovery kit.`
+      ? `On ${thisName}. Backups in your recovery kit.`
       : "On another desktop. Backups in your recovery kit.";
 
   return (
     <AppFrameColumn>
-      <div className="flex flex-col gap-8 pb-16">
+      {/* The head keeps its own 28 under the views row: no stack gap on top of it (design: 32). */}
+      <div className="flex flex-col pb-16">
         <PlaceHead
           overline="07 // Devices"
           title="Devices"
@@ -107,7 +113,9 @@ export function DevicesListView() {
               />
             </div>
           )}
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_360px]">
+          {/* The design's two columns, 736 and 360 with 32 between, across the whole main width.
+              With no device to detail, the list takes the whole width, not a column beside an empty one. */}
+          <div className={picked ? "grid grid-cols-1 gap-8 lg:grid-cols-[1fr_360px]" : "grid grid-cols-1 gap-8"}>
             <div className="flex min-w-0 flex-col gap-8">
               <section aria-label="Paired devices" className="flex flex-col">
                 <SectionHeader title="Paired devices" count={rows.length} />
@@ -126,7 +134,7 @@ export function DevicesListView() {
                         <TableCell>{r.name}</TableCell>
                         <TableCell>{r.lastSync}</TableCell>
                         <TableCell>{r.keyWords}</TableCell>
-                        <TableCell><Badge tone={r.state === "synced" || r.state === "this" ? "live" : null}>{STATE_WORD[r.state]}</Badge></TableCell>
+                        <TableCell><Badge tone={r.state === "synced" ? "live" : null}>{STATE_WORD[r.state]}</Badge></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
