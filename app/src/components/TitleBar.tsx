@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
 import { IN_APP } from "@/lib/engine";
 
 /**
@@ -15,10 +16,9 @@ import { IN_APP } from "@/lib/engine";
  * passes TitleBarDragStrip as Unicron's `beforeContent` (snds/unicron#7, ui 0.5), so the window
  * still moves.
  *
- * Not yet here:
- * - Fontface makes the double-click follow macOS's "Double-click a window's title bar
- * to" setting. Reading that setting takes an `unsafe` Core Foundation call, which this repo's
- * lints forbid, so the double-click always zooms (Tauri's default) for now.
+ * A double-click follows macOS's "Double-click a window's title bar to" setting (minimize, zoom
+ * or nothing): `followTitleDoubleClick` takes it before Tauri's drag script, which always zooms,
+ * and the shell's `title_double_click` reads the setting.
  */
 export const IS_MAC = typeof navigator !== "undefined" && /Macintosh|Mac OS X/.test(navigator.userAgent);
 const OVERLAY = IN_APP && IS_MAC;
@@ -55,6 +55,7 @@ function watchFullscreen() {
 function subscribe(onChange: () => void) {
   listeners.add(onChange);
   watchFullscreen();
+  followTitleDoubleClick();
   return () => {
     listeners.delete(onChange);
   };
@@ -90,4 +91,47 @@ export const NO_DRAG = { "data-tauri-drag-region": "false" } as const;
 export function syncWindowTheme(theme: "light" | "dark" | "system") {
   if (!IN_APP) return;
   getCurrentWindow().setTheme(theme === "system" ? null : theme).catch(() => {});
+}
+
+const DRAG = "data-tauri-drag-region";
+const CLICKABLE = new Set(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "LABEL", "SUMMARY"]);
+const ROLES = new Set(["button", "link", "menuitem", "tab", "checkbox", "radio", "switch", "option"]);
+
+/** Whether a press landed in a drag region, by Tauri's own rule (its drag script), so the two agree. */
+export function inDragRegion(path: EventTarget[]): boolean {
+  for (const el of path) {
+    if (!(el instanceof HTMLElement)) continue;
+    const attr = el.getAttribute(DRAG);
+    const clickable =
+      CLICKABLE.has(el.tagName) ||
+      (el.hasAttribute("contenteditable") && el.getAttribute("contenteditable") !== "false") ||
+      (el.hasAttribute("tabindex") && el.getAttribute("tabindex") !== "-1") ||
+      ROLES.has(el.getAttribute("role") ?? "");
+    if (clickable && attr === null) return false;
+    if (attr === null) continue;
+    if (attr === "false") return false;
+    if (attr === "deep") return true;
+    if (attr === "" || attr === "true") return el === path[0];
+  }
+  return false;
+}
+
+let following = false;
+/**
+ * In the macOS app, a double-click on the title bar does what macOS's setting says. It listens in
+ * the capture phase on the window, so it runs before Tauri's drag script (on the document) and
+ * stops it. Tauri acts on the second click's mouseup, and so does this.
+ */
+export function followTitleDoubleClick() {
+  if (following || !OVERLAY) return;
+  following = true;
+  window.addEventListener(
+    "mouseup",
+    (e) => {
+      if (e.button !== 0 || e.detail !== 2 || fullscreen || !inDragRegion(e.composedPath())) return;
+      e.stopImmediatePropagation();
+      invoke("title_double_click").catch(() => {});
+    },
+    true,
+  );
 }

@@ -541,6 +541,64 @@ async fn pw_save(manager: String, workspace: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// A double-click on the title bar (the app's own top row on macOS): what macOS's "Double-click a
+/// window's title bar to" setting asks for, read with the system's `defaults` tool, since the
+/// direct Core Foundation call needs `unsafe`. Zoom when the setting can't be read.
+#[tauri::command]
+fn title_double_click(window: tauri::WebviewWindow) -> Result<(), String> {
+    let r = match title_action() {
+        TitleAction::Minimize => window.minimize(),
+        TitleAction::Nothing => Ok(()),
+        TitleAction::Zoom => {
+            if window.is_maximized().unwrap_or(false) {
+                window.unmaximize()
+            } else {
+                window.maximize()
+            }
+        }
+    };
+    r.map_err(|e| e.to_string())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TitleAction {
+    Zoom,
+    Minimize,
+    Nothing,
+}
+
+fn title_action() -> TitleAction {
+    #[cfg(target_os = "macos")]
+    {
+        let read = |key: &str| {
+            std::process::Command::new("/usr/bin/defaults")
+                .args(["read", "-g", key])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        };
+        title_action_from(
+            read("AppleActionOnDoubleClick").as_deref(),
+            read("AppleMiniaturizeOnDoubleClick").as_deref(),
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    TitleAction::Zoom
+}
+
+/// The setting's value (`Maximize`, `Fill`, `Minimize`, `None`), or the older on/off key when
+/// the newer one was never written.
+fn title_action_from(action: Option<&str>, older: Option<&str>) -> TitleAction {
+    match action {
+        Some("Minimize") => TitleAction::Minimize,
+        Some("None") | Some("Do Nothing") => TitleAction::Nothing,
+        Some(_) => TitleAction::Zoom,
+        None if older == Some("1") => TitleAction::Minimize,
+        None => TitleAction::Zoom,
+    }
+}
+
 /// Lockdown's second approval for a device joining (L5.17, wired by L5.19): asked when the person
 /// says the words match, before pairing finishes. `not-asked` when Lockdown isn't there or doesn't
 /// give second approvals; then pairing goes ahead on the person's own approval.
@@ -818,6 +876,7 @@ pub fn run() {
             pw_managers,
             pw_save,
             pw_second_approval,
+            title_double_click,
             update_commands::update_status,
             update_commands::update_check,
             update_commands::update_restart,
@@ -894,6 +953,25 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_title_bar_double_click_follows_the_macos_setting() {
+        assert_eq!(
+            title_action_from(Some("Minimize"), None),
+            TitleAction::Minimize
+        );
+        assert_eq!(title_action_from(Some("Maximize"), None), TitleAction::Zoom);
+        assert_eq!(title_action_from(Some("Fill"), None), TitleAction::Zoom);
+        assert_eq!(title_action_from(Some("None"), None), TitleAction::Nothing);
+        assert_eq!(title_action_from(None, Some("1")), TitleAction::Minimize);
+        assert_eq!(title_action_from(None, Some("0")), TitleAction::Zoom);
+        assert_eq!(title_action_from(None, None), TitleAction::Zoom);
+        // The newer key wins over the older one.
+        assert_eq!(
+            title_action_from(Some("Maximize"), Some("1")),
+            TitleAction::Zoom
+        );
+    }
 
     #[test]
     fn only_the_apps_own_scheme_opens_it() {

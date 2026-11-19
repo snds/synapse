@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TransportStatus } from "../../generated/TransportStatus.ts";
-import { appStateWord, readyUpdate, relayLine, relayMeta, relayNeedsYou, routeState, usageWords, type RelayState, type ServerApp } from "./sync-words.ts";
+import { appStateWord, serverRow, readyUpdate, relayLine, relayMeta, relayNeedsYou, routeState, usageWords, type RelayState, type ServerApp } from "./sync-words.ts";
 
 const t = (routes: TransportStatus["routes"], route: TransportStatus["routes"][number] | null): TransportStatus => ({
   device: "d", routes, relay: "home", head: 0,
@@ -43,4 +43,15 @@ test("the home server's apps: a state word each, and the one ready update", () =
   assert.equal(readyUpdate([app("up_to_date"), app("available", { offered: "0.9.4" })])?.offered, "0.9.4");
   assert.equal(readyUpdate([app("available")]), undefined, "nothing offered, nothing to restart");
   assert.equal(usageWords({ bytes: 1_200_000, cap: 1_000_000_000 }), "1.2 MB of 1 GB");
+});
+
+test("the home server shows in the Devices list once a home relay is linked", () => {
+  assert.equal(serverRow(relay("none")), null);
+  assert.equal(serverRow(relay("linked", { kind: "hosted" })), null);
+  const r = serverRow(relay("linked", { kind: "home", url: "http://10.42.1.162:18787", verified_at: 100 }), 160);
+  assert.equal(r?.name, "Home server · 10.42.1.162:18787");
+  assert.equal(r?.state, "Linked");
+  assert.equal(r?.live, true);
+  assert.equal(serverRow(relay("unreachable", { kind: "home", url: null }))?.state, "Not reached");
+  assert.equal(serverRow(relay("needs-code", { kind: "home" }))?.state, "Needs you");
 });
