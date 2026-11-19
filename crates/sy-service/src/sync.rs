@@ -90,6 +90,12 @@ pub struct Snapshot {
 static SNAP: Mutex<Option<Snapshot>> = Mutex::new(None);
 static WIRED: Mutex<Option<String>> = Mutex::new(None);
 static BACKUP: Mutex<Option<u64>> = Mutex::new(None);
+/// When the service last looked for a home server on its own.
+static LOOKED: Mutex<Option<u64>> = Mutex::new(None);
+/// How often, with no relay linked, the service looks for a home server on this network.
+pub const LOOK_EVERY: u64 = 5 * 60;
+/// In the hub's folder when the person forgot the relay: then the service never links one by itself.
+const OFF_FILE: &str = "relay-off";
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -190,6 +196,90 @@ pub fn state(store: &Store) -> Result<Value, String> {
     Ok(v)
 }
 
+/// With no relay linked, looks for a home server on this network every few minutes and links it
+/// by itself when it's in its first-start window (D270: linking stays invisible). Never after the
+/// person forgot the relay; a server that needs its code, or several, waits for the person.
+fn look_for_home(store: &Store) {
+    let dir = store.dir();
+    if dir.join(OFF_FILE).exists() {
+        return;
+    }
+    let at = now();
+    {
+        let mut last = lock(&LOOKED);
+        if last.is_some_and(|t| at < t + LOOK_EVERY) {
+            return;
+        }
+        *last = Some(at);
+    }
+    let Some(ip) = link::local_ipv4() else { return };
+    let candidates = link::lan_sweep(ip, link::PORT);
+    if candidates.is_empty() {
+        return;
+    }
+    let connect = |u: &str| client(store, u);
+    match link::connect_home(dir, &candidates, None, &connect) {
+        Ok(LinkState::Linked { url, .. }) => {
+            log(&format!("sync: linked the home server at {url} by itself"));
+            if let Ok(Some(rec)) = link::load(dir) {
+                let _ = wire(store, &rec, &url);
+            }
+            let mut snap = lock(&SNAP).clone().unwrap_or_default();
+            snap.state = "linked".to_owned();
+            snap.url = Some(url);
+            snap.verified_at = Some(now());
+            *lock(&SNAP) = Some(snap);
+        }
+        Ok(other) => log(&format!(
+            "sync: found a home server; it waits for you ({})",
+            state_word(&other)
+        )),
+        Err(e) => log(&format!("sync: looking for a home server: {e}")),
+    }
+}
+
+/// Why a saved relay wasn't reached, in plain words, for the log and the screens' details.
+fn why_unreachable(rec: &LinkRecord, connect: &dyn Fn(&str) -> Result<Client, String>) -> String {
+    let Some(url) = rec.urls.first() else {
+        return "no address saved".to_owned();
+    };
+    if let Err(e) = link::probe(url) {
+        return format!("{url} didn't answer: {e}");
+    }
+    match connect(url) {
+        Err(e) => format!("{url} answered, but this device couldn't sign in: {e}"),
+        Ok(c) => match c.in_workspace(&rec.workspace).usage() {
+            Ok(_) => format!("{url} answered on a second try"),
+            Err(e) => format!("{url} answered, but refused this device: {e}"),
+        },
+    }
+}
+
+/// One line in the service's log (`~/Library/Logs/Synapse/service.log` on a Mac), so what went
+/// wrong in the background can be read later. The file starts over past 1 MB.
+pub fn log(line: &str) {
+    eprintln!("sy-service: {line}");
+    let Some(home) = std::env::var_os("HOME") else {
+        return;
+    };
+    let dir = Path::new(&home).join("Library/Logs/Synapse");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("service.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{} {line}", now());
+    }
+}
+
 /// Synapse's hosted relay's address, when this build knows it.
 pub fn hosted_url() -> Option<String> {
     std::env::var(HOSTED_ENV)
@@ -207,6 +297,7 @@ pub fn choose(
     invite: Option<&str>,
 ) -> Result<Value, String> {
     let dir = store.dir();
+    let _ = std::fs::remove_file(dir.join(OFF_FILE));
     let connect = |u: &str| client(store, u);
     let want = match kind {
         "hosted" => RelayKind::Hosted,
@@ -263,6 +354,7 @@ pub fn choose(
 /// Stops using the relay: forgets the link. The relay keeps nothing readable.
 pub fn forget(store: &Store) -> Result<Value, String> {
     let had = link::forget(store.dir())?;
+    std::fs::write(store.dir().join(OFF_FILE), "").map_err(|e| e.to_string())?;
     unwire();
     *lock(&SNAP) = None;
     Ok(json!(had))
@@ -446,10 +538,15 @@ pub fn tick(
 ) -> Round {
     let mut round = Round::default();
     let dir = store.dir().to_path_buf();
-    let Ok(Some(rec)) = link::load(&dir) else {
-        return round;
-    };
     let connect = |u: &str| client(store, u);
+    let rec = match link::load(&dir) {
+        Ok(Some(rec)) => rec,
+        Ok(None) => {
+            look_for_home(store);
+            return round;
+        }
+        Err(_) => return round,
+    };
     let st = link::sign_in(&dir, &rec, &connect);
     let mut snap = lock(&SNAP).clone().unwrap_or_default();
     snap.kind = Some(rec.kind);
@@ -458,6 +555,11 @@ pub fn tick(
     snap.state = state_word(&st).to_owned();
     snap.error = None;
     let LinkState::Linked { url, .. } = st else {
+        if st == LinkState::Unreachable {
+            let why = why_unreachable(&rec, &connect);
+            log(&format!("sync: the relay wasn't reached: {why}"));
+            snap.error = Some(why);
+        }
         snap.url = rec.urls.first().cloned();
         *lock(&SNAP) = Some(snap);
         return round;
@@ -466,7 +568,7 @@ pub fn tick(
     snap.verified_at = Some(now());
     let rec = link::load(&dir).ok().flatten().unwrap_or(rec);
     let fail = |e: String| {
-        eprintln!("sy-service: sync: {e}");
+        log(&format!("sync: {e}"));
         e
     };
     let mut errors = Vec::new();
@@ -566,10 +668,10 @@ pub fn after_kit(fleet_device: &str, fleet_public: &str, retired: Option<&str>) 
         Ok(c) => {
             let c = c.in_workspace(&rec.workspace);
             if let Err(e) = sy_relay::recover::enroll(&c, fleet_device, fleet_public, retired) {
-                eprintln!("sy-service: the recovery kit on the relay: {e}");
+                log(&format!("the recovery kit on the relay: {e}"));
             }
         }
-        Err(e) => eprintln!("sy-service: the recovery kit on the relay: {e}"),
+        Err(e) => log(&format!("the recovery kit on the relay: {e}")),
     }
 }
 

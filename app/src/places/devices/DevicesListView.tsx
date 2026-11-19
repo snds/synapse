@@ -25,7 +25,7 @@ import { api } from "@/lib/engine";
 import { ViewsRow } from "@/shared/list-detail";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { STATE_WORD, canWords, deviceRows, fingerprint, pairedWords, type DevicesAnswer } from "./device-rows";
-import type { RelayState } from "./sync-words";
+import { serverRow, type RelayState } from "./sync-words";
 
 const VIEWS = [
   { id: "list", label: "Devices" },
@@ -47,6 +47,7 @@ export function DevicesListView() {
   const kit = useQuery({ queryKey: ["recovery_state"], queryFn: () => api<KitStatus>("recovery_state") });
   const relay = useQuery({ queryKey: ["relay_state"], queryFn: () => api<RelayState>("relay_state"), refetchInterval: 10_000 });
   const request = relay.data?.signin[0];
+  const server = relay.data ? serverRow(relay.data) : null;
   const answer = useMutation({
     mutationFn: (link: string) => api<PairState>("pair_answer", { link }),
     onSuccess: (s) => {
@@ -131,6 +132,29 @@ export function DevicesListView() {
                   </TableBody>
                 </Table>
               </section>
+              {server && (
+                <section aria-label="Home server" className="flex flex-col">
+                  <SectionHeader title="Home server" />
+                  <Table label="Home server" selectable>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Server</TableHead>
+                        <TableHead>Last reached</TableHead>
+                        <TableHead>Role</TableHead>
+                        <TableHead>State</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow onClick={() => void navigate({ search: { view: "server" } })}>
+                        <TableCell>{server.name}</TableCell>
+                        <TableCell>{server.reached}</TableCell>
+                        <TableCell>Relay</TableCell>
+                        <TableCell><Badge tone={server.live ? "live" : null}>{server.state}</Badge></TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </section>
+              )}
               <section aria-label="Fleet key" className="flex flex-col gap-3">
                 <SectionHeader title="Fleet key" />
                 <p className="type-body text-text-body">{fleetLine}</p>

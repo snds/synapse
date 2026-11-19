@@ -123,3 +123,16 @@ export function usageWords(u: { bytes: number; cap: number }): string {
   const f = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(b % 1e9 ? 1 : 0)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`);
   return `${f(u.bytes)} of ${f(u.cap)}`;
 }
+
+/** The home server's row in the Devices list: shown once a home relay is linked. */
+export function serverRow(r: RelayState, now = Date.now() / 1000): { name: string; reached: string; state: string; live: boolean } | null {
+  if (r.kind !== "home" || r.state === "none") return null;
+  const host = r.url ? r.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "your server";
+  const live = r.state === "linked";
+  return {
+    name: `Home server · ${host}`,
+    reached: r.verified_at ? ago(r.verified_at, now) : "—",
+    state: live ? "Linked" : r.state === "unreachable" ? "Not reached" : "Needs you",
+    live,
+  };
+}
