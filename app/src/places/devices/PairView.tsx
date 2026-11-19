@@ -61,7 +61,7 @@ export function PairView() {
 
   return (
     <AppFrameColumn>
-      <div className="flex flex-col gap-8 pb-16">
+      <div className="flex flex-col pb-16">
       <PlaceHead overline="07 // Devices // Pair" title="Pair a phone" below={<p className="type-body text-text-secondary">Pair your iPhone to see live sessions and approve requests.</p>} />
       <AppFrameInset>
         {err && <div className="pb-6"><Banner tone="critical" title={err.message} /></div>}

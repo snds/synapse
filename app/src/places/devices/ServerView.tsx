@@ -58,7 +58,7 @@ export function ServerView() {
 
   return (
     <AppFrameColumn>
-      <div className="flex flex-col gap-8 pb-16">
+      <div className="flex flex-col pb-16">
         <PlaceHead
           overline="07 // Devices // Home server"
           title="Home server"

@@ -19,7 +19,8 @@ const answer: DevicesAnswer = {
 
 test("each trusted device shows once, this one first; removed keys don't show", () => {
   const rows = deviceRows(answer, NOW);
-  assert.deepEqual(rows.map((r) => r.name), ["Voyager-2 · this device", "iPhone", "Windows PC"]);
+  assert.deepEqual(rows.map((r) => r.name), ["Voyager-2 · this computer", "iPhone", "Windows PC"]);
+  assert.equal(rows[0].deviceName, "Voyager-2");
   const pc = rows.find((r) => r.device === "d-pc")!;
   assert.equal(pc.key, "d-pc-0000abcd", "the new key after pairing again");
   assert.equal(pc.lastSync, "3 h ago");
@@ -51,4 +52,26 @@ test("a phone's last sync is when this desktop last sent it its view (L5.19)", (
   assert.equal(phone.lastSync, "2 min ago");
   assert.equal(phone.state, "synced");
   assert.equal(deviceRows(answer, NOW).find((r) => r.device === "p-1")!.lastSync, "Not yet");
+});
+
+test("this device is named once, by its name and where it is, like the design's \"Voyager-2 · this Mac\"", () => {
+  const mac = deviceRows(answer, NOW, { device: "Sample Mac", system: "macos" })[0];
+  assert.equal(mac.name, "Voyager-2 · this Mac", "the roster's name wins over the system's");
+  assert.equal(deviceRows(answer, NOW, { system: "windows" })[0].name, "Voyager-2 · this PC");
+  // With no name in the roster, the name the system gives it; never "This desktop · this device" as it read before.
+  const unnamed = { ...answer, devices: answer.devices.map((d) => (d.this ? { ...d, name: null } : d)) };
+  assert.equal(deviceRows(unnamed, NOW, { device: "Sean's MacBook Pro", system: "macos" })[0].name, "Sean's MacBook Pro · this Mac");
+  assert.equal(deviceRows(unnamed, NOW)[0].name, "This desktop · this computer");
+});
+
+test("this device's last sync is its latest exchange with another device; its state says if it has synced", () => {
+  const here = deviceRows({ ...answer, phones_sent: { "p-1": NOW - 120 } }, NOW)[0];
+  assert.equal(here.lastSync, "2 min ago", "the view it last sent a phone, newer than the PC's frame");
+  assert.equal(here.state, "synced");
+  assert.equal(deviceRows(answer, NOW)[0].lastSync, "3 h ago");
+  // Heard from no one: it hasn't synced yet. Long ago is still synced: this device is never asleep.
+  const alone = deviceRows({ ...answer, peers: [] }, NOW)[0];
+  assert.equal(alone.lastSync, "Not yet");
+  assert.equal(alone.state, "new");
+  assert.equal(deviceRows({ ...answer, peers: [{ ...answer.peers[0], seen_at: NOW - 3 * 86_400 }] }, NOW)[0].state, "synced");
 });

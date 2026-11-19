@@ -28,6 +28,8 @@ export default [
   { name: "Settings: Region & language", route: "/settings?section=region", sean: { area: "settings", screen: "region-and-language" } },
   { name: "Settings: Appearance", route: "/settings?section=appearance", sean: { area: "settings", screen: "appearance" } },
   { name: "Settings: Notifications", route: "/settings?section=notifications" },
+  // Its switches, off and disabled, on both grounds.
+  { name: "Settings: Device and security", route: "/settings?section=device" },
   { name: "Settings: Workspaces", route: "/settings?section=workspaces", sean: { area: "settings", screen: "workspace" } },
   { name: "Settings: Rules & instructions", route: "/settings?section=rules" },
   { name: "Settings: Accounts & repos", route: "/settings?section=accounts" },
