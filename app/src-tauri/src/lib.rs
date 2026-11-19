@@ -583,8 +583,9 @@ fn title_action() -> TitleAction {
             read("AppleMiniaturizeOnDoubleClick").as_deref(),
         )
     }
+    // Elsewhere the native frame handles its own double-click; zoom is the fallback.
     #[cfg(not(target_os = "macos"))]
-    TitleAction::Zoom
+    title_action_from(None, None)
 }
 
 /// The setting's value (`Maximize`, `Fill`, `Minimize`, `None`), or the older on/off key when
