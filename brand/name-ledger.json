@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-17",
+ "updated": "2026-11-18",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -84,6 +84,20 @@
    "path": "app/scripts/screens/shell.mjs",
    "kinds": {
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/scripts/tauri.mjs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src-tauri/Info.plist",
+   "kinds": {
+    "path": 1
    }
   },
   {
@@ -1748,7 +1762,7 @@
    "path": "deploy/README.md",
    "kinds": {
     "mention": 8,
-    "path": 6
+    "path": 7
    }
   },
   {
