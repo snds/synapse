@@ -13,7 +13,7 @@ test("the sidebar's groups, in the drawn order, under their 2026-11 names", () =
   const shown = PLACES.map((g) => [g.group, g.items.filter((i) => !i.under).map((i) => i.label)]);
   assert.deepEqual(shown, [
     ["Workspace", ["Overview", "Sources", "Workspace", "Skills", "Knowledge", "Harnesses", "Checks", "Personas"]],
-    ["Work", ["Projects", "History", "Coordination"]],
+    ["Work", ["Projects", "History", "Coordination", "Devices"]],
     ["Agents", ["Agents"]],
   ]);
   // Graph is a view of Knowledge: the command menu still lists it, the sidebar does not.
