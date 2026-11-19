@@ -66,7 +66,16 @@ function helperApp(debug) {
 const [command, ...rest] = process.argv.slice(2);
 if (command === "build" && process.platform === "darwin") {
   const { app, name } = helperApp(rest.includes("--debug"));
-  config.bundle = { macOS: { files: { [`Library/LoginItems/${name}.app`]: app } } };
+  // Sign the app as a bundle too ("-" is ad hoc), so macOS knows it as design.snds.sy with its
+  // Info.plist sealed: it runs the service, so macOS asks it for the service's Local Network
+  // access. Linker-signed, it had a new identity every build and macOS refused silently (X15d).
+  // A real identity in APPLE_SIGNING_IDENTITY replaces "-".
+  config.bundle = {
+    macOS: {
+      files: { [`Library/LoginItems/${name}.app`]: app },
+      signingIdentity: process.env.APPLE_SIGNING_IDENTITY || "-",
+    },
+  };
 }
 writeFileSync(overlay, JSON.stringify(config));
 const args = command && ["dev", "build", "bundle"].includes(command) ? [command, "--config", overlay, ...rest] : process.argv.slice(2);
