@@ -8,7 +8,7 @@
 <Name>.app/Contents/
   MacOS/sy-app                                   the app (Tauri)
   Library/LoginItems/<Name> Service.app/         the service, as a helper app
-    Contents/Info.plist                          design.snds.sy.service, LSUIElement (no Dock icon), NSLocalNetworkUsageDescription
+    Contents/Info.plist                          design.snds.sy.service, LSUIElement (no Dock icon), NSLocalNetworkUsageDescription; the helper is signed as a bundle (ad hoc unless `APPLE_SIGNING_IDENTITY` is set), so macOS knows it as design.snds.sy.service and can ask for Local Network access
     Contents/MacOS/sy-service
 ```
 

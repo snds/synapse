@@ -55,6 +55,11 @@ function helperApp(debug) {
 </plist>
 `,
   );
+  // Sign the helper as a bundle, so its signature names it design.snds.sy.service and seals its
+  // Info.plist. Signed only as a loose binary, macOS knew it by a per-build name and couldn't
+  // ask for Local Network access: it refused the service's connections silently (X15d). Ad hoc
+  // unless a signing identity is set; the release pipeline signs it properly.
+  execFileSync("codesign", ["--force", "--sign", process.env.APPLE_SIGNING_IDENTITY || "-", app], { stdio: "inherit" });
   return { app, name };
 }
 
