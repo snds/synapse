@@ -71,7 +71,7 @@ so on.
 | X15a | A phone pairs and shows live sessions in 10 steps or fewer, with no server and no password manager; later opens take one biometric touch · built; needs Sean's device check | L5 |
 | X15b | A replayed or expired pairing QR is refused; a removed device's leases are refused by epoch · passed 2026-11-16 | L5 |
 | X15c | Nothing on plan 18 §6.5's "never in the clear" list crosses the relay unencrypted (checked by capturing relay traffic) · passed 2026-11-16 | L5 |
-| X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file · built; needs Sean's device check | L5 |
+| X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file · passed 2026-11-18 on Unraid, after fixes the check found: the relay's port is 18787 (Readarr uses 8787, #218), Devices in the sidebar (#219), linking by itself and the home server in Devices (#220), the Local Network permission (#222, #223, #226). The template was saved from Unraid's terminal; Community Apps needs a public repo, and TrueNAS is untried | L5 |
 | X15e | The container updates Warpcore to a new signed release, then rolls it back · passed offline 2026-11-17; the real-server run is Sean's | L5 |
 | X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone · built; needs Sean's device check | L5 |
 | X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time · built; needs Sean's device check | L6 |
