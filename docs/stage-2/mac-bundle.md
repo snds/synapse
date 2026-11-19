@@ -8,7 +8,7 @@
 <Name>.app/Contents/
   MacOS/sy-app                                   the app (Tauri)
   Library/LoginItems/<Name> Service.app/         the service, as a helper app
-    Contents/Info.plist                          design.snds.sy.service, LSUIElement (no Dock icon)
+    Contents/Info.plist                          design.snds.sy.service, LSUIElement (no Dock icon), NSLocalNetworkUsageDescription
     Contents/MacOS/sy-service
 ```
 

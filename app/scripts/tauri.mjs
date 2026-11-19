@@ -48,6 +48,7 @@ function helperApp(debug) {
   <key>CFBundleVersion</key><string>${version}</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>LSUIElement</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Synapse reaches your home server and your other devices on this network, so they stay in sync.</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
