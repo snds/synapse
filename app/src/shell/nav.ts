@@ -47,6 +47,8 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
     { id: "history", label: "History", icon: "recently-viewed" },
     // Coordination (Stage L item L5.19, D247; DESIGN-L §2 place 6): live sessions, claims, handoffs.
     { id: "coordination", label: "Coordination", icon: "partnership" },
+    // Devices (Stage L item L5.19, DESIGN-L §2 place 7): devices, sync, the home server, pairing, the recovery kit.
+    { id: "devices", label: "Devices", icon: "devices" },
   ] },
   { group: "Agents", items: [
     { id: "agents", label: "Agents", icon: "bot" },
@@ -55,10 +57,9 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
 
 const LABELS: Partial<Record<Place, string>> = {
   settings: "Settings", search: "Search", welcome: "Welcome", create: "New workspace", import: "Imports", merge: "Import into this workspace",
-  devices: "Devices",
 };
 const ITEMS = PLACES.flatMap((g) => g.items);
-const ALL: Place[] = [...ITEMS.map((i) => i.id), "settings", "search", "welcome", "create", "import", "merge", "devices"];
+const ALL: Place[] = [...ITEMS.map((i) => i.id), "settings", "search", "welcome", "create", "import", "merge"];
 export const isPlace = (s: string): s is Place => (ALL as string[]).includes(s);
 export const placeLabel = (p: Place): string => ITEMS.find((i) => i.id === p)?.label ?? LABELS[p] ?? p;
 
