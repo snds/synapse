@@ -220,7 +220,10 @@ fn look_for_home(store: &Store) {
     let connect = |u: &str| client(store, u);
     match link::connect_home(dir, &candidates, None, &connect) {
         Ok(LinkState::Linked { url, .. }) => {
-            log(&format!("sync: linked the home server at {url} by itself"));
+            log(
+                dir,
+                &format!("sync: linked the home server at {url} by itself"),
+            );
             if let Ok(Some(rec)) = link::load(dir) {
                 let _ = wire(store, &rec, &url);
             }
@@ -230,11 +233,14 @@ fn look_for_home(store: &Store) {
             snap.verified_at = Some(now());
             *lock(&SNAP) = Some(snap);
         }
-        Ok(other) => log(&format!(
-            "sync: found a home server; it waits for you ({})",
-            state_word(&other)
-        )),
-        Err(e) => log(&format!("sync: looking for a home server: {e}")),
+        Ok(other) => log(
+            dir,
+            &format!(
+                "sync: found a home server; it waits for you ({})",
+                state_word(&other)
+            ),
+        ),
+        Err(e) => log(dir, &format!("sync: looking for a home server: {e}")),
     }
 }
 
@@ -255,17 +261,12 @@ fn why_unreachable(rec: &LinkRecord, connect: &dyn Fn(&str) -> Result<Client, St
     }
 }
 
-/// One line in the service's log (`~/Library/Logs/Synapse/service.log` on a Mac), so what went
-/// wrong in the background can be read later. The file starts over past 1 MB.
-pub fn log(line: &str) {
+/// One line in the service's log, `service.log` in the hub's folder (on a Mac,
+/// `~/Library/Application Support/design.snds.sy/sessions/`), so what went wrong in the
+/// background can be read later. Tests' hubs are their own folders, so a test never writes to
+/// the real log. The file starts over past 1 MB.
+pub fn log(dir: &Path, line: &str) {
     eprintln!("sy-service: {line}");
-    let Some(home) = std::env::var_os("HOME") else {
-        return;
-    };
-    let dir = Path::new(&home).join("Library/Logs/Synapse");
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
     let path = dir.join("service.log");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000) {
         let _ = std::fs::remove_file(&path);
@@ -557,7 +558,7 @@ pub fn tick(
     let LinkState::Linked { url, .. } = st else {
         if st == LinkState::Unreachable {
             let why = why_unreachable(&rec, &connect);
-            log(&format!("sync: the relay wasn't reached: {why}"));
+            log(&dir, &format!("sync: the relay wasn't reached: {why}"));
             snap.error = Some(why);
         }
         snap.url = rec.urls.first().cloned();
@@ -568,7 +569,7 @@ pub fn tick(
     snap.verified_at = Some(now());
     let rec = link::load(&dir).ok().flatten().unwrap_or(rec);
     let fail = |e: String| {
-        log(&format!("sync: {e}"));
+        log(&dir, &format!("sync: {e}"));
         e
     };
     let mut errors = Vec::new();
@@ -668,10 +669,10 @@ pub fn after_kit(fleet_device: &str, fleet_public: &str, retired: Option<&str>) 
         Ok(c) => {
             let c = c.in_workspace(&rec.workspace);
             if let Err(e) = sy_relay::recover::enroll(&c, fleet_device, fleet_public, retired) {
-                log(&format!("the recovery kit on the relay: {e}"));
+                log(store.dir(), &format!("the recovery kit on the relay: {e}"));
             }
         }
-        Err(e) => log(&format!("the recovery kit on the relay: {e}")),
+        Err(e) => log(store.dir(), &format!("the recovery kit on the relay: {e}")),
     }
 }
 
