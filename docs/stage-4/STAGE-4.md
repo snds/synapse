@@ -623,7 +623,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - A server of the same name that isn't Synapse's is left alone, and the plan says so.
   - A file that isn't plain JSON (comments, trailing commas) is skipped, never guessed at.
 - **Undo:** each file is backed up and recorded in the access folder (`surfaces.json`). Uninstall restores the backup byte for byte when nothing else changed the file; when the app rewrote it since, it takes out only Synapse's entries, and only while they're still as written.
-- **Drift (A9):** Watch's `watch.surfaces` finds an entry that's gone, edited, or runs a `sy` that isn't there any more, with the fix (`sy access surfaces --apply`).
+- **Drift (A9):** Watch's `watch.surfaces` finds an entry that's gone, edited, or runs a `sy` that isn't there any more, with the fix (`sy access surfaces --apply`). It also finds an entry whose `sy` was rebuilt since you registered it, which the access process refuses; the fix is the command that registers it again, run by you in a plain terminal.
 - **Hosted connectors:** the plan reminds you that a claude.ai or ChatGPT connector for the same service bypasses the gateway (the first Mac run created SEA-50 that way), and where to turn it off.
 - **Fixed on the way:** `sy access doors` and `sy access surfaces` printed the usage line when typed bare, as documented; both now run with no path.
 - **Checked:** 8 tests on temporary configs shaped like the real ones (only our entries added, the file otherwise byte-identical; someone else's entry kept; byte-for-byte undo; undo after the app rewrote the file; a file the install made deleted; not-plain JSON skipped; Codex's block; drift), a Watch test, and a CLI test for the bare commands.

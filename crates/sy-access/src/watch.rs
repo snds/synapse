@@ -373,6 +373,13 @@ pub fn run(p: &Probe) -> Report {
                         "put it back: {again}, or undo Synapse's entries: `sy access surfaces --uninstall`"
                     ),
                 ),
+                "rebuilt-sy" => (
+                    "runs a `sy` that was rebuilt since you registered it; the access process refuses it",
+                    crate::client::fix_for(&format!(
+                        "{} has changed since it was registered",
+                        d.program.as_deref().unwrap_or_default()
+                    )),
+                ),
                 _ => (
                     "runs a `sy` that isn't there any more",
                     format!("point it at this build: {again}"),

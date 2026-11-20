@@ -120,23 +120,68 @@ pub const NOT_RUNNING: &str = "the access process isn't running";
 /// How a blocked connection's reason starts.
 pub const BLOCKED: &str = "this tool isn't allowed to reach the access process's socket";
 
+/// `sy-access` as a person can paste it into a terminal: the full path of the one beside this
+/// program when there is one (a build or an install puts the two together), since it may not be
+/// on PATH; otherwise the bare name.
+pub fn access_program() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join("sy-access")))
+        .filter(|p| p.is_file())
+        .map_or_else(
+            || "sy-access".to_owned(),
+            |p| shell_word(&p.display().to_string()),
+        )
+}
+
+/// A word quoted for a POSIX shell when it needs it.
+fn shell_word(s: &str) -> String {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-~:".contains(c))
+    {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
 /// The fix that goes with a refusal's reason, when the access process never got to answer the
 /// request itself: it isn't running, its socket is blocked, or it turned the caller away.
 pub fn fix_for(reason: &str) -> String {
+    fix_with(reason, &access_program())
+}
+
+/// [`fix_for`], naming `sy-access` as `access` (its full path where that's known), so each
+/// command is one a person can paste.
+pub fn fix_with(reason: &str, access: &str) -> String {
+    // The access process names the program it turned away: `<path> isn't a registered helper`.
+    let turned_away = [
+        " isn't a registered helper",
+        " has changed since it was registered",
+    ]
+    .iter()
+    .find_map(|tail| reason.find(tail).map(|at| reason[..at].trim()));
     if reason.starts_with(BLOCKED) {
         "a sandbox is likely blocking the socket: allow that path for this tool (in Claude Code, add the socket's path to `sandbox.network.allowUnixSockets` in its settings), or run the tool outside the sandbox".into()
     } else if reason == NOT_RUNNING {
-        "start it with `sy-access serve`, or turn on starting at login (`sy-access autostart on`)"
-            .into()
+        format!(
+            "start the access process with `{access} serve`, or turn on starting at login (`{access} autostart on`)"
+        )
     } else if reason.contains("can't be found") {
         // On the Mac the caller check reads the path as it was typed (K2's known gap until SP3b).
         "start the program by its full path (/Users/…/sy, not target/debug/sy)".into()
-    } else if reason.contains("isn't a registered helper")
-        || reason.contains("has changed since it was registered")
-    {
-        "register it again from a plain terminal: `sy-access register helper <full path>` (a rebuild changes its SHA-256)".into()
+    } else if let Some(program) = turned_away {
+        let program = if program.is_empty() {
+            "<full path>".to_owned()
+        } else {
+            shell_word(program)
+        };
+        format!(
+            "in a plain terminal, run `{access} register helper {program}` (a rebuild changes its SHA-256, so the program is registered again by hand)"
+        )
     } else {
-        "see `sy-access audit --last 5` for what the access process recorded".into()
+        format!("see `{access} audit --last 5` for what the access process recorded")
     }
 }
 

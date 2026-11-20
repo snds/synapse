@@ -990,7 +990,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(apps).map_err(failed)
         }
         // Synapse's entries in each agent app's MCP config (Stage 4 item 13): which are in place,
-        // and which went missing, were edited, or run a `sy` that isn't there. Read-only; placing
+        // and which went missing, were edited, or run a `sy` that isn't there or was rebuilt since
+        // it was registered. Read-only; placing
         // them is `sy access surfaces --apply`, run by a person.
         "agent_entries" => {
             use sy_access::surfaces;

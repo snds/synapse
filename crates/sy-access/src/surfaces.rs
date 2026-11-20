@@ -15,7 +15,9 @@
 //!   **Uninstall** restores the backup byte for byte when nothing else changed the file; when the
 //!   app rewrote it since (Claude Code rewrites `~/.claude.json` all the time), it takes out only
 //!   our entries, and only while they're still as written.
-//! - **Drift** ([`drift`]): an entry that's gone, edited, or running another `sy` is a Watch finding.
+//! - **Drift** ([`drift`]): an entry that's gone, edited, or running another `sy` is a Watch
+//!   finding. So is one whose `sy` was rebuilt since a person registered it: the access process
+//!   refuses that build, and only a person registers it again.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -585,16 +587,23 @@ pub fn uninstall_only(access: &Path, only: &dyn Fn(&Record) -> bool) -> Removed 
 pub struct Drifted {
     pub path: String,
     pub entry: String,
-    /// `missing`, `edited`, or `old-sy` (it runs a `sy` that isn't there any more).
+    /// `missing`, `edited`, `old-sy` (it runs a `sy` that isn't there any more), or `rebuilt-sy`
+    /// (its `sy` changed since it was registered, so the access process refuses it).
     pub how: String,
+    /// The `sy` the entry runs, when that program is the problem (`rebuilt-sy`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     /// The project folder, when the config is a project's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
 }
 
-/// Every recorded entry that's gone, was edited, or runs a `sy` that no longer exists.
+/// Every recorded entry that's gone, was edited, runs a `sy` that no longer exists, or runs one
+/// rebuilt since it was registered. The last reads the registry and the program, as the access
+/// process's caller check does; it decides nothing and registers nothing.
 pub fn drift(access: &Path) -> Vec<Drifted> {
     let mut out = vec![];
+    let registry = crate::daemon::Registry::load(access).unwrap_or_default();
     for r in load_records(access) {
         let text = std::fs::read_to_string(&r.path).unwrap_or_default();
         let have: Map<String, Value> = match r.shape {
@@ -613,11 +622,20 @@ pub fn drift(access: &Path) -> Vec<Drifted> {
                     "edited"
                 }
                 Some(v) if !Path::new(v["command"].as_str().unwrap_or("")).exists() => "old-sy",
+                // Only the gateway's entries ask the access process; `sy-health` doesn't.
+                Some(v)
+                    if v["args"][0] == "mcp"
+                        && registry.changed(Path::new(v["command"].as_str().unwrap_or(""))) =>
+                {
+                    "rebuilt-sy"
+                }
                 _ => continue,
             };
             out.push(Drifted {
                 path: r.path.clone(),
                 entry: n.clone(),
+                program: (how == "rebuilt-sy")
+                    .then(|| have[n]["command"].as_str().unwrap_or_default().to_owned()),
                 how: how.into(),
                 project: r.project.clone(),
             });
