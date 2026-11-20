@@ -6,6 +6,8 @@
 // On the Mac, a build also makes the service's helper app (D91, Stage 2 items 3 and 16): the
 // service in its own bundle, with its own bundle ID and no Dock icon, placed in the app's
 // Contents/Library/LoginItems. The app starts it from there, and its launch agent points there.
+// The CLI (`sy`) goes in beside the service: it is the copy the agent apps' entries run, so it
+// changes only when the app is rebuilt and installed, never on a plain `cargo build`.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,14 +26,17 @@ const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 
 /** The service as a helper app, built and staged for the bundle. Returns its staged path. */
 function helperApp(debug) {
-  execFileSync("cargo", ["build", "-p", "sy-service", ...(debug ? [] : ["--release"])], { cwd: repo, stdio: "inherit" });
+  execFileSync("cargo", ["build", "-p", "sy-service", "-p", "sy", ...(debug ? [] : ["--release"])], { cwd: repo, stdio: "inherit" });
   const version = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8")).version;
   const name = `${brand.name} Service`;
   const app = join(staging, `${name}.app`);
   mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
   mkdirSync(join(app, "Contents", "Resources"), { recursive: true });
-  copyFileSync(join(repo, "target", debug ? "debug" : "release", "sy-service"), join(app, "Contents", "MacOS", "sy-service"));
-  execFileSync("chmod", ["755", join(app, "Contents", "MacOS", "sy-service")]);
+  // The service, then the CLI beside it, where the service looks for it (`keeper::sy_beside`).
+  for (const program of ["sy-service", "sy"]) {
+    copyFileSync(join(repo, "target", debug ? "debug" : "release", program), join(app, "Contents", "MacOS", program));
+    execFileSync("chmod", ["755", join(app, "Contents", "MacOS", program)]);
+  }
   copyFileSync(new URL("../src-tauri/icons/icon.icns", import.meta.url), join(app, "Contents", "Resources", "icon.icns"));
   writeFileSync(
     join(app, "Contents", "Info.plist"),

@@ -120,18 +120,39 @@ pub const NOT_RUNNING: &str = "the access process isn't running";
 /// How a blocked connection's reason starts.
 pub const BLOCKED: &str = "this tool isn't allowed to reach the access process's socket";
 
-/// `sy-access` as a person can paste it into a terminal: the full path of the one beside this
-/// program when there is one (a build or an install puts the two together), since it may not be
-/// on PATH; otherwise the bare name.
+/// `sy-access` as a person can paste it into a terminal: its full path when it can be found from
+/// this program ([`access_near`]), since it may not be on PATH; otherwise the bare name.
 pub fn access_program() -> String {
     std::env::current_exe()
         .ok()
-        .and_then(|e| e.parent().map(|d| d.join("sy-access")))
-        .filter(|p| p.is_file())
+        .and_then(|e| access_near(&e))
         .map_or_else(
             || "sy-access".to_owned(),
             |p| shell_word(&p.display().to_string()),
         )
+}
+
+/// Where `sy-access` is, seen from the program at `exe`: beside it (a build puts the two
+/// together), or, for a program inside an installed Mac app, in that app's own access bundle
+/// beside it (`<Name>.app` and `<Name> Access.app`, as `scripts/bundle-access.py` names it).
+pub fn access_near(exe: &Path) -> Option<std::path::PathBuf> {
+    let beside = exe.parent()?.join("sy-access");
+    if beside.is_file() {
+        return Some(beside);
+    }
+    // The outermost `.app` holding this program: a helper app sits inside the app itself.
+    let app = exe
+        .ancestors()
+        .filter(|a| a.extension().is_some_and(|x| x == "app"))
+        .last()?;
+    let name = app.file_stem()?.to_str()?;
+    let bundled = app
+        .parent()?
+        .join(format!("{name} Access.app"))
+        .join("Contents")
+        .join("MacOS")
+        .join("sy-access");
+    bundled.is_file().then_some(bundled)
 }
 
 /// A word quoted for a POSIX shell when it needs it.

@@ -10,10 +10,12 @@
   Library/LoginItems/<Name> Service.app/         the service, as a helper app
     Contents/Info.plist                          design.snds.sy.service, LSUIElement (no Dock icon), NSLocalNetworkUsageDescription; the helper is signed as a bundle (ad hoc unless `APPLE_SIGNING_IDENTITY` is set), so macOS knows it as design.snds.sy.service and can ask for Local Network access
     Contents/MacOS/sy-service
+    Contents/MacOS/sy                            the CLI, beside the service: what agent apps' entries run
 ```
 
 - **The name comes from the brand file** (D37). `scripts/tauri.mjs` writes it into the build's config overlay and the helper's `Info.plist`; neither file in the repo spells it.
 - **The app starts the helper's service** when none is running. It finds the first helper in `Contents/Library/LoginItems` that holds `sy-service`; in development the service sits beside the app instead.
+- **Agent apps run the bundle's `sy`.** The service places each `*-sy` entry with the `sy` beside it, and the app's Agent apps view prints its command with that path. A `cargo build` no longer changes what the entries run; only installing a new build does. The access process knows that `sy` by path and SHA-256. You register it once, in your own terminal; `scripts/rebuild-mac.sh` prints the line when it isn't registered and never registers it itself. After that each rebuild keeps it accepted ([D272](../plan/decisions.md#d272)): once the new build is signed, it adds that build's hash to your entry with `sy-access register helper … --next …`, before the install swaps it in. `scripts/sign-mac.py` signs `sy` before the helper that holds it.
 - **Autostart points into the bundle.** The service writes its launch agent with its own path, which is now the helper's.
 
 Checked on the Work MBP, 2026-10-18: the bundle has the shape above, `plutil -lint` passes the helper's `Info.plist`, and the bundled service runs (`--once`).

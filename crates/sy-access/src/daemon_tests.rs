@@ -608,6 +608,32 @@ fn a_registered_app_keeps_working_across_an_update() {
 }
 
 #[test]
+fn a_registered_helper_keeps_working_across_an_install() {
+    // D272: the `sy` inside the installed app, which the agent apps' entries run.
+    let d = tempfile::tempdir().unwrap();
+    let installed = program(d.path(), "sy", "build 1");
+    let staged = program(d.path(), "staged-sy", "build 2, longer");
+    // Never registered by a person: the rebuild changes nothing, and the new build is refused.
+    let r = Registry::carry_forward(d.path(), &installed, &staged, Role::Helper).unwrap();
+    assert!(matches!(r, CarriedForward::NotRegistered(_)), "{r:?}");
+    assert!(!helpers_path(d.path()).exists(), "nothing written");
+    // Registered once, by hand: from then on each install is carried forward.
+    Registry::register(d.path(), &installed, Role::Helper).unwrap();
+    let r = Registry::carry_forward(d.path(), &installed, &staged, Role::Helper).unwrap();
+    assert!(matches!(r, CarriedForward::Recorded(_)), "{r:?}");
+    std::fs::write(&installed, "build 2, longer").unwrap();
+    let reg = Registry::load(d.path()).unwrap();
+    assert_eq!(reg.role_of(&installed), Ok(Role::Helper));
+    assert!(!reg.changed(&installed), "Watch has nothing to report");
+    // A build that wasn't carried forward (a plain rebuild in place, or anything else put there)
+    // is still refused, and Watch still says so.
+    std::fs::write(&installed, "some other build").unwrap();
+    let reg = Registry::load(d.path()).unwrap();
+    assert!(reg.role_of(&installed).is_err());
+    assert!(reg.changed(&installed));
+}
+
+#[test]
 fn the_next_update_moves_the_accepted_pair_forward() {
     let d = tempfile::tempdir().unwrap();
     let installed = program(d.path(), "app", "build 1");

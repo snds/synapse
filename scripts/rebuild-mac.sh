@@ -6,7 +6,12 @@
 # Steps: quit the running app and service, pull main here and in the workspace, build the CLI,
 # build the app bundle, sign it (scripts/sign-mac.py), install it to ~/Applications/<name>.app
 # (ditto to a temp sibling, then renamed over the old copy), open the installed copy and wait
-# until it runs. The app never runs from the build output, so a later build can't rewrite it. --trust then
+# until it runs. The app never runs from the build output, so a later build can't rewrite it. The
+# bundle carries its own `sy` beside the service: the copy the agent apps' entries run. This install
+# is the only thing that changes it. Once you have registered that `sy` yourself, each rebuild keeps
+# it accepted (D272): after signing, it adds the new build's SHA-256 to your entry with
+# `sy-access register helper <installed sy> --next <new build's sy>`. That never registers a
+# program: with no entry of yours it changes nothing, and the last step prints the line to run. --trust then
 # runs `sy harness trust-tool <workspace> <tool>`, which asks you to confirm in this terminal.
 # The workspace is SY_WORKSPACE, or the `workspace` folder beside this repo. macOS only; run it
 # outside any sandbox (signing needs the keychain).
@@ -55,6 +60,23 @@ step "build the app"
 step "sign the app"
 python3 "$repo/scripts/sign-mac.py" "$app" || stop
 
+step "keep the installed sy accepted"
+# D272, as D202 does for the app: the new build's hash joins the entry you registered for the
+# installed path, before the install swaps it in. Nothing is registered here; a path you never
+# registered stays unregistered, and a failure only means the last step's line is yours to run.
+sy_new=$(ls -d "$app"/Contents/Library/LoginItems/*.app/Contents/MacOS/sy 2>/dev/null | head -1)
+sy_installed=${sy_new:+$installed${sy_new#"$app"}}
+access="$HOME/Applications/$name Access.app/Contents/MacOS/sy-access"
+[ -x "$access" ] || access="$repo/target/debug/sy-access"
+carried=""
+if [ -n "$sy_new" ] && [ -x "$access" ]; then
+  said=$("$access" register helper "$sy_installed" --next "$sy_new" 2>&1)
+  printf '%s\n' "$said"
+  case "$said" in *"is accepted there too"*) carried=yes ;; esac
+elif [ -n "$sy_new" ]; then
+  echo "no sy-access at $access, so nothing was carried forward" >&2
+fi
+
 step "install $name to $installed"
 mkdir -p "$HOME/Applications" || stop
 rm -rf "$installed.new-$$" "$installed.old-$$"
@@ -72,6 +94,22 @@ else
   echo "$name didn't start; showing it in Finder. Its crash reports are in ~/Library/Logs/DiagnosticReports." >&2
   open -R "$installed"
   stop
+fi
+
+step "sy for the agent apps"
+# The access process knows a helper by its path and SHA-256, and only you register one. When the
+# step above carried this build forward there is nothing to do; otherwise the lines are below.
+if [ -z "$sy_installed" ]; then
+  echo "this bundle has no sy beside its service, so the agent apps' entries keep the sy they had" >&2
+elif [ -n "$carried" ]; then
+  echo "The agent apps' entries run: $sy_installed"
+  echo "It was registered before this build and still is. Nothing to run."
+else
+  echo "The agent apps' entries run: $sy_installed"
+  echo "It isn't registered yet. Register it once, in this terminal; later rebuilds keep it accepted:"
+  printf '  %q register helper %q\n' "$access" "$sy_installed"
+  echo "Then point the entries at it (the app's Settings → Agent apps does the same):"
+  printf '  %q access surfaces --apply\n' "$sy_installed"
 fi
 
 if [ -n "$trust" ]; then
