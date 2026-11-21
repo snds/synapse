@@ -15,6 +15,9 @@
 //!   `holding_promote`.
 //! - **The clean-up scan (L6.10):** `cleanup_scan`, `cleanup_archive`, `cleanup_propose`,
 //!   `cleanup_keep`.
+//! - **The routing suite in Health (D134, D276):** `routing_test` (the full suite now, directions
+//!   too) and `routing_last` ([`crate::routing`]); it also runs nightly, and its gate failures join
+//!   `overview`'s issues.
 //! - **The Sources place (L2.9):** `sources_*` ([`crate::sources`]): the list, a source's items,
 //!   connect, switches, the order, mute, the inbox, drift, overlaps.
 //! - **The destructive-tool guard (L1.6):** `guard_ask` (the MCP process, waiting for the
@@ -188,6 +191,9 @@ pub struct Shared {
     pub watch: Mutex<Option<sy_access::watch::Report>>,
     /// Destructive tools' asks, waiting for the app's answer (L1.6, X4).
     pub guard: Arc<crate::guard::Guards>,
+    /// The routing suite's latest run, on demand or nightly (D134, D276): its gate failures join
+    /// Health's issues.
+    pub routing: Arc<crate::routing::Routing>,
 }
 
 impl Shared {
@@ -208,6 +214,7 @@ impl Shared {
             fixes: Arc::new(crate::agentfix::AgentFixes::default()),
             watch: Mutex::new(None),
             guard: Arc::default(),
+            routing: Arc::default(),
         };
         // Sealed facts (item 15): the service starts locked, so a store here closes the guard.
         if let Ok(ix) = shared.index.lock() {
@@ -510,6 +517,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             // The checks' issues, then each tool's latest failed run from Health (item 7).
             let mut issues = checks.issues;
             issues.extend(shared.runs.issues());
+            // And the routing suite's gate failures, from its latest run (D134, D276).
+            issues.extend(shared.routing.issues());
             // And Watch's, about this device's accounts and setup (Stage 4 item 5).
             if let Ok(w) = shared.watch.lock()
                 && let Some(r) = w.as_ref()
@@ -1122,6 +1131,20 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "create_plan" | "create_write" => {
             crate::creates::call(&req.method, &req.params).map_err(failed)
         }
+        // The workspaces this device knows, switching the open one, and where a new one goes by
+        // default (X16 fixes). Before the Workspace place's `workspace_` methods below.
+        "workspaces" | "workspace_open" | "create_dest" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let files = shared.last_report.lock().map_err(failed)?.seen as u64;
+            crate::workspaces::api(&req.method, &req.params, &root, Some(files)).map_err(failed)
+        }
+        // Draft the first few skills from what the person said about their work (X16 fixes): one
+        // short run on a small model, through the bridge.
+        "skills_draft" | "skills_drafted" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::interviews::skills(crate::bridge::here, &root, &req.method, &req.params)
+                .map_err(failed)
+        }
         "start_options" | "start_plan" => {
             crate::creates::start(&req.method, &req.params).map_err(failed)
         }
@@ -1722,6 +1745,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             Ok(json!({ "proposal": saved_json(&saved, false) }))
         }
         // The clean-up scan (Stage L item L6.10, SY-53): findings by rule, each with a proposal.
+        // The routing suite in Health (D134, D276): the full suite now, or the latest run.
+        "routing_test" | "routing_last" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::routing::api(&req.method, &root, &shared.routing).map_err(failed)
+        }
         m if m.starts_with("cleanup_") => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             crate::cleanup::api(m, &req.params, &root, shared.store.as_ref()).map_err(failed)

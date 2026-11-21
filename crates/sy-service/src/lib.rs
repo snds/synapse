@@ -86,6 +86,7 @@ pub mod remote;
 pub mod research;
 pub mod resume;
 pub mod reviewed;
+pub mod routing;
 pub mod runs;
 pub mod schedule;
 pub mod sealed;
@@ -105,6 +106,7 @@ pub mod upkeep;
 pub mod views;
 pub mod watch;
 pub mod workspace;
+pub mod workspaces;
 
 use std::sync::{Arc, Mutex};
 

@@ -664,3 +664,97 @@ pub fn merge(
     }
     .to_owned();
 }
+
+/// How to run the suite on a workspace: [`workspace`].
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// Also run the directions families (a full parse of the workspace). `sy routing test
+    /// --no-directions` and a workspace's CI leave them out (D276).
+    pub directions: bool,
+    /// The cases file; the workspace's own [`sy_route::suite::CASES`] when none is named.
+    pub cases: Option<std::path::PathBuf>,
+    /// The accepted exceptions; the workspace's own [`sy_route::exceptions::EXCEPTIONS`] when
+    /// none is named.
+    pub exceptions: Option<std::path::PathBuf>,
+    pub budget: sy_route::suite::Budget,
+}
+
+/// One run of the suite on a workspace.
+#[derive(Debug, Clone)]
+pub struct WorkspaceRun {
+    /// The router's families, with the directions families merged in when they ran.
+    pub report: sy_route::suite::Report,
+    /// The directions report, when they ran.
+    pub directions: Option<Report>,
+    /// How many accepted exceptions the workspace keeps.
+    pub exceptions: usize,
+}
+
+/// The routing suite on the workspace at `root`, as `sy routing test` and Health run it (plan 11,
+/// D134 as D276 approved it). A named cases or exceptions file that can't be read is an error; a
+/// workspace without its own is run without them. Nothing is written.
+pub fn workspace(root: &Path, o: &Options, now: &str) -> Result<WorkspaceRun, String> {
+    use sy_route::{exceptions, suite};
+    let read = |named: &Option<std::path::PathBuf>, own: &str| -> Result<Option<String>, String> {
+        let path = named.clone().unwrap_or_else(|| root.join(own));
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text)),
+            Err(_) if named.is_none() => Ok(None),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
+    };
+    let shown = |named: &Option<std::path::PathBuf>, own: &str| {
+        named
+            .clone()
+            .unwrap_or_else(|| root.join(own))
+            .display()
+            .to_string()
+    };
+    let cases = match read(&o.cases, suite::CASES)? {
+        Some(text) => suite::read_cases(&text)
+            .map_err(|e| format!("{}: {e}", shown(&o.cases, suite::CASES)))?,
+        None => Vec::new(),
+    };
+    let accepted = match read(&o.exceptions, exceptions::EXCEPTIONS)? {
+        Some(text) => exceptions::read(&text)
+            .map_err(|e| format!("{}: {e}", shown(&o.exceptions, exceptions::EXCEPTIONS)))?,
+        None => Vec::new(),
+    };
+    let mut report = suite::run_with(root, &cases, &o.budget, &accepted);
+    let directions = if o.directions {
+        let d = on_disk(root, now)?;
+        merge(&mut report, &d, &accepted);
+        Some(d)
+    } else {
+        None
+    };
+    Ok(WorkspaceRun {
+        report,
+        directions,
+        exceptions: accepted.len(),
+    })
+}
+
+/// The directions families on the workspace at `root`: a full parse into an index in memory.
+fn on_disk(root: &Path, now: &str) -> Result<Report, String> {
+    let (dialect, _) = sy_index::Dialects::builtin().detect(root);
+    let (items, files, paths) = sy_index::Index::open_in_memory(root, dialect)
+        .and_then(|mut ix| {
+            ix.refresh()?;
+            ix.sync_items(None)?;
+            Ok((
+                ix.items(&sy_index::ItemQuery::default())?,
+                ix.files()?,
+                ix.paths()?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let router = sy_route::Router::load(root);
+    let inputs = Inputs {
+        root,
+        items: &items,
+        files: &files,
+        router: &router,
+    };
+    Ok(run(inputs, &paths, now))
+}

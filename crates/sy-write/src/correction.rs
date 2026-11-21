@@ -138,7 +138,7 @@ pub fn check(
             "a course correction is Synapse's own write, so it carries Synapse's fence".to_owned(),
         );
     };
-    fence.check(p.effective().map(|c| &c.path))?;
+    fence.check_changes(p.effective())?;
     match record {
         Some(r) if r.origin == "correct" => {}
         Some(r) => {
@@ -272,6 +272,7 @@ mod tests {
                 glob: "07-projects/**".into(),
                 why: "a project's own files".into(),
             }],
+            batons: false,
         }
     }
 

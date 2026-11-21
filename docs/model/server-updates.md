@@ -86,6 +86,7 @@ The helper uses the Docker Engine API (version 1.41, Docker 20.10 or later). It 
 - **You turn it on** with `SY_RELAY_UPDATES=1` and an address for the API in `SY_RELAY_DOCKER`.
 - **Best: a socket proxy.** `deploy/compose.updates.yaml` adds a small proxy that has the Docker socket and allows only the container, image and network calls. The relay itself gets no socket and stays non-root with every capability dropped. The proxy can't tell a safe `create` from a dangerous one, so it narrows the surface rather than closing it.
 - **Simplest: the socket itself** (`unix:///var/run/docker.sock`). The relay then needs the socket's group. This gives the relay the whole Docker API.
+- **A registry token, if any, is read-only.** It lets the relay pull private images and nothing else; it can't sign a release, so a stolen token can't put anything on the server. It goes only with pulls from its own registry, never into the log or a status.
 - **Release keys stay off the server.** The key that signs releases is in the app's CI secrets and Sean's password manager. The server holds only public keys, built into the image.
 
 Who may ask: any device that is a member of the relay's workspace, signed in with its device key over a fresh challenge, as every other relay call. The hosted relay never has the helper.
@@ -109,6 +110,8 @@ Each app's status has `state` (`idle`, `not_installed`, `off`, `up_to_date`, `av
 | `SY_RELAY_UPDATES` | `0` | `1` turns the helper on (a home relay only) |
 | `SY_RELAY_DOCKER` | `unix:///var/run/docker.sock` | The Docker API: `tcp://host:port` (a socket proxy) or `unix:///path` |
 | `SY_RELAY_UPDATE_HEALTH_SECS` | `120` | How long an updated app has to become healthy before it's rolled back |
+| `SY_RELAY_REGISTRY_USER`, `SY_RELAY_REGISTRY_TOKEN` | none | A sign-in for private images: a user and a read-only token (on ghcr.io, a classic token with `read:packages` only). Both or neither; environment only |
+| `SY_RELAY_REGISTRY` | `ghcr.io` | The one registry that sign-in is sent to. A pull from any other registry goes without it |
 
 ## For the screen (SY-72)
 
@@ -141,7 +144,7 @@ Each step needs Sean.
 
 1. **Make Warpcore's release key:** `tauri signer generate -w ~/.tauri/warpcore-server.key`. Keep the private half in the password manager and in Warpcore's CI secrets.
 2. **Build it in:** copy the public half, `~/.tauri/warpcore-server.key.pub`, as it is to `relay/keys/warpcore-server.pub` (`catalog.rs` reads it when the relay is built; while it is empty, Warpcore's updates are off). Merge, then publish the relay image as `0.3` (the templates already name it): `gh workflow run relay-image.yml --ref main -f publish=true -f tag=0.3`.
-3. **Publish Warpcore's images from CI**, pinned by digest, to a registry the server can pull from without signing in. The helper sends no registry sign-in, so a private package can't be pulled.
+3. **Publish Warpcore's images from CI**, pinned by digest, to a registry the server can pull from: public, or private with the registry sign-in in Settings. The helper sends no registry sign-in, so a private package can't be pulled.
 4. **Publish its channel:** a release `warpcore-server` on `snds/releases` with the `latest.json` above, each service signed over its statement.
 5. **Label Warpcore's containers** in its compose file: `org.snds.update.app=warpcore` and `org.snds.update.service=<web, api, …>` matching the `server-<service>` names.
 

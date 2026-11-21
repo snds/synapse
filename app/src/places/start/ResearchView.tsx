@@ -114,7 +114,7 @@ export function ResearchStep() {
 
   return (
     <Frame
-      step={{ current: 2, total: 4, title: "About you" }}
+      step={{ current: 2, total: 4, title: "About you", sub: "public work, optional" }}
       action={<Link to={PATH} className={cn(buttonVariants({ variant: "secondary" }))}>Save and exit</Link>}
       footer={
         <>
@@ -124,7 +124,7 @@ export function ResearchStep() {
         </>
       }
     >
-      <Head overline="Step 2 of 4 // About you // Optional" title="Research my public work" line="Searches only the links you add. Keep or reject each result." />
+      <Head overline="Step 2 of 4 // About you · public work, optional" title="Research my public work" line="Searches only the links you add. Keep or reject each result." />
       <div className="flex flex-col gap-12 lg:flex-row lg:items-start">
         <section aria-label={bio ? "Short bio" : "Links to search"} className="flex w-full shrink-0 flex-col gap-4 lg:w-105">
           {bio ? (

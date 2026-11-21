@@ -10,7 +10,7 @@ import { useWorkspaceList, useWorkspaceSwitch } from "../workspaces";
 const IMPORTS = hrefTo("/import");
 const MANAGE = hrefTo("/settings", { section: "workspace" });
 const IMPORT_A_FOLDER = hrefTo("/import", { new: "1" });
-const NEW_WORKSPACE = hrefTo("/create");
+const NEW_WORKSPACE = hrefTo("/start");
 
 /** Which of the two sheets is open. One at a time: the second takes the first's place. */
 export type Switching = "switch" | "add" | null;

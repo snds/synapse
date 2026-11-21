@@ -1,12 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { counted } from "@/lib/remedy";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { AppFrameColumn, AppFrameInset, Button, Checkbox, Icon, Input, Label, NativeSelect, NativeSelectOption, Spinner, Step as StepRow, Steps, StepsFolio, Textarea, useAppFrame } from "@unicron/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { AppFrameColumn, AppFrameInset, Button, Checkbox, Icon, Input, Label, ListRow, NativeSelect, NativeSelectOption, SectionHeader, Spinner, Step as StepRow, Steps, StepsFolio, Textarea, useAppFrame } from "@unicron/ui";
 import { toast } from "@unicron/ui";
 import { MoreList } from "@/components/DetailSheet";
+import { FolderField } from "@/components/FolderField";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { api } from "@/lib/engine";
-import { APPS, emptyForm, emptySkill, problems, slug, STEPS, toSpec, type Form, type Level, type SkillForm, type Spec } from "@/lib/create";
+import { openWorkspace } from "@/lib/new-workspace";
+import { isFullPath } from "@/lib/preview";
+import { useSkillDraft } from "@/lib/skill-draft";
+import {
+  APPS, MAX_DEVICES, PLATFORMS, USES, emptyForm, emptySkill, problems, resize, slug, STEPS, toSpec, withDrafted, type DeviceUse, type Form, type Level, type Platform, type SkillForm, type Spec,
+} from "@/lib/create";
 
 type Planned = { files: { path: string; purpose: string | null; bytes: number }[]; errors: { check: string; summary: string; nodes: string[] }[] };
 
@@ -21,12 +28,15 @@ const LEVELS: { id: Level; label: string }[] = [
  * New workspace (Stage 3 item 9; the briefs' Y-25): the profile in six short steps, then the plan
  * with the Create gate's verdict, then the write into a new folder. Skills come out at your level
  * in each domain, as outlines to fill in; an agent can write them for you (item 10). The steps are
- * a list beside the step on a desktop; on a phone, one line says which step this is.
+ * a list beside the step on a desktop; on every screen, one line over the step says which step of
+ * how many this is (X16 fixes). What the person says about their work drafts their first skills
+ * on that same step, with an agent, when one is connected.
  */
 export function CreateView() {
   const frame = useAppFrame();
   const [form, setForm] = useState<Form>(emptyForm);
   const [step, setStep] = useState(0);
+  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const left = problems(form, step);
   const last = step === STEPS.length - 1;
@@ -49,11 +59,12 @@ export function CreateView() {
       <PlaceHead overline="Workspaces // New workspace" title="New workspace" />
       <AppFrameInset>
         <div className={frame.phone ? "flex flex-col gap-6 pb-8" : "flex gap-12 pb-8"}>
-          {frame.phone ? <StepsFolio current={step + 1} total={STEPS.length} title={STEPS[step]} /> : <div className="w-80 shrink-0">{stepsList}</div>}
+          {!frame.phone && <div className="w-80 shrink-0">{stepsList}</div>}
           <div className="flex min-w-0 max-w-160 flex-1 flex-col gap-6">
+            <StepsFolio current={step + 1} total={STEPS.length} title={STEPS[step]} />
             {step === 0 && <You form={form} set={set} />}
             {step === 1 && <Apps form={form} set={set} />}
-            {step === 2 && <Personas form={form} set={set} />}
+            {step === 2 && <Personas form={form} set={set} dropped={dropped} onDrop={(name) => setDropped((d) => new Set(d).add(name))} />}
             {step === 3 && <Skills form={form} set={set} />}
             {step === 4 && <Projects form={form} set={set} />}
             {step === 5 && <Preferences form={form} set={set} />}
@@ -132,14 +143,63 @@ function Apps({ form, set }: Props) {
           ))}
         </NativeSelect>
       </CreateFormField>
-      <CreateFormField id="create-machines" label="Your devices" help="Comma-separated, such as laptop, phone.">
-        <Input id="create-machines" value={form.machines} onChange={(e) => set({ machines: e.target.value })} aria-describedby="create-machines-help" />
-      </CreateFormField>
+      <Devices form={form} set={set} />
     </>
   );
 }
 
-function Personas({ form, set }: Props) {
+/** How many devices it goes on, and each one's system and use. Each names itself when it signs in. */
+function Devices({ form, set }: Props) {
+  const d = form.devices;
+  const put = (i: number, patch: { platform?: Platform; use?: DeviceUse }) => set({ devices: d.map((x, n) => (n === i ? { ...x, ...patch } : x)) });
+  return (
+    <fieldset className="flex flex-col gap-4">
+      <legend className="mb-1 text-sm font-medium">Your devices</legend>
+      <CreateFormField id="create-device-count" label="How many devices will you install it on?" help="Each device names itself when you sign in on it.">
+        <NativeSelect id="create-device-count" value={String(d.length)} onChange={(e) => set({ devices: resize(d, Number(e.target.value)) })} aria-describedby="create-device-count-help">
+          {Array.from({ length: MAX_DEVICES }, (_, n) => (
+            <NativeSelectOption key={n} value={String(n + 1)}>
+              {n + 1}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </CreateFormField>
+      {d.map((x, i) => (
+        <div key={i} className="grid gap-3 sm:grid-cols-[6rem_1fr_1fr] sm:items-end">
+          <p className="type-caption text-text-label sm:pb-3">{`Device ${i + 1} of ${d.length}`}</p>
+          <CreateFormField id={`create-device-${i}-platform`} label="System">
+            <NativeSelect id={`create-device-${i}-platform`} value={x.platform} onChange={(e) => put(i, { platform: e.target.value as Platform })}>
+              {PLATFORMS.map((p) => (
+                <NativeSelectOption key={p.id} value={p.id}>
+                  {p.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </CreateFormField>
+          <CreateFormField id={`create-device-${i}-use`} label="Used for">
+            <NativeSelect id={`create-device-${i}-use`} value={x.use} onChange={(e) => put(i, { use: e.target.value as DeviceUse })}>
+              {USES.map((u) => (
+                <NativeSelectOption key={u.id} value={u.id}>
+                  {u.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </CreateFormField>
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+function Personas({ form, set, dropped, onDrop }: Props & { dropped: ReadonlySet<string>; onDrop: (name: string) => void }) {
+  const draft = useSkillDraft({ role: form.role, summary: form.summary, interests: form.interests });
+  const drafted = form.skills.filter((s) => s.drafted);
+  // A new draft takes the last one's place; the person's own skills, and what they dropped, stay as they are.
+  useEffect(() => {
+    if (draft.skills) set({ skills: withDrafted(form.skills, draft.skills, dropped) });
+    // Only a new draft changes the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.skills]);
   return (
     <>
       <h2 className="text-base font-semibold">Work and personal</h2>
@@ -167,6 +227,36 @@ function Personas({ form, set }: Props) {
         <CreateFormField id="create-interests" label="Personal interests" help="Optional, comma-separated.">
           <Input id="create-interests" value={form.interests} onChange={(e) => set({ interests: e.target.value })} aria-describedby="create-interests-help" />
         </CreateFormField>
+      )}
+      {(draft.drafting || drafted.length > 0) && (
+        <section aria-label="Your first skills" className="flex flex-col">
+          <SectionHeader title="Your first skills" count={drafted.length} />
+          {draft.drafting && drafted.length === 0 ? (
+            <p role="status" className="flex items-center gap-2 text-sm">
+              <Spinner /> Drafting skills from your answers…
+            </p>
+          ) : (
+            <ul className="flex flex-col">
+              {drafted.map((s) => (
+                <ListRow
+                  key={s.name} render={<li />} size="compact" title={s.title} meta={s.desc} metaStyle="plain"
+                  action={
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        onDrop(s.name);
+                        set({ skills: form.skills.filter((x) => x !== s) });
+                      }}
+                    >
+                      Drop
+                    </Button>
+                  }
+                />
+              ))}
+            </ul>
+          )}
+          {draft.drafting && drafted.length > 0 && <p role="status" className="type-caption pt-2 text-text-secondary">Updating from your answers…</p>}
+        </section>
       )}
       <p className="text-xs text-muted-foreground">Accounts and integrations for each side come with personas and access (Stage 4).</p>
     </>
@@ -295,11 +385,22 @@ function Review({ form }: { form: Form }) {
  */
 export function SpecReview({ spec }: { spec: Spec }) {
   const plan = useQuery({ queryKey: ["create_plan", JSON.stringify(spec)], queryFn: () => api<Planned>("create_plan", { spec }), staleTime: Infinity });
+  const queries = useQueryClient();
+  const navigate = useNavigate();
   const [dest, setDest] = useState("");
   const [git, setGit] = useState(true);
+  // Written, then opened: the new workspace is in the menu, selected, and its Overview shows.
   const write = useMutation({
-    mutationFn: () => api<{ dest: string; files: number; errors: unknown[]; git: { commit?: string; error?: string } | null }>("create_write", { spec, dest: dest.trim(), git }),
-    onSuccess: (r) => toast(r.errors.length === 0 ? `Written: ${counted(r.files, "file")} in ${r.dest}. The Create gate passes.` : `Written, but the Create gate finds ${counted(r.errors.length, "issue")}.`),
+    mutationFn: async () => {
+      const r = await api<{ dest: string; files: number; errors: unknown[]; git: { commit?: string; error?: string } | null }>("create_write", { spec, dest: dest.trim(), git });
+      // Written either way: a workspace that doesn't open now is still in the menu.
+      await openWorkspace(queries, r.dest).catch(() => undefined);
+      return r;
+    },
+    onSuccess: (r) => {
+      toast(r.errors.length === 0 ? `Written: ${counted(r.files, "file")} in ${r.dest}. The Create gate passes.` : `Written, but the Create gate finds ${counted(r.errors.length, "issue")}.`);
+      void navigate({ to: "/" });
+    },
     onError: (e) => toast.error(`Nothing written: ${String(e)}`),
   });
   const p = plan.data;
@@ -331,16 +432,14 @@ export function SpecReview({ spec }: { spec: Spec }) {
           />
         </>
       ) : null}
-      <CreateFormField id="create-dest" label="Where it goes" help="A full path to a new or empty folder.">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <Input id="create-dest" value={dest} onChange={(e) => setDest(e.target.value)} placeholder={`/Users/you/Projects/${spec.id}-workspace`} aria-describedby="create-dest-help" />
-          </div>
-          <Button disabled={!dest.trim() || !p || write.isPending} onClick={() => write.mutate()}>
-            {write.isPending ? <Spinner /> : <Icon name="folder--add" />} Create it
-          </Button>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <FolderField value={dest} onChange={setDest} />
         </div>
-      </CreateFormField>
+        <Button disabled={!isFullPath(dest) || !p || write.isPending} onClick={() => write.mutate()}>
+          {write.isPending ? <Spinner /> : <Icon name="folder--add" />} Create it
+        </Button>
+      </div>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={git} onCheckedChange={(on) => setGit(on === true)} />
         Make it a git repository with a first commit (recommended: every change can be seen and undone)

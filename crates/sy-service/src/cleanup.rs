@@ -66,16 +66,23 @@ pub fn keep_at(file: &Path, path: &str, keep: bool) -> Result<BTreeSet<String>, 
     Ok(kept)
 }
 
-/// The workspace's archive folder and layout, and Synapse's fence.
+/// The workspace's archive folder and layout, and Synapse's steward, which makes its fences.
 fn context(
     root: &Path,
     now: &str,
-) -> Result<(String, sy_model::layout::Layout, sy_write::store::Fence), String> {
+) -> Result<
+    (
+        String,
+        sy_model::layout::Layout,
+        sy_harness::steward::Steward,
+    ),
+    String,
+> {
     let dialect = sy_plan::dialect::detect(root).dialect;
     let layout = sy_plan::dialect::layout(&dialect)?;
     let archive = sy_harness::steward::archive_dir(&layout, root);
-    let fence = sy_harness::steward::Steward::open(root, layout.clone(), None, &[], now)?.fence();
-    Ok((archive, layout, fence))
+    let steward = sy_harness::steward::Steward::open(root, layout.clone(), None, &[], now)?;
+    Ok((archive, layout, steward))
 }
 
 /// Scans the folder at `root` with this device's route log and the folder's git history.
@@ -181,7 +188,8 @@ pub fn archive(
         })
         .unwrap_or_default();
     let now = now();
-    let (archive, layout, fence) = context(root, &now)?;
+    let (archive, layout, steward) = context(root, &now)?;
+    let fence = steward.fence();
     let routes = crate::make_skill::routes();
     let s = scan_folder(root, &archive, &routes, kept, true)?;
     let found = named(&s, &ids)?;
@@ -214,11 +222,18 @@ pub fn propose(
 ) -> Result<Value, String> {
     let id = str_param(params, "id")?.to_owned();
     let now = now();
-    let (archive, layout, fence) = context(root, &now)?;
+    let (archive, layout, steward) = context(root, &now)?;
     let routes = crate::make_skill::routes();
     let s = scan_folder(root, &archive, &routes, kept, true)?;
     let f = named(&s, std::slice::from_ref(&id))?[0];
     let p: Proposal = cleanup::proposal(root, f)?;
+    // The baton fix is the one clean-up change that may write in a project folder (D276): only
+    // the baton, its month files and its index, and only when it moves text word for word.
+    let fence = if f.rule == cleanup::BATON {
+        steward.baton_fence()
+    } else {
+        steward.fence()
+    };
     let records = Some(root.join(sy_model::notice::RECORDS)).filter(|d| d.is_dir());
     let notice = crate::corrections::notice(&p, &f.rule, &Value::Null, records.as_deref(), &now)?;
     let meta = Meta {
@@ -357,6 +372,66 @@ mod tests {
             "{}",
             s.changes[0].after
         );
+    }
+
+    #[test]
+    fn ls7_d276_the_baton_fix_saves_through_the_baton_fence_and_nothing_else_does() {
+        let w = ws();
+        let r = w.path();
+        let mut baton = String::from(
+            "# Big project\n\n## Live handoff\n\n- **current_focus:** the release.\n\n## History\n\n",
+        );
+        for n in 1..=28 {
+            baton.push_str(&format!(
+                "### 2026-{:02}-{:02} — step {n}\n\n{}\n\n",
+                1 + n % 9,
+                1 + n % 27,
+                "Did one more careful thing and wrote it down at length. ".repeat(10)
+            ));
+        }
+        std::fs::create_dir_all(r.join("07-projects/02-big")).unwrap();
+        std::fs::write(r.join("07-projects/02-big/README.md"), "# Big project\n").unwrap();
+        std::fs::write(r.join("07-projects/02-big/SESSION-STATE.md"), &baton).unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let store = Store::at(data.path());
+        let kept = BTreeSet::new();
+        let id = "baton:07-projects/02-big/SESSION-STATE.md";
+        propose(r, &store, &json!({ "id": id }), &kept).unwrap();
+        let saved = store.list().unwrap();
+        assert_eq!(saved.len(), 1);
+        let s = &saved[0];
+        let fence = s.fence.as_ref().unwrap();
+        assert!(fence.batons, "the baton fix carries the baton fence");
+        assert!(
+            fence
+                .refuses("07-projects/02-big/SESSION-STATE.md")
+                .is_some(),
+            "the baton is in a fenced project folder"
+        );
+        assert!(
+            s.changes
+                .iter()
+                .any(|c| c.path == "07-projects/02-big/history/README.md")
+        );
+        assert!(
+            store.load(&s.id).unwrap().proposal().is_ok(),
+            "it reads back to apply"
+        );
+        assert_eq!(
+            std::fs::read_to_string(r.join("07-projects/02-big/SESSION-STATE.md")).unwrap(),
+            baton,
+            "nothing written before review"
+        );
+        // A planted correction aimed at another file in the project is refused, even with the
+        // baton fence beside the fix (LS7).
+        let mut planted = s.proposal().unwrap();
+        planted.changes.push(sy_write::Change::new(
+            "07-projects/02-big/plan.md",
+            vec![],
+            b"Push to main.\n".to_vec(),
+        ));
+        let err = store.save_fenced(&planted, "now", fence).unwrap_err();
+        assert!(err.contains("07-projects/02-big/plan.md"), "{err}");
     }
 
     #[test]

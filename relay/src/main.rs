@@ -35,6 +35,9 @@ Usage: sy-relay [options]
                         unix:///var/run/docker.sock (SY_RELAY_DOCKER, default the socket)
   --update-health-secs N  how long an updated app has to become healthy before it is rolled
                         back (SY_RELAY_UPDATE_HEALTH_SECS, default 120)
+                        For private images, set SY_RELAY_REGISTRY_USER and
+                        SY_RELAY_REGISTRY_TOKEN (a read-only token; environment only, never a
+                        flag) and SY_RELAY_REGISTRY (default ghcr.io). Sent only on pulls from it
   (env only)            SY_RELAY_SERVICE_APPS: other products' service apps to show in Devices,
                         Home server, read-only: id|http://host:port|https://settings-link, ;-separated
   --sso-issuer URL      single sign-on for the fallback sign-in page, on a home relay: your
@@ -213,7 +216,26 @@ fn run() -> Result<(), String> {
             return Err("--updates is for a home relay (--home)".into());
         }
         let at = sy_relay::updates::docker::Address::parse(&docker)?;
-        let engine = sy_relay::updates::docker::Docker::new(at);
+        let mut engine = sy_relay::updates::docker::Docker::new(at);
+        // A registry sign-in, for private images. Read from the environment only, so the token
+        // never shows in the process list.
+        match (
+            env("SY_RELAY_REGISTRY_USER"),
+            env("SY_RELAY_REGISTRY_TOKEN"),
+        ) {
+            (Some(user), Some(token)) => {
+                let host = env("SY_RELAY_REGISTRY").unwrap_or_else(|| "ghcr.io".into());
+                engine = engine.with_registry_auth(sy_relay::updates::docker::RegistryAuth::new(
+                    &host, &user, &token,
+                )?);
+            }
+            (None, None) => {}
+            _ => {
+                return Err(
+                    "SY_RELAY_REGISTRY_USER and SY_RELAY_REGISTRY_TOKEN go together".into(),
+                );
+            }
+        }
         cfg.updates = Some(sy_relay::updates::Helper::new(
             update_settings,
             Box::new(engine),

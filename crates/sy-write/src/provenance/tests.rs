@@ -405,6 +405,7 @@ fn a_correction_that_changes_the_lock_stamps_it_and_writes_its_notice_in_one_wri
             fence: Some(crate::store::Fence {
                 by: "Synapse's agent".into(),
                 refuse: vec![],
+                batons: false,
             }),
             record: Some(rec),
             notice: Some(notice),
