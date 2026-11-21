@@ -130,12 +130,13 @@ fn is_cyrillic(c: char) -> bool {
 }
 
 /// A Greek letter that looks like a Latin one in ordinary fonts. Maths letters that don't (`Δ`,
-/// `π`, `σ`, `θ`, `λ`, `α`, `κ`, `τ`…) are left out on purpose.
+/// `π`, `σ`, `θ`, `λ`, `α`, `κ`, `τ`…) are left out on purpose, and so is lowercase `ν` (D276), so
+/// physics like `hν` isn't stopped.
 fn is_greek_lookalike(c: char) -> bool {
     matches!(
         c,
         'Α' | 'Β' | 'Ε' | 'Ζ' | 'Η' | 'Ι' | 'Κ' | 'Μ' | 'Ν' | 'Ο' | 'Ρ' | 'Τ' | 'Υ' | 'Χ'
-            | 'ο' | 'ρ' | 'ν' | 'ι' | 'υ'
+            | 'ο' | 'ρ' | 'ι' | 'υ'
             | '\u{03D2}' // ϒ
             | '\u{037F}' // Ϳ
             | '\u{03F2}' // ϲ
@@ -650,4 +651,11 @@ mod tests {
         );
         assert!(comments("run.sh", t).is_empty());
     }
+}
+
+#[test]
+fn physics_nu_in_prose_passes() {
+    // D276: lowercase ν next to a Latin letter is physics (`hν`), not a look-alike.
+    assert!(!is_greek_lookalike('ν'));
+    assert!(is_greek_lookalike('Ν'));
 }
