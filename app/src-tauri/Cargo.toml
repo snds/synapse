@@ -26,6 +26,10 @@ base64 = "0.22.1"
 # single-instance plugin hands it to the running app instead.
 tauri-plugin-deep-link = "=2.6.1"
 tauri-plugin-single-instance = { version = "=2.5.2", features = ["deep-link"] }
+# The native folder picker for a new workspace's folder (X16 fixes), opened from Rust by the
+# `pick_folder` command: the window gets no dialog permission of its own. Pinned to a release at
+# least two weeks old.
+tauri-plugin-dialog = "=2.8.4"
 sy-service = { path = "../../crates/sy-service" }
 # "Ask first" in the window (D199): the shell itself asks the access process, as its `ui` role.
 sy-access = { path = "../../crates/sy-access" }

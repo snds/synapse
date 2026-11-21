@@ -2,6 +2,7 @@ import type { PrefEntry, Scope } from "@/lib/prefs";
 import { applyChoice, differences, putEntry, type BackupChoice, type BackupStatus } from "@/lib/prefs";
 import { personasFrom, accountsFrom, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { sampleAccess } from "@/mock/access";
+import brand from "@brand/brand.json";
 
 /**
  * Settings in a plain browser (D149–D153): every write lands in memory, so each flow can be tried
@@ -47,6 +48,12 @@ let workspaces: WorkspaceInfo[] = [
   { path: "~/Projects/workspace", name: "workspace", open: true, remote: "github.com/pat/workspace", persona: null, files: 1900 },
   { path: "~/Projects/acme-notes", name: "acme-notes", open: false, remote: "github.com/acme-corp/notes", persona: "acme", files: 214 },
 ];
+/** A workspace Create wrote joins the list, as the service remembers it (X16 fixes). */
+export function rememberWorkspace(path: string): void {
+  if (workspaces.some((w) => w.path === path)) return;
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  workspaces = [...workspaces, { path, name, open: false, remote: null, persona: null, files: 30 }];
+}
 let upkeep: Upkeep = { automatic: true, schedule: "daily", fix_safe: true, last: { at: "2026-10-26T08:53:50-07:00", found: 3, fixed: 2, waiting: 1 } };
 
 let n = 0;
@@ -96,6 +103,12 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
       return accounts;
     case "workspaces":
       return workspaces;
+    case "create_dest":
+    {
+      // The first free folder named for the app in the sample's home folder.
+      const first = `/Users/pat/${brand.name}`;
+      return { home: "/Users/pat", dest: workspaces.some((w) => w.path === first) ? `${first}-2` : first };
+    }
     case "workspace_open":
       workspaces = workspaces.map((w) => ({ ...w, open: w.path === p.path }));
       return workspaces;

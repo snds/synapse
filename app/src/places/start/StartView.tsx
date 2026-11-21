@@ -26,7 +26,7 @@ import type { StartOptions } from "@/generated/StartOptions";
 import type { Spec } from "@/lib/create";
 import { api } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
-import { evidence, index, partRow, shared } from "@/lib/start";
+import { evidence, index, partRow, shared, stepOverline, stepTitle, type FlowStep } from "@/lib/start";
 import { IMPORT_PATH } from "@/places/workspaces/route";
 import { Interview, Setup, hasSavedInterview } from "./InterviewView";
 import { Done, Preview } from "./PreviewView";
@@ -68,16 +68,18 @@ export function StartView() {
  * frame's own page gutters (48 at 1440) hold it; the page adds 72 more, so the content starts at
  * 120 as drawn. With the window buttons over the top row, the lockup starts at 96.
  */
-export function Frame({ step, action, footer, children }: { step?: { current: number; total: number; title: string }; action?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode }) {
+export function Frame({ step, action, footer, children }: { step?: FlowStep; action?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode }) {
   const frame = useAppFrame();
   const own = useTitleBar();
   return (
     <main data-slot="start" className={frame.phone ? "absolute inset-0 flex flex-col overflow-y-auto bg-background" : "col-[1/-1] row-[1/-1] flex min-h-0 flex-col overflow-y-auto bg-background"}>
       <header {...dragRegion(own)} className={`flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line-rule ${frame.phone ? "px-4" : own ? "pl-12" : ""}`}>
         <AppLockup name={brand.name} />
-        {step && <div className="hidden sm:block"><StepsFolio current={step.current} total={step.total} title={step.title} /></div>}
+        {step && !frame.phone && <StepsFolio current={step.current} total={step.total} title={stepTitle(step)} />}
         <div className="flex items-center gap-2">{action}</div>
       </header>
+      {/* A phone has no room in the top row: where the person is goes on its own line under it. */}
+      {step && frame.phone && <div className="border-b border-line-rule px-4 py-3"><StepsFolio current={step.current} total={step.total} title={stepTitle(step)} /></div>}
       <div className="flex flex-1 flex-col gap-10 px-4 pt-10 pb-8 md:px-18">{children}</div>
       {footer && <footer className="sticky bottom-0 flex min-h-19 shrink-0 flex-wrap items-center gap-3 border-t border-line-rule bg-background px-4 py-4 md:px-18">{footer}</footer>}
     </main>
@@ -161,14 +163,16 @@ function Welcome() {
 
 const exit = <Link to="/" className={cn(buttonVariants({ variant: "secondary" }))}>Exit</Link>;
 
+const PERSONAS_STEP: FlowStep = { current: 1, total: 2, title: "Your setup" };
+
 /** SY-85: the nine starter personas, all at once. */
 function Personas() {
   const navigate = useNavigate();
   const options = useQuery(optionsQuery);
   const o = options.data;
   return (
-    <Frame step={{ current: 1, total: 2, title: "Your setup" }} action={exit}>
-      <Head overline="Step 1 of 2 // Your setup" title="Pick a starter persona" line="Pick one. Switch parts on or off afterwards." />
+    <Frame step={PERSONAS_STEP} action={exit}>
+      <Head overline={stepOverline(PERSONAS_STEP)} title="Pick a starter persona" line="Pick one. Switch parts on or off afterwards." />
       {options.isPending ? (
         <Skeleton variant="row" />
       ) : options.isError ? (

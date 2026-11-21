@@ -140,6 +140,7 @@ fn preview_in(method: &str, params: &Value, cx: &sy_source::Context) -> Result<V
             }
             let (plan, shown) = planned(params, cx)?;
             sy_plan::write(&plan, None, dest)?;
+            remember(dest);
             let git = if params.get("git").and_then(Value::as_bool) == Some(false) {
                 Value::Null
             } else {
@@ -157,6 +158,17 @@ fn preview_in(method: &str, params: &Value, cx: &sy_source::Context) -> Result<V
             }))
         }
         other => Err(format!("no method {other}")),
+    }
+}
+
+/// A written workspace joins the ones this device knows, so the workspace menu lists it with no
+/// separate import. A failure to remember it doesn't undo the write; it is said on stderr.
+fn remember(dest: &Path) {
+    if cfg!(test) {
+        return;
+    }
+    if let Err(e) = crate::workspaces::remember(dest) {
+        eprintln!("sy-service: remembering {}: {e}", dest.display());
     }
 }
 
@@ -193,6 +205,7 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
                 return Err("pick a full path for the new workspace".to_owned());
             }
             sy_plan::write(&plan, None, dest)?;
+            remember(dest);
             // A git repository with a first commit, as wsx makes one, unless asked not to.
             let git = if params.get("git").and_then(Value::as_bool) == Some(false) {
                 Value::Null

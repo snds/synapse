@@ -8,6 +8,7 @@ import type { Placement } from "@/generated/Placement";
 import type { Preview } from "@/generated/Preview";
 import type { PreviewRow } from "@/generated/PreviewRow";
 import { startApi } from "@/mock/start";
+import { rememberWorkspace } from "@/mock/settings";
 
 type Plan = { files: { path: string; purpose: string | null; bytes: number }[]; placements: Placement[] };
 
@@ -101,6 +102,7 @@ export function previewApi(method: string, p: Record<string, unknown>): unknown 
       const dest = String(p.dest ?? "");
       if (!/^\//.test(dest)) throw new Error("pick a full path for the new workspace");
       const shown = preview((p.spec ?? {}) as { defaults?: string[] }, (p.keep ?? []) as ItemKey[]);
+      rememberWorkspace(dest);
       return { dest, files: shown.files, errors: [], git: p.git === false ? null : { commit: "3f9c2e1b7d0a4e6f8c2b1a9d7e5f3c1b0a2d4e6f" }, fallbacks: shown.fallbacks };
     }
     default:

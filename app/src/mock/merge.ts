@@ -1,6 +1,7 @@
 // A sample merge for the "Import into this workspace" screen in a plain browser (Stage 3 item
 // 11). Generic content: a small research vault coming into this workspace.
 import type { MergeItem, MergePlan } from "@/lib/merge";
+import { rememberWorkspace } from "@/mock/settings";
 
 const item = (from: string, to: string | null, action: MergeItem["action"], reason: string, over: Partial<MergeItem> = {}): MergeItem => ({
   from, to, node_type: "note", action, choices: [], reason, inbox: false, ...over,
@@ -70,6 +71,7 @@ export function mergeApi(method: string, p: Record<string, unknown>): unknown {
     case "create_write": {
       const dest = String(p.dest ?? "");
       if (!dest.startsWith("/")) throw new Error("pick a full path for the new workspace");
+      rememberWorkspace(dest);
       return { dest, files: 30, errors: [] };
     }
     case "merge_plan": {

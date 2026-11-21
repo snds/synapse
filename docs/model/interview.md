@@ -40,6 +40,21 @@ The agent says each step in its own words, and nothing else.
 The agent never decides what is asked next, and its words never reach the spec.
 With no agent app connected, the interview runs on the script's own words.
 
+## The first skills, drafted from the answers
+
+So the setup visibly reacts to what the person says, an agent drafts their first few skills from their answers.
+In the interview, the answers to "what you use agents for" and "the work you ship" are the input; in the New workspace wizard, "Work and personal" (role, what the work involves, interests).
+
+1. Once the person stops typing (or sends an answer), the app calls `skills_draft {id, about: {role, summary, interests}}`.
+   The run is on the smallest Claude model (`--model haiku` for a Claude Code account; other agent apps keep their own model), with a two-minute limit.
+   The person's words go in as fenced data with the `read` tool's bounds (LS1), each capped at 1,000 characters; the request names only the format: a JSON list of at most five skills.
+2. The app follows the run with `bridge_run`, then `skills_drafted {run}` gives the skills.
+   `sy_plan::draft::parse` reads only a JSON list: names become slugs, texts are cleaned to one line within a length, the pattern skills every workspace has are left out, and at most five are kept.
+3. The drafted skills show on the same screen, and the person can drop any. The kept ones go into Create's spec as hub skills at an intermediate level; `interview_plan` takes them as `skills` and reads them through the same parser again, and the setup's skills row names them.
+
+With no agent app connected, or a run that fails, times out or gives nothing usable, there are no drafted skills and the screen works as before.
+Drafting runs while the person keeps answering, so it adds no waiting to the X16 estimate below.
+
 ## The service's methods
 
 | Method | Gives |
@@ -47,7 +62,9 @@ With no agent app connected, the interview runs on the script's own words.
 | `interview_next {replies}` | The next step, the progress and the minutes left, and the suggestion when there is one |
 | `interview_ask {id, replies}` | The next step, and the run that says it |
 | `interview_said {run}` | The words to show for that run |
-| `interview_plan {replies, name?}` | The spec, the setup's table (`rows`), its size, the closest persona, the files, the Create gate's errors, and about how many tokens an agent reads at each session start |
+| `interview_plan {replies, name?, skills?}` | The spec, the setup's table (`rows`), its size, the closest persona, the files, the Create gate's errors, and about how many tokens an agent reads at each session start |
+| `skills_draft {id, about}` | A run that drafts the first few skills from what the person said (below) |
+| `skills_drafted {run}` | That run's skills, made safe; none when it gave nothing usable |
 
 Writing the setup is `create_write` with the plan's spec, as for a persona.
 
@@ -57,6 +74,7 @@ Writing the setup is `create_write` with the plan's spec, as for a persona.
 The welcome's "Start the interview" opens the interview; it says "Continue the interview" when one is saved.
 The interview is kept in the app window's storage on every change, so "Save and exit" comes back to it.
 "Change something" on SY-84 shows each answer as a field; a change rebuilds the setup from the new words.
+Every start screen says where the person is: the section and the part within it, in the header and the overline ("Step 2 of 4 // About you · question 4 of 7"). On a phone the header's line moves under the top row.
 
 ## The X16 estimate
 

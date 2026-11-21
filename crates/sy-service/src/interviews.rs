@@ -152,7 +152,13 @@ pub fn plan(params: &Value) -> Result<Value, String> {
     };
     // What the person kept from their public work, or the bio they pasted (L6.3).
     let extra = crate::research::extra(params)?;
-    let t = interview::tailor_with(&script, &catalog, &replies, &person, &extra)?;
+    let mut t = interview::tailor_with(&script, &catalog, &replies, &person, &extra)?;
+    // The skills drafted from their answers that the person kept (X16 fixes), made safe again
+    // here: the app sends them back, so they are read as any agent's answer is.
+    if let Some(v) = params.get("skills").filter(|v| !v.is_null()) {
+        let drafted = sy_plan::draft::parse(&v.to_string());
+        sy_plan::draft::add(&mut t, drafted);
+    }
     let mut planned = crate::creates::call("create_plan", &json!({"spec": t.started.spec}))?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let built = sy_plan::create::build(&t.started.spec, &date)?;
@@ -173,6 +179,98 @@ pub fn plan(params: &Value) -> Result<Value, String> {
     planned["named"] = json!(name.is_some());
     planned["complete"] = json!(interview::next(&script, &catalog, &replies).kind == "done");
     Ok(planned)
+}
+
+/// The runs started by `skills_draft`, until their skills are read.
+fn drafts() -> &'static Mutex<std::collections::BTreeSet<String>> {
+    static D: OnceLock<Mutex<std::collections::BTreeSet<String>>> = OnceLock::new();
+    D.get_or_init(Default::default)
+}
+
+/// A draft is a quick pass: the smallest Claude model, and two minutes at most.
+const DRAFT: crate::bridge::RunOptions = crate::bridge::RunOptions {
+    claude_model: Some("haiku"),
+    timeout: Some(std::time::Duration::from_secs(120)),
+};
+
+/// The first few skills from what the person said about their work (X16 fixes):
+///
+/// - `skills_draft {id, about: {role, summary, interests}}`: one run on account `id`, on a small
+///   model, with the person's words fenced as data (LS1). The app follows it with `bridge_run`.
+/// - `skills_drafted {run}`: the skills that run drafted, made safe (`sy_plan::draft::parse`);
+///   none when it failed or gave nothing usable, so the screen carries on without them.
+pub fn skills(
+    bridge: impl FnOnce() -> Result<&'static Bridge, String>,
+    root: &Path,
+    method: &str,
+    params: &Value,
+) -> Result<Value, String> {
+    skills_in(bridge()?, root, method, params)
+}
+
+/// [`skills`], on a given bridge.
+pub fn skills_in(b: &Bridge, root: &Path, method: &str, params: &Value) -> Result<Value, String> {
+    use sy_plan::draft;
+    match method {
+        "skills_draft" => {
+            let account = params
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or("missing parameter id")?;
+            let about: draft::About = match params.get("about") {
+                Some(v) => serde_json::from_value(v.clone())
+                    .map_err(|e| format!("about doesn't read: {e}"))?,
+                None => draft::About::default(),
+            };
+            if about.is_empty() {
+                return Err("nothing to draft skills from yet".to_owned());
+            }
+            let context = draft::context(&about, &|label, text| crate::mcp::bounded(label, text));
+            let scope = Scope {
+                item: None,
+                label: Some("your first skills".to_owned()),
+            };
+            let run = b.start_with(
+                account,
+                root,
+                &draft::request(),
+                scope,
+                Some(context),
+                DRAFT,
+            )?;
+            drafts()
+                .lock()
+                .map_err(|e| e.to_string())?
+                .insert(key(b, &run.id));
+            Ok(json!({"run": run}))
+        }
+        "skills_drafted" => {
+            let id = params
+                .get("run")
+                .and_then(Value::as_str)
+                .ok_or("missing parameter run")?;
+            if !drafts()
+                .lock()
+                .map_err(|e| e.to_string())?
+                .contains(&key(b, id))
+            {
+                return Err(format!(
+                    "run {id} isn't a skills draft this service started"
+                ));
+            }
+            let view = b.run(id).ok_or_else(|| format!("no run {id}"))?;
+            let skills = match (view.state, &view.answer) {
+                (RunState::Running, _) => return Err("The agent is still writing.".to_owned()),
+                (RunState::Done, Some(a)) => draft::parse(a),
+                _ => Vec::new(),
+            };
+            if let Ok(mut all) = drafts().lock() {
+                all.remove(&key(b, id));
+            }
+            Ok(json!({"skills": skills}))
+        }
+        other => Err(format!("no method {other}")),
+    }
 }
 
 /// The `interview_*` methods.

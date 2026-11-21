@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-18",
+ "updated": "2026-11-20",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -1591,6 +1591,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/workspaces.rs",
+   "kinds": {
+    "mention": 11
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-source/src/catalog/bundle.rs",
    "kinds": {
     "mention": 2
@@ -1731,8 +1738,8 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 52,
-    "path": 4
+    "mention": 54,
+    "path": 7
    }
   },
   {
@@ -1943,7 +1950,7 @@
    "root": "repo",
    "path": "docs/model/preview-write.md",
    "kinds": {
-    "mention": 3
+    "mention": 5
    }
   },
   {
@@ -2292,7 +2299,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 90
+    "pinned": 92
    }
   },
   {

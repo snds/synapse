@@ -4,14 +4,15 @@
 
 export type Level = "hobbyist" | "intermediate" | "advanced" | "expert";
 
-export type SkillForm = { title: string; name: string; kind: "hub" | "spoke"; hub: string; level: Level; seniority: string; desc: string; triggers: string };
+export type SkillForm = { title: string; name: string; kind: "hub" | "spoke"; hub: string; level: Level; seniority: string; desc: string; triggers: string; /** Drafted by an agent from the person's own words (X16 fixes). */ drafted?: boolean };
 
 export type Form = {
   name: string;
   handle: string;
   primary: string;
   agents: string[];
-  machines: string;
+  /** The devices the app will be installed on: each names itself when it signs in. */
+  devices: Device[];
   context: "personal-solo" | "work";
   separation: "walled" | "blended";
   role: string;
@@ -36,6 +37,36 @@ export type Spec = {
   defaults?: string[];
 };
 
+/** The devices question (X16 fixes): how many, then each one's system and what it is for. */
+export type Platform = "macos" | "windows" | "linux";
+export type DeviceUse = "personal" | "work" | "other";
+export type Device = { platform: Platform; use: DeviceUse };
+
+export const PLATFORMS: { id: Platform; label: string }[] = [
+  { id: "macos", label: "macOS" },
+  { id: "windows", label: "Windows" },
+  { id: "linux", label: "Linux" },
+];
+export const USES: { id: DeviceUse; label: string }[] = [
+  { id: "personal", label: "Personal" },
+  { id: "work", label: "Work" },
+  { id: "other", label: "Other" },
+];
+export const MAX_DEVICES = 6;
+
+/** The list grown or cut to `n` devices, keeping those already described; a new one copies the last. */
+export function resize(devices: Device[], n: number): Device[] {
+  const count = Math.max(1, Math.min(MAX_DEVICES, Math.round(n) || 1));
+  const out = devices.slice(0, count);
+  while (out.length < count) out.push({ ...(out[out.length - 1] ?? { platform: "macos", use: "personal" }) });
+  return out;
+}
+
+/** The profile's `surfaces.devices`: each device as `<system>-<use>`, in an inline list. */
+export function devicesValue(devices: Device[]): string {
+  return `[${devices.map((d) => `${d.platform}-${d.use}`).join(", ")}]`;
+}
+
 export const STEPS = ["You", "Apps and devices", "Work and personal", "Skills", "Projects", "How you like to work", "Review and write"] as const;
 
 export const APPS: { id: string; label: string }[] = [
@@ -47,6 +78,20 @@ export const APPS: { id: string; label: string }[] = [
   { id: "windsurf", label: "Windsurf" },
 ];
 
+/**
+ * The skills with a new draft in place of the last one: the person's own skills stay, and a drafted
+ * skill whose name one of theirs already has is left out. `dropped` names drafted skills the
+ * person removed, which a later draft doesn't bring back.
+ */
+export function withDrafted(skills: SkillForm[], drafted: { name: string; desc: string; triggers: string }[], dropped: ReadonlySet<string> = new Set()): SkillForm[] {
+  const own = skills.filter((s) => !s.drafted);
+  const taken = new Set(own.map((s) => s.name || slug(s.title)));
+  const fresh = drafted
+    .filter((d) => !taken.has(d.name) && !dropped.has(d.name))
+    .map((d): SkillForm => ({ ...emptySkill(), title: d.name, name: d.name, desc: d.desc, triggers: d.triggers, drafted: true }));
+  return [...own, ...fresh];
+}
+
 /** A name as a folder: lowercase letters, digits and hyphens. */
 export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -54,7 +99,7 @@ export function slug(s: string): string {
 
 export function emptyForm(): Form {
   return {
-    name: "", handle: "", primary: "claude", agents: ["claude"], machines: "laptop", context: "personal-solo", separation: "walled",
+    name: "", handle: "", primary: "claude", agents: ["claude"], devices: [{ platform: "macos", use: "personal" }], context: "personal-solo", separation: "walled",
     role: "", summary: "", interests: "", skills: [], projects: "", tone: "", audience: "", banned: "",
   };
 }
@@ -70,7 +115,7 @@ const inline = (xs: string[]) => `[${xs.join(", ")}]`;
 export function toSpec(f: Form): Spec {
   const set: Record<string, string> = { context: f.context, "lifecycle.separation": f.separation, "surfaces.primary": f.primary };
   if (f.agents.length) set["surfaces.agents"] = inline(f.agents);
-  if (list(f.machines).length) set["surfaces.machines"] = inline(list(f.machines));
+  if (f.devices.length) set["surfaces.devices"] = devicesValue(f.devices);
   if (f.role.trim()) set["contexts.work.role"] = f.role.trim();
   if (f.summary.trim()) set["contexts.work.summary"] = f.summary.trim();
   if (list(f.interests).length) set["contexts.personal.interests"] = inline(list(f.interests).map(slug));

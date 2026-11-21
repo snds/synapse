@@ -1122,6 +1122,20 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         "create_plan" | "create_write" => {
             crate::creates::call(&req.method, &req.params).map_err(failed)
         }
+        // The workspaces this device knows, switching the open one, and where a new one goes by
+        // default (X16 fixes). Before the Workspace place's `workspace_` methods below.
+        "workspaces" | "workspace_open" | "create_dest" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let files = shared.last_report.lock().map_err(failed)?.seen as u64;
+            crate::workspaces::api(&req.method, &req.params, &root, Some(files)).map_err(failed)
+        }
+        // Draft the first few skills from what the person said about their work (X16 fixes): one
+        // short run on a small model, through the bridge.
+        "skills_draft" | "skills_drafted" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::interviews::skills(crate::bridge::here, &root, &req.method, &req.params)
+                .map_err(failed)
+        }
         "start_options" | "start_plan" => {
             crate::creates::start(&req.method, &req.params).map_err(failed)
         }

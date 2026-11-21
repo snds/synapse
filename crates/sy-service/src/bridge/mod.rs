@@ -371,6 +371,15 @@ fn now() -> String {
 /// Opens Synapse's tools on a workspace, for an agent the bridge talks to itself.
 pub type OpenTools = dyn Fn(&Path) -> Result<Box<dyn ToolHost>, String> + Send + Sync;
 
+/// One run's own limits, over the bridge's.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunOptions {
+    /// The model a Claude Code account runs with for this run (`haiku`); other kinds keep theirs.
+    pub claude_model: Option<&'static str>,
+    /// A shorter time limit than the bridge's.
+    pub timeout: Option<Duration>,
+}
+
 /// The bridge: its accounts, and the runs it started.
 pub struct Bridge {
     /// Its folder in the service's data folder: `accounts.json` and `runs/`.
@@ -760,7 +769,33 @@ impl Bridge {
         scope: Scope,
         context: Option<String>,
     ) -> Result<RunView, String> {
-        let a = self.account(account)?;
+        self.start_with(
+            account,
+            workspace,
+            request,
+            scope,
+            context,
+            RunOptions::default(),
+        )
+    }
+
+    /// [`Bridge::start_packed`] with a run's own limits: a smaller model on a Claude Code
+    /// account, and a shorter time limit. For a quick pass, such as drafting the first skills.
+    pub fn start_with(
+        &self,
+        account: &str,
+        workspace: &Path,
+        request: &str,
+        scope: Scope,
+        context: Option<String>,
+        options: RunOptions,
+    ) -> Result<RunView, String> {
+        let mut a = self.account(account)?;
+        if a.kind == Kind::ClaudeCode
+            && let Some(m) = options.claude_model
+        {
+            a.model = Some(m.to_owned());
+        }
         if !a.kind.runs() {
             return Err(format!(
                 "{} runs on its own: add Synapse's tools to it (the entry), then ask it there",
@@ -804,7 +839,9 @@ impl Bridge {
         if let Ok(mut runs) = self.runs.lock() {
             runs.insert(id, run.clone());
         }
-        let timeout = self.timeout;
+        let timeout = options
+            .timeout
+            .map_or(self.timeout, |t| t.min(self.timeout));
         let ws = workspace.to_path_buf();
         if let Some(launch) = launch {
             let input = match &context {
