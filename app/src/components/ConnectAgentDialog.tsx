@@ -137,7 +137,7 @@ function Body({ flow }: { flow: SigninFlow }) {
     case "ready":
       return (
         <div className="flex flex-col">
-          <p className="type-body pb-4">Use your own {f.label} sign-in. Synapse never sees your password or token.</p>
+          <p className="type-body pb-4">{`Use your own ${f.label} sign-in. Synapse never sees your password or token.`}</p>
           <FieldRow size="stacked" label="Account">{f.account}</FieldRow>
           <FieldRow size="stacked" label="Signs in at">{f.signs_in_at}</FieldRow>
           <FieldRow size="stacked" label="Runs on this computer">{f.command}</FieldRow>
