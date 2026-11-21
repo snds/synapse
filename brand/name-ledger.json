@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-20",
+ "updated": "2026-11-21",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -1814,7 +1814,7 @@
    "root": "repo",
    "path": "deploy/unraid/synapse-relay.xml",
    "kinds": {
-    "path": 17
+    "path": 18
    }
   },
   {
@@ -1980,6 +1980,14 @@
    "path": "docs/model/seed-provenance.md",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/server-updates.md",
+   "kinds": {
+    "mention": 1,
+    "path": 1
    }
   },
   {
@@ -2299,7 +2307,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 92
+    "pinned": 98
    }
   },
   {
@@ -2446,7 +2454,7 @@
    "root": "repo",
    "path": "docs/stage-l/DESIGN-L.md",
    "kinds": {
-    "mention": 10,
+    "mention": 11,
     "path": 2
    }
   },
@@ -2454,7 +2462,7 @@
    "root": "repo",
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
-    "mention": 6,
+    "mention": 8,
     "path": 1
    }
   },
@@ -2683,7 +2691,7 @@
    "root": "repo",
    "path": "relay/src/main.rs",
    "kinds": {
-    "mention": 4
+    "mention": 5
    }
   },
   {
@@ -2706,6 +2714,13 @@
    "path": "relay/src/signin.rs",
    "kinds": {
     "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/updates/catalog.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
