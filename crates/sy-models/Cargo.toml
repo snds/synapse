@@ -1,0 +1,24 @@
+[package]
+name = "sy-models"
+description = "The local model files (L6.12, D273/D274): the resource check, the pinned download and the removal rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
+directories = "6.0.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+# Memory and free disk only: no process, network, user or GPU listing.
+sysinfo = { version = "0.40.1", default-features = false, features = ["system", "disk"] }
+# The download, from one fixed release address. No cookies, no sign-in.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
