@@ -13,7 +13,7 @@ import { useWorkspaceList, useWorkspaceSwitch } from "./workspaces";
 const IMPORTS = hrefTo("/import");
 const MANAGE = hrefTo("/settings", { section: "workspace" });
 const IMPORT_A_FOLDER = hrefTo("/import", { new: "1" });
-const NEW_WORKSPACE = hrefTo("/create");
+const NEW_WORKSPACE = hrefTo("/start");
 
 /** Goes to an address inside the app, for a row that is a menu item and so can't be a link. */
 const go = (href: string) => () => void (window.location.hash = href.slice(1));

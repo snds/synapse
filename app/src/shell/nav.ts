@@ -67,7 +67,7 @@ export const placeLabel = (p: Place): string => ITEMS.find((i) => i.id === p)?.l
 export const ADDRESS: Record<Place, string> = {
   home: "/", library: "/library", graph: "/graph", skills: "/skills", health: "/health", harnesses: "/harnesses",
   projects: "/projects", history: "/history", personas: "/personas", agents: "/agents", settings: "/settings",
-  search: "/search", welcome: "/welcome", create: "/create", import: "/import", merge: "/merge",
+  search: "/search", welcome: "/welcome", create: "/start", import: "/import", merge: "/merge",
   devices: "/devices",
   sources: "/sources",
   workspace: "/workspace",
