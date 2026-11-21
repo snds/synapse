@@ -37,6 +37,13 @@
   },
   {
    "root": "repo",
+   "path": "PROJECT.md",
+   "kinds": {
+    "mention": 7
+   }
+  },
+  {
+   "root": "repo",
    "path": "README.md",
    "kinds": {
     "path": 3,
@@ -2341,7 +2348,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 98
+    "pinned": 106
    }
   },
   {
@@ -2496,7 +2503,7 @@
    "root": "repo",
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
-    "mention": 6,
+    "mention": 10,
     "path": 1
    }
   },

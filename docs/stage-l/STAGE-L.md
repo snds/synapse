@@ -228,12 +228,12 @@ service, its upkeep and health checks. Warpcore takes over coordination. The wor
 brain a clean, versioned service Warpcore and other chat apps can call, splits the coordination
 code out so Warpcore can own it, and plans the testing debt the doc-pack adoption found. Warpcore's
 plan depends on these ids ([IMPLEMENTATION_PLAN.md](https://github.com/snds/warpcore/blob/claude/warpcore-agent-chat-analysis-1219f8/IMPLEMENTATION_PLAN.md)). Threat review
-first: [security-review.md](security-review.md#phase-l8-threats-2026-11-21) LS21–LS28. Every
+first: [security-review.md](security-review.md#phase-l8-threats-2026-11-21) LS22–LS29. Every
 screen changed here is designed in Figma before its build item (Sean's rule, 2026-11-16).
 
 | # | Item | Where | Depends on | Design | Days |
 |---|---|---|---|---|---|
-| L8.0 | **Phase start:** this table, the exit tests X20–X25, the threat review lines LS21–LS28 | `docs/stage-l/` | — | — | 1 |
+| L8.0 | **Phase start:** this table, the exit tests X20–X25, the threat review lines LS22–LS29 | `docs/stage-l/` | — | — | 1 |
 | L8.1 | **Split `sy-hub`** into a coordination crate (registry, leases, scoring, handoffs, event stream, transport, pairing, phone, relay client) and a brain crate (homes, asks, order, work, seen). Cut the two ties: `order.rs` reading live claims, and `handoff.rs` writing the baton directly (X20) | `crates/sy-hub` | L8.0, L5d.1, L5d.2 | — | 8 |
 | L8.2 | **Brain API v2:** versioned, on the local socket and the remote transport, signed by device keys; `hello` reports the version (X21) | `sy-service` | L8.1 | — | 6 |
 | L8.3 | **Scoped context with line citations:** a request names a project, a set of items or none; the answer cites file and line (X21) | `sy-service`, `sy-route` | L8.2 | — | 4 |
