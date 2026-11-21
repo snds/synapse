@@ -79,7 +79,7 @@ export function createRows(canCreateSkill: boolean): CreateRow[] {
   const rows: CreateRow[] = [];
   if (canCreateSkill) rows.push({ id: "skill", label: "New skill", icon: "skill-level" });
   rows.push({ id: "import", label: "Import a folder", icon: "folder", href: "#/import?new=1" });
-  rows.push({ id: "workspace", label: "New workspace", icon: "add", href: "#/create" });
+  rows.push({ id: "workspace", label: "New workspace", icon: "add", href: "#/start" });
   return rows;
 }
 
