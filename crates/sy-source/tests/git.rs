@@ -134,6 +134,8 @@ fn follows_the_sources_ref() {
     assert!(!paths(&l).contains(&"skills/brainstorming"));
 }
 
+// Making a link needs admin rights on Windows, so this runs on macOS and Linux.
+#[cfg(unix)]
 #[test]
 fn a_symlink_in_a_repository_arrives_as_a_plain_file() {
     let t = tempfile::tempdir().unwrap();
