@@ -33,27 +33,17 @@
 
 use std::collections::BTreeMap;
 
-use crate::facts::label_key;
+use sy_write::baton_fix::{INDEX_NOTE, MONTH_NOTE, OLD_POINTER, label_key};
+pub use sy_write::baton_fix::{
+    NAV, POINTER, STANDING, is_baton, is_index, is_month, loses, month_name,
+};
+
 use crate::{Issue, Severity, Snapshot};
 
 /// A baton's size limit in bytes: about three thousand tokens, a quick read.
 pub const LIMIT: usize = 12 * 1024;
 /// History entries the baton keeps (the newest by date).
 pub const KEEP: usize = 5;
-
-/// The baton's standing fields (D57), which always stay.
-const STANDING: [&str; 10] = [
-    "tldr",
-    "current_focus",
-    "working_set",
-    "last_action",
-    "next_action",
-    "open_decisions",
-    "blocked_on",
-    "in_flight",
-    "agent_thread",
-    "naming_rule_standing",
-];
 
 /// Words that say a log entry is finished.
 const DONE: [&str; 9] = [
@@ -67,48 +57,6 @@ const DONE: [&str; 9] = [
     "completed",
     "finished",
 ];
-
-/// A pointer the baton keeps once history has moved: to the long-term tier's index.
-pub const POINTER: &str = "_Older entries are in [history/README.md](history/README.md), the long-term tier, by month; the app's Projects timeline joins them with this file._";
-/// The pointer's first wording, replaced wherever it's found.
-const OLD_POINTER: &str = "_Older entries are in [history/](history/), by month; the app's Projects timeline joins them with this file._";
-/// Each month file's links back to the index and the baton. The workspace's own
-/// `build-history-index.py` writes the same words, so neither rewrites the other.
-pub const NAV: &str = "_[Index](README.md) · [The baton](../SESSION-STATE.md) · long-term tier_";
-
-/// A baton the checks look after: a project's own, or a scoped one deeper in it. Not one in the
-/// archive, in a history folder, or in tool state (a worktree's copy).
-pub fn is_baton(path: &str) -> bool {
-    let named = path == "SESSION-STATE.md" || path.ends_with("/SESSION-STATE.md");
-    let skipped = path.split('/').any(|p| {
-        matches!(
-            p,
-            "_archive" | "history" | ".claude" | ".git" | "node_modules"
-        )
-    });
-    named && !skipped
-}
-
-/// A month file of a baton's history: `…/history/YYYY-MM.md`.
-pub fn is_month(path: &str) -> bool {
-    let Some((dir, name)) = path.rsplit_once('/') else {
-        return false;
-    };
-    (dir == "history" || dir.ends_with("/history")) && month_name(name)
-}
-
-/// `YYYY-MM.md`.
-fn month_name(name: &str) -> bool {
-    let Some(stem) = name.strip_suffix(".md") else {
-        return false;
-    };
-    let b = stem.as_bytes();
-    b.len() == 7
-        && b[4] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || c.is_ascii_digit())
-}
 
 /// The first `YYYY-MM-DD` in a line.
 fn date_in(s: &str) -> Option<String> {
@@ -564,12 +512,9 @@ pub fn split(text: &str) -> Split {
 
 /// A month's history file: what was there, then the moved entries it doesn't already hold.
 pub fn month_file(existing: Option<&str>, month: &str, entries: &[String]) -> String {
-    let mut out = existing.map(str::to_owned).unwrap_or_else(|| {
-        format!(
-            "# History, {month}\n\n{NAV}\n\n_Moved here from [SESSION-STATE.md](../SESSION-STATE.md) when it outgrew {} KB. Newest first. The app's Projects timeline joins this file with the baton._\n",
-            LIMIT / 1024
-        )
-    });
+    let mut out = existing
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("# History, {month}\n\n{NAV}\n\n{MONTH_NOTE}\n"));
     for e in entries {
         if out.contains(e.trim()) {
             continue;
@@ -678,7 +623,7 @@ pub fn index(title: &str, months: &BTreeMap<String, String>) -> String {
     let mut lines = vec![
         format!("# History — {title}"),
         String::new(),
-        "_The long-term tier of [the baton](../SESSION-STATE.md): what it moved out once it passed 12 KB. Generated; don't edit by hand. Newest month first._".to_owned(),
+        INDEX_NOTE.to_owned(),
     ];
     for (month, text) in months.iter().rev() {
         let found = entries(text);
@@ -695,75 +640,6 @@ pub fn index(title: &str, months: &BTreeMap<String, String>) -> String {
         lines.extend(found.into_iter().map(|e| format!("- {e}")));
     }
     lines.join("\n") + "\n"
-}
-
-/// A text's words, lower-cased, with how often each appears.
-fn words(text: &str) -> BTreeMap<String, usize> {
-    let mut out = BTreeMap::new();
-    for w in text
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .filter(|w| !w.is_empty())
-    {
-        *out.entry(w.to_lowercase()).or_insert(0) += 1;
-    }
-    out
-}
-
-/// A baton's standing fields (the ones that always stay), as they read.
-fn standing(text: &str) -> BTreeMap<String, String> {
-    crate::facts::baton_fields(text)
-        .into_iter()
-        .filter(|(k, _)| STANDING.contains(&k.as_str()))
-        .collect()
-}
-
-/// Why a baton fix would lose context, or `None` when it keeps all of it (D100). The changes are
-/// one fix's files: batons, their month files and their indexes. Every word of the batons and
-/// month files before is still in them after, as many times; each baton's standing fields read
-/// the same; and nothing else changes. The index (`history/README.md`) is generated from the
-/// month files, so it doesn't count.
-pub fn loses(changes: &[sy_write::Change]) -> Option<String> {
-    let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
-    for c in changes {
-        let is_index = c.path.ends_with("/history/README.md") || c.path == "history/README.md";
-        if is_index {
-            continue;
-        }
-        if !is_baton(&c.path) && !is_month(&c.path) {
-            return Some(format!(
-                "{} isn't a baton or a month of its history",
-                c.path
-            ));
-        }
-        let (b, a) = (
-            String::from_utf8_lossy(&c.before),
-            String::from_utf8_lossy(&c.after),
-        );
-        if is_baton(&c.path) && standing(&b) != standing(&a) {
-            return Some(format!("{}: a standing field would change", c.path));
-        }
-        for (w, n) in words(&b) {
-            *before.entry(w).or_insert(0) += n;
-        }
-        for (w, n) in words(&a) {
-            *after.entry(w).or_insert(0) += n;
-        }
-    }
-    let missing: Vec<String> = before
-        .iter()
-        .filter(|(w, n)| after.get(*w).copied().unwrap_or(0) < **n)
-        .map(|(w, _)| w.clone())
-        .collect();
-    if missing.is_empty() {
-        return None;
-    }
-    let shown: Vec<&str> = missing.iter().take(5).map(String::as_str).collect();
-    Some(format!(
-        "{} {} would be lost ({})",
-        missing.len(),
-        if missing.len() == 1 { "word" } else { "words" },
-        shown.join(", ")
-    ))
 }
 
 /// A month file with its back-links under its first heading, once. `build-history-index.py`

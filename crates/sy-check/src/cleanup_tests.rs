@@ -406,6 +406,8 @@ fn a_move_a_baton_trim_and_a_relink_are_each_a_proposal() {
         "{:?}",
         p.changes.iter().map(|c| &c.path).collect::<Vec<_>>()
     );
+    // The fix passes the guard the fence runs on it (D276): text moved word for word.
+    assert_eq!(sy_write::baton_fix::moves_only(&p.changes), None);
 
     let to = by_id(
         &s,

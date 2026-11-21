@@ -28,54 +28,9 @@ pub struct Resolved {
     pub value: String,
 }
 
-/// A baton label as a field name: `Next action` is `next_action`.
-pub fn label_key(label: &str) -> String {
-    let l = label.trim().to_lowercase();
-    match l.as_str() {
-        "tl;dr (for future agent)" | "tl;dr" => return "tldr".to_owned(),
-        "in-flight / do-not-touch" => return "in_flight".to_owned(),
-        _ => {}
-    }
-    let mut out = String::new();
-    for c in l.chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c);
-        } else if !out.ends_with('_') {
-            out.push('_');
-        }
-    }
-    out.trim_matches('_').to_owned()
-}
-
-/// The labeled bullets of a baton's Live handoff section, as fields.
-pub fn baton_fields(text: &str) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    let mut inside: Option<usize> = None;
-    for line in text.lines() {
-        let level = line.chars().take_while(|&c| c == '#').count();
-        if level > 0 && line[level..].starts_with(' ') {
-            if line.to_lowercase().contains("live handoff") {
-                inside = Some(level);
-                continue;
-            }
-            if inside.is_some_and(|l| level <= l) {
-                inside = None;
-            }
-        }
-        if inside.is_none() {
-            continue;
-        }
-        let Some(rest) = line.strip_prefix("- **") else {
-            continue;
-        };
-        let Some((label, value)) = rest.split_once("**") else {
-            continue;
-        };
-        let value = value.strip_prefix(':').unwrap_or(value).trim();
-        out.insert(label_key(label), value.to_owned());
-    }
-    out
-}
+/// A baton label as a field name, and a baton's Live handoff fields: in the writer, so its
+/// fence can check a baton fix (D276).
+pub use sy_write::baton_fix::{baton_fields, label_key};
 
 /// The byte range of a Live handoff bullet's value (after `**Label**:` and its spaces, to the end
 /// of the line), for an update in place.
