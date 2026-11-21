@@ -79,6 +79,31 @@ fn connect(client: &str) -> Result<Client, String> {
     }
 }
 
+/// The system's folder picker, opened in `start` (the home folder, as the screen asks), with a
+/// button to make a new folder. The folder chosen, or nothing when the person cancels (X16 fixes).
+#[tauri::command]
+async fn pick_folder(
+    app: tauri::AppHandle,
+    start: Option<String>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut d = app
+            .dialog()
+            .file()
+            .set_title("Choose a folder for the workspace")
+            .set_can_create_directories(true);
+        if let Some(s) = start.filter(|s| std::path::Path::new(s).is_dir()) {
+            d = d.set_directory(s);
+        }
+        d.blocking_pick_folder()
+            .and_then(|p| p.into_path().ok())
+            .map(|p| p.display().to_string())
+    })
+    .await
+    .map_err(|e| format!("the folder picker didn't finish: {e}"))
+}
+
 /// The service methods the window may call, and nothing else (threat T2).
 const ALLOWED: &[&str] = &[
     "overview",
@@ -106,6 +131,13 @@ const ALLOWED: &[&str] = &[
     "project_checks",
     "session_pin",
     // Pairing (L5.13, SY-73): the code, the words, the answer, the 24-hour undo, the roster.
+    // The workspaces this device knows, opening one, and a new one's default folder (X16 fixes).
+    "workspaces",
+    "workspace_open",
+    "create_dest",
+    // The first skills drafted from what the person said about their work (X16 fixes).
+    "skills_draft",
+    "skills_drafted",
     "pair_start",
     "pair_state",
     "pair_confirm",
@@ -860,6 +892,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        // The folder picker (X16 fixes), used only from Rust by `pick_folder`.
+        .plugin(tauri_plugin_dialog::init())
         // Tauri's updater, set up from Rust: `plugins.updater` in tauri.conf.json holds only what
         // it can't take from code. The window gets no updater permission; the kit drives it.
         .plugin(updates_kit::plugin())
@@ -878,6 +912,7 @@ pub fn run() {
             pw_save,
             pw_second_approval,
             title_double_click,
+            pick_folder,
             update_commands::update_status,
             update_commands::update_check,
             update_commands::update_restart,

@@ -105,6 +105,7 @@ pub mod upkeep;
 pub mod views;
 pub mod watch;
 pub mod workspace;
+pub mod workspaces;
 
 use std::sync::{Arc, Mutex};
 

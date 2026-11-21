@@ -5,9 +5,10 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatNavCount } from "@unicron/ui";
-import { laterWhy, useWorkspaces } from "@/components/settings/store";
+import { useWorkspaces } from "@/components/settings/store";
 import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
-import { overviewQuery, sampleOnly } from "@/lib/engine";
+import { overviewQuery } from "@/lib/engine";
+import { openWorkspace } from "@/lib/new-workspace";
 import { useNavCounts } from "@/shared/hooks";
 
 export type WorkspaceSwitch = {
@@ -27,20 +28,15 @@ export function WorkspaceSwitchProvider({ children }: { children: React.ReactNod
   const queries = useQueryClient();
   const [opening, setOpening] = useState<string | null>(null);
   const [failed, setFailed] = useState<WorkspaceSwitch["failed"]>(null);
-  const why = laterWhy("Switching workspaces");
   const open = useCallback(
     async (w: WorkspaceInfo) => {
       // A disabled row never calls this; a stray call changes nothing.
-      if (why || w.open) return false;
+      // Every workspace in the list can be opened: the service restarts on the one picked (X16 fixes).
+      if (w.open) return false;
       setFailed(null);
       setOpening(w.name);
       try {
-        // The service can't open another workspace yet (`why` above), so only the browser's sample answers this.
-        await sampleOnly<WorkspaceInfo[]>("workspace_open", { path: w.path });
-        await Promise.all([
-          queries.invalidateQueries({ queryKey: ["workspaces"] }),
-          queries.invalidateQueries({ queryKey: overviewQuery.queryKey }),
-        ]);
+        await openWorkspace(queries, w.path);
         return true;
       } catch (e) {
         // Nothing was opened: the workspace on screen is still the open one.
@@ -50,9 +46,9 @@ export function WorkspaceSwitchProvider({ children }: { children: React.ReactNod
         setOpening(null);
       }
     },
-    [queries, why],
+    [queries],
   );
-  const value = useMemo(() => ({ opening, failed, why, open }), [opening, failed, why, open]);
+  const value = useMemo(() => ({ opening, failed, why: undefined, open }), [opening, failed, open]);
   return <SwitchContext.Provider value={value}>{children}</SwitchContext.Provider>;
 }
 

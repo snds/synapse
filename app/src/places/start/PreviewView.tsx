@@ -14,7 +14,7 @@
 // its label), and the QR Block (QrCode with its line under it, as on Pair a phone).
 import { useEffect, useMemo, useRef, useState } from "react";
 import brand from "@brand/brand.json";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Badge, Button, Checkbox, CodeBlock, EmptyState, ListRow, NeedsYou, QrCode, SectionHeader, Skeleton, Table, TableBody, TableCell, TableRow, TextField, buttonVariants, cn,
@@ -29,9 +29,11 @@ import type { Preview as PreviewData } from "@/generated/Preview";
 import type { PreviewRow } from "@/generated/PreviewRow";
 import type { StartOptions } from "@/generated/StartOptions";
 import type { Spec } from "@/lib/create";
+import { FolderField } from "@/components/FolderField";
 import { api } from "@/lib/engine";
+import { openWorkspace } from "@/lib/new-workspace";
 import { GROUP_TITLE, badgeOf, copiesOf, fetchLine, files, fromOf, isFullPath, keyId, keyOf, kept, paneLabel, summary, writtenLine } from "@/lib/preview";
-import { isPick } from "@/lib/start";
+import { isPick, stepOverline, type FlowStep } from "@/lib/start";
 import { PATH as DEVICES_PATH } from "@/places/devices/route";
 import { mmss } from "@/places/devices/pair-words";
 import { useInterviewPreview } from "./InterviewView";
@@ -104,8 +106,15 @@ export function Preview({ pick }: { pick: string }) {
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   });
+  const queries = useQueryClient();
+  // Written, then opened: the new workspace is in the menu and selected before the last step.
   const write = useMutation({
-    mutationFn: () => api<Written>("start_write", { spec, keep, dest: dest.trim(), git }),
+    mutationFn: async () => {
+      const w = await api<Written>("start_write", { spec, keep, dest: dest.trim(), git });
+      // Written either way: a workspace that doesn't open now is still in the menu.
+      await openWorkspace(queries, w.dest).catch(() => undefined);
+      return w;
+    },
     onSuccess: (w) => void navigate({ to: PATH, search: { view: "done", dest: w.dest, files: w.files, ...(w.git?.commit ? { commit: w.git.commit } : {}) } }),
   });
 
@@ -121,7 +130,8 @@ export function Preview({ pick }: { pick: string }) {
   });
   const failed = fetches.done.filter((f) => f.state === "failed");
   const persona = options.data?.personas.find((x) => x.id === pick);
-  const step = interview ? { current: 4, total: 4, title: "Preview" } : { current: 2, total: 2, title: "Preview" };
+  // Two parts: the name for the contract, then the files and where they go.
+  const step: FlowStep = { ...(interview ? { current: 4, total: 4 } : { current: 2, total: 2 }), title: "Preview", sub: { current: given ? 2 : 1, total: 2 } };
   const back = interview ? "setup" : pick === "blank" ? "blank" : "personas";
   const canWrite = !!p && !preview.isFetching && isFullPath(dest) && !write.isPending;
 
@@ -138,7 +148,7 @@ export function Preview({ pick }: { pick: string }) {
       }
     >
       <Head
-        overline={`Step ${step.current} of ${step.total} // Preview`}
+        overline={stepOverline(step, "part")}
         title="Every file it will write"
         line={p ? summary(p.files, dest, git) : interview ? "Your tailored setup." : (persona?.name ?? (pick === "blank" ? "A blank workspace." : pick))}
       />
@@ -227,13 +237,7 @@ export function Preview({ pick }: { pick: string }) {
               <Checkbox checked={git} onCheckedChange={(on) => setGit(on === true)} />
               Make a first commit
             </label>
-            <TextField
-              label="Where it goes"
-              helper="A full path to a new or empty folder."
-              value={dest}
-              onChange={(e) => setDest(e.target.value)}
-              placeholder={`/Users/you/Projects/${spec?.id ?? "my"}-workspace`}
-            />
+            <FolderField value={dest} onChange={setDest} />
             {p.errors.length > 0 && <p className="type-caption text-text-secondary">{`The checks find ${p.errors.length} ${p.errors.length === 1 ? "issue" : "issues"} in this workspace.`}</p>}
             {write.isError && <p role="alert" className="type-caption text-critical-text">{`Nothing written: ${String(write.error)}`}</p>}
           </aside>

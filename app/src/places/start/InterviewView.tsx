@@ -19,7 +19,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import brand from "@brand/brand.json";
 import {
-  Button, ChatMessage, Composer, EmptyState, Metric, Progress as Meter, SectionHeader, Skeleton, Step, Steps, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextField, Tile, buttonVariants, cn,
+  Button, ChatMessage, Composer, EmptyState, ListRow, Metric, Progress as Meter, SectionHeader, Skeleton, Step, Steps, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextField, Tile, buttonVariants, cn,
 } from "@unicron/ui";
 import type { BridgeAccount } from "@/generated/BridgeAccount";
 import type { BridgeRun } from "@/generated/BridgeRun";
@@ -35,6 +35,9 @@ import {
   PART_LABEL, answer, ask, changed, closestLine, fromCell, isAsked, load, meta, minutesLeft, questionLine, repliesOf, save, share, shortCount, skillsLine, stepKey, storage, thread, topicStep, type Session,
 } from "@/lib/interview";
 import { counted } from "@/lib/remedy";
+import { kept, loadSkills, saveSkills, skillsParam, type KeptSkills } from "@/lib/interview-skills";
+import { useSkillDraft } from "@/lib/skill-draft";
+import { stepOverline, type FlowStep } from "@/lib/start";
 import { extraOf, linksIn, load as loadResearch } from "@/lib/research";
 import { Frame, Head } from "./StartView";
 import { PATH } from "./route";
@@ -59,7 +62,8 @@ const optionsQuery = { queryKey: ["start_options"], queryFn: () => api<StartOpti
 
 // What the person kept from "Research my public work" (L6.3, SY-83), or their pasted bio, goes
 // with the replies; nothing else from that step reaches the setup.
-export const interviewPlanQuery = (replies: ReturnType<typeof repliesOf>, name = "", extra = extraOf(loadResearch(storage()))) => ({
+// The skills drafted from the answers that the person kept go too (X16 fixes).
+export const interviewPlanQuery = (replies: ReturnType<typeof repliesOf>, name = "", extra = { ...extraOf(loadResearch(storage())), ...skillsParam(loadSkills(storage())) }) => ({
   queryKey: ["interview_plan", replies, name, extra],
   queryFn: () => api<InterviewPlan>("interview_plan", { ...(name ? { replies, name } : { replies }), ...extra }),
   staleTime: Infinity,
@@ -138,10 +142,13 @@ export function Interview() {
   const done = step?.kind === "done";
   const suggested = step?.suggest ? options.data?.personas.find((p) => p.id === step.suggest?.persona) : undefined;
   const p = step?.progress;
+  const skills = useDraftedSkills(replies);
+  // Where the person is: the section, and the question within it.
+  const at: FlowStep = { current: 2, total: 4, title: "About you", ...(p ? { sub: { current: done ? p.total : p.current, total: p.total } } : {}) };
 
   return (
     <Frame
-      step={{ current: 2, total: 4, title: "About you" }}
+      step={at}
       action={<Link to={PATH} className={cn(buttonVariants({ variant: "secondary" }))}>Save and exit</Link>}
       footer={
         <>
@@ -150,7 +157,7 @@ export function Interview() {
         </>
       }
     >
-      <Head overline="Step 2 of 4 // About you" title="Tell me how you work" line="Answer in your own words, as briefly as you like." />
+      <Head overline={stepOverline(at, "question")} title="Tell me how you work" line="Answer in your own words, as briefly as you like." />
       {next.isError ? (
         <EmptyState tone="critical" overline="Interview // not started" title="Couldn't start the interview." body={String(next.error)} actionLabel="Try again" onAction={() => void next.refetch()} />
       ) : (
@@ -203,6 +210,7 @@ export function Interview() {
                   })}
                 </Steps>
                 <p className="type-caption text-text-secondary">Follow-ups so far: {p.follow_ups}</p>
+                <DraftedSkills {...skills} />
               </div>
             </Tile>
             </div>
@@ -210,6 +218,46 @@ export function Interview() {
         </div>
       )}
     </Frame>
+  );
+}
+
+const SETUP_STEP: FlowStep = { current: 3, total: 4, title: "Your setup" };
+
+/** What the person does, from their answers so far: the work they ship and what they use agents for. */
+const aboutOf = (replies: ReturnType<typeof repliesOf>) => {
+  const said = (id: string) => replies.filter((r) => r.question === id).map((r) => r.text).join(". ");
+  return { role: said("ship"), summary: said("use"), interests: "" };
+};
+
+/**
+ * The first skills, drafted by an agent from the answers once the person stops typing (X16
+ * fixes), kept in this window with the ones they dropped.
+ */
+function useDraftedSkills(replies: ReturnType<typeof repliesOf>) {
+  const about = useMemo(() => aboutOf(replies), [replies]);
+  const draft = useSkillDraft(about);
+  const [k, setK] = useState<KeptSkills>(() => loadSkills(storage()));
+  useEffect(() => {
+    if (draft.skills) setK((was) => ({ skills: draft.skills ?? [], dropped: was.dropped }));
+  }, [draft.skills]);
+  useEffect(() => saveSkills(storage(), k), [k]);
+  const drop = (name: string) => setK((was) => ({ ...was, dropped: [...was.dropped, name] }));
+  return { shown: kept(k), drafting: draft.drafting, drop };
+}
+
+/** The drafted skills in the progress panel: each can be dropped. */
+function DraftedSkills({ shown, drafting, drop }: ReturnType<typeof useDraftedSkills>) {
+  if (!drafting && shown.length === 0) return null;
+  return (
+    <section aria-label="Your first skills" className="flex flex-col">
+      <SectionHeader title="Your first skills" count={shown.length} />
+      {drafting && <p role="status" className="type-caption text-text-secondary">Drafting skills from your answers…</p>}
+      <ul className="flex flex-col">
+        {shown.map((s) => (
+          <ListRow key={s.name} render={<li />} size="compact" title={s.name} meta={s.desc} metaStyle="plain" action={<Button variant="ghost" onClick={() => drop(s.name)}>Drop</Button>} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -224,7 +272,7 @@ export function Setup() {
   const p = plan.data;
   return (
     <Frame
-      step={{ current: 3, total: 4, title: "Your setup" }}
+      step={SETUP_STEP}
       action={<Link to={PATH} className={cn(buttonVariants({ variant: "secondary" }))}>Save and exit</Link>}
       footer={
         <>
@@ -236,7 +284,7 @@ export function Setup() {
         </>
       }
     >
-      <Head overline="Step 3 of 4 // Your setup" title="Your setup, built from your answers" line="Change anything here." />
+      <Head overline={stepOverline(SETUP_STEP)} title="Your setup, built from your answers" line="Change anything here." />
       {replies.length === 0 || (p && !p.complete) ? (
         <EmptyState overline="Setup // not built" title="The interview isn't finished." body="Answer the rest, or skip them." actionLabel="Back to the interview" onAction={() => void navigate({ to: PATH, search: { view: "interview" } })} />
       ) : plan.isPending ? (
