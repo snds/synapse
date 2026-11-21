@@ -100,9 +100,76 @@ impl Address {
 trait Stream: Read + Write {}
 impl<T: Read + Write> Stream for T {}
 
+/// A registry sign-in for pulls: a user and a read-only token (for ghcr.io, a classic token with
+/// `read:packages` only). It is sent only with a pull from that registry, never to another one.
+#[derive(Clone)]
+pub struct RegistryAuth {
+    /// The registry's host, such as `ghcr.io`.
+    pub host: String,
+    pub user: String,
+    pub token: String,
+}
+
+impl std::fmt::Debug for RegistryAuth {
+    // The token never reaches a log, an error or a status.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "RegistryAuth {{ host: {:?}, user: {:?} }}",
+            self.host, self.user
+        )
+    }
+}
+
+impl RegistryAuth {
+    /// The sign-in for `host`, or why it can't be used.
+    pub fn new(host: &str, user: &str, token: &str) -> Result<RegistryAuth, String> {
+        let host = host.trim().to_ascii_lowercase();
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-:".contains(&b))
+        {
+            return Err(format!("{host}: not a registry host, such as ghcr.io"));
+        }
+        if user.trim().is_empty() || token.trim().is_empty() {
+            return Err("a registry sign-in needs both a user and a token".into());
+        }
+        Ok(RegistryAuth {
+            host,
+            user: user.trim().to_owned(),
+            token: token.trim().to_owned(),
+        })
+    }
+
+    /// The `X-Registry-Auth` value Docker reads: URL-safe base64 of the sign-in as JSON.
+    fn header(&self) -> String {
+        use base64::Engine as _;
+        let json = json!({
+            "username": self.user,
+            "password": self.token,
+            "serveraddress": self.host,
+        });
+        base64::engine::general_purpose::URL_SAFE.encode(json.to_string())
+    }
+}
+
+/// The registry an image reference names, as Docker reads it: the first part, when it has a dot
+/// or a port or is `localhost`; otherwise Docker Hub.
+fn registry_of(image: &str) -> String {
+    let name = image.split('@').next().unwrap_or(image);
+    match name.split_once('/') {
+        Some((first, _)) if first.contains('.') || first.contains(':') || first == "localhost" => {
+            first.to_ascii_lowercase()
+        }
+        _ => "docker.io".into(),
+    }
+}
+
 /// The Docker Engine API, over plain HTTP/1.1.
 pub struct Docker {
     at: Address,
+    auth: Option<RegistryAuth>,
 }
 
 /// An answer: its status and body.
@@ -199,7 +266,21 @@ fn parse_response(raw: &[u8]) -> Result<Answer, String> {
 
 impl Docker {
     pub fn new(at: Address) -> Docker {
-        Docker { at }
+        Docker { at, auth: None }
+    }
+
+    /// Pulls from `auth.host` sign in with it. Pulls from any other registry don't.
+    pub fn with_registry_auth(mut self, auth: RegistryAuth) -> Docker {
+        self.auth = Some(auth);
+        self
+    }
+
+    /// The sign-in for a pull of `image`, if it is from the registry the sign-in is for.
+    fn auth_for(&self, image: &str) -> Option<String> {
+        self.auth
+            .as_ref()
+            .filter(|a| registry_of(image) == a.host)
+            .map(RegistryAuth::header)
     }
 
     fn connect(&self, wait: Duration) -> Result<Box<dyn Stream>, String> {
@@ -240,11 +321,26 @@ impl Docker {
         body: Option<&Value>,
         wait: Duration,
     ) -> Result<Answer, String> {
+        self.call_with(method, path, body, wait, None)
+    }
+
+    /// [`Self::call`], with the registry sign-in header when `auth` is given (pulls only).
+    fn call_with(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        wait: Duration,
+        auth: Option<&str>,
+    ) -> Result<Answer, String> {
         let mut s = self.connect(wait)?;
         let body = body.map(Value::to_string).unwrap_or_default();
+        let auth = auth
+            .map(|a| format!("X-Registry-Auth: {a}\r\n"))
+            .unwrap_or_default();
         let head = format!(
             "{method} {API}{path} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+             Content-Type: application/json\r\n{auth}Content-Length: {}\r\n\r\n",
             body.len()
         );
         s.write_all(head.as_bytes())
@@ -489,12 +585,14 @@ impl Engine for Docker {
 
     fn pull(&self, image: &str) -> Result<(), String> {
         crate::updates::release::image_ok(image)?;
+        let auth = self.auth_for(image);
         let a = self
-            .call(
+            .call_with(
                 "POST",
                 &format!("/images/create?fromImage={}", enc(image)),
                 None,
                 Duration::from_secs(30 * 60),
+                auth.as_deref(),
             )?
             .ok("pulling an image")?;
         // A pull answers 200 and streams its progress; a failure arrives as an `error` line.
@@ -605,6 +703,100 @@ impl Engine for Docker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    /// A Docker API that answers every request with an empty pull and keeps each request's head.
+    fn fake_docker() -> (Address, std::sync::mpsc::Receiver<String>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = Address::Tcp(l.local_addr().unwrap().to_string());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for s in l.incoming() {
+                let mut s = s.unwrap();
+                let mut buf = [0u8; 8192];
+                let n = s.read(&mut buf).unwrap();
+                let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let _ = tx.send(head);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            }
+        });
+        (at, rx)
+    }
+
+    fn signed_in(at: Address) -> Docker {
+        Docker::new(at)
+            .with_registry_auth(RegistryAuth::new("ghcr.io", "sean", "ghp_secret").unwrap())
+    }
+
+    #[test]
+    fn a_pull_from_the_signed_in_registry_carries_the_sign_in() {
+        let (at, heads) = fake_docker();
+        let d = signed_in(at);
+        d.pull(&format!("ghcr.io/snds/warpcore-web@{DIGEST}"))
+            .unwrap();
+        let head = heads.recv().unwrap();
+        let value = head
+            .lines()
+            .find_map(|l| l.strip_prefix("X-Registry-Auth: "))
+            .expect("the pull carries X-Registry-Auth");
+        use base64::Engine as _;
+        let json: Value = serde_json::from_slice(
+            &base64::engine::general_purpose::URL_SAFE
+                .decode(value)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            json,
+            json!({ "username": "sean", "password": "ghp_secret", "serveraddress": "ghcr.io" })
+        );
+    }
+
+    #[test]
+    fn the_sign_in_never_goes_to_another_registry_or_another_call() {
+        let (at, heads) = fake_docker();
+        let d = signed_in(at);
+        d.pull(&format!("docker.io/library/busybox@{DIGEST}"))
+            .unwrap();
+        assert!(!heads.recv().unwrap().contains("X-Registry-Auth"));
+        d.pull(&format!("ghcr.io.evil.example/snds/web@{DIGEST}"))
+            .unwrap();
+        assert!(!heads.recv().unwrap().contains("X-Registry-Auth"));
+        let _ = d.inspect("warpcore-web-1");
+        assert!(!heads.recv().unwrap().contains("X-Registry-Auth"));
+    }
+
+    #[test]
+    fn without_a_sign_in_a_pull_sends_none() {
+        let (at, heads) = fake_docker();
+        Docker::new(at)
+            .pull(&format!("ghcr.io/snds/warpcore-web@{DIGEST}"))
+            .unwrap();
+        assert!(!heads.recv().unwrap().contains("X-Registry-Auth"));
+    }
+
+    #[test]
+    fn registries_are_read_as_docker_reads_them() {
+        assert_eq!(registry_of(&format!("ghcr.io/snds/a@{DIGEST}")), "ghcr.io");
+        assert_eq!(registry_of(&format!("GHCR.io/snds/a@{DIGEST}")), "ghcr.io");
+        assert_eq!(
+            registry_of(&format!("localhost:5000/a@{DIGEST}")),
+            "localhost:5000"
+        );
+        assert_eq!(registry_of(&format!("snds/a@{DIGEST}")), "docker.io");
+        assert_eq!(registry_of(&format!("busybox@{DIGEST}")), "docker.io");
+    }
+
+    #[test]
+    fn a_sign_in_needs_a_host_user_and_token_and_never_prints_the_token() {
+        assert!(RegistryAuth::new("", "u", "t").is_err());
+        assert!(RegistryAuth::new("ghcr.io/x", "u", "t").is_err());
+        assert!(RegistryAuth::new("ghcr.io", "", "t").is_err());
+        assert!(RegistryAuth::new("ghcr.io", "u", " ").is_err());
+        let a = RegistryAuth::new("ghcr.io", "sean", "ghp_secret").unwrap();
+        assert!(!format!("{a:?}").contains("ghp_secret"));
+    }
 
     #[test]
     fn answers_parse_with_a_length_or_in_chunks() {
