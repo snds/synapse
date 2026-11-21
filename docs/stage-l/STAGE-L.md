@@ -187,7 +187,7 @@ that an item builds.
 | L6.8 | **The `seed.provenance` check** (X18) | `sy-check` | L6.5 | — | 2 |
 | L6.9 | **Import through the holding area:** live/dead evidence, batch promotion, layout mapping (X17) | `sy-plan`, `sy-source` | L2.4, L0.3 | SY-100 to SY-104 | 8 |
 | L6.10 | **The clean-up scan** (D264) | `sy-check`, `app/` | L6.9 | SY-53 | 3 |
-| L6.11 | **Designs for local models and agents up front** (D273): the once-asked offer of the writing model; its download and removal notices; the not-enough-resources case offering to set up agent apps instead; and the "set up your agents" step in the first-time run when a workspace isn't imported. Drawn in the Stage L Figma file with Unicron's library parts, for Sean's sign-off | Figma | L6.2 | SY-82, SY-89, SY-92 to SY-95 (new) | 3 |
+| L6.11 | **Designs for local models and agents up front** (D273): the once-asked offer of the writing model; its download and removal notices; the not-enough-resources case offering to set up agent apps instead; and the "set up your agents" step in the first-time run when a workspace isn't imported. Drawn in the Stage L Figma file with Unicron's library parts · signed off by Sean 2026-11-20 | Figma | L6.2 | SY-82, SY-89, SY-92 to SY-95 (new) | 3 |
 | L6.12 | **Build the local models** (D273): the bundled matching model in the interview and for overlap; the opt-in writing model through llama.cpp, pinned by SHA-256, removed by itself; the writer order (local, Haiku, matching only); the agents-up-front step. Tested with the model present and absent on macOS, Windows and Linux | `sy-plan`, `sy-overlap`, `sy-service`, `app/` | L6.11 | SY-82, SY-89, SY-92 to SY-95 | 8 |
 
 ### L7 · Growth
