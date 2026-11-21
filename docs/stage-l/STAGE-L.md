@@ -68,16 +68,22 @@ so on.
 | X13 | Two live sessions on different apps, about to edit one skill: the lower-scored one is paused (enforced) or warned (advised), as its app allows · passed 2026-11-16 | L5 |
 | X14 | A killed session's lease expires on time · passed 2026-11-16 | L5 |
 | X15 | With the relay down, claims survive through git · passed 2026-11-16 | L5 |
-| X15a | A phone pairs and shows live sessions in 10 steps or fewer, with no server and no password manager; later opens take one biometric touch · built; needs Sean's device check | L5 |
+| X15a | A phone pairs and shows live sessions in 10 steps or fewer, with no server and no password manager; later opens take one biometric touch · built; needs Sean's device check | L5d |
 | X15b | A replayed or expired pairing QR is refused; a removed device's leases are refused by epoch · passed 2026-11-16 | L5 |
 | X15c | Nothing on plan 18 §6.5's "never in the clear" list crosses the relay unencrypted (checked by capturing relay traffic) · passed 2026-11-16 | L5 |
 | X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file · passed 2026-11-18 on Unraid, after fixes the check found: the relay's port is 18787 (Readarr uses 8787, #218), Devices in the sidebar (#219), linking by itself and the home server in Devices (#220), the Local Network permission (#222, #223, #226). The template was saved from Unraid's terminal; Community Apps needs a public repo, and TrueNAS is untried | L5 |
 | X15e | The container updates Warpcore to a new signed release, then rolls it back · passed offline 2026-11-17; the real-server run is Sean's | L5 |
-| X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone · built; needs Sean's device check | L5 |
+| X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone · built; needs Sean's device check | L5d |
 | X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time · built; needs Sean's device check | L6 |
 | X17 | Importing T1c promotes only live items; dead ones stay archived with provenance · passed 2026-11-16 on a fixture in T1c's shape ([holding-area.md](../model/holding-area.md#exit-test-x17), item L6.9) | L6 |
 | X18 | Every generated workspace passes all checks, including `seed.provenance`, and no bundled item lacks a licence that allows use · passed 2026-11-17 for all nine personas (L6.8) | L6 |
 | X19 | Over two weeks of real use, at least one "make this a skill" proposal is accepted and holds · built; needs two weeks of real use (L7.5) | L7 |
+| X20 | After the hub crate is split, the coordination crate builds and runs on its own, and X13, X14 and X15 still pass unchanged | L8 |
+| X21 | Warpcore's server reads scoped context with line citations through brain API v2, signed with its device key; an unsigned or wrong-scope call is refused | L8 |
+| X22 | A proposal made through the API shows its diff, applies, and undoes back to the exact bytes | L8 |
+| X23 | An event subscriber that disconnects resumes from its cursor with no missed and no repeated event | L8 |
+| X24 | With Synapse.app closed the service still answers Warpcore; while it is locked, Warpcore's unlock request asks the person once, naming the device that asked | L8 |
+| X25 | 05-measurement names a critical journey, release blockers, and permission and accessibility checks, and the doc-pack gate's testing checks pass | L8 |
 | XD | Every screen in [DESIGN-L.md](DESIGN-L.md) has a signed-off design in both themes before its build item starts · signed off 2026-11-16 | Design |
 
 ## Work items
@@ -173,6 +179,18 @@ that an item builds.
 | L5.18 | **Device removal:** revoke, rotate, re-wrap | `sy-hub` | L5.13 | SY-70 | 3 |
 | L5.19 | **The Coordination and Devices places;** the sync security review (X15c) | `app/`, `docs/stage-l/security-review.md` | L5.1–L5.18 | SY-60 to SY-74 | 8 |
 
+### L5d · Device checks
+
+Split out of L5 on 2026-11-21 (Sean: "Split out device checks"). Every L5 item is built and its
+other exit tests pass; these two wait only on Sean's devices. L4.4 (needs L5.8) and L6.1 (needs
+L5.2) depended on done items, so L4 and L6 running beside L5 was intended. Coordination moves to
+Warpcore only after these pass ([D277](../plan/decisions.md#d277)).
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L5d.1 | **Phone pairing on a real iPhone:** 10 steps or fewer, no server, no password manager; later opens take one biometric touch (X15a) | Sean's devices | L5.14 | SY-P1 to SY-P7 | — |
+| L5d.2 | **The recovery kit on wiped devices:** a phone and a laptop get the workspace back from the printed kit alone (X15f) | Sean's devices | L5.15 | SY-74, SY-P8 | — |
+
 ### L6 · Onboarding
 
 | # | Item | Where | Depends on | Design | Days |
@@ -200,6 +218,36 @@ that an item builds.
 | L7.3 | **"Make this a skill"** from the route log and the change ledger | `sy-check` | L7.1 | SY-52 | 4 |
 | L7.4 | **Validity dates and "contradicts" links** | `sy-model`, `sy-overlap` | L2.7 | SY-31 | 2 |
 | L7.5 | **The two-week trial** (X19) | — | L7.1–L7.4 | — | — |
+
+### L8 · Brain and coordinator split
+
+Added 2026-11-21 from Warpcore's agent-surfaces teardown and Sean's answers to it
+([D277](../plan/decisions.md#d277); Warpcore [D14](https://github.com/snds/warpcore/blob/claude/warpcore-agent-chat-analysis-1219f8/DECISIONS.md#d14), [D15](https://github.com/snds/warpcore/blob/claude/warpcore-agent-chat-analysis-1219f8/DECISIONS.md#d15),
+[D16](https://github.com/snds/warpcore/blob/claude/warpcore-agent-chat-analysis-1219f8/DECISIONS.md#d16)). Synapse stays its own product: the brain, its management app and tray
+service, its upkeep and health checks. Warpcore takes over coordination. The work here makes the
+brain a clean, versioned service Warpcore and other chat apps can call, splits the coordination
+code out so Warpcore can own it, and plans the testing debt the doc-pack adoption found. Warpcore's
+plan depends on these ids ([IMPLEMENTATION_PLAN.md](https://github.com/snds/warpcore/blob/claude/warpcore-agent-chat-analysis-1219f8/IMPLEMENTATION_PLAN.md)). Threat review
+first: [security-review.md](security-review.md#phase-l8-threats-2026-11-21) LS21–LS28. Every
+screen changed here is designed in Figma before its build item (Sean's rule, 2026-11-16).
+
+| # | Item | Where | Depends on | Design | Days |
+|---|---|---|---|---|---|
+| L8.0 | **Phase start:** this table, the exit tests X20–X25, the threat review lines LS21–LS28 | `docs/stage-l/` | — | — | 1 |
+| L8.1 | **Split `sy-hub`** into a coordination crate (registry, leases, scoring, handoffs, event stream, transport, pairing, phone, relay client) and a brain crate (homes, asks, order, work, seen). Cut the two ties: `order.rs` reading live claims, and `handoff.rs` writing the baton directly (X20) | `crates/sy-hub` | L8.0, L5d.1, L5d.2 | — | 8 |
+| L8.2 | **Brain API v2:** versioned, on the local socket and the remote transport, signed by device keys; `hello` reports the version (X21) | `sy-service` | L8.1 | — | 6 |
+| L8.3 | **Scoped context with line citations:** a request names a project, a set of items or none; the answer cites file and line (X21) | `sy-service`, `sy-route` | L8.2 | — | 4 |
+| L8.4 | **Stable project-home ids** that Warpcore projects can root on | `sy-hub` (brain), `sy-model` | L8.1 | — | 2 |
+| L8.5 | **Proposals over the API:** create, show the diff, apply, undo (X22) | `sy-service`, `sy-write` | L8.2 | — | 3 |
+| L8.6 | **Events with a cursor:** baton changed, proposal applied, notice raised; resume from a cursor (X23) | `sy-service` | L8.2 | — | 3 |
+| L8.7 | **The service runs without the window,** and Warpcore can ask it to unlock; the guard accepts Warpcore's shell as a caller (X24) | `sy-service`, `sy-os` | L8.2 | SY-10 | 3 |
+| L8.8 | **Naming context items for claims:** a stable id per skill, baton, decision and rule that Warpcore's lock table uses (Warpcore D16) | `sy-index`, `sy-service` | L8.2 | — | 2 |
+| L8.9 | **Project links and per-project memory scope** in the project homes: link types, what crosses, default or project-only memory | `sy-model`, `sy-service` | L8.4 | SY-20 | 4 |
+| L8.10 | **Retire the Coordination and Devices places** once Warpcore's coordinator and phone run (Warpcore T5, T6); the brain screens stay | `app/` | L8.1 | SY-60 to SY-74 | 3 |
+| L8.11 | **sy-access registration that survives rebuilds,** and a Linear app token next to the personal one, for Warpcore's Linear mirror | `sy-access` | — | — | 3 |
+| L8.12 | **Testing debt, planned not built:** 05-measurement gains a critical journey, release blockers, and permission and accessibility checks (X25) | `docs/plan/05-measurement.md` | L8.0 | — | 2 |
+| L8.13 | **Shared words:** Synapse.app's screens use the same user words as Warpcore (Project, Ask, Waiting on you, Done) where they mean the same thing | `app/`, glossary | L8.0 | SY-01 | 2 |
+| L8.14 | **Obsidian side by side:** an allow-list of read-mostly Obsidian CLI commands; Copilot Agent Mode either retired or pointed at Synapse's MCP | `sy-surface` | L8.0 | — | 2 |
 
 ### Design track
 

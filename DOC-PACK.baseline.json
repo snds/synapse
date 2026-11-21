@@ -2,12 +2,11 @@
  "adopted": "2026-11-21",
  "reached": "none",
  "fails": [
-  "no project intent (PROJECT.md or README '## Project intent')",
   "trd: missing sections ['goals', 'functional', 'done']",
   "app_flow: missing sections ['entry', 'states']",
   "plan: missing sections ['rule', 'out_of_scope']",
   "testing: missing sections ['goal', 'critical', 'blockers']",
-  "plan: '## Out of scope' is empty",
-  "plan: L4 is done but its dependency L5 is not done"
- ]
+  "plan: '## Out of scope' is empty"
+ ],
+ "updated": "2026-11-21"
 }

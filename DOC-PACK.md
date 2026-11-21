@@ -3,7 +3,7 @@ doc_pack: "1.0"
 kind: app
 flags: [accounts, ai, data-store, desktop, mobile, ui]
 adopted: 2026-11-21
-phase_pattern: "^(L\d+)\s*·\s*(.*)$"
+phase_pattern: "^(L\d+d?)\s*·\s*(.*)$"
 roles:
   trd: docs/plan/02-architecture.md, docs/plan/06-security.md, docs/plan/14-open-decisions.md, docs/plan/18-workspace-layers.md
   app_flow: docs/plan/03-app-experience.md, docs/plan/18b-journeys.md
