@@ -8,6 +8,7 @@ import { WaitingBlock } from "@/shell/WaitingBlock";
 import { AboutSection } from "@/components/settings/AboutSection";
 import { AccessSection } from "@/components/settings/AccessSection";
 import { AccountsSection, DeviceSection } from "@/components/settings/ConnectionSections";
+import { SigninsSection } from "@/components/settings/SigninsSection";
 import { CostsSection } from "@/components/settings/CostsSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { RegionSection } from "@/components/settings/RegionSection";
@@ -111,6 +112,7 @@ export function SettingsView() {
       {section === "rules" && <RulesSection />}
       {section === "upkeep" && <UpkeepSection />}
       {section === "accounts" && <AccountsSection />}
+      {section === "signins" && <SigninsSection />}
       {section === "access" && <AccessSection />}
       {section === "integrations" && <IntegrationsSection />}
       {section === "costs" && <CostsSection />}

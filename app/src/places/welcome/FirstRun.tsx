@@ -9,9 +9,12 @@ import { useNavigate } from "@tanstack/react-router";
 import brand from "@brand/brand.json";
 import { AdaptiveDialog, AppFramePageHead, Button, CodeBlock, EmptyState, ListRow, SectionHeader, Skeleton, ToggleRow, toast } from "@unicron/ui";
 import { usePrefs } from "@/components/settings/store";
+import { ConnectAgentDialog } from "@/components/ConnectAgentDialog";
 import type { AgentApp } from "@/generated/AgentApp";
+import type { BridgeKind } from "@/generated/BridgeKind";
 import { api } from "@/lib/engine";
 import { counted } from "@/lib/remedy";
+import { signsIn } from "@/lib/signin";
 import { ONBOARDING_KEY } from "./first-run";
 
 type Planned = { path: string; mode: string; exists: boolean; shown: string };
@@ -26,6 +29,8 @@ export function FirstRunView() {
   const { ctx, setPref } = usePrefs();
   const [keep, setKeep] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  // Sign in to one app, so it can write suggestions with its own model (D274, SY-96 to SY-99, SY-105).
+  const [signingIn, setSigningIn] = useState<BridgeKind | null>(null);
   const found = (apps.data ?? []).filter((a) => a.detected);
   /** Remembered on this device, whichever way the step ends; then the app opens on Overview. */
   const finish = () => {
@@ -61,7 +66,17 @@ export function FirstRunView() {
           <ul aria-label="Agent apps found" className="flex flex-col">
             {found.map((a) => {
               const reads = a.locations.filter((l) => l.accepts.includes("rules")).length;
-              return <ListRow key={a.id} render={<li />} title={a.label} meta={`A block in ${counted(reads, "rules file")}`} metaStyle="label" />;
+              const kind = signsIn(a.id);
+              return (
+                <ListRow
+                  key={a.id}
+                  render={<li />}
+                  title={a.label}
+                  meta={`A block in ${counted(reads, "rules file")}`}
+                  metaStyle="label"
+                  action={kind ? <Button variant="secondary" onClick={() => setSigningIn(kind)}>Sign in</Button> : undefined}
+                />
+              );
             })}
           </ul>
           <ToggleRow
@@ -74,6 +89,7 @@ export function FirstRunView() {
             <Button block onClick={() => setReviewing(true)}>Connect {counted(found.length, "app")}</Button>
             <Button block variant="ghost" onClick={finish}>Not now</Button>
           </div>
+          {signingIn && <ConnectAgentDialog kind={signingIn} open onOpenChange={(o) => !o && setSigningIn(null)} />}
           <ConnectReview open={reviewing} onOpenChange={setReviewing} apps={found} busy={connect.isPending} failed={connect.error ? String(connect.error) : ""} onConnect={(plans) => connect.mutate(plans)} />
         </>
       )}

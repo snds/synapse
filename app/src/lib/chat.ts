@@ -93,6 +93,9 @@ const KIND_LABEL: Record<BridgeKind, string> = {
   "claude-code": "Claude Code",
   "agent-sdk": "Agent SDK",
   codex: "Codex",
+  "cursor-cli": "Cursor CLI",
+  "gemini-cli": "Gemini CLI",
+  "copilot-cli": "Copilot CLI",
   ollama: "Ollama",
   "mcp-client": "MCP client",
 };

@@ -27,6 +27,7 @@ import { previewApi } from "@/mock/preview";
 import { interviewApi } from "@/mock/interview";
 import { researchApi } from "@/mock/research";
 import { chatApi } from "@/mock/chat";
+import { signinApi } from "@/mock/signin";
 import { adoptApi } from "@/mock/adopt";
 import { sourcesApi } from "@/mock/sources";
 import { gatherApi } from "@/mock/gather";
@@ -275,7 +276,7 @@ const sampleDevice: { region: string | null; autostart: boolean } = { region: nu
 
 function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
-  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? startApi(method, p) ?? previewApi(method, p) ?? settingsApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals) ?? holdingApi(method, p, sampleProposals) ?? sourcesApi(method, p, sampleProposals) ?? interviewApi(method, p);
+  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? startApi(method, p) ?? previewApi(method, p) ?? settingsApi(method, p) ?? signinApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals) ?? holdingApi(method, p, sampleProposals) ?? sourcesApi(method, p, sampleProposals) ?? interviewApi(method, p);
   if (imported !== undefined) return imported;
   // Research my public work (L6.3, SY-83).
   const researched = researchApi(method, p);

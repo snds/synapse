@@ -143,6 +143,7 @@ fn account(id: &str, kind: Kind) -> Account {
         identity: None,
         model: None,
         endpoint: None,
+        signed_in_as: None,
     }
 }
 
@@ -244,6 +245,197 @@ fn codex_flags_are_pinned() {
             "mcp_servers.sy.args=[\"-i\", \"HOME=/h\", \"/opt/sy-service\", \"--mcp\", \"/w s\"]",
             "-",
         ]
+    );
+}
+
+#[test]
+fn cursor_flags_are_pinned() {
+    assert_eq!(
+        cursor::args("/r/work", Some("sonnet-4")),
+        [
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--workspace",
+            "/r/work",
+            "--trust",
+            "--approve-mcps",
+            "--sandbox",
+            "enabled",
+            "--model",
+            "sonnet-4",
+        ]
+    );
+    assert!(
+        !cursor::args("/r/work", None)
+            .iter()
+            .any(|a| a == "--force" || a == "-f" || a == "--yolo"),
+        "nothing is approved beyond Synapse's tools"
+    );
+    let mcp: Value =
+        serde_json::from_str(&cursor::mcp_json("/usr/bin/env", &["-i".into()])).unwrap();
+    assert_eq!(
+        mcp,
+        json!({"mcpServers": {"sy": {"command": "/usr/bin/env", "args": ["-i"]}}})
+    );
+}
+
+#[test]
+fn gemini_flags_are_pinned() {
+    assert_eq!(
+        gemini::args(None),
+        [
+            "--output-format",
+            "stream-json",
+            "--allowed-mcp-server-names",
+            "sy",
+            "--approval-mode",
+            "default",
+            "-p",
+            "Do what the text above asks.",
+        ]
+    );
+    let s: Value =
+        serde_json::from_str(&gemini::settings_json("/usr/bin/env", &["-i".into()])).unwrap();
+    assert_eq!(s["mcpServers"]["sy"]["trust"], true);
+    assert_eq!(s["mcpServers"].as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn copilot_flags_are_pinned() {
+    let a = copilot::args("/usr/bin/env", &["-i".into(), "/w s".into()], None);
+    assert_eq!(
+        a,
+        [
+            "--output-format",
+            "json",
+            "--stream",
+            "off",
+            "--no-ask-user",
+            "--disable-builtin-mcps",
+            "--additional-mcp-config",
+            r#"{"mcpServers":{"sy":{"args":["-i","/w s"],"command":"/usr/bin/env","tools":["*"],"type":"local"}}}"#,
+            "--allow-tool",
+            "sy",
+        ]
+    );
+    assert!(
+        !a.iter()
+            .any(|x| x.starts_with("--allow-all") || x == "--yolo")
+    );
+}
+
+#[test]
+fn cursor_output_reads_into_events() {
+    let mut r = cursor::Events::default();
+    let events = read_all(&mut r, "cursor-cli.jsonl");
+    assert!(r.finished());
+    assert_eq!(
+        events,
+        [
+            Event::Started {
+                session: Some("c6b62c6e-f1f6-4a1c-9d2e-7b3a4c5d6e7f".into()),
+                tools: vec![],
+            },
+            Event::Text {
+                text: "I'll read the item first.".into()
+            },
+            Event::Tool {
+                name: "read".into()
+            },
+            Event::Tool {
+                name: "read".into()
+            },
+            Event::Text {
+                text: "The tidy skill keeps notes tidy.".into()
+            },
+            Event::Done {
+                answer: "I'll read the item first.The tidy skill keeps notes tidy.".into(),
+                cost_usd: None,
+                tokens: None,
+            },
+        ]
+    );
+    let mut r = cursor::Events::default();
+    assert_eq!(
+        r.line(r#"{"type":"result","subtype":"error","is_error":true,"result":"Headless mode is turned off by your team"}"#),
+        [Event::Failed { why: "Headless mode is turned off by your team".into() }]
+    );
+}
+
+#[test]
+fn gemini_output_reads_into_events() {
+    let mut r = gemini::Events::default();
+    let events = read_all(&mut r, "gemini-cli.jsonl");
+    assert!(r.finished());
+    assert_eq!(
+        events,
+        [
+            Event::Started {
+                session: Some("gem-5e6f7a8b".into()),
+                tools: vec![]
+            },
+            Event::Tool {
+                name: "read".into()
+            },
+            Event::Note {
+                text: "Quota nearly used".into()
+            },
+            Event::Text {
+                text: "The tidy skill ".into()
+            },
+            Event::Text {
+                text: "keeps notes tidy.".into()
+            },
+            Event::Done {
+                answer: "The tidy skill keeps notes tidy.".into(),
+                cost_usd: None,
+                tokens: Some(1530),
+            },
+        ]
+    );
+    let mut r = gemini::Events::default();
+    assert_eq!(
+        r.line(r#"{"type":"result","status":"error","error":{"type":"auth","message":"Please set an Auth method"}}"#),
+        [Event::Failed { why: "Please set an Auth method".into() }]
+    );
+}
+
+#[test]
+fn copilot_output_reads_into_events() {
+    let mut r = copilot::Events::default();
+    let events = read_all(&mut r, "copilot-cli.jsonl");
+    assert!(r.finished());
+    assert_eq!(
+        events,
+        [
+            Event::Started {
+                session: Some("cop-1a2b3c4d".into()),
+                tools: vec![]
+            },
+            Event::Text {
+                text: "I'll read the item first.".into()
+            },
+            Event::Tool {
+                name: "read".into()
+            },
+            Event::Text {
+                text: "The tidy skill keeps notes tidy.".into()
+            },
+            Event::Done {
+                answer: "The tidy skill keeps notes tidy.".into(),
+                cost_usd: None,
+                tokens: None,
+            },
+        ]
+    );
+    let mut r = copilot::Events::default();
+    r.line(r#"{"type":"session.error","data":{"errorType":"auth","message":"No Copilot plan on this account"}}"#);
+    assert_eq!(
+        r.line(r#"{"type":"result","exitCode":1}"#),
+        [Event::Failed {
+            why: "No Copilot plan on this account".into()
+        }]
     );
 }
 
@@ -591,7 +783,7 @@ fn a_scope_is_a_path_inside_the_workspace() {
 // ---- Runs, and LS9's canary through each adapter ----
 
 #[cfg(unix)]
-fn ls9_through(kind: Kind, fixture_name: &str, folder_var: &str, token_var: &str) {
+fn ls9_through(kind: Kind, fixture_name: &str, folder_var: Option<&str>, token_var: &str) {
     let mut w = world();
     fake_sy(&mut w);
     let name = kind.id();
@@ -602,7 +794,9 @@ fn ls9_through(kind: Kind, fixture_name: &str, folder_var: &str, token_var: &str
         Kind::AgentSdk => a.command = vec![program.display().to_string(), "agent.mjs".into()],
         _ => a.program = Some(program.display().to_string()),
     }
-    a.folder = Some(folder.display().to_string());
+    if folder_var.is_some() {
+        a.folder = Some(folder.display().to_string());
+    }
     a.identity = Some("vendor-personal".into());
     w.bridge.connect(a.clone()).unwrap();
 
@@ -646,10 +840,12 @@ fn ls9_through(kind: Kind, fixture_name: &str, folder_var: &str, token_var: &str
         env_has(&env, token_var, CANARY),
         "the agent didn't get its key:\n{env}"
     );
-    assert!(
-        env_has(&env, folder_var, &folder.display().to_string()),
-        "{env}"
-    );
+    if let Some(folder_var) = folder_var {
+        assert!(
+            env_has(&env, folder_var, &folder.display().to_string()),
+            "{env}"
+        );
+    }
     // ...and nothing the service itself holds.
     for (k, val) in PARENT {
         assert!(!env.contains(val), "{k} from the service reached the agent");
@@ -659,7 +855,8 @@ fn ls9_through(kind: Kind, fixture_name: &str, folder_var: &str, token_var: &str
         "a reference reached the agent unplaced"
     );
     // The prompt carried the scope and the request.
-    let stdin = seen(&w, name, "stdin");
+    // On stdin, or as an argument (Cursor's CLI, Copilot CLI).
+    let stdin = seen(&w, name, "stdin") + &seen(&w, name, "args");
     assert!(stdin.contains("03-skills/tidy/SKILL.md") && stdin.contains("tidy skill do?"));
 
     // LS9's search: nothing the bridge keeps or shows holds the token.
@@ -675,7 +872,7 @@ fn ls9_a_canary_token_through_claude_code() {
     ls9_through(
         Kind::ClaudeCode,
         "claude-code.jsonl",
-        "CLAUDE_CONFIG_DIR",
+        Some("CLAUDE_CONFIG_DIR"),
         "ANTHROPIC_API_KEY",
     );
 }
@@ -686,7 +883,7 @@ fn ls9_a_canary_token_through_the_agent_sdk() {
     ls9_through(
         Kind::AgentSdk,
         "agent-sdk.jsonl",
-        "CLAUDE_CONFIG_DIR",
+        Some("CLAUDE_CONFIG_DIR"),
         "ANTHROPIC_API_KEY",
     );
 }
@@ -694,7 +891,114 @@ fn ls9_a_canary_token_through_the_agent_sdk() {
 #[cfg(unix)]
 #[test]
 fn ls9_a_canary_token_through_codex() {
-    ls9_through(Kind::Codex, "codex.jsonl", "CODEX_HOME", "CODEX_API_KEY");
+    ls9_through(
+        Kind::Codex,
+        "codex.jsonl",
+        Some("CODEX_HOME"),
+        "CODEX_API_KEY",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn ls9_a_canary_token_through_cursors_cli() {
+    // Cursor's CLI can't be given a sign-in folder of its own: only an identity's key.
+    ls9_through(Kind::CursorCli, "cursor-cli.jsonl", None, "CURSOR_API_KEY");
+}
+
+#[cfg(unix)]
+#[test]
+fn ls9_a_canary_token_through_gemini_cli() {
+    ls9_through(
+        Kind::GeminiCli,
+        "gemini-cli.jsonl",
+        Some("GEMINI_CLI_HOME"),
+        "GEMINI_API_KEY",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn ls9_a_canary_token_through_copilot_cli() {
+    ls9_through(
+        Kind::CopilotCli,
+        "copilot-cli.jsonl",
+        Some("COPILOT_HOME"),
+        "COPILOT_GITHUB_TOKEN",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_and_gemini_get_synapses_tools_in_their_run_folder_and_nothing_else() {
+    let w = world();
+    for (kind, file) in [
+        (Kind::CursorCli, ".cursor/mcp.json"),
+        (Kind::GeminiCli, ".gemini/settings.json"),
+    ] {
+        let name = kind.id();
+        let program = fake_agent(&w, name, &fixture(&format!("{name}.jsonl")));
+        let mut a = account(&format!("{name}@usual"), kind);
+        a.program = Some(program.display().to_string());
+        w.bridge.connect(a.clone()).unwrap();
+        let v = w
+            .bridge
+            .start(&a.id, &w.ws, "hi", Scope::default())
+            .unwrap();
+        let v = wait(&w.bridge, &v.id);
+        assert_eq!(v.state, RunState::Done, "{v:?}");
+        assert_eq!(
+            v.answer.as_deref().map(str::trim),
+            Some(match kind {
+                Kind::CursorCli => "I'll read the item first.The tidy skill keeps notes tidy.",
+                _ => "The tidy skill keeps notes tidy.",
+            })
+        );
+        let config: Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                w.bridge
+                    .dir
+                    .join("runs")
+                    .join(&v.id)
+                    .join("work")
+                    .join(file),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let servers = config["mcpServers"].as_object().unwrap();
+        assert_eq!(servers.keys().collect::<Vec<_>>(), ["sy"], "{kind:?}");
+        let env = seen(&w, name, "env");
+        if kind == Kind::GeminiCli {
+            assert!(env_has(&env, "GEMINI_CLI_TRUST_WORKSPACE", "true"));
+            assert!(
+                config["tools"]["exclude"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("run_shell_command"))
+            );
+        }
+        for (k, val) in PARENT {
+            assert!(!env.contains(val), "{k} from the service reached {name}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn cursors_cli_is_found_by_its_new_name() {
+    let w = world();
+    let p = w.bin.join("agent");
+    script(&p, "echo '2026.11.20'\n");
+    let mut env = w.bridge.parent_env.clone();
+    env.retain(|(k, _)| k != "PATH");
+    env.push(("PATH".into(), format!("{}:/usr/bin:/bin", w.bin.display())));
+    let b = Bridge::new(w.data.join("b2"), PathBuf::from("/opt/sy/sy-service"), env);
+    b.connect(account("cursor-cli@personal", Kind::CursorCli))
+        .unwrap();
+    let c = b.check("cursor-cli@personal", &w.ws).unwrap();
+    assert_eq!(c["command"][0], p.display().to_string());
+    assert_eq!(c["version"], "2026.11.20");
 }
 
 #[cfg(unix)]

@@ -267,6 +267,7 @@ mod tests {
                 identity: None,
                 model: None,
                 endpoint: None,
+                signed_in_as: None,
             })
             .unwrap();
         let ix = std::sync::Mutex::new(index(&ws));

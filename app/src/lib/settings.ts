@@ -3,7 +3,7 @@ import type { IconName } from "@unicron/ui";
 export type SettingsSection =
   | "profile" | "region" | "appearance" | "notifications"
   | "workspaces" | "rules" | "upkeep"
-  | "accounts" | "access" | "integrations" | "costs" | "plugins"
+  | "accounts" | "signins" | "access" | "integrations" | "costs" | "plugins"
   | "device" | "about";
 
 /**
@@ -27,6 +27,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
   ] },
   { group: "Connections", items: [
     { id: "accounts", label: "Accounts and repos", icon: "password", keywords: "github gitlab bitbucket git login access" },
+    { id: "signins", label: "Agent sign-ins", icon: "login", keywords: "claude code codex cursor gemini copilot sign in login connect writer suggestions haiku" },
     { id: "access", label: "Identities and access", icon: "group--security", keywords: "identities rules walls tester explain activity audit log policy tokens credentials" },
     { id: "integrations", label: "Integrations", icon: "plug", keywords: "mcp servers api" },
     { id: "costs", label: "Agent tools and costs", icon: "money", keywords: "cost limit budget spend tokens dollars price" },
