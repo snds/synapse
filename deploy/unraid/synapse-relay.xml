@@ -11,7 +11,7 @@
 -->
 <Container version="2">
   <Name>synapse-relay</Name>
-  <Repository>ghcr.io/snds/synapse-relay:0.2</Repository>
+  <Repository>ghcr.io/snds/synapse-relay:0.3</Repository>
   <Registry>https://github.com/snds/synapse/pkgs/container/synapse-relay</Registry>
   <Network>bridge</Network>
   <MyIP/>

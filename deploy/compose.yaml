@@ -8,7 +8,7 @@ name: synapse
 
 services:
   relay:
-    image: ghcr.io/snds/synapse-relay:0.2
+    image: ghcr.io/snds/synapse-relay:0.3
     # To build it yourself instead, from the repository's root folder:
     # build:
     #   context: ..
