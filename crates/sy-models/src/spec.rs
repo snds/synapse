@@ -52,7 +52,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_writer_comes_from_the_synapse_release_over_https() {
+    fn the_writer_comes_from_our_release_over_https() {
         let w = writer();
         assert!(
             w.url
