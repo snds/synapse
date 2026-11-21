@@ -132,6 +132,7 @@ const FIX_KIND: Record<string, string> = {
   mechanical: "Mechanical: the app can draft it as a change for you to review",
   edit: "An edit: a person or an agent decides the wording",
   move: "A move: a file or folder belongs somewhere else",
+  decide: "A decision: yours to make, with what to weigh",
 };
 export const fixKind = (kind: string): string => FIX_KIND[kind] ?? kind;
 

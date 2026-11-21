@@ -11,7 +11,10 @@
 //!   unreachable skills, everyday sentences loading a skill under 5%, and p95 tokens per answer
 //!   within the budget (16,000). Each run carries it.
 //! - **Health's issues**: each family with a gate failure after the accepted exceptions is one
-//!   issue (`routing.<family>`). Warnings stay in the run, not in the issue list.
+//!   issue (`routing.<family>`), a decision for a person: change a trigger or a chain, or accept
+//!   it as an exception. Warnings stay in the run, not in the issue list.
+//! - **Part of the one Health scan**: the app's "Check again" runs it after the checks, so a person
+//!   presses one button and sees every decision waiting (Sean, 2026-11-21).
 //!
 //! Nothing here writes the workspace. The latest run is kept in memory; the nightly run makes one
 //! soon after the service starts.
@@ -99,17 +102,24 @@ pub fn issues(r: &Report) -> Vec<Issue> {
     }
     by.into_iter()
         .map(|(family, found)| {
-            let mut nodes: Vec<String> = found.iter().filter_map(|f| f.skill.clone()).collect();
-            nodes.dedup();
-            nodes.truncate(5);
+            let mut skills: Vec<&str> = found.iter().filter_map(|f| f.skill.as_deref()).collect();
+            skills.sort_unstable();
+            skills.dedup();
+            let named = match skills.len() {
+                0 => String::new(),
+                1..=3 => format!(" ({})", skills.join(", ")),
+                n => format!(" ({} and {} more)", skills[..3].join(", "), n - 3),
+            };
             Issue {
                 check: format!("routing.{family}"),
                 severity: Level::High,
                 category: "routing".to_owned(),
-                nodes,
+                // A finding names a skill, not a file, so no file is listed: nothing for the
+                // agent fixer to take.
+                nodes: Vec::new(),
                 count: found.len(),
                 summary: format!(
-                    "The routing suite's {family} family has {} gate {}: {}",
+                    "The routing suite's {family} family has {} gate {}{named}: {}",
                     found.len(),
                     if found.len() == 1 {
                         "failure"
@@ -118,8 +128,9 @@ pub fn issues(r: &Report) -> Vec<Issue> {
                     },
                     found[0].message
                 ),
-                fix: "Run `sy routing test <workspace>` to see each one. Fix the trigger or the chain, or, if it's meant, accept it in 02-shared-references/routing-exceptions.jsonl with a reason.".to_owned(),
-                fix_kind: "edit".to_owned(),
+                fix: "Decide for each one: change the skill's triggers or its chain so the request reaches the skill that owns it, or, if it's meant, accept it in 02-shared-references/routing-exceptions.jsonl with a reason. `sy routing test <workspace>` lists them all.".to_owned(),
+                // A person's call (D276): which skill owns a request is the workspace's decision.
+                fix_kind: "decide".to_owned(),
             }
         })
         .collect()
@@ -289,6 +300,12 @@ mod tests {
             "one issue a family"
         );
         assert!(failing.iter().all(|c| c.starts_with("routing.")));
+        assert!(
+            run.issues
+                .iter()
+                .all(|i| i.fix_kind == "decide" && i.nodes.is_empty()),
+            "a person decides; nothing for the agent fixer"
+        );
         // Accepting every failure, as a workspace does with a reason, clears the issues.
         let lines: Vec<String> = run
             .findings
