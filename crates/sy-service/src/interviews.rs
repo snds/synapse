@@ -3,8 +3,12 @@
 //! The engine is `sy_plan::interview`: the script, the next step, the tailored setup. This module
 //! runs the agent's part through the bridge and gives the app four methods:
 //!
-//! - `interview_next {replies}`: the next step (a question, its follow-up, or done), the progress
-//!   and the minutes left, and the script's suggestion to skip to a persona when it makes one.
+//! - `interview_next {replies, draft?}`: the next step (a question, its follow-up, or done), the
+//!   progress and the minutes left, the script's suggestion to skip to a persona when it makes
+//!   one, and `suggested`: Synapse's own defaults that fit the answers so far (SY-92). They are
+//!   ranked by the bundled matching model when its files are present, else by the script's
+//!   keywords (`by` says which; D273). `draft` is the answer being typed: it counts toward
+//!   `suggested` only, so the list follows the person as they type.
 //! - `interview_ask {id, replies}`: the next step, and a run on account `id` that says it in the
 //!   agent's own words. The script and the replies go to the agent as fenced data (LS1), never as
 //!   instructions. The app follows the run with `bridge_run`.
@@ -71,7 +75,17 @@ fn loaded() -> Result<(Script, sy_source::catalog::Catalog), String> {
 /// `interview_next`.
 pub fn next(params: &Value) -> Result<Value, String> {
     let (script, catalog) = loaded()?;
-    let step = interview::next(&script, &catalog, &replies(params)?);
+    let draft: Option<String> = params
+        .get("draft")
+        .and_then(Value::as_str)
+        .map(|d| d.chars().take(MAX_REPLY).collect());
+    let step = interview::next_with(
+        &script,
+        &catalog,
+        &replies(params)?,
+        sy_embed::shared(),
+        draft.as_deref(),
+    );
     serde_json::to_value(step).map_err(|e| e.to_string())
 }
 

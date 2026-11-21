@@ -16,6 +16,9 @@
 //!   the same spec, so the result is tested with no model. The closest persona is the base the
 //!   setup starts from ([`crate::start::apply`]); the answers add to it. Each part of the setup
 //!   says which answer it came from (SY-84).
+//! - **Suggested so far** ([`suggest`], SY-92, D273): Synapse's own defaults that fit the answers,
+//!   ranked by the bundled matching model when its files are present, else by the script's
+//!   keywords. Every step carries them.
 //! - **The timing model** ([`timing`]) estimates the person's own time: reading each question,
 //!   thinking, typing and waiting for the agent, plus the steps around the interview. The progress
 //!   panel's minutes left and the X16 harness both use it.
@@ -222,6 +225,9 @@ pub struct Step {
     pub progress: Progress,
     /// Skip to this starter persona: the script's suggestion, when it makes one.
     pub suggest: Option<Suggestion>,
+    /// The Synapse defaults that fit the answers so far (SY-92's "Suggested so far"), by the
+    /// matching model when it's present, else by keywords ([`suggest`]).
+    pub suggested: suggest::Suggested,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
@@ -587,8 +593,47 @@ pub(crate) fn step_seconds(t: &Timing, question: &str, reply_chars: usize) -> f6
 }
 
 /// The next step from the replies so far: the first question without an answer, or the
-/// follow-up of a vague one, within the follow-up limit.
+/// follow-up of a vague one, within the follow-up limit. Its suggestions come from the bundled
+/// matching model when its files are present ([`sy_embed::shared`]), else from keywords.
 pub fn next(script: &Script, catalog: &Catalog, replies: &[Reply]) -> Step {
+    next_with(script, catalog, replies, sy_embed::shared(), None)
+}
+
+/// The question being asked next, and whether it's the follow-up: none when done.
+fn at(script: &Script, replies: &[Reply]) -> Option<(usize, bool)> {
+    let follow_ups: u32 = replies.iter().filter(|r| r.follow_up).count() as u32;
+    for (n, q) in script.questions.iter().enumerate() {
+        let (main, follow) = answer_of(replies, &q.id);
+        match main {
+            None => return Some((n, false)),
+            Some(text) => {
+                if follow.is_none()
+                    && !is_skip(script, &text)
+                    && follow_ups < script.max_follow_ups
+                    && vague(q, &text)
+                {
+                    return Some((n, true));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// [`at`], as the question's id.
+fn next_question(script: &Script, replies: &[Reply]) -> Option<(String, bool)> {
+    at(script, replies).map(|(n, f)| (script.questions[n].id.clone(), f))
+}
+
+/// [`next`] with the matching model given (or none, for keywords only) and the answer being
+/// typed (`draft`), which counts toward the suggestions only.
+pub fn next_with(
+    script: &Script,
+    catalog: &Catalog,
+    replies: &[Reply],
+    model: Option<&sy_embed::Model>,
+    draft: Option<&str>,
+) -> Step {
     let t = &script.timing;
     let follow_ups: u32 = replies.iter().filter(|r| r.follow_up).count() as u32;
     let mut used = 0.0;
@@ -605,26 +650,7 @@ pub fn next(script: &Script, catalog: &Catalog, replies: &[Reply]) -> Step {
             .unwrap_or_default();
         used += step_seconds(t, &asked, r.text.chars().count());
     }
-    let mut at: Option<(usize, bool)> = None;
-    for (n, q) in script.questions.iter().enumerate() {
-        let (main, follow) = answer_of(replies, &q.id);
-        match main {
-            None => {
-                at = Some((n, false));
-                break;
-            }
-            Some(text) => {
-                if follow.is_none()
-                    && !is_skip(script, &text)
-                    && follow_ups < script.max_follow_ups
-                    && vague(q, &text)
-                {
-                    at = Some((n, true));
-                    break;
-                }
-            }
-        }
-    }
+    let at = at(script, replies);
     let total = script.questions.len() as u32;
     let answered = script
         .questions
@@ -677,6 +703,7 @@ pub fn next(script: &Script, catalog: &Catalog, replies: &[Reply]) -> Step {
         budget_seconds: budget as u32,
     };
     let suggest = suggestion(script, catalog, replies, used, budget);
+    let suggested = suggest::suggested(script, catalog, replies, model, draft);
     match at {
         None => Step {
             kind: "done".to_owned(),
@@ -685,6 +712,7 @@ pub fn next(script: &Script, catalog: &Catalog, replies: &[Reply]) -> Step {
             text: String::new(),
             progress,
             suggest: None,
+            suggested,
         },
         Some((n, follow)) => {
             let q = &script.questions[n];
@@ -699,6 +727,7 @@ pub fn next(script: &Script, catalog: &Catalog, replies: &[Reply]) -> Step {
                 },
                 progress,
                 suggest,
+                suggested,
             }
         }
     }
@@ -1115,6 +1144,7 @@ pub fn session_tokens(plan: &crate::Plan) -> u64 {
         / 4
 }
 
+pub mod suggest;
 pub mod timing;
 
 #[cfg(test)]
