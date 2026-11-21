@@ -117,6 +117,8 @@ jobs:
           exit $status
       - name: Planted overlaps (X5, Stage L item L2.7, against its answer key)
         run: cargo test -q -p sy-overlap --test x5 -- --nocapture
+      - name: Local model files (Stage L item L6.12; downloads from a server on this machine)
+        run: cargo test -q -p sy-models
       - name: Every write as a proposal (X3, Stage L item L1.5, 20 planted requests)
         run: cargo test -q -p sy-service --test x3 -- --nocapture
       - name: Scorecard on the other formats (T4, Stage 3 item 7)
