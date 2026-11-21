@@ -62,6 +62,22 @@ function step(replies: { question: string; follow_up?: boolean; text: string }[]
   return { kind: "ask", question: questions[at].id, follow_up: false, text: questions[at].ask, progress, suggest: null };
 }
 
+const drafts = new Map<string, Record<string, string>>();
+
+/** What a small model might draft: one skill per kind of work or interest the words name. */
+function sampleSkills(about: Record<string, string>) {
+  const words = `${about.role ?? ""} ${about.summary ?? ""} ${about.interests ?? ""}`.toLowerCase();
+  const all = [
+    { when: /design|figma|ui|ux/, name: "design-systems", desc: "Keeps tokens, components and their docs consistent.", triggers: "design tokens, component audit, figma library" },
+    { when: /research|study|interview/, name: "research-synthesis", desc: "Turns notes and interviews into themes and findings.", triggers: "synthesize research, affinity map" },
+    { when: /code|engineer|develop|software/, name: "code-review", desc: "Reviews a change for bugs and missing tests.", triggers: "review this pr, code review" },
+    { when: /writ|blog|newsletter/, name: "editing", desc: "Edits drafts for clarity and voice.", triggers: "edit this draft, tighten this" },
+    { when: /plan|product|roadmap/, name: "planning", desc: "Breaks goals into milestones and next steps.", triggers: "plan this, next steps" },
+    { when: /bak|cook|garden|music|game|photo/, name: "hobby-projects", desc: "Keeps notes and plans for your hobbies.", triggers: "hobby plan, project notes" },
+  ];
+  return all.filter((x) => x.when.test(words)).slice(0, 5).map(({ name, desc, triggers }) => ({ name, kind: "hub", level: "intermediate", desc, triggers }));
+}
+
 /** The sample's answer to an interview method, or undefined for any other method. */
 export function interviewApi(method: string, p: Record<string, unknown>): unknown {
   const replies = Array.isArray(p.replies) ? (p.replies as { question: string; follow_up?: boolean; text: string }[]) : [];
@@ -70,6 +86,18 @@ export function interviewApi(method: string, p: Record<string, unknown>): unknow
       return step(replies);
     case "interview_ask":
       throw new Error("No agent app is connected in the sample.");
+    // The first skills from what the person said (X16 fixes): drafted at once from their words.
+    case "skills_draft": {
+      const id = `draft-${drafts.size + 1}`;
+      drafts.set(id, (p.about ?? {}) as Record<string, string>);
+      const now = new Date().toISOString();
+      return { run: { id, account: "claude-code@usual", kind: "claude-code", scope: { item: null, label: "your first skills" }, state: "done", started: now, ended: now, events: [], answer: null } };
+    }
+    case "skills_drafted": {
+      const about = drafts.get(String(p.run));
+      if (!about) throw new Error(`run ${String(p.run)} isn't a skills draft this service started`);
+      return { skills: sampleSkills(about) };
+    }
     case "interview_plan": {
       const out = structuredClone(plan);
       const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : "";

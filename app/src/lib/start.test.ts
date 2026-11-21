@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { StartCard } from "../generated/StartCard.ts";
 import type { StartOptions } from "../generated/StartOptions.ts";
-import { evidence, index, isPick, partRow, shared } from "./start.ts";
+import { evidence, index, isPick, partRow, shared, stepOverline, stepTitle } from "./start.ts";
 
 function card(over: Partial<StartCard>): StartCard {
   return {
@@ -37,4 +37,13 @@ test("an index has two digits, and a pick is blank or a persona the options list
   assert.ok(isPick("blank", undefined));
   assert.ok(isPick("everyday", o));
   assert.ok(!isPick("astronaut", o));
+});
+
+test("every start screen says the section and the place within it", () => {
+  const s = { current: 2, total: 4, title: "About you", sub: { current: 4, total: 7 } };
+  assert.equal(stepTitle(s), "About you · 4 of 7");
+  assert.equal(stepOverline(s, "question"), "Step 2 of 4 // About you · question 4 of 7");
+  assert.equal(stepOverline({ ...s, sub: "optional" }), "Step 2 of 4 // About you · optional");
+  assert.equal(stepTitle({ current: 3, total: 4, title: "Your setup" }), "Your setup");
+  assert.equal(stepOverline({ current: 3, total: 4, title: "Your setup" }), "Step 3 of 4 // Your setup");
 });

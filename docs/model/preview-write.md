@@ -17,6 +17,9 @@ For the interview, the plan previewed is `interview_plan` with the research find
    `keep` is the catalog items the person kept. Unticking an item drops it; "Put back" returns it.
 3. **Write.** `start_write {spec, keep, dest, git}` writes the same plan into a new, empty folder.
    Then it makes the first commit (unless `git` is false) and runs the gate.
+   The folder starts filled in: `create_dest` gives the first free folder named for the app in the home folder (`/Users/<name>/Synapse` on a Mac, then `Synapse-2`…).
+   A click on the field opens the system's folder picker in the home folder, where a new folder can be made (the app's `pick_folder` command).
+   The written workspace joins the workspaces this device knows, and the app opens it (`workspace_open`) before the last step, so it is already selected in the workspace menu.
 4. **Done.** SY-88 shows the agent apps and whether each is connected, the recovery kit, pairing a phone, and where the workspace went.
 
 ## Reading a catalog item
@@ -50,6 +53,19 @@ Choosing a row shows the start of its text on the right (80 lines at most), with
 
 The write is one step through Create's writer (`sy_plan::write`): one proposal through sy-write, all or nothing, into a new or empty folder.
 A folder that has anything in it is refused, and a failed write leaves the folder as it was.
+
+## The workspaces this device knows
+
+The service works on one workspace at a time: `settings.json`'s `workspace` in the app's data folder.
+Every workspace `start_write` or `create_write` writes is added to that file's `workspaces` list, so nothing needs importing afterwards.
+
+| Method | Gives |
+|---|---|
+| `workspaces` | The open workspace, then the others this device knows that are still folders |
+| `workspace_open {path}` | Makes a known workspace the open one. The service exits once it has answered, and the app's next call starts it on the new folder; the app waits until `overview` names it |
+| `create_dest` | The home folder, and the first free folder for a new workspace in it |
+
+The workspace menu lists `workspaces` and opens a row with `workspace_open`. The code is `sy-service`'s `workspaces` module.
 
 ## Until L6.8 lands (PR #164)
 

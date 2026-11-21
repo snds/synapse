@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "@unicron/ui";
 import { api, overviewQuery, profileQuery, sampleOnly, SOURCE } from "@/lib/engine";
 import type { AccessOverview } from "@/lib/access";
-import { accountsFrom, personasFrom, workspaceName, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import { accountsFrom, personasFrom, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { entryAt, putEntry, resolve, sameScope, type PrefContext, type PrefEntry, type Scope, type ScopeKinds } from "@/lib/prefs";
 
 type PrefList = { entries: PrefEntry[]; device: string };
@@ -108,10 +108,8 @@ export function useWorkspaces() {
   return useQuery({
     queryKey: ["workspaces", overview.data?.workspace],
     enabled: SOURCE === "sample" || !!overview.data,
-    queryFn: async (): Promise<WorkspaceInfo[]> =>
-      SOURCE === "sample"
-        ? sampleOnly<WorkspaceInfo[]>("workspaces")
-        : [{ path: overview.data!.workspace, name: workspaceName(overview.data!.workspace), open: true, remote: null, persona: null, files: overview.data!.report.seen }],
+    // The open workspace and the others this device knows: every one Create wrote is listed (X16 fixes).
+    queryFn: () => api<WorkspaceInfo[]>("workspaces"),
   });
 }
 

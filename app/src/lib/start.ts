@@ -52,3 +52,21 @@ export function partRow(p: SkeletonPart): { path: string; folder: boolean; files
 export function isPick(s: string, o: StartOptions | undefined): boolean {
   return s === "blank" || !!o?.personas.some((p) => p.id === s);
 }
+
+/**
+ * Where the person is in the start flow (X16 fixes): the section, and the place within it when a
+ * section has several parts ("4 of 7" questions). Every start screen's header and overline say it.
+ */
+export type FlowStep = { current: number; total: number; title: string; sub?: { current: number; total: number } | string };
+
+/** The section's name with the place within it: "About you · 4 of 7". */
+export function stepTitle(s: FlowStep): string {
+  if (!s.sub) return s.title;
+  return `${s.title} · ${typeof s.sub === "string" ? s.sub : `${s.sub.current} of ${s.sub.total}`}`;
+}
+
+/** The page's overline: "Step 2 of 4 // About you · question 4 of 7". `unit` names the parts. */
+export function stepOverline(s: FlowStep, unit?: string): string {
+  const within = !s.sub ? "" : typeof s.sub === "string" ? ` · ${s.sub}` : ` · ${unit ? `${unit} ` : ""}${s.sub.current} of ${s.sub.total}`;
+  return `Step ${s.current} of ${s.total} // ${s.title}${within}`;
+}
