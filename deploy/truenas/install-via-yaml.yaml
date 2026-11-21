@@ -7,7 +7,7 @@
 # log icon).
 services:
   relay:
-    image: ghcr.io/snds/synapse-relay:0.2
+    image: ghcr.io/snds/synapse-relay:0.3
     restart: unless-stopped
     ports:
       - "18787:18787"
