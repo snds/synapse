@@ -456,6 +456,17 @@ impl Steward {
         Fence {
             by: BY.to_owned(),
             refuse,
+            batons: false,
+        }
+    }
+
+    /// [`Steward::fence`] for the clean-up scan's baton fix (D276): the same fence, except that
+    /// it lets a project's baton, its history month files and its history index through when the
+    /// change only moves their text word for word ([`sy_write::baton_fix::moves_only`]).
+    pub fn baton_fence(&self) -> Fence {
+        Fence {
+            batons: true,
+            ..self.fence()
         }
     }
 

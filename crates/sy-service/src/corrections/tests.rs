@@ -22,6 +22,7 @@ fn fence() -> Fence {
             glob: "07-projects/**".into(),
             why: "a project's own files".into(),
         }],
+        batons: false,
     }
 }
 

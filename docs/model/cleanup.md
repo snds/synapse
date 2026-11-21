@@ -46,6 +46,14 @@ A held-back item is listed with why. It is never in the one step.
 
 A move, a baton, a link or a combine is its own proposal, saved for review.
 Moves, batons and links are course corrections, so each carries its notice (L3.7).
+
+**The baton fix writes in a project folder ([D276](../plan/decisions.md#d276)).** It is the only clean-up change that may.
+Every other proposal carries the app's own fence, which refuses any path in a project folder (security review LS7).
+The baton fix carries a baton fence instead.
+That fence lets through only the project's `SESSION-STATE.md`, its `history/YYYY-MM.md` month files and its `history/README.md` index.
+It lets them through only when the text moves word for word: nothing lost, the standing fields the same, and no new words except the fix's own fixed lines (`sy_write::baton_fix::moves_only`, D100's guard plus that last check).
+The writer checks it at save and again at apply.
+Any other file in the project is still refused, even when it is in the same proposal as the fix.
 Archives carry an evaluator record with origin `grow`, like the growth loop's archive step (L7.1).
 
 ## Settling an import's unsure items

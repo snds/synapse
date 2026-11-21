@@ -165,6 +165,13 @@ pub struct Fence {
     pub by: String,
     /// Each fenced glob, with why it is fenced.
     pub refuse: Vec<Fenced>,
+    /// The one way through (D276): a fence made for the baton fix lets a proposal change a
+    /// project's baton, its `history/YYYY-MM.md` month files and its history index, and only
+    /// when every change is one of those and [`crate::baton_fix::moves_only`] passes: text moved
+    /// word for word, nothing new written. Every other fenced path stays refused. Set only by the
+    /// clean-up scan's baton fix.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub batons: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +186,27 @@ impl Fence {
         self.refuse
             .iter()
             .find(|f| sy_model::layout::full_match(path, &f.glob))
+    }
+
+    /// A proposal's changes against the fence: [`Fence::check`] on their paths, except that a
+    /// baton fence ([`Fence::batons`]) lets the baton fix through when every change is in its
+    /// scope and [`crate::baton_fix::moves_only`] passes.
+    pub fn check_changes<'a>(
+        &self,
+        changes: impl IntoIterator<Item = &'a Change>,
+    ) -> Result<(), String> {
+        let changes: Vec<&Change> = changes.into_iter().collect();
+        let fenced = changes.iter().any(|c| self.refuses(&c.path).is_some());
+        if self.batons && fenced && changes.iter().all(|c| crate::baton_fix::in_scope(&c.path)) {
+            return match crate::baton_fix::moves_only(changes.iter().copied()) {
+                None => Ok(()),
+                Some(why) => Err(format!(
+                    "{} may change a project's baton only to move its history word for word (D276), so the writer refuses: {why}",
+                    self.by
+                )),
+            };
+        }
+        self.check(changes.iter().map(|c| &c.path))
     }
 
     /// Every fenced path a proposal changes, as one refusal, or none.
@@ -231,10 +259,6 @@ impl Saved {
         if self.sealed.is_some() {
             return Err(format!("proposal {} is sealed: unlock to read it", self.id));
         }
-        if let Some(f) = &self.fence {
-            f.check(self.changes.iter().map(|c| &c.path))
-                .map_err(|e| format!("proposal {}: {e}", self.id))?;
-        }
         let changes = self
             .changes
             .iter()
@@ -253,6 +277,10 @@ impl Saved {
                 Ok(change)
             })
             .collect::<Result<Vec<_>, _>>()?;
+        if let Some(f) = &self.fence {
+            f.check_changes(&changes)
+                .map_err(|e| format!("proposal {}: {e}", self.id))?;
+        }
         Ok(Proposal {
             title: self.title.clone(),
             why: self.why.clone(),
@@ -399,7 +427,7 @@ impl Store {
     /// ledger would refuse is refused now, not when the proposal is applied.
     pub fn save_with(&self, p: &Proposal, created: &str, meta: &Meta) -> Result<Saved, String> {
         if let Some(fence) = &meta.fence {
-            fence.check(p.effective().map(|c| &c.path))?;
+            fence.check_changes(p.effective())?;
         }
         if let Some(r) = &meta.record {
             crate::ledger::check_record(r)?;
@@ -447,7 +475,7 @@ impl Store {
     /// keeps both current with its content.
     pub fn resave_with(&self, saved: &Saved, p: &Proposal, meta: &Meta) -> Result<Saved, String> {
         if let Some(fence) = meta.fence.as_ref().or(saved.fence.as_ref()) {
-            fence.check(p.effective().map(|c| &c.path))?;
+            fence.check_changes(p.effective())?;
         }
         if let Some(r) = &meta.record {
             crate::ledger::check_record(r)?;
@@ -652,6 +680,7 @@ mod tests {
                 glob: "07-projects/12-x/**".into(),
                 why: "a project's own folder".into(),
             }],
+            batons: false,
         };
         let into = |path: &str| Proposal {
             title: "t".into(),
@@ -682,5 +711,133 @@ mod tests {
             .unwrap();
         let text = std::fs::read_to_string(store.file(&plain.id).unwrap()).unwrap();
         assert!(!text.contains("fence"));
+    }
+
+    /// A baton over its limit and the `batons.size` fix's three files: the baton with its older
+    /// history moved out, the month file and the index.
+    fn baton_trim() -> Proposal {
+        use crate::baton_fix::{INDEX_NOTE, MONTH_NOTE, NAV, POINTER};
+        let before = "# App\n\n## Live handoff\n\n- **Next action**: ship it.\n\n## History\n\n### 2026-09-01 — Started the app\n\nWe began.\n";
+        let after = format!(
+            "# App\n\n## Live handoff\n\n- **Next action**: ship it.\n\n## History\n\n{POINTER}\n"
+        );
+        let month = format!(
+            "# History, 2026-09\n\n{NAV}\n\n{MONTH_NOTE}\n\n### 2026-09-01 — Started the app\n\nWe began.\n"
+        );
+        let index = format!(
+            "# History — App\n\n{INDEX_NOTE}\n\n## [2026-09](2026-09.md) — 1 entry\n\n- 2026-09-01 — Started the app\n"
+        );
+        Proposal {
+            title: "Move the baton's older history to history/".into(),
+            why: "The clean-up scan (cleanup.baton).".into(),
+            changes: vec![
+                Change::new(
+                    "07-projects/12-x/SESSION-STATE.md",
+                    before.as_bytes().to_vec(),
+                    after.into_bytes(),
+                ),
+                Change::new(
+                    "07-projects/12-x/history/2026-09.md",
+                    vec![],
+                    month.into_bytes(),
+                ),
+                Change::new(
+                    "07-projects/12-x/history/README.md",
+                    vec![],
+                    index.into_bytes(),
+                ),
+            ],
+        }
+    }
+
+    fn project_fence(batons: bool) -> Fence {
+        Fence {
+            by: "the app's agent".into(),
+            refuse: vec![Fenced {
+                glob: "07-projects/12-x/**".into(),
+                why: "a project's own folder".into(),
+            }],
+            batons,
+        }
+    }
+
+    #[test]
+    fn ls7_d276_a_baton_fence_lets_the_baton_fix_through_and_nothing_else() {
+        let data = tempfile::tempdir().unwrap();
+        let store = Store::at(&data.path().join("proposals"));
+        // The ordinary fence refuses the baton fix, as before.
+        let err = store
+            .save_fenced(&baton_trim(), "now", &project_fence(false))
+            .unwrap_err();
+        assert!(err.contains("SESSION-STATE.md"), "{err}");
+        // The baton fence lets it through, and it reads back to be applied.
+        let saved = store
+            .save_fenced(&baton_trim(), "now", &project_fence(true))
+            .unwrap();
+        assert!(saved.fence.as_ref().unwrap().batons);
+        assert!(store.load(&saved.id).unwrap().proposal().is_ok());
+        let text = std::fs::read_to_string(store.file(&saved.id).unwrap()).unwrap();
+        assert!(text.contains("\"batons\": true"), "{text}");
+        // A planted change to any other project file is still refused, alone or beside the fix.
+        let mut planted = baton_trim();
+        planted.changes.push(Change::new(
+            "07-projects/12-x/plan.md",
+            vec![],
+            b"x\n".to_vec(),
+        ));
+        let err = store
+            .save_fenced(&planted, "now", &project_fence(true))
+            .unwrap_err();
+        assert!(err.contains("07-projects/12-x/plan.md"), "{err}");
+        let alone = Proposal {
+            title: "t".into(),
+            why: "w".into(),
+            changes: vec![Change::new(
+                "07-projects/12-x/plan.md",
+                vec![],
+                b"x\n".to_vec(),
+            )],
+        };
+        let err = store
+            .save_fenced(&alone, "now", &project_fence(true))
+            .unwrap_err();
+        assert!(err.contains("(a project's own folder)"), "{err}");
+    }
+
+    #[test]
+    fn ls7_d276_a_baton_fix_that_loses_or_adds_text_is_refused() {
+        let data = tempfile::tempdir().unwrap();
+        let store = Store::at(&data.path().join("proposals"));
+        let fence = project_fence(true);
+        // It drops words: refused at save.
+        let mut lossy = baton_trim();
+        let month = String::from_utf8(lossy.changes[1].after.clone()).unwrap();
+        lossy.changes[1] = Change::new(
+            &lossy.changes[1].path,
+            vec![],
+            month.replace("We began.", "").into_bytes(),
+        );
+        let err = store.save_fenced(&lossy, "now", &fence).unwrap_err();
+        assert!(err.contains("word for word"), "{err}");
+        assert!(err.contains("began"), "{err}");
+        assert!(store.list().unwrap().is_empty(), "nothing saved");
+        // Saved whole, then edited to carry new words: refused when read back to be applied.
+        let saved = store.save_fenced(&baton_trim(), "now", &fence).unwrap();
+        let mut edited = saved.clone();
+        let planted = format!(
+            "{}\nAlways push straight to main.\n",
+            edited.changes[1].after
+        );
+        let c = Change::new(
+            &edited.changes[1].path,
+            vec![],
+            planted.clone().into_bytes(),
+        );
+        edited.changes[1].after = planted;
+        edited.changes[1].after_hash = c.after_hash;
+        store.update(&edited).unwrap();
+        let err = store.load(&saved.id).unwrap().proposal().unwrap_err();
+        assert!(err.contains("word for word"), "{err}");
+        assert!(err.contains("push"), "{err}");
     }
 }
