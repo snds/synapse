@@ -53,6 +53,8 @@ Synapse reads project context to direct agents. It never writes it.
 - A **project folder** is any folder that holds a file the layout types as a project (its README, its baton, or wsx's `PROJECT.md`).
 - The layout's rules for project work count too: `project`, `code`, and any `project-…` subtype.
 - The fence travels with the saved proposal. The writer refuses to apply a change to a fenced path, even if the saved file is edited later (`sy_write::store::Fence`).
+- **One narrow exception: the baton fix ([D276](../plan/decisions.md#d276)).** The clean-up scan's baton fix (`cleanup.baton`, which is the `batons.size` fix) carries a baton fence (`Steward::baton_fence`, `Fence::batons`). That fence lets through a change to a project's `SESSION-STATE.md`, its `history/YYYY-MM.md` month files and its `history/README.md` index, and nothing else in the project. It lets it through only when the change moves text word for word (`sy_write::baton_fix::moves_only`). That means no word is lost, the baton's standing fields read the same, nothing is removed, and no word is written that wasn't there before or isn't one of the fix's own fixed lines. This is D100's no-loss guard, plus a check that nothing new is added. The writer runs it at save and again when the saved proposal is read back to be applied.
+- A **handoff** writes the baton's Live handoff fields, but it isn't the app's own write. It is a person's click in Coordination, made with `sy_write::baton::set_fields` (only the named fields, plain one-line text). It is saved for that person to review, so it carries no fence.
 - A Health issue whose file is project work is refused the same way.
 
 What a project's owner must decide goes to that project's asks instead.
@@ -98,7 +100,7 @@ Otherwise the library's harness runs, and `rules` says why.
 - `crates/sy-harness/src/steward/policy.rs`: the policy chain.
 - `crates/sy-harness/src/checks/steward.rs`: the eight checks and their planted defects.
 - `crates/sy-service/src/mcp/`: the wiring in `propose_change`, `propose_retire` and `rules`.
-- Tests: `crates/sy-harness/tests/steward.rs` and the `ls1_`/`ls7_` tests in `crates/sy-service/src/mcp/tests.rs`.
+- Tests: `crates/sy-harness/tests/steward.rs` and the `ls1_`/`ls7_` tests in `crates/sy-service/src/mcp/tests.rs`. For the baton exception: `sy-write` `store::tests::ls7_d276_*` and `baton_fix::tests`, and `sy-service` `cleanup::tests::ls7_d276_*`.
 
 ## What later items build on
 

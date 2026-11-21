@@ -169,7 +169,7 @@ test("create: the section's own where it has one, else quick create with only ro
   assert.equal(ownCreate("skills", false), null);
   assert.equal(ownCreate("overview", true), null);
   assert.equal(ownCreate(null, true), null);
-  assert.deepEqual(createRows(false).map((r) => [r.label, r.href]), [["Import a folder", "#/import?new=1"], ["New workspace", "#/create"]]);
+  assert.deepEqual(createRows(false).map((r) => [r.label, r.href]), [["Import a folder", "#/import?new=1"], ["New workspace", "#/start"]]);
   assert.deepEqual(createRows(true).map((r) => r.label), ["New skill", "Import a folder", "New workspace"]);
 });
 

@@ -2,8 +2,8 @@
 title: The routing suite
 type: plan
 project: 26-synapse
-status: built 2026-10-23; D133, D135 and D137 approved and built; D130–D132 and D134 proposed
-updated: 2026-10-23
+status: built 2026-10-23; D133, D135 and D137 approved and built; D134 approved with a split (D276) and built 2026-11-20; D130–D132 proposed
+updated: 2026-11-20
 ---
 
 # The routing suite
@@ -76,7 +76,7 @@ p50 rose because answers now reach spokes, which load their hub and foundation t
 | D131 | **Proposed; built on it:** gates are the routing contract (own triggers reach, chains in order, nothing unreachable, one hub per area, the owner's cases, the p95 and time budgets); recall, collisions and architecture taste warn or note | A failure must mean the router is wrong, not that a workspace is young | Everything gates; nothing gates |
 | D132 | **Proposed; built on it:** hubs declare `area`, read by the suite, the compiler and the resolver; a contested area fails | One home per subspecialty, machine-checked | Infer areas from names |
 | D133 | **Approved by Sean 2026-10-23; built:** foundations load first across chains, not just within each (a stable partition after the merge; suggestions and lenses keep the merge order). The suite's count went from 515 to 0 | The contract says foundations first; today it holds per chain only | Keep per-chain order (the oracle's answers unchanged) |
-| D134 | **Proposed:** `sy routing test` runs in Health and in a workspace's CI where the app is installed, and its metrics join the scorecard (metric 21) | Routing regressions show up when a skill is added, not weeks later | Run it by hand only |
+| D134 | **Approved with a split by [D276](decisions.md#d276) (2026-11-20); built:** Health runs the full suite (on demand and nightly); a workspace's CI runs `sy routing test --no-directions`; each run carries metric 21 ([§10](#10-in-health-and-in-ci)) | Routing regressions show up when a skill is added, not weeks later | Run it by hand only |
 
 ## 6. Not yet
 
@@ -167,3 +167,47 @@ review kept (accepted by Claude's review, reported to Sean). One flag stays open
 ## 9. Directions (Stage L item L3.5)
 
 `sy routing test` also runs the suite on directions (plan 18 §5.2): every routed item's path, each own trigger asked as a request, the route files' hash check (X8), and the tokens a cold agent spends from directions against today's route files (X9, X10). It works in both dialects. The families, the token counts and the results are in [routing-directions.md](../model/routing-directions.md). `--no-directions` skips them.
+
+## 10. In Health and in CI
+
+[D134](decisions.md#d134), approved with a split by [D276](decisions.md#d276), is built as two forms of one run.
+
+| Where | What runs | When |
+|---|---|---|
+| **Health** | The full suite: the router's families and the directions families (a full parse of the workspace) | On demand (`routing_test`), and nightly in the service: about 10 minutes after it starts, then once a day |
+| **A workspace's CI** | `sy routing test <workspace> --no-directions`: the router's families alone | On every push, where the workspace's CI has `sy` |
+
+**Both forms read the same files.** That means the workspace's own cases (`02-shared-references/skill-routing-cases.jsonl`) and its accepted exceptions (`02-shared-references/routing-exceptions.jsonl`). An accepted finding counts as neither a failure nor a warning in either form. Both go through one function, `sy_direct::suite::workspace`.
+
+**In Health:**
+
+- Each family with a gate failure after the exceptions is one Health issue (`routing.<family>`, high).
+- Warnings stay in the run, not in the issue list.
+- `routing_last` answers with the latest run: its status, families, metrics, its first 50 findings (gate failures first), and metric 21.
+- The run is kept in memory, so after a restart Health has none until the nightly run.
+- Nothing is written.
+
+**Metric 21** ([plan 05](05-measurement.md), routing correctness) passes when all of these hold:
+
+- 0 gate failures.
+- Own-trigger recall is 100%.
+- 0 skills are unreachable.
+- Fewer than 5% of everyday sentences load a skill.
+- p95 tokens per answer are within the budget (16,000).
+
+Each run carries the metric, with what fell short in words (`sy_service::routing::metric`).
+
+**Why CI leaves the directions out:**
+
+- A full parse is slow in CI.
+- The efficiency family's limit is 50 ms per answer, and that limit is set for a release build. A debug build of Sean's workspace can go over it on one slow answer. That's the router's budget being measured on the wrong build, not a routing fault.
+- So CI stays on `--no-directions`, and a CI that builds `sy` itself should build it with `--release`.
+
+**The CI step.** The app's Create writes no CI workflow, so a workspace adds the step itself:
+
+```yaml
+- name: Routing suite
+  run: sy routing test . --no-directions
+```
+
+The command exits 1 on a gate failure (with `--strict`, on a warning too), and exits 2 when it can't run.

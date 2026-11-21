@@ -22,7 +22,8 @@ pub enum Class {
     Never,
 }
 
-/// Licences a bundle may carry (18a §1.1: MIT, Apache-2.0, BSD or CC0).
+/// Licences a bundle may carry (18a §1.1: MIT, Apache-2.0, BSD or CC0; and CC-BY-4.0, D275: it
+/// allows commercial use and changes, and its credit is the provenance stamp every copy carries).
 const BUNDLE: &[&str] = &[
     "MIT",
     "MIT-0",
@@ -32,14 +33,13 @@ const BUNDLE: &[&str] = &[
     "0BSD",
     "ISC",
     "CC0-1.0",
+    "CC-BY-4.0",
 ];
 
-/// Share-alike and copyleft licences: add-ons only (18a §1.2). CC-BY-4.0 is here too: it allows
-/// commercial use and changes, but the plan's list doesn't name it, so it waits for a decision.
+/// Share-alike and copyleft licences: add-ons only (18a §1.2).
 const ADD_ON: &[&str] = &[
     "CC-BY-SA-3.0",
     "CC-BY-SA-4.0",
-    "CC-BY-4.0",
     "GPL-2.0-only",
     "GPL-2.0-or-later",
     "GPL-3.0-only",

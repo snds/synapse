@@ -24,6 +24,7 @@
 
 pub mod archive;
 pub mod baton;
+pub mod baton_fix;
 pub mod correction;
 pub mod editor;
 pub mod edits;

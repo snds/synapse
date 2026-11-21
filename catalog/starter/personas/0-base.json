@@ -59,9 +59,9 @@
       "kind": "mcp-server",
       "name": "filesystem",
       "part": "connector",
-      "offer": "add-on",
+      "offer": "bundle",
       "licence": "Apache-2.0 AND CC-BY-4.0 AND MIT",
-      "note": "The repository's licence file adds CC-BY-4.0 for documentation. CC-BY-4.0 isn't on 18a §1.1's list, so it is an add-on until that is decided."
+      "note": "The repository's licence file adds CC-BY-4.0 for documentation; bundles may carry it (D275), with credit in the provenance stamp."
     },
     {
       "source": "modelcontextprotocol-servers",
