@@ -12,6 +12,10 @@ services:
     environment:
       SY_RELAY_UPDATES: "1"
       SY_RELAY_DOCKER: "tcp://docker-proxy:2375"
+      # Private images on ghcr.io: a GitHub user and a classic token with read:packages only, in
+      # this folder's .env (never in this file). Sent only on pulls from that registry.
+      SY_RELAY_REGISTRY_USER: ${SY_RELAY_REGISTRY_USER:-}
+      SY_RELAY_REGISTRY_TOKEN: ${SY_RELAY_REGISTRY_TOKEN:-}
     depends_on:
       - docker-proxy
 
