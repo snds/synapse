@@ -63,12 +63,13 @@ What this says:
 |---|---|
 | `sy routing test <workspace>` | The whole suite, the directions families included; the token lines are under the router's |
 | `sy routing test <workspace> --json` | The same, with a `directions` key: `tokens`, `route_files`, its families and findings |
-| `sy routing test <workspace> --no-directions` | The router's families alone, without a parse of the workspace |
+| `sy routing test <workspace> --no-directions` | The router's families alone, without a parse of the workspace. A workspace's CI runs this form ([D276](../plan/decisions.md#d276)) |
 | `python3 scripts/routing-directions.py <sy>` | X9, X10 and X8 end to end on copies of the ten T2 workspaces and a layered one, before and after summaries and route files are written through proposals |
 
 Accepted exceptions (`routing-exceptions.jsonl`) cover these families as they cover the others.
+Health runs the full suite, the directions families included, on demand and nightly; its gate failures become Health issues and each run carries metric 21 ([plan 11 §10](../plan/11-routing-suite.md#10-in-health-and-in-ci)).
 Nothing here writes to the workspace.
 
 ## Not settled
 
-- **The efficiency family's timing** can fail on a debug build of Sean's workspace (one slow answer over 50 ms). That is the router's budget, not directions'.
+- **The efficiency family's timing** can fail on a debug build of Sean's workspace (one slow answer over 50 ms). That is the router's budget, not directions'. It's why a workspace's CI runs `--no-directions` and should build `sy` with `--release` (D276).

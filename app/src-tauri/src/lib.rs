@@ -340,6 +340,9 @@ const ALLOWED: &[&str] = &[
     "cleanup_archive",
     "cleanup_propose",
     "cleanup_keep",
+    // The routing suite in Health (D134, D276): the full suite now, and the latest run.
+    "routing_test",
+    "routing_last",
     "recovery_copy",
     // The Sources place (Stage L item L2.9, SY-20 to SY-25): reads, then each change to
     // sources.lock as a proposal; the inbox's read marks and the overlap runs stay in the data folder.

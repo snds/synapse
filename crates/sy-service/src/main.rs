@@ -670,6 +670,32 @@ fn tray_loop(
                     }
                 });
             }
+            // The routing suite, nightly (D134, D276): the full suite, directions too, soon after
+            // start and then once a day. Its gate failures join Health's issues; nothing is written.
+            {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(sy_service::routing::FIRST);
+                    loop {
+                        if let Ok(root) = ix.lock().map(|i| i.root().to_path_buf()) {
+                            match shared.routing.test(&root, "nightly") {
+                                Ok(run) => {
+                                    if let Some(api) = &api {
+                                        let data = serde_json::json!({"status": run.status,
+                                            "failed": run.failed, "metric": run.metric});
+                                        api.broadcast(
+                                            "routing",
+                                            shared.event_data("routing", data),
+                                        );
+                                    }
+                                }
+                                Err(e) => eprintln!("sy-service: routing suite: {e}"),
+                            }
+                        }
+                        std::thread::sleep(sy_service::routing::EVERY);
+                    }
+                });
+            }
             // Watch (Stage 4 item 5): it looks at this device's accounts and setup soon after
             // start, then every 30 minutes. A new problem notifies once; every finding joins
             // Health's issues. It reads no token and changes nothing.
