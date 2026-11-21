@@ -55,11 +55,23 @@ In the interview, the answers to "what you use agents for" and "the work you shi
 With no agent app connected, or a run that fails, times out or gives nothing usable, there are no drafted skills and the screen works as before.
 Drafting runs while the person keeps answering, so it adds no waiting to the X16 estimate below.
 
+## Suggested so far: the bundled matching model
+
+Beside the questions, the app shows the Synapse defaults that fit the answers so far (SY-92; D273 §1).
+Every step carries them as `suggested`: `by` says how they were matched, and `items` lists each default's id, name, part and score.
+
+- **The catalog is Synapse's own defaults** (`templates/defaults/defaults.json`), never anything from the person's library (D252). The defaults every workspace gets (`personas: all`) are left out, since suggesting them says nothing about the answers.
+- **With the matching model** (`by: "model"`): `all-MiniLM-L6-v2` (Apache-2.0) runs on the device through candle (`crates/sy-embed`). Each default's name and description is compared with each answer by meaning; a default's score is its best match with any answer, in thousandths. At most five are shown, each at least 300 and within 150 of the best, ties in the manifest's order. The same answers always give the same list.
+- **Without it** (`by: "keywords"`, score empty): the script's rules name defaults for the answers' words, then the closest persona's own defaults are added once any answer points to a persona.
+- **As the person types:** `interview_next` takes the answer being typed as `draft`. It counts toward `suggested` only, not as an answer.
+
+The model's files are not in git. `cargo run -p sy-embed --features fetch --bin sy-embed-fetch` downloads them from one pinned address (`crates/sy-embed/src/pin.rs`), checks each SHA-256, makes the weights half size (about 45 MB) and writes them to the cache. The app's build copies them from the cache into its resources (`app/src-tauri/models/`), and `tauri build` runs the fetch first. The service loads them from `SY_EMBED_DIR`, then the app's resources, then the cache, each file checked against its pin. With no checked copy anywhere, everything matches by keywords and nothing fails.
+
 ## The service's methods
 
 | Method | Gives |
 |---|---|
-| `interview_next {replies}` | The next step, the progress and the minutes left, and the suggestion when there is one |
+| `interview_next {replies, draft?}` | The next step, the progress and the minutes left, the suggestion when there is one, and what's suggested so far (`draft` is the answer being typed) |
 | `interview_ask {id, replies}` | The next step, and the run that says it |
 | `interview_said {run}` | The words to show for that run |
 | `interview_plan {replies, name?, skills?}` | The spec, the setup's table (`rows`), its size, the closest persona, the files, the Create gate's errors, and about how many tokens an agent reads at each session start |

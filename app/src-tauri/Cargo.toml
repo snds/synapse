@@ -12,6 +12,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Finds the matching model's cache (D273), as sy-embed does.
+directories = "6.0.0"
 
 [dependencies]
 tauri = { version = "2", features = [] }

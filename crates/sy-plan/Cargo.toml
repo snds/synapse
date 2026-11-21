@@ -19,6 +19,8 @@ regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sy-check = { path = "../sy-check" }
+# The bundled matching model (D273): "Suggested so far" in the interview.
+sy-embed = { path = "../sy-embed" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-route = { path = "../sy-route" }

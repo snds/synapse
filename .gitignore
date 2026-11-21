@@ -23,6 +23,8 @@ spikes/age-sealed/out/
 
 # Tauri build output
 /app/src-tauri/gen/
+# The bundled matching model, staged by app/src-tauri/build.rs from the cache (D273).
+/app/src-tauri/models/
 
 # Screenshots (`npm run shots`): taken to look at, never committed.
 /app/.shots/

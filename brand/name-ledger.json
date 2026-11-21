@@ -172,6 +172,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/generated/InterviewStep.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/MakeSkillSeen.ts",
    "kinds": {
     "path": 1
@@ -980,6 +987,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-embed/src/pin.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/author.rs",
    "kinds": {
     "mention": 10
@@ -1265,6 +1279,13 @@
    "root": "repo",
    "path": "crates/sy-plan/src/interview.rs",
    "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/interview/suggest.rs",
+   "kinds": {
     "mention": 2
    }
   },
@@ -1467,6 +1488,13 @@
   {
    "root": "repo",
    "path": "crates/sy-service/src/holding.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/interviews.rs",
    "kinds": {
     "mention": 1
    }
@@ -1921,7 +1949,7 @@
    "root": "repo",
    "path": "docs/model/interview.md",
    "kinds": {
-    "mention": 1
+    "mention": 3
    }
   },
   {
@@ -2313,7 +2341,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 92
+    "pinned": 98
    }
   },
   {
@@ -2460,7 +2488,7 @@
    "root": "repo",
    "path": "docs/stage-l/DESIGN-L.md",
    "kinds": {
-    "mention": 10,
+    "mention": 11,
     "path": 2
    }
   },
