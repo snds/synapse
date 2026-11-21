@@ -950,7 +950,13 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                         .get("choice")
                         .and_then(Value::as_str)
                         .unwrap_or("");
-                    crate::prefs::choose(&root, choice)
+                    let take = req
+                        .params
+                        .get("take")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    crate::prefs::choose(&root, choice, &take)
                 }
             }
             .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))
