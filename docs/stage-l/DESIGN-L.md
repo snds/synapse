@@ -6,7 +6,7 @@ The screens come from the user journeys in [18b-journeys.md](../plan/18b-journey
 2026-11-16: "design the entire app based on the user flows/journeys. If there are gaps in the
 design, identify them, plan for them, then design them."
 
-**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Also drawn: 25 state screens (page `10 States`: empty, loading and error for each desktop place as SY-S01–S07, and phone states SY-S08 scrolled, S09 status-strip sheet, S10 offline, S11 locked), and the flows page (J1–J7, screen by screen). The Unicron fixes F1–F16 are built in the library and wait for Sean to publish. The design QA pass is done (2026-11-16): every screen uses the published fixes, the workarounds are replaced with real parts (Dialog bodies through `Body content`, Badge cells, bent graph edges, steppers, phone status bars and home indicators), each screen was screenshotted and fixed, stone copies were rebuilt, and the flows page was rebuilt from the final frames. Then (same day) a copy sweep applied D271 to 80 screens: explanations of how the product works were removed, keeping what is true and what the person can do; stone copies and the flows page were rebuilt. Sean signed off the set on 2026-11-16 (XD), so engineering has started.
+**Status:** drawn 2026-11-16. Every screen in §3 is in [Synapse — Stage L designs](https://www.figma.com/design/jXXqmUoZj53qcoYZEqMdrz) in graphite and stone (67 each), with a design note under each graphite frame. Also drawn: 25 state screens (page `10 States`: empty, loading and error for each desktop place as SY-S01–S07, and phone states SY-S08 scrolled, S09 status-strip sheet, S10 offline, S11 locked), and the flows page (J1–J7, screen by screen). The Unicron fixes F1–F16 are built in the library and wait for Sean to publish. The design QA pass is done (2026-11-16): every screen uses the published fixes, the workarounds are replaced with real parts (Dialog bodies through `Body content`, Badge cells, bent graph edges, steppers, phone status bars and home indicators), each screen was screenshotted and fixed, stone copies were rebuilt, and the flows page was rebuilt from the final frames. Then (same day) a copy sweep applied D271 to 80 screens: explanations of how the product works were removed, keeping what is true and what the person can do; stone copies and the flows page were rebuilt. Sean signed off the set on 2026-11-16 (XD), so engineering has started. **L6.11 (D273), drawn 2026-11-20, waiting for Sean's sign-off:** SY-89, SY-92 (downloading and ready), SY-93, SY-94 and SY-95 on page `08 Onboarding and import`, graphite and stone, each with a design note. SY-90 and SY-91 were already taken, so the new screens are SY-89 and SY-92 to SY-95.
 
 **SY-72 answered (D270):** the relay, reached through a zero-trust tunnel, acts as a beacon the app finds. Linking is seamless: the device's private key signs in in the background and the person sees and does nothing. A QR scan from a trusted device appears only when security requires it. The details are engineering's (L5.11). Settings (SY-90) offers the choice between the paid Synapse relay and a self-hosted one.
 
@@ -164,6 +164,11 @@ build. The status page links each screen as `#sy-20`. **J** lists the journeys t
 | SY-86 | Blank workspace: what the skeleton holds | J2 | |
 | SY-87 | Preview: every file it will write, with licences | J1, J2 | |
 | SY-88 | Done: apps wired, recovery kit, pair a phone | J1 | |
+| SY-89 | Writing-model offer, asked once before the first question (default no) | J1 | D273, L6.11 |
+| SY-92 | Interview while the writing model downloads; the ready state | J1 | D273, L6.11 |
+| SY-93 | Small Mac: agent apps write suggestions instead (connect each, or matching only) | J1 | D273, L6.11 |
+| SY-94 | Set up your agents: step 1 of the Create paths when nothing is imported | J1, J2 | D273, L6.11 |
+| SY-95 | Writing model removed: one-line notice on Overview | J1 | D273, L6.11 |
 | SY-90 | Settings | — | Restyled from today's |
 | SY-91 | Connect an agent app (wire a surface) | J1, J5 | |
 | SY-100 | Import: pick a folder or repo; originals never touched | J6 | |
@@ -252,6 +257,8 @@ Seven design agents drew the screens and reported these gaps. None was faked on 
 | F16 | **Theme** | A row-selected tint for tables |
 | F17 | **Button** | A disabled variant (the offline phone's Review button can't show it) |
 | F18 | **Table Cell `Kind=Badge`** | Expose the Badge's Tone on the cell (set on the nested Badge today) |
+| F19 | **List Row** | A trailing action slot (button or badge), so the row's hairline runs under it (SY-93, SY-94) |
+| F20 | **Icons** | `information` for Banner `Tone=Info` (SY-95 uses checkmark-outline) |
 
 Fixed after the QA pass, waiting for one more publish: Table Cell `State=Selected` and Tree Row `Expanded=false` now follow their text properties; Progress Bar `Value` now steps by 10 (0–100, plus 25, 60 and 75).
 
