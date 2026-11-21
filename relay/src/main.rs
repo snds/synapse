@@ -27,13 +27,16 @@ Usage: sy-relay [options]
                         network with no code; 0 always asks for the code
                         (SY_RELAY_LAN_LINK_MINUTES, default 30)
   --pwa DIR             serve the phone web app's built files from DIR (SY_RELAY_PWA)
-  --updates             on a home relay, keep your server apps up to date (Warpcore first):
+  --updates             on a home relay, keep Synapse's own server parts up to date (other
+                        products update themselves through their own service apps):
                         check their signed releases, update and roll back (SY_RELAY_UPDATES=1).
                         Off unless turned on; it needs the Docker API (see deploy/README.md)
   --docker ADDR         the Docker API for --updates: tcp://host:port (a socket proxy) or
                         unix:///var/run/docker.sock (SY_RELAY_DOCKER, default the socket)
   --update-health-secs N  how long an updated app has to become healthy before it is rolled
                         back (SY_RELAY_UPDATE_HEALTH_SECS, default 120)
+  (env only)            SY_RELAY_SERVICE_APPS: other products' service apps to show in Devices,
+                        Home server, read-only: id|http://host:port|https://settings-link, ;-separated
   --sso-issuer URL      single sign-on for the fallback sign-in page, on a home relay: your
                         OpenID Connect provider's issuer, such as Cloudflare Access's
                         (SY_RELAY_SSO_ISSUER). Off unless set
@@ -108,6 +111,10 @@ fn run() -> Result<(), String> {
     let mut updates = flag("SY_RELAY_UPDATES");
     let mut docker = env("SY_RELAY_DOCKER").unwrap_or_else(|| "unix:///var/run/docker.sock".into());
     let mut update_settings = sy_relay::updates::Settings::default();
+    // Other products' service apps, shown read-only (X15e): `id|http://host:port[|https link]`, `;` apart.
+    if let Some(v) = env("SY_RELAY_SERVICE_APPS") {
+        cfg.service_apps = sy_relay::updates::views::parse(&v)?;
+    }
     if let Some(v) = env("SY_RELAY_UPDATE_HEALTH_SECS") {
         update_settings.health_wait =
             std::time::Duration::from_secs(num("SY_RELAY_UPDATE_HEALTH_SECS", &v)?);

@@ -40,7 +40,16 @@ export type ServerApp = {
   error: string | null;
   off: string | null;
   checked: number | null;
+  /** `service-app`: the product's own service app runs its updates; the relay only shows its status (X15e). */
+  managed?: "service-app";
+  /** That product's own Settings → Updates, where its owner accepts and rolls back. */
+  link?: string;
+  /** Whether the offered release is already on the server. */
+  downloaded?: boolean;
 };
+
+/** Whether another product's own service app runs this app's updates, so this Mac only shows them. */
+export const runByServiceApp = (a: ServerApp) => a.managed === "service-app";
 
 /** The three routes SY-71 lists, in the order they are tried. A git remote, when set up, is fourth. */
 export const ROUTES: { route: SyncRoute; title: string; meta: string }[] = [

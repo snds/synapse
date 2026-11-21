@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TransportStatus } from "../../generated/TransportStatus.ts";
-import { appStateWord, serverRow, readyUpdate, relayLine, relayMeta, relayNeedsYou, routeState, usageWords, type RelayState, type ServerApp } from "./sync-words.ts";
+import { appStateWord, serverRow, readyUpdate, relayLine, relayMeta, relayNeedsYou, routeState, runByServiceApp, usageWords, type RelayState, type ServerApp } from "./sync-words.ts";
 
 const t = (routes: TransportStatus["routes"], route: TransportStatus["routes"][number] | null): TransportStatus => ({
   device: "d", routes, relay: "home", head: 0,
@@ -54,4 +54,12 @@ test("the home server shows in the Devices list once a home relay is linked", ()
   assert.equal(r?.live, true);
   assert.equal(serverRow(relay("unreachable", { kind: "home", url: null }))?.state, "Not reached");
   assert.equal(serverRow(relay("needs-code", { kind: "home" }))?.state, "Needs you");
+});
+
+test("an app run by its own service app is only shown here (X15e)", () => {
+  const warpcore = app("available", { offered: "0.1.0-main.20261121010203", managed: "service-app", link: "https://warpcore.example.com/?settings=updates", downloaded: true });
+  assert.equal(runByServiceApp(warpcore), true);
+  assert.equal(runByServiceApp(app("available", { offered: "1.0.0" })), false);
+  assert.equal(appStateWord(warpcore), "Update ready");
+  assert.equal(readyUpdate([warpcore])?.app, warpcore.app, "still the update that leads, with its own link");
 });

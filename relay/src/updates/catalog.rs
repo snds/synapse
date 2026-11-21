@@ -7,25 +7,13 @@
 //! changed by anyone who can change the container, and then they could sign their own releases.
 
 use super::AppFeed;
-use super::release::GITHUB_HOSTS;
 
-/// Warpcore's server release key: the `.pub` file `tauri signer generate -w
-/// ~/.tauri/warpcore-server.key` writes, copied as it is to `relay/keys/warpcore-server.pub`.
-/// While that file is empty, updates for Warpcore are off. See docs/model/server-updates.md,
-/// "Turning it on".
-const WARPCORE_KEY: &str = include_str!("../../keys/warpcore-server.pub");
-
-/// Every app the helper updates. Warpcore first; the Vale gateway and the Lockdown server follow
-/// as their images are published (U5).
+/// Every app the helper updates. None yet: each product updates itself through its own service app
+/// (Warpcore's is `warpcore-server`), and the relay only shows their status ([`super::views`]).
+/// Synapse's own server parts join here when the relay updates itself (snds/app-updates
+/// docs/self-hosting-service-apps.md, "Updating itself").
 pub fn apps() -> Vec<AppFeed> {
-    vec![AppFeed {
-        id: "warpcore".into(),
-        name: "Warpcore".into(),
-        endpoint: "https://github.com/snds/releases/releases/download/warpcore-server/latest.json"
-            .into(),
-        key: WARPCORE_KEY.trim().into(),
-        hosts: GITHUB_HOSTS.iter().map(|h| (*h).to_owned()).collect(),
-    }]
+    Vec::new()
 }
 
 #[cfg(test)]

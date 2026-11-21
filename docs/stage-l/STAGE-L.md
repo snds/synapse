@@ -72,7 +72,7 @@ so on.
 | X15b | A replayed or expired pairing QR is refused; a removed device's leases are refused by epoch · passed 2026-11-16 | L5 |
 | X15c | Nothing on plan 18 §6.5's "never in the clear" list crosses the relay unencrypted (checked by capturing relay traffic) · passed 2026-11-16 | L5 |
 | X15d | A novice installs the home-server container from the Unraid or TrueNAS template and links it from the desktop without editing a config file · passed 2026-11-18 on Unraid, after fixes the check found: the relay's port is 18787 (Readarr uses 8787, #218), Devices in the sidebar (#219), linking by itself and the home server in Devices (#220), the Local Network permission (#222, #223, #226). The template was saved from Unraid's terminal; Community Apps needs a public repo, and TrueNAS is untried | L5 |
-| X15e | The container updates Warpcore to a new signed release, then rolls it back · passed offline 2026-11-17; the real-server run is Sean's | L5 |
+| X15e | **Re-scoped 2026-11-20** (Sean's rule: each self-hosted product updates itself through its own service app). The shared engine (snds/app-updates `server-engine`) updates Warpcore to a new signed release through Warpcore's service app (`warpcore-server`), downloaded ahead of time, by hand and automatically, rolls it back, refuses bad releases and pulls only by digest; Synapse's Home server view shows Warpcore's status from it. Offline: engine `tests/x15e.rs`, `tests/ahead.rs`; relay `tests/x15e_views.rs`. The real-server run follows | L5 |
 | X15f | A wiped phone and laptop get the workspace back from the printed recovery kit alone · built; needs Sean's device check | L5 |
 | X16 | A first-time run reaches the baseline in 15 minutes or less of the user's time · built; needs Sean's device check | L6 |
 | X17 | Importing T1c promotes only live items; dead ones stay archived with provenance · passed 2026-11-16 on a fixture in T1c's shape ([holding-area.md](../model/holding-area.md#exit-test-x17), item L6.9) | L6 |
@@ -164,7 +164,7 @@ that an item builds.
 | L5.9 | **The transport:** LAN or Tailscale, then iroh, then the relay | `sy-hub` | L5.8 | SY-71 | 6 |
 | L5.10 | **The relay:** encrypted store-and-forward, Web Push, the git bundle store (D256, D257) | `relay/` (new) | L5.9 | — | 8 |
 | L5.11 | **The home-server container:** one image, Unraid and TrueNAS templates, compose. Through a zero-trust tunnel the relay acts as a beacon the app finds; linking is seamless: a background sign-in with the device's private key, with no step for the person; a QR scan from a trusted device appears only when security requires it (D270). Settings chooses the paid relay or a self-hosted one (X15d) | `relay/`, `deploy/` | L5.10 | SY-72 | 5 |
-| L5.12 | **The update helper for server apps,** Warpcore first, with rollback (U5, X15e) | `relay/updates` | L5.11 | SY-72 | 5 |
+| L5.12 | **The update helper for server apps,** with rollback (U5, X15e). Since 2026-11-20 it updates only Synapse's own server parts; other products' service apps are shown read-only (`relay/updates/views.rs`) | `relay/updates` | L5.11 | SY-72 | 5 |
 | L5.13 | **Pairing:** QR, key exchange, safety phrase, scoped keys, typed-code fallback, new-device alert and undo (X15b) | `sy-hub`, `pwa/` | L5.9 | SY-73, SY-P1, SY-P2 | 6 |
 | L5.14 | **The phone web app:** sessions, approvals, push, passkey unlock (X15a) | `pwa/` (new) | L5.13 | SY-P3 to SY-P7 | 10 |
 | L5.15 | **The recovery kit for everyone,** and restore (D259, X15f) | `sy-hub`, `app/` | L5.13 | SY-74, SY-P8 | 4 |

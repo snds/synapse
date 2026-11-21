@@ -4,6 +4,10 @@
 // sentence; the apps the container updates follow, Warpcore first; each app with a kept or offered
 // version has its own rows with Roll back and Check for updates (L5.12, LS18).
 //
+// An app run by its own service app (Warpcore's warpcore-server, X15e) is shown, never driven: its
+// status comes from the service app through the relay, and its rows link to the product's own
+// Settings → Updates, where its owner accepts, chooses automatic, and rolls back.
+//
 // The relay link sits on the right as a plain status (D270): linked automatically, which relay,
 // when this device last verified it. Linking needs the person only when security requires it: a
 // new home server reached from afar needs its link code, a relay that changed is never signed in
@@ -19,11 +23,13 @@ import {
   TableRow, TextField, toast,
 } from "@unicron/ui";
 import { useState } from "react";
-import { api } from "@/lib/engine";
+import { api, openUrl } from "@/lib/engine";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { DevicesViews } from "./DevicesListView";
 import { RELAY } from "./SyncView";
-import { appStateWord, readyUpdate, relayLine, relayNeedsYou, type RelayState, type ServerApp } from "./sync-words";
+import { appStateWord, readyUpdate, relayLine, relayNeedsYou, runByServiceApp, type RelayState, type ServerApp } from "./sync-words";
+
+const open = (url: string) => void openUrl(url).catch((e) => toast.error(String(e)));
 
 export function ServerView() {
   const qc = useQueryClient();
@@ -77,8 +83,18 @@ export function ServerView() {
               {home && showReady && (
                 <NeedsYou
                   title="Needs you // 1 update ready"
-                  body={`${ready.name} ${ready.offered} is signed and ready on your server.${ready.version ? ` ${ready.version} is kept so you can roll back.` : ""}`}
-                  action={<Button variant="needs-you" loading={busy("server_update", ready.app)} onClick={() => act.mutate({ method: "server_update", app: ready.app })}>Restart to update</Button>}
+                  body={
+                    runByServiceApp(ready)
+                      ? `${ready.name} ${ready.offered} is signed${ready.downloaded ? " and downloaded" : ""} on your server. ${ready.name}'s own Settings installs it.`
+                      : `${ready.name} ${ready.offered} is signed and ready on your server.${ready.version ? ` ${ready.version} is kept so you can roll back.` : ""}`
+                  }
+                  action={
+                    runByServiceApp(ready) ? (
+                      ready.link ? <Button variant="needs-you" onClick={() => open(ready.link!)}>{`Open ${ready.name}`}</Button> : undefined
+                    ) : (
+                      <Button variant="needs-you" loading={busy("server_update", ready.app)} onClick={() => act.mutate({ method: "server_update", app: ready.app })}>Restart to update</Button>
+                    )
+                  }
                   secondaryAction={<Button variant="needs-you-text" onClick={() => setLater(`${ready.app}@${ready.offered}`)}>Later</Button>}
                 />
               )}
@@ -120,11 +136,19 @@ export function ServerView() {
                   <section key={a.app} aria-label={a.name} className="flex flex-col">
                     <SectionHeader
                       title={a.name}
-                      action={<Button variant="ghost" loading={busy("server_check", a.app)} onClick={() => act.mutate({ method: "server_check", app: a.app })}>Check for updates</Button>}
+                      action={
+                        runByServiceApp(a) ? (
+                          a.link ? <Button variant="ghost" onClick={() => open(a.link!)}>{`Open ${a.name}'s Settings`}</Button> : undefined
+                        ) : (
+                          <Button variant="ghost" loading={busy("server_check", a.app)} onClick={() => act.mutate({ method: "server_check", app: a.app })}>Check for updates</Button>
+                        )
+                      }
                     />
-                    {a.offered && <FieldRow label="Ready">{`${a.offered} · signed`}</FieldRow>}
+                    {runByServiceApp(a) && <p className="type-caption pb-2 text-text-secondary">{`Updated by ${a.name}'s own service app. Accept, choose automatic, or roll back in ${a.name}'s Settings → Updates.`}</p>}
+                    {a.offered && <FieldRow label="Ready">{`${a.offered} · signed${a.downloaded ? " · downloaded" : ""}`}</FieldRow>}
                     <FieldRow label="Running">{a.version ?? "None"}</FieldRow>
-                    {a.previous && (
+                    {a.previous && runByServiceApp(a) && <FieldRow label="Kept for rollback">{a.previous}</FieldRow>}
+                    {a.previous && !runByServiceApp(a) && (
                       <FieldRow
                         label="Kept for rollback"
                         action={<FieldRowAction loading={busy("server_rollback", a.app)} onClick={() => act.mutate({ method: "server_rollback", app: a.app })}>{`Roll back to ${a.previous}`}</FieldRowAction>}
