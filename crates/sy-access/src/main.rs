@@ -445,25 +445,12 @@ fn autostart(what: &str) -> Result<(u8, String), String> {
             }
             std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
             if cfg!(target_os = "macos") {
-                let uid = std::process::Command::new("id")
-                    .arg("-u")
-                    .output()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-                    .unwrap_or_default();
-                let _ = std::process::Command::new("launchctl")
-                    .args(["bootout", &format!("gui/{uid}/{LABEL}")])
-                    .status();
-                let ok = std::process::Command::new("launchctl")
-                    .args(["bootstrap", &format!("gui/{uid}")])
-                    .arg(&path)
-                    .status()
-                    .is_ok_and(|s| s.success());
-                if !ok {
-                    return Err(format!(
-                        "wrote {}, but launchctl couldn't load it",
-                        path.display()
-                    ));
-                }
+                let what = login_item::reload(&path)
+                    .map_err(|e| format!("wrote {}, but {e}", path.display()))?;
+                return Ok((
+                    0,
+                    format!("starting at login is on ({}); {what}", path.display()),
+                ));
             }
             Ok((0, format!("starting at login is on ({})", path.display())))
         }
