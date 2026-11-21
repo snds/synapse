@@ -3614,17 +3614,6 @@ fn routing(args: &[String]) -> (u8, String) {
             format!("sy routing test: {} is not a folder", root.display()),
         );
     }
-    let cases_path = flag(rest, "--cases")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join(suite::CASES));
-    let cases = match std::fs::read_to_string(&cases_path) {
-        Ok(text) => match suite::read_cases(&text) {
-            Ok(c) => c,
-            Err(e) => return (2, format!("sy routing test: {}: {e}", cases_path.display())),
-        },
-        Err(_) if flag(rest, "--cases").is_none() => Vec::new(),
-        Err(e) => return (2, format!("sy routing test: {}: {e}", cases_path.display())),
-    };
     let mut budget = suite::Budget::default();
     if let Some(n) = flag(rest, "--max-tokens") {
         match n.parse() {
@@ -3637,22 +3626,18 @@ fn routing(args: &[String]) -> (u8, String) {
             }
         }
     }
-    let exceptions = match load_exceptions(root, rest) {
-        Ok(e) => e,
-        Err(e) => return (2, format!("sy routing test: {e}")),
+    // The same suite on directions too (Stage L item L3.5: X9, X10 and the route files' X8
+    // check), unless `--no-directions`, which a workspace's CI uses (D276).
+    let options = sy_direct::suite::Options {
+        directions: !rest.iter().any(|a| a == "--no-directions"),
+        cases: flag(rest, "--cases").map(PathBuf::from),
+        exceptions: flag(rest, "--exceptions").map(PathBuf::from),
+        budget,
     };
-    let mut report = suite::run_with(root, &cases, &budget, &exceptions);
-    // The same suite on directions (Stage L item L3.5: X9, X10 and the route files' X8 check).
-    let directions = if rest.iter().any(|a| a == "--no-directions") {
-        None
-    } else {
-        match routing_directions(root) {
-            Ok(d) => {
-                sy_direct::suite::merge(&mut report, &d, &exceptions);
-                Some(d)
-            }
-            Err(e) => return (2, format!("sy routing test: {e}")),
-        }
+    let (report, directions, exceptions) = match sy_direct::suite::workspace(root, &options, &now())
+    {
+        Ok(r) => (r.report, r.directions, r.exceptions),
+        Err(e) => return (2, format!("sy routing test: {e}")),
     };
     let strict = rest.iter().any(|a| a == "--strict");
     let code = if report.failed() > 0 || (strict && report.warned() > 0) {
@@ -3715,7 +3700,7 @@ fn routing(args: &[String]) -> (u8, String) {
             "  accepted exceptions: {} finding(s) and {} hub section(s), by {} exception(s)",
             report.accepted.len(),
             m.accepted_sections,
-            exceptions.len()
+            exceptions
         ),
         format!(
             "  tokens per answer p50 / p95 / max: {} / {} / {} (budget p95 {}); longest chain {}",
@@ -3817,31 +3802,6 @@ fn routing(args: &[String]) -> (u8, String) {
         ));
     }
     (code, out.join("\n"))
-}
-
-/// The routing suite's directions families (Stage L item L3.5) on one in-memory parse of the
-/// workspace, read with its own dialect. Read-only.
-fn routing_directions(root: &std::path::Path) -> Result<sy_direct::suite::Report, String> {
-    let (dialect, _) = sy_index::Dialects::builtin().detect(root);
-    let (items, files, paths) = sy_index::Index::open_in_memory(root, dialect)
-        .and_then(|mut ix| {
-            ix.refresh()?;
-            ix.sync_items(None)?;
-            Ok((
-                ix.items(&sy_index::ItemQuery::default())?,
-                ix.files()?,
-                ix.paths()?,
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-    let router = sy_route::Router::load(root);
-    let inputs = sy_direct::directions::Inputs {
-        root,
-        items: &items,
-        files: &files,
-        router: &router,
-    };
-    Ok(sy_direct::suite::run(inputs, &paths, &now()))
 }
 
 /// `sy routing hubs <workspace> [--json] [--all]`: hub depth (plan 11 §7). Read-only; exits 0.

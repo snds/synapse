@@ -86,6 +86,7 @@ pub mod remote;
 pub mod research;
 pub mod resume;
 pub mod reviewed;
+pub mod routing;
 pub mod runs;
 pub mod schedule;
 pub mod sealed;
