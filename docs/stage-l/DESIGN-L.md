@@ -257,8 +257,8 @@ Seven design agents drew the screens and reported these gaps. None was faked on 
 | F16 | **Theme** | A row-selected tint for tables |
 | F17 | **Button** | A disabled variant (the offline phone's Review button can't show it) |
 | F18 | **Table Cell `Kind=Badge`** | Expose the Badge's Tone on the cell (set on the nested Badge today) |
-| F19 | **List Row** | A trailing action slot (button or badge), so the row's hairline runs under it (SY-93, SY-94). Built in the library 2026-11-20 (`Show status`, `Show badge`, `Show action`; message rows put the action beside the body), waiting for Sean to publish. The code already matched; [snds/unicron#105](https://github.com/snds/unicron/pull/105) pins the order |
-| F20 | **Icons** | `information` for Banner `Tone=Info` (SY-95 uses checkmark-outline until then). Built 2026-11-20 from the code's own Carbon paths and set as Banner `Tone=Info`'s icon, with a new `size/icon` (20) that all 77 Carbon icons now bind to; waiting for Sean to publish. The code already used `information` |
+| F19 | **List Row** | A trailing action slot (button or badge), so the row's hairline runs under it (SY-93, SY-94). Built in the library 2026-11-20 (`Show status`, `Show badge`, `Show action`; message rows put the action beside the body); published 2026-11-20, and SY-93 and SY-94 now use it. The code already matched; [snds/unicron#105](https://github.com/snds/unicron/pull/105) pins the order |
+| F20 | **Icons** | `information` for Banner `Tone=Info` Built 2026-11-20 from the code's own Carbon paths and set as Banner `Tone=Info`'s icon, with a new `size/icon` (20) that all 77 Carbon icons now bind to; published 2026-11-20, and SY-95 uses it. The code already used `information` |
 
 Fixed after the QA pass, waiting for one more publish: Table Cell `State=Selected` and Tree Row `Expanded=false` now follow their text properties; Progress Bar `Value` now steps by 10 (0–100, plus 25, 60 and 75).
 
