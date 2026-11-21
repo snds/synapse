@@ -170,6 +170,13 @@ build. The status page links each screen as `#sy-20`. **J** lists the journeys t
 | SY-94 | Set up your agents: step 1 of the Create paths when nothing is imported | J1, J2 | D273, L6.11 |
 | SY-95 | Writing model removed: one-line notice on Overview | J1 | D273, L6.11 |
 | SY-90 | Settings | — | Restyled from today's |
+| SY-96 | Connect Claude Code: sign in, finish in the browser, check, connected (4 steps) | J1, J2, J5 | D274, L6.13 |
+| SY-97 | Connect Codex: the same four steps (ChatGPT plan or OpenAI API key) | J1, J2, J5 | D274, L6.13 |
+| SY-98 | Connect Cursor's CLI: the same four steps (Cursor account) | J1, J2, J5 | D274, L6.13 |
+| SY-99 | Connect Gemini CLI: the same four steps (Google account or Gemini API key) | J1, J2, J5 | D274, L6.13 |
+| SY-105 | Connect Copilot CLI: the same four steps, with a one-time GitHub code in step 2 | J1, J2, J5 | D274, L6.13 |
+| SY-106 | Connect: the app isn't installed (install command, then check again) | J1, J2, J5 | D274, L6.13 |
+| SY-107 | Connect: sign-in didn't finish (nothing saved; try again) | J1, J2, J5 | D274, L6.13 |
 | SY-91 | Connect an agent app (wire a surface) | J1, J5 | |
 | SY-100 | Import: pick a folder or repo; originals never touched | J6 | |
 | SY-101 | Import scan: estimate and progress | J6 | |
