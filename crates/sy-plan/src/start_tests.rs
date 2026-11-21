@@ -197,7 +197,7 @@ fn the_cards_are_the_nine_bundles_with_one_default_and_the_shared_base() {
         o.base.skills,
         ["skill-creator", "docx", "pdf", "pptx", "xlsx"]
     );
-    assert_eq!(o.base.connectors, ["fetch"]);
+    assert_eq!(o.base.connectors, ["filesystem", "fetch"]);
     assert!(o.base.defaults.contains(&"starter-contract".to_owned()));
 }
 

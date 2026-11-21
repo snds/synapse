@@ -89,5 +89,5 @@ These are the two origins `seed.provenance` allows (18a §5).
 
 ## Open questions
 
-- **CC-BY-4.0.** `modelcontextprotocol/servers` adds CC-BY-4.0 for its documentation. It allows commercial use and changes, but 18a §1.1's list doesn't name it. Until that is decided, it counts as an add-on licence, so the base offers the `filesystem` server as an add-on. The `fetch` server has its own MIT licence file and is on.
-- **Connectors with no public source.** Linear, Jira, Slack, Exa, Figma's Dev Mode MCP and an accounting connector are links only. Each needs a source with a licence, or stays a link.
+- **CC-BY-4.0: decided (D275).** Bundles may carry it: it allows commercial use and changes, and its credit is the provenance stamp every copy carries. The base persona now offers the `filesystem` server as part of its bundle.
+- **Connectors with no public source: decided (D275).** Linear, Jira, Slack, Exa, Figma's Dev Mode MCP and an accounting connector are never bundled. Each is offered as "connect your own", pointing to the vendor's own official connector.
