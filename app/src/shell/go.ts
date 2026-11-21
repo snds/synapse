@@ -33,7 +33,7 @@ export function useGoTo() {
       : p === "search" ? navigate({ to: "/search" })
       : p === "import" ? navigate({ to: "/import" })
       : p === "merge" ? navigate({ to: "/merge" })
-      : p === "create" ? navigate({ to: "/create" })
+      : p === "create" ? navigate({ to: "/start" })
       : navigate({ to: "/$place", params: { place: p } }),
     [navigate],
   );

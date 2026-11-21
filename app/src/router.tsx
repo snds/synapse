@@ -82,7 +82,8 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: workspaces.IMPORT_PATH, validateSearch: workspaces.validateImportSearch, component: workspaces.ImportView }),
   createRoute({ getParentRoute: () => root, path: workspaces.HOLDING_PATH, validateSearch: workspaces.validateHoldingSearch, component: workspaces.HoldingView }),
   createRoute({ getParentRoute: () => root, path: workspaces.MERGE_PATH, validateSearch: workspaces.validateMergeSearch, component: workspaces.MergeView }),
-  createRoute({ getParentRoute: () => root, path: workspaces.CREATE_PATH, validateSearch: workspaces.validateCreateSearch, component: workspaces.CreateView }),
+  // "New workspace" is the interview's start (Sean, 2026-11-20): the old wizard's address moves there.
+  createRoute({ getParentRoute: () => root, path: workspaces.CREATE_PATH, beforeLoad: () => go({ to: start.PATH, search: {} }) }),
   createRoute({ getParentRoute: () => root, path: welcome.PATH, validateSearch: welcome.validateSearch, component: welcome.View }),
   createRoute({ getParentRoute: () => root, path: start.PATH, validateSearch: start.validateSearch, component: start.View }),
   createRoute({ getParentRoute: () => root, path: coordination.PATH, validateSearch: coordination.validateSearch, component: coordination.View }),
