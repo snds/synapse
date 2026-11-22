@@ -15,6 +15,9 @@ The code is `crates/sy-service/src/bridge/`.
 | Claude Code | `claude -p`, headless | its sign-in folder (`CLAUDE_CONFIG_DIR`) | `ANTHROPIC_API_KEY` |
 | Claude Agent SDK | your own script (`command`), which prints the SDK's messages as JSON lines | its sign-in folder (`CLAUDE_CONFIG_DIR`) | `ANTHROPIC_API_KEY` |
 | Codex CLI | `codex exec --json` | its sign-in folder (`CODEX_HOME`) | `CODEX_API_KEY` |
+| Cursor CLI | `agent -p --output-format stream-json` (the program was `cursor-agent`; both names are looked for) | its usual sign-in only: where Cursor keeps it isn't documented | `CURSOR_API_KEY` |
+| Gemini CLI | `gemini --output-format stream-json`, the prompt on stdin | the folder that holds its `.gemini` (`GEMINI_CLI_HOME`) | `GEMINI_API_KEY` |
+| Copilot CLI | `copilot -p <prompt> --output-format json` | its folder (`COPILOT_HOME`); the token itself is in the system keychain | `COPILOT_GITHUB_TOKEN` |
 | Ollama | the bridge talks to it over `/api/chat` and runs the tools itself | none: it runs on this machine | none |
 | Any MCP client | on its own; the bridge gives it the server entry | its own | its own |
 
@@ -22,6 +25,25 @@ One adapter per app (T16).
 Each adapter's flags and output are pinned by fixture tests in `crates/sy-service/fixtures/bridge/`.
 A vendor's change breaks one adapter's test, not the bridge.
 The flags were checked against Claude Code 2.1.311 and Codex CLI 0.154.0.
+Cursor's, Gemini's and Copilot's were checked against each vendor's documentation on 2026-11-21, not a real run: none of the three was installed where they were built.
+Their fixtures follow the documented output; Copilot's JSON events aren't documented at all, so its fixture follows its changelog and published parsers.
+Capture a real run of each and pin its fixture to it before relying on it.
+
+## Connecting through the app's own sign-in (D274, L6.13)
+
+Each app that writes suggestions connects through its own sign-in, in the same four steps (designs SY-96 to SY-99 and SY-105):
+
+1. **Sign in.** What you sign in with, where, the command that runs, and where answers go. Nothing runs yet.
+2. **Finish in the browser.** The app's own sign-in command runs on this machine: `claude auth login`, `codex login`, `agent login`. The bridge reads its output only for the link to show, and asks the app's status command every two seconds (`claude auth status`, `codex login status`, `agent status`). Copilot CLI shows a one-time code instead (`copilot login --device-code`), and has no status command: it is signed in when that command ends well. Gemini CLI has no sign-in command a program can run: the person runs `gemini` once in a terminal and chooses Sign in with Google, and the bridge waits for `.gemini/oauth_creds.json` to appear (it never reads the file).
+3. **Check.** Signed in; runs without a window; writes a test suggestion. The test is a real headless run of the bridge, in an empty folder of its own, so a connection that can't write is never shown as connected.
+4. **Connected.** Only now is the account saved in `accounts.json`, with who the app says it is signed in as (an email or a plan's name; never a key).
+
+An app that isn't on this machine shows its install command (SY-106); Synapse installs nothing.
+Anything that goes wrong shows why, and nothing is saved (SY-107). Try again runs the sign-in again.
+The sign-in and status commands get the same clean environment as a run, plus what a browser needs to open (`DISPLAY` and the like); they never get a key from the service.
+The code is `bridge::signin`; its tests are `bridge::signin::tests`.
+
+**Who writes suggestions** (D273 §3, widened by D274 §1): the local writing model when it is chosen and ready; else the first connected app in this order: Claude Code (on Haiku), Codex, Cursor CLI, Gemini CLI, Copilot CLI, then the Agent SDK and Ollama; else matching only. `signin::writers` and `signin::choose` give the order and the choice; the caller says whether the local model is ready.
 
 ## Accounts (LS9)
 
@@ -56,7 +78,7 @@ Its events carry tool names only, never their arguments.
 ## The local API
 
 The app calls these through its allow-list (`app/src-tauri/src/lib.rs`).
-The generated types are `BridgeAccount`, `BridgeKind`, `BridgeScope`, `BridgeRun`, `BridgeRunState` and `BridgeEvent`.
+The generated types are `BridgeAccount`, `BridgeKind`, `BridgeScope`, `BridgeRun`, `BridgeRunState`, `BridgeEvent`, `BridgeWriter`, `WriterChoice`, and the sign-in's `SigninFlow`, `SigninStep`, `SigninFacts`, `SigninMark` and `SigninMethod`.
 
 | Method | What it does |
 |---|---|
@@ -69,6 +91,12 @@ The generated types are `BridgeAccount`, `BridgeKind`, `BridgeScope`, `BridgeRun
 | `bridge_run {id}` | One run as it stands, with its events |
 | `bridge_runs` | Every run this service started |
 | `bridge_stop {id}` | Stops a run |
+| `bridge_signin_apps` | The apps that sign in, whether each is here, and their accounts |
+| `bridge_signin_begin {kind, name?, folder?, program?}` | Step 1 (or not installed): a new sign-in for `<kind>@<name>` |
+| `bridge_signin_open {flow}` | Step 2: runs the app's sign-in; also Try again and Check again |
+| `bridge_signin_state {flow}` | Where it stands; each ask moves it on (the app asks once a second) |
+| `bridge_signin_cancel {flow}` | Stops it; nothing is saved |
+| `bridge_writers {local_ready?}` | The connected apps that can write, in order, and who writes now |
 
 The app follows a run by asking `bridge_run`; no event is pushed yet.
 
@@ -80,7 +108,7 @@ The script passes them to the SDK's `query()` and prints each message as one JSO
 
 ## The test (LS9)
 
-For Claude Code, the Agent SDK and Codex, a fake `sy run` places a canary token.
+For Claude Code, the Agent SDK, Codex, Cursor CLI, Gemini CLI and Copilot CLI, a fake `sy run` places a canary token.
 A fake agent records what it got.
 The agent gets the canary, on its own account, and none of the keys planted in the service's environment.
 Then every file the bridge keeps and every view it shows are searched: none holds the canary or a planted key.
@@ -89,7 +117,8 @@ The tests are `bridge::tests::ls9_*` and `ollama_runs_synapses_tools_and_sends_n
 
 ## Not yet
 
-- **The screens.** Connect an agent app (SY-91) and Settings (SY-90) are app items to come; the engine and API are ready for them.
+- **The other screens.** Connect an agent app (SY-91) is an app item to come. The sign-in dialog is built and opens from Settings › Connections › Agent sign-ins and from Sign in on the first-run agents step; the agents-up-front step (SY-93, SY-94) is L6.12's.
+- **Real runs of Cursor CLI, Gemini CLI and Copilot CLI** to pin their fixtures (see above).
 - **A destructive tool in an Ollama run** is refused, as in `sy-service --mcp`. L1.6 gives it the in-app ask.
 - **Keeping the server entry in each app's own config.** The keeper (D197) still places `sy-health`. Whether `sy-service --mcp` replaces it there is a decision for later ([mcp-tools.md](mcp-tools.md), "The older servers").
 - **Windows.** The tools server there starts with the agent's environment, and the LS9 tests run on Linux and macOS only.

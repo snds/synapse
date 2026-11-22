@@ -3,4 +3,4 @@
 /**
  * The agent apps the bridge connects.
  */
-export type BridgeKind = "claude-code" | "agent-sdk" | "codex" | "ollama" | "mcp-client";
+export type BridgeKind = "claude-code" | "agent-sdk" | "codex" | "cursor-cli" | "gemini-cli" | "copilot-cli" | "ollama" | "mcp-client";

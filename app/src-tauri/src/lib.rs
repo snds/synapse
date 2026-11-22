@@ -297,6 +297,14 @@ const ALLOWED: &[&str] = &[
     "bridge_run",
     "bridge_runs",
     "bridge_stop",
+    // Connect an agent app through its own sign-in (D274, L6.13): the apps, the four steps, cancel,
+    // and who writes suggestions. Synapse never holds the app's password or token.
+    "bridge_signin_apps",
+    "bridge_signin_begin",
+    "bridge_signin_open",
+    "bridge_signin_state",
+    "bridge_signin_cancel",
+    "bridge_writers",
     // Combine through chat (L2.8): an overlap's draft through the bridge, then one proposal.
     "overlap_combine_start",
     "overlap_combine_finish",

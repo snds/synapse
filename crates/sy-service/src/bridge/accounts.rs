@@ -1,7 +1,7 @@
 //! The bridge's accounts: which agent app runs on which account (LS9).
 //!
 //! An account is one agent app, signed in its own way. It names the app's own sign-in folder
-//! (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), or an identity whose token the access process places
+//! (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `COPILOT_HOME`), or an identity whose token the access process places
 //! through `sy run`, or neither (the app's usual sign-in). It never holds a token: a field that
 //! looks like a key is refused, and so is a `sy://` reference anywhere but where `sy run` reads it.
 //!
@@ -39,6 +39,10 @@ pub struct Account {
     /// Ollama only: where it listens on this machine.
     #[serde(default)]
     pub endpoint: Option<String>,
+    /// Who the app said it is signed in as, when the sign-in path connected it (an email or a
+    /// plan's name). Never a token: a value that looks like one is refused.
+    #[serde(default)]
+    pub signed_in_as: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -138,6 +142,7 @@ pub fn check(
     fields.extend(a.identity.as_deref());
     fields.extend(a.model.as_deref());
     fields.extend(a.endpoint.as_deref());
+    fields.extend(a.signed_in_as.as_deref());
     if fields.iter().any(|f| looks_secret(f)) {
         return Err(format!(
             "{}: that looks like a key. Keys stay in the access process; name the identity instead",

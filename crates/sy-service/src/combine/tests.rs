@@ -110,6 +110,7 @@ fn fake_claude(w: &World, reply: &str) {
         identity: None,
         model: None,
         endpoint: None,
+        signed_in_as: None,
     };
     a.program = Some(p.display().to_string());
     w.bridge.connect(a).unwrap();

@@ -76,6 +76,7 @@ fn fake_claude(w: &World, reply: Option<&str>) {
         identity: None,
         model: None,
         endpoint: None,
+        signed_in_as: None,
     };
     let _ = w.bridge.disconnect(&a.id);
     w.bridge.connect(a).unwrap();

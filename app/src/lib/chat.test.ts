@@ -52,7 +52,7 @@ test("a scope is only ever a plain path inside the workspace", () => {
 });
 
 test("the chat runs with the first account the bridge can run", () => {
-  const a = (id: string, kind: "mcp-client" | "codex") => ({ id, kind, program: null, command: [], folder: null, identity: null, model: null, endpoint: null });
+  const a = (id: string, kind: "mcp-client" | "codex") => ({ id, kind, program: null, command: [], folder: null, identity: null, model: null, endpoint: null, signed_in_as: null });
   assert.equal(chatAccount([a("mcp-client@any", "mcp-client"), a("codex@work", "codex")])?.id, "codex@work");
   assert.equal(chatAccount([a("mcp-client@any", "mcp-client")]), null);
 });

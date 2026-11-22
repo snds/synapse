@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Progress, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { toast } from "@unicron/ui";
 import { likelyCost, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
@@ -10,7 +10,6 @@ import { blindKey, counted, isBulk, planOf, shortName, type Context, type Hints,
 import { ago } from "@/lib/resume";
 import { useOpenInPlace } from "@/components/InPlace";
 import { runningJob, useCostLimits } from "@/shared/agent-fix";
-import { Progress } from "@/components/Progress";
 
 /**
  * What remedies are read against, the same on every screen: the overview's hints, the files a
@@ -327,7 +326,7 @@ export function AgentFixStatus({ className }: { className?: string }) {
   if (last.state === "running" || last.state === "stopping")
     return (
       <div className={cn("flex w-full max-w-xl items-center gap-3", className)}>
-        <Progress value={done} max={last.files} label={last.apply ? "Fixing files" : "Drafting fixes"} className="flex-1" />
+        <div className="flex-1"><Progress value={done} max={last.files} tone="live" aria-label={last.apply ? "Fixing files" : "Drafting fixes"} /></div>
         <span className="type-support tabular-nums" role="status">
           {done} of {last.files}
         </span>

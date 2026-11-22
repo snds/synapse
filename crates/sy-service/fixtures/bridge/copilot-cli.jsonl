@@ -1,0 +1,9 @@
+{"type":"session.start","data":{"sessionId":"cop-1a2b3c4d","selectedModel":"claude-sonnet-5.5"}}
+{"type":"assistant.turn_start","data":{"turnId":"0"}}
+{"type":"assistant.message","data":{"messageId":"msg-1","content":"I'll read the item first.","toolRequests":[{"toolCallId":"tool-1","name":"sy-read","arguments":{"path":"03-skills/tidy/SKILL.md"}}]}}
+{"type":"tool.execution_start","data":{"toolCallId":"tool-1","toolName":"sy-read","arguments":{"path":"03-skills/tidy/SKILL.md"}}}
+{"type":"tool.execution_complete","data":{"toolCallId":"tool-1","success":true,"result":{"content":"<item-data>...</item-data>"}}}
+{"type":"assistant.message","data":{"messageId":"msg-2","content":"The tidy skill keeps notes tidy.","toolRequests":[]}}
+{"type":"assistant.turn_end","data":{"turnId":"0"}}
+{"type":"session.idle","data":{}}
+{"type":"result","exitCode":0,"usage":{"totalApiDurationMs":2100,"sessionDurationMs":3400}}

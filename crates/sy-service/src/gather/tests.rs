@@ -192,6 +192,7 @@ fn fake_agent(w: &World) -> String {
         identity: None,
         model: None,
         endpoint: None,
+        signed_in_as: None,
     };
     a = w.bridge.connect(a).unwrap();
     a.id

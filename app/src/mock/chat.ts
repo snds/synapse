@@ -11,7 +11,7 @@ import type { CombineResult, OverlapRecord } from "../lib/combine.ts";
 
 const ACCOUNT: BridgeAccount = {
   id: "claude-code@personal", kind: "claude-code", program: null, command: [], folder: "~/.claude-personal",
-  identity: null, model: null, endpoint: null,
+  identity: null, model: null, endpoint: null, signed_in_as: "sean@example.com · max plan",
 };
 
 type Planned = { run: BridgeRun; at: number; proposes: boolean; overlap?: OverlapRecord };
