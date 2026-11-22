@@ -233,6 +233,32 @@ fn the_next_step_and_its_limits() {
 }
 
 #[test]
+fn the_next_step_says_what_is_suggested_so_far_and_follows_the_draft() {
+    let by = if sy_embed::shared().is_some() {
+        "model"
+    } else {
+        eprintln!("the matching model isn't cached: the keyword fallback is what's tested here");
+        "keywords"
+    };
+    let n = next(&json!({})).unwrap();
+    assert_eq!(n["suggested"]["by"], by);
+    assert_eq!(n["suggested"]["items"], json!([]));
+    // What's being typed for the current question (filing) counts, before it's sent.
+    let skipped: Vec<_> = ["use", "apps", "ship"]
+        .iter()
+        .map(|q| json!({"question": q, "text": "skip"}))
+        .collect();
+    let typed = next(&json!({"replies": skipped, "draft": "by topic, in folders"})).unwrap();
+    assert_eq!(typed["question"], "filing", "the draft isn't an answer yet");
+    let items = typed["suggested"]["items"].as_array().unwrap();
+    assert!(items.iter().any(|i| i["id"] == "para"), "{items:?}");
+    assert_eq!(
+        typed,
+        next(&json!({"replies": skipped, "draft": "by topic, in folders"})).unwrap()
+    );
+}
+
+#[test]
 fn the_first_skills_are_drafted_on_a_small_model_from_fenced_words() {
     let w = world();
     fake_claude(

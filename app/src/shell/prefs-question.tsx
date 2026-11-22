@@ -1,14 +1,20 @@
 // The preferences question (D149; the briefs' Y-04): a workspace brought preferences this app
-// lacks, or sets differently, and nobody has said which to use. Asked once per workspace. It
-// cannot be dismissed: nothing changes until the person picks, and the choice that changes
-// nothing ("Keep this app's") is the one already chosen.
-import { useRef, useState } from "react";
+// lacks, or sets differently, and nobody has said which to use. Asked once per workspace.
+//
+// Sean, 2026-11-21, on the first version: "accepting these settings says to me that my entire app
+// will be in German", and it couldn't be closed or changed setting by setting. So now:
+// - each row shows the value that will apply, with the other one under it, and a switch to take
+//   the workspace's; every switch starts off, so nothing changes unless you turn one on;
+// - the button says what pressing it does ("Keep my settings", "Use 1 setting from the workspace");
+// - closing it (the close button or Esc) keeps this app's settings, the choice that changes nothing.
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AdaptiveDialog, Button, FieldRow, RadioGroup, RadioRow, toast } from "@unicron/ui";
+import { AdaptiveDialog, Button, FieldRow, Switch, toast } from "@unicron/ui";
 import { workspaceName } from "@/lib/connections";
 import { api, overviewQuery } from "@/lib/engine";
 import type { BackupChoice, BackupStatus, PrefEntry } from "@/lib/prefs";
 import { scopeWords, valueWords } from "@/lib/prefs-words";
+import { answerOf, buttonWords, doneWords, placeId, preset, yoursWords } from "@/lib/prefs-pick";
 import { usePersonas, usePrefs } from "@/components/settings/store";
 
 /**
@@ -22,6 +28,7 @@ export const CHOICE_WORDS: Record<BackupChoice, string> = {
   workspace: "the workspace's preferences",
   combine: "both, keeping this app's where they differ",
   app: "this app's preferences",
+  pick: "the settings you picked, and this app's for the rest",
 };
 
 /** Settings by the names their rows use; any other key reads as its words. */
@@ -33,7 +40,6 @@ const NAMES: Record<string, string> = {
   "notify.upkeep": "Notice from upkeep", "notify.harness": "Notice when a harness run fails", "backup.workspace": "Backup in the workspace",
 };
 const nameOf = (e: PrefEntry) => NAMES[e.key] ?? e.key.replace(/[._]/g, " ");
-const idOf = (e: PrefEntry) => `${e.key}:${e.scope.kind}:${"id" in e.scope ? e.scope.id : ""}`;
 
 /** How many settings this app lacks and how many it sets differently, in one line. */
 export function differenceLine(missing: number, changed: number): string {
@@ -47,64 +53,80 @@ export function PrefsQuestion() {
   const queries = useQueryClient();
   const status = useQuery(backupQuery);
   const overview = useQuery(overviewQuery);
-  const [choice, setChoice] = useState<BackupChoice>("app");
-  // Focus starts on the choice already made, the one that changes nothing, not on the list above it.
-  const keep = useRef<HTMLElement>(null);
+  // Every switch starts off: nothing the workspace brought applies unless you turn it on.
+  const [taken, setTaken] = useState<Set<string>>(new Set());
   const name = workspaceName(overview.data?.workspace ?? "");
   // Scopes read by name: the persona's label and "this device", never their ids.
   const personas = usePersonas();
-  const { ctx } = usePrefs();
+  const { ctx, entries: app } = usePrefs();
   const names = { persona: (id: string) => personas.data?.find((p) => p.id === id)?.label, device: ctx.device };
+  const s = status.data;
+  const shown = s ? [...s.missing, ...s.changed] : [];
   const choose = useMutation({
-    mutationFn: (c: BackupChoice) => api<BackupStatus>("prefs_choose", { choice: c }),
-    onSuccess: (s, c) => {
-      queries.setQueryData(backupQuery.queryKey, s);
+    mutationFn: (keep: boolean) => api<BackupStatus>("prefs_choose", keep ? { choice: "app" } : answerOf(shown, taken)),
+    onSuccess: (fresh, keep) => {
+      queries.setQueryData(backupQuery.queryKey, fresh);
       void queries.invalidateQueries({ queryKey: ["prefs"] });
-      toast(`Using ${CHOICE_WORDS[c]} for ${name}`);
+      toast(doneWords(keep ? 0 : taken.size, name));
     },
   });
-  const s = status.data;
   if (!s?.ask) return null;
-  const shown = [...s.missing, ...s.changed];
+  const flip = (id: string, on: boolean) => setTaken((t) => { const n = new Set(t); if (on) n.add(id); else n.delete(id); return n; });
   return (
     <AdaptiveDialog
       open
-      // Nothing closes it but an answer: no close button, and a press outside or Esc changes nothing.
-      onOpenChange={() => {}}
+      // Closing it (its close button or Esc) keeps this app's settings, which changes nothing. A press
+      // outside does nothing, so a stray click never answers.
+      onOpenChange={(open) => { if (!open && !choose.isPending) choose.mutate(true); }}
       closeOnOutsideClick={false}
-      showCloseButton={false}
       size="form"
       height="full"
-      initialFocus={keep}
       overline={`Preferences // ${name}`}
       title={`${name} brought its own preferences`}
-      description={differenceLine(s.missing.length, s.changed.length)}
+      description={`${differenceLine(s.missing.length, s.changed.length)} Nothing changes unless you switch a setting on.`}
       footer={
-        <Button loading={choose.isPending} onClick={() => choose.mutate(choice)}>
-          Use these
+        <Button loading={choose.isPending} onClick={() => choose.mutate(taken.size === 0)}>
+          {buttonWords(taken.size)}
         </Button>
       }
     >
       <div className="flex flex-col gap-6">
-        {/* Each setting the workspace brought: its name, its value there, and where it applies. */}
-        <div role="list" aria-label="What the workspace brought" tabIndex={0} className="max-h-52 overflow-y-auto rule-b outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {shown.map((e) => (
-            <div role="listitem" key={idOf(e)}>
-              <FieldRow label={nameOf(e)} meta={scopeWords(e.scope, names)}>{valueWords(e.key, e.value)}</FieldRow>
-            </div>
-          ))}
+        {/* Quick choices: they only set the switches below, which you can still change one by one. */}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Quick choices">
+          <Button variant="ghost" size="sm" onClick={() => setTaken(preset("none", s.missing, s.changed))}>Keep all mine</Button>
+          {s.missing.length > 0 && s.changed.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setTaken(preset("missing", s.missing, s.changed))}>Add only what I haven't set</Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setTaken(preset("all", s.missing, s.changed))}>Take all of the workspace's</Button>
         </div>
-        <RadioGroup aria-label="Which preferences to use" value={choice} onValueChange={(v) => setChoice(v as BackupChoice)}>
-          <RadioRow ref={keep} value="app" label="Keep this app's" />
-          <RadioRow value="combine" label="Combine" description="Adds what this app lacks and keeps its own where they differ." />
-          <RadioRow value="workspace" label="Use the workspace's" rule="top" />
-        </RadioGroup>
+        {/* Each setting: the value that will apply, the other one under it, and a switch to take the workspace's. */}
+        <div role="list" aria-label="What the workspace brought" className="rule-b">
+          {shown.map((e) => {
+            const id = placeId(e);
+            const on = taken.has(id);
+            const label = nameOf(e);
+            const theirs = valueWords(e.key, e.value);
+            const yours = yoursWords(app, e);
+            return (
+              <div role="listitem" key={id}>
+                <FieldRow
+                  label={label}
+                  meta={scopeWords(e.scope, names)}
+                  description={on ? `Yours now: ${yours}` : `The workspace's: ${theirs}`}
+                  action={<Switch aria-label={`Use the workspace's ${label.toLowerCase()} (${theirs})`} checked={on} onCheckedChange={(v: boolean) => flip(id, v)} />}
+                >
+                  {on ? theirs : yours}
+                </FieldRow>
+              </div>
+            );
+          })}
+        </div>
         {choose.isError && (
           <p role="alert" className="type-caption text-critical-text">
             Nothing was changed: {choose.error instanceof Error ? choose.error.message : String(choose.error)}
           </p>
         )}
-        <p className="type-caption text-text-secondary">You can change this later in Settings › Profile.</p>
+        <p className="type-caption text-text-secondary">Closing this keeps your settings. You can change them later in Settings › Profile.</p>
       </div>
     </AdaptiveDialog>
   );

@@ -174,14 +174,15 @@ review kept (accepted by Claude's review, reported to Sean). One flag stays open
 
 | Where | What runs | When |
 |---|---|---|
-| **Health** | The full suite: the router's families and the directions families (a full parse of the workspace) | On demand (`routing_test`), and nightly in the service: about 10 minutes after it starts, then once a day |
+| **Health** | The full suite: the router's families and the directions families (a full parse of the workspace) | Every time you press Health's one scan (**Check again**), and nightly in the service: about 10 minutes after it starts, then once a day |
 | **A workspace's CI** | `sy routing test <workspace> --no-directions`: the router's families alone | On every push, where the workspace's CI has `sy` |
 
 **Both forms read the same files.** That means the workspace's own cases (`02-shared-references/skill-routing-cases.jsonl`) and its accepted exceptions (`02-shared-references/routing-exceptions.jsonl`). An accepted finding counts as neither a failure nor a warning in either form. Both go through one function, `sy_direct::suite::workspace`.
 
 **In Health:**
 
-- Each family with a gate failure after the exceptions is one Health issue (`routing.<family>`, high).
+- **It is part of the one scan** (Sean, 2026-11-21: one button, then the decisions that need you, as CleanMyMac does). **Check again** re-reads the workspace and says so, then runs the suite. If the suite has anything for a person, a second line says how many decisions wait, and they're in Checks.
+- Each family with a gate failure after the exceptions is one Health issue (`routing.<family>`, high). It is a decision (`fix_kind: decide`), not an agent's edit. Which skill owns a request is the workspace's call: change a trigger or a chain, or accept it as an exception with a reason. The issue lists the skills by name and no files, so the agent fixer never takes it.
 - Warnings stay in the run, not in the issue list.
 - `routing_last` answers with the latest run: its status, families, metrics, its first 50 findings (gate failures first), and metric 21.
 - The run is kept in memory, so after a restart Health has none until the nightly run.

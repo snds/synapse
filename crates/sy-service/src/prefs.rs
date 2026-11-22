@@ -338,8 +338,17 @@ pub fn status(root: &Path) -> Result<Value, String> {
 }
 
 /// Applies a choice of source to a list: `workspace` takes the backup whole, `combine` adds what
-/// the app lacks and keeps the app's own values, `app` keeps the app's list.
-pub fn apply_choice(app: Vec<Value>, backup: &[Value], choice: &str) -> Result<Vec<Value>, String> {
+/// the app lacks and keeps the app's own values, `app` keeps the app's list, and `pick` takes from
+/// the backup only the settings named in `take` (each `{key, scope}`), one by one, and keeps the
+/// app's for the rest (Sean, 2026-11-21: choose setting by setting).
+pub fn apply_choice(
+    app: Vec<Value>,
+    backup: &[Value],
+    choice: &str,
+    take: &[Value],
+) -> Result<Vec<Value>, String> {
+    let same_place =
+        |a: &Value, b: &Value| a.get("key") == b.get("key") && a.get("scope") == b.get("scope");
     match choice {
         "workspace" => Ok(backup.to_vec()),
         "combine" => {
@@ -347,17 +356,34 @@ pub fn apply_choice(app: Vec<Value>, backup: &[Value], choice: &str) -> Result<V
             Ok(app.into_iter().chain(missing).collect())
         }
         "app" => Ok(app),
+        "pick" => {
+            let mut out = app;
+            for t in take {
+                let b = backup.iter().find(|b| same_place(b, t)).ok_or_else(|| {
+                    format!(
+                        "{} isn't among the workspace's preferences",
+                        t.get("key").and_then(Value::as_str).unwrap_or("a setting")
+                    )
+                })?;
+                match out.iter_mut().find(|a| same_place(a, b)) {
+                    Some(a) => *a = b.clone(),
+                    None => out.push(b.clone()),
+                }
+            }
+            Ok(out)
+        }
         other => Err(format!(
-            "{other} isn't a source: use workspace, combine or app"
+            "{other} isn't a source: use workspace, combine, app or pick"
         )),
     }
 }
 
 /// The person's choice for this workspace: applied, remembered, and the backup refreshed to match.
-pub fn choose(root: &Path, choice: &str) -> Result<Value, String> {
+/// `take` names the settings a `pick` takes from the workspace.
+pub fn choose(root: &Path, choice: &str, take: &[Value]) -> Result<Value, String> {
     let mut saved = read()?;
     let backup = backup_entries(root).unwrap_or_default();
-    let list = apply_choice(entries(&saved), &backup, choice)?;
+    let list = apply_choice(entries(&saved), &backup, choice, take)?;
     saved.insert("prefs".to_owned(), Value::Array(list));
     let mut sources = saved
         .get("prefs_sources")
@@ -529,18 +555,52 @@ mod tests {
             entry("region.language", "everywhere", json!("de-DE")),
         ];
         assert_eq!(
-            apply_choice(app.clone(), &backup, "workspace").unwrap(),
+            apply_choice(app.clone(), &backup, "workspace", &[]).unwrap(),
             backup
         );
-        let combined = apply_choice(app.clone(), &backup, "combine").unwrap();
+        let combined = apply_choice(app.clone(), &backup, "combine", &[]).unwrap();
         assert_eq!(combined.len(), 2);
         assert_eq!(
             combined[0]["value"],
             json!("light"),
             "the app's own value stays"
         );
-        assert_eq!(apply_choice(app.clone(), &backup, "app").unwrap(), app);
-        assert!(apply_choice(app, &backup, "other").is_err());
+        assert_eq!(apply_choice(app.clone(), &backup, "app", &[]).unwrap(), app);
+        assert!(apply_choice(app, &backup, "other", &[]).is_err());
+    }
+
+    #[test]
+    fn a_pick_takes_only_the_named_settings() {
+        let app = vec![
+            entry("appearance.theme", "everywhere", json!("light")),
+            entry("region.language", "everywhere", json!("en-US")),
+        ];
+        let backup = vec![
+            entry("appearance.theme", "everywhere", json!("dark")),
+            entry("region.language", "everywhere", json!("de-DE")),
+            entry("notify.sync", "everywhere", json!(true)),
+        ];
+        let take = [
+            json!({"key": "appearance.theme", "scope": {"kind": "everywhere"}}),
+            json!({"key": "notify.sync", "scope": {"kind": "everywhere"}}),
+        ];
+        let picked = apply_choice(app.clone(), &backup, "pick", &take).unwrap();
+        let value = |k: &str| picked.iter().find(|e| e["key"] == k).unwrap()["value"].clone();
+        assert_eq!(value("appearance.theme"), json!("dark"), "taken");
+        assert_eq!(
+            value("region.language"),
+            json!("en-US"),
+            "kept: English stays"
+        );
+        assert_eq!(value("notify.sync"), json!(true), "added");
+        assert_eq!(picked.len(), 3);
+        // Nothing named keeps the app's list; a setting the workspace doesn't have is refused.
+        assert_eq!(
+            apply_choice(app.clone(), &backup, "pick", &[]).unwrap(),
+            app
+        );
+        let stray = [json!({"key": "region.units", "scope": {"kind": "everywhere"}})];
+        assert!(apply_choice(app, &backup, "pick", &stray).is_err());
     }
 
     #[test]

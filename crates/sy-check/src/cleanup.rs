@@ -1144,11 +1144,13 @@ fn trim(root: &Path, f: &Finding) -> Result<Proposal, String> {
     if let Some(lost) = crate::batons::loses(&fixed.proposal.changes) {
         return Err(lost);
     }
+    let limit = crate::batons::limit_for(&crate::batons::allowances(root), &f.path);
     Ok(Proposal {
         title: format!("Move {}'s older history to history/", f.path),
         why: format!(
-            "The clean-up scan ({BATON}): the baton is {}, over the 12 KB an agent reads at every start. Finished entries move whole to history/, by month; nothing is dropped.",
-            f.detail
+            "The clean-up scan ({BATON}): the baton is {}, over the {} KB an agent reads at every start. Finished entries move whole to history/, by month; nothing is dropped.",
+            f.detail,
+            limit / 1024
         ),
         changes: fixed.proposal.changes,
     })

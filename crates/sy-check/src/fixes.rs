@@ -212,6 +212,7 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
         }
     }
     let views = facts::load_views(snap, &mut Vec::new());
+    let allowed = crate::batons::allowances(&snap.root);
     let mut files = BTreeMap::new();
     let mut fixed = Vec::new();
     let mut created: BTreeMap<String, Working> = BTreeMap::new();
@@ -254,6 +255,10 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
                     indexed.insert(crate::batons::history_dir(&path));
                     vec![]
                 }
+                // Within its limit (a named allowance can raise it), a baton keeps every entry.
+                "batons.size" if w.text.len() <= crate::batons::limit_for(&allowed, &path) => {
+                    vec![]
+                }
                 "batons.size" => {
                     let s = crate::batons::split(&w.text);
                     let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
@@ -279,7 +284,7 @@ pub fn fixes(snap: &Snapshot, issues: &[Issue], rules: &Rules) -> Fixes {
                         created.insert(rel, Working { text, ..file });
                     }
                     w.text = s.baton;
-                    if w.text.len() > crate::batons::LIMIT && s.moved > 0 {
+                    if w.text.len() > crate::batons::limit_for(&allowed, &path) && s.moved > 0 {
                         vec![format!(
                             "Still {:.1} KB after moving history: trim the Live handoff by hand.",
                             w.text.len() as f64 / 1024.0

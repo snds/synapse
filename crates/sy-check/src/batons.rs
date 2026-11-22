@@ -45,6 +45,87 @@ pub const LIMIT: usize = 12 * 1024;
 /// History entries the baton keeps (the newest by date).
 pub const KEEP: usize = 5;
 
+/// The workspace's named allowances past a limit (graceful growth, G5): one JSON object per line,
+/// `#` lines are comments. The workspace's own checks read it too (`09-tools/limit_allowances.py`).
+pub const ALLOWANCES: &str = "02-shared-references/limit-allowances.jsonl";
+/// The limit id baton allowances use in [`ALLOWANCES`].
+pub const ALLOWANCE_LIMIT: &str = "baton-size";
+
+/// Room past [`LIMIT`] by baton folder (its path under `07-projects`, lowercased), from
+/// [`ALLOWANCES`]. Sean, 2026-11-21: complex projects' batons may go over.
+///
+/// It fails open, the way the workspace's reader does: no file, an unreadable file, or a broken
+/// line grants nothing. A broken line is one that isn't JSON, misses a field, grants zero or less,
+/// or has a date that isn't YYYY-MM-DD. A later line for the same item wins; a line past its
+/// `review_by` still counts.
+pub fn allowances(root: &std::path::Path) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    let Ok(text) = sy_model::text::read_to_string_capped(root.join(ALLOWANCES)) else {
+        return out;
+    };
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((item, granted)) = allowance_line(line) {
+            out.insert(item, granted);
+        }
+    }
+    out
+}
+
+/// One allowance line for batons: its item and the bytes granted, or none when it's broken or
+/// for another limit.
+fn allowance_line(line: &str) -> Option<(String, usize)> {
+    let row: serde_json::Value = serde_json::from_str(line).ok()?;
+    let present = |k: &str| {
+        row.get(k)
+            .is_some_and(|v| !v.is_null() && v.as_str() != Some(""))
+    };
+    let fields = [
+        "limit",
+        "item",
+        "granted",
+        "reason",
+        "by",
+        "date",
+        "review_by",
+    ];
+    if !fields.iter().all(|k| present(k)) {
+        return None;
+    }
+    let date = |k: &str| {
+        row.get(k)
+            .and_then(serde_json::Value::as_str)
+            .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+    };
+    date("date")?;
+    date("review_by")?;
+    let granted = row.get("granted")?.as_f64().filter(|g| *g > 0.0)?;
+    if row.get("limit")?.as_str()? != ALLOWANCE_LIMIT {
+        return None;
+    }
+    let item = row.get("item")?.as_str()?.trim().to_lowercase();
+    // `as` saturates: a huge grant is simply no limit.
+    Some((item, granted as usize))
+}
+
+/// A baton's allowance item: its folder's path under `07-projects`, lowercased. A baton
+/// elsewhere has none.
+pub fn allowance_item(baton: &str) -> Option<String> {
+    let dir = baton.strip_suffix("/SESSION-STATE.md")?;
+    let item = dir.strip_prefix("07-projects/")?;
+    (!item.is_empty()).then(|| item.to_lowercase())
+}
+
+/// A baton's size limit: [`LIMIT`] plus any room its allowance grants.
+pub fn limit_for(allowances: &BTreeMap<String, usize>, baton: &str) -> usize {
+    let room = allowance_item(baton)
+        .and_then(|i| allowances.get(&i).copied())
+        .unwrap_or(0);
+    LIMIT.saturating_add(room)
+}
+
 /// Words that say a log entry is finished.
 const DONE: [&str; 9] = [
     "done",
@@ -754,12 +835,14 @@ fn kb(n: usize) -> String {
 }
 
 pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
+    let allowed = allowances(&snap.root);
     for f in snap.files.iter().filter(|f| is_baton(&f.path)) {
         let Ok(text) = sy_model::text::read_to_string_capped(snap.root.join(&f.path)) else {
             continue;
         };
         links_check(snap, &f.path, &text, issues);
-        if text.len() <= LIMIT {
+        let limit = limit_for(&allowed, &f.path);
+        if text.len() <= limit {
             if live_handoff(&lines(&text)).is_none() {
                 issues.push(Issue {
                     check: "batons.template".to_owned(),
@@ -792,9 +875,14 @@ pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             "it has no Live handoff section (an older template)".to_owned()
         };
         let mut summary = format!(
-            "This baton is {}, over the {} a quick read allows: {live_part}, {} its history.",
+            "This baton is {}, over the {} {}: {live_part}, {} its history.",
             kb(text.len()),
-            kb(LIMIT),
+            kb(limit),
+            if limit > LIMIT {
+                "its allowance gives it"
+            } else {
+                "a quick read allows"
+            },
             kb(history)
         );
         let big = biggest(&ls, text.len());
@@ -818,7 +906,7 @@ pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
                 "Trim the Live handoff by hand: keep each standing field to what the next agent needs, move finished notes to history/, and move standing reference text (a roadmap, a long spec) to reference.md beside the baton, linked from the handoff.".to_owned(),
                 "edit",
             )
-        } else if after > LIMIT {
+        } else if after > limit {
             (
                 format!(
                     "Move {} finished {} to history/ (mechanical), then trim the Live handoff by hand: it would still be {}.",
@@ -1240,5 +1328,170 @@ mod tests {
             assert!(joined.contains(&format!("word{d}")), "word{d}");
         }
         assert!(joined.contains("wordX"));
+    }
+
+    /// A baton of about `kb` KB with a short Live handoff and many history entries.
+    fn sized_baton(kb: usize) -> String {
+        let mut h = String::new();
+        let mut d = 0;
+        while h.len() < kb * 1024 {
+            d += 1;
+            h.push_str(&format!(
+                "### 2026-{:02}-{:02} — step {d}\n\n{}\n\n",
+                1 + d % 9,
+                1 + d % 27,
+                "Did one more careful thing and wrote it down at length. ".repeat(10)
+            ));
+        }
+        baton("- **current_focus:** the release.\n", &h)
+    }
+
+    /// The `batons.size` issues and the size fix's changed files, for a workspace of batons.
+    fn size_run(files: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
+        let t = tempfile::tempdir().unwrap();
+        for (rel, text) in files {
+            let p = t.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let layout = r#"{"name": "t", "layout": [
+            {"match": "**/SESSION-STATE.md", "type": "project", "subtype": "baton"},
+            {"match": "02-shared-references/*", "type": "reference"}
+        ]}"#;
+        let mut ix = sy_index::Index::open_in_memory(
+            t.path(),
+            sy_model::layout::Layout::from_json(layout).unwrap(),
+        )
+        .unwrap();
+        ix.refresh().unwrap();
+        let snap = Snapshot::read(&ix).unwrap();
+        let mut issues = Vec::new();
+        check(&snap, &mut issues);
+        let flagged: Vec<String> = issues
+            .iter()
+            .filter(|i| i.check == "batons.size")
+            .map(|i| i.nodes[0].clone())
+            .collect();
+        // The fix is asked for every baton, as a stale issue would, so its own guard shows.
+        let asked: Vec<Issue> = files
+            .iter()
+            .filter(|(rel, _)| is_baton(rel))
+            .map(|(rel, _)| Issue {
+                check: "batons.size".to_owned(),
+                severity: Severity::Low,
+                category: "size".to_owned(),
+                nodes: vec![(*rel).to_owned()],
+                count: 1,
+                summary: String::new(),
+                fix: String::new(),
+                fix_kind: "mechanical".to_owned(),
+            })
+            .collect();
+        let fixed = crate::fixes::fixes(&snap, &asked, &sy_write::linter::Rules::default());
+        let mut touched: Vec<String> = fixed
+            .proposal
+            .changes
+            .iter()
+            .filter_map(|c| {
+                let dir = c.path.split_once("/history/").map(|(d, _)| d);
+                dir.or_else(|| c.path.strip_suffix("/SESSION-STATE.md"))
+                    .map(str::to_owned)
+            })
+            .collect();
+        touched.dedup();
+        (flagged, touched)
+    }
+
+    fn allowance(item: &str, granted: usize) -> String {
+        format!(
+            r#"{{"limit": "baton-size", "item": "{item}", "granted": {granted}, "reason": "complex", "by": "sean", "date": "2026-11-21", "review_by": "2027-02-21"}}"#
+        )
+    }
+
+    #[test]
+    fn an_allowance_lets_only_its_baton_grow() {
+        let big = sized_baton(20);
+        let file = format!("# allowances\n{}\n", allowance("02-Big", 12288));
+        let (flagged, touched) = size_run(&[
+            ("07-projects/02-big/SESSION-STATE.md", &big),
+            ("07-projects/03-other/SESSION-STATE.md", &big),
+            (ALLOWANCES, &file),
+        ]);
+        assert_eq!(flagged, ["07-projects/03-other/SESSION-STATE.md"]);
+        assert_eq!(touched, ["07-projects/03-other"]);
+    }
+
+    #[test]
+    fn a_baton_over_its_allowance_is_still_flagged() {
+        let file = allowance("02-big", 4096);
+        let (flagged, touched) = size_run(&[
+            ("07-projects/02-big/SESSION-STATE.md", &sized_baton(20)),
+            (ALLOWANCES, &file),
+        ]);
+        assert_eq!(flagged, ["07-projects/02-big/SESSION-STATE.md"]);
+        assert_eq!(touched, ["07-projects/02-big"]);
+    }
+
+    #[test]
+    fn a_broken_allowance_line_grants_nothing() {
+        let good = allowance("02-big", 12288);
+        let file = [
+            "not json".to_owned(),
+            allowance("03-other", 0),
+            good.replace("2027-02-21", "soon")
+                .replace("02-big", "04-third"),
+            good.replace(r#""reason": "complex", "#, "")
+                .replace("02-big", "05-fourth"),
+            good.replace("baton-size", "trigger-overlap")
+                .replace("02-big", "06-fifth"),
+            good,
+        ]
+        .join("\n");
+        let got = allowances_from(&file);
+        assert_eq!(
+            got.into_iter().collect::<Vec<_>>(),
+            [("02-big".to_owned(), 12288)]
+        );
+        let big = sized_baton(20);
+        let (flagged, _) = size_run(&[
+            ("07-projects/02-big/SESSION-STATE.md", &big),
+            ("07-projects/03-other/SESSION-STATE.md", &big),
+            (ALLOWANCES, &file),
+        ]);
+        assert_eq!(flagged, ["07-projects/03-other/SESSION-STATE.md"]);
+        // No file, or one that isn't text, grants nothing and doesn't stop the check.
+        let (flagged, _) = size_run(&[("07-projects/02-big/SESSION-STATE.md", &big)]);
+        assert_eq!(flagged, ["07-projects/02-big/SESSION-STATE.md"]);
+    }
+
+    fn allowances_from(text: &str) -> BTreeMap<String, usize> {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join(ALLOWANCES);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+        allowances(t.path())
+    }
+
+    #[test]
+    fn allowance_items_are_the_folder_under_projects() {
+        assert_eq!(
+            allowance_item("07-projects/32-Warpcore/SESSION-STATE.md").as_deref(),
+            Some("32-warpcore")
+        );
+        assert_eq!(
+            allowance_item("07-projects/x/docs/lab/SESSION-STATE.md").as_deref(),
+            Some("x/docs/lab")
+        );
+        assert_eq!(allowance_item("SESSION-STATE.md"), None);
+        let later = format!("{}\n{}", allowance("a", 100), allowance("A", 200));
+        assert_eq!(
+            allowances_from(&later).get("a"),
+            Some(&200),
+            "a later line wins"
+        );
+        assert_eq!(
+            limit_for(&allowances_from(&later), "07-projects/a/SESSION-STATE.md"),
+            LIMIT + 200
+        );
     }
 }

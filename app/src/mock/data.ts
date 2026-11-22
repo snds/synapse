@@ -865,6 +865,14 @@ function ordinarySample(method: string, params: unknown): unknown {
       const key = String(p.key).split(".").pop()!;
       return { text: text.replace(new RegExp(`^(\\s*${key}:).*$`, "m"), `$1 ${String(p.value ?? "")}`) };
     }
+    // The routing suite in the one Health scan (D134, D276): a sample run that passes.
+    case "routing_test":
+    case "routing_last":
+      return {
+        when: new Date().toISOString(), by: "demand", full: true, millis: 2400, status: "warn", failed: 0, warned: 4,
+        accepted: 1, exceptions: 1, families: {}, metrics: {}, findings: [], issues: [],
+        metric: { metric: 21, name: "Routing correctness", passed: true, short: [] },
+      };
     case "backlinks":
       return [{ source: "03-skills/lead-ui-designer/SKILL.md", kind: "link", origin: "body" }];
     default:

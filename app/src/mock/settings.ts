@@ -1,5 +1,5 @@
 import type { PrefEntry, Scope } from "@/lib/prefs";
-import { applyChoice, differences, putEntry, type BackupChoice, type BackupStatus } from "@/lib/prefs";
+import { applyChoice, differences, putEntry, type BackupChoice, type BackupStatus, type Place } from "@/lib/prefs";
 import { personasFrom, accountsFrom, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { sampleAccess } from "@/mock/access";
 import brand from "@brand/brand.json";
@@ -73,7 +73,7 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
       return { ...backupStatus(), written: writeBackup() };
     case "prefs_choose":
       choice = p.choice as BackupChoice;
-      prefs = applyChoice(prefs, backup ?? [], choice);
+      prefs = applyChoice(prefs, backup ?? [], choice, (p.take as Place[] | undefined) ?? []);
       if (backupOn()) writeBackup();
       return backupStatus();
     case "personas":

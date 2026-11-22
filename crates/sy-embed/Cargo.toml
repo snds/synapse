@@ -1,0 +1,32 @@
+[package]
+name = "sy-embed"
+description = "The bundled matching model (D273): all-MiniLM-L6-v2 through candle, text to 384 numbers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The fetch step (`sy-embed-fetch`): downloads the pinned files, checks them and writes the f16
+# copy into the cache. Off by default, so the engine itself never touches the network.
+fetch = ["dep:ureq", "dep:safetensors"]
+
+[dependencies]
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+directories = "6.0.0"
+half = "2.7.1"
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+# The Rust tokenizer, without the C regex library (onig): pure Rust on every platform.
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
+safetensors = { version = "0.8.0", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"], optional = true }
+
+[[bin]]
+name = "sy-embed-fetch"
+required-features = ["fetch"]
