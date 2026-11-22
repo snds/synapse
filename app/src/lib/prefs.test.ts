@@ -119,3 +119,17 @@ test("the persona detail names its colour with the menu's words, so one colour h
   assert.match(view, /label="Colour">\{PERSONA_COLOR_WORDS\[p\.color\]/);
   assert.doesNotMatch(view, /"Rose"|"Amber"/);
 });
+
+test("a pick takes only the named settings: the theme, and English stays", () => {
+  const at = { kind: "everywhere" } as const;
+  const e = (key: string, value: unknown): PrefEntry => ({ key, scope: at, value, device: "d", at: 1 });
+  const app = [e("appearance.theme", "light"), e("region.language", "en-US")];
+  const backup = [e("appearance.theme", "dark"), e("region.language", "de-DE"), e("notify.sync", true)];
+  const out = applyChoice(app, backup, "pick", [{ key: "appearance.theme", scope: at }, { key: "notify.sync", scope: at }]);
+  const v = (k: string) => out.find((x) => x.key === k)?.value;
+  assert.equal(v("appearance.theme"), "dark");
+  assert.equal(v("region.language"), "en-US");
+  assert.equal(v("notify.sync"), true);
+  assert.deepEqual(applyChoice(app, backup, "pick", []), app);
+  assert.throws(() => applyChoice(app, backup, "pick", [{ key: "region.units", scope: at }]));
+});

@@ -64,14 +64,14 @@ const ANSWER = `[...document.querySelectorAll("button")].find((b) => (b.getAttri
 export const INTERRUPTIONS = [
   {
     // src/mock/settings.ts (D149): the workspace's backup differs from this app's preferences.
-    // A dialog (a sheet on a phone) that only an answer closes: the choice that changes nothing,
-    // "Keep this app's", is the one already chosen, so the answer keeps it and presses "Use these".
+    // Every setting's switch starts off, so the answer that changes nothing is the button as it
+    // first reads, "Keep my settings" (Sean, 2026-11-21). The check confirms no switch is on.
     name: "The workspace's preferences question",
     within: 3000,
-    ready: has("[role=dialog] button", "Use these"),
+    ready: has("[role=dialog] button", "Keep my settings"),
     answer: [
-      `[...document.querySelectorAll("[role=dialog] [role=radio]")].some((r) => r.getAttribute("aria-checked") === "true" && (r.getAttribute("aria-label") ?? document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent ?? r.textContent).trim() === "Keep this app's")`,
-      press("[role=dialog] button", "Use these"),
+      `![...document.querySelectorAll("[role=dialog] [role=switch]")].some((s) => s.getAttribute("aria-checked") === "true" || s.getAttribute("data-state") === "checked")`,
+      press("[role=dialog] button", "Keep my settings"),
     ],
     sean: { area: "prefs", screen: "question" },
   },

@@ -54,6 +54,9 @@ fn helper_in_bundle(macos_dir: &std::path::Path) -> Option<PathBuf> {
     found.into_iter().next()
 }
 
+/// The app's resources folder, set at start-up, for the service it starts.
+static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// A client of the service, starting the service first if it isn't running.
 fn connect(client: &str) -> Result<Client, String> {
     let path = server::socket_path(&data_dir().ok_or("no data folder")?);
@@ -63,8 +66,12 @@ fn connect(client: &str) -> Result<Client, String> {
     let exe = service_exe()
         .filter(|p| p.exists())
         .ok_or("the service isn't running, and its program isn't beside the app")?;
-    std::process::Command::new(&exe)
-        .spawn()
+    let mut cmd = std::process::Command::new(&exe);
+    // Where the bundled matching model is (D273): the service looks there first.
+    if let Some(r) = RESOURCES.get() {
+        cmd.env("SY_APP_RESOURCES", r);
+    }
+    cmd.spawn()
         .map_err(|e| format!("can't start the service: {e}"))?;
     let start = Instant::now();
     loop {
@@ -290,6 +297,14 @@ const ALLOWED: &[&str] = &[
     "bridge_run",
     "bridge_runs",
     "bridge_stop",
+    // Connect an agent app through its own sign-in (D274, L6.13): the apps, the four steps, cancel,
+    // and who writes suggestions. Synapse never holds the app's password or token.
+    "bridge_signin_apps",
+    "bridge_signin_begin",
+    "bridge_signin_open",
+    "bridge_signin_state",
+    "bridge_signin_cancel",
+    "bridge_writers",
     // Combine through chat (L2.8): an overlap's draft through the bridge, then one proposal.
     "overlap_combine_start",
     "overlap_combine_finish",
@@ -924,6 +939,9 @@ pub fn run() {
         ])
         .setup(move |app| {
             use tauri_plugin_deep_link::DeepLinkExt;
+            if let Ok(r) = app.path().resource_dir() {
+                let _ = RESOURCES.set(r);
+            }
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
             }

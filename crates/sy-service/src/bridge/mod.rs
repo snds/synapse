@@ -3,8 +3,11 @@
 //! context.
 //!
 //! - **One adapter per agent app** (Stage L T16): Claude Code run headless ([`claude`]), the
-//!   Agent SDK (a script of yours, speaking the same messages), Codex CLI ([`codex`]), Ollama
-//!   ([`ollama`]), and any MCP client (which runs on its own: the bridge gives it the server entry).
+//!   Agent SDK (a script of yours, speaking the same messages), Codex CLI ([`codex`]), Cursor's CLI
+//!   ([`cursor`]), Gemini CLI ([`gemini`]), Copilot CLI ([`copilot`]), Ollama ([`ollama`]), and any
+//!   MCP client (which runs on its own: the bridge gives it the server entry).
+//! - **Each app connects through its own sign-in** ([`signin`], D274): the app's own sign-in
+//!   command, a check that it really runs and writes, and only then a saved account.
 //!   Each adapter's flags and output are pinned by fixture tests, so a vendor's change breaks one
 //!   adapter, not the bridge.
 //! - **Each app on its own account** (LS9, [`accounts`]). An account names the app's own sign-in
@@ -25,9 +28,13 @@
 pub mod accounts;
 pub mod claude;
 pub mod codex;
+pub mod copilot;
+pub mod cursor;
+pub mod gemini;
 pub mod ollama;
 pub mod pack;
 pub mod process;
+pub mod signin;
 #[cfg(test)]
 mod tests;
 
@@ -58,15 +65,21 @@ pub enum Kind {
     ClaudeCode,
     AgentSdk,
     Codex,
+    CursorCli,
+    GeminiCli,
+    CopilotCli,
     Ollama,
     McpClient,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [
+    pub const ALL: [Kind; 8] = [
         Kind::ClaudeCode,
         Kind::AgentSdk,
         Kind::Codex,
+        Kind::CursorCli,
+        Kind::GeminiCli,
+        Kind::CopilotCli,
         Kind::Ollama,
         Kind::McpClient,
     ];
@@ -76,6 +89,9 @@ impl Kind {
             Kind::ClaudeCode => "claude-code",
             Kind::AgentSdk => "agent-sdk",
             Kind::Codex => "codex",
+            Kind::CursorCli => "cursor-cli",
+            Kind::GeminiCli => "gemini-cli",
+            Kind::CopilotCli => "copilot-cli",
             Kind::Ollama => "ollama",
             Kind::McpClient => "mcp-client",
         }
@@ -86,6 +102,9 @@ impl Kind {
             Kind::ClaudeCode => "Claude Code",
             Kind::AgentSdk => "Claude Agent SDK",
             Kind::Codex => "Codex CLI",
+            Kind::CursorCli => "Cursor CLI",
+            Kind::GeminiCli => "Gemini CLI",
+            Kind::CopilotCli => "Copilot CLI",
             Kind::Ollama => "Ollama",
             Kind::McpClient => "Any MCP client",
         }
@@ -96,6 +115,9 @@ impl Kind {
         match self {
             Kind::ClaudeCode => Some("claude"),
             Kind::Codex => Some("codex"),
+            Kind::CursorCli => Some("cursor-agent"),
+            Kind::GeminiCli => Some("gemini"),
+            Kind::CopilotCli => Some("copilot"),
             Kind::Ollama => Some("ollama"),
             Kind::AgentSdk | Kind::McpClient => None,
         }
@@ -103,7 +125,10 @@ impl Kind {
 
     /// Whether an account may name its program.
     pub fn has_program(self) -> bool {
-        matches!(self, Kind::ClaudeCode | Kind::Codex)
+        matches!(
+            self,
+            Kind::ClaudeCode | Kind::Codex | Kind::CursorCli | Kind::GeminiCli | Kind::CopilotCli
+        )
     }
 
     /// The variable that points the app at an account's own sign-in folder.
@@ -111,7 +136,10 @@ impl Kind {
         match self {
             Kind::ClaudeCode | Kind::AgentSdk => Some("CLAUDE_CONFIG_DIR"),
             Kind::Codex => Some("CODEX_HOME"),
-            Kind::Ollama | Kind::McpClient => None,
+            Kind::GeminiCli => Some(gemini::FOLDER_VAR),
+            Kind::CopilotCli => Some(copilot::FOLDER_VAR),
+            // Cursor's CLI has no variable that moves its sign-in: it keeps the usual one.
+            Kind::CursorCli | Kind::Ollama | Kind::McpClient => None,
         }
     }
 
@@ -120,6 +148,9 @@ impl Kind {
         match self {
             Kind::ClaudeCode | Kind::AgentSdk => Some("ANTHROPIC_API_KEY"),
             Kind::Codex => Some("CODEX_API_KEY"),
+            Kind::CursorCli => Some(cursor::TOKEN_VAR),
+            Kind::GeminiCli => Some(gemini::TOKEN_VAR),
+            Kind::CopilotCli => Some(copilot::TOKEN_VAR),
             Kind::Ollama | Kind::McpClient => None,
         }
     }
@@ -129,6 +160,9 @@ impl Kind {
         match self {
             Kind::ClaudeCode => Some("claude-code"),
             Kind::Codex => Some("codex"),
+            Kind::CursorCli => Some("cursor-cli"),
+            Kind::GeminiCli => Some("gemini-cli"),
+            Kind::CopilotCli => Some("copilot-cli"),
             _ => None,
         }
     }
@@ -260,6 +294,18 @@ pub struct Launch {
     pub files: Vec<(PathBuf, String)>,
     /// The variables the bridge set, beyond the plain ones (shown in a check).
     pub set: Vec<String>,
+    /// Where the prompt goes.
+    pub prompt: Prompt,
+}
+
+/// Where a run's prompt goes: most apps read it on stdin; some take it as an argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prompt {
+    Stdin,
+    /// The last argument (Cursor's CLI).
+    Last,
+    /// After a flag (`copilot -p <prompt>`).
+    After(&'static str),
 }
 
 /// The variables passed through from the service's own environment: where things are, never
@@ -397,6 +443,7 @@ pub struct Bridge {
     pub open_tools: Arc<OpenTools>,
     runs: Mutex<BTreeMap<String, Arc<Run>>>,
     counter: AtomicU64,
+    signins: signin::Flows,
 }
 
 impl Bridge {
@@ -414,6 +461,7 @@ impl Bridge {
             }),
             runs: Mutex::new(BTreeMap::new()),
             counter: AtomicU64::new(0),
+            signins: signin::Flows::default(),
         }
     }
 
@@ -537,6 +585,7 @@ impl Bridge {
         let mcp_file = run_dir.join("mcp.json");
         let mut files = vec![];
         let mut set: Vec<(String, String)> = vec![];
+        let mut prompt = Prompt::Stdin;
         let (program, args) = match kind {
             Kind::ClaudeCode => {
                 files.push((mcp_file.clone(), self.mcp_config(workspace)));
@@ -570,6 +619,36 @@ impl Bridge {
                 (
                     program,
                     codex::args(&command, &server_args, &cwd, a.model.as_deref()),
+                )
+            }
+            Kind::CursorCli => {
+                let program = self.program_of(a)?;
+                let (command, server_args) = self.server(workspace);
+                files.push((
+                    work.join(".cursor").join("mcp.json"),
+                    cursor::mcp_json(&command, &server_args),
+                ));
+                prompt = Prompt::Last;
+                let cwd = work.display().to_string();
+                (program, cursor::args(&cwd, a.model.as_deref()))
+            }
+            Kind::GeminiCli => {
+                let program = self.program_of(a)?;
+                let (command, server_args) = self.server(workspace);
+                files.push((
+                    work.join(".gemini").join("settings.json"),
+                    gemini::settings_json(&command, &server_args),
+                ));
+                set.push((gemini::TRUST_VAR.to_owned(), "true".to_owned()));
+                (program, gemini::args(a.model.as_deref()))
+            }
+            Kind::CopilotCli => {
+                let program = self.program_of(a)?;
+                let (command, server_args) = self.server(workspace);
+                prompt = Prompt::After("-p");
+                (
+                    program,
+                    copilot::args(&command, &server_args, a.model.as_deref()),
                 )
             }
             Kind::Ollama | Kind::McpClient => {
@@ -622,6 +701,7 @@ impl Bridge {
             cwd: work,
             files,
             set: names,
+            prompt,
         })
     }
 
@@ -630,7 +710,11 @@ impl Bridge {
             Some(p) => Ok(PathBuf::from(p)),
             None => {
                 let name = a.kind.program().unwrap_or_default();
-                self.find(name).ok_or_else(|| {
+                // Cursor's CLI is `agent` now; `cursor-agent` is its older name.
+                let now = (a.kind == Kind::CursorCli)
+                    .then(|| self.find(cursor::PROGRAM_NOW))
+                    .flatten();
+                self.find(name).or(now).ok_or_else(|| {
                     format!(
                         "{} ({name}) isn't on this machine; install it or give its full path",
                         a.kind.label()
@@ -719,6 +803,7 @@ impl Bridge {
             cwd: std::env::temp_dir(),
             files: vec![],
             set: vec![],
+            prompt: Prompt::Stdin,
         };
         let mut first = None;
         let stop = AtomicBool::new(false);
@@ -790,7 +875,21 @@ impl Bridge {
         context: Option<String>,
         options: RunOptions,
     ) -> Result<RunView, String> {
-        let mut a = self.account(account)?;
+        let a = self.account(account)?;
+        self.start_account(a, workspace, request, scope, context, options)
+    }
+
+    /// [`Bridge::start_with`] on an account given whole, saved or not: the sign-in's test run
+    /// ([`signin`]) runs on the account before it is saved.
+    pub(crate) fn start_account(
+        &self,
+        mut a: Account,
+        workspace: &Path,
+        request: &str,
+        scope: Scope,
+        context: Option<String>,
+        options: RunOptions,
+    ) -> Result<RunView, String> {
         if a.kind == Kind::ClaudeCode
             && let Some(m) = options.claude_model
         {
@@ -815,6 +914,10 @@ impl Bridge {
                 std::fs::create_dir_all(&launch.cwd)
                     .map_err(|e| format!("{}: {e}", launch.cwd.display()))?;
                 for (path, text) in &launch.files {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)
+                            .map_err(|e| format!("{}: {e}", parent.display()))?;
+                    }
                     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
                 }
                 Some(launch)
@@ -843,13 +946,21 @@ impl Bridge {
             .timeout
             .map_or(self.timeout, |t| t.min(self.timeout));
         let ws = workspace.to_path_buf();
-        if let Some(launch) = launch {
+        if let Some(mut launch) = launch {
             let input = match &context {
                 Some(c) => format!("{PREAMBLE}\n\n{c}\n\nThe person asks:\n{request}\n"),
                 None => self.compose(workspace, &scope, request),
             };
+            match launch.prompt {
+                Prompt::Stdin => {}
+                Prompt::Last => launch.args.push(input.clone()),
+                Prompt::After(flag) => launch.args.extend([flag.to_owned(), input.clone()]),
+            }
             let mut reader: Box<dyn Reader> = match a.kind {
                 Kind::Codex => Box::new(codex::Events::default()),
+                Kind::CursorCli => Box::new(cursor::Events::default()),
+                Kind::GeminiCli => Box::new(gemini::Events::default()),
+                Kind::CopilotCli => Box::new(copilot::Events::default()),
                 _ => Box::new(claude::Messages::default()),
             };
             std::thread::spawn(move || {
@@ -968,9 +1079,16 @@ pub fn api(b: &Bridge, method: &str, params: &Value, workspace: &Path) -> Result
                 .iter()
                 .map(|k| {
                     let found = match k {
-                        Kind::Ollama | Kind::ClaudeCode | Kind::Codex => {
-                            k.program().and_then(|p| b.find(p))
-                        }
+                        Kind::Ollama
+                        | Kind::ClaudeCode
+                        | Kind::Codex
+                        | Kind::CursorCli
+                        | Kind::GeminiCli
+                        | Kind::CopilotCli => k.program().and_then(|p| b.find(p)).or_else(|| {
+                            (*k == Kind::CursorCli)
+                                .then(|| b.find(cursor::PROGRAM_NOW))
+                                .flatten()
+                        }),
                         Kind::AgentSdk => b.find("node").or_else(|| b.find("python3")),
                         Kind::McpClient => None,
                     };
@@ -1016,6 +1134,42 @@ pub fn api(b: &Bridge, method: &str, params: &Value, workspace: &Path) -> Result
                 .ok_or_else(|| format!("no run {id}"))
         }
         "bridge_runs" => Ok(to(&b.runs())),
+        // Connect an agent app through its own sign-in (D274, SY-96 to SY-99, SY-105 to SY-107).
+        "bridge_signin_apps" => b.signin_apps(),
+        "bridge_signin_begin" => {
+            let kind: Kind = serde_json::from_value(
+                params
+                    .get("kind")
+                    .cloned()
+                    .ok_or("missing parameter kind")?,
+            )
+            .map_err(|e| format!("the app doesn't read: {e}"))?;
+            let opt = |k: &str| {
+                params
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+            };
+            Ok(to(&b.signin_begin(
+                kind,
+                opt("name"),
+                opt("folder"),
+                opt("program"),
+            )?))
+        }
+        "bridge_signin_open" => Ok(to(&b.signin_open(param(params, "flow")?)?)),
+        "bridge_signin_state" => Ok(to(&b.signin_state(param(params, "flow")?)?)),
+        "bridge_signin_cancel" => Ok(json!(b.signin_cancel(param(params, "flow")?)?)),
+        // Who writes suggestions (D274 §1): the connected apps that can, in the writer order, and
+        // the choice with the local writing model's readiness given by the caller.
+        "bridge_writers" => {
+            let writers = signin::writers(&b.accounts()?);
+            let local = params
+                .get("local_ready")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            Ok(json!({"writers": writers, "choice": signin::choose(local, &writers)}))
+        }
         "bridge_stop" => Ok(json!(b.stop(param(params, "id")?))),
         other => Err(format!("no method {other}")),
     }

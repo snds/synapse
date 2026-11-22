@@ -99,7 +99,9 @@ export type BackupStatus = {
   ask: boolean;
   written?: boolean;
 };
-export type BackupChoice = "workspace" | "combine" | "app";
+export type BackupChoice = "workspace" | "combine" | "app" | "pick";
+/** A setting a `pick` takes from the workspace: where it is, not its value. */
+export type Place = { key: string; scope: Scope };
 
 /** The backup's entries the app lacks, and those it holds differently: key, scope and value only. */
 export function differences(app: PrefEntry[], backup: PrefEntry[]): { missing: PrefEntry[]; changed: PrefEntry[] } {
@@ -113,9 +115,21 @@ export function differences(app: PrefEntry[], backup: PrefEntry[]): { missing: P
   return { missing, changed };
 }
 
-/** A choice of source applied to the app's list, as the service applies it. */
-export function applyChoice(app: PrefEntry[], backup: PrefEntry[], choice: BackupChoice): PrefEntry[] {
+/**
+ * A choice of source applied to the app's list, as the service applies it. `pick` takes from the
+ * backup only the settings named in `take`, one by one, and keeps the app's for the rest.
+ */
+export function applyChoice(app: PrefEntry[], backup: PrefEntry[], choice: BackupChoice, take: Place[] = []): PrefEntry[] {
   if (choice === "workspace") return backup;
   if (choice === "combine") return [...app, ...differences(app, backup).missing];
+  if (choice === "pick") {
+    let out = app;
+    for (const t of take) {
+      const b = backup.find((x) => x.key === t.key && sameScope(x.scope, t.scope));
+      if (!b) throw new Error(`${t.key} isn't among the workspace's preferences`);
+      out = [...out.filter((x) => !(x.key === b.key && sameScope(x.scope, b.scope))), b];
+    }
+    return out;
+  }
   return app;
 }

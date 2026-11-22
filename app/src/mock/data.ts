@@ -27,6 +27,7 @@ import { previewApi } from "@/mock/preview";
 import { interviewApi } from "@/mock/interview";
 import { researchApi } from "@/mock/research";
 import { chatApi } from "@/mock/chat";
+import { signinApi } from "@/mock/signin";
 import { adoptApi } from "@/mock/adopt";
 import { sourcesApi } from "@/mock/sources";
 import { gatherApi } from "@/mock/gather";
@@ -275,7 +276,7 @@ const sampleDevice: { region: string | null; autostart: boolean } = { region: nu
 
 function ordinarySample(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
-  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? startApi(method, p) ?? previewApi(method, p) ?? settingsApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals) ?? holdingApi(method, p, sampleProposals) ?? sourcesApi(method, p, sampleProposals) ?? interviewApi(method, p);
+  const imported = importsApi(method, p) ?? mergeApi(method, p) ?? startApi(method, p) ?? previewApi(method, p) ?? settingsApi(method, p) ?? signinApi(method, p) ?? chatApi(method, p, sampleProposals) ?? adoptApi(method, p, sampleProposals) ?? gatherApi(method, p, sampleProposals) ?? holdingApi(method, p, sampleProposals) ?? sourcesApi(method, p, sampleProposals) ?? interviewApi(method, p);
   if (imported !== undefined) return imported;
   // Research my public work (L6.3, SY-83).
   const researched = researchApi(method, p);
@@ -864,6 +865,14 @@ function ordinarySample(method: string, params: unknown): unknown {
       const key = String(p.key).split(".").pop()!;
       return { text: text.replace(new RegExp(`^(\\s*${key}:).*$`, "m"), `$1 ${String(p.value ?? "")}`) };
     }
+    // The routing suite in the one Health scan (D134, D276): a sample run that passes.
+    case "routing_test":
+    case "routing_last":
+      return {
+        when: new Date().toISOString(), by: "demand", full: true, millis: 2400, status: "warn", failed: 0, warned: 4,
+        accepted: 1, exceptions: 1, families: {}, metrics: {}, findings: [], issues: [],
+        metric: { metric: 21, name: "Routing correctness", passed: true, short: [] },
+      };
     case "backlinks":
       return [{ source: "03-skills/lead-ui-designer/SKILL.md", kind: "link", origin: "body" }];
     default:

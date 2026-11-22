@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-21",
+ "updated": "2026-11-22",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -33,6 +33,13 @@
    "path": "AGENTS.md",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "PROJECT.md",
+   "kinds": {
+    "mention": 7
    }
   },
   {
@@ -102,6 +109,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src-tauri/src/lib.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src-tauri/src/pwmanagers/lockdown.rs",
    "kinds": {
     "mention": 2
@@ -137,6 +151,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/components/ConnectAgentDialog.tsx",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/components/ProjectsView.tsx",
    "kinds": {
     "mention": 1
@@ -165,7 +186,21 @@
   },
   {
    "root": "repo",
+   "path": "app/src/components/settings/SigninsSection.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/CommitGuard.ts",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/generated/InterviewStep.ts",
    "kinds": {
     "mention": 1
    }
@@ -980,6 +1015,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-embed/src/pin.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-harness/src/author.rs",
    "kinds": {
     "mention": 10
@@ -1214,6 +1256,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-models/src/download.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-models/src/spec.rs",
+   "kinds": {
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-overlap/src/combine.rs",
    "kinds": {
     "mention": 2
@@ -1250,6 +1306,13 @@
   {
    "root": "repo",
    "path": "crates/sy-plan/src/interview.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-plan/src/interview/suggest.rs",
    "kinds": {
     "mention": 2
    }
@@ -1370,6 +1433,27 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/bridge/copilot.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/cursor.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/gemini.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/bridge/mod.rs",
    "kinds": {
     "mention": 10
@@ -1385,6 +1469,20 @@
   {
    "root": "repo",
    "path": "crates/sy-service/src/bridge/pack.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/signin.rs",
+   "kinds": {
+    "mention": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/bridge/tests.rs",
    "kinds": {
     "mention": 1
    }
@@ -1453,6 +1551,13 @@
   {
    "root": "repo",
    "path": "crates/sy-service/src/holding.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/interviews.rs",
    "kinds": {
     "mention": 1
    }
@@ -1907,7 +2012,7 @@
    "root": "repo",
    "path": "docs/model/interview.md",
    "kinds": {
-    "mention": 1
+    "mention": 3
    }
   },
   {
@@ -2307,7 +2412,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 98
+    "pinned": 106
    }
   },
   {
@@ -2462,7 +2567,7 @@
    "root": "repo",
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
-    "mention": 8,
+    "mention": 12,
     "path": 1
    }
   },
@@ -2470,7 +2575,7 @@
    "root": "repo",
    "path": "docs/stage-l/agent-bridge.md",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {

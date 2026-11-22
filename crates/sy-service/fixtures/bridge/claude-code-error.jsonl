@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"err-1","tools":[],"mcp_servers":[{"name":"sy","status":"connected"}]}
+{"type":"result","subtype":"success","is_error":true,"result":"Credit balance is too low"}

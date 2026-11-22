@@ -309,6 +309,7 @@ fn fake_agent(w: &World, b: &Bridge, answer: &str) -> String {
         identity: None,
         model: None,
         endpoint: None,
+        signed_in_as: None,
     })
     .unwrap()
     .id

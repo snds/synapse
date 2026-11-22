@@ -143,7 +143,7 @@ Kept for the record. Warpcore's service app replaces it: Warpcore `deploy/update
 Each step needs Sean.
 
 1. **Make Warpcore's release key:** `tauri signer generate -w ~/.tauri/warpcore-server.key`. Keep the private half in the password manager and in Warpcore's CI secrets.
-2. **Build it in:** copy the public half, `~/.tauri/warpcore-server.key.pub`, as it is to `relay/keys/warpcore-server.pub` (`catalog.rs` reads it when the relay is built; while it is empty, Warpcore's updates are off). Merge, then publish the relay image as `0.3` (the templates already name it): `gh workflow run relay-image.yml --ref main -f publish=true -f tag=0.3`.
+2. **Build it in** (done 2026-11-20, key E8D58B0DB532CF3D): copy the public half, `~/.tauri/warpcore-server.key.pub`, as it is to `relay/keys/warpcore-server.pub` (`catalog.rs` reads it when the relay is built; while it is empty, Warpcore's updates are off). Merge, then publish the relay image as `0.3` (the templates already name it): `gh workflow run relay-image.yml --ref main -f publish=true -f tag=0.3`.
 3. **Publish Warpcore's images from CI**, pinned by digest, to a registry the server can pull from: public, or private with the registry sign-in in Settings. The helper sends no registry sign-in, so a private package can't be pulled.
 4. **Publish its channel:** a release `warpcore-server` on `snds/releases` with the `latest.json` above, each service signed over its statement.
 5. **Label Warpcore's containers** in its compose file: `org.snds.update.app=warpcore` and `org.snds.update.service=<web, api, …>` matching the `server-<service>` names.

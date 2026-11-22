@@ -30,6 +30,8 @@ sy-model = { path = "../sy-model" }
 sy-overlap = { path = "../sy-overlap" }
 # Notifications on every system; the pipe on Windows, the login item on the Mac.
 sy-os = { path = "../sy-os" }
+# The bundled matching model (D273), for the interview's "Suggested so far".
+sy-embed = { path = "../sy-embed" }
 sy-plan = { path = "../sy-plan" }
 sy-route = { path = "../sy-route" }
 sy-session = { path = "../sy-session" }

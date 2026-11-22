@@ -19,7 +19,8 @@ import { InPlaceProvider } from "@/components/InPlace";
 import { QuitGuard } from "@/components/QuitGuard";
 import { syncWindowTheme } from "@/components/TitleBar";
 import { usePref } from "@/components/settings/store";
-import { overviewQuery } from "@/lib/engine";
+import { api, overviewQuery } from "@/lib/engine";
+import { routingWords, type RoutingRun } from "@/lib/routing";
 import { appLink, linkText } from "@/lib/links";
 import { ANY_SCOPE } from "@/lib/prefs";
 import { KeysList } from "@/places/search/KeysList";
@@ -147,12 +148,27 @@ export function Shell() {
     }
   }, [location]);
 
-  /** Re-reads the workspace in place, and says what the read did (Y-01; "Refresh the index" until 2026-11). */
+  /**
+   * The one Health scan (Y-01; "Refresh the index" until 2026-11): re-reads the workspace in place
+   * and says what the read did, then runs the routing suite (D134, D276), whose gate failures join
+   * the issues as decisions. The read answers first; the suite takes a few seconds more.
+   */
   const refetch = overview.refetch;
   const checkAgain = useCallback(async () => {
     const r = await refetch();
-    if (r.error) toast.error(`Couldn't read the workspace: ${r.error instanceof Error ? r.error.message : String(r.error)}`);
-    else if (r.data) toast(checkedWords(r.data.report.seen, r.data.report.parsed));
+    if (r.error) {
+      toast.error(`Couldn't read the workspace: ${r.error instanceof Error ? r.error.message : String(r.error)}`);
+      return;
+    }
+    if (r.data) toast(checkedWords(r.data.report.seen, r.data.report.parsed));
+    try {
+      const run = await api<RoutingRun>("routing_test");
+      await refetch();
+      const words = routingWords(run);
+      if (words) toast(words);
+    } catch (e) {
+      toast.error(`Couldn't run the routing suite: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }, [refetch]);
 
   const { collapsed, setCollapsed } = rail;

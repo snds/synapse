@@ -28,4 +28,9 @@ identity: string | null, model: string | null,
 /**
  * Ollama only: where it listens on this machine.
  */
-endpoint: string | null, };
+endpoint: string | null, 
+/**
+ * Who the app said it is signed in as, when the sign-in path connected it (an email or a
+ * plan's name). Never a token: a value that looks like one is refused.
+ */
+signed_in_as: string | null, };

@@ -58,8 +58,8 @@ function step(replies: { question: string; follow_up?: boolean; text: string }[]
     current: at < 0 ? total : at + 1, total, answered: answered.size, follow_ups: 0, topics,
     used_seconds: replies.length * SECONDS_PER_STEP, left_seconds: (total - answered.size) * SECONDS_PER_STEP, budget_seconds: 900,
   };
-  if (at < 0) return { kind: "done", question: null, follow_up: false, text: "", progress, suggest: null };
-  return { kind: "ask", question: questions[at].id, follow_up: false, text: questions[at].ask, progress, suggest: null };
+  if (at < 0) return { kind: "done", question: null, follow_up: false, text: "", progress, suggest: null, suggested: { by: "keywords", items: [] } };
+  return { kind: "ask", question: questions[at].id, follow_up: false, text: questions[at].ask, progress, suggest: null, suggested: { by: "keywords", items: [] } };
 }
 
 const drafts = new Map<string, Record<string, string>>();
