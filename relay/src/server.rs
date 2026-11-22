@@ -93,6 +93,8 @@ pub struct Config {
     /// The update helper for server apps (L5.12): a home relay only, and only when the person
     /// turns it on. `None` is off.
     pub updates: Option<crate::updates::Helper>,
+    /// Other products' service apps, shown read-only in Devices → Home server (X15e).
+    pub service_apps: Vec<crate::updates::views::ServiceApp>,
     /// Single sign-on for the fallback sign-in page (L5.16, D260): a home relay only, and only
     /// when its owner sets it up. `None` is off.
     pub sso: Option<crate::signin::Sso>,
@@ -130,6 +132,7 @@ impl Default for Config {
             lan_loopback: false,
             pwa: None,
             updates: None,
+            service_apps: Vec::new(),
             sso: None,
             signin_fails: crate::signin::FAILS,
             signin_lock_secs: crate::signin::LOCK_SECS,
@@ -658,7 +661,7 @@ fn route(state: &State, req: &Request, ip: &str, body: &[u8]) -> Result<Reply, F
                 }
                 ("POST", ["v1", "signin", "requests"]) => json(200, &state.signin.waiting(&ws)),
                 ("POST", ["v1", "signin", "ask"]) => signin_ask(state, &ws, &me, body),
-                ("GET", ["v1", "updates"]) => json(200, &updates_helper(state)?.status()),
+                ("GET", ["v1", "updates"]) => json(200, &updates_status(state)?),
                 ("POST", ["v1", "updates", app, what]) => update_call(state, app, what),
                 _ => Err(Fail::new(404, "no such call")),
             }
@@ -682,9 +685,32 @@ fn updates_helper(state: &State) -> Result<&crate::updates::Helper, Fail> {
         .ok_or_else(|| Fail::new(404, "this relay doesn't update apps"))
 }
 
+/// Every app on the home server: the ones the relay updates, then each product's service app, read
+/// only (X15e). A relay with neither answers 404, as before.
+fn updates_status(state: &State) -> Result<crate::updates::Updates, Fail> {
+    let views = &state.cfg.service_apps;
+    let mut all = match updates_helper(state) {
+        Ok(h) => h.status(),
+        Err(e) if views.is_empty() || state.cfg.hosted => return Err(e),
+        Err(_) => crate::updates::Updates { apps: Vec::new() },
+    };
+    all.apps
+        .extend(views.iter().map(crate::updates::views::read));
+    Ok(all)
+}
+
 /// "Check for updates", "Restart to update" and "Roll back" for one server app (L5.12). Any
 /// member of the relay's workspace may ask. The last two run on their own and answer at once.
 fn update_call(state: &State, app: &str, what: &str) -> Result<Reply, Fail> {
+    if !state.cfg.hosted && state.cfg.service_apps.iter().any(|s| s.id == app) {
+        return Err(Fail::new(
+            409,
+            format!(
+                "{app}'s updates are run by its own service app. Open its Settings → Updates to \
+                 accept or roll back."
+            ),
+        ));
+    }
     let h = updates_helper(state)?;
     if !h.knows(app) {
         return Err(Fail::new(

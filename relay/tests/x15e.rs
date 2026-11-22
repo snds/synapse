@@ -384,19 +384,10 @@ fn with_no_key_built_in_updates_are_off() {
     assert_eq!(st.version.as_deref(), Some("1.0.0"));
     assert!(h.update(APP).is_err());
     assert!(h.start_update(APP).is_err());
-    // The image's built-in catalog: Warpcore, its channel on snds/releases, and its real server
-    // release key (relay/keys/warpcore-server.pub), so updates are on for it.
-    let built_in = sy_relay::updates::catalog::apps();
-    assert_eq!(built_in[0].id, "warpcore");
-    assert!(
-        built_in[0]
-            .endpoint
-            .starts_with("https://github.com/snds/releases/")
-    );
-    assert!(
-        release::key_ok(&built_in[0].key),
-        "Warpcore's server key is built in"
-    );
+    // The image's built-in catalog is empty: each product updates itself through its own service
+    // app, and the relay only shows their status (tests/x15e_views.rs).
+    assert!(sy_relay::updates::catalog::apps().is_empty());
+    let _ = release::key_ok;
 }
 
 #[test]

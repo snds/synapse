@@ -20,6 +20,7 @@
 pub mod catalog;
 pub mod docker;
 pub mod release;
+pub mod views;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -115,6 +116,16 @@ pub struct AppStatus {
     pub off: Option<String>,
     /// When it was last checked (Unix seconds).
     pub checked: Option<u64>,
+    /// `service-app`: another product's own service app runs this app's updates, and the relay only
+    /// shows its status ([`views`]). Accepting and rolling back happen in that product's Settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed: Option<String>,
+    /// That product's own Settings → Updates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// Whether the offered release is already on the server (a service app downloads ahead of time).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloaded: Option<bool>,
 }
 
 /// Every app's status.
@@ -182,6 +193,9 @@ impl Helper {
                     error: None,
                     off,
                     checked: None,
+                    managed: None,
+                    link: None,
+                    downloaded: None,
                 };
                 (a.id.clone(), st)
             })

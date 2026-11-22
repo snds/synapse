@@ -1,6 +1,12 @@
 # The update helper for server apps
 
-The home-server container keeps your server apps up to date. Warpcore is first; the Vale gateway and the Lockdown server follow.
+> **Changed 2026-11-20 (Sean's rule).** Every self-hosted product ships one service app of its own, which runs that product's updates and nothing else ([snds/app-updates `docs/self-hosting-service-apps.md`](https://github.com/snds/app-updates/blob/main/docs/self-hosting-service-apps.md)). Warpcore's is `warpcore-server`. So:
+>
+> - **The relay no longer updates Warpcore.** Its built-in catalog is empty. The helper below is kept for Synapse's own server parts once the relay updates itself.
+> - **The engine moved.** The engine this page describes (signed channel, digest-only pulls, swap, health check, rollback, #233's registry sign-in) is now snds/app-updates `server-engine`, shared by every service app. Its offline X15e and LS18 tests moved with it.
+> - **Devices → Home server is a window onto each service app** (see [Other products' service apps](#other-products-service-apps)). It shows their status, read-only, with a link to the product's own Settings → Updates. Accepting, choosing automatic and rolling back happen there.
+
+The home-server container keeps your server apps up to date.
 It offers **Check for updates**, **Restart to update** and **Roll back**, the same actions the desktop apps have.
 It is off until you turn it on.
 
@@ -114,7 +120,25 @@ It offers **Check for updates** always, **Restart to update** when `state` is `a
 `off` and `error` are one line each. `not_installed` means no container on the server is labelled for the app.
 Built in L5.19 as the Devices place's Home server view (`/devices?view=server`), through `server_check`, `server_update` and `server_rollback` ([coordination-and-devices.md](../stage-l/coordination-and-devices.md)).
 
-## Turning it on for Warpcore
+## Other products' service apps
+
+`SY_RELAY_SERVICE_APPS` lists them as `id|http://host:port|https://settings-link`, with `;` between apps. For example:
+
+```
+warpcore|http://warpcore-server:7490|https://warpcore.snds-server.com/?settings=updates
+```
+
+- **What the relay does:** on `GET /v1/updates` it reads each service app's `GET /v1/status` and adds it to the list, marked `managed: "service-app"`, with `link` and `downloaded`. That status endpoint is status-only, and the relay sends it no token.
+- **The network:** the relay reaches the service app over a Docker network that carries nothing else. Create it once with `docker network create --internal snds-status`, then connect both: `docker network connect snds-status synapse-relay` and `docker network connect snds-status warpcore-server`. Never use the service app's socket-proxy network.
+- **What it refuses:** `POST /v1/updates/<id>/check|update|rollback` answers 409, saying the product's own service app runs its updates.
+- **On the screen:** Devices → Home server shows the app's state, the version that is running, the one that is ready (and whether it is downloaded) and the one kept. Instead of the action buttons it has **Open {name}'s Settings**.
+- **What it never sees:** a service app that doesn't answer, or answers as another product, shows as failed. The relay holds no Docker access for any of this.
+
+Tests: `relay/tests/x15e_views.rs`.
+
+## Turning it on for Warpcore (retired 2026-11-20)
+
+Kept for the record. Warpcore's service app replaces it: Warpcore `deploy/updates.md`.
 
 Each step needs Sean.
 

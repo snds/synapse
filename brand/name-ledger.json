@@ -1919,7 +1919,7 @@
    "root": "repo",
    "path": "deploy/unraid/synapse-relay.xml",
    "kinds": {
-    "path": 17
+    "path": 18
    }
   },
   {
@@ -2085,6 +2085,14 @@
    "path": "docs/model/seed-provenance.md",
    "kinds": {
     "mention": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/server-updates.md",
+   "kinds": {
+    "mention": 1,
+    "path": 1
    }
   },
   {
@@ -2559,7 +2567,7 @@
    "root": "repo",
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
-    "mention": 10,
+    "mention": 12,
     "path": 1
    }
   },
@@ -2788,7 +2796,7 @@
    "root": "repo",
    "path": "relay/src/main.rs",
    "kinds": {
-    "mention": 4
+    "mention": 5
    }
   },
   {
@@ -2811,6 +2819,13 @@
    "path": "relay/src/signin.rs",
    "kinds": {
     "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "relay/src/updates/catalog.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
