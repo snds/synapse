@@ -2623,6 +2623,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-l/linear-app-token.md",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-l/make-skill.md",
    "kinds": {
     "mention": 2
