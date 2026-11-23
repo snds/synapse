@@ -23,6 +23,7 @@ pub mod growth;
 mod integrity;
 pub mod make_skill;
 pub mod names;
+pub mod obsidian;
 pub mod portable;
 pub mod projects;
 pub mod proposals;
@@ -280,6 +281,7 @@ pub fn run_on(snap: &Snapshot, schemas: &Schemas) -> CheckReport {
     directions::check(snap, &mut issues);
     sources::check(snap, &mut issues);
     provenance::check(snap, &mut issues);
+    obsidian::check(snap, &mut issues);
     let (found, broken) = tools::discover(snap, schemas);
     issues.extend(broken);
     tools::manifest_coverage(snap, &found, &mut issues);

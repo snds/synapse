@@ -63,6 +63,10 @@ const CHANGES: &[(&str, &str)] = &[
         "The replaced file is archived, or points at the file that replaced it.",
     ),
     (
+        "obsidian.agent-runner",
+        "Nothing changes here: you turn the Copilot setting off in Obsidian.",
+    ),
+    (
         "links.reciprocal",
         "The other skill links back to this one.",
     ),

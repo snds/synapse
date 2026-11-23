@@ -18,6 +18,7 @@ pub mod instances;
 #[cfg(test)]
 mod instances_tests;
 pub mod json_text;
+pub mod obsidian;
 pub mod rules;
 pub mod wire;
 
