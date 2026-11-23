@@ -3,7 +3,7 @@ name = "sy-app"
 description = "The desktop app: Tauri 2 around app/ and the engine crates"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.99"
 publish.workspace = true
 
 [lib]
