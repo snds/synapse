@@ -28,6 +28,7 @@ pub mod gh;
 pub mod gitconfig;
 pub mod hosted;
 pub mod install;
+pub mod linear_app;
 pub mod login_item;
 pub mod mcp_oauth;
 pub mod policy;
@@ -874,6 +875,8 @@ mod gateway_tests;
 mod hosted_tests;
 #[cfg(all(test, unix))]
 mod install_tests;
+#[cfg(test)]
+mod linear_app_tests;
 #[cfg(test)]
 mod mcp_oauth_tests;
 #[cfg(test)]
