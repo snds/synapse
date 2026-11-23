@@ -83,7 +83,7 @@ so on.
 | X22 | A proposal made through the API shows its diff, applies, and undoes back to the exact bytes | L8 |
 | X23 | An event subscriber that disconnects resumes from its cursor with no missed and no repeated event | L8 |
 | X24 | With Synapse.app closed the service still answers Warpcore; while it is locked, Warpcore's unlock request asks the person once, naming the device that asked | L8 |
-| X25 | 05-measurement names a critical journey, release blockers, and permission and accessibility checks, and the doc-pack gate's testing checks pass | L8 |
+| X25 | 05-measurement names a critical journey, release blockers, and permission and accessibility checks, and the doc-pack gate's testing checks pass · passed 2026-11-22 ([05-measurement.md](../plan/05-measurement.md#critical-journey), item L8.12): the testing debt is paid and the gate has no testing WARN; its G4 line lists the seven blockers as open, which is correct until a release | L8 |
 | XD | Every screen in [DESIGN-L.md](DESIGN-L.md) has a signed-off design in both themes before its build item starts · signed off 2026-11-16 | Design |
 
 ## Work items

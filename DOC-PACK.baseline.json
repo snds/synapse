@@ -5,8 +5,7 @@
   "trd: missing sections ['goals', 'functional', 'done']",
   "app_flow: missing sections ['entry', 'states']",
   "plan: missing sections ['rule', 'out_of_scope']",
-  "testing: missing sections ['goal', 'critical', 'blockers']",
   "plan: '## Out of scope' is empty"
  ],
- "updated": "2026-11-21"
+ "updated": "2026-11-22"
 }
