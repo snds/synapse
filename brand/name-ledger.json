@@ -2363,6 +2363,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/plan/20-workspaces.md",
+   "kinds": {
+    "mention": 6,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/access/00-overview.md",
    "kinds": {
     "former_mention": 1,
