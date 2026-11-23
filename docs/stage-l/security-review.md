@@ -63,7 +63,7 @@
 | LS26 | **A fake unlock request** tricks the person into unlocking for the wrong caller | The prompt names the device and app that asked; an unknown caller can't ask | L8.7 | X24 | Planned |
 | LS27 | **Two coordinators write at once** during the move to Warpcore | One owner per computer, switched in one step; the coordination crate refuses to start while another owner holds the machine's lock | L8.1, L8.10 | X20 | Planned |
 | LS28 | **A context item's id is spoofed** so a lock covers the wrong item | Ids come only from the brain's index; Warpcore can't mint them; an id that no longer resolves frees its lock | L8.8 | — (test to write with L8.8) | Planned |
-| LS29 | **The Linear app token reaches an agent** or has more scope than the mirror needs | The token lives only in sy-access; least scope (agent sessions and comments); every use is in the audit log | L8.11 | — (test to write with L8.11) | Planned |
+| LS29 | **The Linear app token reaches an agent** or has more scope than the mirror needs | The token lives only in sy-access; least scope (agent sessions and comments); every use is in the audit log | L8.11 | `sy-access` `linear_app_tests::ls29_*`: an answer granting an extra scope, too few, or not saying is refused and nothing is kept; errors carry neither the secret nor the token | Built (L8.11, 2026-11-22): the sign-in asks for exactly the mirror's four scopes, the secret is read from stdin and dropped after one request, and only the token reaches the vault ([linear-app-token.md](linear-app-token.md)). Audit of each use is the gateway's existing log. Not yet run against Linear: needs Sean's Linear app |
 
 ## What Synapse can't protect
 

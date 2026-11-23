@@ -72,7 +72,11 @@ carried=""
 if [ -n "$sy_new" ] && [ -x "$access" ]; then
   said=$("$access" register helper "$sy_installed" --next "$sy_new" 2>&1)
   printf '%s\n' "$said"
-  case "$said" in *"is accepted there too"*) carried=yes ;; esac
+  case "$said" in
+    *"is accepted there too"*) carried=yes ;;
+    *"isn't registered as"*) ;;
+    *) echo "carrying the build forward failed; the last step checks what that left" >&2 ;;
+  esac
 elif [ -n "$sy_new" ]; then
   echo "no sy-access at $access, so nothing was carried forward" >&2
 fi
@@ -97,13 +101,29 @@ else
 fi
 
 step "sy for the agent apps"
-# The access process knows a helper by its path and SHA-256, and only you register one. When the
-# step above carried this build forward there is nothing to do; otherwise the lines are below.
+# The access process knows a helper by its path and SHA-256, and only you register one. The step
+# above may say it carried the build forward and still leave the installed copy refused: its write
+# can fail (a sandboxed run can't write the access folder), or something else installed a build in
+# between. So check what is installed now against what the access process accepts (L8.11), instead
+# of trusting the earlier message.
+if [ -n "$sy_installed" ] && [ -f "$sy_installed" ] && [ -x "$access" ]; then
+  now=$(shasum -a 256 "$sy_installed" | cut -c1-16)
+  # `sy-access helpers` prints: role, path, the first 16 hex of the hash, then "next <16 hex>".
+  if "$access" helpers 2>/dev/null | awk -F'\t' -v p="$sy_installed" -v h="$now" \
+      '$1 == "Helper" && $2 == p && ($3 == h || $4 == "next " h) { ok = 1 } END { exit !ok }'; then
+    carried=yes
+  else
+    if [ -n "$carried" ]; then
+      echo "The step above said it carried this build forward, but the installed sy ($now) isn't accepted." >&2
+    fi
+    carried=""
+  fi
+fi
 if [ -z "$sy_installed" ]; then
   echo "this bundle has no sy beside its service, so the agent apps' entries keep the sy they had" >&2
 elif [ -n "$carried" ]; then
   echo "The agent apps' entries run: $sy_installed"
-  echo "It was registered before this build and still is. Nothing to run."
+  echo "The access process accepts it (checked against the installed copy). Nothing to run."
 else
   echo "The agent apps' entries run: $sy_installed"
   echo "It isn't registered yet. Register it once, in this terminal; later rebuilds keep it accepted:"

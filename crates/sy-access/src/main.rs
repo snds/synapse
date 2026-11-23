@@ -514,7 +514,7 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
     let Some(id) = args.get(1).filter(|a| !a.starts_with("--")) else {
         return Ok((
             2,
-            "sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin)"
+            "sy-access signin <identity> (--github-app <client id> | --from-gh | --token-stdin | --mcp | --linear-app <client id>)"
                 .into(),
         ));
     };
@@ -533,6 +533,9 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
     };
     if args.iter().any(|a| a == "--mcp") {
         return signin_mcp(args, &dir, &identity, now());
+    }
+    if let Some(client) = flag(args, "--linear-app") {
+        return signin_linear_app(args, &dir, &identity, client, now());
     }
     let ep = Endpoints::default();
     let client_id = flag(args, "--github-app");
@@ -650,6 +653,76 @@ fn signin_mcp(
             }
         ),
     ))
+}
+
+/// `sy-access signin <identity> --linear-app <client id>` (L8.11): an app token for Warpcore's
+/// Linear mirror, from the client credentials grant with the secret read from stdin. It asks for
+/// exactly the mirror's scopes and refuses any other answer (LS29), checks the token against the
+/// identity's workspace like a personal sign-in, then hands only the token to the running access
+/// process. The secret is dropped after the one request.
+#[cfg(unix)]
+fn signin_linear_app(
+    args: &[String],
+    dir: &Path,
+    identity: &sy_access::policy::Identity,
+    client: &str,
+    now: i64,
+) -> Result<(u8, String), String> {
+    use sy_access::linear_app;
+    let id = &identity.id;
+    if identity.provider != "linear" {
+        return Ok((
+            2,
+            format!(
+                "{id} is a {} identity; --linear-app is for Linear",
+                identity.provider
+            ),
+        ));
+    }
+    let mut c = sy_access::client::Client::connect(dir, "sy-access")?;
+    let mut buf = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf).map_err(|e| e.to_string())?;
+    while buf.last().is_some_and(u8::is_ascii_whitespace) {
+        buf.pop();
+    }
+    let secret = sy_access::signin::Secret::new(buf);
+    let token_url = flag(args, "--token-url").unwrap_or(linear_app::TOKEN_URL);
+    let t = match linear_app::mint(&sy_access::signin::Https, token_url, client, &secret, now) {
+        Ok(t) => t,
+        Err(why) => return Ok((1, format!("{id}: refused: {why}"))),
+    };
+    drop(secret);
+    if let Some(url) = sy_access::gateway::endpoint(dir, "linear")
+        && let Err(why) = sy_access::mcp_oauth::check_owner(&url, identity, &t.access)
+    {
+        return Ok((1, format!("{id}: refused: {why}")));
+    }
+    let v = c.call(
+        "token.set",
+        json!({"identity": id, "token": t.access.expose(), "expires_at": t.expires_at}),
+    )?;
+    Ok((
+        0,
+        format!(
+            "{id}: app token for Linear, scopes {}{}, {}. Run this again before it expires; it has no refresh token.",
+            t.scopes.join(" "),
+            t.expires_at
+                .map(|e| format!(", expires in {} days", (e - now) / 86_400))
+                .unwrap_or_default(),
+            kept_words(&v)
+        ),
+    ))
+}
+
+#[cfg(not(unix))]
+fn signin_linear_app(
+    _: &[String],
+    _: &Path,
+    _: &sy_access::policy::Identity,
+    _: &str,
+    _: i64,
+) -> Result<(u8, String), String> {
+    Err("the access process isn't built for Windows yet (item 17)".into())
 }
 
 /// `sy-access ssh-key …` (item 7, D209): an SSH key per identity.

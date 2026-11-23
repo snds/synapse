@@ -904,7 +904,7 @@
    "root": "repo",
    "path": "crates/sy-access/src/surfaces.rs",
    "kinds": {
-    "mention": 11
+    "mention": 13
    }
   },
   {
@@ -2619,6 +2619,14 @@
    "path": "docs/stage-l/harness-authoring.md",
    "kinds": {
     "mention": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/linear-app-token.md",
+   "kinds": {
+    "mention": 2,
+    "path": 1
    }
   },
   {
