@@ -1,4 +1,4 @@
-# AGENTS.md: how to work in {{name}}'s workspace
+# AGENTS.md: how to work in {{whose}}
 
 Any AI agent working here reads this file first. It says who you're working for, how they like to work, what each folder holds, and what you must never do without asking.
 

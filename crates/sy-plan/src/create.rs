@@ -77,6 +77,10 @@ pub struct SkillSpec {
     pub desc: String,
     /// Comma-separated.
     pub triggers: String,
+    /// The heading, when the name's title case is wrong (F3). The name's, with known acronyms
+    /// in capitals, otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +181,11 @@ pub struct Spec {
     pub skills: Vec<SkillSpec>,
     #[serde(default)]
     pub projects: Vec<String>,
+    /// Optional details per project, by name (F9): where its code lives, the conduct (context
+    /// profile) that governs it, the persona that owns it, its status. They land in the project's
+    /// `README.md` frontmatter, which the project schema reads.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub project_details: BTreeMap<String, ProjectDetails>,
     #[serde(default)]
     pub knowledge: Vec<NoteSpec>,
     /// Starter defaults to place, by id (`templates/defaults/defaults.json`): a starter persona's
@@ -186,6 +195,124 @@ pub struct Spec {
     /// Catalog items to copy in or link, each with its `sources.lock` entry (L6.8).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub adopted: Vec<Adopted>,
+}
+
+/// A project's details in a spec (F9). Every field is optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectDetails {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `active` unless given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// A path or URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The context profile, for example `centric-engineering` or `personal-solo`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conduct: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+}
+
+/// A project's `README.md`: frontmatter the project schema accepts (`type`, `title`, `status`,
+/// and whatever details the spec gives), then its goal. F1: without them a project folder named
+/// like `07-projects/01-name/` is typed `project` and fails its own schema.
+pub fn project_readme(name: &str, d: &ProjectDetails) -> String {
+    // A numbered folder (`01-ledger-migration`) keeps its number out of the title.
+    let bare = name
+        .split_once('-')
+        .filter(|(n, rest)| !rest.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        .map_or(name, |(_, rest)| rest);
+    let title = d.title.clone().unwrap_or_else(|| self::title(bare));
+    let mut fm = format!(
+        "---\ntype: project\ntitle: {}\nstatus: {}\n",
+        quoted(&title),
+        quoted(d.status.as_deref().unwrap_or("active"))
+    );
+    for (k, v) in [
+        ("repo", &d.repo),
+        ("conduct", &d.conduct),
+        ("persona", &d.persona),
+    ] {
+        if let Some(v) = v.as_deref().filter(|v| !v.trim().is_empty()) {
+            fm.push_str(&format!("{k}: {}\n", quoted(v)));
+        }
+    }
+    fm.push_str("---\n\n");
+    let goal = d
+        .goal
+        .clone()
+        .unwrap_or_else(|| "_The goal, in a sentence or two: to be written._".to_owned());
+    format!("{fm}# {title}\n\n{goal}\n")
+}
+
+/// Top-level names a created workspace has, or may grow into, from the reference layout. The
+/// reference's own machinery (its bootstrap folder, doctor, beacon, and adapters for apps Create
+/// doesn't write) stays out of a new workspace's `workspace.json` (F7).
+const CREATE_TOPS: &[&str] = &[
+    "**",
+    ".agents",
+    ".claude",
+    ".cursor",
+    ".cursorignore",
+    ".gemini",
+    ".gitattributes",
+    ".github",
+    ".gitignore",
+    ".obsidian",
+    ".windsurf",
+    "01-frameworks",
+    "02-shared-references",
+    "03-skills",
+    "04-preferences",
+    "06-context",
+    "07-projects",
+    "08-knowledge",
+    "09-tools",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONVENTIONS.md",
+    "GEMINI.md",
+    "README.md",
+    "_*.md",
+    "_archive",
+    "copilot",
+    "llms.txt",
+];
+
+/// The layout a created workspace carries: the reference layout's rules for the folders above,
+/// with harness and role files typed (F5). Synapse reads a workspace's harnesses from
+/// `harnesses/`; a numbered folder works too. They're data files with a subtype until the model
+/// has its own node types for them.
+pub fn create_layout(reference: &Value) -> Value {
+    let mut rules: Vec<Value> = vec![
+        json!({"match": "harnesses/**/*.json", "type": "data", "subtype": "harness"}),
+        json!({"match": "[0-9][0-9]-harnesses/**/*.json", "type": "data", "subtype": "harness"}),
+        json!({"match": "roles/**/*.json", "type": "data", "subtype": "role"}),
+        json!({"match": "[0-9][0-9]-roles/**/*.json", "type": "data", "subtype": "role"}),
+        json!({"match": "harnesses/**/*.md", "type": "reference", "subtype": "harness"}),
+        json!({"match": "[0-9][0-9]-harnesses/**/*.md", "type": "reference", "subtype": "harness"}),
+        json!({"match": "roles/**/*.md", "type": "reference", "subtype": "role"}),
+        json!({"match": "[0-9][0-9]-roles/**/*.md", "type": "reference", "subtype": "role"}),
+    ];
+    let keep = |r: &Value| {
+        let m = r["match"].as_str().unwrap_or("");
+        let top = m.split('/').next().unwrap_or("");
+        CREATE_TOPS.contains(&top) && !rules.iter().any(|x| x["match"] == r["match"])
+    };
+    let kept: Vec<Value> = reference["layout"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| keep(r))
+        .cloned()
+        .collect();
+    rules.extend(kept);
+    json!({"layout": rules, "exclude": reference["exclude"]})
 }
 
 /// One spec, or every spec in a `{"profiles": […]}` file such as T2's.
@@ -318,9 +445,21 @@ pub fn altitude(
     (note, how, extras)
 }
 
-fn title(name: &str) -> String {
+/// Words a slug writes in lower case that read as capitals in a title (F3): "pm-gap-analysis"
+/// is "PM Gap Analysis", not "Pm Gap Analysis".
+const ACRONYMS: &[&str] = &[
+    "ai", "api", "apis", "aws", "ci", "cd", "cli", "cms", "crm", "css", "csv", "db", "dx", "erp",
+    "faq", "gcp", "gdpr", "hr", "html", "http", "ios", "it", "json", "kpi", "llm", "ml", "mcp",
+    "okr", "os", "pdf", "plm", "pm", "pr", "qa", "rfc", "sdk", "seo", "sla", "sql", "sre", "ui",
+    "ux", "url", "vp",
+];
+
+pub(crate) fn title(name: &str) -> String {
     name.split('-')
         .map(|w| {
+            if ACRONYMS.contains(&w) {
+                return w.to_uppercase();
+            }
             let mut c = w.chars();
             c.next()
                 .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
@@ -385,7 +524,7 @@ pub fn skill_file(s: &SkillSpec) -> String {
     let (note, how, extras) = altitude(&s.level, s.seniority.as_deref());
     let mut body = format!(
         "# {}\n\n> **To be written.** Replace each _(…)_ prompt with the real thing; the frontmatter stays the source of the name, description and triggers.\n>\n> **Level:** {note}\n\n",
-        title(&s.name)
+        s.title.clone().unwrap_or_else(|| title(&s.name))
     );
     if hub.is_none() {
         body.push_str(&format!(
@@ -571,8 +710,31 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     } else {
         "Work and personal share this workspace. Keep anything an employer owns out of personal files, and the reverse.".to_owned()
     };
+    // F8: a project workspace (a team's or a repo's) is worded as one, not as a person's notes.
+    let project_kind = get(spec, "workspace.kind") == Some("project");
+    let whose = if project_kind {
+        format!(
+            "the {} workspace",
+            get(spec, "workspace.name").unwrap_or(&spec.name)
+        )
+    } else {
+        format!("{}'s workspace", spec.name)
+    };
+    let meaning = if project_kind {
+        "When anyone working here says \"the workspace\", it means this folder.".to_owned()
+    } else {
+        format!(
+            "When {first} says \"my workspace\", \"my notes\" or \"my brain\", it means this folder."
+        )
+    };
+    let mut heading = whose.clone();
+    if let Some(c) = heading.get(..1) {
+        heading = c.to_uppercase() + &heading[1..];
+    }
     let vars: Vec<(&str, String)> = vec![
         ("name", spec.name.clone()),
+        ("whose", whose.clone()),
+        ("meaning", meaning),
         ("first", first.clone()),
         ("date", date.to_owned()),
         ("walls", walls),
@@ -610,10 +772,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     );
     add(
         "llms.txt",
-        format!(
-            "# {}'s workspace\n\n> The contract is `AGENTS.md`: read it first.\n",
-            spec.name
-        ),
+        format!("# {heading}\n\n> The contract is `AGENTS.md`: read it first.\n"),
         "the machine entry",
     );
     let projects_list = if spec.projects.is_empty() {
@@ -628,8 +787,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     add(
         "README.md",
         format!(
-            "# {}'s workspace\n\nNotes, skills, projects and what's been learned, in plain files any AI agent can work from. Agents start with [AGENTS.md](AGENTS.md).\n\n| Folder | What's there |\n|---|---|\n| `01-frameworks/` | How things are done here |\n| `03-skills/` | Skills, one folder each |\n| `04-preferences/` | How {first} likes to work |\n| `06-context/` | Hot facts, memory, decisions and the session log |\n| `07-projects/` | One folder per project, each with its baton |\n| `08-knowledge/` | What's been learned |\n\n## Projects\n\n{projects_list}\n",
-            spec.name
+            "# {heading}\n\nNotes, skills, projects and what's been learned, in plain files any AI agent can work from. Agents start with [AGENTS.md](AGENTS.md).\n\n| Folder | What's there |\n|---|---|\n| `01-frameworks/` | How things are done here |\n| `03-skills/` | Skills, one folder each |\n| `04-preferences/` | How {first} likes to work |\n| `06-context/` | Hot facts, memory, decisions and the session log |\n| `07-projects/` | One folder per project, each with its baton |\n| `08-knowledge/` | What's been learned |\n\n## Projects\n\n{projects_list}\n",
         ),
         "the front page",
     );
@@ -735,9 +893,11 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         );
         add(
             &format!("07-projects/{p}/README.md"),
-            format!(
-                "# {}\n\n_The goal, in a sentence or two: to be written._\n",
-                title(p)
+            project_readme(
+                p,
+                spec.project_details
+                    .get(p)
+                    .unwrap_or(&ProjectDetails::default()),
             ),
             "a project's front page",
         );
@@ -889,8 +1049,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     );
     // For a chat that can't read files: the essentials to paste in (wsx's context pack).
     let mut pack = format!(
-        "# {}'s workspace, for a chat that can't read files\n\nPaste this at the start of the chat. It's the short version of `AGENTS.md`.\n\n## How to work with {first}\n\n- Answer first. One idea per sentence. Ordinary words.\n",
-        spec.name
+        "# {heading}, for a chat that can't read files\n\nPaste this at the start of the chat. It's the short version of `AGENTS.md`.\n\n## How to work with {first}\n\n- Answer first. One idea per sentence. Ordinary words.\n",
     );
     if let Some(t) = get(spec, "preferences.tone") {
         pack.push_str(&format!("- {t}\n"));
@@ -1039,10 +1198,11 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         "../../../docs/model/dialects/snds-workspace.layout.json"
     ))
     .map_err(|e| e.to_string())?;
+    let layout = create_layout(&layout);
     let manifest = json!({
         "model_version": sy_model::MODEL_VERSION,
         "id": node_id(&spec.id, "workspace.json"),
-        "name": format!("{}'s workspace", spec.name),
+        "name": heading,
         "default_persona": if work { "work" } else { "personal" },
         "layout": layout["layout"],
         "exclude": layout["exclude"],
@@ -1057,7 +1217,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     let plan = Plan {
         plan: crate::FORMAT,
         workspace: Workspace {
-            name: format!("{}'s workspace", spec.name),
+            name: heading.clone(),
             dialect: "snds-workspace".to_owned(),
         },
         origin: Origin {

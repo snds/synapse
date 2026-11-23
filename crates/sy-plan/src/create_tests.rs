@@ -19,6 +19,7 @@ fn spoke(level: &str, seniority: Option<&str>) -> SkillSpec {
         seniority: seniority.map(str::to_owned),
         desc: "Turns notes into themes.".to_owned(),
         triggers: "affinity mapping, research synthesis".to_owned(),
+        title: None,
     }
 }
 
@@ -212,4 +213,76 @@ fn a_new_workspace_can_be_a_git_repository_with_its_first_commit() {
         !tracked.contains("06-context/personal.md"),
         "the walled personal file stays out of git"
     );
+}
+
+// The work-workspace test of 2026-11-23 (F1, F3, F5, F7, F8, F9).
+
+#[test]
+fn f1_f9_a_project_readme_carries_what_the_project_schema_requires_and_its_details() {
+    let plain = crate::create::project_readme("01-ledger-migration", &Default::default());
+    assert!(
+        plain.starts_with(
+            "---\ntype: project\ntitle: \"Ledger Migration\"\nstatus: \"active\"\n---\n"
+        ),
+        "{plain}"
+    );
+    let d = crate::create::ProjectDetails {
+        repo: Some("https://example.com/ledger.git".into()),
+        conduct: Some("employer-review".into()),
+        persona: Some("work".into()),
+        ..Default::default()
+    };
+    let full = crate::create::project_readme("ledger", &d);
+    for line in [
+        "repo: \"https://example.com/ledger.git\"",
+        "conduct: \"employer-review\"",
+        "persona: \"work\"",
+    ] {
+        assert!(full.contains(line), "{full}");
+    }
+}
+
+#[test]
+fn f3_titles_keep_acronyms_in_capitals_and_a_spec_can_name_its_own() {
+    assert_eq!(crate::create::title("pm-gap-analysis"), "PM Gap Analysis");
+    assert_eq!(crate::create::title("ux-design"), "UX Design");
+    assert_eq!(crate::create::title("qa-review"), "QA Review");
+    let mut s = spoke("advanced", None);
+    s.title = Some("Research Ops".into());
+    assert!(crate::create::skill_file(&s).contains("\n# Research Ops\n"));
+}
+
+#[test]
+fn f5_f7_the_created_layout_types_harnesses_and_roles_and_drops_the_reference_machinery() {
+    let reference: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../docs/model/dialects/snds-workspace.layout.json"
+    ))
+    .unwrap();
+    let l = crate::create::create_layout(&reference);
+    let rules = l["layout"].as_array().unwrap();
+    let has = |m: &str| rules.iter().any(|r| r["match"] == m);
+    assert!(has("harnesses/**/*.json") && has("[0-9][0-9]-roles/**/*.json"));
+    assert!(
+        !rules
+            .iter()
+            .any(|r| r["match"].as_str().unwrap().starts_with("00-bootstrap")),
+        "no bootstrap rules"
+    );
+    let mut manifest = l.clone();
+    manifest["name"] = "a workspace".into();
+    let layout = sy_model::layout::Layout::from_json(&manifest.to_string()).unwrap();
+    for (p, sub) in [
+        ("harnesses/research.finding.json", "harness"),
+        ("02-harnesses/a.json", "harness"),
+        ("02-roles/lead.json", "role"),
+    ] {
+        assert_eq!(
+            layout.classify(p),
+            sy_model::layout::Class::Typed {
+                node_type: sy_model::node::NodeType::Data,
+                subtype: Some(sub)
+            },
+            "{p}"
+        );
+    }
 }

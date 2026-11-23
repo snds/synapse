@@ -1,6 +1,6 @@
-# AGENTS.md — {{name}}'s workspace
+# AGENTS.md — {{whose}}
 
-This folder is {{name}}'s workspace: notes, skills, projects and what's been learned, in plain files, for any AI agent to work from. When {{first}} says "my workspace", "my notes" or "my brain", it means this folder. Any agent can follow this file by reading it; nothing here needs a particular app.
+This folder is {{whose}}: notes, skills, projects and what's been learned, in plain files, for any AI agent to work from. {{meaning}} Any agent can follow this file by reading it; nothing here needs a particular app.
 
 ## Read first, every session
 
