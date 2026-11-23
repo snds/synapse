@@ -245,6 +245,78 @@ fn codex_gets_one_marked_block_and_its_own_tables_stay() {
 }
 
 #[test]
+fn codex_tables_that_lost_their_markers_move_back_inside_the_block() {
+    // Codex rewrote its config: our markers are gone, our table stayed (2026-11-22).
+    let w = world();
+    let t = Target {
+        apps: vec!["codex".into()],
+        path: w.home.join(".codex/config.toml"),
+        key: "mcp_servers".into(),
+        shape: Shape::CodexToml,
+        placement: None,
+    };
+    std::fs::create_dir_all(t.path.parent().unwrap()).unwrap();
+    let old_sy = "/Applications/Old.app/Contents/MacOS/sy";
+    let before = format!(
+        "model = \"gpt-5\"\n\n[mcp_servers.linear-sy]\ncommand = \"{old_sy}\"\nargs = [\n    \"mcp\",\n    \"linear\",\n]\n\n[mcp_servers.github-sy]\ncommand = \"/mine\"\nargs = []\n\n[shell_environment_policy]\ninherit = \"core\"\n"
+    );
+    std::fs::write(&t.path, &before).unwrap();
+    let p = plan(&w.access, std::slice::from_ref(&t), &w.sy, &services());
+    // linear-sy is ours and comes back; github-sy runs someone else's program and stays theirs.
+    assert!(
+        p.skipped.iter().any(|s| s.why.contains("github-sy")),
+        "{p:?}"
+    );
+    assert!(
+        !p.skipped.iter().any(|s| s.why.contains("linear-sy")),
+        "{p:?}"
+    );
+    apply(&w.access, &p, &w.sy, "2026-11-22T10:00:00Z").unwrap();
+    let text = std::fs::read_to_string(&t.path).unwrap();
+    let v: toml::Table = toml::from_str(&text).unwrap();
+    assert_eq!(
+        v["mcp_servers"]["linear-sy"]["command"].as_str(),
+        Some(w.sy.display().to_string().as_str())
+    );
+    assert_eq!(
+        v["mcp_servers"]["github-sy"]["command"].as_str(),
+        Some("/mine")
+    );
+    assert_eq!(
+        v["shell_environment_policy"]["inherit"].as_str(),
+        Some("core")
+    );
+    assert!(!text.contains(old_sy), "{text}");
+    assert_eq!(text.matches("[mcp_servers.linear-sy]").count(), 1, "{text}");
+    assert!(text.contains(TOML_BEGIN), "{text}");
+}
+
+#[test]
+fn a_codex_table_running_another_program_under_our_name_stays_theirs() {
+    let w = world();
+    let t = Target {
+        apps: vec!["codex".into()],
+        path: w.home.join(".codex/config.toml"),
+        key: "mcp_servers".into(),
+        shape: Shape::CodexToml,
+        placement: None,
+    };
+    std::fs::create_dir_all(t.path.parent().unwrap()).unwrap();
+    let mine = "[mcp_servers.linear-sy]\ncommand = \"/usr/local/bin/linear-mcp\"\nargs = [\"mcp\", \"linear\"]\n";
+    std::fs::write(&t.path, mine).unwrap();
+    let p = plan(
+        &w.access,
+        std::slice::from_ref(&t),
+        &w.sy,
+        &["linear".to_owned()],
+    );
+    assert!(
+        p.skipped.iter().any(|s| s.why.contains("linear-sy")),
+        "{p:?}"
+    );
+}
+
+#[test]
 fn drift_finds_entries_gone_edited_or_running_an_old_sy() {
     let w = world();
     let t = claude_code(&w);
