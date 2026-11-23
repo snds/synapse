@@ -966,6 +966,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-check/src/obsidian.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-check/src/projects.rs",
    "kinds": {
     "mention": 4
@@ -1785,6 +1792,13 @@
    "path": "crates/sy-surface/src/install.rs",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-surface/src/obsidian.rs",
+   "kinds": {
+    "mention": 5
    }
   },
   {
@@ -2633,6 +2647,14 @@
    "path": "docs/stage-l/mcp-tools.md",
    "kinds": {
     "mention": 7,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-l/obsidian-side-by-side.md",
+   "kinds": {
+    "mention": 5,
     "path": 1
    }
   },
