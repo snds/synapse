@@ -213,6 +213,81 @@ fn toml_servers_outside(text: &str) -> Result<Vec<String>, String> {
         .unwrap_or_default())
 }
 
+/// Takes the `[mcp_servers.<server>]` table out of the part of `text` outside our block, keeping
+/// every other line as it was. Used when Codex rewrote its config and dropped our markers but kept
+/// our tables (2026-11-22): those tables are still Synapse's, so they move back inside the block.
+/// None when the table can't be found as its own header, or the rest wouldn't parse.
+fn toml_drop_table(text: &str, server: &str) -> Option<String> {
+    let heads = [
+        format!("[mcp_servers.{server}]"),
+        format!("[mcp_servers.\"{server}\"]"),
+    ];
+    let mut out = String::with_capacity(text.len());
+    let mut skipping = false;
+    let mut found = false;
+    let mut inside_ours = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if t == TOML_BEGIN {
+            inside_ours = true;
+        }
+        if !inside_ours && t.starts_with('[') {
+            skipping = heads.iter().any(|h| t == h)
+                || (skipping && t.starts_with(&format!("[mcp_servers.{server}.")));
+            found |= skipping;
+        }
+        if t == TOML_END {
+            inside_ours = false;
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    if !found {
+        return None;
+    }
+    // Two blank lines where the table was become one.
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    let parsed: toml::Table = toml::from_str(&toml_without(&out)).ok()?;
+    let gone = parsed
+        .get("mcp_servers")
+        .and_then(toml::Value::as_table)
+        .is_none_or(|t| !t.contains_key(server));
+    gone.then_some(out)
+}
+
+/// Whether a Codex server table outside our block is one of ours that lost its markers: it runs a
+/// program named `sy` with exactly the arguments Synapse writes for `service`.
+fn toml_looks_like_ours(text: &str, service: &str) -> bool {
+    let Ok(v) = toml::from_str::<toml::Table>(&toml_without(text)) else {
+        return false;
+    };
+    let Some(t) = v
+        .get("mcp_servers")
+        .and_then(|m| m.get(name(service)))
+        .and_then(toml::Value::as_table)
+    else {
+        return false;
+    };
+    let runs_sy = t
+        .get("command")
+        .and_then(toml::Value::as_str)
+        .is_some_and(|c| Path::new(c).file_name().is_some_and(|f| f == "sy"));
+    let same_args = t
+        .get("args")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|a| {
+            a.iter().map(toml::Value::as_str).collect::<Vec<_>>()
+                == args(service)
+                    .iter()
+                    .map(|s| Some(s.as_str()))
+                    .collect::<Vec<_>>()
+        });
+    runs_sy && same_args
+}
+
 // ---- the plan ----
 
 /// One file's change.
@@ -277,14 +352,30 @@ pub fn plan(access: &Path, targets: &[Target], sy: &Path, services: &[String]) -
                     continue;
                 }
                 Ok(outside) => {
+                    let mine: Vec<&String> = records
+                        .iter()
+                        .filter(|r| Path::new(&r.path) == t.path)
+                        .flat_map(|r| r.entries.keys())
+                        .collect();
+                    // Codex can rewrite its config and drop our markers, leaving our tables
+                    // outside the block. A table we wrote, or one that is exactly ours, moves
+                    // back inside; anyone else's stays theirs.
+                    let mut text = text.clone();
                     let ours: Vec<String> = services
                         .iter()
                         .filter(|s| {
-                            let taken = outside.contains(&name(s));
-                            if taken {
-                                theirs.push(name(s));
+                            let n = name(s);
+                            if !outside.contains(&n) {
+                                return true;
                             }
-                            !taken
+                            if (mine.contains(&&n) || toml_looks_like_ours(&text, s))
+                                && let Some(rest) = toml_drop_table(&text, &n)
+                            {
+                                text = rest;
+                                return true;
+                            }
+                            theirs.push(n);
+                            false
                         })
                         .cloned()
                         .collect();
