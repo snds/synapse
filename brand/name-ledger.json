@@ -2363,6 +2363,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/plan/21-one-click-asks.md",
+   "kinds": {
+    "mention": 30,
+    "path": 4
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/access/00-overview.md",
    "kinds": {
     "former_mention": 1,
@@ -2426,7 +2434,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 107
+    "pinned": 114
    }
   },
   {
