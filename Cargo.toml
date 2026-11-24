@@ -8,7 +8,9 @@ exclude = ["spikes"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99"
+# The oldest compiler the engine and CLI build with (F10, checked in CI). The toolchain file pins
+# the one we develop and release with; the desktop app and the relay keep their own minimum.
+rust-version = "1.97"
 publish = false
 
 [workspace.lints.rust]
