@@ -18,6 +18,10 @@ const CHANGES: &[(&str, &str)] = &[
         "A Live handoff section is added, with the usual fields to fill in.",
     ),
     (
+        "skills.registry-stale",
+        "The skills registry is rebuilt from each skill's frontmatter.",
+    ),
+    (
         "chain.acyclic",
         "One link in the loop of prerequisites is removed, so the loop ends.",
     ),

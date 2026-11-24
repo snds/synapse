@@ -19,9 +19,9 @@ The engine is `sy_source::adopt`. The service's methods are `adopt_preview` and 
    - where it lands, and what your routing map makes of it there;
    - the commit and content hash it would be pinned to.
 2. **Propose.** The gate is built again from the source as it is now. A proposal is made only when all three hold:
-   - the hash is the one the preview showed, so the bytes you said yes to are the bytes written;
+   - the hash is the one the preview showed, so the bytes you approved are the bytes written;
    - nothing stopped the gate;
-   - every hook, MCP server and script has your yes.
+   - every hook, MCP server and script has your approval.
 
 ## Hidden text (LS4, X7)
 
@@ -50,7 +50,7 @@ The first rule flagged every Greek letter beside a Latin one. The read-only dry 
 
 HTML comments don't stop the gate. A rendered preview hides them, so the gate lists each one and the proposal's diff carries them.
 
-## Tools need a yes, one by one (LS3)
+## Tools need approval, one by one (LS3)
 
 - **Hooks:** each `hooks.json`, a settings file with `hooks`, or a plugin manifest's `hooks`. Each hook's event and command is shown.
 - **MCP servers:** each server in `.mcp.json`, `mcp.json`, a settings file or a plugin manifest.
@@ -93,7 +93,7 @@ It is written to `.sy/notices/<source>/<item>/NOTICE`, outside the copy, so the 
 
 An item adopted already gets an update gate.
 Its place and mode stay as adopted.
-Only hooks and MCP servers that are new or changed need a yes.
+Only hooks and MCP servers that are new or changed need approval.
 
 The listener (L2.3) checks every update first.
 An update with hidden text, or one that adds or changes a hook or an MCP server, is not proposed.
@@ -104,7 +104,7 @@ See [listener.md](listener.md).
 
 Like every write (L1.5), it carries its review context and an evaluator record with origin `adopt`, whose test is `none`.
 It also carries a fence: Synapse's own (no project work, no protected agent config), with two exceptions the gate grants.
-A script inside the adopted item passes, and so does an agent config you said yes to at the gate.
+A script inside the adopted item passes, and so does an agent config you approved at the gate.
 Those agent configs change only through this gate or `sy setup` (L1.4).
 
 ## Exact revert (X6)

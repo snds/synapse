@@ -23,6 +23,18 @@ A desktop app and tray service for Mac and Windows that makes an AI workspace vi
 | `scripts/build-plan-html.py` | Builds one readable HTML page from `docs/plan/`. Edit the markdown, never the HTML. |
 | `corpus/` | Test workspaces for measurement. Sean's workspace snapshot is **never** stored here. See [corpus/README.md](corpus/README.md). |
 
+## Build the CLI alone
+
+The `sy` command builds without the desktop app or its system libraries:
+
+```sh
+cargo build -p sy --locked
+```
+
+The toolchain file pins Rust 1.99 for development and releases; `rustup` installs it on first use.
+On a machine with an older Rust and no `rustup` (a cloud container, say), the engine and CLI build
+on 1.97 or later: `cargo +1.97.0 build -p sy --locked`. CI checks that on every push.
+
 ## Conduct
 
 - **Context profile:** `personal-solo`. Direct commits to `main` are fine.
