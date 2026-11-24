@@ -133,6 +133,9 @@ Commands:
                         Create (Stage 3): a new workspace from a profile (a spec, or one of a
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
                         new folder, then the Create gate: no critical or high issue
+  registry build <workspace> [--check] [--json]
+                        Rebuild 03-skills/skills.registry.json from each skill's frontmatter, as a
+                        proposal to review and apply (F4). --check only reports, exiting 1 when stale.
   create --persona <id>|blank --name <your name> --out <new folder> [--handle <h>] [--no-git] [--json]
                         skip the interview (L6.6): a starter persona's workspace (its defaults; the
                         catalog items it turns on are listed), or a blank one with the baseline
@@ -616,6 +619,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("cleanup") => cleanup_cli::run(&args[1..]),
         Some("score") => score(&args[1..]),
         Some("create") => create(&args[1..]),
+        Some("registry") => registry_cmd(&args[1..]),
         Some("harness") => harness(&args[1..]),
         Some("access") => access(&args[1..]),
         Some(cmd @ ("status" | "doctor")) => watch(cmd, &args[1..]),
@@ -902,6 +906,27 @@ fn health(args: &[String]) -> (u8, String) {
 /// The checks' report, with the tools' runs when `--tools` is given.
 fn check_report(ix: &sy_index::Index, args: &[String]) -> Result<sy_check::CheckReport, String> {
     let mut report = sy_check::run(ix).map_err(|e| e.to_string())?;
+    // F4: a registry that no longer matches its skills routes their old triggers, silently.
+    if let Ok(sy_plan::registry::Plan::Stale { changed, .. }) = sy_plan::registry::plan(ix.root())
+        && ix.root().join(sy_plan::registry::REGISTRY).is_file()
+    {
+        report.issues.push(sy_check::Issue {
+            check: "skills.registry-stale".to_owned(),
+            severity: sy_check::Severity::Medium,
+            category: "broken-chain".to_owned(),
+            nodes: vec![sy_plan::registry::REGISTRY.to_owned()],
+            count: 1,
+            summary: format!(
+                "The skills registry doesn't match the skills' frontmatter, so routing uses the old triggers for {}.",
+                changed.join(", ")
+            ),
+            fix: "Run 'sy registry build <workspace>' and apply its proposal.".to_owned(),
+            fix_kind: "mechanical".to_owned(),
+        });
+        report.issues.sort_by(|a, b| {
+            (a.severity, &a.check, &a.nodes).cmp(&(b.severity, &b.check, &b.nodes))
+        });
+    }
     if args.iter().any(|a| a == "--tools") {
         let policy = sy_check::tools::Policy {
             allow_write: false,
@@ -915,6 +940,49 @@ fn check_report(ix: &sy_index::Index, args: &[String]) -> Result<sy_check::Check
         });
     }
     Ok(report)
+}
+
+/// `sy registry build <workspace> [--check] [--json]` (F4).
+fn registry_cmd(args: &[String]) -> (u8, String) {
+    let json = args.iter().any(|a| a == "--json");
+    let (Some("build"), Some(ws)) = (
+        args.first().map(String::as_str),
+        args.get(1).filter(|a| !a.starts_with("--")),
+    ) else {
+        return (
+            2,
+            "usage: sy registry build <workspace> [--check] [--json]".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(ws);
+    let plan = match sy_plan::registry::plan(root) {
+        Ok(p) => p,
+        Err(e) => return (1, format!("sy registry: {e}")),
+    };
+    match plan {
+        sy_plan::registry::Plan::Current => (0, "The registry matches the skills.".to_owned()),
+        sy_plan::registry::Plan::NotOurs(why) => (2, format!("sy registry: {why}")),
+        sy_plan::registry::Plan::Stale { text, changed } => {
+            if args.iter().any(|a| a == "--check") {
+                return (
+                    1,
+                    format!(
+                        "The registry is stale for {}. Run 'sy registry build {ws}'.",
+                        changed.join(", ")
+                    ),
+                );
+            }
+            let path = sy_plan::registry::REGISTRY;
+            let before = std::fs::read(root.join(path)).unwrap_or_default();
+            let p = sy_write::Proposal {
+                title: "Rebuild the skills registry from the skills' frontmatter".to_owned(),
+                why: format!("The registry no longer matched: {}.", changed.join(", ")),
+                changes: vec![sy_write::Change::new(path, before, text.into_bytes())],
+            };
+            let rest: Vec<String> = args[1..].to_vec();
+            save_and_show("registry", &rest, &p, json)
+        }
+    }
 }
 
 /// What `--fix` did, for the report.

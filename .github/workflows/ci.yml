@@ -85,6 +85,12 @@ jobs:
           test -z "$(git status --porcelain -- app/src/generated)"
       - name: Desktop app crate
         run: cargo test -p sy-app
+      - name: The CLI builds alone on its declared minimum Rust (F10)
+        run: |
+          # The engine and CLI declare rust-version 1.97 (Cargo.toml); keep that true. The CLI
+          # never needs the desktop app, so a remote run can build it with: cargo build -p sy
+          rustup toolchain install 1.97.0 --profile minimal
+          cargo +1.97.0 check -p sy --locked --target-dir target/msrv
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
