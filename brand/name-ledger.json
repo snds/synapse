@@ -1354,6 +1354,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/registry.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/research.rs",
    "kinds": {
     "mention": 13,
@@ -2365,8 +2372,8 @@
    "root": "repo",
    "path": "docs/plan/21-one-click-asks.md",
    "kinds": {
-    "mention": 23,
-    "path": 2
+    "mention": 30,
+    "path": 4
    }
   },
   {
@@ -2434,7 +2441,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 112
+    "pinned": 113
    }
   },
   {
