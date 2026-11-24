@@ -121,6 +121,7 @@ pub fn parse(answer: &str) -> Vec<SkillSpec> {
             seniority: None,
             desc,
             triggers: triggers.join(", "),
+            title: None,
         });
         if out.len() == MAX_SKILLS {
             break;

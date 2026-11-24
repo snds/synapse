@@ -154,6 +154,7 @@ pub fn spec(catalog: &Catalog, start: &Start, person: &Person) -> Result<Started
         set: Default::default(),
         skills: Vec::new(),
         projects: Vec::new(),
+        project_details: Default::default(),
         knowledge: Vec::new(),
         defaults: Vec::new(),
         adopted: Vec::new(),

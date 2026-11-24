@@ -698,14 +698,28 @@ fn open_index(
         (None, Some(d)) => {
             sy_plan::dialect::layout(d).map_err(|e| (2, format!("sy {cmd}: {e}")))?
         }
-        (None, None) => {
-            return Err((
-                2,
-                format!(
-                    "sy {cmd}: --layout <file> or --dialect <name> is required until workspaces carry a workspace.json"
-                ),
-            ));
-        }
+        // F2: the workspace's own workspace.json, when it carries one.
+        (None, None) => match workspace_layout(root) {
+            Some(Ok(l)) => l,
+            Some(Err(e)) => {
+                return Err((
+                    2,
+                    format!(
+                        "sy {cmd}: can't read {}/workspace.json: {e}",
+                        root.display()
+                    ),
+                ));
+            }
+            None => {
+                return Err((
+                    2,
+                    format!(
+                        "sy {cmd}: {} has no workspace.json, so name its layout: --layout <file> or --dialect <name>",
+                        root.display()
+                    ),
+                ));
+            }
+        },
     };
     let db = match flag(args, "--db") {
         Some(p) => std::path::PathBuf::from(p),
@@ -718,6 +732,12 @@ fn open_index(
     };
     let ix = sy_index::Index::open(&db, root, layout).map_err(|e| (1, format!("sy {cmd}: {e}")))?;
     Ok((ix, db))
+}
+
+/// The layout in `<root>/workspace.json`: None when there's no such file (F2).
+fn workspace_layout(root: &std::path::Path) -> Option<Result<sy_model::layout::Layout, String>> {
+    let text = std::fs::read_to_string(root.join("workspace.json")).ok()?;
+    Some(sy_model::layout::Layout::from_json(&text))
 }
 
 fn index(args: &[String]) -> (u8, String) {
@@ -3612,7 +3632,11 @@ fn route(args: &[String]) -> (u8, String) {
             "load:".to_owned(),
         ];
         if ls.paths.is_empty() {
-            lines.push("  (none — try python3 09-tools/vault-retrieve.py \"…\")".to_owned());
+            lines.push(if router.reference_tools {
+                "  (none — try python3 09-tools/vault-retrieve.py \"…\")".to_owned()
+            } else {
+                "  (none — no skill's triggers match; search the workspace's files)".to_owned()
+            });
         } else {
             lines.extend(ls.paths.iter().map(|p| format!("  {p}")));
         }
@@ -6078,8 +6102,15 @@ fn create_spec(
     // The Create gate: every rule check on the result, no critical or high issue.
     let gate = (|| -> Result<Vec<sy_check::Issue>, String> {
         let mut ix =
-            sy_index::Index::open_in_memory(dest, sy_plan::dialect::layout("snds-workspace")?)
-                .map_err(|e| e.to_string())?;
+            // The layout the new workspace carries, so the gate checks what `sy check` will (F1).
+            sy_index::Index::open_in_memory(
+                dest,
+                match workspace_layout(dest) {
+                    Some(l) => l?,
+                    None => sy_plan::dialect::layout("snds-workspace")?,
+                },
+            )
+            .map_err(|e| e.to_string())?;
         ix.refresh().map_err(|e| e.to_string())?;
         Ok(sy_check::run(&ix)?
             .issues

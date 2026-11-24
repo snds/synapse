@@ -86,6 +86,13 @@ const MAKE_SKIP_PHRASES: [&str; 3] = ["make sure", "make sense", "make up for"];
 const FOLLOWTHROUGH_CLOSE_OUT: &str = "- **after produce** → 03-skills/close-out/SKILL.md then 03-skills/self-improve/SKILL.md — run `python3 09-tools/close-out-dispatch.py --from-prompt \"…\" --run`; exit 0 is not verified for SKIP classes. Do not skip because the user did not name those skills.";
 const FOLLOWTHROUGH_LAYER0_MISS: &str = "- **Layer 0 missed** → if this is new work, match 02-shared-references/trigger-routes.json and skill `triggers` before producing. Continuations already in-flight: stay on the baton. Do not announce this miss as the answer. Do not freestyle doctrine. CLI: `python3 09-tools/skill-loadset.py \"…\"` then `python3 09-tools/vault-retrieve.py \"…\"`; for a project's past, `python3 09-tools/project-recall.py <project> \"…\"`.";
 
+/// The reference workspace's helper the follow-through lines name; its presence stands for all of
+/// them (`skill-loadset.py`, `vault-retrieve.py`, `close-out-dispatch.py`, `project-recall.py`).
+pub const REFERENCE_TOOL: &str = "09-tools/vault-retrieve.py";
+/// The same lines for a workspace without those helpers (F6): skills and `sy`, nothing else.
+const FOLLOWTHROUGH_CLOSE_OUT_PLAIN: &str = "- **after produce** → 03-skills/close-out/SKILL.md then 03-skills/self-improve/SKILL.md. Do not skip because the user did not name those skills.";
+const FOLLOWTHROUGH_LAYER0_MISS_PLAIN: &str = "- **Layer 0 missed** → if this is new work, match skill `triggers` before producing (`sy route <workspace> \"…\"`). Continuations already in-flight: stay on the baton. Do not announce this miss as the answer. Do not freestyle doctrine.";
+
 static HINT_TARGET: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\d{2}-[\w./-]+\.md").expect("valid pattern"));
 static INDEX_ENTRY: LazyLock<Regex> =
@@ -206,6 +213,9 @@ pub struct Router {
     wsx: Option<Vec<wsx::WsxSkill>>,
     /// Inputs that couldn't be read. Each is treated as empty, as the Python routers do.
     pub warnings: Vec<String>,
+    /// The workspace has the reference workspace's helper scripts in `09-tools/`, so the
+    /// follow-through lines may name them (F6). A workspace without them gets lines that don't.
+    pub reference_tools: bool,
 }
 
 /// A JSON object in file order. Routing answers depend on it (registry order decides which
@@ -445,6 +455,7 @@ impl Router {
             skill_files,
             wsx: None,
             warnings,
+            reference_tools: root.join(REFERENCE_TOOL).is_file(),
         }
     }
 
@@ -710,7 +721,7 @@ impl Router {
             }
             out.unique = seen.len();
         }
-        out.followthrough = followthrough(utterance, out.any_layer0);
+        out.followthrough = followthrough(utterance, out.any_layer0, self.reference_tools);
         out
     }
 }
@@ -782,14 +793,22 @@ fn has_work_verb(lowered: &str) -> bool {
 
 /// `followthrough_lines()`: after produce language (or work with a Layer 0 match), the close-out
 /// line; for work with no match, a visible miss.
-fn followthrough(utterance: &str, any_layer0: bool) -> Vec<String> {
+fn followthrough(utterance: &str, any_layer0: bool, reference_tools: bool) -> Vec<String> {
+    let (close_out, miss) = if reference_tools {
+        (FOLLOWTHROUGH_CLOSE_OUT, FOLLOWTHROUGH_LAYER0_MISS)
+    } else {
+        (
+            FOLLOWTHROUGH_CLOSE_OUT_PLAIN,
+            FOLLOWTHROUGH_LAYER0_MISS_PLAIN,
+        )
+    };
     let lowered = utterance.to_lowercase();
     let produce = PRODUCE_TERMS.iter().any(|t| term_matches(t, &lowered));
     let work = has_work_verb(&lowered);
     if produce || (any_layer0 && work) {
-        vec![FOLLOWTHROUGH_CLOSE_OUT.to_owned()]
+        vec![close_out.to_owned()]
     } else if work && !any_layer0 {
-        vec![FOLLOWTHROUGH_LAYER0_MISS.to_owned()]
+        vec![miss.to_owned()]
     } else {
         Vec::new()
     }
@@ -1004,6 +1023,7 @@ mod tests {
     #[test]
     fn followthrough_after_work() {
         let ws = fixture();
+        write(ws.path(), REFERENCE_TOOL, "");
         let r = Router::load(ws.path());
         assert_eq!(
             r.hints("build the vector library").followthrough,
@@ -1023,6 +1043,31 @@ mod tests {
             [FOLLOWTHROUGH_CLOSE_OUT]
         );
         assert!(r.hints("what time is it in tokyo").followthrough.is_empty());
+    }
+
+    #[test]
+    fn without_the_reference_helpers_the_followthrough_names_none_of_them() {
+        // F6: a created workspace has no 09-tools/ scripts, so the lines can't send agents there.
+        let ws = fixture();
+        let r = Router::load(ws.path());
+        let ft = |u: &str| r.hints(u).followthrough;
+        assert_eq!(
+            ft("build the vector library"),
+            [FOLLOWTHROUGH_CLOSE_OUT_PLAIN]
+        );
+        assert_eq!(
+            ft("build a birdhouse for the garden"),
+            [FOLLOWTHROUGH_LAYER0_MISS_PLAIN]
+        );
+        for line in [
+            FOLLOWTHROUGH_CLOSE_OUT_PLAIN,
+            FOLLOWTHROUGH_LAYER0_MISS_PLAIN,
+        ] {
+            assert!(
+                !line.contains("09-tools") && !line.contains("python3"),
+                "{line}"
+            );
+        }
     }
 
     #[test]

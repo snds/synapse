@@ -311,13 +311,14 @@ mod tests {
             seniority: None,
             desc: "Turns notes into themes.".to_owned(),
             triggers: "affinity mapping".to_owned(),
+            title: None,
         };
         crate::create::skill_file(&s)
     }
 
     fn body(words: usize) -> String {
         format!(
-            "# Ux Synthesis\n\n{}\n\n## Related\n\n- **Hub:** [lead-ux](../lead-ux/SKILL.md)\n- **All skills:** [the index](../_INDEX.md)\n",
+            "# UX Synthesis\n\n{}\n\n## Related\n\n- **Hub:** [lead-ux](../lead-ux/SKILL.md)\n- **All skills:** [the index](../_INDEX.md)\n",
             "word ".repeat(words)
         )
     }
@@ -334,13 +335,13 @@ mod tests {
         );
         assert!(!written.contains(OUTLINE));
         assert!(
-            assemble(&o, "# Ux Synthesis\n\n_(still a prompt)_\n")
+            assemble(&o, "# UX Synthesis\n\n_(still a prompt)_\n")
                 .unwrap_err()
                 .contains("writing prompt")
         );
         assert!(assemble(&o, &body(20)).unwrap_err().contains("words"));
         assert!(
-            assemble(&o, &body(300).replace("# Ux Synthesis", "# Something else"))
+            assemble(&o, &body(300).replace("# UX Synthesis", "# Something else"))
                 .unwrap_err()
                 .contains("heading")
         );
@@ -402,7 +403,7 @@ mod tests {
         );
         let lazy = |_: &str, _: &Path| {
             AgentRun {
-            stdout: json!({"type": "result", "subtype": "success", "structured_output": {"body": "# Ux Synthesis\n\n_(later)_\n"}}).to_string(),
+            stdout: json!({"type": "result", "subtype": "success", "structured_output": {"body": "# UX Synthesis\n\n_(later)_\n"}}).to_string(),
             ..AgentRun::default()
         }
         };
