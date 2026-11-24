@@ -2370,6 +2370,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/plan/20-workspaces.md",
+   "kinds": {
+    "mention": 6,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/plan/21-one-click-asks.md",
    "kinds": {
     "mention": 30,
