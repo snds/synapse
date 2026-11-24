@@ -2,15 +2,15 @@
 title: Synapse — One-click asks (choices, a recommendation, and undo)
 type: plan
 project: 26-synapse
-status: proposed
+status: decided
 updated: 2026-11-24
 ---
 
 # One-click asks
 
-**TL;DR:** From Sean's design review of Synapse (2026-11-23): an ask should carry its own choices and a recommended choice, so Sean can answer it in Synapse with one click, without opening the session that asked. An open-ended ask has no choices. Synapse shows it with one button, **Reply in Warpcore**, which opens the session there. An answer given in Synapse can be undone. Warpcore is one agent app among several, so answers go back through a general route: to Warpcore, to any agent connected over MCP, or to a hook the person sets up. An open-ended ask opens in the app that asked or in the app chosen in Settings (§4). This page puts all of that into one ask record that Synapse's `asks.md`, Warpcore's task questions and any other agent app share. It is design only. App code waits until Sean has reviewed the Synapse redesign.
+**TL;DR:** From Sean's design review of Synapse (2026-11-23): an ask should carry its own choices and a recommended choice, so Sean can answer it in Synapse with one click, without opening the session that asked. An open-ended ask has no choices. Synapse shows it with one button, **Reply in Warpcore**, which opens the session there. An answer given in Synapse can be undone. Warpcore is one agent app among several, so answers go back through a general route: to Warpcore, to any agent connected over MCP, or to a hook the person sets up. An open-ended ask opens in the app that asked or in the app chosen in Settings (§4). This page puts all of that into one ask record that Synapse's `asks.md`, Warpcore's task questions and any other agent app share. Sean approved it, and every recommendation in §8, on 2026-11-24. The code comes after Warpcore's redesign, since the coding order is Warpcore first, then Synapse.
 
-Decisions proposed here: [D285](decisions.md#d285), [D286](decisions.md#d286), [D287](decisions.md#d287).
+Decisions: [D285](decisions.md#d285), [D286](decisions.md#d286), [D287](decisions.md#d287).
 
 ## 1. Where things stand
 
@@ -130,7 +130,7 @@ When the route can't take an undo after the answer is sent (a `file` route, or a
 - **Ask first** (destructive tools, SY-05 and D226). It stays in its own dialog, answered against its plan hash.
 - **Proposals** (Accept or Reject a diff). They keep their own review screen.
 - **Access approvals**, such as registering a helper or approving a sign-in (K2, D272). Only Sean does those, in their own place.
-- **Permission questions that would widen access.** A `yes_no` question whose `effect` installs a package, adds a secret, or changes a setting goes to `open` and Reply in <app>, until §8's Q3 is answered.
+- **Permission questions that would widen access.** A `yes_no` question whose `effect` installs a package, adds a secret, or changes a setting goes to `open` and Reply in <app> (§8, Q3).
 
 ## 7. What each repository changes
 
@@ -152,9 +152,11 @@ When the route can't take an undo after the answer is sent (a `file` route, or a
 - New task events: `answered` (with `via`), `answer_undone` and `answer_changed`. The runner holds a Synapse answer for 10 seconds, and on a late undo it sends the "took back" message (§5, step 2).
 - An API route for Synapse to answer and undo, behind the same pairing as the remote context door (w6-01).
 
-## 8. Questions for Sean
+## 8. Questions for Sean (answered)
 
-| # | Question | Recommendation |
+Sean approved every recommendation below on 2026-11-24 ("The recommendations listed in 7 and 8 are approved"). Each one is now the rule.
+
+| # | Question | Answer (the recommendation, approved) |
 | --- | --- | --- |
 | Q1 | How long is the hold before a Synapse answer goes to the agent? | **10 seconds.** That's long enough to catch a slip, and short enough that the agent barely waits. |
 | Q2 | How long can a sent answer still be undone? | **24 hours, or until the task ends.** After that, a new ask is clearer than an undo. |
