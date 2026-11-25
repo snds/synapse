@@ -44,4 +44,6 @@ Each answer holds at most 12 files and 240,000 bytes. Code: `crates/sy-service/s
 
 4. **Restart the service.** Its log says `remote context on <address>`, or why it stayed off. If Tailscale isn't up yet, it tries again every 30 seconds.
 
+Warpcore's Linear mirror can use the same listener: add `"remote_linear": "on"` and restart. It then also answers `POST /v1/linear/<call>` ([linear-app-token.md](stage-l/linear-app-token.md#the-mirror-route-l812)).
+
 To turn it off, remove `remote_context_listen` and restart. To revoke the token, replace the file and the asking side's copy.

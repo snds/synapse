@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-23",
+ "updated": "2026-11-25",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -1864,7 +1864,7 @@
    "root": "repo",
    "path": "crates/sy/src/main.rs",
    "kinds": {
-    "mention": 54,
+    "mention": 55,
     "path": 7
    }
   },
@@ -2662,7 +2662,7 @@
    "root": "repo",
    "path": "docs/stage-l/linear-app-token.md",
    "kinds": {
-    "mention": 2,
+    "mention": 3,
     "path": 1
    }
   },

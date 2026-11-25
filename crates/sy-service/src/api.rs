@@ -410,6 +410,9 @@ fn asks_record(shared: &Shared) -> Option<std::path::PathBuf> {
     crate::project_checks::record_path(shared.store.as_ref().map(|s| s.dir()))
 }
 
+/// The Linear route's refusal (the app isn't signed in, or the call isn't allowed): Warpcore waits it out.
+const NOT_ALLOWED: i64 = -32003;
+
 fn failed(e: impl ToString) -> RpcError {
     RpcError::new(RpcError::FAILED, e.to_string())
 }
@@ -1186,6 +1189,19 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::views::entries(&ix).map_err(failed)?).map_err(failed)
         }
         "file" => file(shared, param(&req.params, "path")?),
+        // Warpcore's Linear mirror (L8.12): carried to the access process through `sy`.
+        m if m.starts_with("linear.") => {
+            let run = crate::linear_route::beside()
+                .map_err(|r| RpcError::new(RpcError::FAILED, r.message))?;
+            crate::linear_route::forward(&m["linear.".len()..], &req.params, &run).map_err(|r| {
+                let code = match r.status {
+                    400 => RpcError::BAD_PARAMS,
+                    404 => RpcError::NO_METHOD,
+                    _ => NOT_ALLOWED,
+                };
+                RpcError::new(code, r.message)
+            })
+        }
         "save" => save(shared, &req.params),
         "frontmatter" => frontmatter(&req.params),
         "backlinks" => {

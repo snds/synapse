@@ -66,6 +66,7 @@ pub mod interviews;
 // Research my public work (Stage L item L6.3): the person's own links, read-only, within a budget.
 pub mod keeper;
 pub mod last_run;
+pub mod linear_route;
 pub mod listener;
 pub mod live;
 pub mod lock;

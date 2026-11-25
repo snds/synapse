@@ -1263,6 +1263,56 @@ pub fn record_tool(ctx: &Ctx, s: &Session, t: &crate::gateway::ToolDecision) {
     );
 }
 
+/// The mirror's app identity: the one Linear identity of class `app` in the policy.
+pub fn linear_app_identity(policy: &Policy) -> Result<&crate::policy::Identity, String> {
+    let apps: Vec<_> = policy
+        .identities
+        .iter()
+        .filter(|i| i.provider == "linear" && i.class == "app")
+        .collect();
+    match apps.as_slice() {
+        [one] => Ok(one),
+        [] => Err(
+            "the policy has no Linear app identity (provider = \"linear\", class = \"app\")".into(),
+        ),
+        _ => Err("the policy has more than one Linear app identity; keep one".into()),
+    }
+}
+
+/// Runs one mirror call with the app identity's token, and records it in the audit log first.
+pub fn linear_mirror(
+    ctx: &Ctx,
+    s: &Session,
+    call: &crate::linear_mirror::Call,
+    gql: &dyn crate::linear_mirror::GraphQl,
+) -> Result<Value, String> {
+    let policy = load_policy(&ctx.data)?;
+    let identity = linear_app_identity(&policy)?;
+    let token = token_for(ctx, identity).map_err(|(why, fix)| format!("{why} ({fix})"))?;
+    let team = crate::linear_mirror::TEAM.to_owned();
+    // Nothing goes to Linear that the log didn't record.
+    crate::audit::append(
+        &ctx.data,
+        crate::audit::Decision {
+            at: now_s(),
+            kind: "linear.mirror".into(),
+            caller: s.caller.clone(),
+            role: s.role.name().into(),
+            target: format!("linear:{}:{}", team, call.name()),
+            granted: true,
+            identity: Some(identity.id.clone()),
+            why: "Warpcore's mirror route".into(),
+            ..Default::default()
+        },
+    )
+    .map_err(|e| format!("the audit log couldn't record this ({e})"))?;
+    // The token goes only to https (a `services.toml` entry can point at a test server, never plain http).
+    let url = crate::gateway::endpoint(&ctx.data, "linear-graphql")
+        .filter(|u| u.starts_with("https://"))
+        .unwrap_or_else(|| crate::linear_mirror::GRAPHQL_URL.to_owned());
+    crate::linear_mirror::run(gql, &url, &token, &team, call)
+}
+
 /// Handles one line. Returns the answer to write, or None for a notification (no `id`).
 pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
     let raw: Value = match serde_json::from_str(line) {
@@ -1713,6 +1763,31 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             {
                 Ok(policy) => json!({"read": true, "problems": policy.check()}),
                 Err(e) => json!({"read": false, "error": e}),
+            }
+        }
+        "linear.mirror" => {
+            // Warpcore's Linear mirror (L8.12): five named calls with the Linear app token, which
+            // never leaves this process. Only the registered `sy` asks, for `sy linear-mirror`.
+            if s.role != Role::Helper {
+                return Some(error(
+                    &id,
+                    NOT_ALLOWED,
+                    format!(
+                        "linear.mirror is only for helpers, not the {} role",
+                        s.role.name()
+                    ),
+                ));
+            }
+            let Some(name) = params["call"].as_str() else {
+                return Some(error(&id, BAD_PARAMS, "call is needed"));
+            };
+            let call = match crate::linear_mirror::Call::parse(name, &params["params"]) {
+                Ok(c) => c,
+                Err(e) => return Some(error(&id, BAD_PARAMS, e)),
+            };
+            match linear_mirror(ctx, s, &call, &crate::linear_mirror::Https) {
+                Ok(v) => v,
+                Err(e) => return Some(error(&id, NOT_ALLOWED, e)),
             }
         }
         other => return Some(error(&id, NO_METHOD, format!("no method {other}"))),
