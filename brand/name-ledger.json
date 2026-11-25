@@ -888,6 +888,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-access/src/linear_mirror_tests.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-access/src/login_item.rs",
    "kinds": {
     "mention": 1
@@ -1593,6 +1600,13 @@
   {
    "root": "repo",
    "path": "crates/sy-service/src/last_run_tests.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/linear_route.rs",
    "kinds": {
     "mention": 1
    }
