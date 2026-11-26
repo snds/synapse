@@ -631,6 +631,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("explain") => explain(&args[1..]),
         Some("uninstall") => uninstall_all(&args[1..]),
         Some("mcp") => mcp_relay(&args[1..]),
+        Some("linear-mirror") => linear_mirror(&args[1..]),
         Some("setup") => setup(&args[1..]),
         Some("prime") => prime(&args[1..]),
         Some("sessions") => sessions(&args[1..]),
@@ -11277,6 +11278,61 @@ const BUILD_OUTPUT_NOTE: &str = "Note: this `sy` is build output. Every `cargo b
 /// passes lines between the app (stdin, stdout) and the access process, which holds the token
 /// and talks to the real server. A refusal goes to stderr and, since an agent app hides that, to
 /// the app as the answer to its `initialize` request ([`mcp_refuse`]); then the relay exits.
+/// `sy linear-mirror <call>` (L8.12): one of Warpcore's five Linear mirror calls, its params as
+/// JSON on stdin and its answer as JSON on stdout. The access process holds the Linear app token
+/// and makes the request; `sy` only carries the call, so the token never reaches the caller.
+/// Synapse's service runs it for Warpcore (`linear.<call>`, and `POST /v1/linear/<call>`).
+fn linear_mirror(args: &[String]) -> (u8, String) {
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let Some(call) = args.first().filter(|a| !a.starts_with("--")) else {
+            return (
+                2,
+                "sy linear-mirror <call> (params as JSON on stdin)".to_owned(),
+            );
+        };
+        let Ok(data) = access_dir(args) else {
+            return (1, "sy linear-mirror: no data folder".to_owned());
+        };
+        let mut text = String::new();
+        if std::io::stdin()
+            .take(64 * 1024)
+            .read_to_string(&mut text)
+            .is_err()
+        {
+            return (1, "sy linear-mirror: couldn't read stdin".to_owned());
+        }
+        let params: serde_json::Value =
+            match serde_json::from_str(if text.trim().is_empty() { "{}" } else { &text }) {
+                Ok(v) => v,
+                Err(_) => return (2, "sy linear-mirror: stdin isn't JSON".to_owned()),
+            };
+        let answer =
+            sy_access::client::Client::connect(&data, "linear-mirror").and_then(|mut c| {
+                c.call(
+                    "linear.mirror",
+                    serde_json::json!({"call": call, "params": params}),
+                )
+            });
+        match answer {
+            Ok(v) => (0, v.to_string()),
+            Err(e) => {
+                eprintln!("sy linear-mirror: {e}");
+                (1, String::new())
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = args;
+        (
+            1,
+            "sy linear-mirror runs on the Mac, beside the access process".to_owned(),
+        )
+    }
+}
+
 fn mcp_relay(args: &[String]) -> (u8, String) {
     #[cfg(unix)]
     {

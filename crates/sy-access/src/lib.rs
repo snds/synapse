@@ -29,6 +29,7 @@ pub mod gitconfig;
 pub mod hosted;
 pub mod install;
 pub mod linear_app;
+pub mod linear_mirror;
 pub mod login_item;
 pub mod mcp_oauth;
 pub mod policy;
@@ -877,6 +878,8 @@ mod hosted_tests;
 mod install_tests;
 #[cfg(test)]
 mod linear_app_tests;
+#[cfg(test)]
+mod linear_mirror_tests;
 #[cfg(test)]
 mod mcp_oauth_tests;
 #[cfg(test)]

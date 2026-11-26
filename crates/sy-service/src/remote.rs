@@ -55,6 +55,9 @@ pub struct Config {
     pub allow: Vec<IpAddr>,
     pub token: String,
     pub exclude: Vec<String>,
+    /// Warpcore's Linear mirror door, `POST /v1/linear/<call>` (L8.12): off unless `remote_linear`
+    /// is `"on"`.
+    pub linear: bool,
 }
 
 /// True for an address Tailscale gives a device: 100.64.0.0/10, or fd7a:115c:a1e0::/48.
@@ -128,6 +131,7 @@ impl Config {
             allow: peers,
             token: token.to_owned(),
             exclude: list(exclude),
+            linear: false,
         }))
     }
 
@@ -149,12 +153,14 @@ impl Config {
                 Ok(None)
             };
         }
+        let linear = get("remote_linear") == Some("on");
         Config::from_settings(
             get("remote_context_listen"),
             get("remote_context_allow"),
             get("remote_context_exclude"),
             token.as_deref(),
         )
+        .map(|c| c.map(|c| Config { linear, ..c }))
     }
 }
 
@@ -275,7 +281,9 @@ fn respond(out: &mut impl Write, status: u16, body: &Value) {
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
+        403 => "Forbidden",
         423 => "Locked",
+        503 => "Service Unavailable",
         _ => "Internal Server Error",
     };
     let text = body.to_string();
@@ -331,7 +339,8 @@ pub fn serve(shared: &Shared, config: &Config, read: impl Read, mut write: impl 
     if !bearer.is_some_and(|b| same_secret(b.as_bytes(), config.token.as_bytes())) {
         return problem(&mut write, 401, "token");
     }
-    if target != "/v1/context" {
+    let linear_call = target.strip_prefix("/v1/linear/").filter(|_| config.linear);
+    if target != "/v1/context" && linear_call.is_none() {
         return problem(&mut write, 404, "only /v1/context");
     }
     if method != "POST" {
@@ -345,6 +354,9 @@ pub fn serve(shared: &Shared, config: &Config, read: impl Read, mut write: impl 
         return problem(&mut write, 400, "short body");
     }
     let asked = serde_json::from_slice::<Value>(&body).ok();
+    if let Some(call) = linear_call {
+        return serve_linear(shared, call, asked, &mut write);
+    }
     let Some(request) = asked.as_ref().and_then(|v| v["request"].as_str()) else {
         return problem(&mut write, 400, "needs {\"request\": \"…\"}");
     };
@@ -355,6 +367,29 @@ pub fn serve(shared: &Shared, config: &Config, read: impl Read, mut write: impl 
         Err(e) => {
             eprintln!("sy-service: remote context: {e}");
             problem(&mut write, 500, "failed")
+        }
+    }
+}
+
+/// One Linear mirror call (L8.12). Locked means nothing goes out, as for context.
+fn serve_linear(shared: &Shared, call: &str, params: Option<Value>, write: &mut impl Write) {
+    let locked = shared.lock.lock().map(|l| l.locked()).unwrap_or(true);
+    if locked {
+        return problem(write, 423, "locked");
+    }
+    if !crate::linear_route::CALLS.contains(&call) {
+        return problem(write, 404, "not a Linear mirror call");
+    }
+    let Some(params) = params else {
+        return problem(write, 400, "the body isn't JSON");
+    };
+    let answer = crate::linear_route::beside()
+        .and_then(|run| crate::linear_route::forward(call, &params, &run));
+    match answer {
+        Ok(v) => respond(write, 200, &v),
+        Err(r) => {
+            eprintln!("sy-service: linear mirror: {}", r.message);
+            respond(write, r.status, &serde_json::json!({"error": r.message}))
         }
     }
 }

@@ -70,12 +70,17 @@ fn index(root: &Path) -> Arc<Mutex<Index>> {
 }
 
 fn listen(shared: Shared, allow: &str) -> SocketAddr {
+    listen_with(shared, allow, false)
+}
+
+fn listen_with(shared: Shared, allow: &str, linear: bool) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let config = Config {
         listen: listener.local_addr().unwrap(),
         allow: vec![allow.parse::<IpAddr>().unwrap()],
         token: TOKEN.into(),
         exclude: vec!["07-projects/client-*".into()],
+        linear,
     };
     remote::serve_on(Arc::new(shared), config, listener).address
 }
@@ -176,4 +181,46 @@ fn locked_sends_nothing() {
     let (status, answer) = remote::ask(at, TOKEN, "plan").unwrap();
     assert_eq!(status, 423);
     assert_eq!(answer, json!({"state": "locked"}));
+}
+
+/// Sends one POST and gives back the status line's code.
+fn post(at: SocketAddr, path: &str, token: &str, body: &str) -> u16 {
+    let mut s = TcpStream::connect(at).unwrap();
+    let raw = format!(
+        "POST {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    s.write_all(raw.as_bytes()).unwrap();
+    let mut out = String::new();
+    let _ = s.read_to_string(&mut out);
+    out.split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+#[test]
+fn the_linear_door_is_closed_unless_turned_on_and_takes_only_the_five_calls() {
+    let ws = workspace();
+    let off = listen(Shared::new(index(ws.path())), "127.0.0.1");
+    assert_eq!(post(off, "/v1/linear/status", TOKEN, "{}"), 404);
+    let on = listen_with(Shared::new(index(ws.path())), "127.0.0.1", true);
+    assert_eq!(
+        post(
+            on,
+            "/v1/linear/status",
+            "wrong-token-wrong-token-wrong-token",
+            "{}"
+        ),
+        401
+    );
+    assert_eq!(post(on, "/v1/linear/query", TOKEN, "{}"), 404);
+    assert_eq!(post(on, "/v1/linear/status", TOKEN, "not json"), 400);
+    // No sy beside the test program: the call can't be carried, and says so.
+    assert_eq!(
+        post(
+            on,
+            "/v1/linear/status",
+            TOKEN,
+            r#"{"issue_id":"iss-1","status":"done"}"#
+        ),
+        503
+    );
 }

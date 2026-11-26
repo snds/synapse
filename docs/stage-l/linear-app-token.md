@@ -42,6 +42,35 @@ pbpaste | "/Users/snds/Applications/Synapse Access.app/Contents/MacOS/sy-access"
 - The sign-in hasn't run against Linear, because it needs your app. The tests answer for Linear by hand (`linear_app_tests`).
 - Linear's MCP server may not accept an app token, and the workspace check goes through it. If it refuses, the sign-in says so and keeps nothing. Warpcore's mirror would then need a GraphQL route through `linear-sy`, which is Warpcore's T3.2 to decide.
 
+## The mirror route (L8.12)
+
+**TL;DR:** Warpcore's mirror asks Synapse for one of five named Linear calls. The access process makes each one with the app token, so the token stays here. Warpcore chose this route over Linear's MCP (Warpcore T3.2, 2026-11-25), because Linear's MCP has no agent-session tools and per-write OKs would make statuses lag.
+
+**The five calls** (Warpcore's `docs/linear/mirror.md` has the full shape):
+
+| Call | What Linear gets |
+|---|---|
+| `ensure_issue` | finds the issue with `Warpcore task: <uuid>` in team SEA, or files it |
+| `open_session` | the app's agent session on that issue, with a link back to Warpcore |
+| `activity` | a thought, elicitation, response or error in that session |
+| `plan` | that session's plan |
+| `status` | that issue moves to one of SEA's Agent states (Agent Todo, Working, Needs Input, Review, Done) |
+
+**What keeps it narrow:**
+
+- There is no free-form query. Each call is one fixed GraphQL request, and unknown fields, values or oversized text are refused before anything is sent.
+- Every call that names an issue or a session first checks that the issue carries the marker and is in team SEA. Anything else is refused and nothing is written.
+- Only a registered helper reaches it (`linear.mirror` on the access socket), and each call is recorded in the audit log before it goes out.
+- The policy needs exactly one Linear identity with `class = "app"`.
+
+**How it's reached:**
+
+- `sy linear-mirror <call>`, with the call's params as JSON on stdin. It's the same registered `sy` the agent apps use, so there's nothing new to register.
+- The service's local API: `linear.<call>`, for a Warpcore on this Mac.
+- The remote listener: `POST /v1/linear/<call>`, for Warpcore on the server. It is off unless `"remote_linear": "on"` is in `settings.json`. It uses the same address, allowed peers and token as remote context ([remote-context.md](../remote-context.md)).
+
+**Not yet proven:** the agent-session mutations' input shapes follow Linear's docs. The tests answer for Linear by hand.
+
 ## Registration that survives rebuilds
 
 D272 already carries a registration forward on each rebuild: `scripts/rebuild-mac.sh` adds the new build's hash to your entry before installing it. On 2026-11-22 that still left `linear-sy` refused. The installed `sy` had a hash the entry didn't list, and the script had printed nothing wrong.
