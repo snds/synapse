@@ -3,6 +3,10 @@
 //! - **Each run is safe to leave unattended:** a minimal environment, its whole process tree
 //!   stopped at its timeout (Stage 1 security review), and writing runs only when the schedule
 //!   says so.
+//! - **Only checks that need no agent** (pi-desktop teardown, "agent-run schedules in one place").
+//!   Anything that runs an agent belongs in Warpcore's Automations, which pause, ask and show
+//!   their work. Asking an agent or a model needs the network, so a run that reaches the network
+//!   can't be scheduled here; the minimal environment already leaves out every API key.
 //! - **A schedule pauses when its tool changes** (scenario X2). When it's approved, the manifest's
 //!   and script's bytes are fingerprinted. If either changes, the schedule pauses until it's
 //!   reviewed and approved again.
@@ -61,6 +65,9 @@ pub fn due(root: &Path, entry: &Entry, tools: &[Tool], now: SystemTime) -> Due {
     let Some(tool) = tools.iter().find(|t| t.manifest.name == entry.tool) else {
         return Due::Paused(format!("the tool {} is gone", entry.tool));
     };
+    if let Some(why) = refuse(tool, entry.run.as_deref()) {
+        return Due::Paused(why);
+    }
     match fingerprint(root, tool) {
         Ok(f) if f == entry.approved => {}
         Ok(_) => {
@@ -98,13 +105,29 @@ pub fn run(
     result
 }
 
-/// An approved entry for a tool, as it is now.
+/// Why a run can't be scheduled here, if it can't: it reaches the network.
+pub fn refuse(tool: &Tool, run: Option<&str>) -> Option<String> {
+    let network = tool
+        .traits(run.unwrap_or("default"))
+        .map_or(tool.manifest.network, |(_, network, _, _)| network);
+    network.then(|| {
+        format!(
+            "{} reaches the network, so it may ask an agent or a model. Schedule it in Warpcore's Automations instead; this schedule runs only checks that work offline.",
+            tool.manifest.name
+        )
+    })
+}
+
+/// An approved entry for a tool, as it is now. A run that reaches the network is refused.
 pub fn approve(
     root: &Path,
     tool: &Tool,
     run: Option<&str>,
     every: Duration,
 ) -> Result<Entry, String> {
+    if let Some(why) = refuse(tool, run) {
+        return Err(why);
+    }
     Ok(Entry {
         tool: tool.manifest.name.clone(),
         run: run.map(str::to_owned),

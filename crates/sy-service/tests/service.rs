@@ -167,6 +167,34 @@ fn a_schedule_pauses_when_its_tool_changes() {
 }
 
 #[test]
+fn a_run_that_reaches_the_network_is_not_scheduled_here() {
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    write(r, "tools/ask.py", "print('asks a model')\n");
+    write(
+        r,
+        "tools/ask.tool.json",
+        r#"{"id": "n-0000bbbb", "name": "ask", "language": "python", "entry": "ask.py",
+          "safety": "read-only", "network": true, "output": "exit-code", "timeout_s": 20,
+          "run": {"offline": {"args": [], "network": false}}}"#,
+    );
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let snap = sy_check::Snapshot::read(&ix).unwrap();
+    let (tools, broken) =
+        sy_check::tools::discover(&snap, &sy_model::schema::Schemas::load().unwrap());
+    assert!(broken.is_empty(), "{broken:?}");
+    let tool = &tools[0];
+    let why = schedule::approve(r, tool, None, Duration::from_secs(3600)).unwrap_err();
+    assert!(why.contains("Automations"), "{why}");
+    let entry = schedule::approve(r, tool, Some("offline"), Duration::from_secs(3600)).unwrap();
+    assert_eq!(
+        schedule::due(r, &entry, &tools, SystemTime::now()),
+        schedule::Due::Run
+    );
+}
+
+#[test]
 fn the_local_api_answers_only_after_hello_and_pushes_events() {
     use sy_service::api::Shared;
     use sy_service::server::{self, Client};

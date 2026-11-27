@@ -864,6 +864,17 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let router = router.get_or_insert_with(|| sy_route::Router::load(&root));
             Ok(crate::views::simulate(router, &root, request))
         }
+        // Memory as records (pi-desktop teardown, harness research): each record's one line,
+        // standing ones first, and what a load within `budget` tokens holds, as the agent gets it.
+        "memory" => {
+            let budget = req
+                .params
+                .get("budget")
+                .and_then(Value::as_u64)
+                .map_or(crate::memory::DEFAULT_BUDGET, |b| b.min(200_000) as usize);
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(crate::memory::view(&root, budget)).map_err(failed)
+        }
         "history" => {
             let limit = req
                 .params
@@ -1000,6 +1011,31 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 None => {}
             }
             Ok(json!(crate::autostart::enabled()))
+        }
+        // What one agent app loads when it starts in a folder of the workspace: its own rules
+        // files, then each folder's from the root down, with sizes, limits and imports.
+        "load_chain" => {
+            let surface = req
+                .params
+                .get("surface")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "load_chain needs a surface"))?;
+            let folder = req
+                .params
+                .get("folder")
+                .and_then(Value::as_str)
+                .unwrap_or(".");
+            let catalog = sy_surface::catalog().map_err(failed)?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let chain = sy_surface::chain::chain(
+                &catalog,
+                &sy_surface::Env::here(false),
+                surface,
+                &root,
+                folder,
+            )
+            .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))?;
+            serde_json::to_value(chain).map_err(failed)
         }
         "agent_apps" => {
             let catalog = sy_surface::catalog().map_err(failed)?;

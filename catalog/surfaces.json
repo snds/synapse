@@ -652,7 +652,9 @@
       "rules"
      ],
      "format": "markdown",
-     "writable": "file"
+     "writable": "file",
+     "limit_bytes": 32768,
+     "limit_shared": true
     },
     {
      "level": "project",
@@ -663,7 +665,9 @@
      ],
      "format": "markdown",
      "writable": "never",
-     "note": "Read before AGENTS.md in the same folder. Synapse never writes it."
+     "note": "Read before AGENTS.md in the same folder. Synapse never writes it.",
+     "limit_bytes": 32768,
+     "limit_shared": true
     }
    ],
    "precedence": [

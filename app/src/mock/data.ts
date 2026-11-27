@@ -768,6 +768,46 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "autostart":
       if (typeof p.on === "boolean") sampleDevice.autostart = p.on;
       return sampleDevice.autostart;
+    case "memory": {
+      // Memory as records: one standing record, then the newest first while they fit the budget.
+      const budget = Number(p.budget ?? 4000);
+      const rows = [
+        { name: "units", description: "Sizes are in px in specs and rem in code; never mix them in one file.", kind: "fact", standing: true },
+        { name: "review-before-land", description: "Changes go to a person for review before they land on main.", kind: "feedback", standing: true },
+        { name: "token-tiers", description: "Tokens are global, then semantic, then component; components never read globals.", kind: "decision", standing: false },
+        { name: "figma-library", description: "The shared Figma library is the source for every component's anatomy.", kind: "reference", standing: false },
+        { name: "release-day", description: "Releases go out on Tuesdays, never before a holiday.", kind: "fact", standing: false },
+        ...Array.from({ length: 40 }, (_, k) => ({ name: `decision-${k + 1}`, description: `An older decision about naming tokens and components, kept with its reasons and the date it was made (${k + 1}).`, kind: "decision", standing: false })),
+      ];
+      let used = 0;
+      const records = rows.map((r, k) => {
+        const line = `- [${r.kind}] ${r.name}: ${r.description}`;
+        const tokens = Math.round((line.length + 1) / 4);
+        const loads = r.standing || used + tokens <= budget;
+        if (loads) used += tokens;
+        return { ...r, path: `06-context/memory/${r.name}.md`, tokens, loads, modified: 1_790_000_000 - k * 3600, line };
+      });
+      return {
+        dir: "06-context/memory", budget, used,
+        records: records.map(({ line: _line, ...r }) => r),
+        preview: records.filter((r) => r.loads).map((r) => r.line).join("\n"),
+      };
+    }
+    case "load_chain": {
+      // A Codex-like chain: its own file, the root's contract, then a project's, cut at a shared limit.
+      const folder = String(p.folder ?? ".");
+      const files = [
+        { level: "user", folder: "", path: "~/.claude/CLAUDE.md", bytes: 1840, limit_bytes: null, loaded_bytes: 1840, cut: false, limit_shared: false, replaced_by: null, counted: false, imports: [] },
+        { level: "folder", folder: ".", path: "CLAUDE.md", bytes: 5210, limit_bytes: null, loaded_bytes: 5210, cut: false, limit_shared: false, replaced_by: null, counted: false,
+          imports: [{ path: "AGENTS.md", bytes: 21480, counted: false }] },
+        { level: "folder", folder: ".", path: "AGENTS.md", bytes: 21480, limit_bytes: null, loaded_bytes: 0, cut: false, limit_shared: false, replaced_by: null, counted: true, imports: [] },
+        ...(folder === "." ? [] : [
+          { level: "folder", folder, path: `${folder}/AGENTS.md`, bytes: 41200, limit_bytes: 32768, loaded_bytes: 32768, cut: true, limit_shared: false, replaced_by: null, counted: false, imports: [] },
+        ]),
+      ];
+      const loaded = files.reduce((n, f) => n + f.loaded_bytes + f.imports.reduce((m, i) => m + (i.counted ? 0 : i.bytes ?? 0), 0), 0);
+      return { surface: String(p.surface ?? "claude-code"), label: "Claude Code", folder, files, loaded_bytes: loaded, cut: files.filter((f) => f.cut).length };
+    }
     case "agent_apps":
       return [
         {

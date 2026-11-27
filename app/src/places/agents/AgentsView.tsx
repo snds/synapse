@@ -16,6 +16,7 @@ import { count3 } from "@/places/checks/model";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
+import { LoadsSection } from "./LoadsSection";
 
 type Records = Record<string, { records: { path: string }[]; reach: { path: string; state: string }[] }>;
 
@@ -164,6 +165,7 @@ function AppDetail({ app }: { app: AgentApp }) {
             ))}
           </ul>
         </section>
+        <LoadsSection app={app} />
         <section aria-labelledby="agent-found" className="flex flex-col">
           <SectionHeader id="agent-found" title="How it's found" count={app.detect.length} />
           <ul className="flex flex-col">
