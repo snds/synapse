@@ -72,6 +72,7 @@ pub mod live;
 pub mod lock;
 pub mod make_skill;
 pub mod mcp;
+pub mod memory;
 pub mod merges;
 pub mod notices;
 pub mod overrides;

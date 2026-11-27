@@ -9,9 +9,10 @@ test("Knowledge keeps the Library's address, its file and the item a link lands 
   });
 });
 
-test("the views are the list and the folders; anything else is the default", () => {
+test("the views are the list, the folders and memory; anything else is the default", () => {
   assert.equal(validateSearch({ view: "list" }).view, "list");
   assert.equal(validateSearch({ view: "folders" }).view, "folders");
+  assert.equal(validateSearch({ view: "memory" }).view, "memory");
   // The graph is a view of Knowledge with its own address, not a value here.
   assert.equal(validateSearch({ view: "graph" }).view, undefined);
 });

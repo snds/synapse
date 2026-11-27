@@ -768,6 +768,31 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "autostart":
       if (typeof p.on === "boolean") sampleDevice.autostart = p.on;
       return sampleDevice.autostart;
+    case "memory": {
+      // Memory as records: one standing record, then the newest first while they fit the budget.
+      const budget = Number(p.budget ?? 4000);
+      const rows = [
+        { name: "units", description: "Sizes are in px in specs and rem in code; never mix them in one file.", kind: "fact", standing: true },
+        { name: "review-before-land", description: "Changes go to a person for review before they land on main.", kind: "feedback", standing: true },
+        { name: "token-tiers", description: "Tokens are global, then semantic, then component; components never read globals.", kind: "decision", standing: false },
+        { name: "figma-library", description: "The shared Figma library is the source for every component's anatomy.", kind: "reference", standing: false },
+        { name: "release-day", description: "Releases go out on Tuesdays, never before a holiday.", kind: "fact", standing: false },
+        ...Array.from({ length: 40 }, (_, k) => ({ name: `decision-${k + 1}`, description: `An older decision about naming tokens and components, kept with its reasons and the date it was made (${k + 1}).`, kind: "decision", standing: false })),
+      ];
+      let used = 0;
+      const records = rows.map((r, k) => {
+        const line = `- [${r.kind}] ${r.name}: ${r.description}`;
+        const tokens = Math.round((line.length + 1) / 4);
+        const loads = r.standing || used + tokens <= budget;
+        if (loads) used += tokens;
+        return { ...r, path: `06-context/memory/${r.name}.md`, tokens, loads, modified: 1_790_000_000 - k * 3600, line };
+      });
+      return {
+        dir: "06-context/memory", budget, used,
+        records: records.map(({ line: _line, ...r }) => r),
+        preview: records.filter((r) => r.loads).map((r) => r.line).join("\n"),
+      };
+    }
     case "load_chain": {
       // A Codex-like chain: its own file, the root's contract, then a project's, cut at a shared limit.
       const folder = String(p.folder ?? ".");

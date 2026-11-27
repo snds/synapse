@@ -864,6 +864,17 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let router = router.get_or_insert_with(|| sy_route::Router::load(&root));
             Ok(crate::views::simulate(router, &root, request))
         }
+        // Memory as records (pi-desktop teardown, harness research): each record's one line,
+        // standing ones first, and what a load within `budget` tokens holds, as the agent gets it.
+        "memory" => {
+            let budget = req
+                .params
+                .get("budget")
+                .and_then(Value::as_u64)
+                .map_or(crate::memory::DEFAULT_BUDGET, |b| b.min(200_000) as usize);
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(crate::memory::view(&root, budget)).map_err(failed)
+        }
         "history" => {
             let limit = req
                 .params

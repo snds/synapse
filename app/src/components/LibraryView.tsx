@@ -14,6 +14,7 @@ import { counted } from "@/lib/remedy";
 import { type Folder, buildTree, resolveLink } from "@/lib/doc";
 import { type Entry, api, filesQuery, overviewQuery } from "@/lib/engine";
 import { NoteDetail } from "@/places/knowledge/NoteDetail";
+import { MemoryList } from "@/places/knowledge/MemoryList";
 import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 /** The Library (Stage 2 item 9): the workspace's files in its own layout, an editor, and each file's details. */
@@ -59,7 +60,7 @@ export function LibraryView() {
   // The List view puts what needs a fix first, so beside it the first of those is open until a
   // press picks another (Y-12; 4.0 "Nothing chosen"). Folders opens nothing by itself.
   const fixes = useNeedsAFix();
-  const shownFile = file ?? (frame.split && view !== "folders" ? fixes[0]?.[0] : undefined);
+  const shownFile = file ?? (frame.split && view !== "folders" && view !== "memory" ? fixes[0]?.[0] : undefined);
   // The same count as the sidebar's and the phone tab's: the files the index covers.
   const notes = useQuery(overviewQuery).data?.coverage.files;
   const back = () => void navigate({ search: (prev) => ({ ...prev, file: undefined, item: undefined, focus: undefined }) });
@@ -74,6 +75,8 @@ export function LibraryView() {
       {/* List (drawn): what needs a fix, then what changed lately. Folders: the workspace's own layout (Y-12). */}
       {view === "folders" ? (
         <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
+      ) : view === "memory" ? (
+        <MemoryList selected={file} onOpen={openPath} />
       ) : (
         <>
           <NeedsAFix selected={shownFile} onOpen={openPath} />

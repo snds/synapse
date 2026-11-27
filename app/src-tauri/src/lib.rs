@@ -197,6 +197,7 @@ const ALLOWED: &[&str] = &[
     "projects",
     "skills",
     "simulate",
+    "memory",
     "history",
     "impact",
     "proposals",
