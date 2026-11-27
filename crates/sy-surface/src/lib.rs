@@ -10,6 +10,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod chain;
+#[cfg(test)]
+mod chain_tests;
 pub mod connect;
 pub mod contract;
 pub mod guard;
@@ -76,6 +79,9 @@ pub struct Read {
     pub format: String,
     #[serde(default)]
     pub limit_bytes: Option<u64>,
+    /// `limit_bytes` covers every project file of this kind the app joins, not each one.
+    #[serde(default)]
+    pub limit_shared: bool,
     /// How the installer may write it: `file`, `merge`, `guided` or `never`.
     #[serde(default)]
     pub writable: Option<String>,

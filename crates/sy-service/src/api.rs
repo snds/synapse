@@ -1001,6 +1001,31 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             }
             Ok(json!(crate::autostart::enabled()))
         }
+        // What one agent app loads when it starts in a folder of the workspace: its own rules
+        // files, then each folder's from the root down, with sizes, limits and imports.
+        "load_chain" => {
+            let surface = req
+                .params
+                .get("surface")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "load_chain needs a surface"))?;
+            let folder = req
+                .params
+                .get("folder")
+                .and_then(Value::as_str)
+                .unwrap_or(".");
+            let catalog = sy_surface::catalog().map_err(failed)?;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let chain = sy_surface::chain::chain(
+                &catalog,
+                &sy_surface::Env::here(false),
+                surface,
+                &root,
+                folder,
+            )
+            .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))?;
+            serde_json::to_value(chain).map_err(failed)
+        }
         "agent_apps" => {
             let catalog = sy_surface::catalog().map_err(failed)?;
             let endpoints = req.params.get("endpoints").and_then(Value::as_bool) == Some(true);

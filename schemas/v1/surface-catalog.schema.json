@@ -192,6 +192,10 @@
                   "type": "integer",
                   "minimum": 1
                 },
+                "limit_shared": {
+                  "type": "boolean",
+                  "description": "limit_bytes covers every project file of this kind the app joins, root to working folder, not each file"
+                },
                 "note": {
                   "type": "string"
                 },

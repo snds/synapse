@@ -768,6 +768,21 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "autostart":
       if (typeof p.on === "boolean") sampleDevice.autostart = p.on;
       return sampleDevice.autostart;
+    case "load_chain": {
+      // A Codex-like chain: its own file, the root's contract, then a project's, cut at a shared limit.
+      const folder = String(p.folder ?? ".");
+      const files = [
+        { level: "user", folder: "", path: "~/.claude/CLAUDE.md", bytes: 1840, limit_bytes: null, loaded_bytes: 1840, cut: false, limit_shared: false, replaced_by: null, counted: false, imports: [] },
+        { level: "folder", folder: ".", path: "CLAUDE.md", bytes: 5210, limit_bytes: null, loaded_bytes: 5210, cut: false, limit_shared: false, replaced_by: null, counted: false,
+          imports: [{ path: "AGENTS.md", bytes: 21480, counted: false }] },
+        { level: "folder", folder: ".", path: "AGENTS.md", bytes: 21480, limit_bytes: null, loaded_bytes: 0, cut: false, limit_shared: false, replaced_by: null, counted: true, imports: [] },
+        ...(folder === "." ? [] : [
+          { level: "folder", folder, path: `${folder}/AGENTS.md`, bytes: 41200, limit_bytes: 32768, loaded_bytes: 32768, cut: true, limit_shared: false, replaced_by: null, counted: false, imports: [] },
+        ]),
+      ];
+      const loaded = files.reduce((n, f) => n + f.loaded_bytes + f.imports.reduce((m, i) => m + (i.counted ? 0 : i.bytes ?? 0), 0), 0);
+      return { surface: String(p.surface ?? "claude-code"), label: "Claude Code", folder, files, loaded_bytes: loaded, cut: files.filter((f) => f.cut).length };
+    }
     case "agent_apps":
       return [
         {

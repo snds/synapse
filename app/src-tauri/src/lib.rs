@@ -210,6 +210,7 @@ const ALLOWED: &[&str] = &[
     "release",
     "region",
     "agent_apps",
+    "load_chain",
     "status",
     "lock_state",
     "lock",
