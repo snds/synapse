@@ -96,6 +96,7 @@ pub mod server;
 pub mod sessions;
 pub mod settings;
 pub mod source_watch;
+pub mod transcripts;
 // The Sources place (Stage L item L2.9): SY-20 to SY-25.
 pub mod sources;
 pub mod status;
