@@ -28,8 +28,7 @@
         "resizable": false,
         "skipTaskbar": true,
         "alwaysOnTop": true,
-        "focus": true,
-        "title": "Synapse"
+        "focus": true
       }
     ],
     "security": {

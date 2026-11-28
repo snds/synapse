@@ -1,6 +1,6 @@
 //! The tray (tray design, approved 2026-11-28; G1, G2, D1, D4). The app draws the menu-bar icon
 //! and its popover; the main window stays hidden until you ask for it (from the popover, a
-//! notification, or a link). Closing the window hides it again: Synapse keeps running in the tray.
+//! notification, or a link). Closing the window hides it again: the app keeps running in the tray.
 //! While the app's tray is up it holds the tray lock, and the service's own text menu steps aside,
 //! so there is one icon (`sy_service::tray_owner`).
 
@@ -94,7 +94,7 @@ pub fn show_main(app: &AppHandle) -> Option<WebviewWindow> {
     Some(w)
 }
 
-/// Hides the main window; Synapse stays in the tray, with no Dock icon on the Mac.
+/// Hides the main window; the app stays in the tray, with no Dock icon on the Mac.
 pub fn hide_main(w: &tauri::Window) {
     let _ = w.hide();
     #[cfg(target_os = "macos")]
@@ -104,7 +104,7 @@ pub fn hide_main(w: &tauri::Window) {
 }
 
 /// Makes the icon and takes the tray from the service. A failure leaves the service's menu up.
-pub fn start(app: &AppHandle) -> tauri::Result<()> {
+pub fn start(app: &AppHandle, name: &str) -> tauri::Result<()> {
     if let Some(data) = sy_service::settings::data_dir() {
         match sy_service::tray_owner::hold(&data) {
             Ok(Some(f)) => {
@@ -117,12 +117,12 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
         }
     }
     // The right-click menu: the two things that work even when the popover can't load.
-    let open = MenuItem::with_id(app, "tray-open", "Open Synapse", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray-quit", "Quit Synapse", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "tray-open", format!("Open {name}"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", format!("Quit {name}"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
     TrayIconBuilder::with_id(ICON)
         .icon(image(Level::Good))
-        .tooltip("Synapse")
+        .tooltip(name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
@@ -198,7 +198,7 @@ pub fn tray_hide(app: AppHandle) {
     }
 }
 
-/// Quits Synapse's app. The service keeps running; its own menu comes back (D4).
+/// Quits the app. The service keeps running; its own menu comes back (D4).
 #[tauri::command]
 pub fn tray_quit(app: AppHandle) {
     app.exit(0);

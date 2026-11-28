@@ -3,6 +3,7 @@
 // or a link. One question (is everything fine?), one action per row, most urgent first.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import brand from "@brand/brand.json";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Icon } from "@unicron/ui";
 import { IN_APP, overviewQuery } from "@/lib/engine";
@@ -61,11 +62,11 @@ function MoreMenu({ close, check }: { close: () => void; check: () => void }) {
   );
   return (
     <div role="menu" className="absolute right-3 top-11 z-10 flex w-48 flex-col rounded-xl border border-border bg-popover/85 p-1 shadow-lg backdrop-blur-xl">
-      {item("Open Synapse", () => open())}
+      {item(`Open ${brand.name}`, () => open())}
       {item("Check now", check)}
       {item("Settings", () => open({ to: "/settings" }))}
       <div role="separator" className="mx-2 my-1 h-px bg-border" />
-      {item("Quit Synapse", () => IN_APP && void invoke("tray_quit"))}
+      {item(`Quit ${brand.name}`, () => IN_APP && void invoke("tray_quit"))}
     </div>
   );
 }
@@ -83,6 +84,7 @@ export function TrayView() {
     unreachable: !overview.data && serviceDown(overview.error),
     worst,
     checked: overview.dataUpdatedAt ? clock(overview.dataUpdatedAt) : undefined,
+    name: brand.name,
   });
   useIconState(m.icon, m.dot);
   // Escape closes the popover, as a menu would.
@@ -99,8 +101,8 @@ export function TrayView() {
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <header className="flex h-11 items-center gap-1 px-3">
-        <span className="type-body-strong flex-1 truncate">{workspace ?? "Synapse"}</span>
-        <button type="button" aria-label="Open Synapse" onClick={() => open()} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
+        <span className="type-body-strong flex-1 truncate">{workspace ?? brand.name}</span>
+        <button type="button" aria-label={`Open ${brand.name}`} onClick={() => open()} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
           <Icon name="launch" />
         </button>
         <button type="button" aria-label="More" aria-expanded={menu} onClick={() => setMenu((o) => !o)} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
@@ -117,8 +119,8 @@ export function TrayView() {
         {m.stopped ? (
           <div className="flex items-center gap-2.5 rounded-xl border border-border px-2.5 py-2">
             <Mark tone="urgent" />
-            <span className="type-body-strong flex-1">Synapse isn't running</span>
-            <Button onClick={() => open()}>Open Synapse</Button>
+            <span className="type-body-strong flex-1">{brand.name} isn't running</span>
+            <Button onClick={() => open()}>Open {brand.name}</Button>
           </div>
         ) : m.rows.length > 0 ? (
           <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border p-0.5">

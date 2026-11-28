@@ -10,7 +10,7 @@ const fixes: Need = {
 const call: Need = { kind: "call", count: 1, call: { n: 1, service: "github", identity: "snds", tool: "git push", deadline: 0 } };
 
 test("nothing waiting reads as all good, with when it was checked and no dot", () => {
-  const m = trayModel({ first: null, rest: [], unreachable: false, worst: null, checked: "7:00 AM" });
+  const m = trayModel({ first: null, rest: [], unreachable: false, worst: null, checked: "7:00 AM", name: "Brand" });
   assert.equal(m.title, "All good");
   assert.equal(m.sub, "Checked at 7:00 AM");
   assert.equal(m.dot, null);
@@ -18,7 +18,7 @@ test("nothing waiting reads as all good, with when it was checked and no dot", (
 });
 
 test("things for you: counted as things, urgent first, the dot takes the worst", () => {
-  const m = trayModel({ first: fixes, rest: [call], unreachable: false, worst: "medium" });
+  const m = trayModel({ first: fixes, rest: [call], unreachable: false, worst: "medium", name: "Brand" });
   assert.equal(m.title, "3 for you");
   assert.equal(m.rows[0].tone, "urgent");
   assert.equal(m.rows[0].action.label, "Answer");
@@ -27,8 +27,8 @@ test("things for you: counted as things, urgent first, the dot takes the worst",
 });
 
 test("a stopped service says so in plain words, never the raw error", () => {
-  const m = trayModel({ first: fixes, rest: [], unreachable: true });
-  assert.equal(m.title, "Synapse stopped");
+  const m = trayModel({ first: fixes, rest: [], unreachable: true, name: "Brand" });
+  assert.equal(m.title, "Brand stopped");
   assert.equal(m.stopped, true);
   assert.deepEqual(m.rows, []);
 });

@@ -900,7 +900,7 @@ pub fn run() {
     tauri::Builder::default()
         // First: a second start (how Windows opens a link) hands its link to this one and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Starting Synapse again opens its window (G2: the tray is the way in, this the door).
+            // Starting the app again opens its window (G2: the tray is the way in, this the door).
             tray::show_main(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
@@ -935,7 +935,7 @@ pub fn run() {
             tray::tray_quit,
             tray::tray_icon,
         ])
-        // Closing the window hides it: Synapse keeps running in the tray (G2).
+        // Closing the window hides it: the app keeps running in the tray (G2).
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
@@ -954,7 +954,7 @@ pub fn run() {
             }
             // The tray is the way in (G1, D1). The window starts hidden and opens only when asked,
             // or on the first run, when there's no workspace yet to watch.
-            tray::start(app.handle())?;
+            tray::start(app.handle(), &name)?;
             let set_up = sy_service::settings::Settings::load().is_ok_and(|s| s.workspace.is_dir());
             if set_up {
                 #[cfg(target_os = "macos")]

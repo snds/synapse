@@ -7,7 +7,7 @@ import { agentFixJobsQuery, api, IN_APP, type AgentFixJob } from "@/lib/engine";
 import { runningJob } from "@/shared/agent-fix";
 
 /**
- * Closing the window hides it: Synapse keeps running in the tray (G2). The app hides it too; this
+ * Closing the window hides it: the app keeps running in the tray (G2). The app hides it too; this
  * only keeps the page from destroying the window it may need again.
  *
  * Closing the window while Claude is fixing (D192). The run lives in the background service, so

@@ -1,4 +1,4 @@
-// The tray popover (tray design, approved 2026-11-28; gaps G1 and G2): the main way into Synapse.
+// The tray popover (tray design, approved 2026-11-28; gaps G1 and G2): the main way into the app.
 // It answers one question, is everything fine, and offers one action for anything that isn't.
 // Plain functions over what the app already reads, so `npm test` runs them without React or the
 // engine; TrayView.tsx draws them.
@@ -40,6 +40,8 @@ export type TrayInput = {
   worst?: "critical" | "high" | "medium" | "low" | "info" | null;
   /** When the workspace was last read, as the clock writes it (`7:00 AM`). */
   checked?: string;
+  /** The app's name, from the brand file (D37). */
+  name: string;
 };
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -83,7 +85,7 @@ export function row(n: Need): TrayRow {
 /** What the popover shows. */
 export function trayModel(i: TrayInput): TrayModel {
   if (i.unreachable) {
-    return { title: "Synapse stopped", sub: "Checks and sync are paused", rows: [], dot: "urgent", icon: "unreachable", stopped: true };
+    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [], dot: "urgent", icon: "unreachable", stopped: true };
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
   const rows = needs.map(row).sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
