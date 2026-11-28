@@ -1,0 +1,131 @@
+// The tray popover (tray design, approved 2026-11-28; G1, G2, D1): drawn by the app in a small
+// window of its own under the menu-bar icon. The main window opens only from here, a notification,
+// or a link. One question (is everything fine?), one action per row, most urgent first.
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
+import { Button, Icon } from "@unicron/ui";
+import { IN_APP, overviewQuery } from "@/lib/engine";
+import { useNeedsYou } from "@/shared/hooks";
+import { serviceDown } from "@/places/welcome/blocked";
+import { useAppTheme } from "@/shell/Shell";
+import { trayModel, type IconState, type TrayGo, type TrayRow } from "./model";
+
+const SEVERITY = ["critical", "high", "medium", "low", "info"] as const;
+
+/** When the workspace was last read, on the person's clock (`7:00 AM`). */
+const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** Opens the main window at a place (or the Ask first layer) and closes the popover. */
+function open(go?: TrayGo) {
+  if (!IN_APP) return;
+  void invoke("tray_open", go === undefined ? {} : "ask" in go ? { ask: true } : { to: go.to, search: go.search ?? {} });
+}
+
+/** The icon follows what the popover says, so they never disagree (D4: one icon). */
+function useIconState(icon: IconState, dot: "urgent" | "review" | null) {
+  useEffect(() => {
+    if (IN_APP) void invoke("tray_icon", { level: icon, dot }).catch(() => {});
+  }, [icon, dot]);
+}
+
+function Mark({ tone }: { tone: TrayRow["tone"] }) {
+  return (
+    <span
+      aria-hidden
+      className={`size-2 shrink-0 rounded-full ${tone === "urgent" ? "bg-[var(--color-danger-text)]" : "bg-[var(--color-caution-text)]"}`}
+    />
+  );
+}
+
+function Row({ r }: { r: TrayRow }) {
+  return (
+    <li className="flex items-center gap-2.5 px-2.5 py-2">
+      <Mark tone={r.tone} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="type-body-strong">{r.title}</span>
+        {r.detail && <span className="type-support truncate text-muted-foreground">{r.detail}</span>}
+      </span>
+      <Button variant={r.tone === "urgent" ? "default" : "secondary"} onClick={() => open(r.action.go)}>
+        {r.action.label}
+      </Button>
+    </li>
+  );
+}
+
+function MoreMenu({ close, check }: { close: () => void; check: () => void }) {
+  const item = (label: string, run: () => void) => (
+    <button type="button" role="menuitem" onClick={() => { close(); run(); }} className="flex h-8 w-full items-center rounded-lg px-2.5 text-left type-body hover:bg-accent">
+      {label}
+    </button>
+  );
+  return (
+    <div role="menu" className="absolute right-3 top-11 z-10 flex w-48 flex-col rounded-xl border border-border bg-popover/85 p-1 shadow-lg backdrop-blur-xl">
+      {item("Open Synapse", () => open())}
+      {item("Check now", check)}
+      {item("Settings", () => open({ to: "/settings" }))}
+      <div role="separator" className="mx-2 my-1 h-px bg-border" />
+      {item("Quit Synapse", () => IN_APP && void invoke("tray_quit"))}
+    </div>
+  );
+}
+
+export function TrayView() {
+  // The appearance setting, as the window applies it (stone, graphite or the system's).
+  useAppTheme();
+  const overview = useQuery({ ...overviewQuery, refetchInterval: 30_000 });
+  const needs = useNeedsYou();
+  const [menu, setMenu] = useState(false);
+  const worst = overview.data ? SEVERITY.find((s) => overview.data!.issues.some((i) => i.severity === s)) ?? null : undefined;
+  const m = trayModel({
+    first: needs.first,
+    rest: needs.rest,
+    unreachable: !overview.data && serviceDown(overview.error),
+    worst,
+    checked: overview.dataUpdatedAt ? clock(overview.dataUpdatedAt) : undefined,
+  });
+  useIconState(m.icon, m.dot);
+  // Escape closes the popover, as a menu would.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (menu) setMenu(false);
+      else if (IN_APP) void invoke("tray_hide");
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [menu]);
+  const workspace = overview.data?.workspace.split(/[\\/]/).filter(Boolean).pop();
+  return (
+    <div className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
+      <header className="flex h-11 items-center gap-1 px-3">
+        <span className="type-body-strong flex-1 truncate">{workspace ?? "Synapse"}</span>
+        <button type="button" aria-label="Open Synapse" onClick={() => open()} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
+          <Icon name="launch" />
+        </button>
+        <button type="button" aria-label="More" aria-expanded={menu} onClick={() => setMenu((o) => !o)} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
+          <Icon name="overflow-menu--horizontal" />
+        </button>
+      </header>
+      {menu && <MoreMenu close={() => setMenu(false)} check={() => void overview.refetch()} />}
+      <section aria-live="polite" className="flex flex-col px-4 pb-3 pt-1">
+        <h1 className="type-section-title m-0">{m.title}</h1>
+        <p className="type-support m-0 text-muted-foreground">{m.sub}</p>
+      </section>
+      <div role="separator" className="mx-3 h-px bg-border" />
+      <div className="flex-1 overflow-y-auto p-2">
+        {m.stopped ? (
+          <div className="flex items-center gap-2.5 rounded-xl border border-border px-2.5 py-2">
+            <Mark tone="urgent" />
+            <span className="type-body-strong flex-1">Synapse isn't running</span>
+            <Button onClick={() => open()}>Open Synapse</Button>
+          </div>
+        ) : m.rows.length > 0 ? (
+          <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border p-0.5">
+            {m.rows.map((r) => <Row key={`${r.title}-${r.action.label}`} r={r} />)}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}

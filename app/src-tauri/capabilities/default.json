@@ -1,7 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main window",
-  "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-is-fullscreen", "core:window:allow-set-theme", "core:window:allow-destroy"]
+  "description": "Permissions for the main window and the tray's popover",
+  "windows": [
+    "main",
+    "tray"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-theme",
+    "core:window:allow-destroy",
+    "core:window:allow-hide"
+  ]
 }

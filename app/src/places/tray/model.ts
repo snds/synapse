@@ -1,0 +1,101 @@
+// The tray popover (tray design, approved 2026-11-28; gaps G1 and G2): the main way into Synapse.
+// It answers one question, is everything fine, and offers one action for anything that isn't.
+// Plain functions over what the app already reads, so `npm test` runs them without React or the
+// engine; TrayView.tsx draws them.
+import type { Need } from "../../shared/needs-you.ts";
+
+/** Where a row's action goes: a place in the window, or the "Ask first" layer over it. */
+export type TrayGo = { to: string; search?: Record<string, string> } | { ask: true };
+
+/** One row: a mark for how much it matters, two lines, and one action. */
+export type TrayRow = {
+  /** `urgent` runs out or breaks something soon; `review` can wait for you. */
+  tone: "urgent" | "review";
+  title: string;
+  detail: string;
+  action: { label: string; go: TrayGo };
+};
+
+/** The icon's state (D4: one icon). A dot only when something is for you; never a count. */
+export type IconState = "good" | "warnings" | "critical" | "locked" | "unreachable";
+
+export type TrayModel = {
+  title: string;
+  sub: string;
+  rows: TrayRow[];
+  /** The worst row's tone, for the dot on the icon. */
+  dot: "urgent" | "review" | null;
+  icon: IconState;
+  /** Whether the service can't be reached: the popover says so and offers one way out. */
+  stopped: boolean;
+};
+
+export type TrayInput = {
+  /** What waits, first by priority, then the rest (shared/needs-you.ts). */
+  first: Need | null;
+  rest: Need[];
+  /** The service's read failed: it isn't running, or can't read the workspace. */
+  unreachable: boolean;
+  /** The checks' worst severity, when read. */
+  worst?: "critical" | "high" | "medium" | "low" | "info" | null;
+  /** When the workspace was last read, as the clock writes it (`7:00 AM`). */
+  checked?: string;
+};
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** One need as a tray row. Words follow the approved canvas: sentence case, "for you", no jargon. */
+export function row(n: Need): TrayRow {
+  switch (n.kind) {
+    case "call":
+      return {
+        tone: "urgent",
+        title: `${n.call.tool} wants your OK`,
+        detail: n.count > 1 ? `And ${n.count - 1} more ${plural(n.count - 1, "ask", "asks")}` : `As ${n.call.identity}`,
+        action: { label: "Answer", go: { ask: true } },
+      };
+    case "proposals": {
+      const noun = n.harnessChanges === 0 ? plural(n.fixes, "fix", "fixes") : n.fixes === 0 ? plural(n.harnessChanges, "harness change", "harness changes") : "changes";
+      return {
+        tone: "review",
+        title: n.count === 1 ? n.first.title : `${n.count} ${noun} to review`,
+        detail: n.count === 1 ? (n.first.harness ? "Harness change" : "Drafted fix") : n.titles[0] ?? "",
+        action: { label: "Review", go: n.all === "harnesses" ? { to: "/harnesses" } : { to: "/health", search: { show: "fixes" } } },
+      };
+    }
+    case "setup":
+      return {
+        tone: "review",
+        title: `An agent asks to set up ${n.first.installer}`,
+        detail: n.count > 1 ? `And ${n.count - 1} more` : "Waiting for your OK",
+        action: { label: "Review", go: { to: "/settings", search: { section: "setup" } } },
+      };
+    case "runs":
+      return {
+        tone: "review",
+        title: `Decide on ${n.run.task}`,
+        detail: n.run.project ?? "Harness run",
+        action: { label: "Decide", go: { to: "/harnesses", search: { run: n.run.run } } },
+      };
+  }
+}
+
+/** What the popover shows. */
+export function trayModel(i: TrayInput): TrayModel {
+  if (i.unreachable) {
+    return { title: "Synapse stopped", sub: "Checks and sync are paused", rows: [], dot: "urgent", icon: "unreachable", stopped: true };
+  }
+  const needs = i.first ? [i.first, ...i.rest] : [];
+  const rows = needs.map(row).sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
+  const icon: IconState = i.worst === "critical" || i.worst === "high" ? "critical" : i.worst === "medium" || i.worst === "low" ? "warnings" : "good";
+  const dot = rows.length === 0 ? null : rows[0].tone;
+  if (rows.length === 0) {
+    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, dot, icon, stopped: false };
+  }
+  // The count of things, not of kinds: what a person would tick off.
+  const things = needs.reduce((n, x) => n + x.count, 0);
+  return { title: `${things} for you`, sub: "Most urgent first", rows, dot, icon, stopped: false };
+}
+
+/** The address of the popover's own window: the app loads `index.html?view=tray` there. */
+export const isTrayWindow = (search: string): boolean => new URLSearchParams(search).get("view") === "tray";

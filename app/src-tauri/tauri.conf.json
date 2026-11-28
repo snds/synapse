@@ -15,7 +15,21 @@
         "width": 1320,
         "height": 860,
         "minWidth": 960,
-        "minHeight": 600
+        "minHeight": 600,
+        "visible": false
+      },
+      {
+        "label": "tray",
+        "url": "index.html?view=tray",
+        "width": 360,
+        "height": 480,
+        "visible": false,
+        "decorations": false,
+        "resizable": false,
+        "skipTaskbar": true,
+        "alwaysOnTop": true,
+        "focus": true,
+        "title": "Synapse"
       }
     ],
     "security": {
@@ -26,16 +40,32 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "resources": ["models/**/*"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "resources": [
+      "models/**/*"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
   },
   "plugins": {
-    "deep-link": { "desktop": { "schemes": ["sy-app"] } },
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "sy-app"
+        ]
+      }
+    },
     "updater": {
       "pubkey": "",
       "endpoints": [],
       "requireSignedVersion": true,
-      "windows": { "installMode": "passive" }
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

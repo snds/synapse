@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 directories = "6.0.0"
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 serde_json = "1"
 # Password-manager hand-offs (Stage L item L5.17): the items written into `op` and `bw`, the
 # kit wiped from memory once handed over, and `bw`'s encoded input.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { counted } from "@/lib/remedy";
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,6 +7,9 @@ import { agentFixJobsQuery, api, IN_APP, type AgentFixJob } from "@/lib/engine";
 import { runningJob } from "@/shared/agent-fix";
 
 /**
+ * Closing the window hides it: Synapse keeps running in the tray (G2). The app hides it too; this
+ * only keeps the page from destroying the window it may need again.
+ *
  * Closing the window while Claude is fixing (D192). The run lives in the background service, so
  * closing never cuts it off; this only makes sure you know: keep it going and close, stop it after
  * the files being fixed now, or stay. Each finished file is kept either way.
@@ -14,17 +17,18 @@ import { runningJob } from "@/shared/agent-fix";
 export function QuitGuard() {
   const queries = useQueryClient();
   const [asking, setAsking] = useState<AgentFixJob | null>(null);
-  const allow = useRef(false);
   useEffect(() => {
     if (!IN_APP) return;
     let unlisten: (() => void) | undefined;
     void getCurrentWindow()
       .onCloseRequested(async (e) => {
-        if (allow.current) return;
+        e.preventDefault();
         const jobs = await queries.fetchQuery(agentFixJobsQuery).catch(() => [] as AgentFixJob[]);
         const job = runningJob(jobs);
-        if (!job) return;
-        e.preventDefault();
+        if (!job) {
+          await getCurrentWindow().hide();
+          return;
+        }
         setAsking(job);
       })
       .then((u) => (unlisten = u));
@@ -33,8 +37,8 @@ export function QuitGuard() {
   if (!asking) return null;
   const close = async (stop: boolean) => {
     if (stop) await api("agent_fix_stop", { id: asking.id }).catch(() => {});
-    allow.current = true;
-    await getCurrentWindow().destroy();
+    setAsking(null);
+    await getCurrentWindow().hide();
   };
   const done = asking.results.length;
   return (

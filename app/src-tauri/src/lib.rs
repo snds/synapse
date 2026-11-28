@@ -6,6 +6,7 @@ mod approvals;
 mod guard;
 mod identities;
 pub mod pwmanagers;
+mod tray;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -748,22 +749,14 @@ fn opened(app: &tauri::AppHandle, urls: impl IntoIterator<Item = String>) {
     };
     if let Some(event) = open_event {
         let _ = app.emit(event, ());
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
+        tray::show_main(app);
         return;
     }
     if let Ok(mut kept) = app.state::<OpenedLink>().0.lock() {
         *kept = Some(url);
     }
     let _ = app.emit("sy:open", ());
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    tray::show_main(app);
 }
 
 /// The waiting link, once: the page navigates to it.
@@ -907,9 +900,8 @@ pub fn run() {
     tauri::Builder::default()
         // First: a second start (how Windows opens a link) hands its link to this one and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_focus();
-            }
+            // Starting Synapse again opens its window (G2: the tray is the way in, this the door).
+            tray::show_main(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
         // The folder picker (X16 fixes), used only from Rust by `pick_folder`.
@@ -938,7 +930,20 @@ pub fn run() {
             update_commands::update_restart,
             update_commands::update_auto_set,
             update_commands::app_reload,
+            tray::tray_open,
+            tray::tray_hide,
+            tray::tray_quit,
+            tray::tray_icon,
         ])
+        // Closing the window hides it: Synapse keeps running in the tray (G2).
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+            {
+                api.prevent_close();
+                tray::hide_main(window);
+            }
+        })
         .setup(move |app| {
             use tauri_plugin_deep_link::DeepLinkExt;
             if let Ok(r) = app.path().resource_dir() {
@@ -946,6 +951,16 @@ pub fn run() {
             }
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
+            }
+            // The tray is the way in (G1, D1). The window starts hidden and opens only when asked,
+            // or on the first run, when there's no workspace yet to watch.
+            tray::start(app.handle())?;
+            let set_up = sy_service::settings::Settings::load().is_ok_and(|s| s.workspace.is_dir());
+            if set_up {
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            } else {
+                tray::show_main(app.handle());
             }
             relay_events(app.handle().clone());
             // "Ask first" (D199): what's waiting for you, live, and a notification for each new call.
