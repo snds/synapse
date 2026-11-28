@@ -101,6 +101,9 @@ pub enum Call {
         issue_id: String,
         status: String,
     },
+    /// Whether the app is signed in, and when its token runs out (Warpcore audit G1). Read from
+    /// the access process's own record: nothing goes to Linear, and no token or scope comes back.
+    SignIn,
 }
 
 fn field<'a>(p: &'a Value, k: &str) -> Result<&'a str, String> {
@@ -237,6 +240,10 @@ impl Call {
                     status: one_of(field(p, "status")?, &statuses, "status")?,
                 })
             }
+            "signin" => {
+                only(p, &[])?;
+                Ok(Self::SignIn)
+            }
             other => Err(format!("{other} isn't a call the mirror route has")),
         }
     }
@@ -248,6 +255,7 @@ impl Call {
             Self::Activity { .. } => "activity",
             Self::Plan { .. } => "plan",
             Self::Status { .. } => "status",
+            Self::SignIn => "signin",
         }
     }
 }
@@ -481,5 +489,7 @@ pub fn run(
             )?;
             Ok(json!({}))
         }
+        // The daemon answers this one from its token record before a token is needed.
+        Call::SignIn => Err("signin is answered by the access process, not Linear".into()),
     }
 }
