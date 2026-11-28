@@ -8,6 +8,10 @@
 //! - **The load** is short entries, one line each: `- [kind] name: description`. Standing
 //!   records come first and always load; then the others, newest first, while they fit.
 //! - **The preview** is that text exactly, so a person sees what the agent receives.
+//! - **Dated facts** (landscape review pick 7, Graphiti's idea without its database): a record
+//!   that states `valid_until` (or `valid_from`) and `superseded_by` uses the model's own validity
+//!   dates ([`sy_model::validity`]). One that's out of date, not yet true, or replaced never loads,
+//!   standing or not, and the view says why, so an old decision can't pass for a current one.
 //!
 //! Read-only. Marking a record standing is a frontmatter edit, made like any other file edit.
 
@@ -16,6 +20,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 use sy_index::parse::{Frontmatter, frontmatter_of};
+use sy_model::validity::{Status, Validity};
 
 use crate::views::est_tokens;
 
@@ -42,6 +47,13 @@ pub struct MemoryRecord {
     pub loads: bool,
     #[ts(type = "number")]
     pub modified: u64,
+    /// Whether it holds today: `current`, `not-yet`, `expired` or `superseded`. Only a current
+    /// record loads. A record whose dates can't be read counts as current, and `sy check` says why.
+    pub holds: String,
+    /// The last day it holds, as its frontmatter says.
+    pub valid_until: Option<String>,
+    /// What replaced it.
+    pub superseded_by: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -79,7 +91,24 @@ pub fn line(r: &MemoryRecord) -> String {
     }
 }
 
-fn record(root: &Path, path: &Path) -> Option<MemoryRecord> {
+/// Where a record stands on `today` (`YYYY-MM-DD`), with the dates it states.
+fn holds(fm: &Value, today: &str) -> (String, Option<String>, Option<String>) {
+    let Ok(v) = Validity::of(fm) else {
+        return ("current".to_owned(), None, None);
+    };
+    let holds = if v.superseded_by.is_some() {
+        "superseded"
+    } else {
+        match v.status(today) {
+            Status::Expired => "expired",
+            Status::NotYet => "not-yet",
+            Status::Current => "current",
+        }
+    };
+    (holds.to_owned(), v.until, v.superseded_by)
+}
+
+fn record(root: &Path, path: &Path, today: &str) -> Option<MemoryRecord> {
     let raw = std::fs::read_to_string(path).ok()?;
     let fm = match frontmatter_of(&raw) {
         Frontmatter::Ok(v) => v,
@@ -103,13 +132,22 @@ fn record(root: &Path, path: &Path) -> Option<MemoryRecord> {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs()),
+        holds: String::new(),
+        valid_until: None,
+        superseded_by: None,
     };
+    (r.holds, r.valid_until, r.superseded_by) = holds(&fm, today);
     r.tokens = est_tokens(line(&r).len() + 1);
     Some(r)
 }
 
-/// The workspace's memory as records, and what a load with `budget` tokens holds.
+/// The workspace's memory as records, and what a load with `budget` tokens holds, today.
 pub fn view(root: &Path, budget: usize) -> MemoryView {
+    view_on(root, budget, &chrono::Utc::now().date_naive().to_string())
+}
+
+/// [`view`] on a given day (`YYYY-MM-DD`).
+pub fn view_on(root: &Path, budget: usize, today: &str) -> MemoryView {
     let Some(dir) = DIRS.iter().find(|d| root.join(d).is_dir()) else {
         return MemoryView {
             dir: None,
@@ -129,7 +167,7 @@ pub fn view(root: &Path, budget: usize) -> MemoryView {
             !p.file_name()
                 .is_some_and(|n| NOT_RECORDS.contains(&n.to_string_lossy().as_ref()))
         })
-        .filter_map(|p| record(root, &p))
+        .filter_map(|p| record(root, &p, today))
         .collect();
     // Standing first, then newest, then by path so the order never wobbles.
     records.sort_by(|a, b| {
@@ -140,7 +178,7 @@ pub fn view(root: &Path, budget: usize) -> MemoryView {
     });
     let mut used = 0;
     for r in &mut records {
-        r.loads = r.standing || used + r.tokens <= budget;
+        r.loads = r.holds == "current" && (r.standing || used + r.tokens <= budget);
         if r.loads {
             used += r.tokens;
         }
@@ -227,6 +265,56 @@ mod tests {
                 .map(|x| x.tokens)
                 .sum::<usize>()
         );
+    }
+
+    #[test]
+    fn a_record_out_of_date_or_replaced_never_loads_even_standing() {
+        let ws = tempfile::tempdir().unwrap();
+        let r = ws.path();
+        write(
+            r,
+            "06-context/memory/old.md",
+            "---\nname: old\ndescription: Tokens ship weekly\nstanding: true\nvalid_until: 2026-10-31\n---\n",
+        );
+        write(
+            r,
+            "06-context/memory/replaced.md",
+            "---\nname: replaced\ndescription: Use rem\nsuperseded_by: \"[[units]]\"\n---\n",
+        );
+        write(
+            r,
+            "06-context/memory/soon.md",
+            "---\nname: soon\ndescription: Freeze starts\nmetadata:\n  valid_from: 2026-12-15\n---\n",
+        );
+        write(
+            r,
+            "06-context/memory/now.md",
+            "---\nname: now\ndescription: Ships daily\nvalid_until: 2026-12-31\n---\n",
+        );
+        let v = view_on(r, DEFAULT_BUDGET, "2026-11-28");
+        let get = |n: &str| v.records.iter().find(|x| x.name == n).unwrap();
+        assert_eq!(
+            (get("old").holds.as_str(), get("old").loads),
+            ("expired", false)
+        );
+        assert_eq!(get("old").valid_until.as_deref(), Some("2026-10-31"));
+        assert_eq!(
+            (get("replaced").holds.as_str(), get("replaced").loads),
+            ("superseded", false)
+        );
+        assert_eq!(get("replaced").superseded_by.as_deref(), Some("[[units]]"));
+        assert_eq!(
+            (get("soon").holds.as_str(), get("soon").loads),
+            ("not-yet", false)
+        );
+        assert_eq!(
+            (get("now").holds.as_str(), get("now").loads),
+            ("current", true)
+        );
+        assert_eq!(v.preview, "- now: Ships daily");
+        // A month on, the current one is out of date, and the one that hadn't started has.
+        let later = view_on(r, DEFAULT_BUDGET, "2027-01-01");
+        assert_eq!(later.preview, "- soon: Freeze starts");
     }
 
     #[test]

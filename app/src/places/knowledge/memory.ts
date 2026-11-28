@@ -14,7 +14,13 @@ export function memoryHead(v: MemoryView): string {
   return `${n(v.used)} of ${n(v.budget)} tokens // ${n(loading)} of ${n(v.records.length)} records load`;
 }
 
-/** A record's status: standing ones always load; the rest load while they fit. */
-export const recordStatus = (r: MemoryRecord) => (r.standing ? "Every session" : r.loads ? "Loads" : "Over budget");
+/** Why a record that doesn't hold today stays out of every load (dated facts, landscape pick 7). */
+const NOT_HELD: Record<string, string> = { expired: "Out of date", superseded: "Replaced", "not-yet": "Not yet" };
 
-export const recordMeta = (r: MemoryRecord) => [r.kind || "record", `${n(r.tokens)} tokens`].join(" // ");
+/** A record's status: one that doesn't hold today never loads; standing ones always do; the rest load while they fit. */
+export const recordStatus = (r: MemoryRecord) => NOT_HELD[r.holds] ?? (r.standing ? "Every session" : r.loads ? "Loads" : "Over budget");
+
+export const recordMeta = (r: MemoryRecord) =>
+  [r.kind || "record", `${n(r.tokens)} tokens`, r.superseded_by ? `replaced by ${r.superseded_by.replace(/^\[\[|\]\]$/g, "")}` : r.valid_until ? `until ${r.valid_until}` : null]
+    .filter(Boolean)
+    .join(" // ");
