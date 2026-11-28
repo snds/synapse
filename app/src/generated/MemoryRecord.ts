@@ -20,4 +20,17 @@ tokens: number,
 /**
  * In this load.
  */
-loads: boolean, modified: number, };
+loads: boolean, modified: number, 
+/**
+ * Whether it holds today: `current`, `not-yet`, `expired` or `superseded`. Only a current
+ * record loads. A record whose dates can't be read counts as current, and `sy check` says why.
+ */
+holds: string, 
+/**
+ * The last day it holds, as its frontmatter says.
+ */
+valid_until: string | null, 
+/**
+ * What replaced it.
+ */
+superseded_by: string | null, };
