@@ -43,6 +43,8 @@ pub struct Session {
     pub id: String,
     /// The folder it worked in.
     pub cwd: String,
+    /// The repository's folder name, the same for every worktree of it.
+    pub repo: String,
     /// The first thing the person typed, cut short.
     pub title: String,
     /// When the log was last written, in seconds since 1970.
@@ -229,9 +231,21 @@ pub fn git_dir(cwd: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// May this folder's work leave? Only a repository the policy classes `personal`.
-fn personal(walls: &dyn Walls, cwd: &str) -> bool {
-    git_dir(cwd).is_some_and(|g| walls.class_of(&g).as_deref() == Some("personal"))
+/// May this folder's work leave? Only a repository the policy classes `personal`. When it may,
+/// the repository's name: the folder its `.git` is in.
+fn personal(walls: &dyn Walls, cwd: &str) -> Option<String> {
+    let g = git_dir(cwd)?;
+    if walls.class_of(&g).as_deref() != Some("personal") {
+        return None;
+    }
+    let g = Path::new(&g);
+    let top = if g.file_name().is_some_and(|n| n == ".git") {
+        g.parent()?
+    } else {
+        g
+    };
+    let name = top.file_name()?.to_string_lossy();
+    Some(name.trim_end_matches(".git").to_owned())
 }
 
 fn sessions_in(roots: &Roots, app: &str) -> Vec<(PathBuf, Parsed)> {
@@ -250,7 +264,7 @@ fn sessions_in(roots: &Roots, app: &str) -> Vec<(PathBuf, Parsed)> {
         .collect()
 }
 
-fn summary(app: &str, path: &Path, s: &Parsed) -> Session {
+fn summary(app: &str, path: &Path, s: &Parsed, repo: String) -> Session {
     let first = s
         .turns
         .iter()
@@ -265,6 +279,7 @@ fn summary(app: &str, path: &Path, s: &Parsed) -> Session {
         app: app.to_owned(),
         id: s.id.clone(),
         cwd: s.cwd.clone(),
+        repo,
         title: line.chars().take(TITLE_CHARS).collect(),
         updated: updated(path),
         messages: s.turns.len(),
@@ -280,11 +295,13 @@ pub fn list(roots: &Roots, walls: &dyn Walls, apps: &[String], since: Option<u64
         .filter(|a| apps.is_empty() || apps.iter().any(|x| x == *a))
     {
         for (path, s) in sessions_in(roots, app) {
-            let row = summary(app, &path, &s);
-            if since.is_some_and(|t| row.updated < t) || !personal(walls, &s.cwd) {
+            if since.is_some_and(|t| updated(&path) < t) {
                 continue;
             }
-            out.push(row);
+            let Some(repo) = personal(walls, &s.cwd) else {
+                continue;
+            };
+            out.push(summary(app, &path, &s, repo));
         }
     }
     out.sort_by(|a, b| b.updated.cmp(&a.updated).then_with(|| a.id.cmp(&b.id)));
@@ -303,10 +320,8 @@ pub fn read(roots: &Roots, walls: &dyn Walls, app: &str, id: &str) -> Option<Tra
     let (path, s) = sessions_in(roots, app)
         .into_iter()
         .find(|(_, s)| s.id == id)?;
-    if !personal(walls, &s.cwd) {
-        return None;
-    }
-    let session = summary(app, &path, &s);
+    let repo = personal(walls, &s.cwd)?;
+    let session = summary(app, &path, &s, repo);
     let mut kept = Vec::new();
     let mut size = 0;
     let mut cut = false;
@@ -468,6 +483,11 @@ mod tests {
         let codex = read(&roots, &ByOwner, "codex", "eeee-5555").unwrap();
         assert_eq!(codex.turns.len(), 2);
         assert_eq!(codex.session.title, "Add a test for the queue");
+        // Named by its repository, from a folder inside it too.
+        assert_eq!(
+            (cc_row.repo.as_str(), codex.session.repo.as_str()),
+            ("warpcore", "warpcore")
+        );
 
         // The employer's, a repository with no remote, and a plain folder: never found by id either.
         for id in ["bbbb-2222", "cccc-3333", "dddd-4444"] {
