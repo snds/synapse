@@ -337,3 +337,37 @@ fn only_helpers_reach_the_route() {
     let a: Value = serde_json::from_str(&handle_line(&ctx, &mut helper(), &line).unwrap()).unwrap();
     assert_eq!(a["error"]["code"], -32602);
 }
+
+#[test]
+fn signin_says_when_the_app_token_runs_out_without_asking_linear() {
+    let l = Linear::new();
+    let call = parse("signin", json!({}));
+    assert_eq!(call, Call::SignIn);
+    let (_d, unsigned) = ctx(true);
+    assert_eq!(
+        linear_mirror(&unsigned, &helper(), &call, &l).unwrap(),
+        json!({"signed_in": false, "expires_at": null})
+    );
+    let (_d2, ctx) = ctx(true);
+    ctx.tokens
+        .keep(
+            "linear-app",
+            None,
+            Held {
+                token: token(),
+                expires_at: Some(1_766_620_800),
+                renewal: None,
+            },
+        )
+        .unwrap();
+    let answer = linear_mirror(&ctx, &helper(), &call, &l).unwrap();
+    assert_eq!(
+        answer,
+        json!({"signed_in": true, "expires_at": 1_766_620_800})
+    );
+    // No token, no scope, and nothing sent to Linear.
+    assert!(!answer.to_string().contains("lin_app_1"));
+    assert!(l.seen.borrow().is_empty());
+    // It takes no fields.
+    assert!(Call::parse("signin", &json!({"x": 1})).is_err());
+}

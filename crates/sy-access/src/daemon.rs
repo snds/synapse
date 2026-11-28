@@ -1279,6 +1279,21 @@ pub fn linear_app_identity(policy: &Policy) -> Result<&crate::policy::Identity, 
     }
 }
 
+/// Whether the Linear app identity holds a token, and when it runs out (Unix seconds, or null
+/// when Linear gave none). Only the record is read: the token itself stays where it is.
+fn linear_signin(ctx: &Ctx, identity: &crate::policy::Identity) -> Value {
+    let _ = ctx.tokens.load(&identity.id, &identity.class);
+    let held = ctx
+        .tokens
+        .lock()
+        .ok()
+        .and_then(|t| t.get(&identity.id).map(|h| h.expires_at));
+    match held {
+        Some(expires_at) => json!({"signed_in": true, "expires_at": expires_at}),
+        None => json!({"signed_in": false, "expires_at": null}),
+    }
+}
+
 /// Runs one mirror call with the app identity's token, and records it in the audit log first.
 pub fn linear_mirror(
     ctx: &Ctx,
@@ -1288,6 +1303,9 @@ pub fn linear_mirror(
 ) -> Result<Value, String> {
     let policy = load_policy(&ctx.data)?;
     let identity = linear_app_identity(&policy)?;
+    if *call == crate::linear_mirror::Call::SignIn {
+        return Ok(linear_signin(ctx, identity));
+    }
     let token = token_for(ctx, identity).map_err(|(why, fix)| format!("{why} ({fix})"))?;
     let team = crate::linear_mirror::TEAM.to_owned();
     // Nothing goes to Linear that the log didn't record.

@@ -5,19 +5,27 @@
 //!
 //! Two doors, both narrow:
 //! - the local API, methods `linear.ensure_issue`, `linear.open_session`, `linear.activity`,
-//!   `linear.plan` and `linear.status`, for a Warpcore beside Synapse;
+//!   `linear.plan`, `linear.status` and `linear.signin` (when the app's sign-in runs out, read-only),
+//!   for a Warpcore beside Synapse;
 //! - the remote listener, `POST /v1/linear/<call>`, for a Warpcore on another machine. Off unless
 //!   `remote_linear` is `"on"` in settings, on top of everything the listener already checks.
 //!
 //! The calls' own checks (fields, sizes, and only issues the mirror filed) are the access
-//! process's; this side only refuses names that aren't one of the five.
+//! process's; this side only refuses names that aren't one of the six.
 
 use serde_json::Value;
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-pub const CALLS: [&str; 5] = ["ensure_issue", "open_session", "activity", "plan", "status"];
+pub const CALLS: [&str; 6] = [
+    "ensure_issue",
+    "open_session",
+    "activity",
+    "plan",
+    "status",
+    "signin",
+];
 
 /// How long one call may take: the access process waits up to 10 s on Linear, a few requests per call.
 const WAIT: Duration = Duration::from_secs(45);
