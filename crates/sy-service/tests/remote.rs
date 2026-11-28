@@ -74,6 +74,10 @@ fn listen(shared: Shared, allow: &str) -> SocketAddr {
 }
 
 fn listen_with(shared: Shared, allow: &str, linear: bool) -> SocketAddr {
+    listen_doors(shared, allow, linear, false)
+}
+
+fn listen_doors(shared: Shared, allow: &str, linear: bool, transcripts: bool) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let config = Config {
         listen: listener.local_addr().unwrap(),
@@ -81,6 +85,7 @@ fn listen_with(shared: Shared, allow: &str, linear: bool) -> SocketAddr {
         token: TOKEN.into(),
         exclude: vec!["07-projects/client-*".into()],
         linear,
+        transcripts,
     };
     remote::serve_on(Arc::new(shared), config, listener).address
 }
@@ -223,4 +228,32 @@ fn the_linear_door_is_closed_unless_turned_on_and_takes_only_the_five_calls() {
         ),
         503
     );
+}
+
+#[test]
+fn the_transcripts_door_is_closed_unless_turned_on_and_finds_nothing_without_a_personal_repo() {
+    let ws = workspace();
+    let off = listen(Shared::new(index(ws.path())), "127.0.0.1");
+    assert_eq!(post(off, "/v1/transcripts/list", TOKEN, "{}"), 404);
+    let on = listen_doors(Shared::new(index(ws.path())), "127.0.0.1", false, true);
+    assert_eq!(
+        post(
+            on,
+            "/v1/transcripts/list",
+            "wrong-token-wrong-token-wrong-token",
+            "{}"
+        ),
+        401
+    );
+    assert_eq!(post(on, "/v1/transcripts/delete", TOKEN, "{}"), 404);
+    assert_eq!(post(on, "/v1/transcripts/read", TOKEN, "not json"), 400);
+    assert_eq!(post(on, "/v1/transcripts/read", TOKEN, "{}"), 400);
+    // No policy classes anything personal here, so no session is found by id.
+    let read = post(
+        on,
+        "/v1/transcripts/read",
+        TOKEN,
+        r#"{"app":"claude-code","id":"aaaa-1111"}"#,
+    );
+    assert!(read == 404 || read == 503, "{read}");
 }

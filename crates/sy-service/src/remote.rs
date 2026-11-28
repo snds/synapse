@@ -58,6 +58,10 @@ pub struct Config {
     /// Warpcore's Linear mirror door, `POST /v1/linear/<call>` (L8.12): off unless `remote_linear`
     /// is `"on"`.
     pub linear: bool,
+    /// Warpcore's agent-app import door, `POST /v1/transcripts/<list|read>`: off unless
+    /// `remote_transcripts` is `"on"`. Only personal repositories' sessions answer
+    /// (`crate::transcripts`).
+    pub transcripts: bool,
 }
 
 /// True for an address Tailscale gives a device: 100.64.0.0/10, or fd7a:115c:a1e0::/48.
@@ -132,6 +136,7 @@ impl Config {
             token: token.to_owned(),
             exclude: list(exclude),
             linear: false,
+            transcripts: false,
         }))
     }
 
@@ -154,13 +159,20 @@ impl Config {
             };
         }
         let linear = get("remote_linear") == Some("on");
+        let transcripts = get("remote_transcripts") == Some("on");
         Config::from_settings(
             get("remote_context_listen"),
             get("remote_context_allow"),
             get("remote_context_exclude"),
             token.as_deref(),
         )
-        .map(|c| c.map(|c| Config { linear, ..c }))
+        .map(|c| {
+            c.map(|c| Config {
+                linear,
+                transcripts,
+                ..c
+            })
+        })
     }
 }
 
@@ -340,7 +352,10 @@ pub fn serve(shared: &Shared, config: &Config, read: impl Read, mut write: impl 
         return problem(&mut write, 401, "token");
     }
     let linear_call = target.strip_prefix("/v1/linear/").filter(|_| config.linear);
-    if target != "/v1/context" && linear_call.is_none() {
+    let transcripts_call = target
+        .strip_prefix("/v1/transcripts/")
+        .filter(|c| config.transcripts && matches!(*c, "list" | "read"));
+    if target != "/v1/context" && linear_call.is_none() && transcripts_call.is_none() {
         return problem(&mut write, 404, "only /v1/context");
     }
     if method != "POST" {
@@ -356,6 +371,9 @@ pub fn serve(shared: &Shared, config: &Config, read: impl Read, mut write: impl 
     let asked = serde_json::from_slice::<Value>(&body).ok();
     if let Some(call) = linear_call {
         return serve_linear(shared, call, asked, &mut write);
+    }
+    if let Some(call) = transcripts_call {
+        return serve_transcripts(shared, call, asked, &mut write);
     }
     let Some(request) = asked.as_ref().and_then(|v| v["request"].as_str()) else {
         return problem(&mut write, 400, "needs {\"request\": \"…\"}");
@@ -390,6 +408,46 @@ fn serve_linear(shared: &Shared, call: &str, params: Option<Value>, write: &mut 
         Err(r) => {
             eprintln!("sy-service: linear mirror: {}", r.message);
             respond(write, r.status, &serde_json::json!({"error": r.message}))
+        }
+    }
+}
+
+/// One agent-app transcripts call, for Warpcore's import. Locked means nothing goes out; only
+/// sessions in repositories the access policy classes personal are listed or read.
+fn serve_transcripts(shared: &Shared, call: &str, params: Option<Value>, write: &mut impl Write) {
+    let locked = shared.lock.lock().map(|l| l.locked()).unwrap_or(true);
+    if locked {
+        return problem(write, 423, "locked");
+    }
+    let Some(params) = params else {
+        return problem(write, 400, "the body isn't JSON");
+    };
+    let Some(access) = sy_access::daemon::data_dir() else {
+        return problem(write, 503, "no access policy here");
+    };
+    let walls = crate::transport::walls(&access);
+    let roots = sy_session::logwatch::Roots::for_this_machine();
+    match call {
+        "list" => {
+            let apps: Vec<String> = params["apps"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let found = crate::transcripts::list(&roots, &walls, &apps, params["since"].as_u64());
+            respond(write, 200, &json!({ "sessions": found }))
+        }
+        _ => {
+            let (Some(app), Some(id)) = (params["app"].as_str(), params["id"].as_str()) else {
+                return problem(write, 400, "needs {\"app\": \"…\", \"id\": \"…\"}");
+            };
+            match crate::transcripts::read(&roots, &walls, app, id) {
+                Some(t) => respond(write, 200, &serde_json::to_value(t).unwrap_or(Value::Null)),
+                None => problem(write, 404, "no such session here"),
+            }
         }
     }
 }
