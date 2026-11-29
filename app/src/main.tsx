@@ -15,6 +15,7 @@ import { installSyDev } from "./mock/cases";
 import { isTrayWindow } from "./places/tray/model";
 import { TrayView } from "./places/tray/TrayView";
 import { followTrayOpen } from "./lib/tray";
+import { followService } from "./lib/service";
 
 // The window title comes from the brand file, never from code (D37).
 document.title = brand.name;
@@ -31,6 +32,8 @@ followEngine(queries);
 followApprovals(queries);
 // The destructive-tool guard (L1.6, SY-05): an agent's retire or move waits for your yes.
 followGuard(queries);
+// Whether the service is running, stopped, or keeps stopping (G7): the tray and the window both say.
+followService(queries);
 
 // The tray's popover (G1, D1) is this same page in a small window of its own: it reads what the
 // window reads, and draws only the popover.

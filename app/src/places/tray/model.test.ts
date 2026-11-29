@@ -30,7 +30,18 @@ test("a stopped service says so in plain words, never the raw error", () => {
   const m = trayModel({ first: fixes, rest: [], unreachable: true, name: "Brand" });
   assert.equal(m.title, "Brand stopped");
   assert.equal(m.stopped, true);
-  assert.deepEqual(m.rows, []);
+  assert.equal(m.rows.length, 1);
+  assert.equal(m.rows[0].action.label, "Restart");
+  assert.equal(m.rows[0].title, "The service isn't running");
+});
+
+test("a failed start shows when it stopped; a second stop within the hour asks for Repair", () => {
+  const stopped = trayModel({ first: null, rest: [], unreachable: false, name: "Brand", service: { state: "stopped", at: "11:52 AM" } });
+  assert.equal(stopped.rows[0].title, "The service stopped at 11:52 AM");
+  assert.deepEqual(stopped.rows[0].action.go, { service: "restart" });
+  const again = trayModel({ first: null, rest: [], unreachable: false, name: "Brand", service: { state: "keeps-stopping" } });
+  assert.equal(again.title, "Brand keeps stopping");
+  assert.deepEqual(again.rows[0].action, { label: "Repair", go: { service: "repair" } });
 });
 
 test("one fix shows its own title; several say how many", () => {

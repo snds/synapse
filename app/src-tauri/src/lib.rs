@@ -6,6 +6,7 @@ mod approvals;
 mod guard;
 mod identities;
 pub mod pwmanagers;
+mod service_health;
 mod tray;
 
 use std::path::PathBuf;
@@ -425,15 +426,75 @@ fn relay_events(app: tauri::AppHandle) {
         loop {
             match connect("app-events") {
                 Ok(c) => {
+                    service_seen(&app, |h, now| h.up(now));
                     let _ = c.events(|kind, data| {
                         let _ = app.emit("sy:event", json!({"kind": kind, "data": data}));
                     });
+                    // The stream ended: the service stopped. The next pass starts it again (G7).
+                    service_seen(&app, |h, now| h.dropped(now));
                 }
-                Err(e) => eprintln!("events: {e}"),
+                Err(e) => {
+                    eprintln!("events: {e}");
+                    service_seen(&app, |h, _| h.failed());
+                }
             }
             std::thread::sleep(Duration::from_secs(2));
         }
     });
+}
+
+/// Records what the relay saw of the service, and tells the windows when what they show changes.
+fn service_seen(app: &tauri::AppHandle, f: impl FnOnce(&mut service_health::Health, i64)) {
+    let before = service_health::current();
+    if let Ok(mut h) = service_health::HEALTH.lock() {
+        f(&mut h, service_health::now_ms());
+    }
+    let now = service_health::current();
+    if now != before {
+        let _ = app.emit(SERVICE_EVENT, &now);
+    }
+}
+
+/// The event the service's state is sent on (app/src/lib/service.ts).
+const SERVICE_EVENT: &str = "sy:service";
+
+/// Whether the service is running, stopped, or keeps stopping (G7).
+#[tauri::command]
+fn service_state() -> service_health::ServiceState {
+    service_health::current()
+}
+
+/// Restart: start the service, as any call does when it finds it down.
+#[tauri::command]
+async fn service_restart(app: tauri::AppHandle) -> service_health::ServiceState {
+    let reached = tauri::async_runtime::spawn_blocking(|| connect("app-restart").is_ok())
+        .await
+        .unwrap_or(false);
+    service_seen(&app, |h, now| if reached { h.up(now) } else { h.failed() });
+    service_health::current()
+}
+
+/// Repair, after a second stop within the hour: set up starting at login again, then restart.
+/// No reinstall and no health checks; the counting starts again.
+#[tauri::command]
+async fn service_repair(app: tauri::AppHandle) -> Result<service_health::ServiceState, String> {
+    let exe = service_exe()
+        .filter(|p| p.exists())
+        .ok_or("the service's program isn't beside the app")?;
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        sy_service::autostart::enable(&exe)?;
+        connect("app-repair").map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    service_seen(&app, |h, now| match &done {
+        Ok(()) => {
+            h.repaired();
+            h.up(now);
+        }
+        Err(_) => h.failed(),
+    });
+    done.map(|()| service_health::current())
 }
 
 /// The access process's folder, where "ask first" is asked (D199).
@@ -934,6 +995,9 @@ pub fn run() {
             tray::tray_hide,
             tray::tray_quit,
             tray::tray_icon,
+            service_state,
+            service_restart,
+            service_repair,
         ])
         // Closing the window hides it: the app keeps running in the tray (G2).
         .on_window_event(|window, event| {

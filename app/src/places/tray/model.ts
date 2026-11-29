@@ -4,8 +4,8 @@
 // engine; TrayView.tsx draws them.
 import type { Need } from "../../shared/needs-you.ts";
 
-/** Where a row's action goes: a place in the window, or the "Ask first" layer over it. */
-export type TrayGo = { to: string; search?: Record<string, string> } | { ask: true };
+/** Where a row's action goes: a place in the window, the "Ask first" layer, or the service itself. */
+export type TrayGo = { to: string; search?: Record<string, string> } | { ask: true } | { service: "restart" | "repair" };
 
 /** One row: a mark for how much it matters, two lines, and one action. */
 export type TrayRow = {
@@ -42,6 +42,8 @@ export type TrayInput = {
   checked?: string;
   /** The app's name, from the brand file (D37). */
   name: string;
+  /** What the app saw of the service (G7): running, stopped, or stopping again and again. */
+  service?: { state: "running" } | { state: "stopped"; at?: string } | { state: "keeps-stopping" };
 };
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -84,8 +86,16 @@ export function row(n: Need): TrayRow {
 
 /** What the popover shows. */
 export function trayModel(i: TrayInput): TrayModel {
-  if (i.unreachable) {
-    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [], dot: "urgent", icon: "unreachable", stopped: true };
+  // G7: plain words and one action, never the raw error. Restart first; Repair after a second
+  // stop within the hour.
+  if (i.service?.state === "keeps-stopping") {
+    const repair: TrayRow = { tone: "urgent", title: `Repair ${i.name}`, detail: "Sets up the login item again, then restarts", action: { label: "Repair", go: { service: "repair" } } };
+    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], dot: "urgent", icon: "unreachable", stopped: true };
+  }
+  if (i.unreachable || i.service?.state === "stopped") {
+    const at = i.service?.state === "stopped" ? i.service.at : undefined;
+    const restart: TrayRow = { tone: "urgent", title: at ? `The service stopped at ${at}` : "The service isn't running", detail: "", action: { label: "Restart", go: { service: "restart" } } };
+    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], dot: "urgent", icon: "unreachable", stopped: true };
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
   const rows = needs.map(row).sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));

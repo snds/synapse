@@ -2,11 +2,12 @@
 // window of its own under the menu-bar icon. The main window opens only from here, a notification,
 // or a link. One question (is everything fine?), one action per row, most urgent first.
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import brand from "@brand/brand.json";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Icon } from "@unicron/ui";
 import { IN_APP, overviewQuery } from "@/lib/engine";
+import { recover, serviceStateQuery } from "@/lib/service";
 import { useNeedsYou } from "@/shared/hooks";
 import { serviceDown } from "@/places/welcome/blocked";
 import { useAppTheme } from "@/shell/Shell";
@@ -19,7 +20,7 @@ const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour:
 
 /** Opens the main window at a place (or the Ask first layer) and closes the popover. */
 function open(go?: TrayGo) {
-  if (!IN_APP) return;
+  if (!IN_APP || (go && "service" in go)) return;
   void invoke("tray_open", go === undefined ? {} : "ask" in go ? { ask: true } : { to: go.to, search: go.search ?? {} });
 }
 
@@ -39,7 +40,7 @@ function Mark({ tone }: { tone: TrayRow["tone"] }) {
   );
 }
 
-function Row({ r }: { r: TrayRow }) {
+function Row({ r, act }: { r: TrayRow; act: (go: TrayGo) => void }) {
   return (
     <li className="flex items-center gap-2.5 px-2.5 py-2">
       <Mark tone={r.tone} />
@@ -47,7 +48,7 @@ function Row({ r }: { r: TrayRow }) {
         <span className="type-body-strong">{r.title}</span>
         {r.detail && <span className="type-support truncate text-muted-foreground">{r.detail}</span>}
       </span>
-      <Button variant={r.tone === "urgent" ? "default" : "secondary"} onClick={() => open(r.action.go)}>
+      <Button variant={r.tone === "urgent" ? "default" : "secondary"} onClick={() => act(r.action.go)}>
         {r.action.label}
       </Button>
     </li>
@@ -74,7 +75,11 @@ function MoreMenu({ close, check }: { close: () => void; check: () => void }) {
 export function TrayView() {
   // The appearance setting, as the window applies it (stone, graphite or the system's).
   useAppTheme();
+  const queries = useQueryClient();
   const overview = useQuery({ ...overviewQuery, refetchInterval: 30_000 });
+  const service = useQuery(serviceStateQuery).data;
+  // A service row's action runs here; the rest open the window.
+  const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
   const needs = useNeedsYou();
   const [menu, setMenu] = useState(false);
   const worst = overview.data ? SEVERITY.find((s) => overview.data!.issues.some((i) => i.severity === s)) ?? null : undefined;
@@ -85,6 +90,7 @@ export function TrayView() {
     worst,
     checked: overview.dataUpdatedAt ? clock(overview.dataUpdatedAt) : undefined,
     name: brand.name,
+    service: service?.state === "stopped" ? { state: "stopped", at: service.at ? clock(service.at) : undefined } : service,
   });
   useIconState(m.icon, m.dot);
   // Escape closes the popover, as a menu would.
@@ -116,15 +122,9 @@ export function TrayView() {
       </section>
       <div role="separator" className="mx-3 h-px bg-border" />
       <div className="flex-1 overflow-y-auto p-2">
-        {m.stopped ? (
-          <div className="flex items-center gap-2.5 rounded-xl border border-border px-2.5 py-2">
-            <Mark tone="urgent" />
-            <span className="type-body-strong flex-1">{brand.name} isn't running</span>
-            <Button onClick={() => open()}>Open {brand.name}</Button>
-          </div>
-        ) : m.rows.length > 0 ? (
+        {m.rows.length > 0 ? (
           <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border p-0.5">
-            {m.rows.map((r) => <Row key={`${r.title}-${r.action.label}`} r={r} />)}
+            {m.rows.map((r) => <Row key={`${r.title}-${r.action.label}`} r={r} act={act} />)}
           </ul>
         ) : null}
       </div>
