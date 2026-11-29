@@ -72,7 +72,7 @@ const APP_THEME = typeof document === "undefined" ? undefined : document.documen
  * other (D149), so it can differ by device or persona; this device's last choice is kept for the
  * first paint.
  */
-function useAppTheme(): [Theme, (t: Theme) => void] {
+export function useAppTheme(): [Theme, (t: Theme) => void] {
   const pref = usePref<Theme>("appearance.theme", savedTheme(), ANY_SCOPE);
   const theme = pref.ready ? pref.value : savedTheme();
   const setTheme = pref.set;

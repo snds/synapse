@@ -37,6 +37,8 @@ enum Note {
     /// Remote context's state, such as "Remote context: on 100.64.0.1:7414".
     Remote(String),
     Menu(MenuId),
+    /// Whether the app's own tray is up (D4): the service's icon steps aside while it is.
+    AppTray(bool),
 }
 
 fn icon_for(level: Level) -> Option<Icon> {
@@ -851,6 +853,34 @@ fn tray_loop(
     // What the tooltip says: the checks' words, then what waits on you.
     let mut words = String::from("Checking…");
     let mut waiting = NeedsYou::default();
+    // The icon's level, kept so the icon can be made again when the app's tray goes away.
+    let mut level = Level::Good;
+    // One menu-bar icon (D4): while the app's tray is up, this one isn't shown.
+    let mut app_tray = data_dir().is_some_and(|d| sy_service::tray_owner::app_holds(&d));
+    {
+        let note = proxy.clone();
+        std::thread::spawn(move || {
+            let mut last = None;
+            loop {
+                std::thread::sleep(sy_service::tray_owner::EVERY);
+                let now = data_dir().is_some_and(|d| sy_service::tray_owner::app_holds(&d));
+                if last != Some(now) {
+                    last = Some(now);
+                    let _ = note.send_event(Note::AppTray(now));
+                }
+            }
+        });
+    }
+    let tray_menu = menu.clone();
+    let make_tray = move |level: Level, tip: String| {
+        TrayIconBuilder::new()
+            .with_menu(Box::new(tray_menu.clone()))
+            .with_tooltip(tip)
+            .with_icon(icon_for(level).expect("a valid icon"))
+            .build()
+            .map_err(|e| eprintln!("sy-service: no tray icon: {e}"))
+            .ok()
+    };
 
     // From the app's bundle: notifications (asked for once), and locking when the screen locks
     // or the Mac sleeps. Both are registered on the main thread, before the loop runs.
@@ -900,17 +930,26 @@ fn tray_loop(
                 });
                 issues.set_text(&status.words);
                 words.clone_from(&status.words);
-                tray = TrayIconBuilder::new()
-                    .with_menu(Box::new(menu.clone()))
-                    .with_tooltip(tooltip(&name, &words, waiting))
-                    .with_icon(icon_for(status.level).expect("a valid icon"))
-                    .build()
-                    .map_err(|e| eprintln!("sy-service: no tray icon: {e}"))
-                    .ok();
+                level = status.level;
+                if !app_tray {
+                    tray = make_tray(level, tooltip(&name, &words, waiting));
+                }
+            }
+            Event::UserEvent(Note::AppTray(up)) => {
+                app_tray = up;
+                if up {
+                    tray = None;
+                } else if tray.is_none() {
+                    tray = make_tray(level, tooltip(&name, &words, waiting));
+                    if let Some(t) = &tray {
+                        t.set_title((waiting.total() > 0).then(|| waiting.total().to_string()));
+                    }
+                }
             }
             Event::UserEvent(Note::Status(status)) => {
                 issues.set_text(&status.words);
                 words.clone_from(&status.words);
+                level = status.level;
                 if let Some(t) = &tray {
                     let _ = t.set_icon(icon_for(status.level));
                     let _ = t.set_tooltip(Some(tooltip(&name, &words, waiting)));

@@ -104,6 +104,7 @@ pub mod summaries;
 // Sync and the relay, wired in (Stage L item L5.19, SY-71 and SY-72).
 pub mod sync;
 pub mod transport;
+pub mod tray_owner;
 pub mod uninstall;
 pub mod upkeep;
 pub mod views;
