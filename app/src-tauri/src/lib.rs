@@ -116,6 +116,7 @@ async fn pick_folder(
 /// The service methods the window may call, and nothing else (threat T2).
 const ALLOWED: &[&str] = &[
     "overview",
+    "linear.signin",
     "overrides",
     "draft_fixes",
     "agent_fix_estimate",

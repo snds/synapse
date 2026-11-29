@@ -21,6 +21,8 @@ pub fn switch_for(kind: &str) -> Option<(&'static str, bool)> {
         "proposal" | "contested" => Some(("notify.approvals", true)),
         // What upkeep found or did on its own: a problem with an account or setup, tools placed.
         "watch" | "agent_tools" => Some(("notify.upkeep", true)),
+        // A sign-in that ends soon, or has ended (tray design G5).
+        "signin" => Some(("notify.upkeep", true)),
         // The sources' listener found changes (L2.3).
         "listener" => Some(("notify.upkeep", true)),
         // A harness run that didn't pass.
@@ -272,6 +274,26 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 link: "sy-app://health?tab=findings".to_owned(),
             })
         }
+        // A sign-in that ends soon, or has ended (tray design G5). The date is on the person's clock.
+        "signin" => {
+            if data["service"].as_str()? != "linear" {
+                return None;
+            }
+            let at = data["expires_at"].as_i64()?;
+            let title = if data["ended"].as_bool() == Some(true) {
+                "Linear signed out".to_owned()
+            } else {
+                let day = chrono::DateTime::from_timestamp(at, 0)?
+                    .with_timezone(&chrono::Local)
+                    .format("%b %-d");
+                format!("Linear sign-in ends {day}")
+            };
+            Some(Notice {
+                title,
+                body: "The Linear mirror stops then. Reconnect in Settings.".to_owned(),
+                link: "sy-app://settings?section=access".to_owned(),
+            })
+        }
         // The weekly digest (L7.2): counts only, which are never the workspace's text.
         "digest" => {
             let open = data["open"].as_u64()?;
@@ -314,6 +336,30 @@ mod tests {
             d.body.contains("03-skills/a/SKILL.md"),
             "details when allowed"
         );
+    }
+
+    #[test]
+    fn a_sign_in_that_ends_soon_says_when_and_opens_settings() {
+        let soon = for_event(
+            "signin",
+            &json!({"service": "linear", "expires_at": 1_766_620_800, "ended": false}),
+            false,
+        )
+        .unwrap();
+        assert!(
+            soon.title.starts_with("Linear sign-in ends Dec "),
+            "{}",
+            soon.title
+        );
+        assert_eq!(soon.link, "sy-app://settings?section=access");
+        let ended = for_event(
+            "signin",
+            &json!({"service": "linear", "expires_at": 1, "ended": true}),
+            false,
+        )
+        .unwrap();
+        assert_eq!(ended.title, "Linear signed out");
+        assert_eq!(switch_for("signin"), Some(("notify.upkeep", true)));
     }
 
     #[test]

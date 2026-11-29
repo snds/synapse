@@ -6,17 +6,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import brand from "@brand/brand.json";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Icon } from "@unicron/ui";
-import { IN_APP, overviewQuery } from "@/lib/engine";
+import { api, IN_APP, overviewQuery } from "@/lib/engine";
 import { recover, serviceStateQuery } from "@/lib/service";
 import { useNeedsYou } from "@/shared/hooks";
 import { serviceDown } from "@/places/welcome/blocked";
 import { useAppTheme } from "@/shell/Shell";
-import { trayModel, type IconState, type TrayGo, type TrayRow } from "./model";
+import { linearEnding, trayModel, type IconState, type TrayGo, type TrayRow } from "./model";
 
 const SEVERITY = ["critical", "high", "medium", "low", "info"] as const;
 
 /** When the workspace was last read, on the person's clock (`7:00 AM`). */
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** The day a sign-in ends, on the person's clock (`Dec 25`). */
+const day = (at: number) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 /** Opens the main window at a place (or the Ask first layer) and closes the popover. */
 function open(go?: TrayGo) {
@@ -78,6 +81,15 @@ export function TrayView() {
   const queries = useQueryClient();
   const overview = useQuery({ ...overviewQuery, refetchInterval: 30_000 });
   const service = useQuery(serviceStateQuery).data;
+  // G5: the Linear sign-in, read hourly from the access process's record. No mirror set up, or no
+  // access process, says nothing.
+  const signin = useQuery({
+    queryKey: ["linear.signin"],
+    queryFn: () => api<{ signed_in: boolean; expires_at: number | null }>("linear.signin", {}),
+    refetchInterval: 60 * 60_000,
+    retry: false,
+  }).data;
+  const linear = linearEnding(signin, Date.now());
   // A service row's action runs here; the rest open the window.
   const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
   const needs = useNeedsYou();
@@ -91,6 +103,7 @@ export function TrayView() {
     checked: overview.dataUpdatedAt ? clock(overview.dataUpdatedAt) : undefined,
     name: brand.name,
     service: service?.state === "stopped" ? { state: "stopped", at: service.at ? clock(service.at) : undefined } : service,
+    linear: linear && { day: day(linear.at), ended: linear.ended },
   });
   useIconState(m.icon, m.dot);
   // Escape closes the popover, as a menu would.
