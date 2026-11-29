@@ -196,7 +196,16 @@ mod tests {
         assert_eq!(first["reach"], "ready");
         assert_eq!(first["waiting"], json!([]));
         let waiting = ask(&socket);
-        let next = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // The follower may send a view from before the ask landed (the watch reconnects, or the
+        // view was taken in between): the one to check is the first that lists it.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let next = loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let v = rx.recv_timeout(left).unwrap();
+            if v["waiting"].as_array().is_some_and(|a| !a.is_empty()) {
+                break v;
+            }
+        };
         let w = &next["waiting"][0];
         assert_eq!(w["removes"], json!(["notes/a.md"]));
         assert_eq!(w["creates"], json!(["_archive/notes/a.md"]));
