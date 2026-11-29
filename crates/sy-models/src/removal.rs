@@ -1,19 +1,20 @@
-//! When the writing model removes itself (D273 §2, D274 §4).
+//! When a local model goes (D273 §2, D274 §4; retired by D5 of the tray design, 2026-11-28).
+//!
+//! The writing model used to remove itself once the interview was done and an agent app had run a
+//! session, or after 30 days unused. The tray design makes it the lasting helper model: the small
+//! on-device model the app's background jobs use (titles, summaries, drafted fixes), so it stays
+//! until the person removes it in Settings. Records from before keep their reason, so an old
+//! notice still reads right.
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-
-use crate::{ModelRecord, Status};
-
-/// Days without use before the model removes itself.
-pub const UNUSED_DAYS: i64 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RemovalReason {
-    /// The interview is done and a connected agent app has run a session: it writes from now on.
+    /// Before D5: the interview was done and an agent app had run a session. Read, never written.
     AgentTookOver,
-    /// Not used for 30 days.
+    /// Before D5: not used for 30 days. Read, never written.
     Unused,
     /// The person removed it.
     ByPerson,
@@ -30,7 +31,7 @@ impl RemovalReason {
                 "The local writing model was removed after 30 days unused. You can download it again in Settings."
             }
             Self::ByPerson => {
-                "The local writing model was removed. You can download it again in Settings."
+                "The helper model was removed. You can download it again in Settings."
             }
         }
     }
@@ -41,23 +42,4 @@ impl RemovalReason {
 pub struct Removal {
     pub at: DateTime<Utc>,
     pub reason: RemovalReason,
-}
-
-/// Should this model remove itself now? `None` keeps it. Only a ready model is removed; a download
-/// in progress or a failed one is left alone. A model never used counts its 30 days from the
-/// download.
-pub fn should_remove(
-    rec: &ModelRecord,
-    now: DateTime<Utc>,
-    interview_done: bool,
-    agent_session_seen: bool,
-) -> Option<RemovalReason> {
-    if rec.status != Status::Ready {
-        return None;
-    }
-    if interview_done && agent_session_seen {
-        return Some(RemovalReason::AgentTookOver);
-    }
-    let since = rec.last_used.or(rec.downloaded_at)?;
-    (now - since >= Duration::days(UNUSED_DAYS)).then_some(RemovalReason::Unused)
 }
