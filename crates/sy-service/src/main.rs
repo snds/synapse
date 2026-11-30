@@ -593,6 +593,14 @@ fn tray_loop(
                             continue;
                         };
                         let made = sy_access::setup::tick(&root, &dir, &env);
+                        // G10: runs by a standing permission were done on their own.
+                        sy_service::handled::record_here(
+                            &made
+                                .iter()
+                                .filter(|r| r.ok && r.by == "standing")
+                                .map(|r| r.label.clone())
+                                .collect::<Vec<_>>(),
+                        );
                         if let (false, Some(api)) = (made.is_empty(), &api) {
                             api.broadcast("setup", serde_json::json!({"runs": made.len()}));
                         }
@@ -781,6 +789,13 @@ fn tray_loop(
                             let targets = sy_service::keeper::targets_for(Some(&access), Some(&ws));
                             match sy_service::keeper::keep(&access, &ws, &targets, &sy) {
                                 Ok(done) if !done.is_empty() => {
+                                    // G10: counted in the tray's "Handled today" line.
+                                    sy_service::handled::record_here(
+                                        &done
+                                            .iter()
+                                            .map(|d| format!("Kept tools in {d}"))
+                                            .collect::<Vec<_>>(),
+                                    );
                                     let data = serde_json::json!({"placed": done});
                                     notify(&shared, "agent_tools", &data);
                                     if let Some(api) = &api {

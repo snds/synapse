@@ -58,6 +58,7 @@ pub mod findings;
 pub mod gather;
 pub mod growth;
 pub mod guard;
+pub mod handled;
 pub mod helper;
 pub mod holding;
 pub mod icon;
