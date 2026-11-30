@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handledLine, isTrayWindow, linearEnding, row, trayModel, weekRow, type TrayInput } from "./model.ts";
+import { handledLine, isTrayWindow, linearEnding, rememberState, row, stateWords, trayModel, weekRow, type TrayInput } from "./model.ts";
 import type { Need } from "../../shared/needs-you.ts";
 
 const fixes: Need = {
@@ -101,4 +101,16 @@ test("what upkeep did on its own is one quiet line, and nothing when it did noth
   assert.equal(handledLine(1), "Handled 1 thing today");
   assert.equal(trayModel(idle).handled, null);
   assert.equal(trayModel({ ...idle, handled: 2, unreachable: true }).handled, null);
+});
+
+test("G11: each workspace shows its state as last seen here", () => {
+  const saved = rememberState({}, "/w/personal", null, 1);
+  const both = rememberState(saved, "/w/work", "review", 2);
+  assert.deepEqual(Object.keys(both), ["/w/personal", "/w/work"]);
+  const clock = (at: number) => `t${at}`;
+  assert.equal(stateWords(both["/w/personal"], true, clock), "All good");
+  assert.equal(stateWords(both["/w/work"], false, clock), "For you · t2");
+  assert.equal(stateWords({ dot: "urgent", at: 3 }, false, clock), "Needs a fix · t3");
+  assert.equal(stateWords(undefined, false, clock), "Open it to check");
+  assert.equal(stateWords(undefined, true, clock), "Checking…");
 });

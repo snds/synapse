@@ -167,3 +167,23 @@ export function trayModel(i: TrayInput): TrayModel {
 
 /** The address of the popover's own window: the app loads `index.html?view=tray` there. */
 export const isTrayWindow = (search: string): boolean => new URLSearchParams(search).get("view") === "tray";
+
+/**
+ * G11: each workspace's state as this computer last saw it. The service checks one workspace at a
+ * time (the open one), so the switcher shows the others as they were when they were last open,
+ * with the time. Kept on this computer only: a work workspace's state never leaves it.
+ */
+export type SeenState = { dot: TrayModel["dot"]; at: number };
+export const SEEN_STATES = "sy.tray.workspaces";
+
+/** The seen states with this workspace's now added: the map to store. */
+export function rememberState(saved: Record<string, SeenState>, path: string, dot: TrayModel["dot"], at: number): Record<string, SeenState> {
+  return { ...saved, [path]: { dot, at } };
+}
+
+/** A workspace's row words in the switcher: its state, and for one not open now, when that was. */
+export function stateWords(seen: SeenState | undefined, open: boolean, clock: (at: number) => string): string {
+  if (!seen) return open ? "Checking…" : "Open it to check";
+  const word = seen.dot === "urgent" ? "Needs a fix" : seen.dot === "review" ? "For you" : "All good";
+  return open ? word : `${word} · ${clock(seen.at)}`;
+}
