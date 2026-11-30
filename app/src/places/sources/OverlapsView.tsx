@@ -20,7 +20,7 @@ import {
 } from "@/lib/sources";
 import { ClockTime } from "@/shared/ClockTime";
 import { ListRead } from "@/shared/list-states";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { useCombine } from "@/shared/combine";
 import { useOpenPeek } from "@/shared/peek/open";
 import { SourcesHead } from "./SourcesHead";
 import { overlapsQuery, usePropose } from "./queries";
@@ -71,7 +71,7 @@ function Recommendation({ c }: { c: Cluster }) {
   const o = c.overlap;
   const [shown, setShown] = useState<Outcome>(o.recommendation.outcome);
   const queries = useQueryClient();
-  const chat = useChat();
+  const drafting = useCombine();
   const openPeek = useOpenPeek();
   const keep = useMutation({
     mutationFn: () => api<{ proposal: { id: string; title: string } | null }>("sources_keep_first", { id: o.id }),
@@ -90,7 +90,7 @@ function Recommendation({ c }: { c: Cluster }) {
     switch (shown) {
       case "combine":
         return (
-          <Button variant="needs-you" disabled={!combinable} disabledReason={combinable ? undefined : "Rules that disagree are never combined."} onClick={() => chat.combine(o as unknown as OverlapRecord)}>
+          <Button variant="needs-you" disabled={!combinable} disabledReason={combinable ? undefined : "Rules that disagree are never combined."} loading={drafting.busy === o.id} onClick={() => drafting.combine(o as unknown as OverlapRecord)}>
             Draft the combined item
           </Button>
         );
