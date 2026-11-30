@@ -1,5 +1,6 @@
-// The desktop's navigation column (the briefs' Y-01), as drawn: the lockup, the workspace
-// switcher, "New skill" when creating one is real, Search, then Workspace, Work and Agents, and
+// The desktop's navigation column (the briefs' Y-01; tray design G8, the approved redesign's
+// sidebar): the lockup, the workspace switcher, "New skill" when creating one is real, Search,
+// Overview and Graph, the Library group with Knowledge and Checks, Work, then Agent apps, and
 // Settings pinned at the foot beside the collapse control. Collapsed by choice (⌘\), or at
 // medium width, the frame draws the same items as its rail.
 import { AppFrameSidebar, AppFrameSwitcher, AppLockup, NavItem, NavSection, formatNavCount, useAppFrame } from "@unicron/ui";
@@ -11,7 +12,8 @@ import { useNavCounts } from "@/shared/hooks";
 import type { Counted, Marked, Waited } from "@/shared/nav-counts";
 import { useShellParts } from "./actions";
 import { useCurrentItem } from "./go";
-import { ADDRESS, PLACES, hrefTo, spaced, type Place, type PlaceItem } from "./nav";
+import { useState } from "react";
+import { ADDRESS, TOOLS_ITEM, hrefTo, shownIn, spaced, type Place, type PlaceItem } from "./nav";
 import { WorkspaceMenuRows } from "./WorkspaceMenu";
 import { useWorkspaceList, useWorkspaceSwitch } from "./workspaces";
 
@@ -57,7 +59,7 @@ export function Sidebar() {
   const gutter = frame.width === "wide" || frame.width === "ultrawide" ? 48 : 24;
 
   /** One place's item: its count in the open sidebar, its mark in the rail. */
-  const item = (p: PlaceItem, rail: boolean) => {
+  const item = (p: PlaceItem, rail: boolean, tree: { level?: number; expanded?: boolean; onExpandedChange?: (open: boolean) => void } = {}) => {
     const counted = COUNT[p.id];
     const marked = (Object.keys(MARK) as Marked[]).find((k) => MARK[k].place === p.id);
     const count = counted ? nav.counts[counted] : undefined;
@@ -68,7 +70,7 @@ export function Sidebar() {
     return (
       <NavItem
         key={p.id}
-        label={!rail && (count !== undefined || waiting) ? spaced(p.label) : p.label}
+        label={!rail && (count !== undefined || waiting) ? spaced(p.navLabel ?? p.label) : (p.navLabel ?? p.label)}
         icon={p.icon}
         href={hrefTo(ADDRESS[p.id])}
         current={current === p.id}
@@ -77,11 +79,32 @@ export function Sidebar() {
           ? (marked && markN ? { count: markN, tone: MARK[marked].tone, label: MARK[marked].words(markN) } : undefined)
           // The name says the count as it is written (`03`), so what is read out is what is shown.
           : count === undefined ? undefined : { count, label: formatNavCount(count) })}
+        level={tree.level}
+        expanded={tree.expanded}
+        onExpandedChange={tree.onExpandedChange}
       />
     );
   };
-  const places = (group: string, rail: boolean) => PLACES.find((g) => g.group === group)!.items.filter((i) => !i.under).map((p) => item(p, rail));
+  const places = (group: string, rail: boolean) => shownIn(group).map((p) => item(p, rail));
+  // The Library group: Sources is its row, and its destinations sit under it, open on a Library page
+  // and folded elsewhere (the approved sidebar). The person can open or fold it; a Library page opens it again.
+  const [libraryOpen, setLibraryOpen] = useState<boolean | null>(null);
+  const [first, ...under] = shownIn("Library");
+  const inLibrary = current === TOOLS_ITEM || shownIn("Library").some((p) => p.id === current);
+  const open = libraryOpen ?? inLibrary;
+  const tools = (rail: boolean) => (
+    <NavItem key={TOOLS_ITEM} label="Tools" icon="tool-kit" level={rail ? undefined : 1} href={hrefTo(ADDRESS.health, { tab: "tools" })} current={current === TOOLS_ITEM} />
+  );
+  const library = (rail: boolean) =>
+    rail
+      ? [...shownIn("Library").map((p) => item(p, true)), tools(true)]
+      : [
+          item(first, false, { expanded: open, onExpandedChange: setLibraryOpen }),
+          ...(open ? [...under.map((p) => item(p, false, { level: 1 })), tools(false)] : []),
+        ];
+  const search = <NavItem label="Search" icon="search" href={hrefTo("/search")} current={current === "search"} mark={{ keys: keys("/"), shortcut: "/" }} />;
   const agents = <NavItem label="Agents" icon="bot" href={hrefTo("/agents")} current={!!current?.startsWith("agents")} />;
+  const connect = <NavItem label="Connect an app" icon="plug" href={hrefTo("/agents")} current={current === "agents"} />;
   /**
    * A group in its two forms. The frame draws these same children in the rail and, at medium
    * width, in the drawer's open sidebar too, so each form is in the tree and the one that
@@ -136,22 +159,32 @@ export function Sidebar() {
       // On macOS the app's own top row is the window's title bar: press anywhere here that isn't a control to move the window.
       data-tauri-drag-region={ownTitleBar ? "deep" : undefined}
     >
-      <NavItem label="Search" icon="search" href={hrefTo("/search")} current={current === "search"} mark={{ keys: keys("/"), shortcut: "/" }} />
-      {group(<NavSection title="Workspace">{places("Workspace", false)}</NavSection>, <NavSection title="Workspace">{places("Workspace", true)}</NavSection>)}
+      {group(
+        // The open sidebar draws the core places as one tight column (the approved sidebar): no heading,
+        // which would repeat the workspace switcher's name, and a small gap before the Library group.
+        <div className="flex flex-col gap-1">
+          {search}
+          {places("Start", false)}
+          <div aria-hidden="true" className="h-2" />
+          {library(false)}
+          {places("Workspace", false)}
+        </div>,
+        <>
+          {search}
+          <NavSection title="Workspace">{places("Start", true)}{library(true)}{places("Workspace", true)}</NavSection>
+        </>,
+      )}
       {group(<NavSection title="Work">{places("Work", false)}</NavSection>, <NavSection title="Work">{places("Work", true)}</NavSection>)}
       {group(
-        // Open: one item per agent app found here, and no Live or Off, which the app can't tell yet. With none found, the place itself.
-        nav.agents.length === 0 ? (
-          <NavSection title="Agents">{agents}</NavSection>
-        ) : (
-          <NavSection title={`Agents // ${formatNavCount(nav.agents.length)} found`}>
-            {nav.agents.map((a) => (
-              <NavItem key={a.id} label={a.label} icon="bot" href={hrefTo("/agents", { app: a.id })} current={current === `agents:${a.id}`} />
-            ))}
-          </NavSection>
-        ),
+        // Open: one item per agent app found here, then the way to connect one.
+        <NavSection title="Agent apps">
+          {nav.agents.map((a) => (
+            <NavItem key={a.id} label={a.label} icon="bot" href={hrefTo("/agents", { app: a.id })} current={current === `agents:${a.id}`} />
+          ))}
+          {connect}
+        </NavSection>,
         // The rail: one item for the whole group.
-        <NavSection title="Agents">{agents}</NavSection>,
+        <NavSection title="Agent apps">{agents}</NavSection>,
       )}
     </AppFrameSidebar>
   );
