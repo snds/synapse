@@ -138,6 +138,7 @@ const ALLOWED: &[&str] = &[
     "helper_download",
     "helper_remove",
     "pause_state",
+    "run_checks",
     "pause",
     "resume",
     "open_url",

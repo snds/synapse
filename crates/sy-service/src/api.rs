@@ -1248,6 +1248,15 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
         "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // Run checks now, from the tray's More menu: a fresh run replaces the cached one.
+        "run_checks" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let report = sy_check::run(&ix).map_err(failed)?;
+            drop(ix);
+            let count = report.issues.len();
+            *shared.checks.lock().map_err(failed)? = Some(report);
+            Ok(json!({"issues": count}))
+        }
         // Pause from the tray's More menu: it always ends by itself (board TrayMore).
         "pause_state" => Ok(json!({"until": crate::pause::until()})),
         "pause" => {

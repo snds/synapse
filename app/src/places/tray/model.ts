@@ -54,7 +54,15 @@ export type TrayInput = {
   helperDown?: boolean;
   /** Paused from More: when it resumes, as the clock writes it. */
   paused?: string;
+  /** Digest day (G16): the week just closed, until it's opened. */
+  week?: { fixed: number; added: number; waiting: number };
 };
+
+/** G16: on digest day the week sits in the tray until opened. Quiet: it puts nothing at risk. */
+export function weekRow(w: { fixed: number; added: number; waiting: number }): TrayRow {
+  const parts = [`${w.fixed} fixed`, `${w.added} new`, w.waiting ? `${w.waiting} waiting` : "nothing waiting"];
+  return { tone: "quiet", title: "This week", detail: parts.join(", "), action: { label: "Open", go: { to: "/health", search: { tab: "digest" } } } };
+}
 
 /** G6: the one notice the helper ever shows. Jobs keep working without it, so it never raises the dot. */
 const HELPER_ROW: TrayRow = {
@@ -102,7 +110,7 @@ export function row(n: Need): TrayRow {
         tone: "review",
         title: n.count === 1 ? n.first.title : `${n.count} ${noun} to review`,
         detail: n.count === 1 ? (n.first.harness ? "Harness change" : "Drafted fix") : n.titles[0] ?? "",
-        action: { label: "Review", go: n.all === "harnesses" ? { to: "/harnesses" } : { to: "/health", search: { show: "fixes" } } },
+        action: { label: "Review", go: n.all === "harnesses" ? { to: "/harnesses" } : { to: "/health", search: { tab: "fixes" } } },
       };
     }
     case "setup":
@@ -137,7 +145,7 @@ export function trayModel(i: TrayInput): TrayModel {
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
   const rows = [...needs.map(row), ...(i.linear ? [signinRow(i.linear)] : [])].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
-  const quiet = i.helperDown ? [HELPER_ROW] : [];
+  const quiet = [...(i.week ? [weekRow(i.week)] : []), ...(i.helperDown ? [HELPER_ROW] : [])];
   const icon: IconState = i.worst === "critical" || i.worst === "high" ? "critical" : i.worst === "medium" || i.worst === "low" ? "warnings" : "good";
   const dot = rows.length === 0 || rows[0].tone === "quiet" ? null : rows[0].tone;
   // Paused: the title says so and when it ends. What waits still shows; nothing new taps you.
