@@ -14,20 +14,15 @@ import brand from "@brand/brand.json";
 import type { ProjectChecks } from "@/generated/ProjectChecks";
 import { projectChecksQuery } from "@/lib/engine";
 import { ListRead } from "@/shared/list-states";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { AskAbout } from "@/shared/AskAbout";
+import type { ChatScope } from "@/lib/chat";
 import { correctionsQuery } from "../checks/corrections/queries";
 import { askTitle, checkRows, noticeWords, projectCorrections, projectLine, projectName, projectOrder } from "./model";
 import { Inset, WorkspaceHead } from "./WorkspaceView";
 
 /** The chosen project's page: its ask, its checks, and what Synapse changed in it. */
 function Project({ p }: { p: ProjectChecks }) {
-  const chat = useChat();
-  const navigate = useNavigate();
-  // The chat is scoped by the address, so the project is put in it before the chat opens.
-  const answer = () => {
-    void navigate({ to: "/workspace", search: (prev) => ({ ...prev, tab: "projects" as const, project: p.project.folder }), replace: true });
-    chat.setOpen(true);
-  };
+  const scope: ChatScope = { item: p.project.folder, label: "this project", title: `${projectName(p.project.folder)} (project)`, kind: "project", key: `project:${p.project.folder}` };
   const corrections = useQuery(correctionsQuery);
   const [later, setLater] = useState<Set<string>>(new Set());
   const asks = p.asks.filter((a) => !later.has(a.id));
@@ -40,7 +35,7 @@ function Project({ p }: { p: ProjectChecks }) {
         <NeedsYou
           title={askTitle(p.project.folder, asks.length)}
           body={first.question}
-          action={<Button variant="needs-you" onClick={answer}>Answer in chat</Button>}
+          action={<AskAbout variant="needs-you" scope={scope} question={`${first.question} ${first.fix}`}>Answer</AskAbout>}
           secondaryAction={<Button variant="needs-you-text" onClick={() => setLater((s) => new Set(s).add(first.id))}>Later</Button>}
         />
       )}

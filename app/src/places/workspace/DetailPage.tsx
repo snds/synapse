@@ -5,11 +5,11 @@
 // it came from, its version, its token cost, the dates it holds between, and what it contradicts.
 // "Ask about this" opens the chat scoped to the item rather than putting a chat box on the page.
 import { useQuery } from "@tanstack/react-query";
-import { Banner, Button, FieldRow, FieldRowValue, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { Banner, FieldRow, FieldRowValue, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
 import type { IndexItem } from "@/generated/IndexItem";
 import { ListRead } from "@/shared/list-states";
 import { hrefTo } from "@/shell/nav";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { AskAbout } from "@/shared/AskAbout";
 import {
   cameFrom, depthWords, directionTokens, kindLabel, kindOne, shortHash, stateWords, stepFault, stepWords, summaryWords, targetName, tokenWords,
   validityWords,
@@ -81,7 +81,6 @@ function Directions({ path }: { path: string }) {
 
 export function DetailPage({ path, source }: { path: string; source?: string }) {
   const frame = useAppFrame();
-  const chat = useChat();
   const q = useQuery({ ...itemQuery(source ?? "workspace", path) });
   const d = q.data;
   const item = d?.item;
@@ -98,7 +97,7 @@ export function DetailPage({ path, source }: { path: string; source?: string }) 
         overline={item ? `Workspace // ${kindLabel(item.kind)}` : "Workspace"}
         title={item?.name ?? path.split("/").pop() ?? path}
         sub={item ? `${kindOne(item.kind)} from ${item.source}. ${stateWords(item)}.` : undefined}
-        actions={<Button onClick={() => chat.setOpen(true)}>Ask about this</Button>}
+        actions={<AskAbout variant="default" />}
       />
       <Inset>
         <ListRead name="Item" loadingLabel="Reading the item" read={q} empty={false} emptyWords={{ title: "Nothing here." }} failedTitle="Couldn't read this item">
