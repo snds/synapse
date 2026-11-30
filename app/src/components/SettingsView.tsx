@@ -11,6 +11,8 @@ import { AccountsSection, DeviceSection } from "@/components/settings/Connection
 import { SigninsSection } from "@/components/settings/SigninsSection";
 import { CostsSection } from "@/components/settings/CostsSection";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
+import { ConnectedAppsSection } from "@/components/settings/ConnectedAppsSection";
+import { HelperSection } from "@/components/settings/HelperSection";
 import { RegionSection } from "@/components/settings/RegionSection";
 import { RulesSection, SourcesRows, UpkeepSection, WorkspacesSection } from "@/components/settings/WorkspaceSections";
 import { AppearanceSection, NotificationsSection, ProfileSection } from "@/components/settings/YouSections";
@@ -111,6 +113,8 @@ export function SettingsView() {
       {section === "workspaces" && <WorkspacesSection />}
       {section === "rules" && <RulesSection />}
       {section === "upkeep" && <UpkeepSection />}
+      {section === "connected" && <ConnectedAppsSection />}
+      {section === "helper" && <HelperSection />}
       {section === "accounts" && <AccountsSection />}
       {section === "signins" && <SigninsSection />}
       {section === "access" && <AccessSection />}

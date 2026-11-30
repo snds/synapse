@@ -20,40 +20,58 @@ export type PlaceItem = {
   id: Place;
   label: string;
   icon: IconName;
-  /** A place that is a view of another (Graph, of Knowledge): it has no sidebar item, and keeps that one current. */
+  /** A place that is a view of another: it has no sidebar item, and keeps that one current. */
   under?: Place;
+  /**
+   * A place with no sidebar item of its own (tray design G8): the sidebar shows `at` as current
+   * there. History and Coordination sit with Projects, Personas with Settings, Workspace with
+   * Knowledge. The command menu still lists them and their addresses still open.
+   */
+  at?: Place;
+  /** The sidebar's name for it when that differs from the place's: Sources is the Library group's row. */
+  navLabel?: string;
 };
 
 /**
- * The places by group, in the sidebar's order. The command menu lists every item; the sidebar
- * leaves out the ones `under` another, and draws Agents as one item per agent app found.
+ * The places by group, in the sidebar's order (tray design G8, the approved redesign's sidebar):
+ * Overview and Graph; the Library group (Sources, then Skills, Harnesses and Tools under it),
+ * Knowledge and Checks; Work; then one item per agent app. The command menu lists every item.
  */
 export const PLACES: { group: string; items: PlaceItem[] }[] = [
-  { group: "Workspace", items: [
+  { group: "Start", items: [
     { id: "home", label: "Overview", icon: "dashboard" },
-    // Sources (D247, L2.9): where skills, rules and tools come from.
-    { id: "sources", label: "Sources", icon: "chart--relationship" },
-    // The Workspace place (Stage L item L3.10, DESIGN-L §2 place 3): structure by kind, summaries, projects.
-    { id: "workspace", label: "Workspace", icon: "folder" },
+    { id: "graph", label: "Graph", icon: "chart--network" },
+  ] },
+  // Library: everything that comes from outside. Sources is the overview; the rest are destinations by type.
+  { group: "Library", items: [
+    { id: "sources", label: "Sources", navLabel: "Library", icon: "chart--relationship" },
     { id: "skills", label: "Skills", icon: "skill-level" },
-    { id: "library", label: "Knowledge", icon: "book" },
-    { id: "graph", label: "Graph", icon: "chart--network", under: "library" },
     { id: "harnesses", label: "Harnesses", icon: "flow" },
+  ] },
+  { group: "Workspace", items: [
+    { id: "library", label: "Knowledge", icon: "book" },
     { id: "health", label: "Checks", icon: "checkmark--outline" },
-    { id: "personas", label: "Personas", icon: "user--avatar" },
+    // The Workspace place (L3.10): structure by kind, summaries, projects.
+    { id: "workspace", label: "Workspace", icon: "folder", at: "library" },
+    // Personas were dropped (D278): their page stays reachable while workspaces take over in Settings.
+    { id: "personas", label: "Personas", icon: "user--avatar", at: "settings" },
   ] },
   { group: "Work", items: [
     { id: "projects", label: "Projects", icon: "roadmap" },
-    { id: "history", label: "History", icon: "recently-viewed" },
-    // Coordination (Stage L item L5.19, D247; DESIGN-L §2 place 6): live sessions, claims, handoffs.
-    { id: "coordination", label: "Coordination", icon: "partnership" },
-    // Devices (Stage L item L5.19, DESIGN-L §2 place 7): devices, sync, the home server, pairing, the recovery kit.
     { id: "devices", label: "Devices", icon: "devices" },
+    { id: "history", label: "History", icon: "recently-viewed", at: "projects" },
+    { id: "coordination", label: "Coordination", icon: "partnership", at: "projects" },
   ] },
-  { group: "Agents", items: [
+  { group: "Agent apps", items: [
     { id: "agents", label: "Agents", icon: "bot" },
   ] },
 ];
+
+/** The places a sidebar group draws as items: not views of another, not shown at another. */
+export const shownIn = (group: string): PlaceItem[] => PLACES.find((g) => g.group === group)?.items.filter((i) => !i.under && !i.at) ?? [];
+
+/** The Library group's Tools row: a view of Checks (`/health?tab=tools`), drawn under Library. */
+export const TOOLS_ITEM = "tools";
 
 const LABELS: Partial<Record<Place, string>> = {
   settings: "Settings", search: "Search", welcome: "Welcome", create: "New workspace", import: "Imports", merge: "Import into this workspace",
@@ -104,10 +122,10 @@ export const spaced = (label: string) => `${label} `;
  * The navigation item that is current at an address, or null when none is (Y-01, "Active state"):
  * a place's id; `agents:<app>` on one agent app; null on Imports, Import into this workspace, New
  * workspace, first run and an address with no place, which sit under no item. A view of a place
- * keeps that place: Graph keeps Knowledge, a skill's page keeps Skills, and Fixes and Tools are
- * addresses of Checks already.
+ * keeps that place: a skill's page keeps Skills, and Fixes is an address of Checks. Tools has its
+ * own row under Library. A place shown at another (History) makes that one current.
  */
-export function currentItem(path: string, search: { app?: unknown } = {}): string | null {
+export function currentItem(path: string, search: { app?: unknown; tab?: unknown } = {}): string | null {
   const name = path.replace(/^\//, "");
   if (name === "") return "home";
   if (name === "skill") return "skills";
@@ -115,7 +133,9 @@ export function currentItem(path: string, search: { app?: unknown } = {}): strin
   if (!isPlace(name) || name === "home") return null;
   if (name === "import" || name === "merge" || name === "create" || name === "welcome") return null;
   if (name === "agents") return typeof search.app === "string" && search.app ? `agents:${search.app}` : "agents";
-  return ITEMS.find((i) => i.id === name)?.under ?? name;
+  if (name === "health" && search.tab === "tools") return TOOLS_ITEM;
+  const item = ITEMS.find((i) => i.id === name);
+  return item?.under ?? item?.at ?? name;
 }
 
 /** One step of the breadcrumb. Every step but the last carries the way back to it. */

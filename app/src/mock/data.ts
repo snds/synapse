@@ -536,6 +536,19 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "project_timeline":
       return samplePast(String(p.path));
+    case "connected_apps":
+      return { warpcore: { here: true, remote: false, url: null } };
+    case "handled":
+      return { day: "2026-11-30", count: 3, items: ["Kept tools in Cursor", "Kept tools in Claude Code", "Ran the skills installer"] };
+    case "pause_state":
+    case "resume":
+      return { until: null };
+    case "pause":
+      return { until: new Date(Date.now() + 60 * 60_000).toISOString() };
+    case "helper":
+    case "helper_download":
+    case "helper_remove":
+      return { status: "ready", bytes: 1_120_000_000, size: 1_120_000_000, available: true, fits: true, shared: true, last_used: null, error: null, removed: null, down: false };
     case "web_base":
       return { blob: "https://github.com/sample/workspace/blob/", branch: "main", commit: "0123456789abcdef0123456789abcdef01234567" };
     case "project_connections":

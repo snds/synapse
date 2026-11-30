@@ -121,7 +121,7 @@ export const skillsLine = (s: TailoredSize): string => `${s.base_skills} base + 
 /** The line under the metrics: the closest persona, named only as context (D263). */
 export function closestLine(closest: { name: string }, runnerUp: { name: string | null } | null, added: number): string {
   const extra = runnerUp?.name && added > 0 ? `, plus ${added === 1 ? "one part" : `${added} parts`} from your answers` : "";
-  return `Closest starter persona: ${closest.name}${extra}.`;
+  return `Closest starter kit: ${closest.name}${extra}.`;
 }
 
 const STORE = "sy.interview.v1";

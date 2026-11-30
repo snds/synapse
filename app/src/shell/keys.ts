@@ -9,8 +9,6 @@ export type ShellKeys = {
   keys: () => void;
   settings: () => void;
   copyLink: () => void;
-  /** Opens or closes the chat, scoped to what's on screen (⌘J; SY-02, L1.3). */
-  chat?: () => void;
 };
 
 /** True when a key press is typing: in a field, an editor, or anything inside a dialog, menu or popover. */
@@ -34,9 +32,6 @@ export function useShellKeys(actions: ShellKeys): void {
         // ⌘, opens Settings, as in every Mac app.
         e.preventDefault();
         a.settings();
-      } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && a.chat) {
-        e.preventDefault();
-        a.chat();
       } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "c") {
         e.preventDefault();
         a.copyLink();

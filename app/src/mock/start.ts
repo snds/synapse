@@ -291,7 +291,7 @@ export function startApi(method: string, p: Record<string, unknown>): unknown {
     case "start_plan": {
       const start = String(p.start ?? "");
       const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : "";
-      if (start !== "blank" && !options.personas.some((x) => x.id === start)) throw new Error(`no starter persona ${start}`);
+      if (start !== "blank" && !options.personas.some((x) => x.id === start)) throw new Error(`no starter kit ${start}`);
       const plan = structuredClone(start === "blank" ? blank : designer);
       plan.named = !!name;
       if (name) plan.spec.name = name;

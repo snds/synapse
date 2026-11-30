@@ -14,7 +14,7 @@ import {
 import { projectChecksQuery } from "@/lib/engine";
 import { ListRead } from "@/shared/list-states";
 import { hrefTo } from "@/shell/nav";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { AskAbout } from "@/shared/AskAbout";
 import { cameFrom, kindLabel, kindOne, looseAsks, shownKind, summaryWords, treeRows, type TreeRow } from "./model";
 import { itemsQuery, structureQuery } from "./queries";
 import { Inset, WorkspaceHead } from "./WorkspaceView";
@@ -51,7 +51,6 @@ function Kinds({ rows, kind, folder, source }: { rows: TreeRow[]; kind: string; 
 /** Files that sit outside every project in the projects area: one banner, with the way to ask about them. */
 function Misplaced() {
   const q = useQuery(projectChecksQuery());
-  const chat = useChat();
   const loose = looseAsks(q.data?.projects ?? []);
   if (loose.length === 0) return null;
   const files = loose.flatMap((a) => a.refs);
@@ -61,7 +60,7 @@ function Misplaced() {
       tone="info"
       title={n === 1 ? "1 file is in the wrong place" : `${n} files are in the wrong place`}
       body={loose.length === 1 ? `${loose[0].question} ${loose[0].fix}` : loose.map((a) => a.question).join(" ")}
-      action={<Button variant="secondary" onClick={() => chat.setOpen(true)}>Ask about this</Button>}
+      action={<AskAbout question={loose.length === 1 ? `${loose[0].question} ${loose[0].fix}` : loose.map((a) => a.question).join(" ")} />}
     />
   );
 }

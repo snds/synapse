@@ -149,7 +149,7 @@ fn web_url(location: &str, git_ref: Option<&str>, path: &str) -> String {
 pub fn bundle(catalog: &Catalog, key: &str) -> Result<Bundle, String> {
     let p = catalog
         .persona(key)
-        .ok_or_else(|| format!("no starter persona {key}"))?;
+        .ok_or_else(|| format!("no starter kit {key}"))?;
     let base = catalog.base().filter(|b| b.number != p.number);
     let mut out = Bundle {
         id: p.id.clone(),

@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-11-25",
+ "updated": "2026-11-30",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -288,6 +288,22 @@
    "path": "app/src/lib/approvals.ts",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/ask.test.ts",
+   "kinds": {
+    "mention": 2,
+    "path": 4
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/lib/ask.ts",
+   "kinds": {
+    "mention": 1,
+    "path": 2
    }
   },
   {
@@ -717,6 +733,20 @@
    "path": "app/src/places/workspace/route.test.ts",
    "kinds": {
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/AskAbout.tsx",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/shared/combine.ts",
+   "kinds": {
+    "mention": 1
    }
   },
   {

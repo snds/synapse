@@ -20,7 +20,7 @@ import { decidedWords, edgeLines, fixPrompt, holdSource, nodeChatScope, nodeFact
 import { clock } from "@/lib/harness-run";
 import type { HarnessRow } from "@/lib/harnesses";
 import { api, fileQuery } from "@/lib/engine";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { AskAbout } from "@/shared/AskAbout";
 import { useOpenPeek } from "@/shared/peek/open";
 import { itemQuery } from "@/places/workspace/queries";
 
@@ -71,7 +71,6 @@ function Edges({ graph, node }: { graph: HarnessGraph; node: HarnessNode }) {
 
 /** Open the file (a peek over the diagram) and Ask about this (the chat, scoped to the node). */
 function Actions({ node, harness, harnessFile }: { node: HarnessNode; harness: string; harnessFile?: string | null }) {
-  const chat = useChat();
   const openPeek = useOpenPeek();
   const scope = nodeChatScope(node, { id: harness, file: harnessFile });
   return (
@@ -81,9 +80,7 @@ function Actions({ node, harness, harnessFile }: { node: HarnessNode; harness: s
           <Icon name="document" /> Open the file
         </Button>
       )}
-      <Button variant="outline" block disabled={!scope} disabledReason={scope ? undefined : "This node has no file in the workspace to ask about."} onClick={() => scope && chat.ask(scope)}>
-        <Icon name="chat" /> Ask about this
-      </Button>
+      <AskAbout variant="outline" block scope={scope} disabledReason="This node has no file in the workspace to ask about." />
     </div>
   );
 }
@@ -158,7 +155,6 @@ export function GatePanel({ graph, node, hold, run, work, harness, harnessFile }
   harnessFile?: string | null;
 }) {
   const queries = useQueryClient();
-  const chat = useChat();
   const [overriding, setOverriding] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const decide = useMutation({
@@ -186,9 +182,9 @@ export function GatePanel({ graph, node, hold, run, work, harness, harnessFile }
               It meets this
             </Button>
           ) : (
-            <Button variant="needs-you" disabled={!fixScope} disabledReason={fixScope ? undefined : "The run wrote no file in the workspace for the chat to start from."} onClick={() => fixScope && chat.ask(fixScope)}>
+            <AskAbout variant="needs-you" scope={fixScope} disabledReason="The run wrote no file in the workspace for an agent to start from.">
               Fix with the agent
-            </Button>
+            </AskAbout>
           )
         }
         secondaryAction={

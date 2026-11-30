@@ -51,9 +51,10 @@ jobs:
     # Every push already ran these; the nightly is for the other systems.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    # 60, not 40: since the image moved to Ubuntu 26.04 the package mirror can stall for minutes
-    # (2026-10-26: the apt step alone took 33 minutes and the job was cancelled).
-    timeout-minutes: 60
+    # 80, not 60: since the image moved to Ubuntu 26.04 the package mirror can stall for minutes
+    # (2026-10-26: the apt step alone took 33 minutes), and on 2026-11-29 a full run reached npm test
+    # at 60 minutes and was cancelled with every step passing so far.
+    timeout-minutes: 80
     env:
       # Line tables only: full debug info for the whole workspace plus Tauri filled the runner's
       # disk (No space left on device, building sy-app).

@@ -1246,6 +1246,65 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::views::backlinks(&ix, path).map_err(failed)?)
                 .map_err(failed)
         }
+        // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
+        "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // G14: Settings › About › Remove. The list of what goes, then the removal; the service
+        // quits once it has answered, and the app moves itself to the Trash.
+        "remove_plan" => Ok(crate::remove::plan()),
+        "remove_apply" => {
+            let keep = req
+                .params
+                .get("keep_data")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let done = crate::remove::apply(keep).map_err(failed)?;
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                std::process::exit(0);
+            });
+            Ok(done)
+        }
+        // G13: the glance Warpcore's phone app shows in its Workspace section. Counts only.
+        "glance" => Ok(crate::glance::shape(
+            &crate::glance::gather(shared),
+            chrono::Utc::now().timestamp(),
+        )),
+        // G10: what upkeep did on its own today, for the tray's quiet line.
+        "handled" => {
+            let dir = crate::settings::data_dir().ok_or_else(|| failed("no home folder"))?;
+            serde_json::to_value(crate::handled::today(&dir, chrono::Local::now())).map_err(failed)
+        }
+        // Run checks now, from the tray's More menu: a fresh run replaces the cached one.
+        "run_checks" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let report = sy_check::run(&ix).map_err(failed)?;
+            drop(ix);
+            let count = report.issues.len();
+            *shared.checks.lock().map_err(failed)? = Some(report);
+            Ok(json!({"issues": count}))
+        }
+        // Pause from the tray's More menu: it always ends by itself (board TrayMore).
+        "pause_state" => Ok(json!({"until": crate::pause::until()})),
+        "pause" => {
+            let minutes = req
+                .params
+                .get("minutes")
+                .and_then(Value::as_i64)
+                .unwrap_or(60);
+            let until = crate::pause::pause(minutes).map_err(failed)?;
+            Ok(json!({"until": until}))
+        }
+        "resume" => {
+            crate::pause::resume().map_err(failed)?;
+            Ok(json!({"until": null}))
+        }
+        // Settings › Helper model and the tray's helper row (tray design G6).
+        "helper" | "helper_download" | "helper_remove" => match req.method.as_str() {
+            "helper" => crate::helper::current(),
+            "helper_download" => crate::helper::download(),
+            _ => crate::helper::remove(),
+        }
+        .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e)),
         // Where the workspace's files open on the web, for links that work on a phone (D107).
         "web_base" => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();

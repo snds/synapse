@@ -23,7 +23,7 @@ import { api } from "@/lib/engine";
 import type { OverlapRecord } from "@/lib/combine";
 import { ListRead } from "@/shared/list-states";
 import { useOpenPeek } from "@/shared/peek/open";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { useCombine } from "@/shared/combine";
 import { ChecksHead } from "../ChecksView";
 import { cleanupQuery } from "./queries";
 import {
@@ -139,7 +139,7 @@ export function CleanupView({ group }: { group?: string }) {
   const frame = useAppFrame();
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const chat = useChat();
+  const drafting = useCombine();
   const openPeek = useOpenPeek();
   const q = useCleanup();
   const scan = q.data?.scan;
@@ -153,6 +153,8 @@ export function CleanupView({ group }: { group?: string }) {
   }, [scan, off]);
   const setTicks = (next: Set<string>) => setOff(new Set(findings.filter((f) => tickable(f) && !next.has(f.id)).map((f) => f.id)));
   const pick = chosen(ticks, findings);
+  // The finding whose combined item an agent is drafting: its row shows the wait.
+  const draftingId = findings.find((f) => f.remedy.kind === "combine" && (f.remedy.overlap as OverlapRecord).id === drafting.busy)?.id ?? null;
   const open = scan ? openGroup(scan.groups, group) : undefined;
   const refresh = () => Promise.all(REFRESH.map((key) => queries.invalidateQueries({ queryKey: [key] })));
 
@@ -186,7 +188,7 @@ export function CleanupView({ group }: { group?: string }) {
 
   const act = (f: CleanupFinding) => {
     if (f.remedy.kind === "combine") {
-      chat.combine(f.remedy.overlap as OverlapRecord);
+      drafting.combine(f.remedy.overlap as OverlapRecord);
       return;
     }
     if (f.remedy.kind === "sources") {
@@ -263,7 +265,7 @@ export function CleanupView({ group }: { group?: string }) {
                     </ul>
                   </section>
                   <div className="flex min-w-0 flex-col gap-8">
-                    {open && <GroupItems g={open} items={findings.filter((f) => f.group === open.key)} busy={busy} onKeep={keep} onAct={act} />}
+                    {open && <GroupItems g={open} items={findings.filter((f) => f.group === open.key)} busy={busy ?? draftingId} onKeep={keep} onAct={act} />}
                     <Settle holding={q.data?.holding} busy={busy} onMark={mark} />
                   </div>
                 </div>

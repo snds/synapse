@@ -3,8 +3,8 @@ import type { IconName } from "@unicron/ui";
 export type SettingsSection =
   | "profile" | "region" | "appearance" | "notifications"
   | "workspaces" | "rules" | "upkeep"
-  | "accounts" | "signins" | "access" | "integrations" | "costs" | "plugins"
-  | "device" | "about";
+  | "connected" | "accounts" | "signins" | "access" | "integrations" | "costs" | "plugins"
+  | "device" | "helper" | "about";
 
 /**
  * Settings' sections (D150), by what a person is looking for rather than where a value is stored:
@@ -26,6 +26,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
     { id: "upkeep", label: "Upkeep", icon: "health-cross", keywords: "setup installers scan maintenance doctor schedule" },
   ] },
   { group: "Connections", items: [
+    { id: "connected", label: "Connected apps", icon: "link", keywords: "warpcore apps together pair" },
     { id: "accounts", label: "Accounts and repos", icon: "password", keywords: "github gitlab bitbucket git login access" },
     { id: "signins", label: "Agent sign-ins", icon: "login", keywords: "claude code codex cursor gemini copilot sign in login connect writer suggestions haiku" },
     { id: "access", label: "Identities and access", icon: "group--security", keywords: "identities rules walls tester explain activity audit log policy tokens credentials" },
@@ -35,6 +36,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
   ] },
   { group: "This device", items: [
     { id: "device", label: "Device and security", icon: "laptop", keywords: "start login lock touch id" },
+    { id: "helper", label: "Helper model", icon: "machine-learning-model", keywords: "local model ai download offline borrow cloud repair" },
     { id: "about", label: "About", icon: "information", keywords: "version update updates check restart reload build channel" },
   ] },
 ];

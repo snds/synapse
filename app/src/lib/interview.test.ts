@@ -45,8 +45,8 @@ test("The setup's table and metrics read as SY-84 draws them", () => {
   assert.equal(shortCount(940), "940");
   assert.equal(shortCount(12_400), "12k");
   assert.equal(skillsLine({ skills: 16, base_skills: 5, sources: 7, licensed: true, added_defaults: [] }), "5 base + 11 for you");
-  assert.equal(closestLine({ name: "Designer or design lead" }, { name: "Solo developer" }, 2), "Closest starter persona: Designer or design lead, plus 2 parts from your answers.");
-  assert.equal(closestLine({ name: "Everyday agent user" }, null, 0), "Closest starter persona: Everyday agent user.");
+  assert.equal(closestLine({ name: "Designer or design lead" }, { name: "Solo developer" }, 2), "Closest starter kit: Designer or design lead, plus 2 parts from your answers.");
+  assert.equal(closestLine({ name: "Everyday agent user" }, null, 0), "Closest starter kit: Everyday agent user.");
 });
 
 test("A saved interview comes back; storage that refuses never stops it", () => {
