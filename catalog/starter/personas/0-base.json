@@ -3,7 +3,7 @@
   "id": "base",
   "number": 0,
   "name": "The common base",
-  "summary": "What every starter persona gets.",
+  "summary": "What every starter kit gets.",
   "method": "None",
   "filing": "None",
   "gate": "Done means checked",

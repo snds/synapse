@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "The public sources the starter personas draw from (Stage L item L6.4; plan 18a \u00a76). Each is pinned in catalog.lock by `sy catalog pin`.",
+  "description": "The public sources the starter kits draw from (Stage L item L6.4; plan 18a \u00a76). Each is pinned in catalog.lock by `sy catalog pin`.",
   "sources": [
     {
       "id": "anthropics-skills",

@@ -153,7 +153,7 @@ export function Preview({ pick }: { pick: string }) {
         line={p ? summary(p.files, dest, git) : interview ? "Your tailored setup." : (persona?.name ?? (pick === "blank" ? "A blank workspace." : pick))}
       />
       {options.data && !interview && !isPick(pick, options.data) ? (
-        <EmptyState overline="Start // not found" title={`No starter persona called ${pick}.`} body="Pick one of the nine." actionLabel="See the personas" onAction={() => void navigate({ to: PATH, search: { view: "personas" } })} />
+        <EmptyState overline="Start // not found" title={`No starter kit called ${pick}.`} body="Pick one of the nine." actionLabel="See the kits" onAction={() => void navigate({ to: PATH, search: { view: "personas" } })} />
       ) : !given ? (
         <form
           className="flex max-w-180 flex-wrap items-end gap-3"

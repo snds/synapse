@@ -4,6 +4,7 @@
 #   bash scripts/rebuild-mac.sh [--trust <tool>]
 #
 # Steps: quit the running app and service, pull main here and in the workspace, build the CLI,
+# install the app's packages (npm ci),
 # build the app bundle, sign it (scripts/sign-mac.py), install it to ~/Applications/<name>.app
 # (ditto to a temp sibling, then renamed over the old copy), open the installed copy and wait
 # until it runs. The app never runs from the build output, so a later build can't rewrite it. The
@@ -54,6 +55,10 @@ step "pull main"
 git -C "$repo" switch main && git -C "$repo" pull --ff-only || stop
 step "build the CLI"
 (cd "$repo" && cargo build -p sy) || stop
+step "install the app's packages"
+# A clean install from the lockfile every time: a fresh clone has none, and packages left from an
+# older main (a new Unicron build, say) make the type check fail in nearly every file.
+(cd "$repo/app" && npm ci --no-audit --no-fund) || stop
 step "build the app"
 (cd "$repo/app" && npm run tauri build -- --bundles app) || stop
 [ -d "$app" ] || { echo "no bundle at $app" >&2; stop; }

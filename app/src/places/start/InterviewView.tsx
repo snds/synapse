@@ -1,7 +1,7 @@
 // The interview (Stage L item L6.2; plan 18 §7.2, D243, D263; SY-82, SY-84).
 // - The interview (SY-82): the live chat first, the question being asked always last, right above
 //   the box to answer it; on the right, progress three ways (question n of 7, a bar, minutes left),
-//   every topic of the script, and the follow-ups so far. "Skip to starter personas" stays in the
+//   every topic of the script, and the follow-ups so far. "Skip to starter kits" stays in the
 //   footer (D263).
 // - The tailored setup (SY-84): a table of each part, what it gives, and the answer it came from;
 //   the setup's size on the right; the closest persona named only as context. No persona pick.
@@ -153,7 +153,7 @@ export function Interview() {
       footer={
         <>
           <p className="type-caption flex-1 text-text-secondary">Answers stay on this Mac · skip any question</p>
-          <Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "personas" } })}>Skip to starter personas</Button>
+          <Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "personas" } })}>Skip to starter kits</Button>
         </>
       }
     >
@@ -178,7 +178,7 @@ export function Interview() {
             )}
             {suggested && !done && (
               <div className="flex flex-wrap items-center gap-3">
-                <p className="type-caption flex-1 text-text-secondary">Closest starter persona so far: {suggested.name}</p>
+                <p className="type-caption flex-1 text-text-secondary">Closest starter kit so far: {suggested.name}</p>
                 <Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "preview", pick: suggested.id } })}>Use {suggested.name}</Button>
               </div>
             )}

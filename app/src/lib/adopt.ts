@@ -2,7 +2,7 @@
 // opens the gate over wherever it was started (a source's tree, the listener's inbox, the chat).
 // The gate lists every file the item would write, the checks (hidden text, the skill scan, the
 // licence, where it lands, the pin), and anything that comes with it: each hook, MCP server and
-// script is off until the person ticks it. One action, "Adopt", saves one proposal.
+// script is off until the person ticks it. One action, "Review changes", saves one proposal.
 //
 // These are the plain parts, so `npm test` checks them with no browser: the rows and words SY-26
 // shows, and whether Adopt can be pressed. The engine is `sy_source::adopt`; the service's methods
@@ -186,9 +186,9 @@ export function adoptBlocked(g: Gate, yes: ReadonlySet<string>): string | null {
   return null;
 }
 
-/** The confirm button's label. */
-export function adoptLabel(g: Gate): string {
-  return g.update ? "Update" : "Adopt";
+/** The confirm button's label: it saves a proposal, so it says what comes next (Sean, canvas v66). */
+export function adoptLabel(_g: Gate): string {
+  return "Review changes";
 }
 
 // The gate is one layer for the whole app (the shell draws it); anything can open it.
