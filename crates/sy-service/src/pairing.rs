@@ -171,6 +171,30 @@ pub fn devices(store: &Store) -> Result<Value, String> {
     }))
 }
 
+/// The devices this workspace syncs with, for another app's glance (G13): (name, is a phone, is
+/// this one). Removed devices are left out; none when there is no hub yet.
+pub fn device_names() -> Vec<(String, bool, bool)> {
+    let Ok(store) = store() else {
+        return Vec::new();
+    };
+    roster::devices(&store)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| !d.removed)
+        .map(|d| {
+            let phone = d.scope == roster::Scope::Phone;
+            (d.name.unwrap_or(d.device), phone, d.this)
+        })
+        .fold(Vec::new(), |mut seen: Vec<(String, bool, bool)>, d| {
+            // One row per device, though it may hold more than one key.
+            match seen.iter_mut().find(|s| s.0 == d.0) {
+                Some(s) => s.2 |= d.2,
+                None => seen.push(d),
+            }
+            seen
+        })
+}
+
 /// Removes a device from every device (L5.18): its key stops working everywhere, its leases are
 /// dropped, the relay takes it out, and the recovery kit stops vouching for it.
 pub fn remove(store: &Store, device: &str) -> Result<Value, String> {

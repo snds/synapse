@@ -1248,6 +1248,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
         "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // G13: the glance Warpcore's phone app shows in its Workspace section. Counts only.
+        "glance" => Ok(crate::glance::shape(
+            &crate::glance::gather(shared),
+            chrono::Utc::now().timestamp(),
+        )),
         // G10: what upkeep did on its own today, for the tray's quiet line.
         "handled" => {
             let dir = crate::settings::data_dir().ok_or_else(|| failed("no home folder"))?;
