@@ -16,7 +16,6 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     { keys: [keys("⌘,")], does: "Open Settings" },
     { keys: [keys("⌘\\")], does: "Collapse or open the sidebar" },
     { keys: [keys("⌘⇧C")], does: "Copy a link to what's on screen" },
-    { keys: [keys("⌘J")], does: "Open or close the chat, about what's on screen" },
   ] },
   { title: "In a note", rows: [
     { keys: [keys("⌘S")], does: "Save" },
