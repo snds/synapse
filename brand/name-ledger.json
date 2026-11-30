@@ -193,6 +193,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/contrast-exceptions.json",
+   "kinds": {
+    "mention": 9
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/generated/CommitGuard.ts",
    "kinds": {
     "mention": 1
