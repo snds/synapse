@@ -1,0 +1,21 @@
+# Findings checked by hand and found to be test or demo values, never real credentials.
+# Each group says why. A real secret is never listed here: it is revoked and rotated instead.
+
+# A fixed test vector written by sy-hub tests, for tests only (audit 2026-11-30).
+3c5ec32fbd7b659a801938699889869c1f978881:pwa/src/restore/vector.json:generic-api-key:17
+3c5ec32fbd7b659a801938699889869c1f978881:pwa/src/restore/vector.json:generic-api-key:7
+
+# A test PUBLIC signing key; nothing secret (audit 2026-11-30).
+2535d666443c13c842fd9d41115e45f87b7253ec:relay/tests/fixtures/tauri-signer-test.pub:generic-api-key:1
+
+# Adopt scanner test: a made-up AWS-shaped key the scanner must flag (audit 2026-11-30).
+923021428b040b7c014231c628db3423d5ee9b01:crates/sy-source/src/adopt/tools.rs:aws-access-token:386
+
+# Service tests: made-up keys, including an obviously fake OPENAI_API_KEY (audit 2026-11-30).
+425ccb5ffc46e9440eeb2cd80e6b8a85028159bc:crates/sy-service/src/gather/tests.rs:generic-api-key:411
+c4a82bae3fd9811125170a0522ad19b53fd2675f:crates/sy-service/src/bridge/tests.rs:generic-api-key:418
+
+# The app mock: made-up pairing and data keys (audit 2026-11-30).
+1265999d02cc3a5ed6062986d7b89a2c5570e894:app/src/mock/pairing.ts:generic-api-key:12
+1265999d02cc3a5ed6062986d7b89a2c5570e894:app/src/mock/pairing.ts:generic-api-key:15
+425ccb5ffc46e9440eeb2cd80e6b8a85028159bc:app/src/mock/data.ts:generic-api-key:346
