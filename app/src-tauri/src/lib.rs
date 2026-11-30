@@ -139,6 +139,7 @@ const ALLOWED: &[&str] = &[
     "helper_remove",
     "pause_state",
     "run_checks",
+    "handled",
     "pause",
     "resume",
     "open_url",

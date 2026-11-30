@@ -118,6 +118,8 @@ export function TrayView() {
   const week = lastWeek?.issued && sameDay(Date.parse(lastWeek.issued), Date.now()) && lastWeek.issued !== seenWeek
     ? { fixed: lastWeek.cleared_count, added: lastWeek.new_count, waiting: lastWeek.waiting }
     : undefined;
+  // G10: what upkeep did on its own today, read every ten minutes.
+  const handled = useQuery({ queryKey: ["handled"], queryFn: () => api<{ count: number }>("handled"), refetchInterval: 10 * 60_000, retry: false }).data;
   const helper = useQuery({ queryKey: ["helper"], queryFn: () => api<HelperView>("helper"), refetchInterval: 60 * 60_000, retry: false }).data;
   // A service row's action runs here; the rest open the window.
   const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
@@ -136,6 +138,7 @@ export function TrayView() {
     helperDown: helper?.down === true,
     paused: pausedUntil && pausedUntil > Date.now() ? clock(pausedUntil) : undefined,
     week,
+    handled: handled?.count,
   });
   // Opening the week clears it from the tray on this device.
   const actRow = (r: TrayRow) => {
@@ -193,6 +196,13 @@ export function TrayView() {
             {m.quiet.map((r) => <Row key={r.title} r={r} act={() => actRow(r)} />)}
           </ul>
         ) : null}
+        {m.handled && (
+          <button type="button" onClick={() => open({ to: "/settings", search: { section: "upkeep" } })} className="type-support mt-1 flex h-8 w-full items-center gap-2 rounded-full px-2.5 text-left text-muted-foreground hover:bg-accent">
+            <Icon name="clean" />
+            <span className="flex-1">{m.handled}</span>
+            <Icon name="chevron--right" />
+          </button>
+        )}
       </div>
     </div>
   );

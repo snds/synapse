@@ -1248,6 +1248,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
         "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // G10: what upkeep did on its own today, for the tray's quiet line.
+        "handled" => {
+            let dir = crate::settings::data_dir().ok_or_else(|| failed("no home folder"))?;
+            serde_json::to_value(crate::handled::today(&dir, chrono::Local::now())).map_err(failed)
+        }
         // Run checks now, from the tray's More menu: a fresh run replaces the cached one.
         "run_checks" => {
             let ix = shared.index.lock().map_err(failed)?;

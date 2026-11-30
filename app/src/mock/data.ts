@@ -538,6 +538,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return samplePast(String(p.path));
     case "connected_apps":
       return { warpcore: { here: true, remote: false } };
+    case "handled":
+      return { day: "2026-11-30", count: 3, items: ["Kept tools in Cursor", "Kept tools in Claude Code", "Ran the skills installer"] };
     case "pause_state":
     case "resume":
       return { until: null };

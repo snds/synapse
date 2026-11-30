@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrayWindow, linearEnding, row, trayModel, weekRow, type TrayInput } from "./model.ts";
+import { handledLine, isTrayWindow, linearEnding, row, trayModel, weekRow, type TrayInput } from "./model.ts";
 import type { Need } from "../../shared/needs-you.ts";
 
 const fixes: Need = {
@@ -94,4 +94,11 @@ test("on digest day the week is one quiet row that opens the digest (G16)", () =
   assert.equal(m.title, "All good");
   assert.deepEqual(m.quiet.map((r) => r.detail), ["4 fixed, 1 new, nothing waiting"]);
   assert.deepEqual(weekRow({ fixed: 0, added: 2, waiting: 3 }).action.go, { to: "/health", search: { tab: "digest" } });
+});
+
+test("what upkeep did on its own is one quiet line, and nothing when it did nothing (G10)", () => {
+  assert.equal(trayModel({ ...idle, handled: 3 }).handled, "Handled 3 things today");
+  assert.equal(handledLine(1), "Handled 1 thing today");
+  assert.equal(trayModel(idle).handled, null);
+  assert.equal(trayModel({ ...idle, handled: 2, unreachable: true }).handled, null);
 });

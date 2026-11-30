@@ -32,7 +32,12 @@ export type TrayModel = {
   stopped: boolean;
   /** Paused: the round Resume button shows beside the title. */
   paused: boolean;
+  /** G10: one quiet line for what was done on its own today; null when nothing was. */
+  handled: string | null;
 };
+
+/** G10's words: "Handled 3 things today". */
+export const handledLine = (n: number | undefined): string | null => (n ? `Handled ${n} ${n === 1 ? "thing" : "things"} today` : null);
 
 export type TrayInput = {
   /** What waits, first by priority, then the rest (shared/needs-you.ts). */
@@ -54,6 +59,8 @@ export type TrayInput = {
   helperDown?: boolean;
   /** Paused from More: when it resumes, as the clock writes it. */
   paused?: string;
+  /** What upkeep did on its own today (G10). */
+  handled?: number;
   /** Digest day (G16): the week just closed, until it's opened. */
   week?: { fixed: number; added: number; waiting: number };
 };
@@ -136,12 +143,12 @@ export function trayModel(i: TrayInput): TrayModel {
   // stop within the hour.
   if (i.service?.state === "keeps-stopping") {
     const repair: TrayRow = { tone: "urgent", title: `Repair ${i.name}`, detail: "Sets up the login item again, then restarts", action: { label: "Repair", go: { service: "repair" } } };
-    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], quiet: [], dot: "urgent", icon: "unreachable", stopped: true, paused: false };
+    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], quiet: [], dot: "urgent", icon: "unreachable", stopped: true, paused: false, handled: null };
   }
   if (i.unreachable || i.service?.state === "stopped") {
     const at = i.service?.state === "stopped" ? i.service.at : undefined;
     const restart: TrayRow = { tone: "urgent", title: at ? `The service stopped at ${at}` : "The service isn't running", detail: "", action: { label: "Restart", go: { service: "restart" } } };
-    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], quiet: [], dot: "urgent", icon: "unreachable", stopped: true, paused: false };
+    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], quiet: [], dot: "urgent", icon: "unreachable", stopped: true, paused: false, handled: null };
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
   const rows = [...needs.map(row), ...(i.linear ? [signinRow(i.linear)] : [])].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
@@ -149,13 +156,13 @@ export function trayModel(i: TrayInput): TrayModel {
   const icon: IconState = i.worst === "critical" || i.worst === "high" ? "critical" : i.worst === "medium" || i.worst === "low" ? "warnings" : "good";
   const dot = rows.length === 0 || rows[0].tone === "quiet" ? null : rows[0].tone;
   // Paused: the title says so and when it ends. What waits still shows; nothing new taps you.
-  if (i.paused) return { title: "Paused", sub: `Resumes at ${i.paused}`, rows, quiet, dot, icon, stopped: false, paused: true };
+  if (i.paused) return { title: "Paused", sub: `Resumes at ${i.paused}`, rows, quiet, dot, icon, stopped: false, paused: true, handled: handledLine(i.handled) };
   if (rows.length === 0) {
-    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, quiet, dot, icon, stopped: false, paused: false };
+    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, quiet, dot, icon, stopped: false, paused: false, handled: handledLine(i.handled) };
   }
   // The count of things, not of kinds: what a person would tick off.
   const things = needs.reduce((n, x) => n + x.count, 0) + (i.linear ? 1 : 0);
-  return { title: `${things} for you`, sub: "Most urgent first", rows, quiet, dot, icon, stopped: false, paused: false };
+  return { title: `${things} for you`, sub: "Most urgent first", rows, quiet, dot, icon, stopped: false, paused: false, handled: handledLine(i.handled) };
 }
 
 /** The address of the popover's own window: the app loads `index.html?view=tray` there. */
