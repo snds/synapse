@@ -140,6 +140,8 @@ const ALLOWED: &[&str] = &[
     "pause_state",
     "run_checks",
     "handled",
+    // G14: what Remove takes out. The removal itself is `remove_and_quit`, never the window's.
+    "remove_plan",
     "pause",
     "resume",
     "open_url",
@@ -468,6 +470,53 @@ fn service_seen(app: &tauri::AppHandle, f: impl FnOnce(&mut service_health::Heal
         std::thread::spawn(|| {
             sy_service::notices::post_from_app(sy_service::notices::STOPPED, &json!({}))
         });
+    }
+}
+
+/// G14: Settings › About › Remove. The service undoes what it added and quits; then the app
+/// moves its own bundle to the Trash (Mac) or opens the system's app list (Windows) and quits.
+/// An error leaves everything running, with the reason for the dialog.
+#[tauri::command]
+async fn remove_and_quit(app: tauri::AppHandle, keep_data: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        connect("app-remove")?.call("remove_apply", json!({"keep_data": keep_data}))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    remove_bundle();
+    app.exit(0);
+    Ok(())
+}
+
+/// The app's own copy, gone the system's way. A failure only leaves the app for the person to
+/// delete; everything it added is out already.
+fn remove_bundle() {
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = std::env::current_exe().ok().and_then(|e| {
+        e.ancestors()
+            .find(|p| p.extension().is_some_and(|x| x == "app"))
+            .map(PathBuf::from)
+    }) && let Some(home) = std::env::var_os("HOME")
+    {
+        let trash = PathBuf::from(home).join(".Trash");
+        let name = bundle.file_name().map(PathBuf::from).unwrap_or_default();
+        let mut to = trash.join(&name);
+        if to.exists() {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            to = trash.join(format!("{} {secs}", name.display()));
+        }
+        if let Err(e) = std::fs::rename(&bundle, &to) {
+            eprintln!("remove: couldn't move the app to the Trash: {e}");
+        }
+    }
+    #[cfg(windows)]
+    {
+        // Windows removes an installed app itself: open its list, where this one is.
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", "ms-settings:appsfeatures"])
+            .spawn();
     }
 }
 
@@ -1011,6 +1060,7 @@ pub fn run() {
         .manage(OpenedLink::default())
         .invoke_handler(tauri::generate_handler![
             api,
+            remove_and_quit,
             take_link,
             approvals_list,
             approvals_answer,

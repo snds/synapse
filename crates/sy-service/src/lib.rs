@@ -90,6 +90,7 @@ pub mod project_checks;
 pub mod recovery;
 pub mod region;
 pub mod remote;
+pub mod remove;
 pub mod research;
 pub mod resume;
 pub mod reviewed;
