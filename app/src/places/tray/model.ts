@@ -30,6 +30,8 @@ export type TrayModel = {
   icon: IconState;
   /** Whether the service can't be reached: the popover says so and offers one way out. */
   stopped: boolean;
+  /** Paused: the round Resume button shows beside the title. */
+  paused: boolean;
 };
 
 export type TrayInput = {
@@ -50,6 +52,8 @@ export type TrayInput = {
   linear?: { day: string; ended: boolean };
   /** The helper model hasn't run for a day (G6). */
   helperDown?: boolean;
+  /** Paused from More: when it resumes, as the clock writes it. */
+  paused?: string;
 };
 
 /** G6: the one notice the helper ever shows. Jobs keep working without it, so it never raises the dot. */
@@ -124,24 +128,26 @@ export function trayModel(i: TrayInput): TrayModel {
   // stop within the hour.
   if (i.service?.state === "keeps-stopping") {
     const repair: TrayRow = { tone: "urgent", title: `Repair ${i.name}`, detail: "Sets up the login item again, then restarts", action: { label: "Repair", go: { service: "repair" } } };
-    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], quiet: [], dot: "urgent", icon: "unreachable", stopped: true };
+    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], quiet: [], dot: "urgent", icon: "unreachable", stopped: true, paused: false };
   }
   if (i.unreachable || i.service?.state === "stopped") {
     const at = i.service?.state === "stopped" ? i.service.at : undefined;
     const restart: TrayRow = { tone: "urgent", title: at ? `The service stopped at ${at}` : "The service isn't running", detail: "", action: { label: "Restart", go: { service: "restart" } } };
-    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], quiet: [], dot: "urgent", icon: "unreachable", stopped: true };
+    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], quiet: [], dot: "urgent", icon: "unreachable", stopped: true, paused: false };
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
   const rows = [...needs.map(row), ...(i.linear ? [signinRow(i.linear)] : [])].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
   const quiet = i.helperDown ? [HELPER_ROW] : [];
   const icon: IconState = i.worst === "critical" || i.worst === "high" ? "critical" : i.worst === "medium" || i.worst === "low" ? "warnings" : "good";
   const dot = rows.length === 0 || rows[0].tone === "quiet" ? null : rows[0].tone;
+  // Paused: the title says so and when it ends. What waits still shows; nothing new taps you.
+  if (i.paused) return { title: "Paused", sub: `Resumes at ${i.paused}`, rows, quiet, dot, icon, stopped: false, paused: true };
   if (rows.length === 0) {
-    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, quiet, dot, icon, stopped: false };
+    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, quiet, dot, icon, stopped: false, paused: false };
   }
   // The count of things, not of kinds: what a person would tick off.
   const things = needs.reduce((n, x) => n + x.count, 0) + (i.linear ? 1 : 0);
-  return { title: `${things} for you`, sub: "Most urgent first", rows, quiet, dot, icon, stopped: false };
+  return { title: `${things} for you`, sub: "Most urgent first", rows, quiet, dot, icon, stopped: false, paused: false };
 }
 
 /** The address of the popover's own window: the app loads `index.html?view=tray` there. */

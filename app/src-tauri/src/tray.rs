@@ -122,6 +122,7 @@ pub fn start(app: &AppHandle, name: &str) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &quit])?;
     TrayIconBuilder::with_id(ICON)
         .icon(image(Level::Good))
+        .icon_as_template(sy_service::icon::template(Level::Good))
         .tooltip(name)
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -204,11 +205,18 @@ pub fn tray_quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// Sets the icon to match what the popover says.
+/// Sets the icon to match what the popover says, and the tooltip to say it in words (board Icon:
+/// the tooltip always says it, so the mark never has to).
 #[tauri::command]
-pub fn tray_icon(app: AppHandle, level: String, dot: Option<String>) {
+pub fn tray_icon(app: AppHandle, level: String, dot: Option<String>, words: Option<String>) {
     if let Some(t) = app.tray_by_id(ICON) {
-        let _ = t.set_icon(Some(image(level_for(&level, dot.as_deref()))));
+        let level = level_for(&level, dot.as_deref());
+        let _ = t.set_icon(Some(image(level)));
+        // After the icon: setting an icon resets the template flag on the Mac.
+        let _ = t.set_icon_as_template(sy_service::icon::template(level));
+        if let Some(words) = words {
+            let _ = t.set_tooltip(Some(words));
+        }
     }
 }
 

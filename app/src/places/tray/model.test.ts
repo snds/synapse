@@ -79,3 +79,12 @@ test("a helper down for a day is one quiet row: still all good, no dot (G6)", ()
   assert.deepEqual(m.quiet.map((r) => [r.title, r.action.label]), [["The helper isn’t running", "Repair"]]);
   assert.deepEqual(trayModel(idle).quiet, []);
 });
+
+test("paused says when it resumes and still lists what waits (More › Pause)", () => {
+  const m = trayModel({ ...idle, first: fixes, paused: "1:04 PM" });
+  assert.equal(m.title, "Paused");
+  assert.equal(m.sub, "Resumes at 1:04 PM");
+  assert.equal(m.paused, true);
+  assert.equal(m.rows.length, 1);
+  assert.equal(trayModel(idle).paused, false);
+});
