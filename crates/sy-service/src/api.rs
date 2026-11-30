@@ -1248,6 +1248,22 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
         "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // G14: Settings › About › Remove. The list of what goes, then the removal; the service
+        // quits once it has answered, and the app moves itself to the Trash.
+        "remove_plan" => Ok(crate::remove::plan()),
+        "remove_apply" => {
+            let keep = req
+                .params
+                .get("keep_data")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let done = crate::remove::apply(keep).map_err(failed)?;
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                std::process::exit(0);
+            });
+            Ok(done)
+        }
         // G13: the glance Warpcore's phone app shows in its Workspace section. Counts only.
         "glance" => Ok(crate::glance::shape(
             &crate::glance::gather(shared),

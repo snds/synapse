@@ -5,6 +5,7 @@ import { AutoCheckSwitch, UpdateStatusRow } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { Group, SettingsPage } from "@/components/settings/Controls";
 import { IN_APP, openUrl } from "@/lib/engine";
+import { RemoveApp } from "@/components/settings/RemoveApp";
 import { errorText, isStatus, runUpdate, updates, updateStatusQuery, type UpdateAction, type UpdateClient } from "@/lib/updates";
 
 /**
@@ -57,6 +58,7 @@ export function AboutSection({ client = updates }: { client?: UpdateClient }) {
           )}
         </Group>
       )}
+      <RemoveApp />
     </SettingsPage>
   );
 }
