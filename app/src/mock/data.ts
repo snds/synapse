@@ -538,6 +538,10 @@ function ordinarySample(method: string, params: unknown): unknown {
       return samplePast(String(p.path));
     case "connected_apps":
       return { warpcore: { here: true, remote: false } };
+    case "helper":
+    case "helper_download":
+    case "helper_remove":
+      return { status: "ready", bytes: 1_120_000_000, size: 1_120_000_000, available: true, fits: true, shared: true, last_used: null, error: null, removed: null, down: false };
     case "web_base":
       return { blob: "https://github.com/sample/workspace/blob/", branch: "main", commit: "0123456789abcdef0123456789abcdef01234567" };
     case "project_connections":

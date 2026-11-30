@@ -9,7 +9,7 @@ const IDS = SETTINGS_SECTIONS.flatMap((g) => g.items.map((i) => i.id));
 
 test("every section lands on itself", () => {
   assert.equal(PATH, "/settings");
-  assert.deepEqual(IDS, ["profile", "region", "appearance", "notifications", "workspaces", "rules", "upkeep", "connected", "accounts", "signins", "access", "integrations", "costs", "plugins", "device", "about"]);
+  assert.deepEqual(IDS, ["profile", "region", "appearance", "notifications", "workspaces", "rules", "upkeep", "connected", "accounts", "signins", "access", "integrations", "costs", "plugins", "device", "helper", "about"]);
   for (const id of IDS) {
     assert.equal(validateSearch({ section: id }).section, id);
     assert.equal(moved({ section: id }), null);

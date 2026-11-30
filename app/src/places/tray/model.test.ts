@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrayWindow, linearEnding, row, trayModel } from "./model.ts";
+import { isTrayWindow, linearEnding, row, trayModel, type TrayInput } from "./model.ts";
 import type { Need } from "../../shared/needs-you.ts";
 
 const fixes: Need = {
   kind: "proposals", count: 2, fixes: 2, harnessChanges: 0,
   first: { id: "p1", title: "Shorten figma-use", harness: false }, titles: ["Shorten figma-use", "Shorten release-notes"], all: "fixes",
 };
+const idle: TrayInput = { first: null, rest: [], unreachable: false, worst: null, checked: "7:00 AM", name: "Brand" };
 const call: Need = { kind: "call", count: 1, call: { n: 1, service: "github", identity: "snds", tool: "git push", deadline: 0 } };
 
 test("nothing waiting reads as all good, with when it was checked and no dot", () => {
@@ -69,4 +70,12 @@ test("a Linear sign-in that runs out shows a week ahead, first, with Reconnect (
   assert.equal(m.dot, "urgent");
   const gone = trayModel({ first: null, rest: [], unreachable: false, name: "Brand", linear: { day: "Dec 25", ended: true } });
   assert.equal(gone.rows[0].title, "Linear signed out");
+});
+
+test("a helper down for a day is one quiet row: still all good, no dot (G6)", () => {
+  const m = trayModel({ ...idle, helperDown: true });
+  assert.equal(m.title, "All good");
+  assert.equal(m.dot, null);
+  assert.deepEqual(m.quiet.map((r) => [r.title, r.action.label]), [["The helper isn’t running", "Repair"]]);
+  assert.deepEqual(trayModel(idle).quiet, []);
 });
