@@ -200,7 +200,8 @@ fn checker(
 /// its switch in Settings → Notifications is on and it isn't quiet hours, for this device, the
 /// tray and the persona in focus. Without details by default, and always while locked (T3).
 fn notify(shared: &Shared, kind: &str, data: &serde_json::Value) {
-    if !sy_service::settings::flag("notifications", true) {
+    // Paused from the tray: the tray still shows what waits; nothing taps you on the shoulder.
+    if !sy_service::settings::flag("notifications", true) || sy_service::pause::active() {
         return;
     }
     let prefs = sy_service::prefs::current();
@@ -499,6 +500,11 @@ fn tray_loop(
                 std::thread::spawn(move || {
                     let mut runner = sy_service::findings::Runner::at(path);
                     loop {
+                        // Paused from the tray: this pass waits until the pause ends.
+                        if sy_service::pause::active() {
+                            std::thread::sleep(sy_service::pause::RECHECK);
+                            continue;
+                        }
                         std::thread::sleep(sy_service::findings::TICK);
                         let latest = shared.checks.lock().ok().and_then(|c| c.clone());
                         let pass = runner.tick(
@@ -602,6 +608,11 @@ fn tray_loop(
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_secs(5 * 60));
                     loop {
+                        // Paused from the tray: this pass waits until the pause ends.
+                        if sy_service::pause::active() {
+                            std::thread::sleep(sy_service::pause::RECHECK);
+                            continue;
+                        }
                         if let Ok(root) = ix.lock().map(|i| i.root().to_path_buf()) {
                             let waiting = store.list().unwrap_or_default().iter().any(|s| {
                                 s.state == sy_write::store::State::Proposed
@@ -679,6 +690,11 @@ fn tray_loop(
                 std::thread::spawn(move || {
                     std::thread::sleep(sy_service::routing::FIRST);
                     loop {
+                        // Paused from the tray: this pass waits until the pause ends.
+                        if sy_service::pause::active() {
+                            std::thread::sleep(sy_service::pause::RECHECK);
+                            continue;
+                        }
                         if let Ok(root) = ix.lock().map(|i| i.root().to_path_buf()) {
                             match shared.routing.test(&root, "nightly") {
                                 Ok(run) => {
@@ -706,6 +722,11 @@ fn tray_loop(
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_secs(20));
                     loop {
+                        // Paused from the tray: this pass waits until the pause ends.
+                        if sy_service::pause::active() {
+                            std::thread::sleep(sy_service::pause::RECHECK);
+                            continue;
+                        }
                         let repos: Vec<std::path::PathBuf> = ix
                             .lock()
                             .map(|i| vec![i.root().to_path_buf()])
@@ -745,6 +766,11 @@ fn tray_loop(
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_secs(30));
                     loop {
+                        // Paused from the tray: this pass waits until the pause ends.
+                        if sy_service::pause::active() {
+                            std::thread::sleep(sy_service::pause::RECHECK);
+                            continue;
+                        }
                         if sy_service::keeper::on()
                             && let (Some(access), Some(sy)) = (
                                 sy_access::daemon::data_dir(),
@@ -906,6 +932,7 @@ fn tray_loop(
             .with_menu(Box::new(tray_menu.clone()))
             .with_tooltip(tip)
             .with_icon(icon_for(level).expect("a valid icon"))
+            .with_icon_as_template(icon::template(level))
             .build()
             .map_err(|e| eprintln!("sy-service: no tray icon: {e}"))
             .ok()
@@ -980,7 +1007,10 @@ fn tray_loop(
                 words.clone_from(&status.words);
                 level = status.level;
                 if let Some(t) = &tray {
-                    let _ = t.set_icon(icon_for(status.level));
+                    let _ = t.set_icon_with_as_template(
+                        icon_for(status.level),
+                        icon::template(status.level),
+                    );
                     let _ = t.set_tooltip(Some(tooltip(&name, &words, waiting)));
                 }
                 eprintln!("sy-service: {:?}, {}", status.level, status.words);

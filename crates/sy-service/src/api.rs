@@ -1248,6 +1248,21 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
         "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // Pause from the tray's More menu: it always ends by itself (board TrayMore).
+        "pause_state" => Ok(json!({"until": crate::pause::until()})),
+        "pause" => {
+            let minutes = req
+                .params
+                .get("minutes")
+                .and_then(Value::as_i64)
+                .unwrap_or(60);
+            let until = crate::pause::pause(minutes).map_err(failed)?;
+            Ok(json!({"until": until}))
+        }
+        "resume" => {
+            crate::pause::resume().map_err(failed)?;
+            Ok(json!({"until": null}))
+        }
         // Settings › Helper model and the tray's helper row (tray design G6).
         "helper" | "helper_download" | "helper_remove" => match req.method.as_str() {
             "helper" => crate::helper::current(),

@@ -29,10 +29,10 @@ function open(go?: TrayGo) {
 }
 
 /** The icon follows what the popover says, so they never disagree (D4: one icon). */
-function useIconState(icon: IconState, dot: "urgent" | "review" | null) {
+function useIconState(icon: IconState, dot: "urgent" | "review" | null, words: string) {
   useEffect(() => {
-    if (IN_APP) void invoke("tray_icon", { level: icon, dot }).catch(() => {});
-  }, [icon, dot]);
+    if (IN_APP) void invoke("tray_icon", { level: icon, dot, words }).catch(() => {});
+  }, [icon, dot, words]);
 }
 
 function Mark({ tone }: { tone: TrayRow["tone"] }) {
@@ -59,7 +59,7 @@ function Row({ r, act }: { r: TrayRow; act: (go: TrayGo) => void }) {
   );
 }
 
-function MoreMenu({ close, check }: { close: () => void; check: () => void }) {
+function MoreMenu({ close, check, paused, pause }: { close: () => void; check: () => void; paused: boolean; pause: (on: boolean) => void }) {
   const item = (label: string, run: () => void) => (
     <button type="button" role="menuitem" onClick={() => { close(); run(); }} className="flex h-8 w-full items-center rounded-lg px-2.5 text-left type-body hover:bg-accent">
       {label}
@@ -69,6 +69,7 @@ function MoreMenu({ close, check }: { close: () => void; check: () => void }) {
     <div role="menu" className="absolute right-3 top-11 z-10 flex w-48 flex-col rounded-xl border border-border bg-popover/85 p-1 shadow-lg backdrop-blur-xl">
       {item(`Open ${brand.name}`, () => open())}
       {item("Check now", check)}
+      {item(paused ? "Resume now" : "Pause for 1 hour", () => pause(!paused))}
       {item("Settings", () => open({ to: "/settings" }))}
       <div role="separator" className="mx-2 my-1 h-px bg-border" />
       {item(`Quit ${brand.name}`, () => IN_APP && void invoke("tray_quit"))}
@@ -92,6 +93,13 @@ export function TrayView() {
   }).data;
   const linear = linearEnding(signin, Date.now());
   // G6: the helper model, read hourly. Down only after a day without running.
+  // Pause from More: it always ends by itself. Read every minute, so the popover returns on time.
+  const pauseState = useQuery({ queryKey: ["pause_state"], queryFn: () => api<{ until: string | null }>("pause_state"), refetchInterval: 60_000, retry: false });
+  const pause = (on: boolean) =>
+    void api<{ until: string | null }>(on ? "pause" : "resume", on ? { minutes: 60 } : {})
+      .then((v) => queries.setQueryData(["pause_state"], v))
+      .catch(() => {});
+  const pausedUntil = pauseState.data?.until ? Date.parse(pauseState.data.until) : null;
   const helper = useQuery({ queryKey: ["helper"], queryFn: () => api<HelperView>("helper"), refetchInterval: 60 * 60_000, retry: false }).data;
   // A service row's action runs here; the rest open the window.
   const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
@@ -108,8 +116,10 @@ export function TrayView() {
     service: service?.state === "stopped" ? { state: "stopped", at: service.at ? clock(service.at) : undefined } : service,
     linear: linear && { day: day(linear.at), ended: linear.ended },
     helperDown: helper?.down === true,
+    paused: pausedUntil && pausedUntil > Date.now() ? clock(pausedUntil) : undefined,
   });
-  useIconState(m.icon, m.dot);
+  // The tooltip says in words what the mark only hints at.
+  useIconState(m.icon, m.dot, `${brand.name}: ${[m.title, m.rows[0]?.title].filter(Boolean).join(". ")}`);
   // Escape closes the popover, as a menu would.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -132,10 +142,17 @@ export function TrayView() {
           <Icon name="overflow-menu--horizontal" />
         </button>
       </header>
-      {menu && <MoreMenu close={() => setMenu(false)} check={() => void overview.refetch()} />}
-      <section aria-live="polite" className="flex flex-col px-4 pb-3 pt-1">
-        <h1 className="type-section-title m-0">{m.title}</h1>
-        <p className="type-support m-0 text-muted-foreground">{m.sub}</p>
+      {menu && <MoreMenu close={() => setMenu(false)} check={() => void overview.refetch()} paused={m.paused} pause={pause} />}
+      <section aria-live="polite" className="flex items-center gap-3 px-4 pb-3 pt-1">
+        {m.paused && (
+          <button type="button" aria-label="Resume" onClick={() => pause(false)} className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90">
+            <Icon name="play" />
+          </button>
+        )}
+        <span className="flex min-w-0 flex-col">
+          <h1 className="type-section-title m-0">{m.title}</h1>
+          <p className="type-support m-0 text-muted-foreground">{m.sub}</p>
+        </span>
       </section>
       <div role="separator" className="mx-3 h-px bg-border" />
       <div className="flex-1 overflow-y-auto p-2">

@@ -538,6 +538,11 @@ function ordinarySample(method: string, params: unknown): unknown {
       return samplePast(String(p.path));
     case "connected_apps":
       return { warpcore: { here: true, remote: false } };
+    case "pause_state":
+    case "resume":
+      return { until: null };
+    case "pause":
+      return { until: new Date(Date.now() + 60 * 60_000).toISOString() };
     case "helper":
     case "helper_download":
     case "helper_remove":
