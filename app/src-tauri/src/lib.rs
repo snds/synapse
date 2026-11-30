@@ -463,6 +463,12 @@ fn service_seen(app: &tauri::AppHandle, f: impl FnOnce(&mut service_health::Heal
     if now != before {
         let _ = app.emit(SERVICE_EVENT, &now);
     }
+    // G12: once, when it goes from running to stopped. The service can't say so itself.
+    if before == service_health::ServiceState::Running && now != before {
+        std::thread::spawn(|| {
+            sy_service::notices::post_from_app(sy_service::notices::STOPPED, &json!({}))
+        });
+    }
 }
 
 /// The event the service's state is sent on (app/src/lib/service.ts).
@@ -871,6 +877,28 @@ impl Host for AppHost {
 
     fn before_restart(&self, _handle: &tauri::AppHandle) {
         quit_service();
+    }
+
+    /// G12: says once per new version that it's downloaded and installs on the next restart.
+    fn on_status(&self, _handle: &tauri::AppHandle, status: &app_updates::UpdateStatus) {
+        static TOLD: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+        if status.state != app_updates::UpdateState::Ready {
+            return;
+        }
+        let Some(version) = status.offered.clone() else {
+            return;
+        };
+        let Ok(mut told) = TOLD.lock() else { return };
+        if told.as_deref() == Some(version.as_str()) {
+            return;
+        }
+        *told = Some(version.clone());
+        std::thread::spawn(move || {
+            sy_service::notices::post_from_app(
+                sy_service::notices::UPDATE,
+                &json!({ "version": version }),
+            )
+        });
     }
 }
 

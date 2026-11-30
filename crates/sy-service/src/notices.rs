@@ -31,9 +31,17 @@ pub fn switch_for(kind: &str) -> Option<(&'static str, bool)> {
         "finding" => Some(("notify.findings", true)),
         // The weekly digest is ready (L7.2).
         "digest" => Some(("notify.digest", true)),
+        // A new build is downloaded and waits for a restart (tray design G12).
+        "update" => Some(("notify.upkeep", true)),
+        // The service stopped and couldn't be started again (G12): no switch turns it off.
         _ => None,
     }
 }
+
+/// The kind the app posts when the service stopped and couldn't be started again (G12).
+pub const STOPPED: &str = "stopped";
+/// The kind the app posts when a new build waits for a restart (G12).
+pub const UPDATE: &str = "update";
 
 /// The key of the quiet hours in Settings → Notifications: `{"from": "19:00", "to": "08:00"}`.
 pub const QUIET: &str = "notify.quiet";
@@ -58,7 +66,8 @@ pub fn quiet(hours: &Value, now: u32) -> bool {
 /// Whether Settings → Notifications lets this kind notify now, for `who` (this device, the tray,
 /// the persona in focus). `now` is the local time in minutes after midnight.
 pub fn allowed(kind: &str, prefs: &[Value], who: &Reader, now: u32) -> bool {
-    if resolve(prefs, QUIET, who).is_some_and(|h| quiet(h, now)) {
+    // Quiet hours hold every kind but a stop (G12): with the service down, nothing else can say so.
+    if kind != STOPPED && resolve(prefs, QUIET, who).is_some_and(|h| quiet(h, now)) {
         return false;
     }
     match switch_for(kind) {
@@ -66,6 +75,44 @@ pub fn allowed(kind: &str, prefs: &[Value], who: &Reader, now: u32) -> bool {
             .and_then(Value::as_bool)
             .unwrap_or(on),
         None => true,
+    }
+}
+
+/// Posts one of the app's own notices (G12: an update ready, the service stopped) when Settings
+/// allows, as the service does for its events: the Notifications switch, the kind's switch and quiet
+/// hours (a stop goes through them), never while paused unless it's a stop. Never with details:
+/// these carry none.
+pub fn post_from_app(kind: &str, data: &Value) {
+    if !crate::settings::flag("notifications", true) || (kind != STOPPED && crate::pause::active())
+    {
+        return;
+    }
+    let prefs = crate::prefs::current();
+    let who = Reader::service(&prefs, crate::profile::current().device);
+    let now = {
+        use chrono::Timelike;
+        let t = chrono::Local::now();
+        t.hour() * 60 + t.minute()
+    };
+    if !allowed(kind, &prefs, &who, now) {
+        return;
+    }
+    let Some(notice) = for_event(kind, data, false) else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let shown = sy_os::mac::notify(&notice.title, &notice.body, &notice.link);
+    #[cfg(windows)]
+    let shown = sy_os::toast::show(&toast_xml(&notice), &tag(&notice.link));
+    #[cfg(target_os = "linux")]
+    let shown = sy_os::freedesktop::notify(&notice.title, &notice.body, &notice.link);
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    let shown: Result<(), String> = {
+        let _ = notice;
+        Err("no notifications on this system".into())
+    };
+    if let Err(e) = shown {
+        eprintln!("notices: no notification: {e}");
     }
 }
 
@@ -233,6 +280,21 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 link: "sy-app://settings?section=apps".to_owned(),
             })
         }
+        // G12: a new build is downloaded; it installs on the next restart.
+        "update" => {
+            let version = data["version"].as_str().unwrap_or("A new version");
+            Some(Notice {
+                title: "An update is ready".to_owned(),
+                body: format!("{version} installs when {} restarts.", app_name()),
+                link: "sy-app://settings?section=about".to_owned(),
+            })
+        }
+        // G12: the service stopped and the app couldn't start it again. Checks and sync wait.
+        "stopped" => Some(Notice {
+            title: format!("{} stopped", app_name()),
+            body: "Checks and sync wait until it runs again. Open it to restart.".to_owned(),
+            link: "sy-app://health".to_owned(),
+        }),
         // A harness run that didn't pass its gate (a run of the workspace's harness from Health).
         "tool" => {
             if data["tool"].as_str()? != "workspace-harness" || data["passed"].as_bool()? {
@@ -453,6 +515,37 @@ mod tests {
             "a bad time is ignored"
         );
         assert!(!quiet(&Value::Null, 0));
+    }
+
+    #[test]
+    fn a_stop_gets_through_quiet_hours_and_an_update_waits() {
+        let night = vec![set(QUIET, json!({"from": "19:00", "to": "08:00"}))];
+        assert!(
+            allowed(STOPPED, &night, &reader(), 23 * 60),
+            "a stop is never held"
+        );
+        assert!(!allowed(UPDATE, &night, &reader(), 23 * 60));
+        assert!(allowed(UPDATE, &night, &reader(), 9 * 60));
+        let off = vec![set("notify.upkeep", json!(false))];
+        assert!(
+            !allowed(UPDATE, &off, &reader(), 9 * 60),
+            "upkeep's switch turns it off"
+        );
+        assert!(
+            allowed(STOPPED, &off, &reader(), 9 * 60),
+            "no switch turns a stop off"
+        );
+    }
+
+    #[test]
+    fn the_app_notices_say_what_happened_and_where_to_go() {
+        let up = for_event(UPDATE, &json!({"version": "2.4.0"}), false).unwrap();
+        assert_eq!(up.title, "An update is ready");
+        assert!(up.body.starts_with("2.4.0 installs when "), "{}", up.body);
+        assert_eq!(up.link, "sy-app://settings?section=about");
+        let stop = for_event(STOPPED, &json!({}), false).unwrap();
+        assert_eq!(stop.title, format!("{} stopped", app_name()));
+        assert_eq!(stop.link, "sy-app://health");
     }
 
     #[test]
