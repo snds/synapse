@@ -48,4 +48,6 @@ Warpcore's Linear mirror can use the same listener: add `"remote_linear": "on"` 
 
 Warpcore's import can read your agent apps' chats (Claude Code and Codex) through it too: add `"remote_transcripts": "on"` and restart. It then also answers `POST /v1/transcripts/list` and `POST /v1/transcripts/read`. Only a session whose folder is a git repository the access policy classes `personal` is listed or read; an employer repository, a folder that isn't a repository, or no policy finds nothing. Only the words leave: what you typed and what the agent answered, never tool calls or their output.
 
+Warpcore's phone app shows your workspace through it with no setting (tray design G13): `POST /v1/glance` answers its state in words and counts, such as "2 fixes to review", what was handled today, and your devices' names. Never a title, a file name or a path. Locked, it says only that.
+
 To turn it off, remove `remote_context_listen` and restart. To revoke the token, replace the file and the asking side's copy.
