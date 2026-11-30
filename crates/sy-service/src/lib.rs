@@ -47,6 +47,7 @@ pub mod combine;
 pub mod commit;
 // The Coordination place (Stage L item L5.19, SY-60 to SY-64).
 pub mod conform;
+pub mod connected;
 pub mod coordination;
 pub mod corrections;
 pub mod creates;

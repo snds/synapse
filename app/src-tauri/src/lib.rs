@@ -133,6 +133,7 @@ const ALLOWED: &[&str] = &[
     "externals_plan",
     "externals_apply",
     "web_base",
+    "connected_apps",
     "open_url",
     "profile",
     "project_timeline",

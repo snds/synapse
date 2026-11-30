@@ -536,6 +536,8 @@ function ordinarySample(method: string, params: unknown): unknown {
     }
     case "project_timeline":
       return samplePast(String(p.path));
+    case "connected_apps":
+      return { warpcore: { here: true, remote: false } };
     case "web_base":
       return { blob: "https://github.com/sample/workspace/blob/", branch: "main", commit: "0123456789abcdef0123456789abcdef01234567" };
     case "project_connections":
