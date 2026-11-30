@@ -1248,6 +1248,13 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
         "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
+        // Settings › Helper model and the tray's helper row (tray design G6).
+        "helper" | "helper_download" | "helper_remove" => match req.method.as_str() {
+            "helper" => crate::helper::current(),
+            "helper_download" => crate::helper::download(),
+            _ => crate::helper::remove(),
+        }
+        .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e)),
         // Where the workspace's files open on the web, for links that work on a phone (D107).
         "web_base" => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();

@@ -6445,6 +6445,7 @@ dependencies = [
  "sy-harness",
  "sy-index",
  "sy-model",
+ "sy-models",
  "sy-os",
  "sy-overlap",
  "sy-plan",

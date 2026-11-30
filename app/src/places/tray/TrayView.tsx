@@ -11,6 +11,7 @@ import { recover, serviceStateQuery } from "@/lib/service";
 import { useNeedsYou } from "@/shared/hooks";
 import { serviceDown } from "@/places/welcome/blocked";
 import { useAppTheme } from "@/shell/Shell";
+import type { HelperView } from "@/lib/helper";
 import { linearEnding, trayModel, type IconState, type TrayGo, type TrayRow } from "./model";
 
 const SEVERITY = ["critical", "high", "medium", "low", "info"] as const;
@@ -38,7 +39,7 @@ function Mark({ tone }: { tone: TrayRow["tone"] }) {
   return (
     <span
       aria-hidden
-      className={`size-2 shrink-0 rounded-full ${tone === "urgent" ? "bg-[var(--color-danger-text)]" : "bg-[var(--color-caution-text)]"}`}
+      className={`size-2 shrink-0 rounded-full ${tone === "urgent" ? "bg-[var(--color-danger-text)]" : tone === "review" ? "bg-[var(--color-caution-text)]" : "bg-muted-foreground"}`}
     />
   );
 }
@@ -51,7 +52,7 @@ function Row({ r, act }: { r: TrayRow; act: (go: TrayGo) => void }) {
         <span className="type-body-strong">{r.title}</span>
         {r.detail && <span className="type-support truncate text-muted-foreground">{r.detail}</span>}
       </span>
-      <Button variant={r.tone === "urgent" ? "default" : "secondary"} onClick={() => act(r.action.go)}>
+      <Button variant={r.tone === "urgent" ? "default" : r.tone === "review" ? "secondary" : "ghost"} onClick={() => act(r.action.go)}>
         {r.action.label}
       </Button>
     </li>
@@ -90,6 +91,8 @@ export function TrayView() {
     retry: false,
   }).data;
   const linear = linearEnding(signin, Date.now());
+  // G6: the helper model, read hourly. Down only after a day without running.
+  const helper = useQuery({ queryKey: ["helper"], queryFn: () => api<HelperView>("helper"), refetchInterval: 60 * 60_000, retry: false }).data;
   // A service row's action runs here; the rest open the window.
   const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
   const needs = useNeedsYou();
@@ -104,6 +107,7 @@ export function TrayView() {
     name: brand.name,
     service: service?.state === "stopped" ? { state: "stopped", at: service.at ? clock(service.at) : undefined } : service,
     linear: linear && { day: day(linear.at), ended: linear.ended },
+    helperDown: helper?.down === true,
   });
   useIconState(m.icon, m.dot);
   // Escape closes the popover, as a menu would.
@@ -138,6 +142,11 @@ export function TrayView() {
         {m.rows.length > 0 ? (
           <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border p-0.5">
             {m.rows.map((r) => <Row key={`${r.title}-${r.action.label}`} r={r} act={act} />)}
+          </ul>
+        ) : null}
+        {m.quiet.length > 0 ? (
+          <ul className={`m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border p-0.5 ${m.rows.length ? "mt-2" : ""}`}>
+            {m.quiet.map((r) => <Row key={r.title} r={r} act={act} />)}
           </ul>
         ) : null}
       </div>

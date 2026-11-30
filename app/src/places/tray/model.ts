@@ -9,8 +9,8 @@ export type TrayGo = { to: string; search?: Record<string, string> } | { ask: tr
 
 /** One row: a mark for how much it matters, two lines, and one action. */
 export type TrayRow = {
-  /** `urgent` runs out or breaks something soon; `review` can wait for you. */
-  tone: "urgent" | "review";
+  /** `urgent` runs out or breaks something soon; `review` can wait for you; `quiet` is upkeep that puts nothing at risk. */
+  tone: "urgent" | "review" | "quiet";
   title: string;
   detail: string;
   action: { label: string; go: TrayGo };
@@ -23,6 +23,8 @@ export type TrayModel = {
   title: string;
   sub: string;
   rows: TrayRow[];
+  /** Upkeep worth one quiet line that leaves the title and the dot alone (C3): the helper's Repair. */
+  quiet: TrayRow[];
   /** The worst row's tone, for the dot on the icon. */
   dot: "urgent" | "review" | null;
   icon: IconState;
@@ -46,6 +48,16 @@ export type TrayInput = {
   service?: { state: "running" } | { state: "stopped"; at?: string } | { state: "keeps-stopping" };
   /** The Linear sign-in, when it ends within a week or has ended (G5). `day` as the clock writes it. */
   linear?: { day: string; ended: boolean };
+  /** The helper model hasn't run for a day (G6). */
+  helperDown?: boolean;
+};
+
+/** G6: the one notice the helper ever shows. Jobs keep working without it, so it never raises the dot. */
+const HELPER_ROW: TrayRow = {
+  tone: "quiet",
+  title: "The helper isn’t running",
+  detail: "Since yesterday",
+  action: { label: "Repair", go: { to: "/settings", search: { section: "helper" } } },
 };
 
 /** A week, in ms: how far ahead a sign-in that runs out is shown (G5). */
@@ -112,23 +124,24 @@ export function trayModel(i: TrayInput): TrayModel {
   // stop within the hour.
   if (i.service?.state === "keeps-stopping") {
     const repair: TrayRow = { tone: "urgent", title: `Repair ${i.name}`, detail: "Sets up the login item again, then restarts", action: { label: "Repair", go: { service: "repair" } } };
-    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], dot: "urgent", icon: "unreachable", stopped: true };
+    return { title: `${i.name} keeps stopping`, sub: "It stopped twice in the last hour", rows: [repair], quiet: [], dot: "urgent", icon: "unreachable", stopped: true };
   }
   if (i.unreachable || i.service?.state === "stopped") {
     const at = i.service?.state === "stopped" ? i.service.at : undefined;
     const restart: TrayRow = { tone: "urgent", title: at ? `The service stopped at ${at}` : "The service isn't running", detail: "", action: { label: "Restart", go: { service: "restart" } } };
-    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], dot: "urgent", icon: "unreachable", stopped: true };
+    return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], quiet: [], dot: "urgent", icon: "unreachable", stopped: true };
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
   const rows = [...needs.map(row), ...(i.linear ? [signinRow(i.linear)] : [])].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
+  const quiet = i.helperDown ? [HELPER_ROW] : [];
   const icon: IconState = i.worst === "critical" || i.worst === "high" ? "critical" : i.worst === "medium" || i.worst === "low" ? "warnings" : "good";
-  const dot = rows.length === 0 ? null : rows[0].tone;
+  const dot = rows.length === 0 || rows[0].tone === "quiet" ? null : rows[0].tone;
   if (rows.length === 0) {
-    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, dot, icon, stopped: false };
+    return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, quiet, dot, icon, stopped: false };
   }
   // The count of things, not of kinds: what a person would tick off.
   const things = needs.reduce((n, x) => n + x.count, 0) + (i.linear ? 1 : 0);
-  return { title: `${things} for you`, sub: "Most urgent first", rows, dot, icon, stopped: false };
+  return { title: `${things} for you`, sub: "Most urgent first", rows, quiet, dot, icon, stopped: false };
 }
 
 /** The address of the popover's own window: the app loads `index.html?view=tray` there. */
