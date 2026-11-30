@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrayWindow, row, trayModel } from "./model.ts";
+import { isTrayWindow, linearEnding, row, trayModel } from "./model.ts";
 import type { Need } from "../../shared/needs-you.ts";
 
 const fixes: Need = {
@@ -53,4 +53,20 @@ test("one fix shows its own title; several say how many", () => {
 test("the popover's window is known by its address", () => {
   assert.equal(isTrayWindow("?view=tray"), true);
   assert.equal(isTrayWindow(""), false);
+});
+
+test("a Linear sign-in that runs out shows a week ahead, first, with Reconnect (G5)", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const at = 100 * day;
+  assert.equal(linearEnding({ signed_in: true, expires_at: at / 1000 }, at - 8 * day), undefined);
+  assert.deepEqual(linearEnding({ signed_in: true, expires_at: at / 1000 }, at - 2 * day), { at, ended: false });
+  assert.equal(linearEnding({ signed_in: true, expires_at: at / 1000 }, at + 1)?.ended, true);
+  assert.equal(linearEnding({ signed_in: false, expires_at: null }, at), undefined);
+  const m = trayModel({ first: null, rest: [], unreachable: false, name: "Brand", linear: { day: "Dec 25", ended: false } });
+  assert.equal(m.title, "1 for you");
+  assert.equal(m.rows[0].title, "Linear sign-in ends Dec 25");
+  assert.deepEqual(m.rows[0].action, { label: "Reconnect", go: { to: "/settings", search: { section: "access" } } });
+  assert.equal(m.dot, "urgent");
+  const gone = trayModel({ first: null, rest: [], unreachable: false, name: "Brand", linear: { day: "Dec 25", ended: true } });
+  assert.equal(gone.rows[0].title, "Linear signed out");
 });

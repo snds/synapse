@@ -10,9 +10,9 @@
 //! - **How does a model get here?** [`Models::download`] fetches one fixed address, resumes a
 //!   broken download, checks the SHA-256 the app was built with, and only then moves the file into
 //!   place. A wrong hash deletes the file.
-//! - **When does it go?** [`should_remove`] says when the writing model removes itself: once the
-//!   interview is done and a connected agent app has run a session, or after 30 days unused.
-//!   [`Models::remove`] deletes the file and records why, for the one-line notice (SY-95).
+//! - **When does it go?** Only when the person removes it (D5 of the tray design: the writing
+//!   model is now the lasting helper model and never removes itself). [`Models::remove`] deletes
+//!   the file and records why, for the one-line notice (SY-95).
 //!
 //! No inference here, and no UI.
 
@@ -23,7 +23,7 @@ mod spec;
 mod state;
 
 pub use download::{DownloadError, Progress};
-pub use removal::{Removal, RemovalReason, UNUSED_DAYS, should_remove};
+pub use removal::{Removal, RemovalReason};
 pub use resources::{HEADROOM_BYTES, MIN_MEMORY_BYTES, Resources, offer_writer};
 pub use spec::{ModelSpec, WRITER_ID, writer};
 pub use state::{ModelRecord, State, Status};
@@ -93,7 +93,7 @@ impl Models {
         Ok(out)
     }
 
-    /// Record that a model was just used, which restarts its 30 days.
+    /// Record that a model was just used (shown in Settings → Helper model).
     pub fn mark_used(&self, id: &str, now: chrono::DateTime<chrono::Utc>) -> io::Result<()> {
         self.update(id, |rec| rec.last_used = Some(now)).map(|_| ())
     }

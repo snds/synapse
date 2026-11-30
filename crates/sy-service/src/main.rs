@@ -772,6 +772,35 @@ fn tray_loop(
                     }
                 });
             }
+            // Sign-ins that run out (tray design G5): an hourly look at the access process's record
+            // of the Linear app token. A week before it ends, and once it has, one notification.
+            {
+                let (api, shared) = (api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(60));
+                    loop {
+                        let said = sy_service::linear_route::beside().ok().and_then(|run| {
+                            sy_service::linear_route::forward(
+                                "signin",
+                                &serde_json::json!({}),
+                                &run,
+                            )
+                            .ok()
+                        });
+                        let now = chrono::Utc::now().timestamp();
+                        if let (Some(said), Some(dir)) = (said, sy_service::settings::data_dir())
+                            && let Some(e) = sy_service::signins::ending("linear", &said, now)
+                            && sy_service::signins::first_time(&dir, &e)
+                        {
+                            notify(&shared, "signin", &e.data());
+                            if let Some(api) = &api {
+                                api.broadcast("signin", e.data());
+                            }
+                        }
+                        std::thread::sleep(Duration::from_secs(60 * 60));
+                    }
+                });
+            }
             lock_target = Some((shared.clone(), api.clone()));
             fix_runs = Some(shared.fixes.clone());
             let notify_shared = shared.clone();

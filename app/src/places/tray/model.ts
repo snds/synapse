@@ -44,7 +44,29 @@ export type TrayInput = {
   name: string;
   /** What the app saw of the service (G7): running, stopped, or stopping again and again. */
   service?: { state: "running" } | { state: "stopped"; at?: string } | { state: "keeps-stopping" };
+  /** The Linear sign-in, when it ends within a week or has ended (G5). `day` as the clock writes it. */
+  linear?: { day: string; ended: boolean };
 };
+
+/** A week, in ms: how far ahead a sign-in that runs out is shown (G5). */
+export const SIGNIN_WARN_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What `linear.signin` said, as the tray shows it: only when it ends within a week, or has. */
+export function linearEnding(s: { signed_in: boolean; expires_at: number | null } | undefined, now: number): { at: number; ended: boolean } | undefined {
+  if (!s?.signed_in || s.expires_at == null) return undefined;
+  const at = s.expires_at * 1000;
+  return at - now <= SIGNIN_WARN_MS ? { at, ended: at <= now } : undefined;
+}
+
+/** G5: the mirror stops when the app token runs out, and it has no refresh, so this outranks reviews. */
+function signinRow(l: { day: string; ended: boolean }): TrayRow {
+  return {
+    tone: "urgent",
+    title: l.ended ? "Linear signed out" : `Linear sign-in ends ${l.day}`,
+    detail: l.ended ? "The Linear mirror stopped" : "The Linear mirror stops then",
+    action: { label: "Reconnect", go: { to: "/settings", search: { section: "access" } } },
+  };
+}
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -98,14 +120,14 @@ export function trayModel(i: TrayInput): TrayModel {
     return { title: `${i.name} stopped`, sub: "Checks and sync are paused", rows: [restart], dot: "urgent", icon: "unreachable", stopped: true };
   }
   const needs = i.first ? [i.first, ...i.rest] : [];
-  const rows = needs.map(row).sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
+  const rows = [...needs.map(row), ...(i.linear ? [signinRow(i.linear)] : [])].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "urgent" ? -1 : 1));
   const icon: IconState = i.worst === "critical" || i.worst === "high" ? "critical" : i.worst === "medium" || i.worst === "low" ? "warnings" : "good";
   const dot = rows.length === 0 ? null : rows[0].tone;
   if (rows.length === 0) {
     return { title: "All good", sub: i.checked ? `Checked at ${i.checked}` : "Checking…", rows, dot, icon, stopped: false };
   }
   // The count of things, not of kinds: what a person would tick off.
-  const things = needs.reduce((n, x) => n + x.count, 0);
+  const things = needs.reduce((n, x) => n + x.count, 0) + (i.linear ? 1 : 0);
   return { title: `${things} for you`, sub: "Most urgent first", rows, dot, icon, stopped: false };
 }
 
