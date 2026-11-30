@@ -13,7 +13,9 @@ import { serviceDown } from "@/places/welcome/blocked";
 import { useAppTheme } from "@/shell/Shell";
 import type { HelperView } from "@/lib/helper";
 import type { DigestView } from "@/generated/DigestView";
-import { linearEnding, trayModel, type IconState, type TrayGo, type TrayRow } from "./model";
+import { openWorkspace } from "@/lib/new-workspace";
+import { workspaceName, type WorkspaceInfo } from "@/lib/connections";
+import { linearEnding, rememberState, SEEN_STATES, stateWords, trayModel, type IconState, type SeenState, type TrayGo, type TrayModel, type TrayRow } from "./model";
 
 const SEVERITY = ["critical", "high", "medium", "low", "info"] as const;
 
@@ -88,6 +90,58 @@ function MoreMenu({ close, check, paused, pause }: { close: () => void; check: (
   );
 }
 
+/** The seen states on this computer (G11); empty when storage can't be read. */
+function readSeen(): Record<string, SeenState> {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_STATES) ?? "{}") as Record<string, SeenState>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * G11: the workspace switcher in the header. Each workspace with its state as last seen here;
+ * picking another opens it (the service moves to it), and the popover shows its state once read.
+ */
+function WorkspaceMenu({ list, seen, close, pick }: { list: WorkspaceInfo[]; seen: Record<string, SeenState>; close: () => void; pick: (w: WorkspaceInfo) => void }) {
+  const item = (key: string, label: string, run: () => void, extra?: { checked?: boolean; detail?: string }) => (
+    <button
+      key={key}
+      type="button"
+      role={extra?.checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={extra?.checked}
+      onClick={() => { close(); run(); }}
+      className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left type-body hover:bg-accent"
+    >
+      {extra?.checked !== undefined && <Icon name={extra.checked ? "radio-button--checked" : "radio-button"} />}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{label}</span>
+        {extra?.detail && <span className="type-support truncate text-muted-foreground">{extra.detail}</span>}
+      </span>
+    </button>
+  );
+  return (
+    <div role="menu" aria-label="Workspaces" className="absolute left-3 top-11 z-10 flex w-60 flex-col rounded-xl border border-border bg-popover/85 p-1 shadow-lg backdrop-blur-xl">
+      {list.map((w) => item(w.path, w.name, () => pick(w), { checked: w.open, detail: stateWords(seen[w.path], w.open, clock) }))}
+      <div role="separator" className="mx-2 my-1 h-px bg-border" />
+      {item("new", "New workspace", () => open({ to: "/start" }))}
+      {item("manage", "Manage workspaces", () => open({ to: "/settings", search: { section: "workspaces" } }))}
+    </div>
+  );
+}
+
+/** Keeps this workspace's state as last seen, for the switcher (G11). */
+function useRememberState(path: string | undefined, dot: TrayModel["dot"], live: boolean) {
+  useEffect(() => {
+    if (!path || !live) return;
+    try {
+      localStorage.setItem(SEEN_STATES, JSON.stringify(rememberState(readSeen(), path, dot, Date.now())));
+    } catch {
+      // The switcher shows "Open it to check" for this one.
+    }
+  }, [path, dot, live]);
+}
+
 export function TrayView() {
   // The appearance setting, as the window applies it (stone, graphite or the system's).
   useAppTheme();
@@ -125,6 +179,7 @@ export function TrayView() {
   const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
   const needs = useNeedsYou();
   const [menu, setMenu] = useState(false);
+  const [wsMenu, setWsMenu] = useState(false);
   const worst = overview.data ? SEVERITY.find((s) => overview.data!.issues.some((i) => i.severity === s)) ?? null : undefined;
   const m = trayModel({
     first: needs.first,
@@ -154,24 +209,44 @@ export function TrayView() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (menu) setMenu(false);
+      if (menu || wsMenu) { setMenu(false); setWsMenu(false); }
       else if (IN_APP) void invoke("tray_hide");
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [menu]);
-  const workspace = overview.data?.workspace.split(/[\\/]/).filter(Boolean).pop();
+  }, [menu, wsMenu]);
+  const path = overview.data?.workspace;
+  useRememberState(path, m.dot, !!overview.data && !m.stopped);
+  const workspaces = useQuery({ queryKey: ["workspaces", path], queryFn: () => api<WorkspaceInfo[]>("workspaces"), enabled: !!path, staleTime: 60_000 });
+  const list = workspaces.data ?? [];
+  const [switching, setSwitching] = useState<string | null>(null);
+  const pick = (w: WorkspaceInfo) => {
+    if (w.open) return;
+    setSwitching(w.name);
+    void openWorkspace(queries, w.path)
+      .catch(() => open({ to: "/settings", search: { section: "workspaces" } }))
+      .finally(() => setSwitching(null));
+  };
+  const workspace = switching ? `Opening ${switching}…` : path ? workspaceName(path) : undefined;
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <header className="flex h-11 items-center gap-1 px-3">
-        <span className="type-body-strong flex-1 truncate">{workspace ?? brand.name}</span>
+        {list.length > 1 ? (
+          <button type="button" aria-label={`Workspace: ${workspace}. Switch`} aria-expanded={wsMenu} onClick={() => { setMenu(false); setWsMenu((o) => !o); }} className="flex h-8 min-w-0 flex-1 items-center gap-1 rounded-full pl-1 pr-2 text-left hover:bg-accent">
+            <span className="type-body-strong truncate">{workspace}</span>
+            <Icon name="chevron--down" />
+          </button>
+        ) : (
+          <span className="type-body-strong flex-1 truncate">{workspace ?? brand.name}</span>
+        )}
         <button type="button" aria-label={`Open ${brand.name}`} onClick={() => open()} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
           <Icon name="launch" />
         </button>
-        <button type="button" aria-label="More" aria-expanded={menu} onClick={() => setMenu((o) => !o)} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
+        <button type="button" aria-label="More" aria-expanded={menu} onClick={() => { setWsMenu(false); setMenu((o) => !o); }} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-accent">
           <Icon name="overflow-menu--horizontal" />
         </button>
       </header>
+      {wsMenu && <WorkspaceMenu list={list} seen={readSeen()} close={() => setWsMenu(false)} pick={pick} />}
       {menu && <MoreMenu close={() => setMenu(false)} check={() => void api("run_checks").catch(() => {}).finally(() => void overview.refetch())} paused={m.paused} pause={pause} />}
       <section aria-live="polite" className="flex items-center gap-3 px-4 pb-3 pt-1">
         {m.paused && (
