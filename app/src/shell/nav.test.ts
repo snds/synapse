@@ -5,19 +5,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { live } from "../shared/live.ts";
 import { needsYou, type Run, type Waiting } from "../shared/needs-you.ts";
-import { ADDRESS, PLACES, crumbs, currentItem, hrefTo, isPlace, placeLabel, placeOf } from "./nav.ts";
+import { ADDRESS, PLACES, crumbs, shownIn, currentItem, hrefTo, isPlace, placeLabel, placeOf } from "./nav.ts";
 import { blockWords, ownAt } from "./needs-you-words.ts";
 import { liveWords, statusWords, count3 } from "./status.ts";
 
 test("the sidebar's groups, in the drawn order, under their 2026-11 names", () => {
-  const shown = PLACES.map((g) => [g.group, g.items.filter((i) => !i.under).map((i) => i.label)]);
+  const shown = PLACES.map((g) => [g.group, shownIn(g.group).map((i) => i.navLabel ?? i.label)]);
   assert.deepEqual(shown, [
-    ["Workspace", ["Overview", "Sources", "Workspace", "Skills", "Knowledge", "Harnesses", "Checks", "Personas"]],
-    ["Work", ["Projects", "History", "Coordination", "Devices"]],
-    ["Agents", ["Agents"]],
+    ["Start", ["Overview", "Graph"]],
+    ["Library", ["Library", "Skills", "Harnesses"]],
+    ["Workspace", ["Knowledge", "Checks"]],
+    ["Work", ["Projects", "Devices"]],
+    ["Agent apps", ["Agents"]],
   ]);
-  // Graph is a view of Knowledge: the command menu still lists it, the sidebar does not.
-  assert.equal(PLACES[0].items.find((i) => i.id === "graph")?.under, "library");
+  // Places with no row of their own keep a row current, and the command menu still lists them.
+  const at = Object.fromEntries(PLACES.flatMap((g) => g.items).filter((i) => i.at).map((i) => [i.id, i.at]));
+  assert.deepEqual(at, { workspace: "library", personas: "settings", history: "projects", coordination: "projects" });
   assert.equal(placeLabel("import"), "Imports");
   assert.equal(placeLabel("create"), "New workspace");
   for (const g of PLACES) for (const i of g.items) assert.ok(isPlace(i.id) && ADDRESS[i.id].startsWith("/"));
@@ -36,16 +39,19 @@ test("the current item at every address", () => {
     ["/skills", {}, "skills"],
     ["/skill", { path: "03-skills/ux-copy/SKILL.md" }, "skills"],
     ["/library", {}, "library"],
-    // Graph keeps Knowledge.
-    ["/graph", { view: "list" }, "library"],
+    // Graph has its own row (G8).
+    ["/graph", { view: "list" }, "graph"],
     ["/harnesses", { tab: "runs" }, "harnesses"],
-    // Fixes and Tools keep Checks.
+    // Fixes keeps Checks; Tools has its row under Library (G8).
     ["/health", {}, "health"],
     ["/health", { tab: "fixes", fix: "001" }, "health"],
-    ["/health", { tab: "tools" }, "health"],
-    ["/personas", {}, "personas"],
+    ["/health", { tab: "tools" }, "tools"],
+    // Places with no row of their own keep the row they sit with (G8).
+    ["/personas", {}, "settings"],
     ["/projects", {}, "projects"],
-    ["/history", {}, "history"],
+    ["/history", {}, "projects"],
+    ["/coordination", {}, "projects"],
+    ["/workspace", {}, "library"],
     ["/agents", {}, "agents"],
     ["/agents", { app: "claude-code" }, "agents:claude-code"],
     ["/settings", { section: "about" }, "settings"],
@@ -77,7 +83,8 @@ test("the breadcrumb: the workspace, the place, the view; every step but the las
   assert.deepEqual(crumbs("/health", { show: "migration", check: "identity.present" }, names).at(-1), { label: "Migration" });
   assert.deepEqual(crumbs("/health", { tab: "fixes" }, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Fixes" }]);
   assert.deepEqual(crumbs("/harnesses", { tab: "checkers" }, names).map((c) => c.label), ["Personal", "Harnesses", "Checkers"]);
-  assert.deepEqual(crumbs("/graph", {}, names), [{ label: "Personal", href: "#/" }, { label: "Knowledge", href: "#/library" }, { label: "Graph" }]);
+  // Graph is a place of its own (G8): the workspace, then Graph.
+  assert.deepEqual(crumbs("/graph", {}, names), [{ label: "Personal", href: "#/" }, { label: "Graph" }]);
   assert.deepEqual(crumbs("/skill", { path: "03-skills/ux-copy/SKILL.md" }, names), [{ label: "Personal", href: "#/" }, { label: "Skills", href: "#/skills" }, { label: "ux-copy" }]);
   assert.deepEqual(crumbs("/settings", { section: "about" }, { ...names, section: "About" }).map((c) => [c.label, !!c.href]), [["Personal", true], ["Settings", true], ["About", false]]);
   assert.deepEqual(crumbs("/agents", { app: "codex" }, { ...names, agent: "Codex" }).map((c) => c.label), ["Personal", "Agents", "Codex"]);

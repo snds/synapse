@@ -11,7 +11,7 @@ export function usePlace(): Place {
 
 /** The navigation item that is current now, or null on a place that has none (nav.ts, `currentItem`). */
 export function useCurrentItem(): string | null {
-  return useRouterState({ select: (s) => currentItem(s.location.pathname, s.location.search as { app?: unknown }) });
+  return useRouterState({ select: (s) => currentItem(s.location.pathname, s.location.search as { app?: unknown; tab?: unknown }) });
 }
 
 /** Goes to a place, for code that isn't a link (the command menu, a key). */
