@@ -70,26 +70,26 @@ test("the file changed since the draft is told apart from other refusals", () =>
 
 test("a replaced proposal names the newer one that touches its files", () => {
   const p = (id: string, state: string, created: string, files: string[]) => ({ id, state, created, files });
-  const old = p("001", "superseded", "2026-10-01", ["a.md"]);
-  const all = [old, p("002", "proposed", "2026-10-02", ["a.md"]), p("003", "proposed", "2026-10-03", ["b.md"])];
-  assert.equal(replacementOf(old, all)?.id, "002");
+  const old = p("1", "superseded", "2026-10-01", ["a.md"]);
+  const all = [old, p("2", "proposed", "2026-10-02", ["a.md"]), p("3", "proposed", "2026-10-03", ["b.md"])];
+  assert.equal(replacementOf(old, all)?.id, "2");
   assert.equal(replacementOf(all[1], all), undefined, "only a replaced one has a replacement");
   assert.equal(replacementOf(old, [old]), undefined, "none in the list: none named");
 });
 
 test("the overline and the row's meta leave out a fact with nothing to say", () => {
-  assert.deepEqual(overlineParts({ id: "001-fix", files: 3, drafted: "today", by: "Claude Code" }).map((p) => p.text), ["001-fix", "003 files", "Drafted today", "Claude Code"]);
-  assert.deepEqual(overlineParts({ id: "001-fix", files: 0 }).map((p) => p.text), ["001-fix"]);
-  assert.equal(overlineParts({ id: "001-fix" })[0].asWritten, true, "the id keeps its case");
-  assert.equal(rowMeta({ files: 1, ago: "today" }), "001 file // today");
-  assert.equal(rowMeta({ files: 12, ago: "today", by: "Claude Code" }), "012 files // today // Claude Code");
+  assert.deepEqual(overlineParts({ id: "1-fix", files: 3, drafted: "today", by: "Claude Code" }).map((p) => p.text), ["1-fix", "3 files", "Drafted today", "Claude Code"]);
+  assert.deepEqual(overlineParts({ id: "1-fix", files: 0 }).map((p) => p.text), ["1-fix"]);
+  assert.equal(overlineParts({ id: "1-fix" })[0].asWritten, true, "the id keeps its case");
+  assert.equal(rowMeta({ files: 1, ago: "today" }), "1 file // today");
+  assert.equal(rowMeta({ files: 12, ago: "today", by: "Claude Code" }), "12 files // today // Claude Code");
 });
 
-const all = [{ id: "001-fix" }, { id: "002-harness" }, { id: "003-fix" }];
+const all = [{ id: "1-fix" }, { id: "2-harness" }, { id: "3-fix" }];
 
 test("a harness change is listed under Harnesses, never among the fixes", () => {
-  assert.deepEqual(fixesOf(all, [{ id: "002-harness" }]).map((p) => p.id), ["001-fix", "003-fix"]);
-  assert.deepEqual(harnessChangesOf(all, [{ id: "002-harness" }]).map((p) => p.id), ["002-harness"]);
+  assert.deepEqual(fixesOf(all, [{ id: "2-harness" }]).map((p) => p.id), ["1-fix", "3-fix"]);
+  assert.deepEqual(harnessChangesOf(all, [{ id: "2-harness" }]).map((p) => p.id), ["2-harness"]);
 });
 
 test("before the harnesses are read, every proposal is a fix", () => {

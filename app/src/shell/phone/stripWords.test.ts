@@ -12,8 +12,8 @@ const run = (id: string, at: string): Run => ({
   run: id, task: `task ${id}`, at, result: "blocked", blocked: { reason: "needs-person" }, criteria: [person("reads-true")], decisions: {}, project: "07-projects/26-app/SESSION-STATE.md",
 });
 const call = { n: 1, service: "linear", identity: "linear-personal", tool: "create_issue", deadline: 120_000 };
-const fix = { id: "001-fix", title: "Fix 1 issue in 1 file", state: "proposed" };
-const harness = { id: "002-harness", title: "Harness research.finding v2", state: "proposed" };
+const fix = { id: "1-fix", title: "Fix 1 issue in 1 file", state: "proposed" };
+const harness = { id: "2-harness", title: "Harness research.finding v2", state: "proposed" };
 const setup = { id: "req-2", installer: "projects-pointer", state: "waiting", created: 20 };
 const everything: Waiting = { calls: [call], proposals: [fix, harness], harnessChanges: [harness], setup: [setup], runs: [run("run-a", "2026-10-28T10:00:00Z")] };
 const fixing: Live = { kind: "fix", id: "job-1", done: 12, of: 55, stopping: false, left: 2 };
@@ -34,28 +34,28 @@ test("the strip's priority: a call, proposals, setup changes, runs, then what ru
   assert.equal(s1.more, 4);
   // 2. Proposals: the first one's title, and Review opens it.
   const s2 = strip({ ...everything, calls: [] }, [fixing])!;
-  assert.equal(s2.meta, "Awaiting your review // 002");
+  assert.equal(s2.meta, "Awaiting your review // 2");
   assert.equal(s2.title, "Fix 1 issue in 1 file");
-  assert.deepEqual(s2.action, { label: "Review", go: { to: "/health", search: { tab: "fixes", fix: "001-fix" } } });
+  assert.deepEqual(s2.action, { label: "Review", go: { to: "/health", search: { tab: "fixes", fix: "1-fix" } } });
   assert.equal(s2.more, 2);
   // A harness change alone is reviewed in Harnesses.
-  assert.deepEqual(strip({ proposals: [harness], harnessChanges: [harness] })!.action?.go, { to: "/harnesses", search: { tab: "review", proposal: "002-harness" } });
+  assert.deepEqual(strip({ proposals: [harness], harnessChanges: [harness] })!.action?.go, { to: "/harnesses", search: { tab: "review", proposal: "2-harness" } });
   // 3. Setup changes.
   const s3 = strip({ setup: [setup], runs: everything.runs }, [fixing])!;
-  assert.equal(s3.meta, "Setup changes // 001");
+  assert.equal(s3.meta, "Setup changes // 1");
   assert.equal(s3.title, "An agent asked for setup changes");
   assert.deepEqual(s3.action, { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } });
   assert.equal(s3.more, 1);
   // 4. Runs to decide: the first run's task.
   const s4 = strip({ runs: everything.runs }, [fixing])!;
-  assert.equal(s4.meta, "Runs to decide // 001");
+  assert.equal(s4.meta, "Runs to decide // 1");
   assert.equal(s4.title, "task run-a");
   assert.deepEqual(s4.action, { label: "Decide", go: { to: "/harnesses", search: { run: "run-a" } } });
   assert.equal(s4.more, undefined);
   // 5. What is running, in the live tone, with no action.
   const s5 = strip({}, [fixing, reading])!;
   assert.equal(s5.tone, "live");
-  assert.equal(s5.meta, "Fixing // 012 of 055");
+  assert.equal(s5.meta, "Fixing // 12 of 55");
   assert.equal(s5.title, "An agent is fixing 55 files");
   assert.deepEqual(s5.progress, { value: 12, max: 55 });
   assert.equal(s5.action, undefined);
@@ -77,11 +77,11 @@ test("with nothing waiting or running, the scrolled Overview and Checks show the
   for (const place of ["home", "health"] as const) {
     const s = strip({}, [], { place, failing: 6 })!;
     assert.equal(s.tone, "neutral", "a count is not an agent at work");
-    assert.equal(s.meta, "Checks // 006 failing");
+    assert.equal(s.meta, "Checks // 6 failing");
     assert.equal(s.scrolledOnly, true);
     assert.equal(s.action, undefined);
   }
-  assert.equal(strip({}, [], { place: "home", failing: 0 })!.meta, "Checks // 000 failing");
+  assert.equal(strip({}, [], { place: "home", failing: 0 })!.meta, "Checks // 0 failing");
   assert.equal(strip({}, [], { place: "home", failing: 1 })!.title, "1 check needs a fix");
   // Not before the workspace is read, and not on other places.
   assert.equal(strip({}, [], { place: "home" }), null);
@@ -100,14 +100,14 @@ test("a workspace being opened comes before anything else running", () => {
 test("the meta line ends with how many things of another kind wait", () => {
   assert.equal(stripMeta({ meta: "Agent asks", more: 2 }, "01:42"), "Agent asks // 01:42 // +2");
   assert.equal(stripMeta({ meta: "Agent asks" }, "45 S"), "Agent asks // 45 S");
-  assert.equal(stripMeta({ meta: "Awaiting your review // 002", more: 1 }), "Awaiting your review // 002 // +1");
-  assert.equal(stripMeta({ meta: "Runs to decide // 003" }), "Runs to decide // 003");
+  assert.equal(stripMeta({ meta: "Awaiting your review // 2", more: 1 }), "Awaiting your review // 2 // +1");
+  assert.equal(stripMeta({ meta: "Runs to decide // 3" }), "Runs to decide // 3");
 });
 
 test("the Now sheet lists every waiting thing once, calls first, each with its own action", () => {
   const rows = waitingRows(everything, service);
   assert.deepEqual(rows.map((r) => [r.key, r.action]), [
-    ["call:1", "Answer"], ["fix:001-fix", "Review"], ["harness:002-harness", "Review"], ["setup:req-2", "Review"], ["run:run-a", "Decide"],
+    ["call:1", "Answer"], ["fix:1-fix", "Review"], ["harness:2-harness", "Review"], ["setup:req-2", "Review"], ["run:run-a", "Decide"],
   ]);
   assert.equal(rows[0].title, "create_issue on Linear");
   assert.equal(rows[0].deadline, 120_000);
@@ -121,7 +121,7 @@ test("the Now sheet lists every waiting thing once, calls first, each with its o
 
 test("the Now sheet's running rows: a fix can be stopped until it is asked to", () => {
   const rows = runningRows([fixing, { kind: "scan", id: "imp-1", name: "notes", pass: 2, of: 5 }, reading]);
-  assert.deepEqual(rows.map((r) => r.title), ["Fixing // 012 of 055", "Scanning // pass 002 of 005", "Checking // Personal"]);
+  assert.deepEqual(rows.map((r) => r.title), ["Fixing // 12 of 55", "Scanning // pass 2 of 5", "Checking // Personal"]);
   assert.equal(rows[0].stop, "job-1");
   assert.equal(rows[1].stop, undefined);
   assert.equal(runningRows([{ ...fixing, stopping: true }])[0].stop, undefined);
@@ -138,10 +138,10 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
   // Checks is a pushed screen, as Mobile / 03 draws it: back, no tab bar. An open item goes back to its list.
   assert.deepEqual(phoneScreen("/health"), { kind: "pushed", tab: null, back: "/" });
   assert.deepEqual(phoneScreen("/health", { tab: "fixes" } as never), { kind: "pushed", tab: null, back: "/" });
-  for (const open of [{ check: "links.resolve" }, { issue: "a:b" }, { fix: "001" }, { run: "run-2" }]) assert.deepEqual(phoneScreen("/health", open), { kind: "pushed", tab: null, back: "/health" });
+  for (const open of [{ check: "links.resolve" }, { issue: "a:b" }, { fix: "1" }, { run: "run-2" }]) assert.deepEqual(phoneScreen("/health", open), { kind: "pushed", tab: null, back: "/health" });
   // Harnesses' Review is pushed (Mobile / 02), with or without a change open; its way back is Harnesses.
   assert.deepEqual(phoneScreen("/harnesses", { tab: "review" }), { kind: "pushed", tab: null, back: "/harnesses" });
-  assert.deepEqual(phoneScreen("/harnesses", { tab: "review", proposal: "002" }), { kind: "pushed", tab: null, back: "/harnesses" });
+  assert.deepEqual(phoneScreen("/harnesses", { tab: "review", proposal: "2" }), { kind: "pushed", tab: null, back: "/harnesses" });
   assert.deepEqual(phoneScreen("/harnesses", { tab: "runs" }), { kind: "root", tab: "harnesses", back: "/harnesses" });
   // An item a tab's list opens is a pushed screen with a way back to the list (Mobile / 06, 09, 11).
   assert.deepEqual(phoneScreen("/skills", { skill: "03-skills/a/SKILL.md" }), { kind: "pushed", tab: null, back: "/skills" });
@@ -188,8 +188,8 @@ test("each tab root's overline, with real values and nothing invented", () => {
   assert.equal(tabOverline("skills", { skills: 145 }), "Skills // 145");
   assert.equal(tabOverline("skills", {}), "Skills");
   assert.equal(tabOverline("knowledge", { files: 1204 }), "Knowledge // 1,204 notes");
-  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 2 }), "Harnesses // 009 // 002 proposed");
-  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 0 }), "Harnesses // 009");
+  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 2 }), "Harnesses // 9 // 2 proposed");
+  assert.equal(tabOverline("harnesses", { harnesses: 9, proposed: 0 }), "Harnesses // 9");
 });
 
 test("back knows what is behind the screen: a step on adds, a step back removes", () => {
@@ -220,5 +220,5 @@ test("on the place that lists the waiting thing the strip leaves it out and show
   // An agent's call always shows, on its own place too; only the open Ask first layer takes it.
   const withCall = (asking: boolean) => stripWords({ needs: needsYou(everything, stripOwn("/health", { tab: "fixes" }, asking)), live: [], place: "health", service });
   assert.equal(withCall(false)!.meta, "Agent asks");
-  assert.equal(withCall(true)!.meta, "Awaiting your review // 001");
+  assert.equal(withCall(true)!.meta, "Awaiting your review // 1");
 });

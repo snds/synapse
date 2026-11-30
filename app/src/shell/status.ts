@@ -5,14 +5,14 @@ import type { Live } from "../shared/live.ts";
 import type { Place } from "./nav.ts";
 
 /**
- * A count in mono (an overline, a chip, a badge, a meta line), as Unicron 1.1's `formatCount` writes
- * one: three digits (`007`, `012`, `248`), a comma from 1,000 (Unicron 13; the cross-app settlement).
+ * A count in mono (an overline, a chip, a badge, a meta line), as Unicron 2's `formatCount` writes
+ * one: a plain number (`7`, `12`, `248`), a comma from 1,000. No zero padding since Unicron 2.
  * A count inside a sentence stays a plain number. Plain here so `npm test` runs it without React;
  * status.test's parity test holds it to Unicron's own.
  */
 export const count3 = (n: number): string => {
   const v = Math.max(0, Math.floor(n));
-  return v >= 1000 ? v.toLocaleString("en-US") : String(v).padStart(3, "0");
+  return v.toLocaleString("en-US");
 };
 
 export type StatusWords =
