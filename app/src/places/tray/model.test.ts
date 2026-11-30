@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrayWindow, linearEnding, row, trayModel, type TrayInput } from "./model.ts";
+import { isTrayWindow, linearEnding, row, trayModel, weekRow, type TrayInput } from "./model.ts";
 import type { Need } from "../../shared/needs-you.ts";
 
 const fixes: Need = {
@@ -48,7 +48,7 @@ test("a failed start shows when it stopped; a second stop within the hour asks f
 test("one fix shows its own title; several say how many", () => {
   assert.equal(row({ ...fixes, count: 1, fixes: 1 }).title, "Shorten figma-use");
   assert.equal(row(fixes).title, "2 fixes to review");
-  assert.deepEqual(row(fixes).action.go, { to: "/health", search: { show: "fixes" } });
+  assert.deepEqual(row(fixes).action.go, { to: "/health", search: { tab: "fixes" } });
 });
 
 test("the popover's window is known by its address", () => {
@@ -87,4 +87,11 @@ test("paused says when it resumes and still lists what waits (More › Pause)", 
   assert.equal(m.paused, true);
   assert.equal(m.rows.length, 1);
   assert.equal(trayModel(idle).paused, false);
+});
+
+test("on digest day the week is one quiet row that opens the digest (G16)", () => {
+  const m = trayModel({ ...idle, week: { fixed: 4, added: 1, waiting: 0 } });
+  assert.equal(m.title, "All good");
+  assert.deepEqual(m.quiet.map((r) => r.detail), ["4 fixed, 1 new, nothing waiting"]);
+  assert.deepEqual(weekRow({ fixed: 0, added: 2, waiting: 3 }).action.go, { to: "/health", search: { tab: "digest" } });
 });

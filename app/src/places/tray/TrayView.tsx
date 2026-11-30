@@ -12,11 +12,15 @@ import { useNeedsYou } from "@/shared/hooks";
 import { serviceDown } from "@/places/welcome/blocked";
 import { useAppTheme } from "@/shell/Shell";
 import type { HelperView } from "@/lib/helper";
+import type { DigestView } from "@/generated/DigestView";
 import { linearEnding, trayModel, type IconState, type TrayGo, type TrayRow } from "./model";
 
 const SEVERITY = ["critical", "high", "medium", "low", "info"] as const;
 
 /** When the workspace was last read, on the person's clock (`7:00 AM`). */
+/** Where this device remembers the last week it opened from the tray. */
+const SEEN_WEEK = "sy.tray.week-seen";
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** The day a sign-in ends, on the person's clock (`Dec 25`). */
@@ -60,6 +64,7 @@ function Row({ r, act }: { r: TrayRow; act: (go: TrayGo) => void }) {
 }
 
 function MoreMenu({ close, check, paused, pause }: { close: () => void; check: () => void; paused: boolean; pause: (on: boolean) => void }) {
+  const [quitting, setQuitting] = useState(false);
   const item = (label: string, run: () => void) => (
     <button type="button" role="menuitem" onClick={() => { close(); run(); }} className="flex h-8 w-full items-center rounded-lg px-2.5 text-left type-body hover:bg-accent">
       {label}
@@ -68,11 +73,17 @@ function MoreMenu({ close, check, paused, pause }: { close: () => void; check: (
   return (
     <div role="menu" className="absolute right-3 top-11 z-10 flex w-48 flex-col rounded-xl border border-border bg-popover/85 p-1 shadow-lg backdrop-blur-xl">
       {item(`Open ${brand.name}`, () => open())}
-      {item("Check now", check)}
+      {item("Run checks now", check)}
       {item(paused ? "Resume now" : "Pause for 1 hour", () => pause(!paused))}
-      {item("Settings", () => open({ to: "/settings" }))}
+      {item("Lock", () => void api("lock").catch(() => {}))}
       <div role="separator" className="mx-2 my-1 h-px bg-border" />
-      {item(`Quit ${brand.name}`, () => IN_APP && void invoke("tray_quit"))}
+      {item("Settings…", () => open({ to: "/settings" }))}
+      <div role="separator" className="mx-2 my-1 h-px bg-border" />
+      {/* G15: an honest Quit. It says what quitting stops, while the pointer is on it. */}
+      <span onPointerEnter={() => setQuitting(true)} onPointerLeave={() => setQuitting(false)} onFocus={() => setQuitting(true)} onBlur={() => setQuitting(false)}>
+        {item(`Quit ${brand.name}`, () => IN_APP && void invoke("tray_quit"))}
+      </span>
+      {quitting && <p className="type-support m-0 px-2.5 pb-1.5 text-muted-foreground">Quit stops checks and sync until you open {brand.name} again.</p>}
     </div>
   );
 }
@@ -100,6 +111,13 @@ export function TrayView() {
       .then((v) => queries.setQueryData(["pause_state"], v))
       .catch(() => {});
   const pausedUntil = pauseState.data?.until ? Date.parse(pauseState.data.until) : null;
+  // G16: on digest day, the week just closed, until it's opened on this device.
+  const digest = useQuery({ queryKey: ["digest"], queryFn: () => api<DigestView>("digest"), refetchInterval: 60 * 60_000, retry: false }).data;
+  const [seenWeek, setSeenWeek] = useState(() => { try { return localStorage.getItem(SEEN_WEEK); } catch { return null; } });
+  const lastWeek = digest?.digests[0];
+  const week = lastWeek?.issued && sameDay(Date.parse(lastWeek.issued), Date.now()) && lastWeek.issued !== seenWeek
+    ? { fixed: lastWeek.cleared_count, added: lastWeek.new_count, waiting: lastWeek.waiting }
+    : undefined;
   const helper = useQuery({ queryKey: ["helper"], queryFn: () => api<HelperView>("helper"), refetchInterval: 60 * 60_000, retry: false }).data;
   // A service row's action runs here; the rest open the window.
   const act = (go: TrayGo) => ("service" in go ? void recover(queries, go.service).catch(() => {}) : open(go));
@@ -117,7 +135,16 @@ export function TrayView() {
     linear: linear && { day: day(linear.at), ended: linear.ended },
     helperDown: helper?.down === true,
     paused: pausedUntil && pausedUntil > Date.now() ? clock(pausedUntil) : undefined,
+    week,
   });
+  // Opening the week clears it from the tray on this device.
+  const actRow = (r: TrayRow) => {
+    if (r.title === "This week" && lastWeek?.issued) {
+      try { localStorage.setItem(SEEN_WEEK, lastWeek.issued); } catch { /* the row just stays */ }
+      setSeenWeek(lastWeek.issued);
+    }
+    act(r.action.go);
+  };
   // The tooltip says in words what the mark only hints at.
   useIconState(m.icon, m.dot, `${brand.name}: ${[m.title, m.rows[0]?.title].filter(Boolean).join(". ")}`);
   // Escape closes the popover, as a menu would.
@@ -142,7 +169,7 @@ export function TrayView() {
           <Icon name="overflow-menu--horizontal" />
         </button>
       </header>
-      {menu && <MoreMenu close={() => setMenu(false)} check={() => void overview.refetch()} paused={m.paused} pause={pause} />}
+      {menu && <MoreMenu close={() => setMenu(false)} check={() => void api("run_checks").catch(() => {}).finally(() => void overview.refetch())} paused={m.paused} pause={pause} />}
       <section aria-live="polite" className="flex items-center gap-3 px-4 pb-3 pt-1">
         {m.paused && (
           <button type="button" aria-label="Resume" onClick={() => pause(false)} className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90">
@@ -163,7 +190,7 @@ export function TrayView() {
         ) : null}
         {m.quiet.length > 0 ? (
           <ul className={`m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border p-0.5 ${m.rows.length ? "mt-2" : ""}`}>
-            {m.quiet.map((r) => <Row key={r.title} r={r} act={act} />)}
+            {m.quiet.map((r) => <Row key={r.title} r={r} act={() => actRow(r)} />)}
           </ul>
         ) : null}
       </div>
