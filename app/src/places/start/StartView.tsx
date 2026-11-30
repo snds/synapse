@@ -135,9 +135,9 @@ function Welcome() {
             action={<Link to={PATH} search={{ view: "interview" }} className={cn(buttonVariants({}))}>{hasSavedInterview() ? "Continue the interview" : "Start the interview"}</Link>}
           />
           <Choice
-            n={2} name="Pick a starter persona" meta={`About 3 minutes · ${personas ?? 9} to choose from`}
+            n={2} name="Pick a starter kit" meta={`About 3 minutes · ${personas ?? 9} to choose from`}
             lines={["Full setups for designers, developers, writers…", "Preview everything before it is written", "Switch parts on or off afterwards"]}
-            action={<Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "personas" } })}>See the personas</Button>}
+            action={<Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "personas" } })}>See the kits</Button>}
           />
           <Choice
             n={3} name="Start blank" meta="One click · the baseline only" badge={<Badge>Fastest</Badge>}
@@ -172,18 +172,18 @@ function Personas() {
   const o = options.data;
   return (
     <Frame step={PERSONAS_STEP} action={exit}>
-      <Head overline={stepOverline(PERSONAS_STEP)} title="Pick a starter persona" line="Pick one. Switch parts on or off afterwards." />
+      <Head overline={stepOverline(PERSONAS_STEP)} title="Pick a starter kit" line="Pick one. Switch parts on or off afterwards." />
       {options.isPending ? (
         <Skeleton variant="row" />
       ) : options.isError ? (
-        <EmptyState tone="critical" overline="Personas // not read" title="Couldn't read the starter personas." body={String(options.error)} actionLabel="Try again" onAction={() => void options.refetch()} />
+        <EmptyState tone="critical" overline="Starter kits // not read" title="Couldn't read the starter kits." body={String(options.error)} actionLabel="Try again" onAction={() => void options.refetch()} />
       ) : o ? (
         <>
           <div className="grid gap-4 md:grid-cols-3">
             {o.personas.map((p) => (
               <Choice
                 key={p.id} n={p.number} name={p.name} meta={`Method: ${p.method}`} lines={evidence(p)}
-                action={<Button variant="secondary" aria-label={`Use this persona: ${p.name}`} onClick={() => void navigate({ to: PATH, search: { view: "preview", pick: p.id } })}>Use this persona</Button>}
+                action={<Button variant="secondary" aria-label={`Use this kit: ${p.name}`} onClick={() => void navigate({ to: PATH, search: { view: "preview", pick: p.id } })}>Use this kit</Button>}
               />
             ))}
           </div>

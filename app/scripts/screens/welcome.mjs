@@ -23,7 +23,7 @@ export default [
   // Starting a workspace (Stage L item L6.6): the welcome (SY-80), the nine starter personas (SY-85),
   // the blank skeleton (SY-86), and the step after a pick. A full window, with no sidebar.
   { name: "Start: welcome", route: "/start", sean: { area: "start", screen: "welcome", drawn: ["desktop"] } },
-  { name: "Start: starter personas", route: "/start?view=personas", sean: { area: "start", screen: "personas", drawn: ["desktop"] } },
+  { name: "Start: starter kits", route: "/start?view=personas", sean: { area: "start", screen: "personas", drawn: ["desktop"] } },
   { name: "Start: blank workspace", route: "/start?view=blank", sean: { area: "start", screen: "blank", drawn: ["desktop"] } },
   { name: "Start: after a pick", route: "/start?view=preview&pick=designer", sean: { area: "start", screen: "picked" } },
   // Preview and write (Stage L item L6.7): the preview (SY-87), once a name is given and the catalog

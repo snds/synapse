@@ -137,9 +137,9 @@ Commands:
                         Rebuild 03-skills/skills.registry.json from each skill's frontmatter, as a
                         proposal to review and apply (F4). --check only reports, exiting 1 when stale.
   create --persona <id>|blank --name <your name> --out <new folder> [--handle <h>] [--no-git] [--json]
-                        skip the interview (L6.6): a starter persona's workspace (its defaults; the
+                        skip the interview (L6.6): a starter kit's workspace (its defaults; the
                         catalog items it turns on are listed), or a blank one with the baseline
-                        only. With a spec, --persona adds the persona's defaults to it
+                        only. With a spec, --persona adds the kit's defaults to it
 
   harness resolve <workspace> <harness> [--task <request>] [--dialect <d>] [--json]
                         the plan (Stage H): each criterion's supply bound to this workspace, keyed
@@ -3166,7 +3166,7 @@ fn catalog(args: &[String]) -> (u8, String) {
                 );
             }
             let head = format!(
-                "{} personas, {} sources, {} items to copy, {} pinned.",
+                "{} starter kits, {} sources, {} items to copy, {} pinned.",
                 c.starters().count(),
                 c.sources.len(),
                 copied.len(),
@@ -6069,7 +6069,7 @@ fn create_from(args: &[String], out: &str, json: bool, s: sy_plan::start::Starte
     (
         code,
         format!(
-            "{msg}\nthe {} persona also turns on {} catalog items ({copies} to copy, {} to link), not placed yet: {}",
+            "{msg}\nthe {} starter kit also turns on {} catalog items ({copies} to copy, {} to link), not placed yet: {}",
             s.persona.as_deref().unwrap_or(""),
             s.placements.len(),
             s.placements.len() - copies,
@@ -13059,7 +13059,7 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
         let (code, out) = run(&args(&["catalog", "check", "--dir", &d]));
         assert_eq!(code, 0, "{out}");
-        assert!(out.contains("9 personas"), "{out}");
+        assert!(out.contains("9 starter kits"), "{out}");
         let (code, out) = run(&args(&["catalog", "show", "writer", "--dir", &d]));
         assert_eq!(code, 0, "{out}");
         assert!(

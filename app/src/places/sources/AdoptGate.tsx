@@ -3,7 +3,7 @@
 // place. In order: every file it will write, the checks (hidden text, the skill scan, the licence,
 // where it lands, the pin), then what comes with it. Each hook, MCP server and script is off until
 // the person ticks it; linking in place instead of copying is the second choice (D246). One
-// primary action, Adopt, saves one proposal for review. Hidden text stops the gate: Adopt stays off
+// primary action, Review changes, saves one proposal for review. Hidden text stops the gate: Adopt stays off
 // and the gate shows where each hidden character is.
 //
 // The shell draws it once; `openAdoptGate({source, item})` opens it.
@@ -84,7 +84,7 @@ export function AdoptGate() {
             disabledReason={blocked ?? undefined}
             onClick={() => g && adopt.mutate(g)}
           >
-            {g ? adoptLabel(g) : "Adopt"}
+            {g ? adoptLabel(g) : "Review changes"}
           </Button>
         </>
       }
