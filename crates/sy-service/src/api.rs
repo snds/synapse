@@ -1246,6 +1246,8 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::views::backlinks(&ix, path).map_err(failed)?)
                 .map_err(failed)
         }
+        // Settings › Connected apps (tray design G4): whether Warpcore is here, found with no config.
+        "connected_apps" => Ok(json!({"warpcore": crate::connected::current()})),
         // Where the workspace's files open on the web, for links that work on a phone (D107).
         "web_base" => {
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
