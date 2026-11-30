@@ -1,6 +1,6 @@
 // Settings › Connected apps (tray design G4): what the service says about Warpcore, in words.
 
-export type ConnectedApps = { warpcore: { here: boolean; remote: boolean } };
+export type ConnectedApps = { warpcore: { here: boolean; remote: boolean; url?: string | null } };
 
 /** The Warpcore row's second line, and whether the two apps are together. */
 export function warpcoreWords(w: ConnectedApps["warpcore"] | undefined, name: string): { detail: string; connected: boolean } {

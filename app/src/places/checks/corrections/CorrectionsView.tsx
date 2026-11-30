@@ -15,7 +15,7 @@ import brand from "@brand/brand.json";
 import type { Correction } from "@/generated/Correction";
 import { api } from "@/lib/engine";
 import { ListRead } from "@/shared/list-states";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { AskAbout } from "@/shared/AskAbout";
 import { ChecksHead } from "../ChecksView";
 import { chips, chosen, directionsWords, readWords, readerWords, scopeWords, shown, undoWords, whenWords, type Filter } from "./model";
 import { correctionsQuery } from "./queries";
@@ -56,7 +56,6 @@ function Log({ rows, open, onOpen }: { rows: Correction[]; open?: Correction; on
 function Record({ c }: { c: Correction }) {
   const frame = useAppFrame();
   const queries = useQueryClient();
-  const chat = useChat();
   const [undoing, setUndoing] = useState(false);
   const size = frame.phone ? "stacked" : "default";
   const undo = async () => {
@@ -104,9 +103,7 @@ function Record({ c }: { c: Correction }) {
             {undoWords(c)}
           </Button>
         )}
-        <Button variant="secondary" onClick={() => chat.setOpen(true)}>
-          Ask about this
-        </Button>
+        <AskAbout />
       </div>
     </section>
   );

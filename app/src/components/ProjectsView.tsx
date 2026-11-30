@@ -33,7 +33,7 @@ import { harnessesQuery, type HarnessProposal, type RunRow } from "@/lib/harness
 import { type Home, homeCount, homes, WORKSPACE_ENTRY } from "@/lib/harness-summary";
 import { lead, plain } from "@/lib/rich";
 import { ClockTime } from "@/shared/ClockTime";
-import { useChat } from "@/shell/chat/ChatPanel";
+import { AskAbout } from "@/shared/AskAbout";
 import { projectChecksQuery } from "@/lib/engine";
 import type { FindingAsk } from "@/generated/FindingAsk";
 
@@ -656,11 +656,10 @@ function RunAskRow({ r, blocks, before, onOpen }: { r: RunAsk; blocks: string | 
 /**
  * A finding only the project's owner can settle (L3.9), as a row of its checklist: the check's own
  * words and what would settle it. Nobody answers it; it closes by itself once the check stops
- * finding it. "Ask about this" opens the chat scoped to what the address shows (the project, or
- * the whole workspace in the Workspace entry).
+ * finding it. "Ask about this" hands the question to a chat app, about what the address shows (the
+ * project, or the whole workspace in the Workspace entry).
  */
 function CheckAskRow({ ask }: { ask: FindingAsk }) {
-  const chat = useChat();
   const facts = [
     ask.kind === "decide" ? "Decide" : "To do",
     ask.age_days == null ? null : ask.age_days === 0 ? "since today" : ask.age_days === 1 ? "1 day" : `${ask.age_days} days`,
@@ -676,7 +675,7 @@ function CheckAskRow({ ask }: { ask: FindingAsk }) {
           <span className="block text-xs break-all text-muted-foreground">{facts.join(" · ")}</span>
         </p>
         <div>
-          <Button variant="outline" onClick={() => chat.setOpen(true)}><Icon name="chat" /> Ask about this</Button>
+          <AskAbout variant="outline" question={`${ask.question} ${ask.fix}`} />
         </div>
       </div>
     </li>
