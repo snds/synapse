@@ -414,7 +414,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
           html += `<span class="${LABEL_STRONG}" style="transform:translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)">${text}</span>`;
         }
       }
-      box.innerHTML = html;
+      box.innerHTML = html; // nosemgrep: insecure-document-method, insecure-innerhtml (every label is escaped above; class names are constants and positions are numbers)
     };
 
     // Picking: a press that doesn't drag is a click.
