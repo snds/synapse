@@ -14,6 +14,8 @@
 //! - **Work stays here.** Files whose frontmatter names a persona other than the layout's default
 //!   (`personal`), files marked `remote: false`, and files under the folders you exclude are never
 //!   sent. The answer says how many were held back, never which.
+//! - **A glance, for Warpcore's phone app (G13).** `/v1/glance` answers the workspace's state in
+//!   words and counts (`crate::glance`): never a title, a file name or a path.
 //! - **Locked means nothing.** While the service is locked, the answer is 423 and no content.
 //!
 //! Settings (`settings.json` in the data folder, all strings):
@@ -355,6 +357,17 @@ pub fn serve(shared: &Shared, config: &Config, read: impl Read, mut write: impl 
     let transcripts_call = target
         .strip_prefix("/v1/transcripts/")
         .filter(|c| config.transcripts && matches!(*c, "list" | "read"));
+    // G13: the glance for Warpcore's phone app. Counts and words only, so it needs no switch.
+    if target == "/v1/glance" {
+        return respond(
+            &mut write,
+            200,
+            &crate::glance::shape(
+                &crate::glance::gather(shared),
+                chrono::Utc::now().timestamp(),
+            ),
+        );
+    }
     if target != "/v1/context" && linear_call.is_none() && transcripts_call.is_none() {
         return problem(&mut write, 404, "only /v1/context");
     }
