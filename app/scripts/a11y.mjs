@@ -18,7 +18,9 @@
 // the reference apca-w3): Lc 75 under 16px, 60 from 16px, 45 from 32px. A serious or critical gate
 // finding fails the run. Reported but not gating: WCAG 1.4.3's ratio (the fallback), APCA Silver+
 // (the size-and-weight target), and best practices. Non-text contrast (borders, icons, focus rings)
-// isn't checked by either rule set; it stays with the visual review.
+// isn't checked by either rule set; it stays with the visual review. One exception (Sean,
+// 2026-12-01): an APCA Bronze miss on Unicron 2.0's shared colours that clears WCAG 2's 4.5:1 is
+// reported as accepted, not gated; one on this app's own accent still gates (ACCENT below).
 //
 // Every screen is walked twice: in a desktop window (1280×800) and as a phone (390×844, touch),
 // where the shell is the phone's floating chrome and every layer is a sheet. The same gate rules
@@ -153,6 +155,31 @@ const GATE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag2
 /** Rules that report without gating: WCAG's contrast ratio is the fallback; Silver+ is the target. */
 const ADVISORY = new Set(["color-contrast", "color-contrast-apca-silver"]);
 
+/**
+ * Unicron 2.0's shared colours (Figma, published 2026-11-24) were solved to WCAG 2's 4.5:1, not to
+ * APCA's floors, and Sean chose (2026-12-01) to accept them at that: an APCA Bronze miss whose pair
+ * clears 4.5:1 is reported, not gated, unless it involves this app's own accent, which is ours to fix.
+ * This is the same line Unicron's own gate draws with its FIGMA_2 exceptions.
+ */
+const ACCENT = new Set(
+  (fs.readFileSync(path.join(APP, "src", "app-extension.css"), "utf8").match(/#[0-9a-f]{6}/gi) ?? [])
+    .map((h) => h.toLowerCase())
+    .filter((h) => h !== "#ffffff"),
+);
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Whether one APCA Bronze miss is a shared Unicron colour that clears WCAG 2's 4.5:1. */
+function sharedAtWcag(summary) {
+  const m = /foreground color: (#[0-9a-f]{6}), background color: (#[0-9a-f]{6})/i.exec(summary ?? "");
+  if (!m) return false;
+  const [fg, bg] = [m[1].toLowerCase(), m[2].toLowerCase()];
+  if (ACCENT.has(fg) || ACCENT.has(bg)) return false;
+  const [a, b] = [luminance(fg), luminance(bg)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5;
+}
+
 /** apca-check's rules, bundled for the page and pointed at the axe already loaded there. */
 async function apcaBundle() {
   const out = await build({
@@ -273,7 +300,18 @@ async function main() {
         unmeasured += run.unmeasured;
         unmeasuredWhy.push(...run.unmeasuredWhy.map(([t, m]) => ({ screen: name, theme, target: t, why: m })));
         screens.push({ screen: name, theme, violations: result.length });
-        for (const v of result) {
+        for (const raw of result) {
+          // APCA Bronze misses on the shared colours at WCAG AA are reported apart, not gated (see ACCENT).
+          const accepted = raw.rule === "color-contrast-apca-bronze" ? raw.nodes.filter((n) => sharedAtWcag(n.summary)) : [];
+          if (accepted.length) {
+            findings.push({
+              id: `apca-bronze-accepted@${name}/${theme}`, severity: "minor", rule: "apca-bronze-accepted-wcag-aa",
+              selector: accepted[0].target, message: "Below APCA Bronze, at WCAG 2 AA: a shared Unicron colour (accepted 2026-12-01)",
+              wcag: [], gate: false, screen: name, theme, nodes: accepted.length, examples: accepted, url: raw.url,
+            });
+          }
+          const v = accepted.length ? { ...raw, nodes: raw.nodes.filter((n) => !accepted.includes(n)) } : raw;
+          if (v.nodes.length === 0) continue;
           const gate = !ADVISORY.has(v.rule) && v.tags.some((t) => GATE_TAGS.includes(t));
           findings.push({
             id: `${v.rule}@${name}/${theme}`,
