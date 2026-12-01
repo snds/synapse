@@ -44,6 +44,7 @@ function FindingRow({ f, automatic, ticked, onTick }: { f: Finding; automatic: s
 
 export function FindingsView() {
   const frame = useAppFrame();
+  const navigate = useNavigate();
   const q = useQuery(findingsQuery);
   const { hints } = useRemedyContext();
   const automatic = useMemo(() => hints.automatic ?? [], [hints.automatic]);
@@ -77,7 +78,12 @@ export function FindingsView() {
               <Button loading={draft.isPending} onClick={() => draft.mutate(checksOf(ticked))}>
                 Fix {count3(ticked.length)} selected
               </Button>
-            ) : undefined
+            ) : (
+              // The weekly digest opens from here: it has no tab of its own (the approved redesign's four views).
+              <Button variant="secondary" onClick={() => void navigate({ to: "/health", search: { tab: "digest" } })}>
+                Weekly digest
+              </Button>
+            )
           }
         />
         <AppFrameInset>

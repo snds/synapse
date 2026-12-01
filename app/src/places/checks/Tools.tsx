@@ -106,7 +106,7 @@ export function ToolsView({ run }: { run?: string }) {
       onBack={() => select(undefined)}
       list={
         <>
-          <ChecksHead overline={`Tools · ${count3(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
+          <ChecksHead view="tools" overline={`Tools · ${count3(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
           {tools.isPending ? (
             <AppFrameInset>
               <div className="flex flex-col gap-5" aria-busy aria-label="Reading the workspace's tools">

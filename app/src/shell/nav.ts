@@ -141,8 +141,8 @@ export function currentItem(path: string, search: { app?: unknown; tab?: unknown
 /** One step of the breadcrumb. Every step but the last carries the way back to it. */
 export type Crumb = { label: string; href?: string };
 
-const CHECKS_VIEWS: Record<string, string> = { fixes: "Fixes", tools: "Tools", scores: "Scorecards" };
-/** The Checks view's chip, as the drawn breadcrumb names it (`CHECKS // FAILING`). */
+const CHECKS_VIEWS: Record<string, string> = { fixes: "Fixes", tools: "Tools", scores: "Scorecards", findings: "Findings", digest: "Weekly digest", corrections: "Corrections", proposals: "Proposals", cleanup: "Clean-up" };
+/** The Checks view's chip, as the breadcrumb names it (`Checks · Failing`). */
 const CHECKS_SHOWS: Record<string, string> = { "": "Failing", upkeep: "Upkeep", migration: "Migration" };
 const WORKSPACE_VIEWS: Record<string, string> = { summaries: "Summaries", projects: "Projects" };
 const HARNESS_VIEWS: Record<string, string> = { runs: "Runs", checkers: "Checkers", gates: "Gates", review: "Review" };

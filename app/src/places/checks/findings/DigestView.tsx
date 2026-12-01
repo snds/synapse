@@ -38,7 +38,7 @@ export function DigestView({ digest }: { digest?: string }) {
   return (
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
-        <ChecksHead waiting overline="Checks" title={title} sub={sofar ? "The week so far. The first digest goes out at the end of it." : "What the week found and changed."} />
+        <ChecksHead waiting view="findings" overline="Checks" title={title} sub={sofar ? "The week so far. The first digest goes out at the end of it." : "What the week found and changed."} />
         <AppFrameInset>
           <ListRead name="Digest" loadingLabel="Reading the digest" read={q} empty={false} emptyWords={{ title: "No digest yet." }} failedTitle="Couldn't read the digest">
             {shown && (
