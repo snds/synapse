@@ -31,7 +31,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AppFrameColumn, AppFrameInset, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger, EmptyState,
   Icon, IconButton, NativeSelect, NativeSelectOption, Progress, SectionHeader, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
-  useReducedMotion,
+  useAppFrame, useReducedMotion,
 } from "@unicron/ui";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -427,6 +427,7 @@ export function DiagramView({ harness, view, run, node }: { harness?: string; vi
   // The run's own record (each criterion's result and note), for a blocked gate's detail (SY-43).
   const records = useQuery({ ...harnessesQuery, enabled: !!harness && lastRun });
   const g = q.data;
+  const narrow = useAppFrame().phone;
   const shown = lastRun ? lr.data?.run : undefined;
   const replay = useReplay(shown);
   const fr = useMemo(() => (shown ? frame(shown, replay.at) : undefined), [shown, replay.at]);
@@ -456,16 +457,20 @@ export function DiagramView({ harness, view, run, node }: { harness?: string; vi
     <AppFrameColumn>
       <div className="flex h-full min-h-0 flex-col gap-4 pb-6">
         <PlaceHead
-          overline={lastRun && shown && lr.data ? `Harnesses · Last run · Run ${runNumber(lr.data, shown.run)}` : "Harnesses · Diagram"}
           title={g?.title ?? harness ?? "Diagram"}
+          // On a phone the head's row is the title's alone: the run picker moves under it, and the
+          // top bar's back chevron stands for "All harnesses".
           actions={
-            <div className="flex items-center gap-2">
-              {picker}
-              {back}
-            </div>
+            narrow ? undefined : (
+              <div className="flex items-center gap-2">
+                {picker}
+                {back}
+              </div>
+            )
           }
           below={
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              {narrow && picker}
               <ToggleGroup spacing={0} variant="outline" aria-label="Which view" value={[lastRun ? "last-run" : "design"]} onValueChange={(v: string[]) => v[0] && setView(v[0])}>
                 <ToggleGroupItem value="design">Design</ToggleGroupItem>
                 <ToggleGroupItem value="last-run">Last run</ToggleGroupItem>
