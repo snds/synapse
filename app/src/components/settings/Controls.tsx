@@ -48,12 +48,14 @@ export function Group({ title, description, actions, children, className }: {
         <div className="flex items-end gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             {title && <h3 className="type-group-title">{title}</h3>}
-            {description && <p className="text-xs text-muted-foreground">{description}</p>}
+            {description && <p className="type-caption text-text-secondary">{description}</p>}
           </div>
           {actions}
         </div>
       )}
-      <div className={cn("flex flex-col divide-y rounded-lg border bg-card text-sm", className)}>{children}</div>
+      {/* Canvas v66: setting rows stand on the page, a hairline between them, not in a card. Rows
+          written for the card kept their 16 at the sides; here they line up with the labels. */}
+      <div className={cn("flex flex-col divide-y divide-line-rule [&>*]:px-0", className)}>{children}</div>
     </section>
   );
 }
@@ -74,15 +76,15 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <div className="@container flex flex-col gap-3 p-4">
+    <div className="@container flex flex-col gap-3 py-4">
       <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start @lg:gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {htmlFor ? (
-            <label htmlFor={htmlFor} className="font-medium">{label}</label>
+            <label htmlFor={htmlFor} className="type-label text-text-body">{label}</label>
           ) : (
-            <span className="font-medium">{label}</span>
+            <span className="type-label text-text-body">{label}</span>
           )}
-          {description && <span className="text-xs text-muted-foreground">{description}</span>}
+          {description && <span className="type-caption text-text-secondary">{description}</span>}
         </div>
         <div className="flex min-w-0 max-w-full flex-col items-start gap-2 @lg:shrink-0 @lg:items-end">
           {control}
