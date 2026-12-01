@@ -48,6 +48,33 @@ function LastRun({ e }: { e: CatalogEntry }) {
 
 /** The catalog's table: a group header row, then its harnesses (SY-40's five columns). */
 function CatalogTable({ rows, open, onOpen }: { rows: ReturnType<typeof grouped>; open?: CatalogEntry; onOpen: (e: CatalogEntry) => void }) {
+  const frame = useAppFrame();
+  // A phone has no room for five columns: each harness is a row, its gates the meta, its sheet
+  // holds the rest.
+  if (frame.phone) {
+    return (
+      <div className="flex flex-col gap-6 pb-8">
+        {rows.map((g) => (
+          <section key={g.id} aria-label={g.title} className="flex flex-col gap-2">
+            <SectionHeader level={2} title={g.title} count={g.rows.length} />
+            <ul className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">
+              {g.rows.map((e) => (
+                <ListRow
+                  key={`${e.origin.source}:${e.id}`}
+                  render={<li />}
+                  title={e.title}
+                  meta={e.problem ? originWords(e) : gatesWords(e) || "No gates"}
+                  badge={stateOf(e)}
+                  selected={open === e}
+                  onClick={() => onOpen(e)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    );
+  }
   return (
     <Table label="Harnesses, by kind" containerClassName="pb-8">
       {/* SY-40's widths: the controls take what's left. */}
