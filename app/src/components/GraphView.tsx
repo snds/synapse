@@ -111,7 +111,7 @@ export function GraphView() {
       {/* On a phone the frame's column is the scroller, so the chrome follows the scroll; on a
           desktop the head stays and the stage fills the rest of the window. */}
       <div className={frame.phone ? "flex min-h-full flex-col" : "flex h-full min-h-0 flex-col"}>
-      <PlaceHead overline="Knowledge · Graph" title="Knowledge" below={<KnowledgeViews />} />
+      <PlaceHead title="Knowledge" below={<KnowledgeViews />} />
       <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
       <AppFrameInset>
       <div data-slot="graph-toolbar" className="flex min-h-12 flex-wrap items-end gap-2 pb-3">
