@@ -2,25 +2,6 @@
   "$description": "Contrast exceptions for this app's theme (the first block of app-extension.css): the pairs under their floor in it, each with why. `npm run contrast` (Unicron's unicron-contrast) reports them and does not gate them. The list must match the misses exactly: one that starts passing fails the run. Started from Unicron's playground copy of this app's list. The misses every theme shares (the critical and needs-you colours) are in the core's own list.",
   "exceptions": [
     {
-      "id": "body-soft",
-      "modes": [
-        "stone"
-      ],
-      "reason": "Figma value, solved to the ground with no room for this surface. Flagged for Sean."
-    },
-    {
-      "id": "label-raised",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "Figma value, solved to the ground with no room for this surface. Flagged for Sean."
-    },
-    {
-      "id": "label-soft",
-      "modes": "all",
-      "reason": "Figma value, solved to the ground with no room for this surface. Flagged for Sean."
-    },
-    {
       "id": "primary-text-raised",
       "modes": [
         "graphite"
@@ -35,51 +16,11 @@
       "reason": "Figma value, solved to the ground with no room for this surface. Flagged for Sean."
     },
     {
-      "id": "primary-display-raised",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "Figma value, solved to the ground with no room for this surface. Flagged for Sean."
-    },
-    {
       "id": "live-soft",
-      "modes": "all",
+      "modes": [
+        "graphite"
+      ],
       "reason": "Figma value, solved to the ground with no room for this surface. Flagged for Sean."
-    },
-    {
-      "id": "label-ground-hover",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "body-ground-pressed",
-      "modes": [
-        "stone"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "label-ground-pressed",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "label-raised-hover",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "label-raised-pressed",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
     },
     {
       "id": "body-soft-hover",
@@ -97,32 +38,6 @@
     },
     {
       "id": "label-soft-hover",
-      "modes": "all",
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "body-accent",
-      "modes": [
-        "stone"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "label-accent",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "controls:btn-ink-press-page",
-      "modes": [
-        "stone"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "controls:float-glyph-hover",
       "modes": [
         "stone"
       ],
@@ -136,26 +51,14 @@
       "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
     },
     {
-      "id": "data-b:primary-display-ground-hover",
+      "id": "data-b:live-ground-pressed",
       "modes": [
         "graphite"
       ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "data-b:live-ground-pressed",
-      "modes": "all",
       "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
     },
     {
       "id": "data-b:live-raised-pressed",
-      "modes": [
-        "graphite"
-      ],
-      "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
-    },
-    {
-      "id": "data-b:primary-display-ground-pressed",
       "modes": [
         "graphite"
       ],
@@ -174,25 +77,67 @@
       "reason": "A contract state (a hover or pressed wash of the ink, 4% and 6% since 1.1; the 8% accent fill; a solid at 85%) over a Figma value with no room for it. Flagged for Sean (Unicron 16 and 35)."
     },
     {
-      "id": "gap:body-ground/secondary-ground",
+      "id": "primary-text-ground",
       "modes": [
-        "stone"
+        "graphite"
       ],
-      "reason": "Body and secondary text on stone sit under Lc 10 apart. Unicron 21: Figma lightens stone text/secondary by about 0.5 Lc. Flagged for Sean."
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
     },
     {
-      "id": "gap:body-raised/secondary-raised",
+      "id": "small-primary-soft",
       "modes": [
-        "stone"
+        "graphite"
       ],
-      "reason": "Body and secondary text on stone sit under Lc 10 apart. Unicron 21: Figma lightens stone text/secondary by about 0.5 Lc. Flagged for Sean."
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
     },
     {
-      "id": "gap:body-soft/secondary-soft",
+      "id": "small-primary-critical-soft",
       "modes": [
-        "stone"
+        "graphite"
       ],
-      "reason": "Body and secondary text on stone sit under Lc 10 apart. Unicron 21: Figma lightens stone text/secondary by about 0.5 Lc. Flagged for Sean."
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
+    },
+    {
+      "id": "ring-raised",
+      "modes": [
+        "graphite"
+      ],
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
+    },
+    {
+      "id": "ring-soft",
+      "modes": [
+        "graphite"
+      ],
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
+    },
+    {
+      "id": "chat:prose-link",
+      "modes": [
+        "graphite"
+      ],
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
+    },
+    {
+      "id": "controls:btn-link",
+      "modes": [
+        "graphite"
+      ],
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
+    },
+    {
+      "id": "controls:ctl-focus-raised",
+      "modes": [
+        "graphite"
+      ],
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
+    },
+    {
+      "id": "overlays:toast-focus-raised",
+      "modes": [
+        "graphite"
+      ],
+      "reason": "Figma's Synapse accent (Unicron theme 2026-11-24) on Unicron 2's shared grounds, a hair under the floor. Flagged for Sean."
     }
   ]
 }

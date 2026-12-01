@@ -106,21 +106,21 @@ export function RecoveryView() {
   const here = Boolean(s?.here);
 
   const block = !s ? null : !s.made ? (
-    <NeedsYou
+    <NeedsYou look="card"
       title="Needs you // No recovery kit yet"
       body="Make a kit, then print it or save the file somewhere safe."
-      action={<Button variant="needs-you" loading={make.isPending} onClick={() => make.mutate()}>Make the kit</Button>}
+      action={<Button variant="default" loading={make.isPending} onClick={() => make.mutate()}>Make the kit</Button>}
     />
   ) : s.needs_copy && here ? (
-    <NeedsYou
+    <NeedsYou look="card"
       title="Needs you // No copy off your devices yet"
       body={
         inLockdown
           ? "Your kit is saved in Lockdown, but nothing is printed or stored apart from your devices. Print it or save the file somewhere safe."
           : "Nothing is printed or stored apart from your devices. Print it or save the file somewhere safe."
       }
-      action={<Button variant="needs-you" loading={print.isPending} onClick={() => print.mutate()}>Print the kit</Button>}
-      secondaryAction={<Button variant="needs-you-text" loading={save.isPending} onClick={() => save.mutate()}>Save as file</Button>}
+      action={<Button variant="default" loading={print.isPending} onClick={() => print.mutate()}>Print the kit</Button>}
+      secondaryAction={<Button variant="secondary" loading={save.isPending} onClick={() => save.mutate()}>Save as file</Button>}
     />
   ) : null;
 

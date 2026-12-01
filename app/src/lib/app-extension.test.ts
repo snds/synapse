@@ -8,15 +8,15 @@ const css = readFileSync(join(import.meta.dirname, "..", "app-extension.css"), "
 /** The file without its comments, so a rule is never found in prose. */
 const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
-test("the app declares its theme: all 28 slots, 14 per ground, as raw colours (Unicron 1)", () => {
+test("the app declares only its accent: the five primary slots per ground, as raw colours (Unicron 2)", () => {
   const block = /\[data-theme="[a-z]+"\]\s*\{([^}]*)\}/.exec(rules);
   assert.ok(block, "no theme block");
-  const slots = [...block[1].matchAll(/--g-theme-(graphite|stone)-([a-z-]+):\s*(#[0-9A-Fa-f]{6});/g)];
-  assert.equal(slots.length, 28);
+  const slots = [...block[1].matchAll(/--g-theme-(graphite|stone)-([a-z-]+):\s*(#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?);/g)];
+  assert.equal(slots.length, 10);
   for (const ground of ["graphite", "stone"]) {
     assert.deepEqual(
       slots.filter((s) => s[1] === ground).map((s) => s[2]),
-      ["ground", "raised", "rule", "grid-dot", "faint", "label", "secondary", "body", "primary-fill", "primary-on-fill", "primary-text", "primary-soft", "primary-display", "live"],
+      ["primary-fill", "primary-on-fill", "primary-text", "primary-soft", "primary-display"],
     );
   }
   // Raw colours live in the theme block only.

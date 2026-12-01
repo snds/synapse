@@ -86,17 +86,17 @@ function Recommendation({ c }: { c: Cluster }) {
   const moved = clusterState(o);
   const combinable = canCombine(o as unknown as OverlapRecord);
   const action = (() => {
-    if (moved) return o.proposal ? <Button variant="needs-you" onClick={() => openPeek("proposal", o.proposal!)}>Review the proposal</Button> : undefined;
+    if (moved) return o.proposal ? <Button variant="default" onClick={() => openPeek("proposal", o.proposal!)}>Review the proposal</Button> : undefined;
     switch (shown) {
       case "combine":
         return (
-          <Button variant="needs-you" disabled={!combinable} disabledReason={combinable ? undefined : "Rules that disagree are never combined."} loading={drafting.busy === o.id} onClick={() => drafting.combine(o as unknown as OverlapRecord)}>
+          <Button variant="default" disabled={!combinable} disabledReason={combinable ? undefined : "Rules that disagree are never combined."} loading={drafting.busy === o.id} onClick={() => drafting.combine(o as unknown as OverlapRecord)}>
             Draft the combined item
           </Button>
         );
       case "keep-first":
       case "retire":
-        return <Button variant="needs-you" loading={keep.isPending} onClick={() => keep.mutate()}>Keep the first</Button>;
+        return <Button variant="default" loading={keep.isPending} onClick={() => keep.mutate()}>Keep the first</Button>;
       case "split-triggers":
         return undefined;
     }
@@ -113,12 +113,12 @@ function Recommendation({ c }: { c: Cluster }) {
       <FilterChipGroup label="Outcomes" value={shown} onValueChange={(v) => setShown(v as Outcome)}>
         {OUTCOMES.map((x) => <FilterChip key={x} value={x}>{outcomeWords(x)}</FilterChip>)}
       </FilterChipGroup>
-      <NeedsYou
+      <NeedsYou look="card"
         id="overlap-recommendation"
         title={`${recommended ? "Recommended" : "Option"} // ${outcomeWords(shown)}`}
         body={body}
         action={action}
-        secondaryAction={!moved && shown === "combine" ? <Button variant="needs-you-text" loading={keep.isPending} onClick={() => keep.mutate()}>Keep first only</Button> : undefined}
+        secondaryAction={!moved && shown === "combine" ? <Button variant="secondary" loading={keep.isPending} onClick={() => keep.mutate()}>Keep first only</Button> : undefined}
         announce={false}
       />
       {keep.isError && <Banner tone="critical" size="compact" title="Not saved" body={errorText(keep.error)} />}

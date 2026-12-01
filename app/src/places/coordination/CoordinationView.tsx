@@ -72,11 +72,11 @@ function SessionsView() {
           <div className="flex flex-col gap-8">
             {q.error && <Banner tone="critical" title={(q.error as Error).message} />}
             {pause && (
-              <NeedsYou
+              <NeedsYou look="card"
                 title={`Needs you // ${d!.paused.length} write${d!.paused.length === 1 ? "" : "s"} paused`}
                 body={pauseSentence(pause)}
                 action={
-                  <Button variant="needs-you" onClick={() => void navigate({ search: { view: "collision", session: pause.session, path: pause.path } })}>
+                  <Button variant="default" onClick={() => void navigate({ search: { view: "collision", session: pause.session, path: pause.path } })}>
                     See the collision
                   </Button>
                 }
@@ -106,7 +106,7 @@ function SessionsView() {
                           <TableCell>{workingOn(s)}</TableCell>
                           <TableCell>{claimsWord(s.claims)}</TableCell>
                           <TableCell>{clock(s.started)}</TableCell>
-                          <TableCell><Badge tone={s.control === "enforced" ? "needs-you" : null}>{controlWord(s.control)}</Badge></TableCell>
+                          <TableCell><Badge tone={s.control === "enforced" ? "warning" : null}>{controlWord(s.control)}</Badge></TableCell>
                           <TableCell><Badge tone={s.state === "working" ? "live" : s.state === "paused" ? "warning" : null}>{stateWord(s)}</Badge></TableCell>
                         </TableRow>
                       ))}
@@ -155,14 +155,14 @@ function ClaimsView() {
           <div className="flex flex-col gap-6">
             {q.error && <Banner tone="critical" title={(q.error as Error).message} />}
             {contest && (
-              <NeedsYou
+              <NeedsYou look="card"
                 title={`Needs you // ${q.data!.contested.length} contested claim${q.data!.contested.length === 1 ? "" : "s"}`}
                 body={`${names.get(contest.a.device) ?? contest.a.device} and ${names.get(contest.b.device) ?? contest.b.device} both claimed ${contest.item} while they could not reach each other. Both carried on. ${appName(
                   contest.continues === contest.a.session ? contest.a.surface : contest.b.surface,
                 )} leads on the score; git keeps both sets of edits for you to check.`}
                 action={
                   <Button
-                    variant="needs-you"
+                    variant="default"
                     onClick={() => void navigate({ search: { view: "family", session: contest.continues, project: contest.a.project } })}
                   >
                     Compare the two

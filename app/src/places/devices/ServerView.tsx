@@ -81,7 +81,7 @@ export function ServerView() {
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_340px]">
             <div className="flex min-w-0 flex-col gap-8">
               {home && showReady && (
-                <NeedsYou
+                <NeedsYou look="card"
                   title="Needs you // 1 update ready"
                   body={
                     runByServiceApp(ready)
@@ -90,12 +90,12 @@ export function ServerView() {
                   }
                   action={
                     runByServiceApp(ready) ? (
-                      ready.link ? <Button variant="needs-you" onClick={() => open(ready.link!)}>{`Open ${ready.name}`}</Button> : undefined
+                      ready.link ? <Button variant="default" onClick={() => open(ready.link!)}>{`Open ${ready.name}`}</Button> : undefined
                     ) : (
-                      <Button variant="needs-you" loading={busy("server_update", ready.app)} onClick={() => act.mutate({ method: "server_update", app: ready.app })}>Restart to update</Button>
+                      <Button variant="default" loading={busy("server_update", ready.app)} onClick={() => act.mutate({ method: "server_update", app: ready.app })}>Restart to update</Button>
                     )
                   }
-                  secondaryAction={<Button variant="needs-you-text" onClick={() => setLater(`${ready.app}@${ready.offered}`)}>Later</Button>}
+                  secondaryAction={<Button variant="secondary" onClick={() => setLater(`${ready.app}@${ready.offered}`)}>Later</Button>}
                 />
               )}
               {home && (
@@ -120,7 +120,7 @@ export function ServerView() {
                             <TableCell>{a.version ?? "None"}</TableCell>
                             <TableCell>{a.offered ?? a.version ?? "—"}</TableCell>
                             <TableCell>
-                              <Badge tone={a.state === "available" ? "needs-you" : a.state === "up_to_date" || a.state === "updated" ? "live" : a.state === "failed" ? "critical" : null}>
+                              <Badge tone={a.state === "available" ? "warning" : a.state === "up_to_date" || a.state === "updated" ? "live" : a.state === "failed" ? "critical" : null}>
                                 {appStateWord(a)}
                               </Badge>
                             </TableCell>

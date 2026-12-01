@@ -52,8 +52,8 @@ function OpenEntry({ e }: { e: InboxEntry }) {
     if (!e.read) mutate();
   }, [e.id, e.read, mutate]);
   const action = !lead ? undefined
-    : lead.proposal ? <Button variant="needs-you" onClick={() => openPeek("proposal", lead.proposal!)}>Review the update</Button>
-    : lead.how !== "removed" ? <Button variant="needs-you" onClick={() => openAdoptGate({ source: e.source, item: lead.path })}>Adopt…</Button>
+    : lead.proposal ? <Button variant="default" onClick={() => openPeek("proposal", lead.proposal!)}>Review the update</Button>
+    : lead.how !== "removed" ? <Button variant="default" onClick={() => openAdoptGate({ source: e.source, item: lead.path })}>Adopt…</Button>
     : undefined;
   const body = !lead ? "Nothing changed." : (gateWords(lead) ?? (lead.adopted ? "You adopted this item. Your copy stays as it is until you apply an update." : `${changeWords(lead)} in ${e.source}.`));
 
@@ -70,7 +70,7 @@ function OpenEntry({ e }: { e: InboxEntry }) {
           </FieldRow>
         ))}
       </div>
-      {lead && <NeedsYou title={`Needs you // ${lead.proposal ? "an update to review" : lead.how === "removed" ? "removed upstream" : "adopt or leave it"}`} body={body} action={action} announce={false} />}
+      {lead && <NeedsYou look="card" title={`Needs you // ${lead.proposal ? "an update to review" : lead.how === "removed" ? "removed upstream" : "adopt or leave it"}`} body={body} action={action} announce={false} />}
       {lead && <FilePreview source={e.source} c={lead} />}
     </section>
   );

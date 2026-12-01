@@ -32,11 +32,11 @@ function Project({ p }: { p: ProjectChecks }) {
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {first && (
-        <NeedsYou
+        <NeedsYou look="card"
           title={askTitle(p.project.folder, asks.length)}
           body={first.question}
-          action={<AskAbout variant="needs-you" scope={scope} question={`${first.question} ${first.fix}`}>Answer</AskAbout>}
-          secondaryAction={<Button variant="needs-you-text" onClick={() => setLater((s) => new Set(s).add(first.id))}>Later</Button>}
+          action={<AskAbout variant="default" scope={scope} question={`${first.question} ${first.fix}`}>Answer</AskAbout>}
+          secondaryAction={<Button variant="secondary" onClick={() => setLater((s) => new Set(s).add(first.id))}>Later</Button>}
         />
       )}
       <section aria-label="Context checks" className="flex flex-col gap-3">

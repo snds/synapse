@@ -34,14 +34,14 @@ test("a group's action: Review, Draft n at once, Fix n across checks or Draft n 
   const by = Object.fromEntries(s.map((x) => [x.remedy, x]));
   assert.deepEqual(headerAction(by.automatic), { kind: "draft", n: 1, checks: ["frontmatter.portable"] });
   assert.deepEqual(headerAction(by.agent), { kind: "agent", verb: "Fix", n: 3, checks: ["skills.description-length", "facts.markers"] });
-  assert.equal(actionWords(headerAction(by.agent)!), "Fix 003");
+  assert.equal(actionWords(headerAction(by.agent)!), "Fix 3");
   assert.equal(headerAction(by.decision), null);
   assert.equal(headerAction(by.upkeep), null);
   assert.equal(headerAction(by.migration), null);
   // One check in the agent group: it is drafted, not fixed in bulk.
   const one = sectionsOf([issue("facts.markers", "edit"), issue("facts.markers", "edit")], hints)[0];
   assert.deepEqual(headerAction(one), { kind: "agent", verb: "Draft", n: 2, checks: ["facts.markers"] });
-  assert.equal(actionWords(headerAction(one)!), "Draft 002");
+  assert.equal(actionWords(headerAction(one)!), "Draft 2");
   // A file in a waiting proposal: its group reviews.
   const waiting = sectionsOf([issue("facts.markers", "edit", { nodes: ["w.md"] })], hints, { waiting: new Set(["w.md"]) })[0];
   assert.deepEqual(headerAction(waiting), { kind: "review" });
@@ -87,9 +87,9 @@ test("a check in two groups has a key for each, and an old key still lands", () 
 
 test("a row's words: counts in three digits, files only when there are more, the check as written", () => {
   const g = sectionsOf(sample(), hints).find((x) => x.remedy === "agent")!.rows[0].group;
-  assert.equal(metaLine(g), "002 ISSUES // skills.description-length");
-  assert.equal(metaLine({ ...g, issues: [g.issues[0]], files: 52 }), "001 ISSUE OVER 052 FILES // skills.description-length");
-  assert.equal(count3(7), "007");
+  assert.equal(metaLine(g), "2 ISSUES // skills.description-length");
+  assert.equal(metaLine({ ...g, issues: [g.issues[0]], files: 52 }), "1 ISSUE OVER 52 FILES // skills.description-length");
+  assert.equal(count3(7), "7");
   assert.equal(count3(146), "146");
   assert.equal(count3(1204), "1,204");
 });

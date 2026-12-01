@@ -117,7 +117,7 @@ export function SyncView() {
                           <span className="type-ui">Your home server</span>
                           <span className="type-meta text-text-secondary">{r?.kind === "home" && r.url ? r.url.replace(/^https?:\/\//, "") : "One container · Unraid, TrueNAS or compose"}</span>
                         </span>
-                        <Badge tone="needs-you">Recommended</Badge>
+                        <Badge tone="warning">Recommended</Badge>
                       </span>
                       <ul className="type-caption flex flex-col gap-1">
                         <li>You keep full control of content</li>

@@ -48,15 +48,15 @@ export function SourcesList() {
         />
         {overlap && (
           <AppFrameInset>
-            <NeedsYou
+            <NeedsYou look="card"
               title={`Needs you // ${l!.overlaps_open === 1 ? "1 overlap" : `${l!.overlaps_open} overlaps`}`}
               body={`${overlap.sources.length} copies of ${overlap.name} do the same job: ${overlap.sources.join(", ")}. Choose the one agents load.`}
               action={
-                <Button variant="needs-you" onClick={() => void navigate({ search: (prev) => ({ ...prev, tab: "overlaps", overlap: overlap.id }) })}>
+                <Button variant="default" onClick={() => void navigate({ search: (prev) => ({ ...prev, tab: "overlaps", overlap: overlap.id }) })}>
                   Resolve
                 </Button>
               }
-              secondaryAction={<Button variant="needs-you-text" onClick={() => setLater(overlap.id)}>Later</Button>}
+              secondaryAction={<Button variant="secondary" onClick={() => setLater(overlap.id)}>Later</Button>}
               announce={false}
             />
           </AppFrameInset>

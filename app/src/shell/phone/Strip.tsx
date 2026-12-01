@@ -41,7 +41,8 @@ export function Strip() {
     <>
       {words && (
         <AppFrameAccessory
-          tone={words.tone}
+          // The redesign's needs-you strip is neutral (canvas G8): the yellow's small ink falls under APCA Bronze.
+          tone={words.tone === "needs-you" ? "neutral" : words.tone}
           meta={
             <>
               {words.meta}
