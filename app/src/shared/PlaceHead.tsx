@@ -70,7 +70,9 @@ function DesktopHead({ title, overline, count, meta, status, actions, below, gap
           actions={actions}
           below={below}
           gap={gap}
-          size={size}
+          // The approved redesign heads a desktop place in the title role (20/28), as Unicron 2.0's
+          // desktop frames draw it; the display sizes stay the phone's.
+          size={size === "md" ? "sm" : size}
           switcher={rail ? { label: "switch or add a workspace", "aria-haspopup": "dialog", "aria-expanded": switching, onClick: () => change(true) } : undefined}
         />
         {rail && (
