@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AdaptiveMenuItem, AppFrameColumn, AppFrameInset, Banner, EmptyState, FieldRow, ListRow, SearchField, SectionHeader, Skeleton, toast, useAppFrame } from "@unicron/ui";
-import { DetailActions, DetailColumn, ListDetail, NothingChosen, useBlockInHead, useCopyItemLink } from "@/shared/list-detail";
+import { AdaptiveMenuItem, AppFrameColumn, AppFrameInset, Banner, EmptyState, FieldRow, ListRow, SearchField, SectionHeader, Skeleton, StatusOrb, toast, useAppFrame } from "@unicron/ui";
+import { DetailActions, DetailColumn, ListDetail, NothingChosen, useBlockInHead, useCopyItemLink, ViewsRow } from "@/shared/list-detail";
+import type { Tab } from "@/places/projects/route";
 import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
 import { BATON_ORDER } from "@/components/Inspector";
@@ -31,7 +32,6 @@ import { DocSheet } from "@/components/DocSheet";
 import { isWeb, linkWords, refLabel } from "@/lib/refs";
 import { harnessesQuery, type HarnessProposal, type RunRow } from "@/lib/harnesses";
 import { type Home, homeCount, homes, WORKSPACE_ENTRY } from "@/lib/harness-summary";
-import { lead, plain } from "@/lib/rich";
 import { ClockTime } from "@/shared/ClockTime";
 import { AskAbout } from "@/shared/AskAbout";
 import { projectChecksQuery } from "@/lib/engine";
@@ -48,7 +48,7 @@ const personaLabel = (p: string | null) => (p ? p[0].toUpperCase() + p.slice(1) 
  * history as one timeline, what it connects to, and Resume.
  */
 export function ProjectsView() {
-  const { project, resume, item } = useSearch({ from: "/projects" });
+  const { project, resume, item, tab } = useSearch({ from: "/projects" });
   const navigate = useNavigate({ from: "/projects" });
   const batons = useQuery(projectsQuery);
   const list = useMemo(() => batons.data ?? [], [batons.data]);
@@ -89,7 +89,13 @@ export function ProjectsView() {
       list={
         <>
           {head}
-          <ProjectList list={list} selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path} workspace={where ? homeCount(where.workspace) : undefined} onPick={pick} />
+          <ProjectList
+            list={list}
+            selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path}
+            workspace={where ? homeCount(where.workspace) : undefined}
+            waiting={(path) => { const h = where?.projects.get(path); return h ? homeCount(h) : 0; }}
+            onPick={pick}
+          />
         </>
       }
       detail={
@@ -100,6 +106,7 @@ export function ProjectsView() {
               key={selected.path}
               project={selected}
               item={item}
+              tab={tab}
               startResume={!!resume}
               onResumeStarted={() => navigate({ search: (prev) => ({ ...prev, resume: undefined }), replace: true })}
             />
@@ -116,11 +123,14 @@ export function ProjectsView() {
 }
 
 /**
- * The list (Y-17): Find a project, the Workspace entry set apart at the top, then the projects,
- * under a header per persona when there is more than one. A row's detail line is the lead of its
- * next action (else its focus); a baton untouched for more than STALE_DAYS says STALE.
+ * The list (canvas v66): one compact row per project, its state as a mark and a few words: what
+ * waits for you, else when its baton last changed. A baton untouched for more than STALE_DAYS has
+ * the idle ring. The Workspace entry stands apart at the top; a find field shows once the list is
+ * long. Projects group under a header per persona when there is more than one.
  */
-function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; selected?: string; workspace?: number; onPick: (path: string) => void }) {
+function ProjectList({ list, selected, workspace, waiting, onPick }: {
+  list: Project[]; selected?: string; workspace?: number; waiting: (path: string) => number; onPick: (path: string) => void;
+}) {
   const frame = useAppFrame();
   const [find, setFind] = useState("");
   const now = Date.now() / 1000;
@@ -132,25 +142,27 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
     personas.length > 1 ? personas.map((persona): [string | null, Project[]] => [persona, shown.filter((p) => p.persona === persona)]).filter(([, ps]) => ps.length > 0) : [[null, shown]];
   return (
     <nav aria-label="Projects" className="flex flex-col pb-8">
-      <AppFrameInset>
-        <div className="pb-6">
-          <SearchField label="Find a project" value={find} onValueChange={setFind} />
-        </div>
-      </AppFrameInset>
+      {list.length > 8 && (
+        <AppFrameInset>
+          <div className="pb-4">
+            <SearchField label="Find a project" value={find} onValueChange={setFind} />
+          </div>
+        </AppFrameInset>
+      )}
       {!q && (
-        <ul className="flex flex-col pb-6">
+        <ul className="flex flex-col pb-4">
           <ListRow
             render={<li />}
+            size="compact"
+            leading={<StatusOrb size="sm" state={workspace ? "needs-you" : "done"} />}
             title="Workspace"
-            meta={workspace ? `${count3(workspace)} waiting for you, not tied to one project` : "What waits outside any one project shows here"}
-            metaStyle="label"
-            status={workspace ? count3(workspace) : undefined}
+            status={workspace ? `${workspace} waiting` : undefined}
             selected={frame.split && selected === WORKSPACE_ENTRY}
             onClick={() => onPick(WORKSPACE_ENTRY)}
           />
         </ul>
       )}
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {groups.map(([persona, ps]) => (
           <section key={persona ?? "all"} aria-label={personas.length > 1 ? personaLabel(persona) : "All projects"} className="flex flex-col">
             {personas.length > 1 && (
@@ -161,15 +173,15 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
             <ul className="flex flex-col">
               {ps.map((p) => {
                 const stale = now - p.modified > STALE_DAYS * 86400;
-                const next = p.fields.next_action ?? p.fields.current_focus;
+                const n = waiting(p.path);
                 return (
                   <ListRow
                     key={p.path}
                     render={<li />}
+                    size="compact"
+                    leading={<StatusOrb size="sm" state={n > 0 ? "needs-you" : stale ? "idle" : "done"} label={n > 0 ? undefined : stale ? `Quiet for more than ${STALE_DAYS} days` : undefined} />}
                     title={p.title}
-                    detail={next ? plain(lead(next, 160).lead) : undefined}
-                    status={<ClockTime at={p.modified * 1000} />}
-                    badge={stale ? <Badge tone="warning">Stale</Badge> : undefined}
+                    status={n > 0 ? `${n} waiting` : <ClockTime at={p.modified * 1000} />}
                     selected={frame.split && selected === p.path}
                     onClick={() => onPick(p.path)}
                   />
@@ -188,7 +200,7 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
   );
 }
 
-function ProjectDetail({ project, item, startResume, onResumeStarted }: { project: Project; item?: string; startResume: boolean; onResumeStarted: () => void }) {
+function ProjectDetail({ project, item, tab, startResume, onResumeStarted }: { project: Project; item?: string; tab?: Tab; startResume: boolean; onResumeStarted: () => void }) {
   const past = useQuery(pastQuery(project.path));
   const links = useQuery(connectionsQuery(project.path));
   const work = useQuery(workQuery(project.path));
@@ -223,58 +235,82 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
       ownPhoneActions
       menu={statusPage ? <AdaptiveMenuItem icon="launch" onSelect={() => open(statusPage)}>Open the status page</AdaptiveMenuItem> : undefined}
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <div className="flex flex-col">
           <p className="type-meta min-w-0 truncate pt-2 font-mono text-text-label" title={project.path}>{project.path}</p>
           {/* The action row stands under the head (Y-17, part 2): the project is long, and Resume is why you came. */}
           <DetailActions
             subject={project.title}
             primary={{ label: "Resume", icon: "play", onSelect: () => setResuming(true), disabled: past.isPending, short: "Resume" }}
-            secondary={[{ label: "Open baton", icon: "edit", href: hrefTo("/library", { file: project.path }) }]}
             onCopyLink={copy}
           />
         </div>
 
-        {item && !field && <ProjectStatusEntry item={item} page={statusPage} loading={links.isPending} />}
+        {/* The project's views (canvas v66): what it knows now, what it touches, and how it got here. */}
+        <ViewsRow<"brains" | Tab>
+          label={`${project.title}'s views`}
+          views={[{ id: "brains", label: "Brains" }, { id: "files", label: "Files", count: links.data?.length || undefined }, { id: "history", label: "History" }]}
+          clears={["item"]}
+        />
 
-        <LastTime project={project} loading={past.isPending} r={r} />
+        {tab === undefined && (
+          <div className="@container"><div className="grid grid-cols-1 items-start gap-8 @[56rem]:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-8">
+              {item && !field && <ProjectStatusEntry item={item} page={statusPage} loading={links.isPending} />}
+              <Fold
+                title="Live handoff"
+                action={<Button variant="ghost" size="sm" nativeButton={false} render={<a href={hrefTo("/library", { file: project.path })} />}>Open baton</Button>}
+              >
+                <NowRows project={project} />
+              </Fold>
+              {work.data?.order && work.data.work ? (
+                // The checklist is the work list: its items and their asks are one list (plan 14 §12.4).
+                <Fold title="Work" count={(work.data.work.items.filter((i) => i.next).length + (work.data.asks ? needing(work.data.asks.asks).length : 0) + work.data.runs.length) || undefined}>
+                  <ChecklistSection project={project} work={work.data} list={work.data.work} order={work.data.order} />
+                </Fold>
+              ) : (
+                <>
+                  <Fold title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined}>
+                    <AsksSection project={project} work={work.data} loading={work.isPending} />
+                  </Fold>
+                  <Fold title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined}>
+                    <WorkSection project={project} work={work.data} loading={work.isPending} />
+                  </Fold>
+                </>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-col gap-8">
+              <Fold title="Active work" count={findings || undefined}>
+                <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
+              </Fold>
+              <Fold title="Memory" count={past.data?.notes.length || undefined}>
+                <Notes notes={past.data?.notes ?? []} />
+              </Fold>
+            </div>
+          </div>
+          </div>
+        )}
 
-        <Fold title="Now" defaultOpen>
-          <NowRows project={project} />
-        </Fold>
-        {work.data?.order && work.data.work ? (
-          // The checklist is the work list: its items and their asks are one list (plan 14 §12.4).
-          <Fold title="Work" count={(work.data.work.items.filter((i) => i.next).length + (work.data.asks ? needing(work.data.asks.asks).length : 0) + work.data.runs.length) || undefined} defaultOpen>
-            <ChecklistSection project={project} work={work.data} list={work.data.work} order={work.data.order} />
+        {tab === "files" && (
+          <Fold title="Connections" count={links.data?.length}>
+            <Connections links={links.data} loading={links.isPending} chosen={tickets} onTicket={toggleTicket} />
           </Fold>
-        ) : (
+        )}
+
+        {tab === "history" && (
           <>
-            <Fold title="Asks" count={work.data?.asks ? needing(work.data.asks.asks).length || undefined : undefined} defaultOpen>
-              <AsksSection project={project} work={work.data} loading={work.isPending} />
-            </Fold>
-            <Fold title="Work" count={work.data?.work?.items.filter((i) => i.next).length || undefined} defaultOpen>
-              <WorkSection project={project} work={work.data} loading={work.isPending} />
+            <LastTime project={project} loading={past.isPending} r={r} />
+            <Fold title="Timeline" count={past.data ? moments.length : undefined}>
+              {past.isPending ? (
+                <Skeleton variant="row" />
+              ) : past.isError ? (
+                <Banner tone="critical" title="Couldn't read the project's history" body={String(past.error)} />
+              ) : (
+                <Timeline moments={moments} index={longTermIndex(project, moments)} />
+              )}
             </Fold>
           </>
         )}
-        <Fold title="Active work" count={findings || undefined} defaultOpen>
-          <ActiveWork work={work.data} loading={work.isPending} error={work.isError ? String(work.error) : undefined} />
-        </Fold>
-        <Fold title="Timeline" count={past.data ? moments.length : undefined} defaultOpen>
-          {past.isPending ? (
-            <Skeleton variant="row" />
-          ) : past.isError ? (
-            <Banner tone="critical" title="Couldn't read the project's history" body={String(past.error)} />
-          ) : (
-            <Timeline moments={moments} index={longTermIndex(project, moments)} />
-          )}
-        </Fold>
-        <Fold title="Connections" count={links.data?.length} defaultOpen={!!links.data?.length}>
-          <Connections links={links.data} loading={links.isPending} chosen={tickets} onTicket={toggleTicket} />
-        </Fold>
-        <Fold title="In the shared context" count={past.data?.notes.length}>
-          <Notes notes={past.data?.notes ?? []} />
-        </Fold>
       </div>
 
       <ResumeDialog
@@ -292,13 +328,12 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
   );
 }
 
-/** One of the project's sections: a folding section header (#26) whose count says what is inside while it is shut. */
-function Fold({ title, count, defaultOpen, children }: { title: string; count?: number; defaultOpen?: boolean; children: React.ReactNode }) {
+/** One of the project's sections (canvas v66): a section header, with its count and one action, over what it holds. */
+function Fold({ title, count, action, children }: { title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col">
-      <SectionHeader title={title} count={count} collapsible defaultOpen={defaultOpen}>
-        <div className="flex flex-col gap-3 pt-3">{children}</div>
-      </SectionHeader>
+    <section aria-label={title} className="flex flex-col gap-3">
+      <SectionHeader title={title} count={count} action={action} />
+      {children}
     </section>
   );
 }
@@ -309,6 +344,7 @@ function Fold({ title, count, defaultOpen, children }: { title: string; count?: 
  * Copy link; the web form is the baton's line on GitHub.
  */
 function NowRows({ project }: { project: Project }) {
+  const frame = useAppFrame();
   const queries = useQueryClient();
   const lineOf = (key: string) => async () => {
     const text = (await queries.fetchQuery(fileQuery(project.path))).file?.text;
@@ -321,11 +357,11 @@ function NowRows({ project }: { project: Project }) {
   );
   if (pairs.length === 0) return <p className="type-body text-text-label">The baton's fields are all empty.</p>;
   return (
-    <div className="flex flex-col">
+    <div className="rule-box flex flex-col rounded-xl bg-surface-raised px-4 py-1">
       {pairs.map(([k, label]) => (
         <FieldRow
           key={k}
-          size="stacked"
+          size={frame.phone ? "stacked" : "default"}
           label={label}
           data-item={fieldItem(k)}
           action={<CopyLink path={project.path} line={lineOf(k)} extra={{ project: project.path, item: fieldItem(k) }} label={`Copy a link to “${label}”`} />}
