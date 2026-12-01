@@ -60,6 +60,9 @@ export function Strip() {
           openLabel="Open what needs you and what is running"
           announce={words.announce}
           scrolledOnly={words.scrolledOnly}
+          // The action is a shortcut to what the strip already opens, never an undo: toasts stack
+          // above the strip (answer confirmations, errors) instead of waiting for it to end.
+          holdsToasts={false}
         />
       )}
       <NowSheet open={now} onOpenChange={setNow} />
