@@ -119,7 +119,7 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
       onClose={onClose}
       kind="Harness"
       title={e?.title}
-      description={e && (e.problem ? e.id : `${e.id} // v${e.version}`)}
+      description={e && (e.problem ? e.id : `${e.id} · v${e.version}`)}
       badge={e && stateOf(e)}
       webPath={e?.origin.kind === "workspace" ? e.origin.path ?? undefined : undefined}
     >
@@ -173,7 +173,7 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
                       render={<li />}
                       index={LEVEL[g.level] ?? g.level}
                       title={g.statement}
-                      meta={[g.id, g.class === "person" ? "decided by you" : g.class === "judged" ? "a judge" : g.by, g.counts ? null : "not counted"].filter(Boolean).join(" // ")}
+                      meta={[g.id, g.class === "person" ? "decided by you" : g.class === "judged" ? "a judge" : g.by, g.counts ? null : "not counted"].filter(Boolean).join(" · ")}
                       metaStyle="label"
                     />
                   ))}
@@ -182,7 +182,7 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
               <SheetSection title="Supports" count={e.supports.length}>
                 <ul className="flex flex-col">
                   {e.supports.map((s) => (
-                    <ListRow key={`${s.kind}:${s.name}`} render={<li />} title={s.kind === "reading" ? shortName(s.name) : s.name} meta={`${s.kind === "reading" ? "Reads" : "Check"} // ${s.from}`} metaStyle="label" />
+                    <ListRow key={`${s.kind}:${s.name}`} render={<li />} title={s.kind === "reading" ? shortName(s.name) : s.name} meta={`${s.kind === "reading" ? "Reads" : "Check"} · ${s.from}`} metaStyle="label" />
                   ))}
                 </ul>
               </SheetSection>
@@ -264,7 +264,7 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
         <PlaceHead
-          overline={c ? `Harnesses // ${formatNavCount(c.entries.length)}${proposed.length ? ` // ${formatNavCount(proposed.length)} proposed` : ""}` : "Harnesses"}
+          overline={c ? `Harnesses · ${formatNavCount(c.entries.length)}${proposed.length ? ` · ${formatNavCount(proposed.length)} proposed` : ""}` : "Harnesses"}
           title="Harnesses"
           count={c ? c.entries.length : undefined}
           actions={

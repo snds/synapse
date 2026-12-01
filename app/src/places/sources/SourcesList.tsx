@@ -49,7 +49,7 @@ export function SourcesList() {
         {overlap && (
           <AppFrameInset>
             <NeedsYou look="card"
-              title={`Needs you // ${l!.overlaps_open === 1 ? "1 overlap" : `${l!.overlaps_open} overlaps`}`}
+              title={`Needs you · ${l!.overlaps_open === 1 ? "1 overlap" : `${l!.overlaps_open} overlaps`}`}
               body={`${overlap.sources.length} copies of ${overlap.name} do the same job: ${overlap.sources.join(", ")}. Choose the one agents load.`}
               action={
                 <Button variant="default" onClick={() => void navigate({ search: (prev) => ({ ...prev, tab: "overlaps", overlap: overlap.id }) })}>
@@ -86,7 +86,7 @@ export function SourcesList() {
                 <Table label="Sources, in your order" selectable>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Source // in your order</TableHead>
+                      <TableHead>Source · in your order</TableHead>
                       <TableHead>Kind</TableHead>
                       <TableHead>Licence</TableHead>
                       <TableHead>Items on</TableHead>

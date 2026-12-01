@@ -108,7 +108,7 @@ function PhoneHead({ title, overline, count, meta, status, actions, below, gap, 
     ? tabOverline(root, { workspace: name || undefined, skills: nav.counts.skills, files: nav.counts.knowledge, harnesses: nav.counts.harnesses, proposed: harnesses.data?.proposals.length })
     : undefined);
   const sample = SOURCE === "sample";
-  const line = !sample ? own : own ? <>{own} // Sample</> : "Sample";
+  const line = !sample ? own : own ? <>{own} · Sample</> : "Sample";
 
   const change = (next: Switching) => {
     setShow(next);

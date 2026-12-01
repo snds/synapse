@@ -17,7 +17,7 @@ const view = (waiting: GuardAsk[]): GuardView => ({ reach: "ready", reason: null
 
 test("an archive names the verb and the exact number, in the title and the yes", () => {
   const w = askWords(ask(1));
-  assert.equal(w.overline, "Archive // 2 items");
+  assert.equal(w.overline, "Archive · 2 items");
   assert.equal(w.title, "Archive these 2 items?");
   assert.equal(w.confirmLabel, "Archive 2 items");
   assert.match(w.description, /^Archived, not deleted\./);
@@ -51,8 +51,8 @@ test("the ask that runs out first is shown, and a deadline doesn't jump", () => 
 });
 
 test("the notice says who asks and the time left", () => {
-  assert.equal(askNotice(ask(1), 102_000, 0), "claude-code asks // 01:42 left");
-  assert.equal(askNotice(ask(1), 0, 5_000), "claude-code asks // Timed out");
+  assert.equal(askNotice(ask(1), 102_000, 0), "claude-code asks · 01:42 left");
+  assert.equal(askNotice(ask(1), 0, 5_000), "claude-code asks · Timed out");
 });
 
 test("the toast and the reach words", () => {

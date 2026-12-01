@@ -16,8 +16,8 @@ const a = (more: Partial<HarnessAuthoring> = {}): HarnessAuthoring => ({
 });
 
 test("the head says what's being made and that nothing is saved", () => {
-  assert.equal(overline(a()), "Harnesses // New");
-  assert.equal(overline(a({ mode: "edit", draft: draft({ version: 3 }) })), "Harnesses // Edit // v3");
+  assert.equal(overline(a()), "Harnesses · New");
+  assert.equal(overline(a({ mode: "edit", draft: draft({ version: 3 }) })), "Harnesses · Edit · v3");
   assert.equal(pageTitle(a()), "New harness: Spec review");
   assert.equal(pageTitle(a({ draft: null, state: "empty" })), "New harness");
   assert.equal(pageTitle(a({ mode: "edit" })), "Edit harness: Spec review");
@@ -25,7 +25,7 @@ test("the head says what's being made and that nothing is saved", () => {
   assert.equal(subtitle(a()), "Drafted from the form. Not saved until you approve it.");
   assert.match(subtitle(a({ state: "saved" })), /Nothing changes until you apply it/);
   assert.equal(chatScope(a()), "New harness (draft)");
-  assert.equal(agentMeta("claude-code"), "Synapse // Claude Code");
+  assert.equal(agentMeta("claude-code"), "Synapse · Claude Code");
   assert.equal(agentMeta(null), "Synapse");
   assert.equal(chatScope(a({ mode: "edit" })), "product.spec-review (edit)");
 });
@@ -39,7 +39,7 @@ test("the draft's table reads as SY-44 draws it", () => {
 });
 
 test("each gap offers its fill, then a file you have or accepting it", () => {
-  assert.equal(gapTitle({ n: 1, title: "spec template" }), "Gap 1 // Spec template");
+  assert.equal(gapTitle({ n: 1, title: "spec template" }), "Gap 1 · Spec template");
   const labels = (g: Parameters<typeof gapActions>[0]) => gapActions(g).map((x) => x.label);
   assert.deepEqual(labels({ action: "draft", own_file: "03-skills/spec/SKILL.md", state: "open" }), ["Draft it", "Use my own file"]);
   assert.deepEqual(labels({ action: "wire", own_file: null, state: "open" }), ["Wire it", "Accept the gap"]);

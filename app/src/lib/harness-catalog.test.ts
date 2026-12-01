@@ -32,7 +32,7 @@ test("groups come in the drawn order, and an empty group isn't shown", () => {
   assert.deepEqual(grouped(catalog, "all", "App").map((g) => g.id), ["output", "domain", "own"]);
   assert.deepEqual(grouped(catalog, "domain", "App").map((g) => g.rows.length), [1]);
   assert.deepEqual(grouped(catalog, "role", "App"), []);
-  assert.equal(grouped(catalog, "all", "App")[0].title, "Output // makes a thing");
+  assert.equal(grouped(catalog, "all", "App")[0].title, "Output · makes a thing");
   assert.equal(grouped(catalog, "own", "App")[0].title, "App's own", "the app's own group is named for the app");
 });
 
@@ -78,7 +78,7 @@ test("a row says what it loads, who decides its gates and what it relies on", ()
   });
   assert.equal(controlsWords(e), "literature-review, research-methods");
   assert.equal(gatesWords(e), "2 checked, 1 by a judge, 1 by you");
-  assert.equal(supportsWords(e), "research-methods // workspace, research.dates // built in +1 more");
+  assert.equal(supportsWords(e), "research-methods · workspace, research.dates · built in +1 more");
   assert.equal(originWords(e), "Built in");
   assert.equal(originWords(catalog.entries[2]), "plugins");
 });

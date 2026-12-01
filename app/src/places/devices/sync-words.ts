@@ -54,8 +54,8 @@ export const runByServiceApp = (a: ServerApp) => a.managed === "service-app";
 /** The three routes SY-71 lists, in the order they are tried. A git remote, when set up, is fourth. */
 export const ROUTES: { route: SyncRoute; title: string; meta: string }[] = [
   { route: "direct", title: "Local network or Tailscale", meta: "Desktops that can reach each other directly" },
-  { route: "iroh", title: "iroh, peer to peer", meta: "Desktops on different networks // dials by device key" },
-  { route: "relay", title: "Synapse relay", meta: "The phone, and the last resort // encrypted" },
+  { route: "iroh", title: "iroh, peer to peer", meta: "Desktops on different networks · dials by device key" },
+  { route: "relay", title: "Synapse relay", meta: "The phone, and the last resort · encrypted" },
 ];
 
 /** A route's state word: `In use` when a frame went by it, `Ready` when set up, else `Off`. */
@@ -66,8 +66,8 @@ export function routeState(route: SyncRoute, t: TransportStatus | undefined): "I
 
 /** The relay route's meta line, with the relay's kind when it is in use. */
 export function relayMeta(kind: RelayKind | null): string {
-  if (kind === "home") return "The phone, and the last resort // your home server // encrypted";
-  if (kind === "hosted") return "The phone, and the last resort // hosted by Synapse // encrypted";
+  if (kind === "home") return "The phone, and the last resort · your home server · encrypted";
+  if (kind === "hosted") return "The phone, and the last resort · hosted by Synapse · encrypted";
   return ROUTES[2].meta;
 }
 

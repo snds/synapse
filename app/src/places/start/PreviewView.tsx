@@ -153,7 +153,7 @@ export function Preview({ pick }: { pick: string }) {
         line={p ? summary(p.files, dest, git) : interview ? "Your tailored setup." : (persona?.name ?? (pick === "blank" ? "A blank workspace." : pick))}
       />
       {options.data && !interview && !isPick(pick, options.data) ? (
-        <EmptyState overline="Start // not found" title={`No starter kit called ${pick}.`} body="Pick one of the nine." actionLabel="See the kits" onAction={() => void navigate({ to: PATH, search: { view: "personas" } })} />
+        <EmptyState overline="Start · not found" title={`No starter kit called ${pick}.`} body="Pick one of the nine." actionLabel="See the kits" onAction={() => void navigate({ to: PATH, search: { view: "personas" } })} />
       ) : !given ? (
         <form
           className="flex max-w-180 flex-wrap items-end gap-3"
@@ -168,14 +168,14 @@ export function Preview({ pick }: { pick: string }) {
           <Button type="submit" disabled={!name.trim()}>Use this name</Button>
         </form>
       ) : plan.isError ? (
-        <EmptyState tone="critical" overline="Preview // not made" title="Couldn't make the plan." body={String(plan.error)} actionLabel="Try again" onAction={() => void plan.refetch()} />
+        <EmptyState tone="critical" overline="Preview · not made" title="Couldn't make the plan." body={String(plan.error)} actionLabel="Try again" onAction={() => void plan.refetch()} />
       ) : !fetches.ready || (!p && !preview.isError) ? (
         <section aria-label="From the catalog" className="flex max-w-180 flex-col gap-3">
           <p role="status" className="type-body text-text-secondary">{plan.isPending ? "Making the plan…" : fetchLine(fetches.done, fetches.total, fetches.current)}</p>
           <Skeleton variant="row" />
         </section>
       ) : preview.isError ? (
-        <EmptyState tone="critical" overline="Preview // not made" title="Couldn't make the preview." body={String(preview.error)} actionLabel="Try again" onAction={() => void preview.refetch()} />
+        <EmptyState tone="critical" overline="Preview · not made" title="Couldn't make the preview." body={String(preview.error)} actionLabel="Try again" onAction={() => void preview.refetch()} />
       ) : p ? (
         <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -231,7 +231,7 @@ export function Preview({ pick }: { pick: string }) {
             {row && (row.origin === "link" ? (
               <p className="type-body text-text-secondary">{`${row.path} is read in place from ${row.from}. Nothing is written for it.`}</p>
             ) : (
-              <CodeBlock label={`${paneLabel(row)} // ${row.tokens} tok`} code={row.text || " "} wrap />
+              <CodeBlock label={`${paneLabel(row)} · ${row.tokens} tok`} code={row.text || " "} wrap />
             ))}
             <label className="flex items-center gap-2.5 type-ui text-text-body">
               <Checkbox checked={git} onCheckedChange={(on) => setGit(on === true)} />
@@ -325,7 +325,7 @@ export function Done({ search }: { search: Search }) {
         <section aria-label="Recovery kit" className="flex w-full shrink-0 flex-col gap-3 lg:w-105">
           {kitWaits ? (
             <NeedsYou look="card"
-              title="Needs you // Recovery kit"
+              title="Needs you · Recovery kit"
               body="Save your recovery kit."
               action={<Link to={DEVICES_PATH} search={{ view: "recovery" }} className={cn(buttonVariants({ variant: "default" }))}>Save the kit</Link>}
               secondaryAction={<Link to={DEVICES_PATH} search={{ view: "recovery" }} className={cn(buttonVariants({ variant: "secondary" }))}>Print it</Link>}
@@ -353,7 +353,7 @@ function PairPhone() {
   if (later) return null;
   return (
     <section aria-label="Pair a phone" className="flex w-full shrink-0 flex-col gap-3 lg:w-75">
-      <SectionHeader title="Pair a phone // optional" />
+      <SectionHeader title="Pair a phone · optional" />
       {s?.stage === "paired" ? (
         <p className="type-body text-text-body">{`${s.joining ?? "Your phone"} is paired.`}</p>
       ) : s?.stage === "words" ? (
@@ -361,7 +361,7 @@ function PairPhone() {
       ) : s?.link ? (
         <div className="flex w-fit flex-col items-center gap-3 border bg-surface-raised p-4">
           <QrCode value={s.link} label="QR code to pair a phone with this Mac" size={225} />
-          <p className="type-overline text-text-label">{`Single use // expires in ${mmss(s.seconds_left)}`}</p>
+          <p className="type-overline text-text-label">{`Single use · expires in ${mmss(s.seconds_left)}`}</p>
         </div>
       ) : start.isError ? (
         <p className="type-caption text-text-secondary">{String(start.error)}</p>

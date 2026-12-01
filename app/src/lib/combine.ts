@@ -104,7 +104,7 @@ export function takenSummary(r: CombineResult): string[] {
 /** The draft card's meta: "Combine draft // 2 files // nothing written yet". */
 export function combineMeta(r: CombineResult): string {
   const n = r.proposal.files.length;
-  return `Combine draft // ${n} ${n === 1 ? "file" : "files"} // nothing written yet`;
+  return `Combine draft · ${n} ${n === 1 ? "file" : "files"} · nothing written yet`;
 }
 
 /** The agent's words around the draft, with the `<draft>` and `<took>` blocks the card shows taken out. */

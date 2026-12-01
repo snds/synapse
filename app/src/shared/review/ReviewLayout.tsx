@@ -73,7 +73,7 @@ export function ReviewOverline({ parts }: { parts: ReturnType<typeof overlinePar
     <>
       {parts.map((p, i) => (
         <span key={i}>
-          {i > 0 && " // "}
+          {i > 0 && " · "}
           {p.asWritten ? <span className="normal-case">{p.text}</span> : p.text}
         </span>
       ))}

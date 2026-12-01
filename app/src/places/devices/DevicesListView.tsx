@@ -91,7 +91,7 @@ export function DevicesListView() {
       {/* The head keeps its own 28 under the views row: no stack gap on top of it (design: 32). */}
       <div className="flex flex-col pb-16">
         <PlaceHead
-          overline="07 // Devices"
+          overline="07 · Devices"
           title="Devices"
           waiting={!request}
           actions={<Button onClick={() => void navigate({ search: { view: "pair" } })}>Pair a device</Button>}
@@ -107,7 +107,7 @@ export function DevicesListView() {
           {request && (
             <div className="pb-8">
               <NeedsYou look="card"
-                title={`Needs you // ${relay.data!.signin.length} sign-in request${relay.data!.signin.length === 1 ? "" : "s"}`}
+                title={`Needs you · ${relay.data!.signin.length} sign-in request${relay.data!.signin.length === 1 ? "" : "s"}`}
                 body={`${request.name} asks to join this workspace${request.via === "sso" ? `, signed in as ${request.who}` : `, through ${request.who}`}. You check four words next.`}
                 action={<Button variant="default" loading={answer.isPending} onClick={() => answer.mutate(request.link)}>Check the words</Button>}
               />

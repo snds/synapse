@@ -106,7 +106,7 @@ export function ToolsView({ run }: { run?: string }) {
       onBack={() => select(undefined)}
       list={
         <>
-          <ChecksHead overline={`Tools // ${count3(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
+          <ChecksHead overline={`Tools · ${count3(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
           {tools.isPending ? (
             <AppFrameInset>
               <div className="flex flex-col gap-5" aria-busy aria-label="Reading the workspace's tools">
@@ -121,7 +121,7 @@ export function ToolsView({ run }: { run?: string }) {
             </AppFrameInset>
           ) : list.length === 0 ? (
             <AppFrameInset>
-              <EmptyState overline="Tools // 000" title="No workspace tools." body="Doctor, the harness and the nightly rebuild show here once the workspace has a tool.json for each." />
+              <EmptyState overline="Tools · 0" title="No workspace tools." body="Doctor, the harness and the nightly rebuild show here once the workspace has a tool.json for each." />
             </AppFrameInset>
           ) : (
             <ul aria-label="Workspace tools" className="flex flex-col pb-8">

@@ -81,8 +81,8 @@ test("the overline and the row's meta leave out a fact with nothing to say", () 
   assert.deepEqual(overlineParts({ id: "1-fix", files: 3, drafted: "today", by: "Claude Code" }).map((p) => p.text), ["1-fix", "3 files", "Drafted today", "Claude Code"]);
   assert.deepEqual(overlineParts({ id: "1-fix", files: 0 }).map((p) => p.text), ["1-fix"]);
   assert.equal(overlineParts({ id: "1-fix" })[0].asWritten, true, "the id keeps its case");
-  assert.equal(rowMeta({ files: 1, ago: "today" }), "1 file // today");
-  assert.equal(rowMeta({ files: 12, ago: "today", by: "Claude Code" }), "12 files // today // Claude Code");
+  assert.equal(rowMeta({ files: 1, ago: "today" }), "1 file · today");
+  assert.equal(rowMeta({ files: 12, ago: "today", by: "Claude Code" }), "12 files · today · Claude Code");
 });
 
 const all = [{ id: "1-fix" }, { id: "2-harness" }, { id: "3-fix" }];

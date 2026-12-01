@@ -88,7 +88,7 @@ export function topicStep(t: InterviewTopic): { status: "done" | "current" | "up
 
 /** A message's meta line: who, when, and whether it is a follow-up ("Synapse // 14:05 // follow-up"). */
 export function meta(who: string, time: string, followUp = false): string {
-  return [who, time, followUp ? "follow-up" : ""].filter(Boolean).join(" // ");
+  return [who, time, followUp ? "follow-up" : ""].filter(Boolean).join(" · ");
 }
 
 /** SY-84's part names. */

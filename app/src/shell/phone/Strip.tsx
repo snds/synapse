@@ -47,8 +47,8 @@ export function Strip() {
             <>
               {words.meta}
               {/* The countdown is for the eye; a screen reader is told of the call, not each second. */}
-              {left !== undefined && <span aria-hidden> // {formatPromptCountdown(left * 1000)}</span>}
-              {words.more ? ` // +${words.more}` : null}
+              {left !== undefined && <span aria-hidden> · {formatPromptCountdown(left * 1000)}</span>}
+              {words.more ? ` · +${words.more}` : null}
             </>
           }
           title={words.title}

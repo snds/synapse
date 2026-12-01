@@ -87,8 +87,8 @@ test("a check in two groups has a key for each, and an old key still lands", () 
 
 test("a row's words: counts in three digits, files only when there are more, the check as written", () => {
   const g = sectionsOf(sample(), hints).find((x) => x.remedy === "agent")!.rows[0].group;
-  assert.equal(metaLine(g), "2 ISSUES // skills.description-length");
-  assert.equal(metaLine({ ...g, issues: [g.issues[0]], files: 52 }), "1 ISSUE OVER 52 FILES // skills.description-length");
+  assert.equal(metaLine(g), "2 ISSUES · skills.description-length");
+  assert.equal(metaLine({ ...g, issues: [g.issues[0]], files: 52 }), "1 ISSUE OVER 52 FILES · skills.description-length");
   assert.equal(count3(7), "7");
   assert.equal(count3(146), "146");
   assert.equal(count3(1204), "1,204");

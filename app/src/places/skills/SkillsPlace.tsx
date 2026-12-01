@@ -63,7 +63,7 @@ export function SkillsPlace() {
 
   const listPart = (
     <>
-      <PlaceHead overline={skills.data ? `Skills // ${count3(list.length)}` : "Skills"} title="Skills" count={skills.data ? list.length : undefined} waiting={blockHere} />
+      <PlaceHead overline={skills.data ? `Skills · ${count3(list.length)}` : "Skills"} title="Skills" count={skills.data ? list.length : undefined} waiting={blockHere} />
       {skills.data && (
         <AppFrameInset>
           <div className="pb-6">
@@ -80,7 +80,7 @@ export function SkillsPlace() {
         loadingLabel="Reading the skills"
         read={skills}
         empty={shown.length === 0}
-        emptyWords={{ overline: `${CHIP_WORD[chip]} // 000`, title: chip === "all" ? "No skills in this workspace." : `No ${CHIP_WORD[chip].toLowerCase()} here.` }}
+        emptyWords={{ overline: `${CHIP_WORD[chip]} · 0`, title: chip === "all" ? "No skills in this workspace." : `No ${CHIP_WORD[chip].toLowerCase()} here.` }}
         failedTitle="Couldn't read the skills"
       >
         <ul aria-label="Skills" className="flex flex-col pb-8">
@@ -89,7 +89,7 @@ export function SkillsPlace() {
               key={s.path}
               render={<li />}
               title={s.name}
-              meta={[s.tier, s.hub].filter(Boolean).join(" // ") || undefined}
+              meta={[s.tier, s.hub].filter(Boolean).join(" · ") || undefined}
               metaStyle="label"
               status={issuesBy.has(s.path) ? "Failing" : s.triggers === 0 ? "No triggers" : undefined}
               selected={frame.split && selected?.path === s.path}
@@ -121,7 +121,7 @@ function SkillDetail({ skill, byName, issues, onPick }: { skill: Skill; byName: 
   const hub = skill.hub ? byName.get(skill.hub) : undefined;
   return (
     <DetailColumn
-      overline={["Skill", skill.tier, skill.domain].filter(Boolean).join(" // ")}
+      overline={["Skill", skill.tier, skill.domain].filter(Boolean).join(" · ")}
       title={skill.name}
       link={{ to: "/skills", search: { skill: skill.path }, webPath: skill.path }}
       secondary={[{ label: "Open the page", icon: "document", href: hrefTo("/skill", { path: skill.path }) }]}

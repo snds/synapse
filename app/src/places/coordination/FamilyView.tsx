@@ -61,7 +61,7 @@ export function FamilyView({ views }: { views: ReactNode }) {
   const diagramNode = (n: FamilyNode): DiagramNode => {
     const { x, y } = place(n.member.session);
     return {
-      id: n.member.session, kind: "step", of: "step", title: title(n), label: `${HOW[n.member.how]} // ${clock(n.member.began)}`,
+      id: n.member.session, kind: "step", of: "step", title: title(n), label: `${HOW[n.member.how]} · ${clock(n.member.began)}`,
       node: null, group: null, count: 1, column: 0, row: 0, x, y,
     };
   };
@@ -80,7 +80,7 @@ export function FamilyView({ views }: { views: ReactNode }) {
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
         <PlaceHead
-          overline="06 // Coordination"
+          overline="06 · Coordination"
           title="Session family tree"
           below={
             <>

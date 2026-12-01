@@ -19,8 +19,8 @@ test("the chat's words name the topic to gather", () => {
 
 test("the head says what the draft is and where it stands", () => {
   assert.equal(draftTitle("release notes"), "Release notes");
-  assert.equal(overline(g()), "Workspace // New note // draft");
-  assert.equal(overline(g({ kind: "skill", state: "proposed" })), "Workspace // New skill // proposal");
+  assert.equal(overline(g()), "Workspace · New note · draft");
+  assert.equal(overline(g({ kind: "skill", state: "proposed" })), "Workspace · New skill · proposal");
   assert.match(subtitle(g({ sources: [{ n: 1, source: "workspace", path: "a.md", hash: "h", name: "a", took: null }] })), /from 1 local source\./);
   assert.match(subtitle(g({ state: "proposed" })), /nothing is written until you approve it/);
 });
@@ -28,16 +28,16 @@ test("the head says what the draft is and where it stands", () => {
 test("the code block names the path and the size", () => {
   assert.equal(tokens("abcd"), 1);
   assert.equal(tokens("abcde"), 2);
-  assert.equal(blockLabel(g()), "08-knowledge/writing/release-notes.md // outline // 8 tok");
-  assert.equal(blockLabel(g({ state: "proposed" })).split(" // ")[1], "proposed");
+  assert.equal(blockLabel(g()), "08-knowledge/writing/release-notes.md · outline · 8 tok");
+  assert.equal(blockLabel(g({ state: "proposed" })).split(" · ")[1], "proposed");
 });
 
 test("sources show where they are and a short hash", () => {
   assert.equal(shortHash(`sha256:${"9f".repeat(32)}`), "sha256:9f9f9f9f9f9f");
   assert.equal(whereOf({ source: "workspace", path: "06-context/session-log.md" }), "06-context/session-log.md");
   assert.equal(whereOf({ source: "superpowers", path: "skills/finishing-a-branch" }), "superpowers · skills/finishing-a-branch");
-  assert.equal(sourcesTitle(g()), "Sources it found // all local");
-  assert.equal(sourcesTitle(g({ state: "proposed" })), "Sources it used // all local");
+  assert.equal(sourcesTitle(g()), "Sources it found · all local");
+  assert.equal(sourcesTitle(g({ state: "proposed" })), "Sources it used · all local");
 });
 
 test("a drafted note can be made a skill; a skill or a draft in progress can't", () => {

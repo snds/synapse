@@ -25,7 +25,7 @@ export function WorkspaceMenuRows() {
   return (
     <DropdownMenuContent side="bottom" align="start" width="fit">
       <DropdownMenuGroup>
-        <DropdownMenuLabel>Workspaces // {formatNavCount(all.length)}</DropdownMenuLabel>
+        <DropdownMenuLabel>Workspaces · {formatNavCount(all.length)}</DropdownMenuLabel>
         {all.map((w) => {
           // Where switching isn't served yet, the others are off and each row says why (#37).
           const off = !w.open && !!sw.why;

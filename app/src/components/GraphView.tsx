@@ -103,7 +103,7 @@ export function GraphView() {
 
   // The status line's fact (Y-15): what the graph holds.
   usePlaceFact(
-    data.data ? [counted(nodes.length, "file"), counted(edges.length, "link"), data.data.unresolved ? `${data.data.unresolved.toLocaleString("en-US")} unresolved` : null].filter(Boolean).join(" // ") : null,
+    data.data ? [counted(nodes.length, "file"), counted(edges.length, "link"), data.data.unresolved ? `${data.data.unresolved.toLocaleString("en-US")} unresolved` : null].filter(Boolean).join(" · ") : null,
   );
 
   return (
@@ -111,7 +111,7 @@ export function GraphView() {
       {/* On a phone the frame's column is the scroller, so the chrome follows the scroll; on a
           desktop the head stays and the stage fills the rest of the window. */}
       <div className={frame.phone ? "flex min-h-full flex-col" : "flex h-full min-h-0 flex-col"}>
-      <PlaceHead overline="Knowledge // Graph" title="Knowledge" below={<KnowledgeViews />} />
+      <PlaceHead overline="Knowledge · Graph" title="Knowledge" below={<KnowledgeViews />} />
       <NodeDetails node={chosen} data={data.data} onSelect={select} typeIndex={types.indexOf(chosen?.node_type ?? "unknown")} onClose={() => select(undefined)} />
       <AppFrameInset>
       <div data-slot="graph-toolbar" className="flex min-h-12 flex-wrap items-end gap-2 pb-3">
@@ -246,15 +246,15 @@ export function GraphView() {
         <p role="status" className="type-body flex flex-1 items-center justify-center gap-2 text-text-label"><Spinner /> Reading the graph</p>
       ) : data.isError ? (
         <AppFrameInset>
-          <EmptyState tone="critical" overline="Graph // not read" title="Couldn't read the graph." body={String(data.error)} actionLabel="Try again" onAction={() => void data.refetch()} />
+          <EmptyState tone="critical" overline="Graph · not read" title="Couldn't read the graph." body={String(data.error)} actionLabel="Try again" onAction={() => void data.refetch()} />
         </AppFrameInset>
       ) : nodes.length === 0 ? (
         <AppFrameInset>
-          <EmptyState overline="Graph // 000" title="Nothing to draw yet." body="The graph draws the files the index could type." />
+          <EmptyState overline="Graph · 0" title="Nothing to draw yet." body="The graph draws the files the index could type." />
         </AppFrameInset>
       ) : (view === "graph" ? drawn : shown).length === 0 && active > 0 ? (
         <AppFrameInset>
-          <EmptyState overline="Graph // 000" title="No file matches these filters." actionLabel="Clear filters" onAction={() => setFilters({ query: filters.query, types: [] })} />
+          <EmptyState overline="Graph · 0" title="No file matches these filters." actionLabel="Clear filters" onAction={() => setFilters({ query: filters.query, types: [] })} />
         </AppFrameInset>
       ) : view === "graph" ? (
         <div className="relative min-h-0 flex-1">
@@ -650,7 +650,7 @@ function NodeList({ nodes, data, selected, onSelect }: { nodes: GraphNode[]; dat
                 key={n.path}
                 render={<li />}
                 title={n.label}
-                meta={[n.node_type ?? "unknown", regionOf(n)].join(" // ")}
+                meta={[n.node_type ?? "unknown", regionOf(n)].join(" · ")}
                 metaStyle="label"
                 status={counted(links, "link")}
                 onClick={() => onSelect(n.path)}

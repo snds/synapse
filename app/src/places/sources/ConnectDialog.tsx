@@ -48,7 +48,7 @@ export function ConnectDialog({ rows, onClose }: { rows: SourceRow[]; onClose: (
         if (!next) onClose();
       }}
       size="compose"
-      overline="Sources // connect"
+      overline="Sources · connect"
       title="Connect a source"
       footer={
         <>
@@ -106,7 +106,7 @@ export function ConnectDialog({ rows, onClose }: { rows: SourceRow[]; onClose: (
                 render={<li />}
                 leading={isIconName(p.icon) ? <Icon name={p.icon} /> : undefined}
                 title={p.title}
-                meta={here ? `${here.source.id} // connected${here.source.muted ? ", muted" : ""}` : p.meta}
+                meta={here ? `${here.source.id} · connected${here.source.muted ? ", muted" : ""}` : p.meta}
                 metaStyle="label"
                 selected={kind === p.kind && (!p.location || location === p.location)}
                 onClick={() => pick(p)}

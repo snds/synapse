@@ -19,8 +19,8 @@ export function folio(n: number): string {
 
 /** The page's overline: "Harnesses // New", or "Harnesses // Edit // v3". */
 export function overline(a: Pick<HarnessAuthoring, "mode" | "draft">): string {
-  if (a.mode === "edit") return `Harnesses // Edit${a.draft ? ` // v${a.draft.version}` : ""}`;
-  return "Harnesses // New";
+  if (a.mode === "edit") return `Harnesses · Edit${a.draft ? ` · v${a.draft.version}` : ""}`;
+  return "Harnesses · New";
 }
 
 /** The page's title: "New harness: Spec review", "Edit harness: A research finding". */
@@ -47,7 +47,7 @@ export function chatScope(a: Pick<HarnessAuthoring, "mode" | "draft">): string {
 export function agentMeta(agent: string | null): string {
   const names: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", ollama: "Ollama", "agent-sdk": "Agent SDK" };
   if (!agent) return "Synapse";
-  return `Synapse // ${names[agent] ?? agent.replace(/-/g, " ")}`;
+  return `Synapse · ${names[agent] ?? agent.replace(/-/g, " ")}`;
 }
 
 /** A part's word in the table's first column. */
@@ -83,7 +83,7 @@ export function partCounts(parts: Pick<HarnessDraftPart, "part">[]): string {
 /** A gap's heading: "Gap 1 // Spec template". */
 export function gapTitle(g: Pick<HarnessDraftGap, "n" | "title">): string {
   const t = g.title.trim();
-  return `Gap ${g.n} // ${t ? t[0].toLocaleUpperCase() + t.slice(1) : "Unnamed"}`;
+  return `Gap ${g.n} · ${t ? t[0].toLocaleUpperCase() + t.slice(1) : "Unnamed"}`;
 }
 
 /** A gap's two buttons: the fill first, then a file you have or accepting it. */

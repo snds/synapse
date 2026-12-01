@@ -56,7 +56,7 @@ export function CreateView() {
   );
   return (
     <AppFrameColumn>
-      <PlaceHead overline="Workspaces // New workspace" title="New workspace" />
+      <PlaceHead overline="Workspaces · New workspace" title="New workspace" />
       <AppFrameInset>
         <div className={frame.phone ? "flex flex-col gap-6 pb-8" : "flex gap-12 pb-8"}>
           {!frame.phone && <div className="w-80 shrink-0">{stepsList}</div>}

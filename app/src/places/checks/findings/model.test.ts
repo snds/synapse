@@ -13,8 +13,8 @@ const finding = (over: Partial<Finding>): Finding => ({
 });
 
 test("a row says its area and where, with how many more files", () => {
-  assert.equal(metaOf(finding({})), "Workspace // a.md");
-  assert.equal(metaOf(finding({ area: "projects", nodes: ["07-projects/26-synapse", "07-projects/29-unicron"], count: 7 })), "Projects // 07-projects/26-synapse and 6 more");
+  assert.equal(metaOf(finding({})), "Workspace · a.md");
+  assert.equal(metaOf(finding({ area: "projects", nodes: ["07-projects/26-synapse", "07-projects/29-unicron"], count: 7 })), "Projects · 07-projects/26-synapse and 6 more");
   assert.equal(areaWord("coordination"), "Coordination");
   assert.equal(areaWord("elsewhere"), "Elsewhere");
 });
@@ -64,8 +64,8 @@ test("what changed lists the new, then the cleared, and counts what it leaves ou
   const d = { new: [finding({ key: "n" })], cleared: [finding({ key: "c", area: "projects", check: "batons.size", summary: "A baton is over 12 KB" })], new_count: 3, cleared_count: 1 };
   const rows = changedOf(d);
   assert.deepEqual(rows.map((r) => [r.status, r.title, r.meta]), [
-    ["New", "A link goes nowhere", "Workspace // links.resolve"],
-    ["Cleared", "A baton is over 12 KB", "Projects // batons.size"],
+    ["New", "A link goes nowhere", "Workspace · links.resolve"],
+    ["Cleared", "A baton is over 12 KB", "Projects · batons.size"],
   ]);
   assert.equal(unlisted(d), 2);
 });

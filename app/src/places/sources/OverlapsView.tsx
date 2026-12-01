@@ -115,7 +115,7 @@ function Recommendation({ c }: { c: Cluster }) {
       </FilterChipGroup>
       <NeedsYou look="card"
         id="overlap-recommendation"
-        title={`${recommended ? "Recommended" : "Option"} // ${outcomeWords(shown)}`}
+        title={`${recommended ? "Recommended" : "Option"} · ${outcomeWords(shown)}`}
         body={body}
         action={action}
         secondaryAction={!moved && shown === "combine" ? <Button variant="secondary" loading={keep.isPending} onClick={() => keep.mutate()}>Keep first only</Button> : undefined}
@@ -179,7 +179,7 @@ export function OverlapsView() {
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
         <SourcesHead
-          overline={open ? `Sources // overlaps // ${n} of ${clusters.length}` : "Sources // overlaps"}
+          overline={open ? `Sources · overlaps · ${n} of ${clusters.length}` : "Sources · overlaps"}
           title={open ? clusterTitle(open.overlap) : "Overlaps"}
           meta={a?.at ? <>Ranked by your order, then by evidence. <ClockTime at={a.at} prefix="Found" /></> : "Ranked by your order, then by evidence."}
           actions={<Button variant="secondary" loading={run.isPending} onClick={() => run.mutate()}>Find overlaps</Button>}
@@ -204,7 +204,7 @@ export function OverlapsView() {
                         render={<li />}
                         selected={c === open}
                         title={clusterTitle(c.overlap)}
-                        meta={c.overlap.members.map((m) => m.item.source).join(" // ")}
+                        meta={c.overlap.members.map((m) => m.item.source).join(" · ")}
                         metaStyle="label"
                         status={clusterState(c.overlap) ?? outcomeWords(c.overlap.recommendation.outcome)}
                         onClick={() => void navigate({ search: (prev) => ({ ...prev, overlap: c.overlap.id }), replace: true })}

@@ -39,7 +39,7 @@ export function fromOf(r: PreviewRow): string {
 /** The pane's header: the file, then what it is. */
 export function paneLabel(r: PreviewRow): string {
   const what = r.origin === "catalog" ? `${r.from}${r.commit ? ` @ ${r.commit.slice(0, 7)}` : ""}` : r.origin === "default" ? "Synapse default" : r.origin === "link" ? "Linked" : "Yours";
-  return `${r.lead || r.path} // ${what}`;
+  return `${r.lead || r.path} · ${what}`;
 }
 
 /** A count in words: `1 file`, `41 files`. */

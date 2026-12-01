@@ -87,7 +87,7 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
       size="review"
       // Focus starts on the safe answer; with nothing to answer, on the close button.
       initialFocus={{ get current() { return body.current?.querySelector<HTMLElement>("button[data-safe]") ?? null; } }}
-      overline={`Ask first // ${count3(waiting.length)} waiting`}
+      overline={`Ask first · ${count3(waiting.length)} waiting`}
       title="Waiting for your answer"
       description={ASK_FIRST_LINE}
     >
@@ -95,7 +95,7 @@ function AskFirstLayer({ open, onOpenChange, waiting, problem }: { open: boolean
         {problem ? (
           <EmptyState overline="Ask first" title={problem.title} body={problem.body} />
         ) : !current ? (
-          <EmptyState overline="Ask first // 000" title="Nothing is waiting." />
+          <EmptyState overline="Ask first · 0" title="Nothing is waiting." />
         ) : (
           <>
             <AgentPrompt

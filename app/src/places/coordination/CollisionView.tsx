@@ -47,7 +47,7 @@ export function CollisionView() {
     return (
       <AppFrameColumn>
         <div className="flex flex-col gap-8 pb-16">
-          <PlaceHead overline="06 // Coordination // Collision" title="Collision" waiting={false} />
+          <PlaceHead overline="06 · Coordination · Collision" title="Collision" waiting={false} />
           <AppFrameInset>
             {q.isError ? (
               <div className="flex flex-col gap-4">
@@ -72,7 +72,7 @@ export function CollisionView() {
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
         <PlaceHead
-          overline="06 // Coordination // Collision"
+          overline="06 · Coordination · Collision"
           title="Two sessions, one file"
           waiting={false}
           below={<p className="type-body text-text-secondary">{`${sideName(a)} and ${sideName(b)} were both about to change ${name}. The higher score carries on.`}</p>}
@@ -81,7 +81,7 @@ export function CollisionView() {
           <div className="flex flex-col gap-8">
             {first.error && <Banner tone="critical" title={(first.error as Error).message} />}
             <NeedsYou look="card"
-              title={`Needs you // ${sideName(b)} is waiting`}
+              title={`Needs you · ${sideName(b)} is waiting`}
               body={`${sideName(a)} carries on. ${sideName(b)} ${stopped}, and git blocks its commit to ${name}${end ? ` until ${end}` : " until you decide"}.`}
               action={<Button variant="default" onClick={back}>Keep it this way</Button>}
               secondaryAction={

@@ -331,13 +331,13 @@ function ChecksList({ s }: { s: Search }) {
           actionLabel: "Check again",
           onAction: checkAgain,
         }
-      : { overline: `${SHOW_WORD[show]} // 000`, title: show === "upkeep" ? "Nothing in upkeep." : "Nothing waits on the migration." };
+      : { overline: `${SHOW_WORD[show]} · 0`, title: show === "upkeep" ? "Nothing in upkeep." : "Nothing waits on the migration." };
   // Until the workspace is read the head says only where this is: no count is invented.
   const known = !!overview.data;
 
   const list = (
     <>
-      <ChecksHead overline={known ? `Checks // ${count3(chips.failing)} failing` : "Checks"} title="Checks" count={known ? chips.failing : undefined} />
+      <ChecksHead overline={known ? `Checks · ${count3(chips.failing)} failing` : "Checks"} title="Checks" count={known ? chips.failing : undefined} />
       {known && (
         <AppFrameInset>
           <div className="flex flex-wrap items-center gap-2 pb-6">

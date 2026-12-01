@@ -10,15 +10,15 @@ const item = (path: string, verdict: Sorted["verdict"], headline: string, kind =
 });
 
 test("the overline names the step, as SY-100 to SY-104 draw it", () => {
-  assert.equal(overline("pick"), "Import // Step 1 of 4");
-  assert.equal(overline("sort"), "Import // Step 3 of 4 // Holding area");
-  assert.equal(overline("promote"), "Import // Step 3 of 4 // Promote");
-  assert.equal(overline("map"), "Import // Step 4 of 4");
+  assert.equal(overline("pick"), "Import · Step 1 of 4");
+  assert.equal(overline("sort"), "Import · Step 3 of 4 · Holding area");
+  assert.equal(overline("promote"), "Import · Step 3 of 4 · Promote");
+  assert.equal(overline("map"), "Import · Step 4 of 4");
 });
 
 test("a row's meta line is its kind, then its strongest evidence", () => {
-  assert.equal(itemMeta(item("03-skills/figma-use", "live", "Loaded 41 times in 90 days")), "Skill // loaded 41 times in 90 days");
-  assert.equal(itemMeta(item("03-skills/legion-project", "dead", "Not loaded in 214 days")), "Skill // not loaded in 214 days");
+  assert.equal(itemMeta(item("03-skills/figma-use", "live", "Loaded 41 times in 90 days")), "Skill · loaded 41 times in 90 days");
+  assert.equal(itemMeta(item("03-skills/legion-project", "dead", "Not loaded in 214 days")), "Skill · not loaded in 214 days");
 });
 
 test("the filters narrow by verdict, and all shows everything", () => {
@@ -47,7 +47,7 @@ test("a batch is promoted once every item it can promote is in", () => {
   assert.equal(batchState(batch, [], true), "Previewing");
   assert.equal(batchState(batch, [], false), "Waiting");
   assert.equal(batchState(batch, ["03-skills/figma-use", "03-skills/ds-advisor"], false), "Promoted");
-  assert.equal(batchMeta(batch), "3 items // figma-use, ds-advisor…");
+  assert.equal(batchMeta(batch), "3 items · figma-use, ds-advisor…");
 });
 
 test("held-back rows don't go in, and the tools of the rest wait for a yes", () => {

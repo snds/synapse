@@ -42,8 +42,8 @@ test("an index has two digits, and a pick is blank or a persona the options list
 test("every start screen says the section and the place within it", () => {
   const s = { current: 2, total: 4, title: "About you", sub: { current: 4, total: 7 } };
   assert.equal(stepTitle(s), "About you · 4 of 7");
-  assert.equal(stepOverline(s, "question"), "Step 2 of 4 // About you · question 4 of 7");
-  assert.equal(stepOverline({ ...s, sub: "optional" }), "Step 2 of 4 // About you · optional");
+  assert.equal(stepOverline(s, "question"), "Step 2 of 4 · About you · question 4 of 7");
+  assert.equal(stepOverline({ ...s, sub: "optional" }), "Step 2 of 4 · About you · optional");
   assert.equal(stepTitle({ current: 3, total: 4, title: "Your setup" }), "Your setup");
-  assert.equal(stepOverline({ current: 3, total: 4, title: "Your setup" }), "Step 3 of 4 // Your setup");
+  assert.equal(stepOverline({ current: 3, total: 4, title: "Your setup" }), "Step 3 of 4 · Your setup");
 });

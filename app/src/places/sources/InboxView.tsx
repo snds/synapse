@@ -33,7 +33,7 @@ function FilePreview({ source, c }: { source: string; c: InboxChange }) {
   if (f.isError || !f.data) return <p className="type-caption text-text-secondary">{`${c.path}: list the source again to see its text.`}</p>;
   return (
     <div className="max-h-96 overflow-auto">
-      <CodeBlock code={f.data.text} label={`${c.how === "added" ? "New" : "Now"} // ${f.data.path}`} wrap />
+      <CodeBlock code={f.data.text} label={`${c.how === "added" ? "New" : "Now"} · ${f.data.path}`} wrap />
     </div>
   );
 }
@@ -70,7 +70,7 @@ function OpenEntry({ e }: { e: InboxEntry }) {
           </FieldRow>
         ))}
       </div>
-      {lead && <NeedsYou look="card" title={`Needs you // ${lead.proposal ? "an update to review" : lead.how === "removed" ? "removed upstream" : "adopt or leave it"}`} body={body} action={action} announce={false} />}
+      {lead && <NeedsYou look="card" title={`Needs you · ${lead.proposal ? "an update to review" : lead.how === "removed" ? "removed upstream" : "adopt or leave it"}`} body={body} action={action} announce={false} />}
       {lead && <FilePreview source={e.source} c={lead} />}
     </section>
   );
@@ -88,7 +88,7 @@ export function InboxView() {
   return (
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
-        <SourcesHead overline="Sources // listener" title="Listener inbox" meta="What changed in the sources you watch." waiting={false} />
+        <SourcesHead overline="Sources · listener" title="Listener inbox" meta="What changed in the sources you watch." waiting={false} />
         <ListRead name="Inbox" loadingLabel="Reading the inbox" read={q} empty={entries.length === 0} emptyWords={{ title: "Nothing new." }} failedTitle="Couldn't read the inbox">
           <AppFrameInset>
             <div className="flex flex-col gap-6">

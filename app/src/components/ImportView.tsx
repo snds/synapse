@@ -53,7 +53,7 @@ export function ImportView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={list.data ? `Imports // ${count3(all.length)}` : "Imports"}
+        overline={list.data ? `Imports · ${count3(all.length)}` : "Imports"}
         title="Imports"
         waiting={blockHere}
         actions={
@@ -171,7 +171,7 @@ function ImportSteps({ info, findings, filter, onFilter, onOpen, selected }: {
   const st = Object.fromEntries(all.map((s) => [s.id, s.status])) as Record<Step["id"], Step["status"]>;
   const at = all.findIndex((s) => s.status === "current" || s.status === "failed");
   return (
-    <DetailColumn overline={`Import // ${info.source}`} title={info.name} link={{ to: "/import", search: { id: info.id } }}>
+    <DetailColumn overline={`Import · ${info.source}`} title={info.name} link={{ to: "/import", search: { id: info.id } }}>
       <div className="flex flex-col gap-8">
         {info.state === "failed" && info.error && <Banner tone="critical" title="It stopped." body={info.error} />}
         {frame.phone ? (
@@ -198,11 +198,11 @@ function ImportSteps({ info, findings, filter, onFilter, onOpen, selected }: {
                 ].filter(Boolean).join(" ") || undefined}
               >
                 <FieldRowValue truncate="wrap">
-                  {[counted(info.snapshot.files, "file"), `${info.snapshot.markdown_files.toLocaleString("en-US")} markdown`, info.snapshot.links ? counted(info.snapshot.links, "link") : null, info.snapshot.commit ? info.snapshot.commit.slice(0, 7) : "copied, not a git workspace"].filter(Boolean).join(" // ")}
+                  {[counted(info.snapshot.files, "file"), `${info.snapshot.markdown_files.toLocaleString("en-US")} markdown`, info.snapshot.links ? counted(info.snapshot.links, "link") : null, info.snapshot.commit ? info.snapshot.commit.slice(0, 7) : "copied, not a git workspace"].filter(Boolean).join(" · ")}
                 </FieldRowValue>
               </FieldRow>
               <FieldRow size={size} label="Format" description={info.dialect?.evidence.length ? info.dialect.evidence.join(", ") : undefined}>{info.dialect?.dialect ?? "unknown"}</FieldRow>
-              <FieldRow size={size} label="Accounted for" description={`${pct(info.inventory.mapped)} typed // ${info.inventory.excluded.toLocaleString("en-US")} excluded // ${info.inventory.unknown.toLocaleString("en-US")} unknown`}>
+              <FieldRow size={size} label="Accounted for" description={`${pct(info.inventory.mapped)} typed · ${info.inventory.excluded.toLocaleString("en-US")} excluded · ${info.inventory.unknown.toLocaleString("en-US")} unknown`}>
                 {pct(info.inventory.accounted)}
               </FieldRow>
             </div>
@@ -244,8 +244,8 @@ function Prepass({ p }: { p: NonNullable<ImportInfo["prepass"]> }) {
   const r = p.reach;
   const skills = r.routed + r.described + r.applied + r.invoked + r.bundled + r.named + r.unreachable.length;
   const reached = r.has_router
-    ? `${r.routed} routed // ${r.bundled} in a hub's bundle // ${r.named} named by a reached skill`
-    : `No router of its own: ${r.described} picked by description // ${r.applied} applied by the tool // ${r.invoked} commands`;
+    ? `${r.routed} routed · ${r.bundled} in a hub's bundle · ${r.named} named by a reached skill`
+    : `No router of its own: ${r.described} picked by description · ${r.applied} applied by the tool · ${r.invoked} commands`;
   return (
     <div className="flex flex-col">
       <FieldRow size={size} label="To read deeply" description={`${p.inventory_only.toLocaleString("en-US")} more counted, opened only to judge something`}>{counted(p.deep, "file")}</FieldRow>
@@ -355,7 +355,7 @@ function ConfirmScan({ info, open, onClose }: { info: ImportInfo; open: boolean;
       open={open}
       onOpenChange={(next) => !next && onClose()}
       size="form"
-      overline={`Import // ${info.name}`}
+      overline={`Import · ${info.name}`}
       title={`Scan ${info.name}?`}
       description={`${e.passes} Claude Code ${e.passes === 1 ? "pass" : "passes"} over ${e.files.toLocaleString("en-US")} files: about ${tokens(e.tokens)} of your Claude use. Each pass reads the snapshot with Read, Grep and Glob only, and nothing it reads can make it run or fetch anything.`}
       footer={
@@ -405,7 +405,7 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
             </FieldRow>
           ))}
           <FieldRow size="stacked" label="Across the workspace">
-            {`${findings.synthesis?.decisions.length ?? 0} to decide // ${findings.synthesis?.spans_packets.length ?? 0} between areas`}
+            {`${findings.synthesis?.decisions.length ?? 0} to decide · ${findings.synthesis?.spans_packets.length ?? 0} between areas`}
           </FieldRow>
         </div>
       )}
@@ -428,7 +428,7 @@ function Review({ findings, filter, onFilter, onOpen, selected }: {
                 render={<li />}
                 leading={<SeverityIcon severity={f.severity} />}
                 title={f.summary}
-                meta={[f.category, f.nodes[0], f.nodes.length > 1 ? `and ${f.nodes.length - 1} more` : null].filter(Boolean).join(" // ")}
+                meta={[f.category, f.nodes[0], f.nodes.length > 1 ? `and ${f.nodes.length - 1} more` : null].filter(Boolean).join(" · ")}
                 metaStyle="label"
                 status={decided === "waiting" ? undefined : DECISION_WORD[decided]}
                 selected={selected === f.id}

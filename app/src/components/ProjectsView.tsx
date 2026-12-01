@@ -65,7 +65,7 @@ export function ProjectsView() {
     if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
   }, [selected]);
   const pick = (p: string) => void navigate({ search: { project: p }, replace: frame.split });
-  const head = <PlaceHead overline={batons.data ? `Projects // ${count3(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
+  const head = <PlaceHead overline={batons.data ? `Projects · ${count3(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
   if (list.length === 0) {
     return (
       <AppFrameColumn>
@@ -74,7 +74,7 @@ export function ProjectsView() {
           {batons.isPending ? (
             <Skeleton variant="row" />
           ) : (
-            <EmptyState overline="Projects // 000" title="No baton found in this workspace." body="A project appears here once its folder has a SESSION-STATE.md." />
+            <EmptyState overline="Projects · 0" title="No baton found in this workspace." body="A project appears here once its folder has a SESSION-STATE.md." />
           )}
         </AppFrameInset>
       </AppFrameColumn>
@@ -181,7 +181,7 @@ function ProjectList({ list, selected, workspace, onPick }: { list: Project[]; s
       </div>
       {shown.length === 0 && (
         <AppFrameInset>
-          <EmptyState overline="Projects // 000" title="No project matches." body={`Nothing is called “${find.trim()}”.`} />
+          <EmptyState overline="Projects · 0" title="No project matches." body={`Nothing is called “${find.trim()}”.`} />
         </AppFrameInset>
       )}
     </nav>
@@ -217,7 +217,7 @@ function ProjectDetail({ project, item, startResume, onResumeStarted }: { projec
   const copy = useCopyItemLink(link);
   return (
     <DetailColumn
-      overline={["Project", project.persona ? personaLabel(project.persona) : undefined, `Baton changed ${changedOn(project.modified)}`].filter(Boolean).join(" // ")}
+      overline={["Project", project.persona ? personaLabel(project.persona) : undefined, `Baton changed ${changedOn(project.modified)}`].filter(Boolean).join(" · ")}
       title={project.title}
       link={link}
       ownPhoneActions
@@ -372,7 +372,7 @@ function LastTime({ project, loading, r }: { project: Project; loading: boolean;
       ) : (
         <>
           <p className={cn("type-lead type-measure break-words", !more && "line-clamp-3")}>{r.what ? <Rich text={r.what} /> : "No history entry yet."}</p>
-          {(r.when || r.who) && <p className="type-meta text-text-label">{[r.when && ago(r.when), r.who].filter(Boolean).join(" // ")}</p>}
+          {(r.when || r.who) && <p className="type-meta text-text-label">{[r.when && ago(r.when), r.who].filter(Boolean).join(" · ")}</p>}
           {r.detail && <p className={cn("type-body type-measure whitespace-pre-wrap break-words", !more && "line-clamp-3")}><Rich text={r.detail} /></p>}
           {long && (
             <span>

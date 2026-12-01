@@ -113,7 +113,7 @@ function Settle({ holding, busy, onMark }: {
   if (!holding || holding.settle.length === 0) return null;
   return (
     <section aria-label="From the import" className="flex min-w-0 flex-col">
-      <SectionHeader title="From the import // unsure" count={holding.settle.length} level={3} />
+      <SectionHeader title="From the import · unsure" count={holding.settle.length} level={3} />
       <p className="type-caption pb-2 text-text-secondary">{settleWords(holding.settle.length)}.</p>
       <div className="flex flex-col">
         {holding.settle.map((x) => (
@@ -250,7 +250,7 @@ export function CleanupView({ group }: { group?: string }) {
                 </section>
                 <div className={wide ? "grid grid-cols-[minmax(0,1fr)_--spacing(100)] items-start gap-10" : "flex flex-col gap-8"}>
                   <section aria-labelledby="cleanup-groups" className="flex min-w-0 flex-col">
-                    <SectionHeader id="cleanup-groups" title="What it found // by kind" count={scan.groups.length} />
+                    <SectionHeader id="cleanup-groups" title="What it found · by kind" count={scan.groups.length} />
                     <ul aria-label="What it found" className="flex flex-col">
                       {scan.groups.map((g) => (
                         <GroupRow

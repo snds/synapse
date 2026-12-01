@@ -66,7 +66,7 @@ export function ServerView() {
     <AppFrameColumn>
       <div className="flex flex-col pb-16">
         <PlaceHead
-          overline="07 // Devices // Home server"
+          overline="07 · Devices · Home server"
           title="Home server"
           waiting={!showReady}
           below={
@@ -82,7 +82,7 @@ export function ServerView() {
             <div className="flex min-w-0 flex-col gap-8">
               {home && showReady && (
                 <NeedsYou look="card"
-                  title="Needs you // 1 update ready"
+                  title="Needs you · 1 update ready"
                   body={
                     runByServiceApp(ready)
                       ? `${ready.name} ${ready.offered} is signed${ready.downloaded ? " and downloaded" : ""} on your server. ${ready.name}'s own Settings installs it.`

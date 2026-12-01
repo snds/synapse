@@ -70,7 +70,7 @@ export function MergeView() {
       <PlaceHead
         // The source folder's name goes in the overline: a folder name is one long word, which a
         // display title can't wrap on a phone.
-        overline={[workspace ? `Import into ${workspace}` : "Import", source, planned?.plan.source_dialect].filter(Boolean).join(" // ")}
+        overline={[workspace ? `Import into ${workspace}` : "Import", source, planned?.plan.source_dialect].filter(Boolean).join(" · ")}
         title="Import into this workspace"
         actions={planned ? <Button variant="secondary" onClick={() => setAsking(true)}>Another folder</Button> : undefined}
       />
@@ -84,7 +84,7 @@ export function MergeView() {
           ) : fromLink.isError && !planned ? (
             <EmptyState
               tone="critical"
-              overline="Import // not planned"
+              overline="Import · not planned"
               title="Couldn't plan it."
               body={String(fromLink.error)}
               actionLabel="Try again"
@@ -107,7 +107,7 @@ export function MergeView() {
             />
           ) : (
             <EmptyState
-              overline="Import // 000"
+              overline="Import · 0"
               title="Bring another workspace into this one."
               body="Skills, knowledge, projects and notes from another workspace or vault go where this workspace keeps each kind. You see every item first, and it all arrives as one change you can undo."
               actionLabel="Pick a folder"
@@ -166,7 +166,7 @@ function ChoiceRow({ item, value, onChoose }: { item: MergeItem; value: MergeAct
     <ListRow
       render={<li />}
       title={<span className="font-mono">{item.to && item.to !== item.from ? `${item.from} → ${item.to}` : item.from}</span>}
-      meta={[item.node_type, item.reason, value === "keep-both" && item.beside ? `theirs goes to ${item.beside}` : null].filter(Boolean).join(" // ")}
+      meta={[item.node_type, item.reason, value === "keep-both" && item.beside ? `theirs goes to ${item.beside}` : null].filter(Boolean).join(" · ")}
       metaStyle="label"
       action={
         <NativeSelect aria-label={`What happens to ${item.from}`} value={value} onChange={(e) => onChoose(e.target.value as MergeAction)}>

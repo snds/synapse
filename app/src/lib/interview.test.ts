@@ -31,8 +31,8 @@ test("Progress reads as SY-82 draws it: question n of 7, a bar, minutes left", (
   assert.equal(minutesLeft(progress({ left_seconds: 50 })), "About a minute left");
   assert.equal(minutesLeft(progress({ left_seconds: 0 })), "No questions left");
   assert.equal(share(progress({})), 43);
-  assert.equal(meta("Synapse", "14:05", true), "Synapse // 14:05 // follow-up");
-  assert.equal(meta("You", "14:06"), "You // 14:06");
+  assert.equal(meta("Synapse", "14:05", true), "Synapse · 14:05 · follow-up");
+  assert.equal(meta("You", "14:06"), "You · 14:06");
   assert.deepEqual(topicStep({ id: "a", topic: "A", state: "skipped" }), { status: "done", label: "Skipped" });
   assert.deepEqual(topicStep({ id: "a", topic: "A", state: "next" }), { status: "upcoming", label: null });
 });

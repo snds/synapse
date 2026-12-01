@@ -127,7 +127,7 @@ function Welcome() {
   return (
     <Frame footer={<p className="type-caption text-text-secondary">Nothing is written until you approve the preview.</p>}>
       <div className="flex flex-col gap-10 md:pt-8">
-        <Head hero overline="Welcome // Set up a workspace" title="One workspace that every agent reads." line="Choose how to start. You can change anything later." />
+        <Head hero overline="Welcome · Set up a workspace" title="One workspace that every agent reads." line="Choose how to start. You can change anything later." />
         <div className="grid gap-4 md:grid-cols-3">
           <Choice
             n={1} recommended name="Answer a few questions" meta="About 15 minutes · live agent" badge={<Badge>Recommended</Badge>}
@@ -176,7 +176,7 @@ function Personas() {
       {options.isPending ? (
         <Skeleton variant="row" />
       ) : options.isError ? (
-        <EmptyState tone="critical" overline="Starter kits // not read" title="Couldn't read the starter kits." body={String(options.error)} actionLabel="Try again" onAction={() => void options.refetch()} />
+        <EmptyState tone="critical" overline="Starter kits · not read" title="Couldn't read the starter kits." body={String(options.error)} actionLabel="Try again" onAction={() => void options.refetch()} />
       ) : o ? (
         <>
           <div className="grid gap-4 md:grid-cols-3">
@@ -218,11 +218,11 @@ function Blank() {
         </>
       }
     >
-      <Head overline="Blank // The baseline only" title="A blank workspace that still passes every check" line="Just the skeleton. Add the rest when you want." />
+      <Head overline="Blank · The baseline only" title="A blank workspace that still passes every check" line="Just the skeleton. Add the rest when you want." />
       {plan.isPending ? (
         <Skeleton variant="row" />
       ) : plan.isError ? (
-        <EmptyState tone="critical" overline="Skeleton // not read" title="Couldn't plan the skeleton." body={String(plan.error)} actionLabel="Try again" onAction={() => void plan.refetch()} />
+        <EmptyState tone="critical" overline="Skeleton · not read" title="Couldn't plan the skeleton." body={String(plan.error)} actionLabel="Try again" onAction={() => void plan.refetch()} />
       ) : (
         <div className="flex flex-col gap-12 lg:flex-row lg:items-start">
           <section aria-label="What it holds" className="flex w-full shrink-0 flex-col lg:w-110">

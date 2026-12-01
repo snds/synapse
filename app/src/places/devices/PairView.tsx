@@ -62,7 +62,7 @@ export function PairView() {
   return (
     <AppFrameColumn>
       <div className="flex flex-col pb-16">
-      <PlaceHead overline="07 // Devices // Pair" title="Pair a phone" below={<p className="type-body text-text-secondary">Pair your iPhone to see live sessions and approve requests.</p>} />
+      <PlaceHead overline="07 · Devices · Pair" title="Pair a phone" below={<p className="type-body text-text-secondary">Pair your iPhone to see live sessions and approve requests.</p>} />
       <AppFrameInset>
         {err && <div className="pb-6"><Banner tone="critical" title={err.message} /></div>}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_416px_1fr]">
@@ -71,7 +71,7 @@ export function PairView() {
             {s?.link ? (
               <div className="flex w-fit flex-col items-center gap-3 border bg-surface-raised p-4">
                 <QrCode value={s.link} label="QR code to pair a phone with this Mac" size={225} />
-                <p className="type-overline text-text-label">{`Single use // expires in ${mmss(s.seconds_left)}`}</p>
+                <p className="type-overline text-text-label">{`Single use · expires in ${mmss(s.seconds_left)}`}</p>
               </div>
             ) : (
               <div className="flex flex-col gap-3">

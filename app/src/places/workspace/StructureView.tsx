@@ -74,7 +74,7 @@ export function StructureView({ kind: asked, folder, source }: { kind?: string; 
   const all = items.data?.rows ?? [];
   const rows = source ? all.filter((r) => r.item.source === source) : all;
   const tree = structure.data ? treeRows(structure.data) : [];
-  const title = folder ? `${kindLabel(kind)} // ${folder.split("/").pop()}` : kindLabel(kind);
+  const title = folder ? `${kindLabel(kind)} · ${folder.split("/").pop()}` : kindLabel(kind);
   const setSource = (v: string) => void navigate({ to: "/workspace", search: (prev) => ({ ...prev, source: v === "all" ? undefined : v }), replace: true });
   const open = (path: string, from: string) => void navigate({ to: "/workspace", search: (prev) => ({ ...prev, item: path, from }) });
 
@@ -98,7 +98,7 @@ export function StructureView({ kind: asked, folder, source }: { kind?: string; 
           <div className={frame.layout === "expanded" ? "grid grid-cols-[--spacing(50)_minmax(0,1fr)] gap-10" : "flex flex-col gap-8"}>
             <Kinds rows={tree} kind={kind} folder={folder} source={source} />
             <section aria-label={title} className="flex min-w-0 flex-col gap-3">
-              <SectionHeader title={`${title} // by source`} count={rows.length} />
+              <SectionHeader title={`${title} · by source`} count={rows.length} />
               {(items.data?.sources.length ?? 0) > 1 && (
                 <FilterChipGroup label="Source" scroll value={source ?? "all"} onValueChange={setSource}>
                   <FilterChip value="all" count={all.length}>All sources</FilterChip>

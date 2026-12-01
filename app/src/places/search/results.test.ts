@@ -30,7 +30,7 @@ test("results are grouped by kind, the group with the best match first", () => {
   // The file's name starts with the word (100); the skill only mentions it (below).
   assert.deepEqual(groups.map((g) => g.kind), ["knowledge", "skills"]);
   assert.deepEqual(groups[0].results, [{ kind: "knowledge", id: "08-knowledge/palette-notes.md", title: "08-knowledge/palette-notes.md", meta: "knowledge" }]);
-  assert.deepEqual(groups[1].results, [{ kind: "skills", id: "03-skills/uid-color-for-ui/SKILL.md", title: "uid-color-for-ui", meta: "spoke // lead-ui-designer" }]);
+  assert.deepEqual(groups[1].results, [{ kind: "skills", id: "03-skills/uid-color-for-ui/SKILL.md", title: "uid-color-for-ui", meta: "spoke · lead-ui-designer" }]);
   assert.equal(total(groups), 2);
 });
 
@@ -63,8 +63,8 @@ test("checks and harnesses are found too, each check's issue opened in its check
   };
   const groups = results("palette", more);
   const checks = groups.find((g) => g.kind === "checks")!;
-  assert.deepEqual(checks.results[0], { kind: "checks", id: "links.resolve:a.md", title: "A link to the palette is broken", meta: "links.resolve // 08-knowledge/a.md", parent: "links.resolve", severity: "high" });
-  assert.equal(groups.find((g) => g.kind === "harnesses")!.results[0].meta, "palette.check // the library");
+  assert.deepEqual(checks.results[0], { kind: "checks", id: "links.resolve:a.md", title: "A link to the palette is broken", meta: "links.resolve · 08-knowledge/a.md", parent: "links.resolve", severity: "high" });
+  assert.equal(groups.find((g) => g.kind === "harnesses")!.results[0].meta, "palette.check · the library");
   // The chips count every kind, whatever chip is on.
   assert.equal(kindCounts(groups).checks, 1);
   assert.deepEqual(results("palette", more, "harnesses").map((g) => g.kind), ["harnesses"]);

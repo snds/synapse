@@ -53,7 +53,7 @@ export function WaitingBlock({ own }: { own?: Own }) {
           <>
             {words.title}
             {/* The countdown is for the eye; a screen reader is told of the call once, not each second. */}
-            <span aria-hidden> // {formatCountdown(left)}</span>
+            <span aria-hidden> · {formatCountdown(left)}</span>
           </>
         )
       }

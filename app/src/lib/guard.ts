@@ -107,7 +107,7 @@ export function askWords(a: Pick<GuardAsk, "removes" | "creates">): { overline: 
   const n = a.removes.length;
   if (isMove(a)) {
     return {
-      overline: `Move // ${items(n)}`,
+      overline: `Move · ${items(n)}`,
       title: n === 1 ? "Move this item?" : `Move these ${n} items?`,
       description: "Moved, not deleted. Nothing changes until you accept the proposal.",
       confirmLabel: `Move ${items(n)}`,
@@ -115,7 +115,7 @@ export function askWords(a: Pick<GuardAsk, "removes" | "creates">): { overline: 
     };
   }
   return {
-    overline: `Archive // ${items(n)}`,
+    overline: `Archive · ${items(n)}`,
     title: n === 1 ? "Archive this item?" : `Archive these ${n} items?`,
     description: "Archived, not deleted. Nothing changes until you accept the proposal.",
     confirmLabel: `Archive ${items(n)}`,
@@ -131,11 +131,11 @@ export function askRows(a: Pick<GuardAsk, "removes" | "creates">): { item: strin
 /** The line over the dialog: who asks, and the time left. */
 export function askNotice(a: Pick<GuardAsk, "agent">, deadline: number, now: number): string {
   const s = Math.max(0, Math.ceil((deadline - now) / 1000));
-  return `${a.agent} asks // ${s === 0 ? "Timed out" : `${countdown(s)} left`}`;
+  return `${a.agent} asks · ${s === 0 ? "Timed out" : `${countdown(s)} left`}`;
 }
 
 /** The label over the agent's reason: its words, and nothing checked them. */
-export const WHY_LABEL = "Why, as the agent wrote it // not checked";
+export const WHY_LABEL = "Why, as the agent wrote it · not checked";
 
 /** The toast after an answer. */
 export function guardAnsweredWords(yes: boolean, a: Pick<GuardAsk, "removes" | "creates">): string {

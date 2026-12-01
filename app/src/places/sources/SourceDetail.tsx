@@ -72,7 +72,7 @@ export function SourceDetail({ id }: { id: string }) {
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
         <PlaceHead
-          overline={`Sources // ${id}`}
+          overline={`Sources · ${id}`}
           title={d ? sourceName(d.row) : id}
           meta={d ? `${kindWords(d.row.source.kind)} · ${d.row.source.on} of ${d.row.source.items} items on. A switch copies nothing.` : undefined}
           status={d ? stateBadge(d.row) : undefined}
@@ -98,7 +98,7 @@ export function SourceDetail({ id }: { id: string }) {
                 <Table label={`${id}'s items`} selectable>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Item // on or off</TableHead>
+                      <TableHead>Item · on or off</TableHead>
                       <TableHead>Licence</TableHead>
                       <TableHead>Locked at</TableHead>
                     </TableRow>

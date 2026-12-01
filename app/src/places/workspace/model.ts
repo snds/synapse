@@ -76,7 +76,7 @@ export function summaryWords(state: SummaryState | null | undefined): string {
 
 /** Where an item came from, as the table says it: `obra/superpowers // v2`. */
 export function cameFrom(item: Pick<IndexItem, "source" | "version">): string {
-  return item.version ? `${item.source} // ${item.version}` : item.source;
+  return item.version ? `${item.source} · ${item.version}` : item.source;
 }
 
 /** A hash as people read it: the first seven of its hex, with no `sha256:`. */
@@ -99,8 +99,8 @@ export function stepFault(check: DirectionsCheck | undefined, item: string, step
 }
 
 export function stepWords(fault: StepFault | null, routed: boolean): string {
-  if (fault === "changed") return "Changed // recheck";
-  if (fault === "gone") return "Gone // recheck";
+  if (fault === "changed") return "Changed · recheck";
+  if (fault === "gone") return "Gone · recheck";
   return routed ? "Hash matches" : "Not routed yet";
 }
 
@@ -174,7 +174,7 @@ export function shownFolder(folders: SummaryFolder[], asked?: string): SummaryFo
 
 /** One entry as it sits in the folder's `_summaries.json`. */
 export function entryText(r: SummaryRow): string {
-  if (r.state === "missing") return `// No entry for "${r.item}" yet.`;
+  if (r.state === "missing") return `· No entry for "${r.item}" yet.`;
   const entry = { item: r.item, l0: r.l0 ?? "", l1: r.l1 ?? "", source_hash: r.recorded_hash ?? "", ...(r.written ? { written: r.written } : {}) };
   return JSON.stringify(entry, null, 2);
 }
@@ -245,7 +245,7 @@ export function projectLine(p: ProjectChecks, fixed: Correction[]): { mark: stri
   const fixes = fixed.filter((c) => c.state === "applied").length;
   const checks = CONTEXT_CHECKS.length;
   const mark = asks > 0 ? `${asks} ${asks === 1 ? "ask" : "asks"}` : p.project.findings.length > 0 ? `${p.project.findings.length} found` : "Clear";
-  const line = `${checks} checks // ${fixes > 0 ? `${fixes} fixed` : p.project.findings.length === 0 ? "all pass" : `${p.project.findings.length} found`}`;
+  const line = `${checks} checks · ${fixes > 0 ? `${fixes} fixed` : p.project.findings.length === 0 ? "all pass" : `${p.project.findings.length} found`}`;
   return { mark, line };
 }
 
@@ -261,7 +261,7 @@ export function looseAsks(list: ProjectChecks[]): FindingAsk[] {
 
 /** The needs-you title for a project's first ask: `Only you can decide // 26-synapse // 1 ask`. */
 export function askTitle(folder: string, asks: number): string {
-  return `Only you can decide // ${projectName(folder)} // ${asks} ${asks === 1 ? "ask" : "asks"}`;
+  return `Only you can decide · ${projectName(folder)} · ${asks} ${asks === 1 ? "ask" : "asks"}`;
 }
 
 /** When a correction's notice went out, as the changes table says it. */

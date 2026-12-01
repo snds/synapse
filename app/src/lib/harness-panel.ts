@@ -59,7 +59,7 @@ const SUPPLY_WORD: Record<HarnessNode["supply"], string> = {
 
 /** The panel's overline: the kind, and its state (`GATE // SELECTED`, `GATE // BLOCKED`). */
 export function panelOverline(n: HarnessNode, state?: string): string {
-  return `${KIND_WORD[n.kind]} // ${(state ?? "selected").toUpperCase()}`;
+  return `${KIND_WORD[n.kind]} · ${(state ?? "selected").toUpperCase()}`;
 }
 
 /** A hash as the panel shows it: its first 12 characters. */
@@ -94,7 +94,7 @@ export function nodeFacts(n: HarnessNode, opts: { hash?: string | null } = {}): 
   } else if (n.kind === "gate") {
     const id = n.id.replace(/^gate:/, "");
     const level = n.level === "must-not" ? "must not" : (n.level ?? "must");
-    out.push({ label: "Criterion", value: `${id} // ${level}` });
+    out.push({ label: "Criterion", value: `${id} · ${level}` });
     out.push({ label: "Check", value: checkOf(n) });
     out.push({ label: "Decided by", value: `${CLASS_WORD[n.role] ?? n.role}${n.counts === false ? ", shown, not counted" : ""}.` });
   } else if (n.kind === "tool") {

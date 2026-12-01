@@ -198,7 +198,7 @@ export function overlineParts(input: { id?: string; files?: number; drafted?: st
 
 /** A row's meta (Y-09, the Fixes list): `{n} FILES // {ago}`, then `CLAUDE CODE` when an agent filed it. */
 export function rowMeta(input: { files: number; ago?: string; by?: string | null }): string {
-  return [`${count3(input.files)} ${input.files === 1 ? "file" : "files"}`, input.ago, input.by].filter(Boolean).join(" // ");
+  return [`${count3(input.files)} ${input.files === 1 ? "file" : "files"}`, input.ago, input.by].filter(Boolean).join(" · ");
 }
 
 // Fixes and harness changes, told apart once: the harness changes are the ones Harnesses lists

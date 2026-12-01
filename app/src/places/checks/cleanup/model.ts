@@ -23,7 +23,7 @@ export function size(bytes: number): string {
 export function finishedWords(scan: CleanupScan): string {
   const at = new Date(scan.finished);
   const clock = Number.isNaN(at.getTime()) ? "" : ` ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-  return `Scan finished${clock} // ${plural(scan.files, "file", "files")} checked`;
+  return `Scan finished${clock} · ${plural(scan.files, "file", "files")} checked`;
 }
 
 /** The result in large type: how many items the ticks archive. */
@@ -45,7 +45,7 @@ export function archiveLabel(n: number): string {
 
 /** A group row's status: `5 // 48 KB`. */
 export function groupStatus(g: CleanupGroup): string {
-  return `${g.count} // ${size(g.bytes)}`;
+  return `${g.count} · ${size(g.bytes)}`;
 }
 
 /** A finding's name on its row: a skill's folder name, else the file name. */

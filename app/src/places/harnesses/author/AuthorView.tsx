@@ -76,7 +76,7 @@ export function AuthorView({ draft }: { draft: string }) {
     return (
       <AppFrameColumn>
         <div className="flex flex-col pb-16">
-          <PlaceHead overline="Harnesses // New" title="New harness" waiting={false} plain />
+          <PlaceHead overline="Harnesses · New" title="New harness" waiting={false} plain />
           <AppFrameInset>
             {read.isError ? (
               <EmptyState
@@ -228,7 +228,7 @@ function Conversation({ a, busy, onSay, onClose }: {
             )}
             {a.turns.map((t, i) =>
               t.who === "you" ? (
-                <ChatMessage key={i} role="user" meta={`You // ${clock(t.at)}`}>
+                <ChatMessage key={i} role="user" meta={`You · ${clock(t.at)}`}>
                   {t.text}
                 </ChatMessage>
               ) : (
@@ -276,7 +276,7 @@ function Parts({ a }: { a: HarnessAuthoring }) {
   const d = a.draft!;
   return (
     <section aria-labelledby="author-parts" className="flex flex-col">
-      <SectionHeader id="author-parts" title="The draft // reads, steps and gates" count={folio(d.parts.length)} inset />
+      <SectionHeader id="author-parts" title="The draft · reads, steps and gates" count={folio(d.parts.length)} inset />
       <p className="sr-only">{partCounts(d.parts)}</p>
       <Table label="The draft: reads, steps and gates">
         <colgroup>
@@ -322,7 +322,7 @@ function Changes({ a, busy, onReasons }: { a: HarnessAuthoring; busy: string | n
   const dirty = changes.some((c) => (reasons[c.key] ?? "") !== (c.reason ?? ""));
   return (
     <section aria-labelledby="author-changes" className="flex flex-col gap-3 pt-3">
-      <SectionHeader id="author-changes" title="Changes // what the gate sees" count={folio(changes.length)} inset />
+      <SectionHeader id="author-changes" title="Changes · what the gate sees" count={folio(changes.length)} inset />
       <ul className="flex flex-col gap-3">
         {changes.map((c) => (
           <li key={c.key} className="flex flex-col gap-2 pb-3 rule-b">
@@ -367,7 +367,7 @@ function Gaps({ gaps, busy, saved, onGap, onReview }: {
   if (gaps.length === 0) return null;
   return (
     <section aria-labelledby="author-gaps" className="flex flex-col gap-3 pt-3">
-      <SectionHeader id="author-gaps" title="Gaps // parts it needs that you don't have yet" count={folio(gaps.length)} inset />
+      <SectionHeader id="author-gaps" title="Gaps · parts it needs that you don't have yet" count={folio(gaps.length)} inset />
       <ul className="flex flex-col gap-3">
         {gaps.map((g) => {
           const state = gapState(g);
@@ -429,7 +429,7 @@ function FormSheet({ open, a, busy, onClose, onApply }: {
     </Field>
   );
   return (
-    <DetailSheet open={open} onClose={onClose} kind="Harness" title={editing ? `The form // ${a.draft?.id ?? ""}` : "The form"} description="Fill in what the harness holds work to." link={false}>
+    <DetailSheet open={open} onClose={onClose} kind="Harness" title={editing ? `The form · ${a.draft?.id ?? ""}` : "The form"} description="Fill in what the harness holds work to." link={false}>
       <form
         className="flex flex-col gap-2 pb-6"
         onSubmit={(e) => {

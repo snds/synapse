@@ -57,9 +57,9 @@ export function FirstRunView() {
       {apps.isPending ? (
         <Skeleton variant="row" />
       ) : apps.isError ? (
-        <EmptyState tone="critical" overline="Agents // not read" title="Couldn't look for agent apps." body={String(apps.error)} actionLabel="Try again" onAction={() => void apps.refetch()} />
+        <EmptyState tone="critical" overline="Agents · not read" title="Couldn't look for agent apps." body={String(apps.error)} actionLabel="Try again" onAction={() => void apps.refetch()} />
       ) : found.length === 0 ? (
-        <EmptyState overline="Agents // 000" title="No agent apps on this computer." body="Agents holds the same step for when you install one." actionLabel="Continue" onAction={finish} />
+        <EmptyState overline="Agents · 0" title="No agent apps on this computer." body="Agents holds the same step for when you install one." actionLabel="Continue" onAction={finish} />
       ) : (
         <>
           <p className="type-body text-text-secondary">{brand.name} found these on this computer. Connecting lets each one read this workspace's rules and skills.</p>
@@ -117,7 +117,7 @@ function ConnectReview({ open, onOpenChange, apps, busy, failed, onConnect }: {
       onOpenChange={onOpenChange}
       size="viewer"
       height="full"
-      overline={`Connect // ${counted(apps.length, "app")}`}
+      overline={`Connect · ${counted(apps.length, "app")}`}
       title="What connecting changes"
       description="A short block goes at the end of each file the app reads its rules from, pointing to this workspace. Your own lines are never edited, and Disconnect puts every file back."
       footer={

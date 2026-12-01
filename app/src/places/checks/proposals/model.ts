@@ -37,13 +37,13 @@ const CLASS_WORD: Record<string, string> = { rule: "Rule", spoke: "Skill", hub: 
 
 /** A row's meta line: `Make this a skill // 4 sessions`, `Rule // ends 22 Nov`, `Archive what it replaced`. */
 export function rowMetaOf(r: Row): string {
-  if (r.kind === "offer") return `Make this a skill // ${r.offer.seen.length} sessions`;
-  if (r.offer) return r.item.stage === "trial" && r.item.ends ? `Make this a skill // ends ${shortDay(r.item.ends)}` : "Make this a skill // drafted";
+  if (r.kind === "offer") return `Make this a skill · ${r.offer.seen.length} sessions`;
+  if (r.offer) return r.item.stage === "trial" && r.item.ends ? `Make this a skill · ends ${shortDay(r.item.ends)}` : "Make this a skill · drafted";
   const parts: string[] = [];
   if (r.item.step) parts.push(STEP_WORD[r.item.step]);
   else if (r.item.class) parts.push(CLASS_WORD[r.item.class] ?? "Change");
   if (r.item.stage === "trial" && r.item.ends) parts.push(`ends ${shortDay(r.item.ends)}`);
-  return parts.join(" // ");
+  return parts.join(" · ");
 }
 
 const OUTCOME: Record<string, string> = { holds: "Holds", regressed: "Regressed", dead: "Never used", undone: "Undone", dismissed: "Turned down", applied: "Applied" };

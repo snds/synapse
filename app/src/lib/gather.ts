@@ -35,13 +35,13 @@ export function tokens(text: string): number {
 
 /** The draft's overline: "Workspace // New note // draft". */
 export function overline(g: Pick<Gathering, "kind" | "state">): string {
-  return `Workspace // New ${g.kind} // ${g.state === "proposed" ? "proposal" : "draft"}`;
+  return `Workspace · New ${g.kind} · ${g.state === "proposed" ? "proposal" : "draft"}`;
 }
 
 /** The code block's label: the path, what it is, and its size ("08-knowledge/…/x.md // draft // 312 tok"). */
 export function blockLabel(g: Pick<Gathering, "path" | "text" | "state">): string {
   const what = g.state === "proposed" ? "proposed" : g.state === "drafting" ? "outline" : "draft";
-  return `${g.path ?? "No place yet"} // ${what} // ${tokens(g.text ?? "")} tok`;
+  return `${g.path ?? "No place yet"} · ${what} · ${tokens(g.text ?? "")} tok`;
 }
 
 /** The plain sentence under the title: what the page holds and that nothing is saved. */
@@ -74,7 +74,7 @@ export function stateLabel(g: Pick<Gathering, "state">): string {
 
 /** The sources table's title: what it found while writing, what it used once written. */
 export const sourcesTitle = (g: Pick<Gathering, "state">): string =>
-  g.state === "proposed" ? "Sources it used // all local" : "Sources it found // all local";
+  g.state === "proposed" ? "Sources it used · all local" : "Sources it found · all local";
 
 /** Where one source is: the workspace's own path, or the source's id and its key. */
 export function whereOf(s: Pick<GatherSource, "source" | "path">): string {

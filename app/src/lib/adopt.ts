@@ -66,7 +66,7 @@ export type Adopted = {
 
 /** The overline: `ADOPT // SKILL // OBRA/SUPERPOWERS`, in the words Unicron sets in caps. */
 export function gateOverline(g: Gate): string {
-  return `${g.update ? "Update" : "Adopt"} // ${g.kind.replace(/-/g, " ")} // ${g.source}`;
+  return `${g.update ? "Update" : "Adopt"} · ${g.kind.replace(/-/g, " ")} · ${g.source}`;
 }
 
 export function gateTitle(g: Gate): string {

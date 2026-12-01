@@ -58,7 +58,7 @@ function SessionsView() {
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
         <PlaceHead
-          overline="06 // Coordination"
+          overline="06 · Coordination"
           title="Live sessions"
           waiting={!pause}
           below={
@@ -73,7 +73,7 @@ function SessionsView() {
             {q.error && <Banner tone="critical" title={(q.error as Error).message} />}
             {pause && (
               <NeedsYou look="card"
-                title={`Needs you // ${d!.paused.length} write${d!.paused.length === 1 ? "" : "s"} paused`}
+                title={`Needs you · ${d!.paused.length} write${d!.paused.length === 1 ? "" : "s"} paused`}
                 body={pauseSentence(pause)}
                 action={
                   <Button variant="default" onClick={() => void navigate({ search: { view: "collision", session: pause.session, path: pause.path } })}>
@@ -84,7 +84,7 @@ function SessionsView() {
             )}
             {machines.map((m) => (
               <section key={m.device} aria-label={machineName(m.name, m.device)} className="flex flex-col">
-                <SectionHeader title={m.this ? `${machineName(m.name, m.device)} // this device` : machineName(m.name, m.device)} count={m.sessions.length} />
+                <SectionHeader title={m.this ? `${machineName(m.name, m.device)} · this device` : machineName(m.name, m.device)} count={m.sessions.length} />
                 {m.sessions.length === 0 ? (
                   <p className="type-body py-3 text-text-secondary">No sessions running.</p>
                 ) : (
@@ -141,7 +141,7 @@ function ClaimsView() {
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
         <PlaceHead
-          overline="06 // Coordination"
+          overline="06 · Coordination"
           title="Claims and leases"
           waiting={!contest}
           below={
@@ -156,7 +156,7 @@ function ClaimsView() {
             {q.error && <Banner tone="critical" title={(q.error as Error).message} />}
             {contest && (
               <NeedsYou look="card"
-                title={`Needs you // ${q.data!.contested.length} contested claim${q.data!.contested.length === 1 ? "" : "s"}`}
+                title={`Needs you · ${q.data!.contested.length} contested claim${q.data!.contested.length === 1 ? "" : "s"}`}
                 body={`${names.get(contest.a.device) ?? contest.a.device} and ${names.get(contest.b.device) ?? contest.b.device} both claimed ${contest.item} while they could not reach each other. Both carried on. ${appName(
                   contest.continues === contest.a.session ? contest.a.surface : contest.b.surface,
                 )} leads on the score; git keeps both sets of edits for you to check.`}

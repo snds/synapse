@@ -58,7 +58,7 @@ export function OrderView() {
               </FilterChipGroup>
               <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
                 <section aria-labelledby="order-list" className="flex flex-col">
-                  <SectionHeader id="order-list" title={`${KIND_TABS[kind]} // first one wins`} count={ids.length} level={2} />
+                  <SectionHeader id="order-list" title={`${KIND_TABS[kind]} · first one wins`} count={ids.length} level={2} />
                   <ol className="flex flex-col">
                     {ids.map((id, n) => {
                       const r = byId.get(id);
@@ -88,7 +88,7 @@ export function OrderView() {
                             fixed ? "Pinned first" : kindWords(r.source.kind),
                             on ? `${countWords(on, kind)} on` : "Nothing on yet",
                             was !== n && changed ? `Moving ${was > n ? "up" : "down"} from ${String(was + 1).padStart(2, "0")}` : null,
-                          ].filter(Boolean).join(" // ")}
+                          ].filter(Boolean).join(" · ")}
                           metaStyle="label"
                           status={fixed ? <Badge tone="neutral">Pinned</Badge> : r.source.muted ? <Badge tone="neutral">Muted</Badge> : undefined}
                           action={

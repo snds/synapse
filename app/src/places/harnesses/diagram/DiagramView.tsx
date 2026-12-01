@@ -232,7 +232,7 @@ export function HarnessCanvas({ graph, states, run, onSelect, chosen }: {
     if (!word) return nodeName(d);
     // The run's word goes where the node shows it, after the head line, so the name holds the
     // words on show in their order (WCAG 2.5.3, label in name).
-    return d.kind === "group" ? `${nodeName(d)}, ${word.toLowerCase()}` : nodeName({ ...d, label: `${d.label} // ${word.toLowerCase()}` });
+    return d.kind === "group" ? `${nodeName(d)}, ${word.toLowerCase()}` : nodeName({ ...d, label: `${d.label} · ${word.toLowerCase()}` });
   };
   const showMap = size.w > 0 && overflows(view, dg.width, dg.height, size.w, size.h);
   const hint = `${base}-hint`;
@@ -380,7 +380,7 @@ function RunPanel({ view, run, graph, at, goTo, onStop }: { view: LastRunView; r
   return (
     <section aria-label="This run" className="flex w-full shrink-0 flex-col gap-3 rounded-sm border border-line-rule bg-surface-raised px-5 py-4 lg:w-[320px]">
       <p className="type-overline text-text-label">
-        Run {runNumber(view, run.run)} // {runResultWord(run.result)}
+        Run {runNumber(view, run.run)} · {runResultWord(run.result)}
       </p>
       <p className="type-subtitle text-text-body">{summary(run, titleOf)}</p>
       {onStop && (
@@ -413,7 +413,7 @@ function RunPanel({ view, run, graph, at, goTo, onStop }: { view: LastRunView; r
 function NoNode() {
   return (
     <section aria-label="Node details" className="flex w-full shrink-0 flex-col gap-3 rounded-sm border border-line-rule bg-surface-raised px-5 py-4 lg:w-[320px]">
-      <EmptyState size="sm" overline="Node // none chosen" title="Choose a node." body="Its details, its edges and Ask about this show here." />
+      <EmptyState size="sm" overline="Node · none chosen" title="Choose a node." body="Its details, its edges and Ask about this show here." />
     </section>
   );
 }
@@ -446,7 +446,7 @@ export function DiagramView({ harness, view, run, node }: { harness?: string; vi
     <NativeSelect aria-label="Which run" value={shown.run} onChange={(e) => pick(e.target.value)}>
       {lr.data.runs.map((r) => (
         <NativeSelectOption key={r.run} value={r.run}>
-          Run {runNumber(lr.data!, r.run)} // {runResultWord(r.result)} // {clock(r.to)}
+          Run {runNumber(lr.data!, r.run)} · {runResultWord(r.result)} · {clock(r.to)}
         </NativeSelectOption>
       ))}
     </NativeSelect>
@@ -456,7 +456,7 @@ export function DiagramView({ harness, view, run, node }: { harness?: string; vi
     <AppFrameColumn>
       <div className="flex h-full min-h-0 flex-col gap-4 pb-6">
         <PlaceHead
-          overline={lastRun && shown && lr.data ? `Harnesses // Last run // Run ${runNumber(lr.data, shown.run)}` : "Harnesses // Diagram"}
+          overline={lastRun && shown && lr.data ? `Harnesses · Last run · Run ${runNumber(lr.data, shown.run)}` : "Harnesses · Diagram"}
           title={g?.title ?? harness ?? "Diagram"}
           actions={
             <div className="flex items-center gap-2">
@@ -490,7 +490,7 @@ export function DiagramView({ harness, view, run, node }: { harness?: string; vi
         />
         {!harness ? (
           <AppFrameInset>
-            <EmptyState overline="Diagram // 000" title="No harness chosen." body="Open a harness from the catalog to see its diagram." />
+            <EmptyState overline="Diagram · 0" title="No harness chosen." body="Open a harness from the catalog to see its diagram." />
           </AppFrameInset>
         ) : (
           <ListRead name="Diagram" loadingLabel="Drawing the diagram" read={q} empty={!!g && g.nodes.length === 0} emptyWords={{ title: "This harness has nothing to draw." }} failedTitle="Couldn't draw this harness">
@@ -500,7 +500,7 @@ export function DiagramView({ harness, view, run, node }: { harness?: string; vi
                   <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2">
                     {lastRun && shown && lr.data ? (
                       <p className="type-meta uppercase text-text-label">
-                        Run {runNumber(lr.data, shown.run)} // from hook events{shown.session ? ` // session ${shown.session}` : ""}
+                        Run {runNumber(lr.data, shown.run)} · from hook events{shown.session ? ` · session ${shown.session}` : ""}
                       </p>
                     ) : (
                       builtFrom && <p className="type-meta uppercase text-text-label">Built from {builtFrom}</p>

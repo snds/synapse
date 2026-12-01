@@ -23,15 +23,15 @@ const link = (i: IndexItem) => hrefTo("/workspace", { kind: i.kind, item: i.path
 function Summary({ l0, l1, state, ours }: { l0: string | null; l1: string | null; state?: string; ours: boolean }) {
   return (
     <section aria-label="Summary" className="flex flex-col">
-      <SectionHeader title="Summary // L0 one line, L1 overview" />
+      <SectionHeader title="Summary · L0 one line, L1 overview" />
       {!ours ? (
         <p className="type-body py-4 text-text-secondary">Only your workspace's own items have summaries.</p>
       ) : (
         <>
-          <FieldRow size="stacked" label="L0 // one line" meta={state}>
+          <FieldRow size="stacked" label="L0 · one line" meta={state}>
             <FieldRowValue truncate="wrap">{l0 ?? "None yet."}</FieldRowValue>
           </FieldRow>
-          <FieldRow size="stacked" label="L1 // overview">
+          <FieldRow size="stacked" label="L1 · overview">
             <FieldRowValue truncate="wrap">{l1 ?? "None yet."}</FieldRowValue>
           </FieldRow>
         </>
@@ -49,7 +49,7 @@ function Directions({ path }: { path: string }) {
   const routed = !!check.data?.files.some((f) => f === `_directions/${path}.json`);
   return (
     <section aria-label="Directions" className="flex flex-col">
-      <SectionHeader title="Directions // read in this order" count={steps.length} />
+      <SectionHeader title="Directions · read in this order" count={steps.length} />
       <ListRead
         name="Directions"
         loadingLabel="Reading the directions"
@@ -66,7 +66,7 @@ function Directions({ path }: { path: string }) {
               size="compact"
               index={String(n + 1).padStart(2, "0")}
               title={s.path}
-              meta={[s.why, depthWords(s.depth), s.tokens ? tokenWords(s.tokens) : null].filter(Boolean).join(" // ")}
+              meta={[s.why, depthWords(s.depth), s.tokens ? tokenWords(s.tokens) : null].filter(Boolean).join(" · ")}
               status={stepWords(stepFault(check.data, path, s), routed)}
             />
           ))}
@@ -94,7 +94,7 @@ export function DetailPage({ path, source }: { path: string; source?: string }) 
     <>
       <WorkspaceHead
         views={false}
-        overline={item ? `Workspace // ${kindLabel(item.kind)}` : "Workspace"}
+        overline={item ? `Workspace · ${kindLabel(item.kind)}` : "Workspace"}
         title={item?.name ?? path.split("/").pop() ?? path}
         sub={item ? `${kindOne(item.kind)} from ${item.source}. ${stateWords(item)}.` : undefined}
         actions={<AskAbout variant="default" />}
@@ -107,7 +107,7 @@ export function DetailPage({ path, source }: { path: string; source?: string }) 
                 <Summary l0={d.summary?.l0 ?? null} l1={d.summary?.l1 ?? null} state={ours ? summaryWords(d.summary?.state) : undefined} ours={ours} />
                 {ours ? <Directions path={path} /> : (
                   <section aria-label="Directions" className="flex flex-col">
-                    <SectionHeader title="Directions // read in this order" />
+                    <SectionHeader title="Directions · read in this order" />
                     <p className="type-body py-4 text-text-secondary">Directions are made for your workspace's own items.</p>
                   </section>
                 )}
@@ -117,7 +117,7 @@ export function DetailPage({ path, source }: { path: string; source?: string }) 
                   <SectionHeader title="Source" />
                   <FieldRow size={size} label="Came from"><FieldRowValue truncate="wrap">{cameFrom(item)}</FieldRowValue></FieldRow>
                   <FieldRow size={size} label="Version">
-                    <FieldRowValue truncate="wrap">{[item.version, item.hash ? shortHash(item.hash) : null].filter(Boolean).join(" // ") || "Not pinned"}</FieldRowValue>
+                    <FieldRowValue truncate="wrap">{[item.version, item.hash ? shortHash(item.hash) : null].filter(Boolean).join(" · ") || "Not pinned"}</FieldRowValue>
                   </FieldRow>
                   <FieldRow size={size} label="State"><FieldRowValue>{stateWords(item)}</FieldRowValue></FieldRow>
                   {tokens != null && <FieldRow size={size} label="Token cost"><FieldRowValue>{tokenWords(tokens)}</FieldRowValue></FieldRow>}

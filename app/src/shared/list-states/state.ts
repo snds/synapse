@@ -31,10 +31,10 @@ export function listState(r: ReadLike): ListState {
 }
 
 /** An empty list's overline (decisions 9): the place's name and `00`. The overline role sets the capitals. */
-export const emptyOverline = (name: string): string => `${name} // 000`;
+export const emptyOverline = (name: string): string => `${name} · 0`;
 
 /** A list that couldn't be read and has nothing to show: its overline says so (the briefs' 5.4, Y-35). */
-export const failedOverline = (name: string): string => `${name} // Not read`;
+export const failedOverline = (name: string): string => `${name} · Not read`;
 
 /** What a failed read says, in the service's own words. */
 export const errorWords = (error: unknown): string => (error instanceof Error ? error.message : error == null ? "" : String(error));

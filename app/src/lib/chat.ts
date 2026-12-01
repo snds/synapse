@@ -175,7 +175,7 @@ export function proposalsOf(run: BridgeRun, proposals: ProposalRef[], now = Date
 /** A proposal card's meta: "Proposal // 1 file // nothing written yet". */
 export function proposalMeta(p: ProposalRef): string {
   const n = p.files.length;
-  return `Proposal // ${n} ${n === 1 ? "file" : "files"} // nothing written yet`;
+  return `Proposal · ${n} ${n === 1 ? "file" : "files"} · nothing written yet`;
 }
 
 /** The composer's placeholder: "Ask about figma-use…", or "Ask about this workspace…". */

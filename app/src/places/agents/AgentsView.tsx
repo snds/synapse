@@ -21,7 +21,7 @@ import { LoadsSection } from "./LoadsSection";
 type Records = Record<string, { records: { path: string }[]; reach: { path: string; state: string }[] }>;
 
 const versionOf = (a: AgentApp) => a.detect.find((d) => d.version)?.version ?? undefined;
-const placesMeta = (a: AgentApp) => `${count3(a.locations.filter((l) => l.exists).length)} of ${count3(a.locations.length)} places${versionOf(a) ? ` // ${versionOf(a)}` : ""}`;
+const placesMeta = (a: AgentApp) => `${count3(a.locations.filter((l) => l.exists).length)} of ${count3(a.locations.length)} places${versionOf(a) ? ` · ${versionOf(a)}` : ""}`;
 
 export function AgentsView() {
   const { app } = useSearch({ from: "/agents" });
@@ -55,7 +55,7 @@ export function AgentsView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={apps.data ? `Agents // ${count3(found.length)} found` : "Agents"}
+        overline={apps.data ? `Agents · ${count3(found.length)} found` : "Agents"}
         title="Agents"
         count={apps.data ? list.length : undefined}
         actions={<Button variant="secondary" disabled={endpoints || apps.isFetching} onClick={() => setEndpoints(true)}>Check local model ports</Button>}
@@ -94,7 +94,7 @@ export function AgentsView() {
                   key={i.key}
                   render={<li />}
                   title={i.title}
-                  meta={[i.checked ? `Checked ${i.checked}` : "Not checked yet", `due ${i.due}`].join(" // ")}
+                  meta={[i.checked ? `Checked ${i.checked}` : "Not checked yet", `due ${i.due}`].join(" · ")}
                   metaStyle="label"
                   status={stateWords(i)}
                   selected={frame.split && chosenHosted?.key === i.key}
@@ -141,7 +141,7 @@ function AppDetail({ app }: { app: AgentApp }) {
   const placed = (entries.data?.files ?? []).filter((f) => f.apps.includes(app.id)).flatMap((f) => f.entries.map((e) => ({ ...e, path: f.path })));
   return (
     <DetailColumn
-      overline={["Agent app", app.detected ? "found" : "not found", versionOf(app), connected && "connected"].filter(Boolean).join(" // ")}
+      overline={["Agent app", app.detected ? "found" : "not found", versionOf(app), connected && "connected"].filter(Boolean).join(" · ")}
       title={app.label}
       link={{ to: "/agents", search: { app: app.id } }}
     >
@@ -157,7 +157,7 @@ function AppDetail({ app }: { app: AgentApp }) {
                 key={l.path}
                 render={<li />}
                 title={<span className="font-mono break-all">{l.path}</span>}
-                meta={[l.level, l.accepts.join(", ") || "settings", placeSize(l)].join(" // ")}
+                meta={[l.level, l.accepts.join(", ") || "settings", placeSize(l)].join(" · ")}
                 metaStyle="label"
                 status={l.exists ? undefined : "Missing"}
                 badge={l.over_limit ? <Badge tone="warning">Over its limit</Badge> : undefined}
@@ -174,7 +174,7 @@ function AppDetail({ app }: { app: AgentApp }) {
                 key={i}
                 render={<li />}
                 title={<span className="font-mono break-all">{d.value}</span>}
-                meta={[d.kind, d.version, d.hosts.length ? d.hosts.join(", ") : undefined].filter(Boolean).join(" // ")}
+                meta={[d.kind, d.version, d.hosts.length ? d.hosts.join(", ") : undefined].filter(Boolean).join(" · ")}
                 metaStyle="label"
                 status={d.found ? "Found" : d.found === null ? "Not tried" : "Not found"}
               />
@@ -218,7 +218,7 @@ function HostedDetail({ item }: { item: HostedItem }) {
   const connector = item.key.startsWith("connector:");
   return (
     <DetailColumn
-      overline={`Hosted // ${stateWords(item)}`}
+      overline={`Hosted · ${stateWords(item)}`}
       title={item.title}
       link={{ to: "/agents", search: { app: item.key } }}
       primary={{ label: connector ? "It's off" : "Checked today", icon: "checkmark", onSelect: () => check.mutate({}), loading: check.isPending }}
@@ -241,7 +241,7 @@ function HostedDetail({ item }: { item: HostedItem }) {
                   key={r.repo}
                   render={<li />}
                   title={<span className="font-mono">{r.repo}</span>}
-                  meta={[r.persona, r.identity, r.account, `needs ${r.needs}`].filter(Boolean).join(" // ")}
+                  meta={[r.persona, r.identity, r.account, `needs ${r.needs}`].filter(Boolean).join(" · ")}
                   metaStyle="label"
                   status={r.reached === true ? "Reached" : r.reached === false ? "Not reached" : "Not checked"}
                 />

@@ -108,7 +108,7 @@ export function WorkspacesSection() {
         >
           <FieldRowValue truncate="wrap">
             {waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you` : "All set up"}
-            {last && <>. <ClockTime at={last.at} prefix="Last checked" /> // found {count3(last.found)} // fixed {count3(last.fixed)}</>}
+            {last && <>. <ClockTime at={last.at} prefix="Last checked" /> · found {count3(last.found)} · fixed {count3(last.fixed)}</>}
           </FieldRowValue>
         </FieldRow>
         <FieldRow size={size} label="Runs">
@@ -178,7 +178,7 @@ export function WorkspacesSection() {
                 key={w.path}
                 render={<li />}
                 title={w.name}
-                meta={[w.path, personaOf(w) ? `Persona ${personaOf(w)}` : null].filter(Boolean).join(" // ")}
+                meta={[w.path, personaOf(w) ? `Persona ${personaOf(w)}` : null].filter(Boolean).join(" · ")}
                 metaStyle="label"
                 action={
                   <Button variant="ghost" size="sm" disabled={!!open.why} disabledReason={open.why} onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast(`${w.name} is open`) })}>

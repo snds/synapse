@@ -38,11 +38,11 @@ test("a read the workspace lacks says what it needs, with no file", () => {
 
 test("a gate shows its criterion and the check that decides it", () => {
   const facts = nodeFacts(node(spec, "gate:c4"));
-  assert.equal(label(facts, "Criterion"), "c4 // must");
+  assert.equal(label(facts, "Criterion"), "c4 · must");
   assert.equal(label(facts, "Check"), "values.on-token");
   assert.equal(label(facts, "Decided by"), "A check decides it.");
   assert.equal(label(nodeFacts(node(spec, "gate:c1")), "Decided by"), "A judge decides it, shown, not counted.");
-  assert.equal(label(nodeFacts(node(spec, "gate:c8")), "Criterion"), "c8 // must not");
+  assert.equal(label(nodeFacts(node(spec, "gate:c8")), "Criterion"), "c8 · must not");
   assert.equal(checkOf(node(spec, "gate:c8")), "the owner");
 });
 
@@ -57,8 +57,8 @@ test("a tool shows its name and whether the workspace supplies it", () => {
 test("a step says what it does, and the overline names the kind and state", () => {
   const n = node(research, "step:work");
   assert.match(label(nodeFacts(n), "What it does") ?? "", /^A finding written up/);
-  assert.equal(panelOverline(node(spec, "gate:c4")), "Gate // SELECTED");
-  assert.equal(panelOverline(n, "blocked"), "Step // BLOCKED");
+  assert.equal(panelOverline(node(spec, "gate:c4")), "Gate · SELECTED");
+  assert.equal(panelOverline(n, "blocked"), "Step · BLOCKED");
 });
 
 test("a node's edges read in words, incoming first", () => {
