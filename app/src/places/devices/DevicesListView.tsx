@@ -9,13 +9,12 @@
 // sign-in page (L5.16) waits here as the Needs You block, answered with `pair_answer`, which then
 // runs as a pairing does (the words on SY-73).
 //
-// Unicron parts: PlaceHead, SectionHeader, Table (selectable), Badge, FieldRow, Button,
-// ConfirmDialog, Banner.
+// Unicron parts: PlaceHead, SectionHeader, ListRow in a list card, IconTile, StatusOrb, Badge,
+// FieldRow, Button, ConfirmDialog, Banner (canvas v66).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Badge, Banner, Button, ConfirmDialog, FieldRow, NeedsYou, SectionHeader,
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast,
+  AppFrameColumn, AppFrameInset, Badge, Banner, Button, ConfirmDialog, FieldRow, IconTile, ListRow, NeedsYou, SectionHeader, StatusOrb, toast,
 } from "@unicron/ui";
 import { useState } from "react";
 import type { DeviceRemoved } from "@/generated/DeviceRemoved";
@@ -64,7 +63,8 @@ export function DevicesListView() {
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const here = { device: profile.data?.device, system: profile.data?.system ?? (/Mac/.test(ua) ? "macos" : /Windows/.test(ua) ? "windows" : null) };
   const rows = devices.data ? deviceRows(devices.data, undefined, here) : [];
-  const picked = rows.find((r) => r.device === chosen) ?? rows.find((r) => !r.this) ?? null;
+  // Canvas v66: details open only for a device you choose.
+  const picked = rows.find((r) => r.device === chosen) ?? null;
   const thisName = rows.find((r) => r.this)?.deviceName ?? "this desktop";
 
   const remove = useMutation({
@@ -86,21 +86,23 @@ export function DevicesListView() {
       ? `On ${thisName}. Backups in your recovery kit.`
       : "On another desktop. Backups in your recovery kit.";
 
+  const asleep = rows.filter((r) => r.state === "asleep").length;
+  const fact = devices.data ? [`${rows.length} device${rows.length === 1 ? "" : "s"}`, asleep ? `${asleep} asleep` : null].filter(Boolean).join(" · ") : undefined;
+
   return (
     <AppFrameColumn>
       {/* The head keeps its own 28 under the views row: no stack gap on top of it (design: 32). */}
       <div className="flex flex-col pb-16">
         <PlaceHead
-          overline="07 · Devices"
           title="Devices"
           waiting={!request}
-          actions={<Button onClick={() => void navigate({ search: { view: "pair" } })}>Pair a device</Button>}
-          below={
-            <>
-              <p className="type-body text-text-secondary">Every device that can reach this workspace, when it last synced, and what its key lets it do.</p>
-              <DevicesViews />
-            </>
+          actions={
+            <div className="flex items-center gap-3">
+              {fact && <span className="type-caption text-text-label">{fact}</span>}
+              <Button variant="secondary" onClick={() => void navigate({ search: { view: "pair" } })}>Pair a device</Button>
+            </div>
           }
+          below={<DevicesViews />}
         />
         <AppFrameInset>
           {err && <div className="pb-6"><Banner tone="critical" title={err.message} /></div>}
@@ -113,59 +115,67 @@ export function DevicesListView() {
               />
             </div>
           )}
-          {/* The design's two columns, 736 and 360 with 32 between, across the whole main width.
-              With no device to detail, the list takes the whole width, not a column beside an empty one. */}
+          {/* Canvas v66: one list card of devices, then how they sync. A chosen device opens its
+              details beside the list (360 wide); with none chosen the list stands alone. */}
           <div className={picked ? "grid grid-cols-1 gap-8 lg:grid-cols-[1fr_360px]" : "grid grid-cols-1 gap-8"}>
             <div className="flex min-w-0 flex-col gap-8">
-              <section aria-label="Paired devices" className="flex flex-col">
-                <SectionHeader title="Paired devices" count={rows.length} />
-                <Table label="Paired devices" selectable>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Device</TableHead>
-                      <TableHead>Last sync</TableHead>
-                      <TableHead>Key</TableHead>
-                      <TableHead>State</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((r) => (
-                      <TableRow key={r.device} selected={picked?.device === r.device} onClick={() => setChosen(r.device)}>
-                        <TableCell>{r.name}</TableCell>
-                        <TableCell>{r.lastSync}</TableCell>
-                        <TableCell>{r.keyWords}</TableCell>
-                        <TableCell><Badge tone={r.state === "synced" ? "live" : null}>{STATE_WORD[r.state]}</Badge></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+              <section aria-labelledby="devices-paired" className="flex flex-col gap-2">
+                <SectionHeader id="devices-paired" title="Paired devices" count={rows.length} />
+                <ul className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">
+                  {rows.map((r) => (
+                    <ListRow
+                      key={r.device}
+                      render={<li />}
+                      leading={<IconTile size="s" icon={r.scope === "phone" ? "mobile" : "laptop"} />}
+                      title={r.deviceName}
+                      meta={r.keyWords}
+                      badge={r.this ? <Badge>This device</Badge> : undefined}
+                      status={
+                        <span className="flex items-center gap-1.5">
+                          <StatusOrb size="xs" tooltip={false} state={r.state === "synced" ? "done" : r.state === "asleep" ? "paused" : "idle"} />
+                          {r.state === "synced" ? `Synced ${r.lastSync}` : r.state === "asleep" ? `Asleep · seen ${r.lastSync}` : STATE_WORD.new}
+                        </span>
+                      }
+                      selected={picked?.device === r.device}
+                      onClick={() => setChosen(picked?.device === r.device ? null : r.device)}
+                    />
+                  ))}
+                </ul>
               </section>
-              {server && (
-                <section aria-label="Home server" className="flex flex-col">
-                  <SectionHeader title="Home server" />
-                  <Table label="Home server" selectable>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Server</TableHead>
-                        <TableHead>Last reached</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead>State</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow onClick={() => void navigate({ search: { view: "server" } })}>
-                        <TableCell>{server.name}</TableCell>
-                        <TableCell>{server.reached}</TableCell>
-                        <TableCell>Relay</TableCell>
-                        <TableCell><Badge tone={server.live ? "live" : null}>{server.state}</Badge></TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </section>
-              )}
-              <section aria-label="Fleet key" className="flex flex-col gap-3">
-                <SectionHeader title="Fleet key" />
-                <p className="type-body text-text-body">{fleetLine}</p>
+              <section aria-labelledby="devices-sync" className="flex flex-col gap-2">
+                <SectionHeader id="devices-sync" title="How they sync" />
+                <ul className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">
+                  {server && (
+                    <ListRow
+                      render={<li />}
+                      leading={<IconTile size="s" icon="data--base" />}
+                      title={server.name}
+                      meta={`Relay · reached ${server.reached}`}
+                      status={
+                        <span className="flex items-center gap-1.5">
+                          <StatusOrb size="xs" tooltip={false} state={server.live ? "done" : "needs-you"} />
+                          {server.state}
+                        </span>
+                      }
+                      onClick={() => void navigate({ search: { view: "server" } })}
+                    />
+                  )}
+                  <ListRow
+                    render={<li />}
+                    leading={<IconTile size="s" icon="cloud" />}
+                    title="Sync and transport"
+                    meta="Same network first, then the relay"
+                    onClick={() => void navigate({ search: { view: "sync" } })}
+                  />
+                  <ListRow
+                    render={<li />}
+                    leading={<IconTile size="s" icon="password" />}
+                    title="Fleet key"
+                    meta={fleetLine}
+                    status={k && !k.made ? "Make a kit" : undefined}
+                    onClick={() => void navigate({ search: { view: "recovery" } })}
+                  />
+                </ul>
               </section>
             </div>
 
