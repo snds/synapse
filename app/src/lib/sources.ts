@@ -66,6 +66,20 @@ export function driftWords(r: SourceRow): string {
   return r.drift === 1 ? "1 to look at" : `${r.drift} to look at`;
 }
 
+/**
+ * A source's one status (canvas v66): what most needs a look, as a mark and words. A source that
+ * can't be listed first, then off or muted, then updates waiting, then drift; else up to date.
+ */
+export function sourceStatus(r: SourceRow): { mark: "failed" | "idle" | "paused" | "needs-you" | "done"; words: string } {
+  if (r.source.error) return { mark: "failed", words: "Can't list it" };
+  const state = stateWord(r);
+  if (state === "Off") return { mark: "idle", words: "Off" };
+  if (state === "Muted") return { mark: "paused", words: r.updates ? `Muted · ${r.updates === 1 ? "1 update" : `${r.updates} updates`}` : "Muted" };
+  if (r.updates) return { mark: "needs-you", words: r.updates === 1 ? "1 update" : `${r.updates} updates` };
+  if (r.drift && (isWorkspace(r) || r.adopted > 0)) return { mark: "needs-you", words: driftWords(r) };
+  return { mark: "done", words: "Up to date" };
+}
+
 /** SY-20's filters. */
 export const SHOWS = ["on", "muted", "updates", "drift"] as const;
 export type Show = (typeof SHOWS)[number];
