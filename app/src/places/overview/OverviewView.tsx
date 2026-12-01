@@ -1,36 +1,29 @@
-// Overview (drawn: Mobile / 01 `42:45`, Desktop / 01 `43:735`; the parts not drawn: brief Y-06).
-// The workspace's health at a glance and what needs the person, with the honest values the app
-// spec names (gaps 1, 2, 13, 14): the hero is the count of failing checks that are yours, not a
-// score the engine does not give; the metrics' sub-lines are only facts the app has read; the
-// activity is today's rows of History. Next steps, the last session and the projects are today's
-// Home, moved under the drawn parts. Nothing here is solid but the needs-you block's one action.
+// Overview, as the approved redesign draws it (canvas v66, board 3 "Overview"): what needs you as
+// rows in one neutral card, the workspace's health as four tiles (a state mark and words, no hero
+// number), and beside them today's activity and the projects. Only facts the app has read (app
+// spec gaps 1, 2, 13, 14); no score the engine does not give.
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Badge, Button, EmptyState, ListRow, LogRow, Metric, SectionHeader, Skeleton, TruncatedText, useAppFrame,
+  AppFrameColumn, AppFrameInset, Button, EmptyState, Icon, ListRow, LogRow, SectionHeader, Skeleton, StatusLabel, StatusOrb, TruncatedText, useAppFrame,
+  type IconName, type StatusOrbState,
 } from "@unicron/ui";
-import { useState } from "react";
 import { useRemedyContext } from "@/components/Remedies";
-import { useAccounts, usePersonas } from "@/components/settings/store";
 import { openApprovals, serviceName } from "@/lib/approvals";
-import { profileQuery, projectsQuery, skillsQuery, type OverviewData, type Project } from "@/lib/engine";
+import { projectsQuery, skillsQuery, type OverviewData } from "@/lib/engine";
 import { harnessesQuery } from "@/lib/harnesses";
-import { counted, groupTitle } from "@/lib/remedy";
+import { counted } from "@/lib/remedy";
 import { says } from "@/lib/resume";
-import { lead, ownerKind, plain, steps } from "@/lib/rich";
+import { lead, plain, steps } from "@/lib/rich";
 import { HEALTH_TOOLS } from "@/lib/tools";
-import { chipCounts, metaLine, sectionsOf, shownBy, count3, type Row } from "@/places/checks/model";
+import { chipCounts, sectionsOf } from "@/places/checks/model";
 import { since, startOfDay, type Activity } from "@/shared/activity";
-import { changedOn } from "@/shared/format";
 import { useActivity, useNeedsYou } from "@/shared/hooks";
 import type { Need } from "@/shared/needs-you";
 import { PlaceHead } from "@/shared/PlaceHead";
-import { SeverityMark } from "@/shared/severity";
-import { useShellActions } from "@/shell/actions";
 import { hrefTo } from "@/shell/nav";
 import { blockWords } from "@/shell/needs-you-words";
-import { WaitingBlock } from "@/shell/WaitingBlock";
 import { ClockTime } from "@/shared/ClockTime";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -74,202 +67,125 @@ export function OverviewView() {
   );
 }
 
-/** The drawn main column: the hero, the metrics, the block, what else waits, failing checks, next steps. */
+/** The main column (canvas v66, board 3): what needs you, then the workspace's health in four tiles. */
 function Main({ data, phone }: { data?: OverviewData; phone: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <AppFrameInset><Hero data={data} phone={phone} /></AppFrameInset>
-      {!phone && <WorkspaceNumbers data={data} />}
-      {/* On a phone what waits is the status strip; on a desktop it is the block, in its drawn place. */}
-      {!phone && <WaitingBlock />}
-      <WaitingRows />
-      <FailingChecks />
-      <NextSteps />
+      <NeedsYouList phone={phone} />
+      <Health data={data} />
     </div>
+  );
+}
+
+/** One thing that waits: its words, and the action that opens it. */
+function needRow(need: Need) {
+  const words = blockWords(need, serviceName);
+  const go = words.action.go;
+  const button =
+    "ask" in go ? (
+      <Button variant="secondary" onClick={openApprovals}>{words.action.label}</Button>
+    ) : (
+      <Button variant="secondary" nativeButton={false} render={<a href={hrefTo(go.to, go.search)} />}>{words.action.label}</Button>
+    );
+  return (
+    <ListRow
+      key={need.kind}
+      render={<li />}
+      leading={<StatusOrb state="needs-you" />}
+      title={<TruncatedText lines={2}>{words.body}</TruncatedText>}
+      meta={plainMeta(words.title)}
+      metaStyle="label"
+      action={button}
+      href={"ask" in go ? undefined : hrefTo(go.to, go.search)}
+      onClick={"ask" in go ? openApprovals : undefined}
+    />
+  );
+}
+
+/** The block's title as a plain meta line: the redesign drops the `//` overline grammar. */
+const plainMeta = (t: string) => t.replace(/\s*\/\/\s*/g, " · ");
+
+/**
+ * Needs you: every kind that waits on the person, as rows in one card, each with its own action
+ * (canvas G8: neutral with a mark, not a yellow fill). On a phone the strip shows the first; the
+ * rest are here.
+ */
+function NeedsYouList({ phone }: { phone: boolean }) {
+  const needs = useNeedsYou();
+  const rows: Need[] = phone ? needs.rest : [...(needs.first ? [needs.first] : []), ...needs.rest];
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="overview-needs" className="flex flex-col gap-2">
+      <AppFrameInset><SectionHeader id="overview-needs" title="Needs you" count={rows.length} /></AppFrameInset>
+      <AppFrameInset><ul className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">{rows.map(needRow)}</ul></AppFrameInset>
+    </section>
+  );
+}
+
+type TileProps = { icon: IconName; label: string; state: StatusOrbState; status: string; meta?: string; href: string };
+
+/** One health tile: the place's icon and name, its state as a mark and words, one line of fact. */
+function HealthTile({ icon, label, state, status, meta, href }: TileProps) {
+  return (
+    <li className="min-w-0">
+      <Link
+        to={href as never}
+        className="rule-box flex h-full flex-col gap-2 rounded-xl bg-surface-raised p-4 text-text-body no-underline hover:bg-surface-hover focus-visible:outline-none"
+      >
+        <span className="type-ui flex items-center gap-2 text-text-secondary"><Icon name={icon} />{label}</span>
+        <StatusLabel state={state}>{status}</StatusLabel>
+        {meta && <span className="type-caption text-text-secondary">{meta}</span>}
+      </Link>
+    </li>
   );
 }
 
 /**
- * The hero (gap 1): the number of failing checks that are yours, the same count as Checks' head
- * and its Failing chip, beside a line that says what it means. There is no score to show.
+ * Health: four tiles, each a link to its place, with only facts the app has read (gaps 1, 2). No
+ * hero number and no score: a state mark and words say how each place is doing.
  */
-function Hero({ data, phone }: { data?: OverviewData; phone: boolean }) {
-  const { hints, ctx, waiting } = useRemedyContext();
-  const { checkAgain } = useShellActions();
-  if (!data) return <Skeleton variant="row" />;
-  const failing = chipCounts(sectionsOf(data.issues, hints, ctx)).failing;
-  const urgent = data.issues.filter((i) => (i.severity === "critical" || i.severity === "high") && !(i.check in (data.upkeep ?? {}))).length;
-  const caption = [
-    urgent ? `${counted(urgent, "issue")} critical or high.` : "Nothing critical or high.",
-    waiting.length ? `${counted(waiting.length, "change")} ${waiting.length === 1 ? "waits" : "wait"} for your review.` : "",
-  ].filter(Boolean).join(" ");
-  return (
-    <section aria-label="Workspace health" className="flex flex-wrap items-end gap-x-8 gap-y-4">
-      {/* The hero keeps the two digits Figma draws it with: a display number, not a count in mono (the
-          three-digit settlement covers overlines, chips, badges and meta lines). */}
-      <Metric size="hero" valueTone="primary" label="Failing checks" value={String(failing).padStart(2, "0")} href={hrefTo("/health")} />
-      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-        <p className="type-lead">{failing ? `${counted(failing, "check")} ${failing === 1 ? "fails" : "fail"}.` : "Every check passes."}</p>
-        <p className="type-caption text-text-secondary">
-          {caption}
-          {/* On a desktop "Check again" is in the status line; a phone has none, and its head switches workspace (Y-06). */}
-          {phone && (
-            <span className="ms-2 inline-flex">
-              <Button variant="ghost" size="sm" onClick={checkAgain}>Check again</Button>
-            </span>
-          )}
-        </p>
-      </div>
-    </section>
-  );
-}
-
-/** The four drawn metrics, each a link to its place; a sub-line only where it is a fact (Y-06). */
-function WorkspaceNumbers({ data }: { data?: OverviewData }) {
+function Health({ data }: { data?: OverviewData }) {
+  const { hints, ctx } = useRemedyContext();
   const skills = useQuery(skillsQuery);
   const harnesses = useQuery(harnessesQuery);
-  const personas = usePersonas();
-  const accounts = useAccounts();
-  const n = (v?: number) => (v === undefined ? "—" : v.toLocaleString("en-US"));
-  const proposed = harnesses.data?.proposals.length;
-  return (
-    <div className="grid grid-cols-4 gap-6" role="list" aria-label="The workspace in numbers">
-      <div role="listitem"><Metric label="Skills" value={n(skills.data?.length)} href={hrefTo("/skills")} /></div>
-      <div role="listitem">
-        <Metric label="Knowledge" value={n(data?.coverage.files)} delta={data ? `${count3(data.coverage.typed)} typed${data.coverage.unknown > 0 ? ` // ${count3(data.coverage.unknown)} unknown` : ""}` : undefined} href={hrefTo("/library")} />
-      </div>
-      <div role="listitem">
-        <Metric label="Harnesses" value={n(harnesses.data?.harnesses.length)} delta={proposed ? `${count3(proposed)} proposed` : undefined} href={hrefTo("/harnesses")} />
-      </div>
-      <div role="listitem">
-        <Metric label="Personas" value={n(personas.data?.length)} delta={accounts.data ? `${count3(accounts.data.length)} ${accounts.data.length === 1 ? "account" : "accounts"}` : undefined} href={hrefTo("/personas")} />
-      </div>
-    </div>
-  );
-}
-
-/** What waits besides the block's own thing (decisions §2): ordinary rows with secondary buttons. */
-function WaitingRows() {
-  const needs = useNeedsYou();
-  // On a phone the strip shows the first thing; on a desktop the block does. Either way the rest are rows.
-  const rows: Need[] = needs.rest;
-  if (rows.length === 0) return null;
-  return (
-    <section aria-labelledby="overview-waiting" className="flex flex-col">
-      <AppFrameInset><SectionHeader id="overview-waiting" title="Waiting on you" count={rows.length} /></AppFrameInset>
-      <ul className="flex flex-col">
-        {rows.map((need) => {
-          const words = blockWords(need, serviceName);
-          const go = words.action.go;
-          const button =
-            "ask" in go ? (
-              <Button variant="secondary" onClick={openApprovals}>{words.action.label}</Button>
-            ) : (
-              <Button variant="secondary" nativeButton={false} render={<a href={hrefTo(go.to, go.search)} />}>{words.action.label}</Button>
-            );
-          return (
-            <ListRow
-              key={need.kind}
-              render={<li />}
-              title={<TruncatedText lines={2}>{words.body}</TruncatedText>}
-              meta={words.title}
-              metaStyle="label"
-              // A secondary button at the default 40 on every width (cross-app §2; Synapse 17).
-              action={button}
-              href={"ask" in go ? undefined : hrefTo(go.to, go.search)}
-              onClick={"ask" in go ? openApprovals : undefined}
-            />
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** "Failing checks": the first three rows of Checks' Failing chip; ALL opens Checks. */
-function FailingChecks() {
-  const { overview, hints, ctx } = useRemedyContext();
-  const data = overview.data;
-  const rows: Row[] = data ? shownBy(sectionsOf(data.issues, hints, ctx), "failing").flatMap((s) => s.rows) : [];
-  const all = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/health" />}>All</Button>;
-  return (
-    <section aria-labelledby="overview-failing" className="flex flex-col">
-      <AppFrameInset><SectionHeader id="overview-failing" title="Failing checks" count={data ? (rows.length > 3 ? `${count3(3)} of ${count3(rows.length)}` : rows.length) : undefined} action={all} /></AppFrameInset>
-      {!data ? (
-        <LoadingRows n={3} />
-      ) : rows.length === 0 ? (
-        <AppFrameInset><p className="type-caption py-3 text-text-secondary">Nothing failing.</p></AppFrameInset>
-      ) : (
-        <ul className="flex flex-col">
-          {rows.slice(0, 3).map((row) => (
-            <ListRow
-              key={row.key}
-              render={<li />}
-              leading={<SeverityMark severity={row.group.worst} />}
-              title={<TruncatedText lines={2}>{groupTitle(row.group)}</TruncatedText>}
-              meta={metaLine(row.group)}
-              metaStyle="plain"
-              mainRender={<Link to="/health" search={{ check: row.key }} />}
-            />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** One step for the person, from today's Home ranking, minus what the block and the waiting rows show. */
-type Step = { key: string; title: string; from: string; who: string; status: string; project: Project; item: string };
-
-function stepsOf(projects: Project[], person: string): Step[] {
-  const out: Step[] = [];
-  for (const p of projects.slice(0, 6)) {
-    const f = p.fields;
-    for (const [n, s] of (says(f.next_action) ? steps(f.next_action) : []).entries()) {
-      if (ownerKind(s.owner, person) === "you") out.push({ key: `${p.path} next ${n}`, title: plain(lead(s.text, 140).lead), from: p.title, who: "You", status: "", project: p, item: "next-action" });
-    }
-    if (says(f.blocked_on)) out.push({ key: `${p.path} blocked`, title: plain(lead(f.blocked_on, 140).lead), from: p.title, who: "You", status: "Blocked", project: p, item: "blocked-on" });
-    if (says(f.open_decisions)) out.push({ key: `${p.path} decide`, title: plain(lead(f.open_decisions, 140).lead), from: p.title, who: "You", status: "Decide", project: p, item: "open-decisions" });
-  }
-  return out;
-}
-
-function NextSteps() {
   const projects = useQuery(projectsQuery);
-  const profile = useQuery(profileQuery);
-  const [more, setMore] = useState(false);
-  const person = profile.data?.name.split(" ")[0] ?? "";
-  const list = stepsOf(projects.data ?? [], person);
-  const shown = more ? list : list.slice(0, 3);
+  if (!data) return <LoadingRows n={2} />;
+  const chips = chipCounts(sectionsOf(data.issues, hints, ctx));
+  const urgent = data.issues.filter((i) => (i.severity === "critical" || i.severity === "high") && !(i.check in (data.upkeep ?? {}))).length;
+  const proposed = harnesses.data?.proposals.length ?? 0;
+  const n = (v?: number) => (v === undefined ? "…" : v.toLocaleString("en-US"));
+  const tiles: TileProps[] = [
+    {
+      icon: "checkmark--outline", label: "Checks", href: "/health",
+      state: chips.failing ? "failed" : "done",
+      status: chips.failing ? `${chips.failing} failing` : "All passing",
+      meta: urgent ? `${counted(urgent, "issue")} critical or high` : "Nothing critical or high",
+    },
+    {
+      icon: "skill-level", label: "Skills", href: "/skills",
+      state: "idle", status: `${n(skills.data?.length)} skills`,
+    },
+    {
+      icon: "book", label: "Knowledge", href: "/library",
+      state: data.coverage.unknown ? "needs-you" : "done",
+      status: `${n(data.coverage.files)} notes`,
+      meta: data.coverage.unknown ? `${data.coverage.unknown.toLocaleString("en-US")} of unknown kind` : "Every note has a kind",
+    },
+    {
+      icon: "flow", label: "Harnesses", href: "/harnesses",
+      state: proposed ? "needs-you" : "idle",
+      status: `${n(harnesses.data?.harnesses.length)} harnesses`,
+      meta: proposed ? `${counted(proposed, "change")} proposed` : projects.data ? `${counted(projects.data.length, "project")} in the workspace` : undefined,
+    },
+  ];
   return (
-    <section aria-labelledby="overview-next" className="flex flex-col">
+    <section aria-labelledby="overview-health" className="flex flex-col gap-2">
+      <AppFrameInset><SectionHeader id="overview-health" title="Health" /></AppFrameInset>
       <AppFrameInset>
-      <SectionHeader
-        id="overview-next"
-        title="Next steps"
-        count={projects.data ? list.length : undefined}
-        action={list.length > 3 ? <Button variant="ghost" size="sm" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Fewer" : "All"}</Button> : undefined}
-      />
-      </AppFrameInset>
-      {!projects.data ? (
-        <LoadingRows n={3} />
-      ) : list.length === 0 ? (
-        <AppFrameInset><p className="type-caption py-3 text-text-secondary">Nothing waits for you.</p></AppFrameInset>
-      ) : (
-        <ul className="flex flex-col">
-          {shown.map((s) => (
-            <ListRow
-              key={s.key}
-              render={<li />}
-              title={<TruncatedText lines={2}>{s.title}</TruncatedText>}
-              meta={`${s.from} // ${s.who}`}
-              metaStyle="label"
-              status={s.status || undefined}
-              mainRender={<Link to="/projects" search={{ project: s.project.path, item: s.item } as never} />}
-            />
-          ))}
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(40),1fr))] gap-3">
+          {tiles.map((t) => <HealthTile key={t.label} {...t} />)}
         </ul>
-      )}
+      </AppFrameInset>
     </section>
   );
 }
@@ -279,7 +195,6 @@ function Side() {
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <ActivityToday />
-      <LastSession />
       <Projects />
     </div>
   );
@@ -313,7 +228,7 @@ function ActivityToday() {
   const today = since(rows, startOfDay(Date.now()));
   return (
     <section aria-labelledby="overview-activity" className="flex flex-col">
-      <AppFrameInset><SectionHeader id="overview-activity" title="Activity // today" count={reading ? undefined : today.length} action={<Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/history" />}>All</Button>} /></AppFrameInset>
+      <AppFrameInset><SectionHeader id="overview-activity" title="Today" count={reading ? undefined : today.length} action={<Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/history" />}>All</Button>} /></AppFrameInset>
       {reading ? (
         <LoadingRows n={2} />
       ) : today.length === 0 ? (
@@ -331,50 +246,8 @@ function ActivityToday() {
   );
 }
 
-/** The newest baton's last action and its next steps, as Home's session card had them. */
-function LastSession() {
-  const projects = useQuery(projectsQuery);
-  const profile = useQuery(profileQuery);
-  const [open, setOpen] = useState(false);
-  const latest = projects.data?.[0];
-  if (!latest) return null;
-  const person = profile.data?.name.split(" ")[0] ?? "";
-  const f = latest.fields;
-  const next = says(f.next_action) ? steps(f.next_action).slice(0, 3) : [];
-  const happened = says(f.last_action) ? lead(f.last_action, 240) : null;
-  return (
-    <AppFrameInset>
-    <section aria-labelledby="overview-last" className="flex flex-col gap-3">
-      <SectionHeader id="overview-last" title="Last session" />
-      <p className="type-meta text-text-label">{latest.title} // {changedOn(latest.modified)}</p>
-      {happened && (
-        <p className="type-body">
-          {plain(open || !happened.rest ? f.last_action! : happened.lead)}{" "}
-          {happened.rest && <Button variant="link" size="sm" onClick={() => setOpen(!open)}>{open ? "Show less" : "Show rest"}</Button>}
-        </p>
-      )}
-      {next.length > 0 && (
-        <ol className="flex flex-col gap-2">
-          {next.map((s, n) => (
-            <li key={n} className="flex items-baseline gap-2">
-              {s.owner && <Badge>{ownerKind(s.owner, person) === "you" ? "You" : ownerKind(s.owner, person) === "agent" ? "Agent" : s.owner}</Badge>}
-              <span className="type-body min-w-0">{plain(lead(s.text, 140).lead)}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {!happened && next.length === 0 && <p className="type-caption text-text-secondary">This baton has no last or next action.</p>}
-      <span>
-        <Button variant="link" size="sm" nativeButton={false} render={<Link to="/projects" search={{ project: latest.path }} />}>Open project</Button>
-      </span>
-    </section>
-    </AppFrameInset>
-  );
-}
-
 /** The five batons changed last; ALL opens Projects. */
 function Projects() {
-  const phone = useAppFrame().phone;
   const projects = useQuery(projectsQuery);
   const list = projects.data ?? [];
   return (
@@ -388,15 +261,15 @@ function Projects() {
         <ol className="flex flex-col">
           {list.slice(0, 5).map((p) =>
             // A log line on a desktop, as the column draws Activity; a row a finger can hit on a phone.
-            phone ? (
-              <ListRow key={p.path} render={<li />} title={p.title} meta={<ClockTime at={p.modified * 1000} />} metaStyle="label" mainRender={<Link to="/projects" search={{ project: p.path }} />} />
-            ) : (
-              <li key={p.path}>
-                <LogRow render={<Link to="/projects" search={{ project: p.path }} />} link time={<ClockTime at={p.modified * 1000} />}>
-                  {p.title}
-                </LogRow>
-              </li>
-            ),
+            <ListRow
+              key={p.path}
+              render={<li />}
+              leading={<Icon name="folder" />}
+              title={p.title}
+              meta={says(p.fields.next_action) ? `Next: ${plain(lead(steps(p.fields.next_action)[0]?.text ?? p.fields.next_action!, 80).lead)}` : <ClockTime at={p.modified * 1000} />}
+              metaStyle="label"
+              mainRender={<Link to="/projects" search={{ project: p.path }} />}
+            />,
           )}
         </ol>
       )}
