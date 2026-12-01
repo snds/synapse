@@ -5,7 +5,7 @@
 // The domain tree it replaces stays one step away: every skill still has its domain in its detail.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AppFrameInset, FieldRow, FieldRowAction, FieldRowValue, FilterChip, FilterChipGroup, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { AppFrameInset, FieldRow, FieldRowAction, FieldRowValue, FilterChip, FilterChipGroup, IconTile, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
 import { useEffect, useMemo } from "react";
 import { useSkill } from "@/components/SkillsView";
 import { overviewQuery, skillsQuery, type Skill } from "@/lib/engine";
@@ -23,6 +23,16 @@ const CHIP_WORD: Record<Chip, string> = { all: "All", foundation: "Foundations",
 const TIERS: Chip[] = ["foundation", "hub", "spoke", "cross-cutting"];
 
 /** A skill's load chain (contract: foundation → hub → spoke): its hubs up to the top, then itself. */
+/** Skills by their domain, in the order each first appears; a skill with none under "Other". */
+function byDomain(list: Skill[]): [string, Skill[]][] {
+  const groups = new Map<string, Skill[]>();
+  for (const s of list) {
+    const d = s.domain ? s.domain[0].toUpperCase() + s.domain.slice(1) : "Other";
+    groups.set(d, [...(groups.get(d) ?? []), s]);
+  }
+  return [...groups];
+}
+
 export function loadChain(skill: Skill, byName: Map<string, Skill>): Skill[] {
   const chain: Skill[] = [skill];
   const seen = new Set([skill.name]);
@@ -83,20 +93,29 @@ export function SkillsPlace() {
         emptyWords={{ overline: `${CHIP_WORD[chip]} · 0`, title: chip === "all" ? "No skills in this workspace." : `No ${CHIP_WORD[chip].toLowerCase()} here.` }}
         failedTitle="Couldn't read the skills"
       >
-        <ul aria-label="Skills" className="flex flex-col pb-8">
-          {shown.map((s) => (
-            <ListRow
-              key={s.path}
-              render={<li />}
-              title={s.name}
-              meta={[s.tier, s.hub].filter(Boolean).join(" · ") || undefined}
-              metaStyle="label"
-              status={issuesBy.has(s.path) ? "Failing" : s.triggers === 0 ? "No triggers" : undefined}
-              selected={frame.split && selected?.path === s.path}
-              onClick={() => pick(s)}
-            />
+        {/* By domain, as the approved redesign lists them: each skill's tile, its name as written, what it does. */}
+        <div className="flex flex-col gap-6 pb-8">
+          {byDomain(shown).map(([domain, group]) => (
+            <section key={domain} aria-label={domain} className="flex flex-col">
+              <SectionHeader title={domain} />
+              <ul aria-label={`${domain} skills`} className="flex flex-col">
+                {group.map((s) => (
+                  <ListRow
+                    key={s.path}
+                    render={<li />}
+                    leading={<IconTile size="s" icon="skill-level" />}
+                    title={<code className="type-code-inline">{s.name}</code>}
+                    meta={[s.description.replace(/\.$/, ""), s.tier, s.hub].filter(Boolean).join(" · ") || undefined}
+                    metaStyle="label"
+                    status={issuesBy.has(s.path) ? "Failing" : s.triggers === 0 ? "No triggers" : undefined}
+                    selected={frame.split && selected?.path === s.path}
+                    onClick={() => pick(s)}
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       </ListRead>
     </>
   );
