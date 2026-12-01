@@ -118,10 +118,11 @@ export { count3 };
 
 /** A row's meta line: `03 ISSUES OVER 52 FILES // skills.description-length`. The check's name stays as written. */
 export function metaLine(g: CheckGroup<Issue>): string {
-  const n = g.issues.length;
-  const issues = `${count3(n)} ${n === 1 ? "ISSUE" : "ISSUES"}`;
-  const files = g.files > n ? ` OVER ${count3(g.files)} ${g.files === 1 ? "FILE" : "FILES"}` : "";
-  return `${issues}${files} · ${g.check}`;
+  // Where it is, as the approved redesign writes a row: the first file, then how many more.
+  const { paths, more } = filesOf(g);
+  if (paths.length === 0) return g.check;
+  const rest = paths.length - 1 + more;
+  return rest > 0 ? `${paths[0]} and ${rest.toLocaleString("en-US")} more` : paths[0];
 }
 
 /** What a screen reader hears before a row's title: its severity. The row's name is then "{severity}, {title}", described by its meta. */
