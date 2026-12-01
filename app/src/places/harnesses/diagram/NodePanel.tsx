@@ -172,28 +172,28 @@ export function GatePanel({ graph, node, hold, run, work, harness, harnessFile }
 
   const block =
     hold.kind === "gate" && !hold.decided ? (
-      <NeedsYou
+      <NeedsYou look="card"
         title={hold.ways === "person" ? "Your decision" : "Why it stopped"}
         body={hold.why}
         announce={false}
         action={
           hold.ways === "person" ? (
-            <Button variant="needs-you" disabled={busy || !!shut} disabledReason={shut} onClick={() => decide.mutate({ result: "pass" })}>
+            <Button variant="default" disabled={busy || !!shut} disabledReason={shut} onClick={() => decide.mutate({ result: "pass" })}>
               It meets this
             </Button>
           ) : (
-            <AskAbout variant="needs-you" scope={fixScope} disabledReason="The run wrote no file in the workspace for an agent to start from.">
+            <AskAbout variant="default" scope={fixScope} disabledReason="The run wrote no file in the workspace for an agent to start from.">
               Fix with the agent
             </AskAbout>
           )
         }
         secondaryAction={
           hold.ways === "person" ? (
-            <Button variant="needs-you-text" disabled={busy || !!shut} disabledReason={shut} onClick={() => decide.mutate({ result: "fail" })}>
+            <Button variant="secondary" disabled={busy || !!shut} disabledReason={shut} onClick={() => decide.mutate({ result: "fail" })}>
               It doesn't
             </Button>
           ) : (
-            <Button variant="needs-you-text" disabled={busy || !!shut} disabledReason={shut} onClick={() => setOverriding(true)}>
+            <Button variant="secondary" disabled={busy || !!shut} disabledReason={shut} onClick={() => setOverriding(true)}>
               Override
             </Button>
           )

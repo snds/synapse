@@ -324,11 +324,11 @@ export function Done({ search }: { search: Search }) {
         </section>
         <section aria-label="Recovery kit" className="flex w-full shrink-0 flex-col gap-3 lg:w-105">
           {kitWaits ? (
-            <NeedsYou
+            <NeedsYou look="card"
               title="Needs you // Recovery kit"
               body="Save your recovery kit."
-              action={<Link to={DEVICES_PATH} search={{ view: "recovery" }} className={cn(buttonVariants({ variant: "needs-you" }))}>Save the kit</Link>}
-              secondaryAction={<Link to={DEVICES_PATH} search={{ view: "recovery" }} className={cn(buttonVariants({ variant: "needs-you-text" }))}>Print it</Link>}
+              action={<Link to={DEVICES_PATH} search={{ view: "recovery" }} className={cn(buttonVariants({ variant: "default" }))}>Save the kit</Link>}
+              secondaryAction={<Link to={DEVICES_PATH} search={{ view: "recovery" }} className={cn(buttonVariants({ variant: "secondary" }))}>Print it</Link>}
             />
           ) : k ? (
             <p className="type-body text-text-body">Your recovery kit is saved.</p>

@@ -106,10 +106,10 @@ export function DevicesListView() {
           {err && <div className="pb-6"><Banner tone="critical" title={err.message} /></div>}
           {request && (
             <div className="pb-8">
-              <NeedsYou
+              <NeedsYou look="card"
                 title={`Needs you // ${relay.data!.signin.length} sign-in request${relay.data!.signin.length === 1 ? "" : "s"}`}
                 body={`${request.name} asks to join this workspace${request.via === "sso" ? `, signed in as ${request.who}` : `, through ${request.who}`}. You check four words next.`}
-                action={<Button variant="needs-you" loading={answer.isPending} onClick={() => answer.mutate(request.link)}>Check the words</Button>}
+                action={<Button variant="default" loading={answer.isPending} onClick={() => answer.mutate(request.link)}>Check the words</Button>}
               />
             </div>
           )}

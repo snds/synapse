@@ -120,12 +120,12 @@ function OfferDetail({ offer }: { offer: MakeSkillOffer }) {
   };
   const drafted = !!offer.proposal;
   const action = drafted ? (
-    <Button variant="needs-you" loading={busy} onClick={() => void run(() => api("apply", { id: offer.proposal }), `${offer.title}: on trial`)}>
+    <Button variant="default" loading={busy} onClick={() => void run(() => api("apply", { id: offer.proposal }), `${offer.title}: on trial`)}>
       Apply on trial
     </Button>
   ) : (
     <Button
-      variant="needs-you"
+      variant="default"
       loading={busy || !!offer.gathering}
       disabled={!account}
       disabledReason={account ? undefined : "Connect an agent app first"}
@@ -138,7 +138,7 @@ function OfferDetail({ offer }: { offer: MakeSkillOffer }) {
   // comes back after three more sessions.
   const later = (
     <Button
-      variant="needs-you-text"
+      variant="secondary"
       disabled={busy}
       onClick={() =>
         void run(
@@ -153,7 +153,7 @@ function OfferDetail({ offer }: { offer: MakeSkillOffer }) {
   return (
     <AppFrameInset>
       <div className="flex flex-col gap-6 pb-12">
-        <NeedsYou title="Needs you // make this a skill" body={needsYouBody(offer)} action={action} secondaryAction={later} announce={false} />
+        <NeedsYou look="card" title="Needs you // make this a skill" body={needsYouBody(offer)} action={action} secondaryAction={later} announce={false} />
         {error && <Banner tone="critical" title="Couldn't do that">{error}</Banner>}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <Evidence offer={offer} />

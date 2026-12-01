@@ -26,7 +26,7 @@ function useSecondsLeft(deadline: number | undefined): number | undefined {
 }
 
 /** An action of the block: a link to where the thing is reviewed, or the button that opens Ask first. */
-function action(a: { label: string; go: Go }, variant: "needs-you" | "needs-you-text") {
+function action(a: { label: string; go: Go }, variant: "default" | "secondary") {
   return "ask" in a.go ? (
     <Button variant={variant} onClick={openApprovals}>{a.label}</Button>
   ) : (
@@ -47,7 +47,7 @@ export function WaitingBlock({ own }: { own?: Own }) {
   const left = useSecondsLeft(words?.deadline);
   if (!words) return null;
   return (
-    <NeedsYou
+    <NeedsYou look="card"
       title={
         left === undefined ? words.title : (
           <>
@@ -59,8 +59,8 @@ export function WaitingBlock({ own }: { own?: Own }) {
       }
       more={needs.more || undefined}
       body={words.body}
-      action={action(words.action, "needs-you")}
-      secondaryAction={words.secondary ? action(words.secondary, "needs-you-text") : undefined}
+      action={action(words.action, "default")}
+      secondaryAction={words.secondary ? action(words.secondary, "secondary") : undefined}
     />
   );
 }

@@ -277,11 +277,11 @@ function Sort({ h, item, filter, go }: { h: Holding; item?: string; filter: Verd
             <p className="type-body text-text-label">Choose an item to see its evidence.</p>
           )}
           {h.sort.unsure > 0 && (
-            <NeedsYou
+            <NeedsYou look="card"
               title={`Needs you // ${h.sort.unsure} unsure`}
               body={`${counted(h.sort.unsure, "item")} have mixed or missing evidence. Review them in one batch.`}
-              action={<Button variant="needs-you" onClick={() => go({ step: "sort", filter: "unsure" })}>{`Review ${h.sort.unsure}`}</Button>}
-              secondaryAction={<Button variant="needs-you-text" onClick={() => go({ step: "sort", filter: "all" })}>Later</Button>}
+              action={<Button variant="default" onClick={() => go({ step: "sort", filter: "unsure" })}>{`Review ${h.sort.unsure}`}</Button>}
+              secondaryAction={<Button variant="secondary" onClick={() => go({ step: "sort", filter: "all" })}>Later</Button>}
             />
           )}
         </aside>
@@ -465,7 +465,7 @@ function MapLayout({ h, go }: { h: Holding; go: Go }) {
                 <TableCell>{f.folder}</TableCell>
                 <TableCell>{folderKind(f)}</TableCell>
                 <TableCell>
-                  <Badge tone={f.sure === "unsure" && f.folder === ask?.folder ? "needs-you" : undefined}>{SURE_WORDS[f.sure]}</Badge>
+                  <Badge tone={f.sure === "unsure" && f.folder === ask?.folder ? "warning" : undefined}>{SURE_WORDS[f.sure]}</Badge>
                 </TableCell>
                 <TableCell>{f.folder === ask?.folder ? "See the question" : f.why}</TableCell>
               </TableRow>
@@ -476,11 +476,11 @@ function MapLayout({ h, go }: { h: Holding; go: Go }) {
         <aside aria-label="Question" className={frame.phone ? "flex flex-col gap-3" : "flex w-[400px] shrink-0 flex-col gap-3"}>
           {ask && (
             <>
-              <NeedsYou
+              <NeedsYou look="card"
                 title="Needs you // 1 folder"
                 body={`Where does ${ask.folder} belong? ${ask.why}.`}
-                action={<Button variant="needs-you" loading={choose.isPending} onClick={() => choose.mutate({ folder: ask.folder, kind: "context" })}>{KIND_WORDS.context}</Button>}
-                secondaryAction={<Button variant="needs-you-text" onClick={() => choose.mutate({ folder: ask.folder, kind: "knowledge" })}>{KIND_WORDS.knowledge}</Button>}
+                action={<Button variant="default" loading={choose.isPending} onClick={() => choose.mutate({ folder: ask.folder, kind: "context" })}>{KIND_WORDS.context}</Button>}
+                secondaryAction={<Button variant="secondary" onClick={() => choose.mutate({ folder: ask.folder, kind: "knowledge" })}>{KIND_WORDS.knowledge}</Button>}
               />
               <div>
                 <Button variant="secondary" onClick={() => choose.mutate({ folder: ask.folder, kind: "reference" })}>Make it references</Button>

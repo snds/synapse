@@ -80,13 +80,13 @@ export function CollisionView() {
         <AppFrameInset>
           <div className="flex flex-col gap-8">
             {first.error && <Banner tone="critical" title={(first.error as Error).message} />}
-            <NeedsYou
+            <NeedsYou look="card"
               title={`Needs you // ${sideName(b)} is waiting`}
               body={`${sideName(a)} carries on. ${sideName(b)} ${stopped}, and git blocks its commit to ${name}${end ? ` until ${end}` : " until you decide"}.`}
-              action={<Button variant="needs-you" onClick={back}>Keep it this way</Button>}
+              action={<Button variant="default" onClick={back}>Keep it this way</Button>}
               secondaryAction={
                 b.here ? (
-                  <Button variant="needs-you-text" loading={first.isPending} onClick={() => first.mutate(b.session)}>{`Let ${sideName(b)} go first`}</Button>
+                  <Button variant="secondary" loading={first.isPending} onClick={() => first.mutate(b.session)}>{`Let ${sideName(b)} go first`}</Button>
                 ) : undefined
               }
             />

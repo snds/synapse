@@ -138,7 +138,7 @@ export function SourceDetail({ id }: { id: string }) {
                               >
                                 {i.name}
                               </button>
-                              {i.kind === "hook" || i.kind === "mcp-server" ? <Badge tone="needs-you">Asks consent</Badge> : itemBadge(i)}
+                              {i.kind === "hook" || i.kind === "mcp-server" ? <Badge tone="warning">Asks consent</Badge> : itemBadge(i)}
                               <span onClick={(e) => e.stopPropagation()}>
                                 <Switch aria-label={`${i.name}: ${itemOn(i) ? "on" : "off"}`} checked={itemOn(i)} onCheckedChange={(next: boolean) => flip(line, next)} />
                               </span>
