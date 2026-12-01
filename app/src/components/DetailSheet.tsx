@@ -96,7 +96,7 @@ export function DetailSheet({ open, onClose, onBack, kind, title, description, b
             {description && <SheetDescription>{description}</SheetDescription>}
           </SheetHeader>
           <Separator />
-          <div ref={body} tabIndex={-1} aria-label={`${kind} details`} className="selectable min-h-0 flex-1 overflow-y-auto outline-none">
+          <div ref={body} tabIndex={-1} role="region" aria-label={`${kind} details`} className="selectable min-h-0 flex-1 overflow-y-auto outline-none">
             {children}
           </div>
           {actions && (
