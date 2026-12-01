@@ -101,7 +101,8 @@ export const INTERRUPTIONS = [
     // Cancel (what no answer does after two minutes), and a toast says nothing was proposed.
     name: "Confirm a destructive action: an agent's retire waiting",
     within: 14000,
-    ready: has("[role=dialog] h2", "Archive these 3 items?"),
+    // Once the toast of the answer before it has left too: one still fading reads as faint text over the dialog.
+    ready: `${has("[role=dialog] h2", "Archive these 3 items?")} && !document.querySelector("[data-sonner-toast]")`,
     answer: [
       press("[role=dialog] button", "Cancel"),
       `(async () => { for (let i = 0; i < 60; i++) { if ([...document.querySelectorAll("[data-sonner-toast]")].some((t) => t.textContent.trim().startsWith("Cancelled: "))) return true; await new Promise((r) => setTimeout(r, 50)); } return false; })()`,
