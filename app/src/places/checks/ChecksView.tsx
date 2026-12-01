@@ -13,9 +13,8 @@ import {
 import brand from "@brand/brand.json";
 import { AgentFixStatus, useFixProgress, useRemedyContext, useReview } from "@/components/Remedies";
 import { arrive } from "@/lib/arrive";
-import { historyQuery, proposalsQuery, severityCounts, toolsQuery, type HealthIssue, type Run } from "@/lib/engine";
+import { historyQuery, proposalsQuery, severityCounts, type HealthIssue, type Run } from "@/lib/engine";
 import { counted, forYou, groupTitle, remedyTitle } from "@/lib/remedy";
-import { offered } from "@/lib/tools";
 import { Gone, ListDetail, NothingChosen, ViewsRow, choosesFirst, useAddressSelection, useBlockInHead, useCopyItemLink } from "@/shared/list-detail";
 import { ListRead, type EmptyWords } from "@/shared/list-states";
 import { RowWithActions, type RowAction, type RowActions } from "@/shared/row-actions";
@@ -42,7 +41,6 @@ const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "
 /** The three views, with what each holds. Shared by all three, so the row never moves between them. */
 export function useViews() {
   const proposals = useQuery(proposalsQuery);
-  const tools = useQuery(toolsQuery);
   const harnesses = useQuery(harnessesQuery);
   // The fixes that wait: a harness change waits under Harnesses instead (shared/review/model.ts).
   const waiting = fixesOf(proposals.data ?? [], harnesses.data?.proposals).filter((p) => p.state === "proposed").length;
@@ -51,8 +49,7 @@ export function useViews() {
     // Findings and the weekly digest (L7.2, SY-50 and SY-55).
     { id: "findings" as const, label: "Findings" },
     { id: "fixes" as const, label: "Fixes", count: proposals.data ? waiting : undefined },
-    { id: "tools" as const, label: "Tools", count: tools.data ? offered(tools.data).length : undefined },
-    { id: "digest" as const, label: "Digest" },
+    // Tools sits under Library in the sidebar, and the weekly digest opens from Findings (the approved redesign's four views).
     // Course corrections (L3.7, SY-51).
     { id: "corrections" as const, label: "Corrections" },
     // The growth loop's proposals and "make this a skill" (L7.1, L7.3; SY-52).
@@ -63,7 +60,7 @@ export function useViews() {
 }
 
 /** The head of any of Checks' views: the overline and title of the view, then the views row. */
-export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
+export function ChecksHead({ overline, title, count, sub, actions, waiting, view }: {
   overline: string;
   title: string;
   count?: number;
@@ -73,6 +70,8 @@ export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
   actions?: ReactNode;
   /** The needs-you block under the head; a view with no detail beside it always shows it there. */
   waiting?: boolean;
+  /** The view the row marks, for a view without a tab of its own (the digest marks Findings; Tools marks none). */
+  view?: string;
 }) {
   const frame = useAppFrame();
   const views = useViews();
@@ -89,7 +88,7 @@ export function ChecksHead({ overline, title, count, sub, actions, waiting }: {
       below={
         <>
           {sub && <p className="type-body pb-4 text-text-secondary">{sub}</p>}
-          <ViewsRow label="Checks' views" views={views} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction", "offer", "group"]} />
+          <ViewsRow label="Checks' views" views={views} value={view as (typeof views)[number]["id"] | undefined} clears={["check", "issue", "fix", "run", "show", "severity", "remedy", "from", "digest", "correction", "offer", "group"]} />
         </>
       }
     />
