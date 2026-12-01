@@ -7,11 +7,11 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Badge, Button, FilterChip, FilterChipGroup, NeedsYou, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  AppFrameColumn, AppFrameInset, Badge, Button, FilterChip, FilterChipGroup, NeedsYou, StatusOrb, Table, useAppFrame, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@unicron/ui";
 import { ListRead } from "@/shared/list-states";
 import {
-  driftWords, itemsOnWords, kindWords, licenceWords, showCounts, shows, sourceName, stateWord, updatesWords, type Show, type SourceRow,
+  itemsOnWords, kindWords, licenceWords, showCounts, shows, sourceName, sourceStatus, stateWord, type Show, type SourceRow,
 } from "@/lib/sources";
 import { ConnectDialog } from "./ConnectDialog";
 import { SourcesHead } from "./SourcesHead";
@@ -28,6 +28,7 @@ const SHOW_WORDS: Record<Show, string> = { on: "On", muted: "Muted", updates: "U
 export function SourcesList() {
   const search = useSearch({ from: "/sources" });
   const navigate = useNavigate({ from: "/sources" });
+  const frame = useAppFrame();
   const q = useQuery(sourcesListQuery);
   const l = q.data;
   const [later, setLater] = useState<string | null>(null);
@@ -42,8 +43,9 @@ export function SourcesList() {
       <div className="flex flex-col gap-6 pb-16">
         <SourcesHead
           title="Sources"
-          meta="Where your skills, rules and tools come from. Your workspace is first."
-          actions={<Button onClick={() => connect(true)}>Connect a source</Button>}
+          // On a phone the line would squeeze the title; the views say what the place holds.
+          meta={frame.phone ? undefined : "Where your skills, rules and tools come from. Your workspace is first."}
+          actions={<Button variant="secondary" onClick={() => connect(true)}>Connect a source</Button>}
           waiting={!overlap}
         />
         {overlap && (
@@ -83,42 +85,51 @@ export function SourcesList() {
                     <FilterChip key={s} value={s} count={counts[s]}>{SHOW_WORDS[s]}</FilterChip>
                   ))}
                 </FilterChipGroup>
+                {/* Canvas v66: the source (its name, then where it is read from), its licence, how
+                    much of it is in use, and one status that says what most needs a look. */}
                 <Table label="Sources, in your order" selectable>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Source · in your order</TableHead>
-                      <TableHead>Kind</TableHead>
                       <TableHead>Licence</TableHead>
-                      <TableHead>Items on</TableHead>
-                      <TableHead>State</TableHead>
-                      <TableHead>Updates</TableHead>
-                      <TableHead>Drift</TableHead>
+                      <TableHead>In use</TableHead>
+                      <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((r) => (
-                      <TableRow key={r.source.id} onClick={() => open(r.source.id)}>
-                        <TableCell>
-                          {/* The row opens on a click anywhere; the name is its button for the keyboard. */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              open(r.source.id);
-                            }}
-                            className="type-ui text-left outline-none underline-offset-2 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]"
-                          >
-                            {sourceName(r)}
-                          </button>
-                        </TableCell>
-                        <TableCell>{kindWords(r.source.kind)}</TableCell>
-                        <TableCell>{licenceWords(r)}</TableCell>
-                        <TableCell>{itemsOnWords(r)}</TableCell>
-                        <TableCell>{stateBadge(r)}</TableCell>
-                        <TableCell>{r.source.error ? "Can't list it" : updatesWords(r.updates)}</TableCell>
-                        <TableCell>{driftWords(r)}</TableCell>
-                      </TableRow>
-                    ))}
+                    {rows.map((r) => {
+                      const status = sourceStatus(r);
+                      return (
+                        <TableRow key={r.source.id} onClick={() => open(r.source.id)}>
+                          <TableCell>
+                            <span className="flex min-w-0 flex-col">
+                              {/* The row opens on a click anywhere; the name is its button for the keyboard. */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  open(r.source.id);
+                                }}
+                                className="type-ui self-start text-left text-primary-text underline decoration-current/40 underline-offset-[3px] outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]"
+                              >
+                                {sourceName(r)}
+                              </button>
+                              <span className="type-caption truncate font-mono text-text-label" title={r.source.location}>
+                                {kindWords(r.source.kind)} · {r.source.location}
+                              </span>
+                            </span>
+                          </TableCell>
+                          <TableCell>{licenceWords(r)}</TableCell>
+                          <TableCell><span className="whitespace-nowrap tabular-nums">{itemsOnWords(r)}</span></TableCell>
+                          <TableCell>
+                            <span className="flex items-center gap-1.5 whitespace-nowrap">
+                              <StatusOrb size="xs" tooltip={false} state={status.mark} />
+                              {status.words}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

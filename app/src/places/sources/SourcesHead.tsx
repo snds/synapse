@@ -1,7 +1,6 @@
 // The top of the Sources place: its head and its four views as line tabs, the same on every view
 // (SY-20, SY-23, SY-24, SY-25). A source's own page (SY-22) has a head of its own.
 import { useQuery } from "@tanstack/react-query";
-import { formatNavCount } from "@unicron/ui";
 import { PlaceHead, type PlaceHeadProps } from "@/shared/PlaceHead";
 import { ViewsRow } from "@/shared/list-detail";
 import { inboxQuery, sourcesListQuery } from "./queries";
@@ -18,7 +17,7 @@ export function SourcesHead({ overline, title, meta, actions, waiting }: Pick<Pl
   ];
   return (
     <PlaceHead
-      overline={overline ?? (list ? `Sources · ${formatNavCount(list.sources.length)}` : "Sources")}
+      overline={overline}
       title={title}
       meta={meta}
       actions={actions}

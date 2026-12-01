@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   changeWords, clusterTitle, commitsWords, driftActions, driftWords, entryTitle, everyWords, evidenceLines, gateWords, groupOn, holdsWords, inboxCounts,
-  inboxShows, itemsOnWords, licenceWords, matchWords, moveId, orderEffect, orderFor, showCounts, shows, short, stateWord, switchAsk, tree,
+  inboxShows, itemsOnWords, licenceWords, sourceStatus, matchWords, moveId, orderEffect, orderFor, showCounts, shows, short, stateWord, switchAsk, tree,
   type IndexItem, type InboxEntry, type SourceRow,
 } from "./sources.ts";
 
@@ -38,6 +38,18 @@ test("SY-20 says each source's state in words, and filters by it", () => {
   assert.equal(driftWords(sp), "1 to look at");
   assert.deepEqual(showCounts([ws, muted, sp]), { all: 3, on: 2, muted: 1, updates: 1, drift: 1 });
   assert.ok(shows(muted, "updates") && !shows(sp, "muted"));
+});
+
+test("a source's one status says what most needs a look", () => {
+  assert.deepEqual(sourceStatus(row("ok", { on: 1, items: 2 })), { mark: "done", words: "Up to date" });
+  assert.deepEqual(sourceStatus(row("kw", { muted: true, updates: 2 })), { mark: "paused", words: "Muted · 2 updates" });
+  assert.deepEqual(sourceStatus(row("off", { enabled: false, updates: 1 })), { mark: "idle", words: "Off" });
+  assert.deepEqual(sourceStatus(row("up", { updates: 1, drift: 1, adopted: 1 })), { mark: "needs-you", words: "1 update" });
+  assert.deepEqual(sourceStatus(row("sp", { adopted: 3, drift: 1 })), { mark: "needs-you", words: "1 to look at" });
+  assert.deepEqual(sourceStatus(row("na", { drift: 1 })), { mark: "done", words: "Up to date" });
+  const broken = row("b");
+  broken.source.error = "no such repo";
+  assert.deepEqual(sourceStatus(broken), { mark: "failed", words: "Can't list it" });
 });
 
 test("SY-22's tree groups by category, or plugin, and a switch names the right target", () => {
