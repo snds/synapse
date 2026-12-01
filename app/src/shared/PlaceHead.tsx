@@ -63,7 +63,10 @@ function DesktopHead({ title, overline, count, meta, status, actions, below, gap
       <div className="relative">
         <AppFramePageHead
           title={title}
-          overline={overline}
+          // The approved redesign heads a desktop place with its title alone: an overline that only
+          // restates the place and its count ("Checks · 006 failing" over "Checks 6") is dropped.
+          // One that says more (an import's source, a harness's run) stays.
+          overline={size === "md" && (count !== undefined || overline === title) ? undefined : overline}
           count={count}
           meta={meta}
           status={status}
