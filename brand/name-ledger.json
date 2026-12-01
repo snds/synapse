@@ -681,13 +681,6 @@
   },
   {
    "root": "repo",
-   "path": "app/src/places/overview/OverviewView.tsx",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "app/src/places/sources/ConnectDialog.tsx",
    "kinds": {
     "mention": 1
