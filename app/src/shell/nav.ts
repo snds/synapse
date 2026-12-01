@@ -172,6 +172,8 @@ export function crumbs(
   const known = name === "" || name === "skill" || name === "draft" || (isPlace(name) && name !== "home");
   if (!known) return [...out, { label: "Not found" }];
   const place = placeOf(path);
+  // Tools is a view of Checks drawn under Library in the sidebar, so the breadcrumb follows the sidebar.
+  if (place === "health" && search.tab === TOOLS_ITEM) return [...out, { label: "Library", href: hrefTo(ADDRESS.sources) }, { label: "Tools" }];
   const item = ITEMS.find((i) => i.id === place);
   // A view of another place sits under it: Knowledge // Graph.
   if (item?.under) out.push({ label: placeLabel(item.under), href: hrefTo(ADDRESS[item.under]) });

@@ -80,6 +80,7 @@ test("the breadcrumb: the workspace, the place, the view; every step but the las
   assert.deepEqual(crumbs("/", {}, names), [{ label: "Personal", href: "#/" }, { label: "Overview" }]);
   assert.deepEqual(crumbs("/health", {}, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Failing" }]);
   assert.deepEqual(crumbs("/health", { show: "upkeep" }, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Upkeep" }]);
+  assert.deepEqual(crumbs("/health", { tab: "tools" }, names), [{ label: "Personal", href: "#/" }, { label: "Library", href: "#/sources" }, { label: "Tools" }]);
   assert.deepEqual(crumbs("/health", { show: "migration", check: "identity.present" }, names).at(-1), { label: "Migration" });
   assert.deepEqual(crumbs("/health", { tab: "fixes" }, names), [{ label: "Personal", href: "#/" }, { label: "Checks", href: "#/health" }, { label: "Fixes" }]);
   assert.deepEqual(crumbs("/harnesses", { tab: "checkers" }, names).map((c) => c.label), ["Personal", "Harnesses", "Checkers"]);

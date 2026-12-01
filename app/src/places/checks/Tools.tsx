@@ -4,13 +4,12 @@
 // frame; what they hold is today's until the tools are rebuilt (the briefs' Y-10).
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AppFrameInset, Badge, Button, CodeBlock, ConfirmDialog, EmptyState, ListRow, Skeleton, toast, useAppFrame } from "@unicron/ui";
+import { AppFrameInset, Badge, Button, CodeBlock, ConfirmDialog, EmptyState, ListRow, Skeleton, StatusOrb, type StatusOrbState, toast, useAppFrame } from "@unicron/ui";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
 import { api, toolJobsQuery, toolsQuery } from "@/lib/engine";
 import { busy, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolJob } from "@/lib/tools";
-import { Gone, ListDetail, useAddressSelection } from "@/shared/list-detail";
-import { ChecksHead } from "./ChecksView";
-import { count3 } from "./model";
+import { Gone, ListDetail, useAddressSelection, useBlockInHead } from "@/shared/list-detail";
+import { PlaceHead } from "@/shared/PlaceHead";
 import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 type RunState = "passed" | "failed" | "running" | "never";
@@ -21,6 +20,9 @@ const RUN: Record<RunState, { word: string; tone: "success" | "critical" | "live
   running: { word: "Running", tone: "live" },
   never: { word: "Not run", tone: "neutral" },
 };
+
+/** A run's state as a mark (the list's rows, canvas v66). */
+const ORB: Record<RunState, StatusOrbState> = { passed: "done", failed: "failed", running: "working", never: "idle" };
 
 /** A run's state as its word, in its tone. */
 export function RunState({ job }: { job?: ToolJob }) {
@@ -80,6 +82,7 @@ export function RunDetails({ job, onClose }: { job?: ToolJob; onClose: () => voi
 
 export function ToolsView({ run }: { run?: string }) {
   const frame = useAppFrame();
+  const blockHere = useBlockInHead();
   const tools = useQuery(toolsQuery);
   const jobs = useQuery(toolJobsQuery);
   const queries = useQueryClient();
@@ -106,7 +109,8 @@ export function ToolsView({ run }: { run?: string }) {
       onBack={() => select(undefined)}
       list={
         <>
-          <ChecksHead view="tools" overline={`Tools · ${count3(list.length)}`} title="Tools" count={tools.data ? list.length : undefined} />
+          {/* Tools stands under Library in the sidebar (canvas v66), so its head carries no Checks views. */}
+          <PlaceHead title="Tools" count={tools.data ? list.length : undefined} waiting={blockHere} />
           {tools.isPending ? (
             <AppFrameInset>
               <div className="flex flex-col gap-5" aria-busy aria-label="Reading the workspace's tools">
@@ -124,21 +128,22 @@ export function ToolsView({ run }: { run?: string }) {
               <EmptyState overline="Tools · 0" title="No workspace tools." body="Doctor, the harness and the nightly rebuild show here once the workspace has a tool.json for each." />
             </AppFrameInset>
           ) : (
-            <ul aria-label="Workspace tools" className="flex flex-col pb-8">
+            <AppFrameInset>
+            <ul aria-label="Workspace tools" className="rule-box mb-8 flex flex-col rounded-xl bg-surface-raised py-1">
               {list.map((o) => {
                 const last = lastRun(all, o.tool, o.run);
                 const going = busy(all, o.tool);
                 const writes = o.info.safety !== "read-only";
-                const facts = metaLine(`${o.tool} ${o.run}`, last ? <ClockTime at={last.started} prefix={outcome(last)} /> : "not run yet", o.info.network && "uses the network", writes && "writes files");
+                const facts = metaLine(last ? <ClockTime at={last.started} prefix={outcome(last)} /> : "Not run yet", o.info.network && "uses the network", writes && "writes files");
+                const state = stateOf(last);
                 return (
                   <ListRow
                     key={`${o.tool} ${o.run}`}
                     render={<li />}
+                    leading={<StatusOrb size="sm" state={ORB[state]} label={RUN[state].word} />}
                     title={o.label}
                     meta={facts}
-                    metaStyle="plain"
                     detail={o.does}
-                    badge={<RunState job={last} />}
                     selected={frame.split && !!last && open?.id === last.id}
                     // A tool that has never run has no run to open.
                     onClick={last ? () => select(last.id) : undefined}
@@ -158,6 +163,7 @@ export function ToolsView({ run }: { run?: string }) {
                 );
               })}
             </ul>
+            </AppFrameInset>
           )}
           <ConfirmDialog
             open={!!asking}
