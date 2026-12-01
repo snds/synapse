@@ -39,12 +39,12 @@ export function OverviewView() {
         <PlaceHead title="Overview" waiting={false} />
         {overview.isError && !data ? (
           <AppFrameInset>
-            <EmptyState tone="critical" overline="Workspace // not read" title="Couldn't read the workspace." body={String(overview.error)} actionLabel="Try again" onAction={() => void overview.refetch()} />
+            <EmptyState tone="critical" overline="Workspace · not read" title="Couldn't read the workspace." body={String(overview.error)} actionLabel="Try again" onAction={() => void overview.refetch()} />
           </AppFrameInset>
         ) : empty ? (
           <AppFrameInset>
             <EmptyState
-              overline="Overview // not checked yet"
+              overline="Overview · not checked yet"
               title="Nothing to check yet."
               body={`Point ${brand.name} at a folder or a git repo. It reads the harness, finds the skills, and builds your checks.`}
               action={<Button variant="secondary" nativeButton={false} render={<Link to="/import" search={{ new: 1 } as never} />}>Import a folder</Button>}

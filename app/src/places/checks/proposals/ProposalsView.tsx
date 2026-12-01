@@ -30,7 +30,7 @@ import { STAGES, STAGE_WORD, draftHead, eachTime, needsYouBody, rowMetaOf, rowSt
 function Evidence({ offer }: { offer: MakeSkillOffer }) {
   return (
     <section aria-labelledby="make-skill-evidence" className="flex min-w-0 flex-col">
-      <SectionHeader id="make-skill-evidence" title="Evidence // same steps" count={offer.seen.length} level={3} />
+      <SectionHeader id="make-skill-evidence" title="Evidence · same steps" count={offer.seen.length} level={3} />
       <Table label="Sessions with the same steps">
         <colgroup>
           <col className="w-[72px]" />
@@ -67,7 +67,7 @@ function DraftSide({ offer }: { offer: MakeSkillOffer }) {
   if (!d) return null;
   return (
     <section aria-label="The draft" className="flex min-w-0 flex-col gap-3">
-      <CodeBlock code={draftHead(d.text)} label={`${d.path.split("/").slice(-2).join("/")} // draft`} copyLabel="Copy the draft" wrap />
+      <CodeBlock code={draftHead(d.text)} label={`${d.path.split("/").slice(-2).join("/")} · draft`} copyLabel="Copy the draft" wrap />
       <div className="flex flex-col">
         <FieldRow label="Guess">
           <FieldRowValue truncate="wrap">{d.guess}</FieldRowValue>
@@ -153,7 +153,7 @@ function OfferDetail({ offer }: { offer: MakeSkillOffer }) {
   return (
     <AppFrameInset>
       <div className="flex flex-col gap-6 pb-12">
-        <NeedsYou look="card" title="Needs you // make this a skill" body={needsYouBody(offer)} action={action} secondaryAction={later} announce={false} />
+        <NeedsYou look="card" title="Needs you · make this a skill" body={needsYouBody(offer)} action={action} secondaryAction={later} announce={false} />
         {error && <Banner tone="critical" title="Couldn't do that">{error}</Banner>}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <Evidence offer={offer} />
@@ -195,7 +195,7 @@ export function ProposalsView({ fix, offer: offerKey }: { fix?: string; offer?: 
   const list = (
     <>
       <ChecksHead
-        overline={known ? `Proposals // ${count3(waiting)} to review` : "Proposals"}
+        overline={known ? `Proposals · ${count3(waiting)} to review` : "Proposals"}
         title="Proposals"
         count={known ? waiting : undefined}
         sub="Changes Synapse suggests to your rules, skills and harnesses."
@@ -219,7 +219,7 @@ export function ProposalsView({ fix, offer: offerKey }: { fix?: string; offer?: 
           loadingLabel="Reading the proposals"
           read={growth}
           empty={rows[stage].length === 0}
-          emptyWords={{ overline: `${STAGE_WORD[stage]} // 000`, title: stage === "review" ? "Nothing to review." : stage === "trial" ? "Nothing on trial." : "Nothing archived yet." }}
+          emptyWords={{ overline: `${STAGE_WORD[stage]} · 0`, title: stage === "review" ? "Nothing to review." : stage === "trial" ? "Nothing on trial." : "Nothing archived yet." }}
           failedTitle="Couldn't read the proposals"
         >
           <AppFrameInset>

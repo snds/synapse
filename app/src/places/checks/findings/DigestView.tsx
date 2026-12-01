@@ -68,7 +68,7 @@ export function DigestView({ digest }: { digest?: string }) {
                 <aside aria-label="Your decision and earlier digests" className="flex flex-col gap-6">
                   {block && (
                     <NeedsYou look="card"
-                      title={`Needs you // ${counted(waiting, "fix", "fixes")}`}
+                      title={`Needs you · ${counted(waiting, "fix", "fixes")}`}
                       body={`${counted(waiting, "fix waits", "fixes wait")} for your review.`}
                       action={
                         <Button variant="default" nativeButton={false} render={<a href={hrefTo("/health", { tab: "fixes" })} />}>

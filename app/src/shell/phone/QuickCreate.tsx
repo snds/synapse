@@ -58,7 +58,7 @@ export function QuickCreate({ tab }: { tab: Tab | null }) {
       />
       <DropdownMenuContent side="top" align="end" sideOffset={8} width="auto" scrim aria-label="Create">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Create // long press</DropdownMenuLabel>
+          <DropdownMenuLabel>Create · long press</DropdownMenuLabel>
           {rows.map((r) => (
             <DropdownMenuItem key={r.id} onClick={() => (r.id === "skill" ? newSkill() : goTo(r.href!))}>
               <Icon name={r.icon} />

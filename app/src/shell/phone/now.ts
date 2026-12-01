@@ -39,7 +39,7 @@ export function waitingRows(w: Waiting, service: (id: string) => string = (id) =
   }
   const held = (w.runs ?? []).filter((r) => waitingOnYou(r).length > 0).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   for (const r of held) {
-    rows.push({ key: `run:${r.run}`, title: r.task, meta: r.project ? `Run // ${projectName(r.project)}` : "Run", action: "Decide", go: { to: "/harnesses", search: { run: r.run } } });
+    rows.push({ key: `run:${r.run}`, title: r.task, meta: r.project ? `Run · ${projectName(r.project)}` : "Run", action: "Decide", go: { to: "/harnesses", search: { run: r.run } } });
   }
   return rows;
 }

@@ -121,7 +121,7 @@ export function metaLine(g: CheckGroup<Issue>): string {
   const n = g.issues.length;
   const issues = `${count3(n)} ${n === 1 ? "ISSUE" : "ISSUES"}`;
   const files = g.files > n ? ` OVER ${count3(g.files)} ${g.files === 1 ? "FILE" : "FILES"}` : "";
-  return `${issues}${files} // ${g.check}`;
+  return `${issues}${files} · ${g.check}`;
 }
 
 /** What a screen reader hears before a row's title: its severity. The row's name is then "{severity}, {title}", described by its meta. */

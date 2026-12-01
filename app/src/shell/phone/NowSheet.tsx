@@ -40,7 +40,7 @@ export function NowSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
         </SheetHeader>
         <SheetBody>
           {waiting.length + running.length === 0 ? (
-            <EmptyState overline="Now // 000" title="Nothing needs you." body="Nothing is running either." />
+            <EmptyState overline="Now · 0" title="Nothing needs you." body="Nothing is running either." />
           ) : (
             <div className="flex flex-col gap-8 pb-4">
               {waiting.length > 0 && (

@@ -73,7 +73,7 @@ export function FixesView({ fix }: { fix?: string }) {
 
   const list = (
     <>
-      <ChecksHead overline={known ? `Fixes // ${count3(waiting)} waiting` : "Fixes"} title="Fixes" count={known ? waiting : undefined} />
+      <ChecksHead overline={known ? `Fixes · ${count3(waiting)} waiting` : "Fixes"} title="Fixes" count={known ? waiting : undefined} />
       {known && fixes.length > 0 && (
         <AppFrameInset>
           <div className="flex flex-wrap items-center gap-2 pb-6">
@@ -93,8 +93,8 @@ export function FixesView({ fix }: { fix?: string }) {
           empty={rows.length === 0}
           emptyWords={
             fixes.length === 0 || chip === "waiting"
-              ? { overline: "Fixes // 000", title: "No fixes to review.", body: "When a check has a fix, it shows here as a change to approve or reject." }
-              : { overline: `${CHIP_WORD[chip]} // 000`, title: chip === "applied" ? "No fixes applied." : "No closed fixes." }
+              ? { overline: "Fixes · 0", title: "No fixes to review.", body: "When a check has a fix, it shows here as a change to approve or reject." }
+              : { overline: `${CHIP_WORD[chip]} · 0`, title: chip === "applied" ? "No fixes applied." : "No closed fixes." }
           }
           failedTitle="Couldn't read the fixes"
         >

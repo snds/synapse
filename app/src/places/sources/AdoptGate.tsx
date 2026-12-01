@@ -72,7 +72,7 @@ export function AdoptGate() {
       }}
       // 720, as SY-26 is drawn: long paths beside what each file is.
       size="compose"
-      overline={g ? gateOverline(g) : `Adopt // ${ask.source}`}
+      overline={g ? gateOverline(g) : `Adopt · ${ask.source}`}
       title={g ? gateTitle(g) : `Adopt ${ask.item.split("/").pop() ?? ask.item}`}
       description={g ? gatePromise(g) : undefined}
       footer={

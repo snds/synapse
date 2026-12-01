@@ -20,5 +20,5 @@ export function ClockTime({ at, prefix }: { at: Moment | null | undefined; prefi
 /** A row's meta line, its parts joined with ` // `: the drawn separator. Empty parts drop out. */
 export function metaLine(...parts: (ReactNode | false | null | undefined)[]): ReactNode {
   const shown = parts.filter((p) => p !== false && p !== null && p !== undefined && p !== "");
-  return shown.map((p, i) => <Fragment key={i}>{i > 0 && " // "}{p}</Fragment>);
+  return shown.map((p, i) => <Fragment key={i}>{i > 0 && " · "}{p}</Fragment>);
 }

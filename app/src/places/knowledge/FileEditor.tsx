@@ -23,13 +23,13 @@ export type SaveState = "saved" | "dirty" | "saving" | "busy" | "conflict" | "de
 export function saveFact(state: SaveState, at: Date | null): string {
   switch (state) {
     case "saved":
-      return at ? `Saved // ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Saved";
+      return at ? `Saved · ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Saved";
     case "dirty":
       return "Unsaved";
     case "saving":
       return "Saving";
     case "busy":
-      return "Waiting // another app is writing";
+      return "Waiting · another app is writing";
     case "error":
       return "Not saved";
     case "conflict":
@@ -221,7 +221,7 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
 
   if (bare && answer.isPending) return <Skeleton variant="row" />;
   if (bare && answer.error) {
-    return <EmptyState tone="critical" overline="Knowledge // not opened" title="Couldn't open the file." body={String(answer.error)} actionLabel="Try again" onAction={() => void answer.refetch()} />;
+    return <EmptyState tone="critical" overline="Knowledge · not opened" title="Couldn't open the file." body={String(answer.error)} actionLabel="Try again" onAction={() => void answer.refetch()} />;
   }
   if (answer.isPending) {
     return <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Spinner /> Opening {path}…</p>;

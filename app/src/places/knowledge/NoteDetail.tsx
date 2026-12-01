@@ -58,7 +58,7 @@ export function NoteDetail({ path, entries, editor, onOpen, onOpenLink, onBack }
   const name = path.split("/").pop() ?? path;
   const folder = path.split("/").slice(0, -1).join("/");
   const title = answer?.node?.title || name;
-  const overline = ["Knowledge", folder || undefined, answer?.node?.type ?? undefined].filter(Boolean).join(" // ");
+  const overline = ["Knowledge", folder || undefined, answer?.node?.type ?? undefined].filter(Boolean).join(" · ");
 
   const headings = useMemo(() => outline(text).length, [text]);
   const facts = useMemo(() => factCount(text), [text]);
@@ -212,7 +212,7 @@ function FlyoutButton({ id, count, open, onOpenChange, side = "bottom", children
       side={side}
       align="start"
       title={FLYOUT_TITLE[id]}
-      overline={count !== undefined ? `${FLYOUT_TITLE[id]} // ${count3(count)}` : undefined}
+      overline={count !== undefined ? `${FLYOUT_TITLE[id]} · ${count3(count)}` : undefined}
       showCloseButton
       closeLabel={`Close ${FLYOUT_TITLE[id].toLowerCase()}`}
       trigger={

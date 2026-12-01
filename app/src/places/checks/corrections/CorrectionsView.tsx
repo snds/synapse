@@ -73,7 +73,7 @@ function Record({ c }: { c: Correction }) {
   };
   return (
     <section aria-label="The correction's record" className="flex flex-col gap-6">
-      <SectionHeader title={`Notice // ${whenWords(c.at)}`} />
+      <SectionHeader title={`Notice · ${whenWords(c.at)}`} />
       <h2 className="type-section-title">{c.changed}</h2>
       <div className="flex flex-col">
         <FieldRow size={size} label="Rule"><FieldRowValue truncate="wrap">{c.rule}</FieldRowValue></FieldRow>
@@ -81,8 +81,8 @@ function Record({ c }: { c: Correction }) {
         <FieldRow size={size} label="Told to"><FieldRowValue truncate="wrap">{scopeWords(c.scope)}</FieldRowValue></FieldRow>
         <FieldRow size={size} label="Directions"><FieldRowValue truncate="wrap">{directionsWords(c)}</FieldRowValue></FieldRow>
       </div>
-      <CodeBlock label={`Notice // as the next agent sees it · ${c.tokens} tok`} code={c.card.trimEnd()} copyLabel="Copy the notice" wrap />
-      <SectionHeader title={`Read by // ${c.read_by.length} ${c.read_by.length === 1 ? "session" : "sessions"}`} />
+      <CodeBlock label={`Notice · as the next agent sees it · ${c.tokens} tok`} code={c.card.trimEnd()} copyLabel="Copy the notice" wrap />
+      <SectionHeader title={`Read by · ${c.read_by.length} ${c.read_by.length === 1 ? "session" : "sessions"}`} />
       {c.read_by.length === 0 ? (
         <p className="type-body text-text-secondary">{c.state === "undone" ? "Undone before any agent read it." : "Not read yet. The next agent it tells sees it at session start."}</p>
       ) : (

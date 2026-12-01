@@ -62,6 +62,6 @@ test("the words: each step's result, the run's sentence, the replay's place", ()
   const older = sampleHarnessLastRun("research.finding", view.runs[1].run).run!;
   assert.equal(resultWord(older.steps[1]), "Blocked");
   assert.equal(summary(older, titleOf), `Stopped at “${titleOf("step:work")}”.`);
-  assert.match(stepWords(last, 3), /^STEP 3 OF 7 \/\/ \d\d:\d\d:\d\d$/);
+  assert.match(stepWords(last, 3), /^STEP 3 OF 7 · \d\d:\d\d:\d\d$/);
   assert.match(stepWords(older, older.steps.length), /^STOPPED AT STEP 2 OF 2 /);
 });

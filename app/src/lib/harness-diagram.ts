@@ -103,7 +103,7 @@ export function nodeLabel(n: HarnessNode): string {
   if (n.kind === "gate" && n.level === "must-not") parts.push("must not");
   const supply = SUPPLY_WORD[n.supply];
   if (supply) parts.push(supply);
-  return parts.join(" // ");
+  return parts.join(" · ");
 }
 
 /** A collapsed group's head line: how many it holds. */

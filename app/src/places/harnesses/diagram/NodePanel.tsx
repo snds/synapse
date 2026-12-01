@@ -121,7 +121,7 @@ function OverrideDialog({ open, onOpenChange, gate, onConfirm, error }: { open: 
         onOpenChange(o);
         if (!o) setText("");
       }}
-      overline={`Override // ${gate}`}
+      overline={`Override · ${gate}`}
       title="Pass this gate anyway?"
       description="Your decision is recorded with your reason, and overrides are counted. It takes effect the next time the run is gated."
       confirmLabel="Override"

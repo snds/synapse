@@ -45,13 +45,13 @@ export function results(query: string, from: Sources, only?: Kind): Group[] {
   add("knowledge", from.files?.filter((f) => f.class !== "excluded"), (f) => [f.path.split("/").pop(), f.title, f.path],
     (f) => ({ id: f.path, title: f.path, meta: f.node_type ?? undefined }));
   add("skills", from.skills, (s) => [s.name, s.description],
-    (s) => ({ id: s.path, title: s.name, meta: [s.tier, s.hub].filter(Boolean).join(" // ") || undefined }));
+    (s) => ({ id: s.path, title: s.name, meta: [s.tier, s.hub].filter(Boolean).join(" · ") || undefined }));
   // Each kind's own word finds it too ("harness" lists the harnesses), as "settings" does Settings.
   add("checks", from.checks, (i) => [i.summary, i.check, i.nodes[0], "check"],
-    (i) => ({ id: i.id, title: i.summary, meta: [i.check, i.nodes[0]].filter(Boolean).join(" // "), parent: i.check, severity: i.severity }));
+    (i) => ({ id: i.id, title: i.summary, meta: [i.check, i.nodes[0]].filter(Boolean).join(" · "), parent: i.check, severity: i.severity }));
   const harnessRows = [
-    ...(from.harnesses ?? []).map((h) => ({ texts: [h.title, h.id, h.domain, "harness"], row: { id: h.id, title: h.title, meta: `${h.id} // ${h.source}` } })),
-    ...(from.proposals ?? []).map((p) => ({ texts: [p.title, p.id, "harness change proposal"], row: { id: p.id, title: p.title, meta: `Proposed change // ${p.state}`, review: true } })),
+    ...(from.harnesses ?? []).map((h) => ({ texts: [h.title, h.id, h.domain, "harness"], row: { id: h.id, title: h.title, meta: `${h.id} · ${h.source}` } })),
+    ...(from.proposals ?? []).map((p) => ({ texts: [p.title, p.id, "harness change proposal"], row: { id: p.id, title: p.title, meta: `Proposed change · ${p.state}`, review: true } })),
   ];
   add("harnesses", from.harnesses || from.proposals ? harnessRows : undefined, (h) => h.texts, (h) => h.row);
   add("projects", from.projects, (p) => [p.title, p.path], (p) => ({ id: p.path, title: p.title, meta: p.next }));

@@ -35,7 +35,7 @@ function Ask({ topic: first, kind: firstKind }: { topic: string; kind: GatherKin
   return (
     <AppFrameColumn>
       <div className="flex flex-col pb-16">
-        <PlaceHead overline="Workspace // New draft" title="Gather what you know" size="sm" waiting={false} plain />
+        <PlaceHead overline="Workspace · New draft" title="Gather what you know" size="sm" waiting={false} plain />
         <AppFrameInset>
           <form
             className="flex max-w-xl flex-col gap-6"
@@ -94,7 +94,7 @@ function Draft({ id }: { id: string }) {
     return (
       <AppFrameColumn>
         <div className="flex flex-col pb-16">
-          <PlaceHead overline="Workspace // Draft" title="Draft" size="sm" waiting={false} plain />
+          <PlaceHead overline="Workspace · Draft" title="Draft" size="sm" waiting={false} plain />
           <AppFrameInset>
             {read.isError ? (
               <EmptyState tone="critical" title="Couldn't read this draft." body={String(read.error)} actionLabel="Try again" onAction={() => void read.refetch()} />

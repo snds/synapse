@@ -26,9 +26,9 @@ test("a file with a limit shows a budget bar; one without shows its share", () =
     file({ bytes: 8192, loaded_bytes: 8192 }),
   ]));
   assert.deepEqual(rows[0].bar, { value: 8192, max: 32768, tone: "budget", label: "8.0 KB of its 32 KB limit" });
-  assert.equal(rows[0].meta, "The app's own // 2,048 tokens");
+  assert.equal(rows[0].meta, "The app's own · 2,048 tokens");
   assert.deepEqual(rows[1].bar, { value: 8192, max: 16384, tone: "neutral", label: "50% of what it loads" });
-  assert.equal(rows[1].meta, "Workspace root // 2,048 tokens");
+  assert.equal(rows[1].meta, "Workspace root · 2,048 tokens");
 });
 
 test("cut, replaced and already-loaded files say so, and only a cut one warns", () => {
@@ -42,7 +42,7 @@ test("cut, replaced and already-loaded files say so, and only a cut one warns", 
   assert.deepEqual(rows[1].flag, { words: "Replaced by b/AGENTS.override.md", tone: "neutral" });
   assert.equal(rows[1].bar, null);
   assert.equal(rows[2].flag!.words, "Already loaded above");
-  assert.equal(rows[2].meta, "Workspace root // 0 tokens");
+  assert.equal(rows[2].meta, "Workspace root · 0 tokens");
 });
 
 test("imports say what they add", () => {
@@ -52,7 +52,7 @@ test("imports say what they add", () => {
     { path: "twice.md", bytes: 10, counted: true },
   ] })]));
   assert.deepEqual(row.imports.map((i) => i.words), ["100 tokens", "Not there", "Already loaded"]);
-  assert.equal(row.meta, "Workspace root // 1,000 tokens // 100 tokens imported");
+  assert.equal(row.meta, "Workspace root · 1,000 tokens · 100 tokens imported");
   assert.equal(row.bar!.value, 4400, "the bar counts what the file brings in");
 });
 

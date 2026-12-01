@@ -51,7 +51,7 @@ export function ReviewView({ proposal }: { proposal?: string }) {
   const known = !!proposals.data && !!harnesses.data;
   const lost = !!proposal && !named && known;
   // The status line's end: when the open change was proposed (drawn: PROPOSED 2 H AGO).
-  usePlaceFact(open ? `Proposed // ${ago(open.created)}` : null);
+  usePlaceFact(open ? `Proposed · ${ago(open.created)}` : null);
 
   const read = {
     isPending: proposals.isPending || harnesses.isPending,
@@ -64,14 +64,14 @@ export function ReviewView({ proposal }: { proposal?: string }) {
 
   const list = (
     <>
-      <PlaceHead overline={known ? `Proposed // ${count3(waiting.length)}` : "Proposed"} title="Review" count={known ? waiting.length : undefined} waiting={!frame.split} own={{ harnessChanges: true }} />
+      <PlaceHead overline={known ? `Proposed · ${count3(waiting.length)}` : "Proposed"} title="Review" count={known ? waiting.length : undefined} waiting={!frame.split} own={{ harnessChanges: true }} />
       <div className="flex flex-col gap-8 pb-8">
         <ListRead
           name="Review"
           loadingLabel="Reading the harness changes"
           read={read}
           empty={changes.length === 0}
-          emptyWords={{ overline: "Proposed // 000", title: "No harness changes to review.", body: "When an agent proposes a change to a harness, it shows here to approve or reject." }}
+          emptyWords={{ overline: "Proposed · 0", title: "No harness changes to review.", body: "When an agent proposes a change to a harness, it shows here to approve or reject." }}
           failedTitle="Couldn't read the harness changes"
         >
           {waiting.length > 0 && <ul aria-label="Proposed harness changes" className="flex flex-col">{waiting.map(row)}</ul>}

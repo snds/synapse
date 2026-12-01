@@ -85,7 +85,7 @@ test("a run's proposals are the ones saved while it ran, when it proposed", () =
   assert.deepEqual(proposalsOf(ended, all).map((x) => x.id), ["mine"]);
   // A run that never proposed left none, whatever was saved meanwhile.
   assert.deepEqual(proposalsOf(run({ state: "done", ended: "2026-11-16T10:43:00Z" }), all), []);
-  assert.equal(proposalMeta(all[1]), "Proposal // 1 file // nothing written yet");
+  assert.equal(proposalMeta(all[1]), "Proposal · 1 file · nothing written yet");
 });
 
 test("the meta's clock is to the minute", () => {

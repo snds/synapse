@@ -107,13 +107,13 @@ export function RecoveryView() {
 
   const block = !s ? null : !s.made ? (
     <NeedsYou look="card"
-      title="Needs you // No recovery kit yet"
+      title="Needs you · No recovery kit yet"
       body="Make a kit, then print it or save the file somewhere safe."
       action={<Button variant="default" loading={make.isPending} onClick={() => make.mutate()}>Make the kit</Button>}
     />
   ) : s.needs_copy && here ? (
     <NeedsYou look="card"
-      title="Needs you // No copy off your devices yet"
+      title="Needs you · No copy off your devices yet"
       body={
         inLockdown
           ? "Your kit is saved in Lockdown, but nothing is printed or stored apart from your devices. Print it or save the file somewhere safe."
@@ -128,7 +128,7 @@ export function RecoveryView() {
     <AppFrameColumn>
       <div className="flex flex-col pb-16">
         <PlaceHead
-          overline="07 // Devices // Recovery kit"
+          overline="07 · Devices · Recovery kit"
           title="Recovery kit"
           waiting={false}
           below={<p className="type-body text-text-secondary">Your recovery kit and where its copies are kept.</p>}
@@ -143,7 +143,7 @@ export function RecoveryView() {
                   <SectionHeader title="Your kit" />
                   <ArtifactCard
                     title={`${brand.name} recovery kit · ${workspace || "workspace"}`}
-                    meta={`QR code + 24 words // Made ${madeDay(s.at)}`}
+                    meta={`QR code + 24 words · Made ${madeDay(s.at)}`}
                     disabled={!here}
                     onClick={() => print.mutate()}
                   />

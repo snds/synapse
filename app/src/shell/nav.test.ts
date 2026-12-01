@@ -113,31 +113,31 @@ const tool = { id: "t-1", tool: "workspace-doctor", run: "check", state: "runnin
 
 test("the status line's words for each running thing", () => {
   const [f] = live({ fixes: [fix] });
-  assert.deepEqual(liveWords(f), { kind: "live", text: "Fixing // 12 of 55", progress: { value: 12, max: 55 }, stop: "fix-1", announce: "An agent is fixing 55 files." });
+  assert.deepEqual(liveWords(f), { kind: "live", text: "Fixing · 12 of 55", progress: { value: 12, max: 55 }, stop: "fix-1", announce: "An agent is fixing 55 files." });
   // Asked to stop, it can't be stopped again.
   const [s] = live({ fixes: [{ ...fix, state: "stopping" }] });
-  assert.equal(liveWords(s).text, "Stopping // 1 in hand");
+  assert.equal(liveWords(s).text, "Stopping · 1 in hand");
   assert.equal(liveWords(s).stop, undefined);
-  assert.equal(liveWords(live({ imports: [scan] })[0]).text, "Scanning // pass 2 of 3");
-  assert.equal(liveWords(live({ tools: [tool] })[0], () => "Doctor").text, "Running // Doctor");
-  assert.equal(liveWords(live({ tools: [tool] })[0]).text, "Running // workspace-doctor");
-  assert.equal(liveWords(live({ reading: { workspace: "Personal" } })[0]).text, "Checking // Personal");
+  assert.equal(liveWords(live({ imports: [scan] })[0]).text, "Scanning · pass 2 of 3");
+  assert.equal(liveWords(live({ tools: [tool] })[0], () => "Doctor").text, "Running · Doctor");
+  assert.equal(liveWords(live({ tools: [tool] })[0]).text, "Running · workspace-doctor");
+  assert.equal(liveWords(live({ reading: { workspace: "Personal" } })[0]).text, "Checking · Personal");
 });
 
 test("the status line's priority: the live item first, then the place's fact; two at most", () => {
   const all = live({ fixes: [fix], imports: [scan], tools: [tool] });
   // A run you can stop comes before a scan, a scan before a tool; one live item shows.
-  assert.deepEqual(statusWords({ live: all, place: "library", checked: "15:37" }).map((w) => w.text), ["Fixing // 12 of 55", "Checked // 15:37"]);
-  assert.deepEqual(statusWords({ live: all.slice(1), place: "library", checked: "15:37" }).map((w) => w.text), ["Scanning // pass 2 of 3", "Checked // 15:37"]);
+  assert.deepEqual(statusWords({ live: all, place: "library", checked: "15:37" }).map((w) => w.text), ["Fixing · 12 of 55", "Checked · 15:37"]);
+  assert.deepEqual(statusWords({ live: all.slice(1), place: "library", checked: "15:37" }).map((w) => w.text), ["Scanning · pass 2 of 3", "Checked · 15:37"]);
   // A workspace being opened is what the person just asked for: it leads.
-  assert.equal(statusWords({ opening: "Client work", live: all, place: "home", checked: "15:37" })[0].text, "Opening // Client work");
+  assert.equal(statusWords({ opening: "Client work", live: all, place: "home", checked: "15:37" })[0].text, "Opening · Client work");
   // While the workspace is read, the read's item stands where the fact will be.
-  assert.deepEqual(statusWords({ live: live({ reading: { workspace: "Personal" } }), place: "home", checked: "15:37" }).map((w) => w.text), ["Checking // Personal"]);
+  assert.deepEqual(statusWords({ live: live({ reading: { workspace: "Personal" } }), place: "home", checked: "15:37" }).map((w) => w.text), ["Checking · Personal"]);
   // Nothing running: the fact alone. It is "Check again" on the Overview and on Checks only.
   const fact = (place: "home" | "health" | "skills") => statusWords({ live: [], place, checked: "15:37" });
-  assert.deepEqual(fact("home"), [{ kind: "fact", text: "Checked // 15:37", again: true }]);
-  assert.deepEqual(fact("health"), [{ kind: "fact", text: "Checked // 15:37", again: true }]);
-  assert.deepEqual(fact("skills"), [{ kind: "fact", text: "Checked // 15:37", again: false }]);
+  assert.deepEqual(fact("home"), [{ kind: "fact", text: "Checked · 15:37", again: true }]);
+  assert.deepEqual(fact("health"), [{ kind: "fact", text: "Checked · 15:37", again: true }]);
+  assert.deepEqual(fact("skills"), [{ kind: "fact", text: "Checked · 15:37", again: false }]);
   // Before the first read there is no fact to show.
   assert.deepEqual(statusWords({ live: [], place: "home" }), []);
 });
@@ -166,14 +166,14 @@ test("the needs-you block's priority and its words", () => {
     title: "Agent asks", deadline: 5000, body: "create_issue on Linear, as linear-personal", action: { label: "Answer", go: { ask: true } },
   });
   const [proposals, setup, runs] = n.rest.map((need) => blockWords(need));
-  assert.equal(proposals.title, "Awaiting your review // 2 changes");
+  assert.equal(proposals.title, "Awaiting your review · 2 changes");
   assert.equal(proposals.body, "Fix 1 issue in 1 file · Harness research.finding v2");
   assert.deepEqual(proposals.action, { label: "Review", go: { to: "/health", search: { tab: "fixes", fix: "1-fix" } } });
   assert.deepEqual(proposals.secondary, { label: "See all", go: { to: "/health", search: { tab: "fixes" } } });
-  assert.equal(setup.title, "Setup changes // 1");
+  assert.equal(setup.title, "Setup changes · 1");
   assert.deepEqual(setup.action, { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } });
   assert.equal(setup.secondary, undefined);
-  assert.equal(runs.title, "Runs to decide // 1");
+  assert.equal(runs.title, "Runs to decide · 1");
   assert.equal(runs.body, "task run-a · 26-app");
   assert.deepEqual(runs.action, { label: "Decide", go: { to: "/harnesses", search: { run: "run-a" } } });
   assert.deepEqual(runs.secondary, { label: "See all", go: { to: "/projects", search: { project: "07-projects/26-app/SESSION-STATE.md" } } });
@@ -181,10 +181,10 @@ test("the needs-you block's priority and its words", () => {
 
 test("the block's nouns agree in number, and harness changes go to Harnesses", () => {
   const one = needsYou({ proposals: [{ id: "1-fix", title: "Fix 1 issue in 1 file" }] });
-  assert.equal(blockWords(one.first!).title, "Awaiting your review // 1 fix");
+  assert.equal(blockWords(one.first!).title, "Awaiting your review · 1 fix");
   const changes = needsYou({ proposals: waiting.harnessChanges, harnessChanges: waiting.harnessChanges });
   const words = blockWords(changes.first!);
-  assert.equal(words.title, "Awaiting your review // 1 harness change");
+  assert.equal(words.title, "Awaiting your review · 1 harness change");
   assert.deepEqual(words.action.go, { to: "/harnesses", search: { tab: "review", proposal: "2-harness" } });
   assert.deepEqual(words.secondary?.go, { to: "/harnesses" });
   // A run with no project goes to Harnesses' runs.

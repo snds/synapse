@@ -159,7 +159,7 @@ export function Interview() {
     >
       <Head overline={stepOverline(at, "question")} title="Tell me how you work" line="Answer in your own words, as briefly as you like." />
       {next.isError ? (
-        <EmptyState tone="critical" overline="Interview // not started" title="Couldn't start the interview." body={String(next.error)} actionLabel="Try again" onAction={() => void next.refetch()} />
+        <EmptyState tone="critical" overline="Interview · not started" title="Couldn't start the interview." body={String(next.error)} actionLabel="Try again" onAction={() => void next.refetch()} />
       ) : (
         <div className="flex flex-col gap-12 lg:flex-row lg:items-start">
           <section aria-label="Interview" className="flex min-w-0 flex-1 flex-col gap-4">
@@ -286,11 +286,11 @@ export function Setup() {
     >
       <Head overline={stepOverline(SETUP_STEP)} title="Your setup, built from your answers" line="Change anything here." />
       {replies.length === 0 || (p && !p.complete) ? (
-        <EmptyState overline="Setup // not built" title="The interview isn't finished." body="Answer the rest, or skip them." actionLabel="Back to the interview" onAction={() => void navigate({ to: PATH, search: { view: "interview" } })} />
+        <EmptyState overline="Setup · not built" title="The interview isn't finished." body="Answer the rest, or skip them." actionLabel="Back to the interview" onAction={() => void navigate({ to: PATH, search: { view: "interview" } })} />
       ) : plan.isPending ? (
         <Skeleton variant="row" />
       ) : plan.isError ? (
-        <EmptyState tone="critical" overline="Setup // not built" title="Couldn't build the setup." body={String(plan.error)} actionLabel="Try again" onAction={() => void plan.refetch()} />
+        <EmptyState tone="critical" overline="Setup · not built" title="Couldn't build the setup." body={String(plan.error)} actionLabel="Try again" onAction={() => void plan.refetch()} />
       ) : p ? (
         <div className="flex flex-col gap-12 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-8">

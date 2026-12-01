@@ -393,10 +393,10 @@ export function gateWords(c: InboxChange): string | null {
 /** The indexes Synapse reads (D232), offered below the field as a second way in. */
 export type IndexPick = { id: string; title: string; meta: string; kind: string; location?: string; icon: string };
 export const INDEXES: IndexPick[] = [
-  { id: "skills-sh", title: "skills.sh", meta: "Skill index // a skills-lock.json", kind: "skill-index", icon: "list--checked" },
-  { id: "claude-plugins", title: "Claude plugin marketplace", meta: "Plugins // official list", kind: "plugin-marketplace", location: "anthropics/claude-plugins-official", icon: "download" },
+  { id: "skills-sh", title: "skills.sh", meta: "Skill index · a skills-lock.json", kind: "skill-index", icon: "list--checked" },
+  { id: "claude-plugins", title: "Claude plugin marketplace", meta: "Plugins · official list", kind: "plugin-marketplace", location: "anthropics/claude-plugins-official", icon: "download" },
   { id: "apm", title: "APM", meta: "A team's apm.yml", kind: "package-manifest", icon: "document" },
-  { id: "mcp", title: "MCP registry", meta: "MCP servers // official", kind: "mcp-registry", location: "https://registry.modelcontextprotocol.io", icon: "plug" },
+  { id: "mcp", title: "MCP registry", meta: "MCP servers · official", kind: "mcp-registry", location: "https://registry.modelcontextprotocol.io", icon: "plug" },
   { id: "git", title: "Git repo", meta: "owner/repo or a link", kind: "git-repo", icon: "git--repo" },
   { id: "folder", title: "Local folder", meta: "A folder on this computer", kind: "git-repo", icon: "folder" },
 ];

@@ -70,7 +70,7 @@ test("each source says what was kept and what was lost", () => {
     "figma-use (obra/superpowers): 2 passages kept",
   ]);
   assert.equal(memberName({ source: "x", path: "rules/style.mdc" }), "style");
-  assert.equal(combineMeta(result), "Combine draft // 2 files // nothing written yet");
+  assert.equal(combineMeta(result), "Combine draft · 2 files · nothing written yet");
 });
 
 test("the reply's own words leave the draft and its passages to the card", () => {

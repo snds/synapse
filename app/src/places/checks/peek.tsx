@@ -39,7 +39,7 @@ function FixRunPeek({ id }: { id: string }) {
   const words = fixRunWords(job);
   const title = job.commit_failed ? "Why it wasn't committed" : "What happened";
   return (
-    <Peek title={title} overline={<>Fix run // <span className="normal-case">{job.id}</span> // {ago(job.started)}</>}>
+    <Peek title={title} overline={<>Fix run · <span className="normal-case">{job.id}</span> · {ago(job.started)}</>}>
       <div className="selectable flex flex-col gap-6">
         <p className="type-body type-measure">
           {job.commit_failed

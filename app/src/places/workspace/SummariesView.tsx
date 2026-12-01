@@ -50,7 +50,7 @@ function Entries({ rows, open, onOpen }: { rows: SummaryRow[]; open?: SummaryRow
       <TableHeader>
         <TableRow>
           <TableHead>Item</TableHead>
-          <TableHead>Source hash: then // now</TableHead>
+          <TableHead>Source hash: then · now</TableHead>
           <TableHead>Written</TableHead>
           <TableHead>Summary</TableHead>
         </TableRow>
@@ -59,7 +59,7 @@ function Entries({ rows, open, onOpen }: { rows: SummaryRow[]; open?: SummaryRow
         {rows.map((r) => (
           <TableRow key={r.item} selected={open?.item === r.item} onClick={() => onOpen(r)}>
             <TableCell>{r.item === "." ? "This folder" : r.item}</TableCell>
-            <TableCell>{`${shortHash(r.recorded_hash)} // ${shortHash(r.current_hash)}`}</TableCell>
+            <TableCell>{`${shortHash(r.recorded_hash)} · ${shortHash(r.current_hash)}`}</TableCell>
             <TableCell>{when(r.written)}</TableCell>
             <TableCell>{summaryWords(r.state)}</TableCell>
           </TableRow>
@@ -100,7 +100,7 @@ export function SummariesView({ folder: asked, entry }: { folder?: string; entry
   return (
     <>
       <WorkspaceHead
-        overline="Workspace // Summaries"
+        overline="Workspace · Summaries"
         title={f?.folder ?? "Summaries"}
         sub="One-line summaries and overviews for every item in this folder."
         actions={f && <Button loading={saving} disabled={toRegenerate(f) + f.orphan === 0} onClick={() => void regenerate()}>{regenerateWords(f)}</Button>}
@@ -132,8 +132,8 @@ export function SummariesView({ folder: asked, entry }: { folder?: string; entry
                 </section>
                 {open && (
                   <section aria-label="The chosen entry" className="flex min-w-0 flex-col gap-4">
-                    <SectionHeader title={`Entry // ${open.item === "." ? "this folder" : open.item}`} />
-                    <CodeBlock label={`${f.file} // ${open.item}`} code={entryText(open)} language="json" copyLabel="Copy the entry" wrap />
+                    <SectionHeader title={`Entry · ${open.item === "." ? "this folder" : open.item}`} />
+                    <CodeBlock label={`${f.file} · ${open.item}`} code={entryText(open)} language="json" copyLabel="Copy the entry" wrap />
                     <p className="type-body text-text-secondary">{entryWords(open)}</p>
                   </section>
                 )}

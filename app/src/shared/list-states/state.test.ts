@@ -28,8 +28,8 @@ test("a failed read keeps the last good list under its banner", () => {
 });
 
 test("an empty list's overline is the name and 00; a failed one says it wasn't read", () => {
-  assert.equal(emptyOverline("Checks"), "Checks // 000");
-  assert.equal(failedOverline("Checks"), "Checks // Not read");
+  assert.equal(emptyOverline("Checks"), "Checks · 0");
+  assert.equal(failedOverline("Checks"), "Checks · Not read");
 });
 
 test("a failure is said in the service's words", () => {

@@ -76,7 +76,7 @@ export function stripWords(input: StripInput): StripWords | null {
       }
       case "proposals":
         return {
-          tone: "needs-you", meta: `Awaiting your review // ${count3(first.count)}`, more, title: first.first.title,
+          tone: "needs-you", meta: `Awaiting your review · ${count3(first.count)}`, more, title: first.first.title,
           action: {
             label: "Review",
             go: first.first.harness
@@ -87,19 +87,19 @@ export function stripWords(input: StripInput): StripWords | null {
         };
       case "setup":
         return {
-          tone: "needs-you", meta: `Setup changes // ${count3(first.count)}`, more, title: "An agent asked for setup changes",
+          tone: "needs-you", meta: `Setup changes · ${count3(first.count)}`, more, title: "An agent asked for setup changes",
           action: { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } },
           announce: `An agent asked for ${first.count} setup ${plural(first.count, "change", "changes")}.`,
         };
       case "runs":
         return {
-          tone: "needs-you", meta: `Runs to decide // ${count3(first.count)}`, more, title: first.run.task,
+          tone: "needs-you", meta: `Runs to decide · ${count3(first.count)}`, more, title: first.run.task,
           action: { label: "Decide", go: { to: "/harnesses", search: { run: first.run.run } } },
           announce: `${first.count} ${plural(first.count, "run waits", "runs wait")} for your decision.`,
         };
     }
   }
-  if (input.opening) return { tone: "live", meta: `Opening // ${input.opening}`, title: "Opening the workspace", announce: `Opening ${input.opening}.` };
+  if (input.opening) return { tone: "live", meta: `Opening · ${input.opening}`, title: "Opening the workspace", announce: `Opening ${input.opening}.` };
   const running = input.live[0];
   if (running) {
     const w = liveWords(running, input.toolLabel);
@@ -109,7 +109,7 @@ export function stripWords(input: StripInput): StripWords | null {
   if ((input.place === "home" || input.place === "health") && input.failing !== undefined) {
     const n = input.failing;
     return {
-      tone: "neutral", meta: `Checks // ${count3(n)} failing`, title: n === 0 ? "Nothing needs a fix" : `${n} ${plural(n, "check needs", "checks need")} a fix`,
+      tone: "neutral", meta: `Checks · ${count3(n)} failing`, title: n === 0 ? "Nothing needs a fix" : `${n} ${plural(n, "check needs", "checks need")} a fix`,
       announce: `${n} ${plural(n, "check fails", "checks fail")}.`, scrolledOnly: true,
     };
   }
@@ -118,7 +118,7 @@ export function stripWords(input: StripInput): StripWords | null {
 
 /** The meta line as text, the count of other kinds last: `Agent asks // 01:42 // +2`. */
 export function stripMeta(w: Pick<StripWords, "meta" | "more">, time?: string): string {
-  return [w.meta, time, w.more ? `+${w.more}` : undefined].filter(Boolean).join(" // ");
+  return [w.meta, time, w.more ? `+${w.more}` : undefined].filter(Boolean).join(" · ");
 }
 
 /**

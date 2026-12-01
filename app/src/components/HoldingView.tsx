@@ -130,7 +130,7 @@ function Pick({ onStarted, onBack }: { onStarted: (id: string) => void; onBack: 
           {look.isPending && asked && <Skeleton variant="row" />}
           {l && (
             <section aria-label="Quick look" className="flex flex-col pt-4">
-              <SectionHeader title="Quick look // read only" level={3} />
+              <SectionHeader title="Quick look · read only" level={3} />
               <FieldRow label="Files"><FieldRowValue>{`${l.files.toLocaleString("en-US")} in ${counted(l.folders, "folder")}`}</FieldRowValue></FieldRow>
               <FieldRow label="Git"><FieldRowValue truncate="wrap">{gitLine(l)}</FieldRowValue></FieldRow>
               <FieldRow label="Loaded by"><FieldRowValue>{l.apps.length ? `${l.apps.join(" and ")} on this Mac` : "No agent app's files found"}</FieldRowValue></FieldRow>
@@ -191,7 +191,7 @@ function Scan({ h, go }: { h: Holding; go: Go }) {
       </section>
       <div className={frame.phone ? "flex flex-col gap-8" : "flex items-start gap-12"}>
         <section aria-label="Quick scan" className="flex min-w-0 flex-1 flex-col gap-3">
-          <SectionHeader title="Quick scan // done" level={3} />
+          <SectionHeader title="Quick scan · done" level={3} />
           <p className="type-subtitle">{`Read ${counted(n, "item")}`}</p>
           <p className="type-caption text-text-secondary">Free · originals untouched</p>
         </section>
@@ -258,7 +258,7 @@ function Sort({ h, item, filter, go }: { h: Holding; item?: string; filter: Verd
         <aside aria-label="Evidence" className={frame.phone ? "flex flex-col gap-3" : "flex w-[420px] shrink-0 flex-col gap-3"}>
           {open ? (
             <>
-              <SectionHeader title={`Why ${open.verdict} // ${open.name}`} level={3} />
+              <SectionHeader title={`Why ${open.verdict} · ${open.name}`} level={3} />
               <div className="flex flex-col">
                 {open.evidence.lines.map(([label, value]) => (
                   <FieldRow key={label} label={label}><FieldRowValue truncate="wrap">{value}</FieldRowValue></FieldRow>
@@ -278,7 +278,7 @@ function Sort({ h, item, filter, go }: { h: Holding; item?: string; filter: Verd
           )}
           {h.sort.unsure > 0 && (
             <NeedsYou look="card"
-              title={`Needs you // ${h.sort.unsure} unsure`}
+              title={`Needs you · ${h.sort.unsure} unsure`}
               body={`${counted(h.sort.unsure, "item")} have mixed or missing evidence. Review them in one batch.`}
               action={<Button variant="default" onClick={() => go({ step: "sort", filter: "unsure" })}>{`Review ${h.sort.unsure}`}</Button>}
               secondaryAction={<Button variant="secondary" onClick={() => go({ step: "sort", filter: "all" })}>Later</Button>}
@@ -369,7 +369,7 @@ function Promote({ h, batch, go }: { h: Holding; batch?: number; go: Go }) {
           {preview.isError && <Banner tone="critical" title="Couldn't open the gate" body={errorText(preview.error)} />}
           {p && (
             <>
-              <SectionHeader title={`Batch ${String(n).padStart(2, "0")} // ${p.batch.title}`} count={p.items.length} level={3} />
+              <SectionHeader title={`Batch ${String(n).padStart(2, "0")} · ${p.batch.title}`} count={p.items.length} level={3} />
               {(() => {
                 const can = p.items.filter((r) => !r.held || r.held === "You held it back");
                 const on = can.filter((r) => !hold.has(r.item)).length;
@@ -409,7 +409,7 @@ function Promote({ h, batch, go }: { h: Holding; batch?: number; go: Go }) {
                 </div>
               )}
               {lines.length > 0 && (
-                <DiffBlock path="Routing // what changes" lines={lines} additions={lines.length} deletions={0} stats />
+                <DiffBlock path="Routing · what changes" lines={lines} additions={lines.length} deletions={0} stats />
               )}
               <p className="type-caption text-text-secondary">Each item goes through the adopt gate. Undo puts every byte back.</p>
             </>
@@ -477,7 +477,7 @@ function MapLayout({ h, go }: { h: Holding; go: Go }) {
           {ask && (
             <>
               <NeedsYou look="card"
-                title="Needs you // 1 folder"
+                title="Needs you · 1 folder"
                 body={`Where does ${ask.folder} belong? ${ask.why}.`}
                 action={<Button variant="default" loading={choose.isPending} onClick={() => choose.mutate({ folder: ask.folder, kind: "context" })}>{KIND_WORDS.context}</Button>}
                 secondaryAction={<Button variant="secondary" onClick={() => choose.mutate({ folder: ask.folder, kind: "knowledge" })}>{KIND_WORDS.knowledge}</Button>}

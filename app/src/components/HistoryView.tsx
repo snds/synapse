@@ -46,7 +46,7 @@ function rowParts(r: Row): { title: string; meta?: string; status?: string; badg
       const o = r.override;
       return {
         title: o.reason,
-        meta: [gateLabel(o.gate), `${count3(o.items.length)} files`, o.device, o.surface].join(" // "),
+        meta: [gateLabel(o.gate), `${count3(o.items.length)} files`, o.device, o.surface].join(" · "),
         status: o.verified ? "Signed" : undefined,
         badge: o.verified ? undefined : <Badge tone="critical">Not verified</Badge>,
       };
@@ -75,7 +75,7 @@ function rowParts(r: Row): { title: string; meta?: string; status?: string; badg
     }
     case "check": {
       const c = r.run;
-      return { title: "Checks ran", meta: SEVERITY_ORDER.map((k) => `${count3(c[k])} ${k}`).join(" // ") };
+      return { title: "Checks ran", meta: SEVERITY_ORDER.map((k) => `${count3(c[k])} ${k}`).join(" · ") };
     }
   }
 }
@@ -92,7 +92,7 @@ export function HistoryView() {
   const open = rows.find((r) => (r.kind === "override" ? r.override.id === override : r.id === run));
   const blockHere = useBlockInHead();
   // The status line's fact: when the newest record happened (Y-22).
-  usePlaceFact(rows[0] ? `Newest // ${timeOf(rows[0].at)}` : null);
+  usePlaceFact(rows[0] ? `Newest · ${timeOf(rows[0].at)}` : null);
   const pick = (r: Row) =>
     void navigate({
       search: (prev) => ({ ...prev, override: r.kind === "override" ? r.override.id : undefined, run: r.kind === "override" ? undefined : r.id }),
@@ -109,7 +109,7 @@ export function HistoryView() {
 
   const listPart = (
     <>
-      <PlaceHead overline={all.reading ? "History" : `History // ${count3(rows.length)}`} title="History" waiting={blockHere} />
+      <PlaceHead overline={all.reading ? "History" : `History · ${count3(rows.length)}`} title="History" waiting={blockHere} />
       {!all.reading && rows.length > 0 && (
         <AppFrameInset>
           <div className="pb-6">
@@ -197,7 +197,7 @@ function FixRunDetail({ j, id }: { j: AgentFixJob; id: string }) {
   const live = j.state === "running" || j.state === "stopping";
   return (
     <DetailColumn
-      overline={["Agent fixes", j.id, when(j.started)].join(" // ")}
+      overline={["Agent fixes", j.id, when(j.started)].join(" · ")}
       title={`Agent fixes: ${counted(j.files, "file")}`}
       status={live ? <Badge tone="live">Running</Badge> : undefined}
       link={{ to: "/history", search: { run: id } }}
@@ -223,7 +223,7 @@ function ToolRunDetail({ j, id }: { j: ToolJob; id: string }) {
   const out = [j.stdout, j.stderr].filter((t) => t.trim()).join("\n");
   return (
     <DetailColumn
-      overline={["Tool run", j.tool, when(j.started)].join(" // ")}
+      overline={["Tool run", j.tool, when(j.started)].join(" · ")}
       title={toolName(j)}
       status={live ? <Badge tone="live">Running</Badge> : undefined}
       link={{ to: "/history", search: { run: id } }}
@@ -253,7 +253,7 @@ function CheckRunDetail({ c, id }: { c: Run; id: string }) {
   const size = frame.phone ? "stacked" : "default";
   return (
     <DetailColumn
-      overline={["Checks ran", when(c.at)].join(" // ")}
+      overline={["Checks ran", when(c.at)].join(" · ")}
       title="Checks ran"
       link={{ to: "/history", search: { run: id } }}
       secondary={[{ label: "Open Checks", icon: "checkmark--outline", href: hrefTo("/health", {}) }]}
@@ -275,7 +275,7 @@ function OverrideDetail({ o }: { o: Override }) {
   const url = o.commit?.url;
   return (
     <DetailColumn
-      overline={["Override", o.gate, o.at ? when(o.at) : undefined].filter(Boolean).join(" // ")}
+      overline={["Override", o.gate, o.at ? when(o.at) : undefined].filter(Boolean).join(" · ")}
       title={`Let past the ${gateLabel(o.gate)}`}
       status={o.verified ? undefined : <Badge tone="critical">Not verified</Badge>}
       link={{ to: "/history", search: { override: o.id } }}
@@ -286,7 +286,7 @@ function OverrideDetail({ o }: { o: Override }) {
             <FieldRowValue truncate="wrap">{o.reason}</FieldRowValue>
           </FieldRow>
           <FieldRow size={size} label="How you confirmed it"><FieldRowValue truncate="wrap">{confirmWords(o)}</FieldRowValue></FieldRow>
-          <FieldRow size={size} label="Where"><FieldRowValue truncate="wrap">{whoLine(o).replace(/ · /g, " // ")}</FieldRowValue></FieldRow>
+          <FieldRow size={size} label="Where"><FieldRowValue truncate="wrap">{whoLine(o).replace(/ · /g, " · ")}</FieldRowValue></FieldRow>
           <FieldRow
             size={size}
             label="Commit"

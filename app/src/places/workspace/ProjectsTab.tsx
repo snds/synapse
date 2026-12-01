@@ -66,7 +66,7 @@ function Project({ p }: { p: ProjectChecks }) {
         </Table>
       </section>
       <section aria-label={`What ${brand.name} changed`} className="flex flex-col gap-3">
-        <SectionHeader title={`What ${brand.name} changed // each with a notice`} count={changed.length} />
+        <SectionHeader title={`What ${brand.name} changed · each with a notice`} count={changed.length} />
         {changed.length === 0 ? (
           <p className="type-body text-text-secondary">Nothing yet.</p>
         ) : (
@@ -109,7 +109,7 @@ export function ProjectsTab({ project }: { project?: string }) {
   const pick = (folder: string) => void navigate({ to: "/workspace", search: (prev) => ({ ...prev, tab: "projects" as const, project: folder }), replace: true });
   return (
     <>
-      <WorkspaceHead overline="Workspace // Projects" title="Projects" sub={`Each project's context: what needs you, and what ${brand.name} changed.`} waiting={false} />
+      <WorkspaceHead overline="Workspace · Projects" title="Projects" sub={`Each project's context: what needs you, and what ${brand.name} changed.`} waiting={false} />
       <Inset>
         <ListRead
           name="Projects"

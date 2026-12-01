@@ -14,11 +14,11 @@ export const GROUP_ORDER: CatalogGroup[] = ["output", "domain", "role", "own"];
 export function groupWords(id: CatalogGroup, app: string): { label: string; title: string } {
   switch (id) {
     case "output":
-      return { label: "Output", title: "Output // makes a thing" };
+      return { label: "Output", title: "Output · makes a thing" };
     case "domain":
-      return { label: "Domain", title: "Domain // a kind of work" };
+      return { label: "Domain", title: "Domain · a kind of work" };
     case "role":
-      return { label: "Role", title: "Role // a way of working" };
+      return { label: "Role", title: "Role · a way of working" };
     case "own":
       return { label: `${app}'s own`, title: `${app}'s own` };
   }
@@ -91,7 +91,7 @@ export function gatesWords(e: CatalogEntry): string {
 
 /** What it relies on, each with where it comes from: "research-methods // workspace". */
 export function supportsWords(e: CatalogEntry, max = 2): string {
-  return fewWords(e.supports.map((s) => `${s.kind === "reading" ? shortName(s.name) : s.name} // ${s.from}`), max);
+  return fewWords(e.supports.map((s) => `${s.kind === "reading" ? shortName(s.name) : s.name} · ${s.from}`), max);
 }
 
 /** Where the harness itself comes from, in a word. */

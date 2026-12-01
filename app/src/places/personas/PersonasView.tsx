@@ -42,10 +42,10 @@ export function PersonasView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={["Personas", personas.data && count3(list.length), accountCount !== undefined && `${count3(accountCount)} accounts`].filter(Boolean).join(" // ")}
+        overline={["Personas", personas.data && count3(list.length), accountCount !== undefined && `${count3(accountCount)} accounts`].filter(Boolean).join(" · ")}
         title="Personas"
         count={personas.data ? list.length : undefined}
-        meta={personas.data ? (focused ? `Focus // ${focused.label}` : "No focus") : undefined}
+        meta={personas.data ? (focused ? `Focus · ${focused.label}` : "No focus") : undefined}
         actions={<Button variant="secondary" disabled={!!addWhy} onClick={() => setAdding(true)}>New persona</Button>}
         waiting={blockHere}
       />
@@ -66,7 +66,7 @@ export function PersonasView() {
                 render={<li />}
                 index={letter(n)}
                 title={p.label}
-                meta={`${count3(mine.length)} accounts // ${PUBLISH[p.conduct]}`}
+                meta={`${count3(mine.length)} accounts · ${PUBLISH[p.conduct]}`}
                 metaStyle="label"
                 status={p.id === focus.value ? "Active" : undefined}
                 selected={frame.split && chosen?.id === p.id}
@@ -79,7 +79,7 @@ export function PersonasView() {
         <AppFrameInset>
           <div className="pb-8">
             <FieldRow label="Accounts" action={<FieldRowAction render={<Link to="/settings" search={{ section: "accounts" }} />}>Open</FieldRowAction>}>
-              {accountCount === undefined ? "—" : accounts.data?.some((a) => !a.persona) ? `${count3(accountCount)} // some belong to no persona` : count3(accountCount)}
+              {accountCount === undefined ? "—" : accounts.data?.some((a) => !a.persona) ? `${count3(accountCount)} · some belong to no persona` : count3(accountCount)}
             </FieldRow>
           </div>
         </AppFrameInset>
@@ -140,7 +140,7 @@ function PersonaDetail({ persona: p, index, accounts, focused, onFocus, onEdit }
   const editWhy = laterWhy("Changing a persona");
   return (
     <DetailColumn
-      overline={`Persona // ${letter(index)} // ${PERSONA_KINDS[p.kind].label}`}
+      overline={`Persona · ${letter(index)} · ${PERSONA_KINDS[p.kind].label}`}
       title={p.label}
       status={focused ? "Active" : undefined}
       link={{ to: "/personas", search: { persona: p.id } }}
@@ -154,7 +154,7 @@ function PersonaDetail({ persona: p, index, accounts, focused, onFocus, onEdit }
       <div className="flex flex-col gap-8">
         <div className="flex flex-col">
           <FieldRow size={size} label="Commits as">
-            {p.name || p.email ? [p.name || "No name set", p.email || "no email set"].join(" // ") : "No name set"}
+            {p.name || p.email ? [p.name || "No name set", p.email || "no email set"].join(" · ") : "No name set"}
           </FieldRow>
           <FieldRow size={size} label="Agents publish">{PUBLISH[p.conduct]}</FieldRow>
           <FieldRow size={size} label="Accounts" action={accounts.length ? <FieldRowAction onClick={() => setShowAccounts((v) => !v)}>{showAccounts ? "Hide" : "Show"}</FieldRowAction> : undefined}>

@@ -69,6 +69,6 @@ export function useWorkspaceList() {
   /** The open workspace's name: the list's, else the folder's, else nothing while it is first read. */
   const name = all[at]?.name ?? (path ? workspaceName(path) : "");
   // "Workspace // 01 of 03" from the list; with one workspace, or before the list is read, the word alone.
-  const overline = all.length > 1 && at >= 0 ? `Workspace // ${formatNavCount(at + 1)} of ${formatNavCount(all.length)}` : "Workspace";
+  const overline = all.length > 1 && at >= 0 ? `Workspace · ${formatNavCount(at + 1)} of ${formatNavCount(all.length)}` : "Workspace";
   return { all, name, path, overline, imports: counts.imports };
 }

@@ -284,7 +284,7 @@ export function NoteLinks({ path, text, entries, onOpen }: { path: string; text:
         ) : (
           <ul className="flex flex-col">
             {sources.map(([source, kinds]) => (
-              <ListRow key={source} render={<li />} title={source} meta={kinds.join(" // ")} metaStyle="label" onClick={() => onOpen(source)} />
+              <ListRow key={source} render={<li />} title={source} meta={kinds.join(" · ")} metaStyle="label" onClick={() => onOpen(source)} />
             ))}
           </ul>
         )}

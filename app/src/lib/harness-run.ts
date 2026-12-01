@@ -125,5 +125,5 @@ export function stepWords(run: LastRun, step: number): string {
   });
   const stopped = step >= n && run.result === "blocked" && stop >= 0;
   const k = stopped ? stop + 1 : Math.max(1, Math.min(step, n));
-  return `${stopped ? "STOPPED AT " : ""}STEP ${k} OF ${n} // ${clock(run.steps[k - 1].at)}`;
+  return `${stopped ? "STOPPED AT " : ""}STEP ${k} OF ${n} · ${clock(run.steps[k - 1].at)}`;
 }

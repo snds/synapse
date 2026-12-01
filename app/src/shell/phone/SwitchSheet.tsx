@@ -24,7 +24,7 @@ export function SwitchSheet({ show, onShow }: { show: Switching; onShow: (next: 
       <Sheet open={show === "switch"} onOpenChange={(open) => !open && show === "switch" && close()}>
         <SheetContent side="bottom">
           <SheetHeader>
-            <SheetOverline>Workspaces // {formatNavCount(all.length)}</SheetOverline>
+            <SheetOverline>Workspaces · {formatNavCount(all.length)}</SheetOverline>
             <SheetTitle>Switch workspace</SheetTitle>
           </SheetHeader>
           <SheetBody>

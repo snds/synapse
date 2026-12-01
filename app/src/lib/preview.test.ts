@@ -25,8 +25,8 @@ test("A row's badge is its licence from the catalog, else Yours", () => {
   assert.equal(badgeOf(row({ origin: "catalog", licence: "MIT" })), "MIT");
   assert.equal(badgeOf(row({ origin: "link", licence: "Apache-2.0" })), "Apache-2.0");
   assert.equal(fromOf(row({ origin: "link", from: "microsoft/playwright-mcp" })), "microsoft/playwright-mcp · linked, nothing written");
-  assert.equal(paneLabel(row({})), "AGENTS.md // Synapse default");
-  assert.equal(paneLabel(row({ origin: "catalog", path: "03-skills/pdf/", lead: "03-skills/pdf/SKILL.md", from: "anthropics/skills", commit: "e4bb5d960d87" })), "03-skills/pdf/SKILL.md // anthropics/skills @ e4bb5d9");
+  assert.equal(paneLabel(row({})), "AGENTS.md · Synapse default");
+  assert.equal(paneLabel(row({ origin: "catalog", path: "03-skills/pdf/", lead: "03-skills/pdf/SKILL.md", from: "anthropics/skills", commit: "e4bb5d960d87" })), "03-skills/pdf/SKILL.md · anthropics/skills @ e4bb5d9");
 });
 
 test("The lines say how many files, where, and how the fetch went", () => {

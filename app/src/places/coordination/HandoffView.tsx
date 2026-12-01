@@ -68,7 +68,7 @@ export function HandoffView() {
     <AppFrameColumn>
       <div className="flex flex-col gap-8 pb-16">
         <PlaceHead
-          overline="06 // Coordination // Handoff"
+          overline="06 · Coordination · Handoff"
           title={`Hand off ${project}`}
           waiting={false}
           actions={
@@ -123,7 +123,7 @@ export function HandoffView() {
                   <SectionHeader title="The baton" />
                   <CodeBlock
                     code={offered.fields.map((f) => `${f.label}: ${f.value}`).join("\n") || "—"}
-                    label={offered.baton ? `${offered.baton} // Live handoff` : "Live handoff"}
+                    label={offered.baton ? `${offered.baton} · Live handoff` : "Live handoff"}
                     copy={false}
                     wrap
                   />

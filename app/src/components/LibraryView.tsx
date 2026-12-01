@@ -67,7 +67,7 @@ export function LibraryView() {
   const list = (
     <>
       <PlaceHead
-        overline={notes ? `Knowledge // ${notes.toLocaleString("en-US")} notes` : "Knowledge"}
+        overline={notes ? `Knowledge · ${notes.toLocaleString("en-US")} notes` : "Knowledge"}
         title="Knowledge"
         waiting={blockHere}
         below={<KnowledgeViews />}
@@ -134,7 +134,7 @@ function NeedsAFix({ selected, onOpen }: { selected?: string; onOpen: (path: str
             key={path}
             render={<li />}
             title={path}
-            meta={checks.join(" // ")}
+            meta={checks.join(" · ")}
             metaStyle="label"
             selected={frame.split && selected === path}
             onClick={() => onOpen(path)}
@@ -268,7 +268,7 @@ function FileTree({ entries, loading, selected, onOpen }: {
           <Skeleton variant="row" />
         ) : matches ? (
           matches.length === 0 ? (
-            <EmptyState overline="Files // 000" title="No file matches." body={`Nothing is named like “${filter.trim()}”.`} />
+            <EmptyState overline="Files · 0" title="No file matches." body={`Nothing is named like “${filter.trim()}”.`} />
           ) : (
             <NavSection title="Matches" count={matches.length}>
               {matches.map((e) => fileItem(e, 0, true))}

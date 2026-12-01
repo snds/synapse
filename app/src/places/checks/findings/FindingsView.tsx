@@ -93,7 +93,7 @@ export function FindingsView() {
               >
                 {v && v.live.length > 0 && (
                   <section className="flex flex-col gap-3">
-                    <SectionHeader title="Live // blocks or misleads agents" count={v.live.length} />
+                    <SectionHeader title="Live · blocks or misleads agents" count={v.live.length} />
                     <ul aria-label="Live findings" className="flex flex-col">
                       {v.live.map((f) => <FindingRow key={f.key} f={f} automatic={automatic} />)}
                     </ul>
@@ -101,7 +101,7 @@ export function FindingsView() {
                 )}
                 {v && v.digest.length > 0 && (
                   <section className="flex flex-col gap-3">
-                    <SectionHeader title="Digest // by area" count={v.digest.length} />
+                    <SectionHeader title="Digest · by area" count={v.digest.length} />
                     {byArea(v.digest).map((g) => (
                       <ul key={g.area} aria-label={`${areaWord(g.area)}: digest findings`} className="flex flex-col">
                         {g.findings.map((f) => (
@@ -121,7 +121,7 @@ export function FindingsView() {
             </div>
             {v && (
               <aside aria-label="Trend this week" className="flex flex-col gap-6">
-                <SectionHeader title="Trend // this week" />
+                <SectionHeader title="Trend · this week" />
                 <Metric label="Open findings" value={v.open.toLocaleString()} delta={trend} />
                 <Metric label="Reached you live" value={v.reached_live.toLocaleString()} delta="Each blocks or misleads agents" />
                 <ToggleRow

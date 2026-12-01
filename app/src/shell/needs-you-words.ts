@@ -39,7 +39,7 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
         : need.fixes === 0 ? plural(need.harnessChanges, "harness change", "harness changes")
         : "changes";
       return {
-        title: `Awaiting your review // ${count3(need.count)} ${noun}`,
+        title: `Awaiting your review · ${count3(need.count)} ${noun}`,
         body: need.titles.join(" · "),
         action: {
           label: "Review",
@@ -52,14 +52,14 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
     }
     case "setup":
       return {
-        title: `Setup changes // ${count3(need.count)}`,
+        title: `Setup changes · ${count3(need.count)}`,
         body: "An agent asked for these. Nothing changes until you approve exactly what will change.",
         action: { label: "Review", go: { to: "/settings", search: { section: "workspace", details: "upkeep" } } },
       };
     case "runs": {
       const project = need.run.project;
       return {
-        title: `Runs to decide // ${count3(need.count)}`,
+        title: `Runs to decide · ${count3(need.count)}`,
         body: project ? `${need.run.task} · ${projectName(project)}` : need.run.task,
         action: { label: "Decide", go: { to: "/harnesses", search: { run: need.run.run } } },
         secondary: { label: "See all", go: project ? { to: "/projects", search: { project } } : { to: "/harnesses", search: { tab: "runs" } } },

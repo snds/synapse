@@ -98,8 +98,8 @@ export function stepIndex(s: StepName): number {
 
 /** `IMPORT // STEP 3 OF 4 // HOLDING AREA`, in the words Unicron sets in caps. */
 export function overline(s: StepName): string {
-  const tail = s === "sort" ? " // Holding area" : s === "promote" ? " // Promote" : "";
-  return `Import // Step ${stepIndex(s) + 1} of 4${tail}`;
+  const tail = s === "sort" ? " · Holding area" : s === "promote" ? " · Promote" : "";
+  return `Import · Step ${stepIndex(s) + 1} of 4${tail}`;
 }
 
 export const VERDICT_WORDS: Record<Verdict, string> = { live: "Live", dead: "Dead", unsure: "Unsure" };
@@ -134,7 +134,7 @@ export function folderKind(f: FolderMap): string {
 /** A row's meta line: `Skill // loaded 41 times in 90 days`. */
 export function itemMeta(i: Sorted): string {
   const h = i.headline ? i.headline.charAt(0).toLowerCase() + i.headline.slice(1) : "";
-  return h ? `${kindWord(i.kind)} // ${h}` : kindWord(i.kind);
+  return h ? `${kindWord(i.kind)} · ${h}` : kindWord(i.kind);
 }
 
 export type VerdictFilter = "all" | Verdict;
@@ -167,7 +167,7 @@ export function batchState(b: Batch, promoted: readonly string[], open: boolean)
 export function batchMeta(b: Batch): string {
   const names = b.items.slice(0, 2).map((i) => i.name);
   const more = b.items.length > 2 ? "…" : "";
-  return `${b.items.length} item${b.items.length === 1 ? "" : "s"} // ${names.join(", ")}${more}`;
+  return `${b.items.length} item${b.items.length === 1 ? "" : "s"} · ${names.join(", ")}${more}`;
 }
 
 /** Which rows of a previewed batch can go in, and which tools still wait for a yes. */

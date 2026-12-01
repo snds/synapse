@@ -233,7 +233,7 @@ export function argumentsShown(w: Pick<Waiting, "arguments">): { text: string; e
 }
 
 /** The label over the arguments: they're the agent's, and nothing checked them. The overline role sets the capitals. */
-export const ARGUMENTS_LABEL = "What the agent wrote // not checked";
+export const ARGUMENTS_LABEL = "What the agent wrote · not checked";
 
 /** The layer's one line under its title. */
 export const ASK_FIRST_LINE = "Each answer covers one call. No answer in 2 minutes is a no.";

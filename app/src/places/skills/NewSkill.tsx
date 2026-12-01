@@ -94,7 +94,7 @@ export function NewSkill() {
         onOpenChange={leave}
         size="form"
         height="full"
-        overline={workspace ? `New skill // ${workspace}` : "New skill"}
+        overline={workspace ? `New skill · ${workspace}` : "New skill"}
         title={name || "New skill"}
         closeOnOutsideClick={!typed}
         closeLabel="Close New skill"

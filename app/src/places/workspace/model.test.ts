@@ -42,7 +42,7 @@ test("states are words, never colour alone", () => {
   assert.equal(summaryWords(null), "Not summarised");
   assert.equal(stateWords({ state: "muted", by: "source" }), "Muted");
   assert.equal(stateWords({ state: "off", by: "not-turned-on" }), "Not turned on");
-  assert.equal(cameFrom({ source: "obra/superpowers", version: "v2" }), "obra/superpowers // v2");
+  assert.equal(cameFrom({ source: "obra/superpowers", version: "v2" }), "obra/superpowers · v2");
   assert.equal(cameFrom({ source: "workspace", version: null }), "workspace");
   assert.equal(shortHash(H("4be1a07")), "4be1a07");
   assert.equal(shortHash(null), "none");
@@ -51,7 +51,7 @@ test("states are words, never colour alone", () => {
 test("a direction's step says whether its file still matches", () => {
   const step = { path: "08-knowledge/design/x.md", hash: H("a"), depth: "full" as const, tokens: 40 };
   const check = { files: [], directions: 1, steps: 1, problems: [], stale: [{ file: "_directions/03-skills/figma-use.json", item: "03-skills/figma-use", steps: [{ path: step.path, fault: "changed" as const, recorded: H("a"), current: H("b") }] }] };
-  assert.equal(stepWords(stepFault(check, "03-skills/figma-use", step), true), "Changed // recheck");
+  assert.equal(stepWords(stepFault(check, "03-skills/figma-use", step), true), "Changed · recheck");
   assert.equal(stepWords(stepFault(check, "03-skills/other", step), true), "Hash matches");
   assert.equal(stepWords(null, false), "Not routed yet");
   assert.equal(depthWords("l1"), "Overview");
@@ -105,14 +105,14 @@ test("a project's context checks name the four checks, then anything else found"
   const p = project("07-projects/26-synapse", [finding("projects.next-action", "ask", "The Live handoff has no next action."), finding("projects.readme", "ask", "No README.")], [ask("07-projects/26-synapse")]);
   const rows = checkRows(p);
   assert.deepEqual(rows.map((r) => `${r.label}: ${r.result}`), ["Baton size: Pass", "Wrong layer: Pass", "Dead links: Pass", "Next action: Asks you", "README: Asks you"]);
-  assert.equal(askTitle(p.project.folder, 1), "Only you can decide // 26-synapse // 1 ask");
+  assert.equal(askTitle(p.project.folder, 1), "Only you can decide · 26-synapse · 1 ask");
 });
 
 test("projects with asks come first; loose asks go to the Workspace entry", () => {
   const list = [project("07-projects/29-unicron", [], []), project("07-projects/26-synapse", [], [ask("07-projects/26-synapse")]), project("07-projects", [], [ask("07-projects", false)], false)];
   assert.deepEqual(projectOrder(list).map((p) => p.project.folder), ["07-projects/26-synapse", "07-projects/29-unicron"]);
   assert.equal(looseAsks(list).length, 1);
-  assert.deepEqual(projectLine(list[0], []), { mark: "Clear", line: "4 checks // all pass" });
+  assert.deepEqual(projectLine(list[0], []), { mark: "Clear", line: "4 checks · all pass" });
   assert.equal(projectLine(list[1], []).mark, "1 ask");
 });
 

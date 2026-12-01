@@ -25,10 +25,10 @@ test("an offer not drafted waits first among the rows to review; a drafted one l
   const rows = rowsByStage(items, [fresh, drafted]);
   assert.deepEqual(rows.review.map((r) => r.key), ["p2", "ms-2", "p1"]);
   assert.equal(rows.review[0].title, "Make release notes a skill");
-  assert.equal(rowMetaOf(rows.review[0]), "Make this a skill // drafted");
-  assert.equal(rowMetaOf(rows.review[1]), "Make this a skill // 3 sessions");
+  assert.equal(rowMetaOf(rows.review[0]), "Make this a skill · drafted");
+  assert.equal(rowMetaOf(rows.review[1]), "Make this a skill · 3 sessions");
   assert.equal(rowMetaOf(rows.review[2]), "Archive what it replaced");
-  assert.equal(rowMetaOf(rows.trial[0]), "Rule // ends 22 Nov");
+  assert.equal(rowMetaOf(rows.trial[0]), "Rule · ends 22 Nov");
   assert.equal(rowStatusOf(rows.trial[0]), "Day 9 of 14");
   assert.equal(rowStatusOf(rows.review[1]), "Review");
   assert.equal(rowStatusOf({ kind: "offer", key: "k", title: "t", offer: offer({ gathering: "g1" }) }), "Drafting");

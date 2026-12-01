@@ -162,7 +162,7 @@ export function CheckDetail({ row, issue, as }: {
   const overline = (
     <>
       <span className="normal-case">{g.check}</span>
-      {category ? ` // ${category}` : ""} // {SEVERITY_MARK[g.worst].word}
+      {category ? ` · ${category}` : ""} · {SEVERITY_MARK[g.worst].word}
     </>
   );
 

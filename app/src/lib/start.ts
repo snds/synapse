@@ -68,5 +68,5 @@ export function stepTitle(s: FlowStep): string {
 /** The page's overline: "Step 2 of 4 // About you · question 4 of 7". `unit` names the parts. */
 export function stepOverline(s: FlowStep, unit?: string): string {
   const within = !s.sub ? "" : typeof s.sub === "string" ? ` · ${s.sub}` : ` · ${unit ? `${unit} ` : ""}${s.sub.current} of ${s.sub.total}`;
-  return `Step ${s.current} of ${s.total} // ${s.title}${within}`;
+  return `Step ${s.current} of ${s.total} · ${s.title}${within}`;
 }

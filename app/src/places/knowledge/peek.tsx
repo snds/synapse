@@ -16,7 +16,7 @@ function FilePeek({ id: path }: { id: string }) {
   const name = path.split("/").pop() ?? path;
   const text = q.data?.file?.text;
   return (
-    <Peek title={name} overline={<>File // <span className="normal-case">{path}</span></>} webPath={path}>
+    <Peek title={name} overline={<>File · <span className="normal-case">{path}</span></>} webPath={path}>
       {q.isError ? (
         <Banner tone="critical" title="Couldn't open the file" body={q.error instanceof Error ? q.error.message : String(q.error)} />
       ) : text === undefined ? (

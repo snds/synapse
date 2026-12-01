@@ -29,7 +29,7 @@ const gate: Gate = {
 };
 
 test("the header names the verb, the kind and the source", () => {
-  assert.equal(gateOverline(gate), "Adopt // skill // obra-superpowers");
+  assert.equal(gateOverline(gate), "Adopt · skill · obra-superpowers");
   assert.equal(gateTitle(gate), "Adopt test-driven-development");
   assert.equal(gateTitle({ ...gate, update: true }), "Update test-driven-development");
 });

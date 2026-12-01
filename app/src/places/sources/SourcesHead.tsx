@@ -18,7 +18,7 @@ export function SourcesHead({ overline, title, meta, actions, waiting }: Pick<Pl
   ];
   return (
     <PlaceHead
-      overline={overline ?? (list ? `Sources // ${formatNavCount(list.sources.length)}` : "Sources")}
+      overline={overline ?? (list ? `Sources · ${formatNavCount(list.sources.length)}` : "Sources")}
       title={title}
       meta={meta}
       actions={actions}

@@ -14,18 +14,18 @@ const facts: SigninFacts = {
 const at = (step: Record<string, unknown>): SigninFlow => ({ id: "f", account: "codex@personal", facts, ...step }) as SigninFlow;
 
 test("the four steps are numbered and titled as drawn", () => {
-  assert.equal(overline(at({ step: "ready" })), "Connect // Codex CLI · 1 of 4");
+  assert.equal(overline(at({ step: "ready" })), "Connect · Codex CLI · 1 of 4");
   assert.equal(titleOf(at({ step: "ready" })), "Sign in to Codex CLI");
   assert.equal(titleOf(at({ step: "browser", url: null })), "Finish signing in");
   assert.equal(stepNumber(at({ step: "browser", url: null })), 2);
   assert.equal(titleOf(at({ step: "checking", signed_in: "passed", runs: "running", writes: "waiting" })), "Checking Codex CLI");
-  assert.equal(overline(at({ step: "connected", signed_in_as: null })), "Connect // Codex CLI · 4 of 4");
+  assert.equal(overline(at({ step: "connected", signed_in_as: null })), "Connect · Codex CLI · 4 of 4");
   assert.equal(titleOf(at({ step: "connected", signed_in_as: null })), "Codex CLI is connected");
 });
 
 test("a device code, a missing app and a failed sign-in", () => {
   assert.equal(titleOf(at({ step: "code", code: "WDJB-MJHT", url: "https://github.com/login/device", expires_in_s: 900 })), "Enter the code on GitHub");
-  assert.equal(overline(at({ step: "not-installed" })), "Connect // Codex CLI", "SY-106 is outside the four steps");
+  assert.equal(overline(at({ step: "not-installed" })), "Connect · Codex CLI", "SY-106 is outside the four steps");
   assert.equal(titleOf(at({ step: "not-installed" })), "Codex CLI isn't on this computer");
   assert.equal(titleOf(at({ step: "failed", why: "x" })), "Codex CLI isn't connected yet");
   assert.equal(stepNumber(at({ step: "failed", why: "x" })), 2, "SY-107 stays at step 2");

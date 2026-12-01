@@ -95,7 +95,7 @@ test("the words: head lines, names and edges", () => {
   const g = sampleHarnessGraphs["design-system.component-spec"];
   const d = diagram(g, startCollapsed(g));
   const tool = g.nodes.find((n) => n.id === "tool:ds.spec-anatomy")!;
-  assert.equal(nodeLabel(tool), "Tool // missing");
+  assert.equal(nodeLabel(tool), "Tool · missing");
   assert.equal(nodeLabel(g.nodes.find((n) => n.id === "step:work")!), "Step");
   const work = d.nodes.find((x) => x.id === "step:work")!;
   assert.equal(nodeName(work), "Step: Make the component spec");

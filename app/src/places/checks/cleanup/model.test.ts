@@ -29,7 +29,7 @@ const scan: CleanupScan = {
 };
 
 test("the result leads with what the ticks archive and what that frees", () => {
-  assert.equal(finishedWords(scan), "Scan finished 07:02 // 1,284 files checked");
+  assert.equal(finishedWords(scan), "Scan finished 07:02 · 1,284 files checked");
   assert.equal(resultWords(14), "14 items are safe to remove");
   assert.equal(resultWords(1), "1 item is safe to remove");
   assert.equal(resultWords(0), "Nothing is ticked to remove");
@@ -39,7 +39,7 @@ test("the result leads with what the ticks archive and what that frees", () => {
   assert.equal(archiveLabel(1), "Archive 1 item");
   assert.equal(size(0), "0 KB");
   assert.equal(size(3 * 1024 * 1024), "3.0 MB");
-  assert.equal(groupStatus(scan.groups[0]), "4 // 48 KB");
+  assert.equal(groupStatus(scan.groups[0]), "4 · 48 KB");
 });
 
 test("the safe items start ticked; held and kept ones never are", () => {

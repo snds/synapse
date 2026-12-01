@@ -29,7 +29,7 @@ export function whereOf(f: Pick<Finding, "nodes" | "count">): string {
 }
 
 /** A row's meta line: `WORKSPACE // 03-skills/figma-use/SKILL.md`. */
-export const metaOf = (f: Pick<Finding, "area" | "nodes" | "count">): string => [areaWord(f.area), whereOf(f)].filter(Boolean).join(" // ");
+export const metaOf = (f: Pick<Finding, "area" | "nodes" | "count">): string => [areaWord(f.area), whereOf(f)].filter(Boolean).join(" · ");
 
 /** The digest's findings in groups by area, in the screens' order. Areas with none are left out. */
 export function byArea<T extends Pick<Finding, "area">>(findings: T[]): { area: string; findings: T[] }[] {
@@ -94,7 +94,7 @@ export type Changed = { key: string; title: string; meta: string; status: "New" 
 
 /** What changed this week: the new findings, then the cleared ones. */
 export function changedOf(d: Pick<Digest, "new" | "cleared">): Changed[] {
-  const row = (f: Finding, status: Changed["status"]): Changed => ({ key: `${status}:${f.key}`, title: f.summary, meta: `${areaWord(f.area)} // ${f.check}`, status, live: f.live });
+  const row = (f: Finding, status: Changed["status"]): Changed => ({ key: `${status}:${f.key}`, title: f.summary, meta: `${areaWord(f.area)} · ${f.check}`, status, live: f.live });
   return [...d.new.map((f) => row(f, "New")), ...d.cleared.map((f) => row(f, "Cleared"))];
 }
 

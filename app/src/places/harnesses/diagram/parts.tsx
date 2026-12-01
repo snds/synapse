@@ -79,7 +79,7 @@ export const GraphNode = forwardRef<HTMLButtonElement, {
       >
         <span className={`flex items-center gap-1.5 overflow-hidden ${look.label}`}>
           <Icon name={run?.icon ?? ICON[d.kind]} size={16} />
-          <span className="type-overline min-w-0 flex-1 truncate">{run ? `${d.label} // ${run.word}` : d.label}</span>
+          <span className="type-overline min-w-0 flex-1 truncate">{run ? `${d.label} · ${run.word}` : d.label}</span>
         </span>
         {/* A space between the head line and the title, so the two read as words (axe's label-content-name-mismatch). */}{" "}
         <span className={`type-ui truncate ${look.title}`}>{d.title}</span>

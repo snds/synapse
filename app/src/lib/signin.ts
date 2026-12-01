@@ -25,7 +25,7 @@ export function stepNumber(f: SigninFlow): number | null {
 /** The line above the title: `CONNECT // CODEX · 2 OF 4` (the dialog sets it in caps). */
 export function overline(f: SigninFlow): string {
   const n = stepNumber(f);
-  return `Connect // ${f.facts.label}${n ? ` · ${n} of 4` : ""}`;
+  return `Connect · ${f.facts.label}${n ? ` · ${n} of 4` : ""}`;
 }
 
 /** The dialog's title at each step, as the designs word it. */

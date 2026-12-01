@@ -52,16 +52,16 @@ export function liveWords(l: Live, toolLabel?: StatusInput["toolLabel"]): Extrac
     case "fix":
       // Asked to stop, it finishes the files in hand and starts no more (D192): nothing left to stop.
       return l.stopping
-        ? { kind: "live", text: `Stopping // ${count3(l.left)} in hand`, progress: { value: l.done, max: Math.max(l.of, 1) }, announce: "The agent is stopping. It finishes the files in hand." }
-        : { kind: "live", text: `Fixing // ${count3(l.done)} of ${count3(l.of)}`, progress: { value: l.done, max: Math.max(l.of, 1) }, stop: l.id, announce: `An agent is fixing ${l.of} ${l.of === 1 ? "file" : "files"}.` };
+        ? { kind: "live", text: `Stopping · ${count3(l.left)} in hand`, progress: { value: l.done, max: Math.max(l.of, 1) }, announce: "The agent is stopping. It finishes the files in hand." }
+        : { kind: "live", text: `Fixing · ${count3(l.done)} of ${count3(l.of)}`, progress: { value: l.done, max: Math.max(l.of, 1) }, stop: l.id, announce: `An agent is fixing ${l.of} ${l.of === 1 ? "file" : "files"}.` };
     case "scan":
-      return { kind: "live", text: `Scanning // pass ${count3(l.pass)} of ${count3(l.of)}`, progress: { value: l.pass - 1, max: Math.max(l.of, 1) }, announce: `Scanning ${l.name}.` };
+      return { kind: "live", text: `Scanning · pass ${count3(l.pass)} of ${count3(l.of)}`, progress: { value: l.pass - 1, max: Math.max(l.of, 1) }, announce: `Scanning ${l.name}.` };
     case "tool": {
       const label = toolLabel?.(l.tool, l.run) ?? l.tool;
-      return { kind: "live", text: `Running // ${label}`, announce: `Running ${label}.` };
+      return { kind: "live", text: `Running · ${label}`, announce: `Running ${label}.` };
     }
     case "read":
-      return { kind: "live", text: l.workspace ? `Checking // ${l.workspace}` : "Checking", announce: l.workspace ? `Checking ${l.workspace}.` : "Checking the workspace." };
+      return { kind: "live", text: l.workspace ? `Checking · ${l.workspace}` : "Checking", announce: l.workspace ? `Checking ${l.workspace}.` : "Checking the workspace." };
   }
 }
 
@@ -73,9 +73,9 @@ export function liveWords(l: Live, toolLabel?: StatusInput["toolLabel"]): Extrac
  */
 export function statusWords(input: StatusInput): StatusWords[] {
   const out: StatusWords[] = [];
-  if (input.opening) out.push({ kind: "live", text: `Opening // ${input.opening}`, announce: `Opening ${input.opening}.` });
+  if (input.opening) out.push({ kind: "live", text: `Opening · ${input.opening}`, announce: `Opening ${input.opening}.` });
   else if (input.live.length > 0) out.push(liveWords(input.live[0], input.toolLabel));
   const reading = input.live.some((l) => l.kind === "read");
-  if (input.checked && !reading) out.push({ kind: "fact", text: `Checked // ${input.checked}`, again: input.place === "home" || input.place === "health" });
+  if (input.checked && !reading) out.push({ kind: "fact", text: `Checked · ${input.checked}`, again: input.place === "home" || input.place === "health" });
   return out;
 }

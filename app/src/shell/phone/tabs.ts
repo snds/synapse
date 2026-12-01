@@ -97,7 +97,7 @@ export function stepWorkspace<W extends { open: boolean }>(all: W[], direction: 
  * with its separator. The overline role sets the capitals.
  */
 export function tabOverline(tab: Tab, facts: { workspace?: string; skills?: number; files?: number; harnesses?: number; proposed?: number }): string {
-  const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" // ");
+  const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
   switch (tab) {
     case "overview": return join(facts.workspace, "Overview");
     case "skills": return join("Skills", facts.skills !== undefined && count3(facts.skills));

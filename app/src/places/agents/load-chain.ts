@@ -53,7 +53,7 @@ export function rowsOf(chain: LoadChain): ChainRow[] {
       f.level === "user" ? "The app's own" : f.folder === "." ? "Workspace root" : f.folder,
       tokenWords(f.loaded_bytes),
       withImports(f) > f.loaded_bytes && `${tokenWords(withImports(f) - f.loaded_bytes)} imported`,
-    ].filter(Boolean).join(" // "),
+    ].filter(Boolean).join(" · "),
     bar: f.replaced_by || f.counted ? null : bar(f, chain.loaded_bytes),
     flag: flag(f),
     imports: f.imports.map((m) => ({

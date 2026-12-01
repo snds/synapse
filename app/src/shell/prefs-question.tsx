@@ -81,7 +81,7 @@ export function PrefsQuestion() {
       closeOnOutsideClick={false}
       size="form"
       height="full"
-      overline={`Preferences // ${name}`}
+      overline={`Preferences · ${name}`}
       title={`${name} brought its own preferences`}
       description={`${differenceLine(s.missing.length, s.changed.length)} Nothing changes unless you switch a setting on.`}
       footer={
