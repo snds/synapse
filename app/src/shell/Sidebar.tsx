@@ -3,10 +3,13 @@
 // Overview and Graph, the Library group with Knowledge and Checks, Work, then Agent apps, and
 // Settings pinned at the foot beside the collapse control. Collapsed by choice (⌘\), or at
 // medium width, the frame draws the same items as its rail.
-import { AppFrameSidebar, AppFrameSwitcher, AppLockup, NavItem, NavSection, formatNavCount, useAppFrame } from "@unicron/ui";
+import { useQuery } from "@tanstack/react-query";
+import { AppFrameSidebar, AppLockup, DropdownMenu, DropdownMenuTrigger, Icon, InitialTile, NavItem, NavSection, SidebarFoot, formatNavCount } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { useTitleBar } from "@/components/TitleBar";
 import { keys } from "@/lib/keys";
+import { profileQuery } from "@/lib/engine";
+import { usePref } from "@/components/settings/store";
 import { canCreateSkill, useNewSkill } from "@/places/skills/create";
 import { useNavCounts } from "@/shared/hooks";
 import type { Counted, Marked, Waited } from "@/shared/nav-counts";
@@ -42,21 +45,56 @@ const WAITED: Record<Waited, { place: Place; words: (n: number) => string }> = {
 };
 const waitedAt = (place: Place) => (Object.keys(WAITED) as Waited[]).find((k) => WAITED[k].place === place);
 
-/** Where the macOS window buttons end, and how far down the rail's mark sits under them (Y-01, "macOS"). */
-const WINDOW_BUTTONS = { end: 88, below: 28 };
+/** One or two letters for a name's tile ("Sean Sands" → "SS", "workspace" → "W"). */
+const initialsOf = (name: string) => {
+  const words = name.trim().split(/[\s._-]+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0]?.[0] ?? "?")).toUpperCase();
+};
+
+/** A folder's last two parts, as the switcher's second line writes it (`snds/workspace`). */
+const shortPath = (path: string) => path.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
+
+/**
+ * The 2.0 sidebar's switcher (the approved redesign): the workspace's tile, its name over where it
+ * lives, and the up-down mark that opens the workspace menu.
+ */
+function WorkspaceSwitcher() {
+  const { name, path } = useWorkspaceList();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-fill-hover"
+          />
+        }
+      >
+        <InitialTile size="s" initials={initialsOf(name || "W")} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="type-label truncate text-text-primary">{name || " "}</span>
+          {path && <span className="type-caption truncate font-mono text-text-secondary">{shortPath(path)}</span>}
+        </span>
+        <span className="sr-only">, switch or add a workspace</span>
+        <span className="flex text-text-secondary">
+          <Icon name="unfold--open" />
+        </span>
+      </DropdownMenuTrigger>
+      <WorkspaceMenuRows />
+    </DropdownMenu>
+  );
+}
 
 export function Sidebar() {
   const current = useCurrentItem();
   const nav = useNavCounts();
   const parts = useShellParts();
-  const frame = useAppFrame();
   const ownTitleBar = useTitleBar();
-  const workspaces = useWorkspaceList();
   const sw = useWorkspaceSwitch();
   const newSkill = useNewSkill();
-
-  // The page's gutter is 48 from the wide width and 24 below it: the lockup starts after the window buttons either way.
-  const gutter = frame.width === "wide" || frame.width === "ultrawide" ? 48 : 24;
+  const profile = useQuery(profileQuery);
+  const named = usePref<string>("profile.name", profile.data?.name ?? "", ["everywhere"]);
+  const person = named.value || profile.data?.name || "You";
 
   /** One place's item: its count in the open sidebar, its mark in the rail. */
   const item = (p: PlaceItem, rail: boolean, tree: { level?: number; expanded?: boolean; onExpandedChange?: (open: boolean) => void } = {}) => {
@@ -120,15 +158,12 @@ export function Sidebar() {
   return (
     <AppFrameSidebar
       label="Places"
-      lockup={<AppLockup name={brand.name} />}
+      flush
+      windowButtons={ownTitleBar}
+      lockup={<AppLockup size="s" name={brand.name} />}
       switcher={
         <>
-          <AppFrameSwitcher
-            overline={workspaces.overline}
-            title={workspaces.name || " "}
-            label="Switch or add a workspace"
-            menu={<WorkspaceMenuRows />}
-          />
+          <WorkspaceSwitcher />
           {/* A switch that failed says so beside the switcher, in the service's words; nothing was opened. */}
           {sw.failed && (
             <p role="alert" className="type-caption text-critical-text">
@@ -139,23 +174,28 @@ export function Sidebar() {
       }
       action={canCreateSkill ? { label: "New skill", icon: "add", onClick: newSkill } : undefined}
       footer={
-        <NavItem
-          // With a count beside it, the name holds the text as shown ("Settings 001"; label in name).
-          label={nav.waiting.settings ? spaced("Settings") : "Settings"}
-          icon="settings"
-          // With a build ready, the way into Settings lands on About, where the update rows are (decisions 3).
-          href={nav.update ? hrefTo("/settings", { section: "about" }) : hrefTo("/settings")}
-          current={current === "settings"}
-          mark={nav.waiting.settings
-            ? { count: nav.waiting.settings, tone: "needs-you", label: WAITED.settings.words(nav.waiting.settings) }
-            : nav.update ? { square: true, label: "a new build is ready" } : undefined}
+        <SidebarFoot
+          account={{
+            name: person,
+            initials: initialsOf(person),
+            meta: profile.data?.device,
+            href: hrefTo("/settings", { section: "profile" }),
+          }}
+          settings={{
+            // With a build ready, the way into Settings lands on About, where the update rows are (decisions 3).
+            onClick: () => void (window.location.hash = (nav.update ? hrefTo("/settings", { section: "about" }) : hrefTo("/settings")).slice(1)),
+            current: current === "settings",
+            shortcut: "⌘,",
+            indicator: nav.waiting.settings
+              ? { kind: "attention", said: WAITED.settings.words(nav.waiting.settings) }
+              : nav.update ? { kind: "unread", said: "a new build is ready" } : undefined,
+          }}
         />
       }
       collapsed={parts.collapsed}
       onCollapsedChange={parts.setCollapsed}
       drawerOpen={parts.drawer}
       onDrawerOpenChange={parts.setDrawer}
-      leadingInset={ownTitleBar ? { start: WINDOW_BUTTONS.end - gutter, top: WINDOW_BUTTONS.below } : undefined}
       // On macOS the app's own top row is the window's title bar: press anywhere here that isn't a control to move the window.
       data-tauri-drag-region={ownTitleBar ? "deep" : undefined}
     >

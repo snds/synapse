@@ -220,7 +220,8 @@ export function Shell() {
                       </>
                     )}
                     <AppFrameMain>
-                      <Outlet />
+                      {/* Beside the flush 2.0 sidebar the frame draws no gutter: the pages take theirs here, 32 each side (the approved redesign). */}
+                      {picked.phone ? <Outlet /> : <div className="relative flex h-full min-h-0 min-w-0 flex-1 px-8"><Outlet /></div>}
                       {/* What the address names as `peek=<kind>:<id>` lies over the content, and never moves it (Y-03, rule 4). */}
                       <PeekHost />
                     </AppFrameMain>
