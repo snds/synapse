@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AppFrameInset, EmptyState, ListRow, NavItem, NavSection, SearchField, SectionHeader, Skeleton, formatNavCount, toast, useAppFrame } from "@unicron/ui";
+import { AppFrameInset, EmptyState, IconTile, ListRow, NavItem, NavSection, SearchField, SectionHeader, Skeleton, StatusOrb, formatNavCount, toast, useAppFrame } from "@unicron/ui";
 import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { KnowledgeViews } from "@/places/knowledge/KnowledgeViews";
 import type { Graph as GraphData } from "@/generated/Graph";
@@ -67,8 +67,8 @@ export function LibraryView() {
   const list = (
     <>
       <PlaceHead
-        overline={notes ? `Knowledge · ${notes.toLocaleString("en-US")} notes` : "Knowledge"}
         title="Knowledge"
+        actions={notes ? <span className="type-caption text-text-label">{`${notes.toLocaleString("en-US")} notes`}</span> : undefined}
         waiting={blockHere}
         below={<KnowledgeViews />}
       />
@@ -133,9 +133,10 @@ function NeedsAFix({ selected, onOpen }: { selected?: string; onOpen: (path: str
           <ListRow
             key={path}
             render={<li />}
-            title={path}
-            meta={checks.join(" · ")}
-            metaStyle="label"
+            leading={<IconTile size="s" icon="document" />}
+            title={<NoteName path={path} />}
+            meta={[folderOf(path), checks.join(" · ")].filter(Boolean).join(" · ")}
+            status={<span className="flex items-center gap-1.5 whitespace-nowrap"><StatusOrb size="xs" tooltip={false} state="needs-you" />{checks.length === 1 ? "1 check" : `${checks.length} checks`}</span>}
             selected={frame.split && selected === path}
             onClick={() => onOpen(path)}
           />
@@ -174,9 +175,10 @@ function Recent({ selected, onOpen }: { selected?: string; onOpen: (path: string
           <ListRow
             key={n.path}
             render={<li />}
-            title={n.path}
-            meta={metaLine(<ClockTime at={n.modified * 1000} prefix="Edited" />, n.node_type)}
-            metaStyle="label"
+            leading={<IconTile size="s" icon="document" />}
+            title={<NoteName path={n.path} />}
+            meta={metaLine(folderOf(n.path), n.node_type)}
+            status={<ClockTime at={n.modified * 1000} />}
             selected={frame.split && selected === n.path}
             onClick={() => onOpen(n.path)}
           />
@@ -185,6 +187,17 @@ function Recent({ selected, onOpen }: { selected?: string; onOpen: (path: string
     </section>
   );
 }
+
+/** A note's file name, in mono as the canvas draws it (v66); its folder goes in the meta line. */
+function NoteName({ path }: { path: string }) {
+  const parts = path.split("/");
+  // A file named for its role (SKILL.md, README.md) says nothing alone: its folder names it.
+  const generic = /^(\d+-)?(skill|readme|index|session-state)\.md$/i.test(parts.at(-1) ?? "");
+  return <span className="font-mono [overflow-wrap:anywhere]">{parts.slice(generic ? -2 : -1).join("/")}</span>;
+}
+
+/** The folder a note sits in, or nothing at the workspace's root. */
+const folderOf = (path: string): string => path.split("/").slice(0, -1).join("/");
 
 /** The folders that hold a path. */
 function ancestors(path?: string): string[] {
