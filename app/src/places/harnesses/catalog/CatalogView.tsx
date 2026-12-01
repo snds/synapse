@@ -12,13 +12,13 @@ import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  AppFrameColumn, AppFrameInset, Badge, Banner, Button, FieldRow, FilterChip, FilterChipGroup, ListRow, Metric, SectionHeader, Table, TableBody, TableCell, TableHead,
-  TableHeader, TableRow, TruncatedText, formatNavCount,
+  AppFrameColumn, AppFrameInset, Badge, Banner, Button, FieldRow, FilterChip, FilterChipGroup, IconTile, ListRow, SectionHeader, StatusOrb, Table, TableBody, TableCell, TableHead,
+  TableHeader, TableRow, TruncatedText, formatNavCount, useAppFrame,
 } from "@unicron/ui";
 import { Fragment } from "react";
 import { DetailSheet, SheetSection } from "@/components/DetailSheet";
 import {
-  GROUP_ORDER, blocksIn, controlsWords, entryKey, findEntry, gatesWords, groupCounts, grouped, metrics, originWords, runWord, shortName, supportsWords, weekWords, groupWords,
+  GROUP_ORDER, blocksIn, controlsWords, entryKey, findEntry, gatesWords, groupCounts, grouped, metrics, originWords, runWord, shortName, supportsWords, groupWords,
   type CatalogEntry, type Show,
 } from "@/lib/harness-catalog";
 import type { HarnessProposal } from "@/lib/harnesses";
@@ -211,29 +211,13 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
   );
 }
 
-/** SY-40's four numbers. */
-function Numbers({ m }: { m: ReturnType<typeof metrics> }) {
+/**
+ * SY-40's numbers as one line of fact beside the title (canvas v66: no big numerals). Harness
+ * count is the title's own; the rest say what is in them and what happened this week.
+ */
+function factLine(m: ReturnType<typeof metrics>): string {
   const n = (v: number) => v.toLocaleString("en-US");
-  return (
-    <div className="grid grid-cols-2 gap-6 md:grid-cols-4" role="list" aria-label="Harnesses in numbers">
-      <div role="listitem">
-        <Metric label="Harnesses" value={n(m.harnesses)} delta={m.sources === 1 ? "In 1 source" : `In ${n(m.sources)} sources`} />
-      </div>
-      <div role="listitem">
-        <Metric label="Gates" value={n(m.gates)} delta={`Across all ${n(m.harnesses)}`} />
-      </div>
-      <div role="listitem">
-        <Metric label="Runs this week" value={n(m.week.runs)} delta={weekWords(m.week)} />
-      </div>
-      <div role="listitem">
-        <Metric
-          label="Blocked now"
-          value={n(m.blocked)}
-          delta={m.newestBlocked?.last_run ? <ClockTime at={m.newestBlocked.last_run.at} prefix={`${m.newestBlocked.title}, at`} /> : "Nothing blocked"}
-        />
-      </div>
-    </div>
-  );
+  return [`${n(m.gates)} gates`, `${n(m.week.runs)} runs this week`, m.blocked ? `${n(m.blocked)} blocked` : null].filter(Boolean).join(" · ");
 }
 
 export function CatalogView({ views, notices, waitingIn, proposed, run }: {
@@ -249,6 +233,7 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
 }) {
   const search = useSearch({ from: "/harnesses" });
   const navigate = useNavigate({ from: "/harnesses" });
+  const frame = useAppFrame();
   const q = useQuery(harnessCatalogQuery);
   const c = q.data;
   // SY-40's "New harness" opens an empty draft, led by the chat (SY-44).
@@ -264,28 +249,41 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
         <PlaceHead
-          overline={c ? `Harnesses · ${formatNavCount(c.entries.length)}${proposed.length ? ` · ${formatNavCount(proposed.length)} proposed` : ""}` : "Harnesses"}
           title="Harnesses"
           count={c ? c.entries.length : undefined}
           actions={
-            <Button loading={draft.busy} disabledReason={draft.error ?? undefined} onClick={() => void draft.start("harness_author_new")}>
-              New harness
-            </Button>
+            <div className="flex items-center gap-3">
+              {/* On a phone the line would squeeze the title; the views carry the counts there. */}
+              {c && !frame.phone && <span className="type-caption text-text-label">{factLine(metrics(c))}</span>}
+              <Button variant="secondary" loading={draft.busy} disabledReason={draft.error ?? undefined} onClick={() => void draft.start("harness_author_new")}>
+                New harness
+              </Button>
+            </div>
           }
           below={<ViewsRow label="Harnesses' views" views={views} clears={["harness", "from", "run", "proposal", "show"]} />}
         />
         {notices}
         {waitingIn.length > 0 && (
-          <ul aria-label="Where decisions wait" className="flex flex-col">
-            {waitingIn.map((p) => (
-              <ListRow key={p.path} render={<li />} title={p.title} meta={`${formatNavCount(p.count)} waiting`} metaStyle="label" mainRender={<Link to="/projects" search={{ project: p.path }} />} />
-            ))}
-          </ul>
+          <AppFrameInset>
+            <ul aria-label="Where decisions wait" className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">
+              {waitingIn.map((p) => (
+                <ListRow
+                  key={p.path}
+                  render={<li />}
+                  leading={<StatusOrb size="sm" state="needs-you" />}
+                  title={p.title}
+                  status={`${formatNavCount(p.count)} waiting`}
+                  mainRender={<Link to="/projects" search={{ project: p.path }} />}
+                />
+              ))}
+            </ul>
+          </AppFrameInset>
         )}
         {proposed.length > 0 && (
-          <section aria-labelledby="harnesses-proposed" className="flex flex-col">
+          <section aria-labelledby="harnesses-proposed" className="flex flex-col gap-2">
             <AppFrameInset><SectionHeader id="harnesses-proposed" title="Proposed by agents" count={proposed.length} /></AppFrameInset>
-            <ul className="flex flex-col">
+            <AppFrameInset>
+            <ul className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">
               {proposed.map((p) => (
                 <ListRow
                   key={p.id}
@@ -293,11 +291,13 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
                   title={<TruncatedText lines={2}>{p.title}</TruncatedText>}
                   meta={<ClockTime at={p.created} />}
                   metaStyle="label"
+                  leading={<IconTile size="s" icon="bot" />}
                   status="Review"
                   mainRender={<Link to="/harnesses" search={{ tab: "review", proposal: p.id }} />}
                 />
               ))}
             </ul>
+            </AppFrameInset>
           </section>
         )}
         <ListRead name="Harnesses" loadingLabel="Reading the harnesses" read={q} empty={!!c && c.entries.length === 0} emptyWords={{ title: "No harnesses in this workspace." }} failedTitle="Couldn't read the harnesses">
@@ -321,7 +321,6 @@ export function CatalogView({ views, notices, waitingIn, proposed, run }: {
                     </Fragment>
                   ))}
                 </FilterChipGroup>
-                <Numbers m={metrics(c)} />
                 <CatalogTable rows={grouped(c, show, brand.name)} open={open} onOpen={pick} />
               </div>
             </AppFrameInset>
