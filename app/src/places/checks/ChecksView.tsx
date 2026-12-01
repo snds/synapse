@@ -118,12 +118,12 @@ function Trend({ runs }: { runs: Run[] }) {
 }
 
 /** A row's place in the run going now (D192): fixing, then fixed, or needs a look. */
-function RunBadgeFor({ paths }: { paths: string[] }) {
+function RunBadgeFor({ paths, fallback = null }: { paths: string[]; fallback?: ReactNode }) {
   const { job, drafting, finished } = useFixProgress();
-  if (!job) return null;
+  if (!job) return fallback;
   if (paths.some((p) => drafting.has(p))) return <Badge tone="live">Fixing</Badge>;
   const states = paths.map((p) => finished.get(p)).filter(Boolean);
-  if (states.length === 0) return null;
+  if (states.length === 0) return fallback;
   return states.every((s) => s === "drafted") ? <Badge tone="success">Fixed</Badge> : <Badge tone="warning">Needs a look</Badge>;
 }
 
@@ -210,10 +210,11 @@ function CheckRow({ row, selected, onSelect, onReview, readOnly, how }: {
         actions={checkRowActions({ action, open: onSelect, copyLink, remedy })}
         leading={<SeverityMark severity={g.worst} />}
         title={<TruncatedText lines={2}>{title}</TruncatedText>}
-        meta={metaLine(g)}
+        meta={<span className="font-mono">{metaLine(g)}</span>}
         metaStyle="plain"
         detail={how ? how[0].toUpperCase() + how.slice(1) : undefined}
-        badge={<RunBadgeFor paths={paths} />}
+        // The run's own word while one goes; otherwise the severity, in words at the row's end (the approved redesign).
+        badge={<RunBadgeFor paths={paths} fallback={<Badge>{SEVERITY_MARK[g.worst].word}</Badge>} />}
         selected={selected}
         onClick={onSelect}
         // A desktop row ends with its action; on a phone the action is in the swipe and the row's menu, so the title has the width.
