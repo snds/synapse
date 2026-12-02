@@ -19,7 +19,7 @@ import { ClockTime, metaLine } from "@/shared/ClockTime";
 
 /** The Library (Stage 2 item 9): the workspace's files in its own layout, an editor, and each file's details. */
 export function LibraryView() {
-  const { file, item, view } = useSearch({ from: "/library" });
+  const { file, item, view, folder } = useSearch({ from: "/library" });
   const navigate = useNavigate({ from: "/library" });
   const files = useQuery(filesQuery);
   const entries = useMemo(() => files.data ?? [], [files.data]);
@@ -28,7 +28,8 @@ export function LibraryView() {
     if (file) remember({ kind: "file", id: file, label: file.split("/").pop() ?? file });
   }, [file]);
   // A file opens in the view it was picked from.
-  const openPath = useCallback((path: string) => navigate({ search: (prev) => ({ file: path, view: prev.view }) }), [navigate]);
+  const openPath = useCallback((path: string) => navigate({ search: (prev) => ({ file: path, view: prev.view, folder: prev.folder }) }), [navigate]);
+  const openFolder = useCallback((path: string) => navigate({ search: (prev) => ({ ...prev, folder: path || undefined }) }), [navigate]);
   // A link to a line in the file (D107: `item=d107`, a heading's anchor): once the text is in the
   // editor, the cursor goes there and it scrolls into view.
   useEffect(() => {
@@ -74,7 +75,7 @@ export function LibraryView() {
       />
       {/* List (drawn): what needs a fix, then what changed lately. Folders: the workspace's own layout (Y-12). */}
       {view === "folders" ? (
-        <FileTree entries={entries} loading={files.isPending} selected={file} onOpen={openPath} />
+        <FileTree entries={entries} loading={files.isPending} selected={file} folder={folder ?? (file ? folderOf(file) : "")} onOpen={openPath} onFolder={openFolder} />
       ) : view === "memory" ? (
         <MemoryList selected={file} onOpen={openPath} />
       ) : (
@@ -207,20 +208,29 @@ function ancestors(path?: string): string[] {
 }
 
 /**
- * Folders (Y-12): the files in the workspace's own layout, as a tree of Nav Items. A file the
- * checks name, or one the index couldn't type, has a square mark that says which. Folders show no
- * count: a count in a tree item fails axe's label-content-name-mismatch (a Unicron gap). The folders that hold the open file start open. While the filter has
- * text the tree becomes a flat list of the matches, each with its full path.
+ * Folders (Y-12, canvas v66): the workspace's folders as a tree, and under it the notes in the
+ * folder picked, each with its title. The tree holds folders only, so it stays short; a note the
+ * checks name, or one the index couldn't type, has a mark that says which. Folders show no count:
+ * a count in a tree item fails axe's label-content-name-mismatch (a Unicron gap). The folders that
+ * hold the open file start open. While the filter has text the tree becomes a flat list of the
+ * matching notes, each with its full path.
  */
-function FileTree({ entries, loading, selected, onOpen }: {
+/** How many notes a folder lists before it asks for a narrower folder or a filter. */
+const CAP = 200;
+
+function FileTree({ entries, loading, selected, folder, onOpen, onFolder }: {
   entries: Entry[];
   loading: boolean;
   selected?: string;
+  /** The folder whose notes show: "" is the workspace's top level. */
+  folder: string;
   onOpen: (path: string) => void;
+  onFolder: (path: string) => void;
 }) {
+  const frame = useAppFrame();
   const [filter, setFilter] = useState("");
   const tree = useMemo(() => buildTree(entries), [entries]);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(ancestors(selected)));
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([...ancestors(selected), ...ancestors(`${folder}/x`)]));
   useEffect(() => {
     if (selected) setExpanded((prev) => new Set([...prev, ...ancestors(selected)]));
   }, [selected]);
@@ -239,24 +249,34 @@ function FileTree({ entries, loading, selected, onOpen }: {
       else next.delete(path);
       return next;
     });
-  const fileItem = (e: Entry, level: number, full?: boolean) => {
+  // The folder picked, found in the tree; a folder that's gone falls back to the top level.
+  const shown = useMemo(() => {
+    let at: Folder | undefined = tree;
+    for (const name of folder ? folder.split("/") : []) at = at?.folders.find((f) => f.name === name);
+    return at ?? tree;
+  }, [tree, folder]);
+  const noteRow = (e: Entry, full?: boolean) => {
     const issues = issuesOn.get(e.path) ?? 0;
     const untyped = e.class !== "typed";
-    const name = full ? e.path : e.path.split("/").pop() ?? e.path;
     return (
-      <NavItem
+      <ListRow
         key={e.path}
-        label={name}
-        icon="document"
-        level={level}
-        current={selected === e.path}
-        mark={issues ? { square: true, label: counted(issues, "issue") } : untyped ? { square: true, label: "untyped" } : undefined}
+        render={<li />}
+        leading={<IconTile size="s" icon="document" />}
+        title={full ? <span className="font-mono [overflow-wrap:anywhere]">{e.path}</span> : <NoteName path={e.path} />}
+        meta={e.title ?? (folderOf(e.path) !== shown.path ? folderOf(e.path).slice(shown.path ? shown.path.length + 1 : 0) : undefined)}
+        status={issues ? (
+          <span className="flex items-center gap-1.5 whitespace-nowrap"><StatusOrb size="xs" tooltip={false} state="needs-you" />{counted(issues, "check")}</span>
+        ) : untyped ? (
+          <span className="flex items-center gap-1.5 whitespace-nowrap"><StatusOrb size="xs" tooltip={false} state="idle" />Not typed</span>
+        ) : undefined}
+        selected={frame.split && selected === e.path}
         onClick={() => onOpen(e.path)}
       />
     );
   };
-  const items = (folder: Folder, level: number): React.ReactNode[] => [
-    ...folder.folders.flatMap((f) => {
+  const items = (at: Folder, level: number): React.ReactNode[] =>
+    at.folders.flatMap((f) => {
       const open = expanded.has(f.path);
       return [
         <NavItem
@@ -264,35 +284,62 @@ function FileTree({ entries, loading, selected, onOpen }: {
           label={f.name}
           icon={open ? "folder--open" : "folder"}
           level={level}
-          expanded={open}
-          onExpandedChange={(o) => toggle(f.path, o)}
+          current={f.path === shown.path}
+          expanded={f.folders.length ? open : undefined}
+          onExpandedChange={f.folders.length ? (o) => toggle(f.path, o) : undefined}
+          onClick={() => {
+            onFolder(f.path);
+            if (f.folders.length) toggle(f.path, true);
+          }}
         />,
         ...(open ? items(f, level + 1) : []),
       ];
-    }),
-    ...folder.files.map((e) => fileItem(e, level)),
-  ];
+    });
+  // The folder's notes and its subfolders', as the canvas counts them; a long list stops at CAP.
+  const notes = useMemo(() => {
+    const all: Entry[] = [];
+    const walk = (f: Folder) => { all.push(...f.files); f.folders.forEach(walk); };
+    walk(shown);
+    return all;
+  }, [shown]);
 
   return (
-    <AppFrameInset>
-      <div className="flex flex-col gap-6 pb-8">
-        <SearchField label="Filter files" value={filter} onValueChange={setFilter} />
-        {loading ? (
-          <Skeleton variant="row" />
-        ) : matches ? (
-          matches.length === 0 ? (
-            <EmptyState overline="Files · 0" title="No file matches." body={`Nothing is named like “${filter.trim()}”.`} />
-          ) : (
-            <NavSection title="Matches" count={matches.length}>
-              {matches.map((e) => fileItem(e, 0, true))}
+    <div className="flex flex-col gap-6 pb-8">
+      <AppFrameInset>
+        <div className="flex flex-col gap-6">
+          <SearchField label="Filter notes" value={filter} onValueChange={setFilter} />
+          {!loading && !matches && tree.folders.length > 0 && (
+            <NavSection title="Folders" tree>
+              <NavItem label="Top level" icon="home" level={0} current={shown.path === ""} onClick={() => onFolder("")} />
+              {items(tree, 0)}
             </NavSection>
-          )
+          )}
+        </div>
+      </AppFrameInset>
+      {loading ? (
+        <AppFrameInset><Skeleton variant="row" /></AppFrameInset>
+      ) : matches ? (
+        matches.length === 0 ? (
+          <AppFrameInset><EmptyState overline="Notes · 0" title="No note matches." body={`Nothing is named like “${filter.trim()}”.`} /></AppFrameInset>
         ) : (
-          <NavSection title="Files" count={entries.length} tree>
-            {items(tree, 0)}
-          </NavSection>
-        )}
-      </div>
-    </AppFrameInset>
+          <section aria-labelledby="knowledge-matches" className="flex flex-col">
+            <AppFrameInset><SectionHeader id="knowledge-matches" title="Matches" count={matches.length} /></AppFrameInset>
+            <ul className="flex flex-col">{matches.map((e) => noteRow(e, true))}</ul>
+          </section>
+        )
+      ) : (
+        <section aria-labelledby="knowledge-folder" className="flex flex-col">
+          <AppFrameInset><SectionHeader id="knowledge-folder" title={shown.name || "Top level"} count={notes.length || undefined} /></AppFrameInset>
+          {notes.length ? (
+            <ul className="flex flex-col">{notes.slice(0, CAP).map((e) => noteRow(e))}</ul>
+          ) : (
+            <AppFrameInset><p className="type-caption text-text-secondary">No notes in this folder.</p></AppFrameInset>
+          )}
+          {notes.length > CAP && (
+            <AppFrameInset><p className="type-caption pt-2 text-text-secondary">{`The first ${CAP} show. Pick a folder or filter to find the rest.`}</p></AppFrameInset>
+          )}
+        </section>
+      )}
+    </div>
   );
 }
