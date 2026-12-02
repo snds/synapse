@@ -26,7 +26,7 @@ import type { Skill } from "@/generated/Skill";
 import type { Ticket } from "@/generated/Ticket";
 import type { WebBase } from "@/generated/WebBase";
 import { sampleApi, type Proposal } from "@/mock/data";
-import type { ToolInfo, ToolJob } from "@/lib/tools";
+import type { McpServer, ToolInfo, ToolJob } from "@/lib/tools";
 import type { Findings, ImportInfo, ScoreRow } from "@/lib/imports";
 import { parseAppLink, type Target } from "@/lib/links";
 import { toast } from "@unicron/ui";
@@ -107,6 +107,7 @@ export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: fet
 
 /** The workspace's tools, and Health's runs of them (item 7). A run's end arrives as a `tool` event. */
 export const toolsQuery = queryOptions({ queryKey: ["tools"], queryFn: () => api<ToolInfo[]>("tools"), staleTime: 60_000 });
+export const mcpServersQuery = queryOptions({ queryKey: ["mcp_servers"], queryFn: () => api<McpServer[]>("mcp_servers"), staleTime: 60_000 });
 export const toolJobsQuery = queryOptions({ queryKey: ["tool_jobs"], queryFn: () => api<ToolJob[]>("tool_jobs") });
 
 /** Which issues a run of agent fixes covers: checks, files, or all (F22). */

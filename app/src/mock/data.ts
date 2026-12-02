@@ -19,7 +19,7 @@ import type { SavedProposal } from "@/lib/engine";
 import type { Overview } from "@/generated/Overview";
 import type { Severity } from "@/generated/Severity";
 import { worstApi, worstCase } from "@/mock/worst";
-import type { ToolInfo, ToolJob } from "@/lib/tools";
+import type { McpServer, ToolInfo, ToolJob } from "@/lib/tools";
 import { importsApi } from "@/mock/imports";
 import { mergeApi } from "@/mock/merge";
 import { startApi } from "@/mock/start";
@@ -143,6 +143,16 @@ const sampleTools: ToolInfo[] = [
     { name: "check", description: "Is any generated file out of date?", safety: "read-only", network: false, timeout_s: 300 },
     { name: "rebuild", description: "Rebuilds the generated files", safety: "writes-workspace", network: false, timeout_s: 300 },
   ] },
+  { name: "validate-links", description: "Checks every wiki link resolves.", entry: "09-tools/validate-links.py", runs: [
+    { name: "check", description: null, safety: "read-only", network: false, timeout_s: 120 },
+  ] },
+];
+
+/** The MCP servers the sample workspace's agent settings name. */
+const sampleMcp: McpServer[] = [
+  { name: "playwright", file: ".mcp.json", detail: "npx -y @playwright/mcp", remote: false },
+  { name: "github", file: ".mcp.json", detail: "https://api.githubcopilot.com/mcp/", remote: true },
+  { name: "figma-context", file: ".cursor/mcp.json", detail: "npx -y figma-context-mcp", remote: false },
 ];
 
 const sampleJobs: ToolJob[] = [
@@ -339,6 +349,8 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleTools;
     case "tool_jobs":
       return sampleJobs;
+    case "mcp_servers":
+      return sampleMcp;
     case "tool_run": {
       // Sample data can't run anything: the run "ends" at once, as a passed run.
       const tool = String(p.tool), run = String(p.run);

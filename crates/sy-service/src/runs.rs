@@ -279,6 +279,46 @@ pub fn job_json(job: &Job) -> Value {
     serde_json::to_value(job).unwrap_or(Value::Null)
 }
 
+/// One MCP server the workspace's agent settings name (the Tools list, canvas v66).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct McpServer {
+    /// The server's name in its settings file.
+    pub name: String,
+    /// The settings file, from the workspace's root.
+    pub file: String,
+    /// What it runs (`npx -y some-server`), or the address it is reached at.
+    pub detail: String,
+    /// Reached over the network at an address, not started on this machine.
+    pub remote: bool,
+}
+
+/// The agent settings files in a workspace that can name MCP servers.
+const MCP_FILES: &[&str] = &[".mcp.json", ".cursor/mcp.json", ".claude/settings.json"];
+
+/// The MCP servers the workspace's agent settings name, file by file. Read only: nothing is
+/// started, and a file that is missing or doesn't read is left out.
+pub fn mcp_servers(root: &std::path::Path) -> Vec<McpServer> {
+    let mut out = Vec::new();
+    for file in MCP_FILES {
+        let Ok(bytes) = std::fs::read(root.join(file)) else {
+            continue;
+        };
+        for t in sy_source::adopt::tools::tools_in(file, &bytes) {
+            if t.kind != sy_source::adopt::tools::ToolKind::McpServer || t.id.ends_with('#') {
+                continue;
+            }
+            let detail = t.detail.into_iter().next().unwrap_or_default();
+            out.push(McpServer {
+                remote: detail.starts_with("http://") || detail.starts_with("https://"),
+                name: t.name,
+                file: t.file,
+                detail,
+            });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,5 +331,36 @@ mod tests {
         assert!(t.ends_with("last line\n"));
         assert!(t.len() <= TAIL + 4);
         assert_eq!(tail("short"), "short");
+    }
+
+    #[test]
+    fn mcp_servers_come_from_the_workspace_settings_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(".mcp.json"),
+            r#"{"mcpServers":{"db":{"command":"npx","args":["-y","db-mcp"]},"web":{"url":"https://x.example/mcp"}}}"#,
+        )
+        .unwrap();
+        std::fs::create_dir(dir.path().join(".cursor")).unwrap();
+        std::fs::write(dir.path().join(".cursor/mcp.json"), b"{nope").unwrap();
+        let found = mcp_servers(dir.path());
+        assert_eq!(
+            found,
+            vec![
+                McpServer {
+                    name: "db".into(),
+                    file: ".mcp.json".into(),
+                    detail: "npx -y db-mcp".into(),
+                    remote: false
+                },
+                McpServer {
+                    name: "web".into(),
+                    file: ".mcp.json".into(),
+                    detail: "https://x.example/mcp".into(),
+                    remote: true
+                },
+            ]
+        );
+        assert!(mcp_servers(&dir.path().join("missing")).is_empty());
     }
 }

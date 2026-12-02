@@ -7,6 +7,16 @@ export type ToolRunInfo = { name: string; description: string | null; safety: To
 
 export type ToolInfo = { name: string; description: string | null; entry: string; runs: ToolRunInfo[] };
 
+/** One MCP server the workspace's agent settings name (`.mcp.json`, `.cursor/mcp.json`, `.claude/settings.json`). */
+export type McpServer = { name: string; file: string; detail: string; remote: boolean };
+
+/** A workspace tool's runs as what they can do: "Writes", "Network", or "Read-only". */
+export function canWords(runs: ToolRunInfo[]): string[] {
+  const writes = runs.some((r) => r.safety !== "read-only");
+  const network = runs.some((r) => r.network);
+  return [writes ? "Writes" : "Read-only", ...(network ? ["Network"] : [])];
+}
+
 /** One issue a failed run raised, as the checks write them. */
 export type RunIssue = { check: string; severity: string; summary: string; fix: string; nodes: string[] };
 

@@ -595,6 +595,10 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             serde_json::to_value(crate::runs::list(&snap).map_err(failed)?).map_err(failed)
         }
         "tool_jobs" => serde_json::to_value(shared.runs.jobs()).map_err(failed),
+        "mcp_servers" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            serde_json::to_value(crate::runs::mcp_servers(&root)).map_err(failed)
+        }
         "agent_fix_estimate" => {
             let (checks, paths) = (
                 strings(&req.params, "checks"),
