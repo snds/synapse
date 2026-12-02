@@ -1,9 +1,9 @@
 import {
-  Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
-  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, cn, AppFrameInset,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, IconButton, cn, AppFrameInset,
 } from "@unicron/ui";
 import { usePersonas, type usePref } from "@/components/settings/store";
-import { scopeLabel, sameScope, SURFACE_LABEL, type Scope } from "@/lib/prefs";
+import { scopeLabel, SURFACE_LABEL, type Scope } from "@/lib/prefs";
 
 /**
  * Settings' building blocks (D150): a page with a title and one sentence on what it's for, groups
@@ -79,16 +79,18 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
     <div className="@container flex flex-col gap-3 py-4">
       <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start @lg:gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {htmlFor ? (
-            <label htmlFor={htmlFor} className="type-label text-text-body">{label}</label>
-          ) : (
-            <span className="type-label text-text-body">{label}</span>
-          )}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            {htmlFor ? (
+              <label htmlFor={htmlFor} className="type-label text-text-body">{label}</label>
+            ) : (
+              <span className="type-label text-text-body">{label}</span>
+            )}
+            {scope}
+          </div>
           {description && <span className="type-caption text-text-secondary">{description}</span>}
         </div>
         <div className="flex min-w-0 max-w-full flex-col items-start gap-2 @lg:shrink-0 @lg:items-end">
           {control}
-          {scope}
         </div>
       </div>
       {children}
@@ -97,9 +99,10 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
 }
 
 /**
- * Where a setting applies (D149), and the way to change it: everywhere, one persona, this device,
- * or this kind of app. Other places' own values are listed, each with a reset, so nothing is
- * hidden: "Dark on Desk Mac" shows here even on the laptop.
+ * Where a setting's value comes from (D149, canvas v66): a small mark beside the label, and only
+ * when this place has its own value, one line saying so, what it would be otherwise, and Reset.
+ * The mark opens the menu that moves the value (everywhere, one persona, this device, or this
+ * kind of app) and lists other places' own values, each with a reset, so nothing is hidden.
  */
 export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof usePref<unknown>>; format?: (v: unknown) => string; label?: string }) {
   const personas = usePersonas();
@@ -110,64 +113,81 @@ export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof use
   if (pref.kinds.includes("persona") && pref.ctx.persona) options.push({ kind: "persona", id: pref.ctx.persona });
   if (pref.kinds.includes("device")) options.push({ kind: "device", id: pref.ctx.device });
   if (pref.kinds.includes("surface")) options.push({ kind: "surface", id: pref.ctx.surface });
-  if (options.length < 2 && pref.overrides.length === 0) {
-    return <span className="text-xs text-muted-foreground">{scopeLabel(options[0] ?? null, names)}</span>;
-  }
   const current = pref.from ?? pref.target;
   const key = (s: Scope) => `${s.kind}:${"id" in s ? s.id : ""}`;
   const short = (s: Scope) =>
     s.kind === "everywhere" ? "Everywhere" : s.kind === "persona" ? `Only for ${personaName(s.id)}` : s.kind === "device" ? "Only on this device" : `Only in ${SURFACE_LABEL[s.id].replace(/^The /, "the ")}`;
   const show = format ?? ((v: unknown) => String(v));
+  const what = label ?? "this setting";
+  const icon = current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "persona" ? "user--identification" : "gui";
+
+  // This place's own value: say so in words, with what Reset brings back.
+  const own = pref.from && pref.from.kind !== "everywhere" ? pref.from : null;
+  const changed = own && (own.kind === "device" ? "Changed on this device"
+    : own.kind === "persona" ? `Changed for ${personaName(own.id)}`
+    : `Changed in ${SURFACE_LABEL[own.id].replace(/^The /, "the ")}`);
+  const beneath = own && pref.beneath ? `${pref.beneath.from?.kind === "everywhere" ? "everywhere" : "default"} is ${show(pref.beneath.value)}` : null;
+  const note = own && (
+    // One line of text with Reset as a link at its end; on touch its hit area grows to 44.
+    <span className="type-caption text-text-secondary">
+      {[changed, beneath].filter(Boolean).join(" · ")}{" "}
+      <button type="button" onClick={() => pref.clear(own)} aria-label={`Reset ${what}`}
+        className="hit-area inline rounded-sm text-primary-text underline decoration-primary-text/40 decoration-1 underline-offset-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring">Reset</button>
+    </span>
+  );
+
+  if (options.length < 2 && pref.overrides.length === 0) {
+    const where = scopeLabel(options[0] ?? null, names);
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span title={`Applies: ${where}`} className="inline-flex text-text-secondary">
+          <Icon name={icon} size={16} label={`Applies: ${where}`} />
+        </span>
+        {note}
+      </span>
+    );
+  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="sm" />}
-        aria-label={`Where ${label ?? "this setting"} applies: ${short(current)}`}
-      >
-        <Icon name={current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "persona" ? "user--identification" : "gui"} />
-        {short(current)}
-        {pref.overrides.length > 0 && <span className="rounded border px-1 type-meta">+{pref.overrides.length}</span>}
-        <Icon name="chevron--down" />
-      </DropdownMenuTrigger>
-      {/* The trigger is a small chip, so the menu fits its items instead of the chip. */}
-      <DropdownMenuContent align="end" width="fit">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Where this applies</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={key(current)} onValueChange={(v) => {
-            const s = options.find((o) => key(o) === v);
-            if (s) pref.moveTo(s);
-          }}>
-            {options.map((s) => (
-              <DropdownMenuRadioItem key={key(s)} value={key(s)}><span className="whitespace-nowrap">{short(s)}</span></DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        {pref.overrides.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Set differently elsewhere</DropdownMenuLabel>
-              {pref.overrides.map((e) => (
-                <DropdownMenuItem key={key(e.scope)} onClick={() => pref.clear(e.scope)}>
-                  <span className="min-w-0 flex-1 whitespace-nowrap">
-                    {show(e.value)} · {scopeLabel(e.scope, names)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">Reset</span>
-                </DropdownMenuItem>
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<IconButton size="icon-xs" label={`Where ${what} applies: ${short(current)}${pref.overrides.length > 0 ? ", set differently elsewhere" : ""}`} />}
+        >
+          <span className="inline-flex text-text-secondary"><Icon name={icon} size={16} /></span>
+        </DropdownMenuTrigger>
+        {/* The trigger is a small mark, so the menu fits its items instead of the mark. */}
+        <DropdownMenuContent align="start" width="fit">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Where this applies</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={key(current)} onValueChange={(v) => {
+              const s = options.find((o) => key(o) === v);
+              if (s) pref.moveTo(s);
+            }}>
+              {options.map((s) => (
+                <DropdownMenuRadioItem key={key(s)} value={key(s)}><span className="whitespace-nowrap">{short(s)}</span></DropdownMenuRadioItem>
               ))}
-            </DropdownMenuGroup>
-          </>
-        )}
-        {pref.from && !sameScope(pref.from, { kind: "everywhere" }) && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => pref.clear(pref.from!)}>
-              <Icon name="undo" /> Use the {pref.overrides.some((e) => e.scope.kind === "everywhere") ? "everywhere" : "default"} value here
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          {pref.overrides.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Set differently elsewhere</DropdownMenuLabel>
+                {pref.overrides.map((e) => (
+                  <DropdownMenuItem key={key(e.scope)} onClick={() => pref.clear(e.scope)}>
+                    <span className="min-w-0 flex-1 whitespace-nowrap">
+                      {show(e.value)} · {scopeLabel(e.scope, names)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">Reset</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {note}
+    </span>
   );
 }
 
