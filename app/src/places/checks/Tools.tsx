@@ -4,10 +4,10 @@
 // frame; what they hold is today's until the tools are rebuilt (the briefs' Y-10).
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AppFrameInset, Badge, Button, CodeBlock, ConfirmDialog, EmptyState, ListRow, Skeleton, StatusOrb, type StatusOrbState, toast, useAppFrame } from "@unicron/ui";
+import { AppFrameInset, Badge, Button, CodeBlock, ConfirmDialog, EmptyState, IconTile, ListRow, SectionHeader, Skeleton, StatusOrb, type StatusOrbState, toast, useAppFrame } from "@unicron/ui";
 import { DetailSheet, Fact, SheetSection } from "@/components/DetailSheet";
-import { api, toolJobsQuery, toolsQuery } from "@/lib/engine";
-import { busy, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolJob } from "@/lib/tools";
+import { api, mcpServersQuery, toolJobsQuery, toolsQuery } from "@/lib/engine";
+import { busy, canWords, confirmText, HEALTH_TOOLS, lastRun, offered, outcome, type Offered, type ToolInfo, type ToolJob } from "@/lib/tools";
 import { Gone, ListDetail, useAddressSelection, useBlockInHead } from "@/shared/list-detail";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { ClockTime, metaLine } from "@/shared/ClockTime";
@@ -110,7 +110,7 @@ export function ToolsView({ run }: { run?: string }) {
       list={
         <>
           {/* Tools stands under Library in the sidebar (canvas v66), so its head carries no Checks views. */}
-          <PlaceHead title="Tools" count={tools.data ? list.length : undefined} waiting={blockHere} />
+          <PlaceHead title="Tools" waiting={blockHere} />
           {tools.isPending ? (
             <AppFrameInset>
               <div className="flex flex-col gap-5" aria-busy aria-label="Reading the workspace's tools">
@@ -129,7 +129,8 @@ export function ToolsView({ run }: { run?: string }) {
             </AppFrameInset>
           ) : (
             <AppFrameInset>
-            <ul aria-label="Workspace tools" className="rule-box mb-8 flex flex-col rounded-xl bg-surface-raised py-1">
+            <SectionHeader id="tools-runs" title="Checks you can run" />
+            <ul aria-labelledby="tools-runs" className="rule-box mb-8 flex flex-col rounded-xl bg-surface-raised py-1">
               {list.map((o) => {
                 const last = lastRun(all, o.tool, o.run);
                 const going = busy(all, o.tool);
@@ -165,6 +166,8 @@ export function ToolsView({ run }: { run?: string }) {
             </ul>
             </AppFrameInset>
           )}
+          {tools.data && <Scripts tools={tools.data} />}
+          <McpServers />
           <ConfirmDialog
             open={!!asking}
             onOpenChange={(next) => !next && setAsking(null)}
@@ -188,5 +191,79 @@ export function ToolsView({ run }: { run?: string }) {
         )
       }
     />
+  );
+}
+
+/** A card of rows under its own head, as the canvas lists tools (v66). */
+function Card({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <AppFrameInset>
+      <section aria-labelledby={id} className="flex flex-col pb-8">
+        <SectionHeader id={id} title={title} />
+        <ul aria-labelledby={id} className="rule-box flex flex-col rounded-xl bg-surface-raised py-1">{children}</ul>
+      </section>
+    </AppFrameInset>
+  );
+}
+
+/** The workspace's other tools (each with a `tool.json`), with what they can do. Run from a terminal or an agent. */
+function Scripts({ tools }: { tools: ToolInfo[] }) {
+  const rest = tools.filter((t) => !HEALTH_TOOLS.some((h) => h.tool === t.name));
+  if (rest.length === 0) return null;
+  return (
+    <Card id="tools-scripts" title="Workspace scripts">
+      {rest.map((t) => (
+        <ListRow
+          key={t.name}
+          render={<li />}
+          leading={<IconTile size="s" icon="terminal" />}
+          title={<span className="font-mono">{t.name}</span>}
+          meta={metaLine(t.entry, canWords(t.runs).join(" · "))}
+          detail={t.description ?? undefined}
+        />
+      ))}
+    </Card>
+  );
+}
+
+/**
+ * The MCP servers the workspace's agent settings name: what each runs, or where it is reached.
+ * Read from the settings files only; nothing is started here.
+ */
+function McpServers() {
+  const servers = useQuery(mcpServersQuery);
+  if (servers.isPending) return null;
+  if (servers.isError) {
+    return (
+      <AppFrameInset>
+        <div className="pb-8">
+          <EmptyState tone="critical" overline="MCP servers" title="Couldn't read the agent settings." body={String(servers.error)} actionLabel="Try again" onAction={() => void servers.refetch()} />
+        </div>
+      </AppFrameInset>
+    );
+  }
+  const list = servers.data ?? [];
+  if (list.length === 0) {
+    return (
+      <AppFrameInset>
+        <div className="pb-8">
+          <EmptyState overline="MCP servers" title="No MCP servers." body="Servers named in .mcp.json, .cursor/mcp.json or .claude/settings.json show here." />
+        </div>
+      </AppFrameInset>
+    );
+  }
+  return (
+    <Card id="tools-mcp" title="MCP servers">
+      {list.map((m) => (
+        <ListRow
+          key={`${m.file}#${m.name}`}
+          render={<li />}
+          leading={<IconTile size="s" icon={m.remote ? "api" : "plug"} />}
+          title={<span className="font-mono">{m.name}</span>}
+          meta={metaLine(m.remote ? "Remote" : "Runs on this machine", m.file)}
+          detail={<span className="font-mono [overflow-wrap:anywhere]">{m.detail}</span>}
+        />
+      ))}
+    </Card>
   );
 }

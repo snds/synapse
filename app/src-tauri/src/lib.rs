@@ -251,6 +251,8 @@ const ALLOWED: &[&str] = &[
     "tools",
     "tool_run",
     "tool_jobs",
+    // The MCP servers the workspace's agent settings name (Tools, canvas v66). Read only.
+    "mcp_servers",
     // Import as a new workspace (Stage 3 item 6). A scan starts only with the cost it showed.
     "imports",
     "import_scores",
