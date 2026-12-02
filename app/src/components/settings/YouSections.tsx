@@ -2,7 +2,7 @@ import { THEME_WORDS } from "@/lib/prefs-words";
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Avatar, AvatarFallback, Button, FieldRow, FilterChip, FilterChipGroup, Input, NativeSelect, NativeSelectOption, Switch, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
+import { Avatar, AvatarFallback, Button, FilterChip, FilterChipGroup, Input, NativeSelect, NativeSelectOption, Switch, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { useEffect, useState } from "react";
 import { toast } from "@unicron/ui";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
@@ -97,18 +97,21 @@ export function AppearanceSection() {
   return (
     <SettingsPage title="Appearance" description={`How ${brand.name} looks. Set it once for everywhere, or differently on one device or in one app.`}>
       <Group>
-        <FieldRow label="Theme" rule="none" inset meta={<ScopeMenu label="theme" pref={theme as never} format={(v) => words[String(v)] ?? String(v)} />}>
-          <FilterChipGroup label="Theme" value={theme.value} onValueChange={(v) => theme.set(v as Theme)}>
-            {THEMES.map((t) => (
-              <Tooltip key={t.value}>
-                {/* The chip keeps its own slot name: a tooltip trigger would rename it, and the group finds
-                    its chips by that name to move between them with the arrow keys. */}
-                <TooltipTrigger render={<FilterChip value={t.value} data-slot="filter-chip">{words[t.value]}</FilterChip>} />
-                <TooltipContent>{t.tip}</TooltipContent>
-              </Tooltip>
-            ))}
-          </FilterChipGroup>
-        </FieldRow>
+        <Row label="Theme" description="System follows this computer's light or dark mode."
+          scope={<ScopeMenu label="theme" pref={theme as never} format={(v) => words[String(v)] ?? String(v)} />}
+          control={
+            <FilterChipGroup label="Theme" value={theme.value} onValueChange={(v) => theme.set(v as Theme)}>
+              {THEMES.map((t) => (
+                <Tooltip key={t.value}>
+                  {/* The chip keeps its own slot name: a tooltip trigger would rename it, and the group finds
+                      its chips by that name to move between them with the arrow keys. */}
+                  <TooltipTrigger render={<FilterChip value={t.value} data-slot="filter-chip">{words[t.value]}</FilterChip>} />
+                  <TooltipContent>{t.tip}</TooltipContent>
+                </Tooltip>
+              ))}
+            </FilterChipGroup>
+          }
+        />
         <Row label="Motion" description="Fewer animations, for comfort or focus."
           control={<Switch aria-label="Reduce motion" checked={motion.value === "reduce"} onCheckedChange={(on: boolean) => motion.set(on ? "reduce" : undefined)} />}
           scope={<ScopeMenu label="motion" pref={motion as never} format={(v) => (v === "reduce" ? "Reduced" : "System")} />}

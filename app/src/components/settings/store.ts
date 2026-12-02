@@ -68,7 +68,9 @@ export function usePref<T>(key: string, fallback: T, kinds: ScopeKinds) {
     [key, r.from, r.value, setPref],
   );
   const clear = useCallback((scope: Scope) => setPref({ key, scope, value: undefined }), [key, setPref]);
-  return { ...r, ready, ctx, kinds, target, set, moveTo, clear, at: (s: Scope) => entryAt(entries, key, s) };
+  // What this context would see without its own value: what Reset brings back.
+  const beneath = r.from ? resolve<T>(r.overrides, key, ctx, fallback) : null;
+  return { ...r, beneath, ready, ctx, kinds, target, set, moveTo, clear, at: (s: Scope) => entryAt(entries, key, s) };
 }
 
 /** Everywhere if allowed, else the narrowest that names this context. */
