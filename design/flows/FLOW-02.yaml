@@ -1,0 +1,15 @@
+# J3 Connect a skills repo (docs/plan/18b-journeys.md#j3-connect-a-skills-repo).
+id: FLOW-02
+job: JOB-02
+step_target: 5
+steps:
+  - id: STEP-02.01
+    screen: SCR-sources
+    action: Open the Library and start connecting a source
+  - id: STEP-02.02
+    screen: SCR-sources
+    action: Paste the repo's address and connect it, muted
+    failure: the address isn't a repo
+  - id: STEP-02.03
+    screen: SCR-skills
+    action: Browse its skills and switch three on

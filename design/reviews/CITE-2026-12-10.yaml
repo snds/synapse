@@ -1,0 +1,58 @@
+bundle: 822ccf96c043
+reviewer: "fresh-context subagent, saw only the bundle, 2026-12-10"
+verdicts:
+  - pair: 1
+    screen: SCR-checks
+    insight: INS-0002
+    verdict: supports
+    note: Failing checks are what is waiting on the practitioner, and a fix beside each gives them the context to decide in place, which is what the insight asks for.
+  - pair: 2
+    screen: SCR-checks
+    insight: INS-0003
+    verdict: supports
+    note: Putting raw verdicts and ids behind a Show toggle keeps them one step away and off the first screen, exactly as the insight describes.
+  - pair: 3
+    screen: SCR-harnesses
+    insight: INS-0004
+    verdict: partly
+    note: The insight names hidden hooks as a risk, which showing gates could address, but it says nothing about drawing gates as pause points in a diagram.
+  - pair: 4
+    screen: SCR-harnesses
+    insight: INS-0002
+    verdict: partly
+    note: An agent-proposed harness is something waiting on the practitioner, but the insight does not say such items need their own separate list.
+  - pair: 5
+    screen: SCR-overview
+    insight: INS-0002
+    verdict: supports
+    note: Putting what needs the user above health and projects directly applies "what is waiting on them first".
+  - pair: 6
+    screen: SCR-overview
+    insight: INS-0001
+    verdict: partly
+    note: A newcomer who does not know the domain may misread bare counts, but the insight does not mention counts or warning states.
+  - pair: 7
+    screen: SCR-skills
+    insight: INS-0003
+    verdict: partly
+    note: Hub, spoke and tier are expert taxonomy, so they fit the "on request" idea, but the insight is about ids, hashes, verdicts and history, not grouping or filters.
+  - pair: 8
+    screen: SCR-skills
+    insight: INS-0001
+    verdict: supports
+    note: A user who knows little of harness vocabulary is a direct reason to lead each skill with a plain one-line summary instead of its name or jargon.
+  - pair: 9
+    screen: SCR-sources
+    insight: INS-0004
+    verdict: partly
+    note: The insight lists alert fatigue as a risk, which muting new sources addresses, but it only says the team named the risk and gives no reason for this specific default.
+  - pair: 10
+    screen: SCR-sources
+    insight: INS-0001
+    verdict: unrelated
+    note: The insight is about the user's limited agentic vocabulary and says nothing about showing licence information.
+  - pair: 11
+    screen: SCR-welcome
+    insight: INS-0001
+    verdict: partly
+    note: A newcomer who knows little of agentic workflows needs things explained, but the insight does not establish the need to state consequences before anything changes.

@@ -1,0 +1,32 @@
+# Object model (IA-01). Adopted from docs/plan/18-workspace-layers.md areas and the sidebar.
+objects:
+  - id: OBJ-workspace
+    attributes: [name, files, persona, last check]
+    relationships: [holds OBJ-skill, holds OBJ-harness, holds OBJ-project, draws from OBJ-source]
+    actions: [create, import, merge, switch]
+    volume: typical 1, max 5 per person
+  - id: OBJ-source
+    attributes: [kind, licence, item count, muted, updates waiting]
+    relationships: [supplies OBJ-skill, supplies OBJ-harness]
+    actions: [connect, mute, adopt item, resolve overlap]
+    volume: typical 5, max 50
+  - id: OBJ-skill
+    attributes: [name, summary, token cost, source, directions]
+    relationships: [belongs to OBJ-workspace, comes from OBJ-source]
+    actions: [view, create, edit, switch on or off]
+    volume: typical 100, max 1000
+  - id: OBJ-harness
+    attributes: [name, gates, steps, last run]
+    relationships: [uses OBJ-skill, belongs to OBJ-workspace]
+    actions: [create, view diagram, tune]
+    volume: typical 5, max 50
+  - id: OBJ-check
+    attributes: [name, status, finding, fix]
+    relationships: [checks OBJ-workspace]
+    actions: [view, fix, accept proposal]
+    volume: typical 60, max 300
+  - id: OBJ-project
+    attributes: [name, baton, history]
+    relationships: [belongs to OBJ-workspace]
+    actions: [view, open history]
+    volume: typical 10, max 60

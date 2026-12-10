@@ -1,0 +1,34 @@
+{
+  "ignore": [
+    "corpus",
+    "spikes"
+  ],
+  "design_dir": "design",
+  "results_dir": ".design-harness",
+  "routes": [
+    "/",
+    "/agents",
+    "/coordination",
+    "/devices",
+    "/draft",
+    "/graph",
+    "/harnesses",
+    "/health",
+    "/history",
+    "/import",
+    "/import/holding",
+    "/library",
+    "/merge",
+    "/personas",
+    "/projects",
+    "/search",
+    "/settings",
+    "/skill",
+    "/skills",
+    "/sources",
+    "/start",
+    "/welcome",
+    "/workspace"
+  ],
+  "start": "npm --prefix app run dev"
+}
