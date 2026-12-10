@@ -1,0 +1,4 @@
+# The context digest is kept; evaluator output is rebuilt on every run.
+*
+!.gitignore
+!context.md

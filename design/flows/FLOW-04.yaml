@@ -1,0 +1,15 @@
+# J7 Keeping it healthy (docs/plan/18b-journeys.md#j7-keeping-it-healthy), steps 1 and 3.
+id: FLOW-04
+job: JOB-04
+step_target: 4
+steps:
+  - id: STEP-04.01
+    screen: SCR-overview
+    action: See what needs you on the Overview
+  - id: STEP-04.02
+    screen: SCR-checks
+    action: Open the failing checks
+  - id: STEP-04.03
+    screen: SCR-checks
+    action: Open the fixes waiting and review one
+    failure: a fix can't be applied

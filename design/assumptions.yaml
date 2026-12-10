@@ -1,0 +1,30 @@
+# Named guesses (UR-03, UR-04, UR-14 to UR-16). Rows 3-5 of PROJECT.md's Knowns & unknowns, plus the
+# design's own guesses. Drafted 2026-12-10; only a person confirms one.
+assumptions:
+  - id: ASM-0001
+    statement: People want a separate workspace manager beside Warpcore, not one app that does both
+    owner: Sean
+    test_method: P1 test of Warpcore with Synapse
+    sample: 5 people outside the team who use AI agents
+    pass_rule: 4 of 5 say which app does what without help
+    test_by: 2027-02-28
+    status: open
+    source: PROJECT.md (Knowns & unknowns, row 3); D277
+  - id: ASM-0002
+    statement: A newcomer can act on the Overview without reading any term of the trade
+    owner: Sean
+    test_method: 5-second test plus first-click test on the Overview
+    sample: 5 P1 people who have not seen the app
+    pass_rule: 4 of 5 say what needs them and click the right thing first
+    test_by: 2027-02-28
+    status: open
+    source: docs/personas.md (P1)
+  - id: ASM-0003
+    statement: The sidebar's place names read clearly to a newcomer (Library, Knowledge, Checks, Harnesses)
+    owner: Sean
+    test_method: card sort of the place names against the journeys' areas
+    sample: 5 P1 people
+    pass_rule: 4 of 5 place each area under the name the app uses
+    test_by: 2027-02-28
+    status: open
+    source: app/src/shell/nav.ts (PLACES)

@@ -1,0 +1,11 @@
+# J4 Make a harness (docs/plan/18b-journeys.md#j4-make-a-harness).
+id: FLOW-03
+job: JOB-03
+step_target: 4
+steps:
+  - id: STEP-03.01
+    screen: SCR-harnesses
+    action: Open Harnesses and pick one
+  - id: STEP-03.02
+    screen: SCR-harnesses
+    action: See its diagram and its last run

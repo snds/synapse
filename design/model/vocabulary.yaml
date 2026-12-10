@@ -1,0 +1,24 @@
+# Controlled vocabulary (CD-01, CD-13). Drafted 2026-12-10 from app/src/shell/nav.ts and docs/personas.md:
+# the newcomer is never asked to judge a file, a hash or a manifest, so those words stay behind details.
+terms:
+  - term: "Workspace"
+    banned: ["vault", "brain"]
+    source: INS-0001
+  - term: "Skill"
+    banned: ["SKILL.md", "frontmatter"]
+    source: INS-0001
+  - term: "Source"
+    banned: ["upstream", "remote"]
+    source: INS-0001
+  - term: "Check"
+    banned: ["lint", "validator"]
+    source: INS-0001
+  - term: "Harness"
+    banned: []
+    source: INS-0001
+  - term: "Fix"
+    banned: ["remediation"]
+    source: INS-0001
+  - term: "Details"
+    banned: ["manifest", "hash", "lockfile"]
+    source: INS-0003

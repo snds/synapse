@@ -1,0 +1,44 @@
+# Jobs (P2, G0), one per journey in docs/plan/18b-journeys.md. Each serves an intent item (INT-02).
+jobs:
+  - id: JOB-01
+    situation: When I start with agents and have no workspace
+    motivation: I want a sensible workspace without learning the jargon
+    outcome: so my agents know my setup from the first session
+    roles: [ROLE-newcomer]
+    cites: [INS-0001, INS-0004]
+    serves: [INT-03, INT-05]
+  - id: JOB-02
+    situation: When I find a promising skills repo
+    motivation: I want to take only what I need, safely
+    outcome: so I gain skills with no duplicates or hidden hooks
+    roles: [ROLE-practitioner, ROLE-expert]
+    cites: [INS-0004]
+    serves: [INT-04]
+  - id: JOB-03
+    situation: When I want agents' work held to a standard
+    motivation: I want to make a harness from a sentence and see how it flows
+    outcome: so bad work stops at the right gate
+    roles: [ROLE-practitioner]
+    cites: [INS-0004]
+    serves: [INT-01, INT-08]
+  - id: JOB-04
+    situation: When my workspace has been in daily use for a while
+    motivation: I want it to improve instead of rot, with no agent running
+    outcome: so agents keep finding the right thing
+    roles: [ROLE-newcomer, ROLE-practitioner]
+    cites: [INS-0002, INS-0004]
+    serves: [INT-01, INT-02, INT-07]
+  - id: JOB-05
+    situation: When I already have a large workspace of my own
+    motivation: I want to bring it in safely and keep what works
+    outcome: so nothing I built is lost
+    roles: [ROLE-practitioner, ROLE-expert]
+    cites: [INS-0004]
+    serves: [INT-08]
+  - id: JOB-06
+    situation: When I need detail behind a finding or a change
+    motivation: I want the ids, raw verdicts and history one step away
+    outcome: so I can check the tool's judgment
+    roles: [ROLE-expert]
+    cites: [INS-0003]
+    serves: [INT-05]

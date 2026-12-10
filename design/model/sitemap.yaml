@@ -1,0 +1,141 @@
+# Sitemap (IA-02, IA-10). Adopted 2026-12-10 from app/src/router.tsx and app/src/shell/nav.ts (PLACES,
+# LABELS). Coordination and Devices move to Warpcore in phase L8 (D277); they stay listed while built.
+nav:
+  - id: NAV-home
+    route: "/"
+    label: "Overview"
+    serves: JOB-04
+    parent: null
+    label_source: ASM-0003
+  - id: NAV-graph
+    route: "/graph"
+    label: "Graph"
+    serves: JOB-06
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-sources
+    route: "/sources"
+    label: "Library"
+    serves: JOB-02
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-skills
+    route: "/skills"
+    label: "Skills"
+    serves: JOB-02
+    parent: NAV-sources
+    label_source: ASM-0003
+  - id: NAV-skill
+    route: "/skill"
+    label: "Skill"
+    serves: JOB-02
+    parent: NAV-skills
+    label_source: ASM-0003
+  - id: NAV-harnesses
+    route: "/harnesses"
+    label: "Harnesses"
+    serves: JOB-03
+    parent: NAV-sources
+    label_source: ASM-0003
+  - id: NAV-knowledge
+    route: "/library"
+    label: "Knowledge"
+    serves: JOB-04
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-draft
+    route: "/draft"
+    label: "New draft"
+    serves: JOB-04
+    parent: NAV-knowledge
+    label_source: ASM-0003
+  - id: NAV-checks
+    route: "/health"
+    label: "Checks"
+    serves: JOB-04
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-workspace
+    route: "/workspace"
+    label: "Workspace"
+    serves: JOB-04
+    parent: NAV-knowledge
+    label_source: ASM-0003
+  - id: NAV-personas
+    route: "/personas"
+    label: "Personas"
+    serves: JOB-01
+    parent: NAV-settings
+    label_source: ASM-0003
+  - id: NAV-projects
+    route: "/projects"
+    label: "Projects"
+    serves: JOB-04
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-devices
+    route: "/devices"
+    label: "Devices"
+    serves: JOB-04
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-history
+    route: "/history"
+    label: "History"
+    serves: JOB-06
+    parent: NAV-projects
+    label_source: ASM-0003
+  - id: NAV-coordination
+    route: "/coordination"
+    label: "Coordination"
+    serves: JOB-06
+    parent: NAV-projects
+    label_source: ASM-0003
+  - id: NAV-agents
+    route: "/agents"
+    label: "Agents"
+    serves: JOB-01
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-settings
+    route: "/settings"
+    label: "Settings"
+    serves: JOB-04
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-search
+    route: "/search"
+    label: "Search"
+    serves: JOB-06
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-welcome
+    route: "/welcome"
+    label: "Welcome"
+    serves: JOB-01
+    parent: null
+    label_source: ASM-0003
+  - id: NAV-start
+    route: "/start"
+    label: "New workspace"
+    serves: JOB-01
+    parent: NAV-welcome
+    label_source: ASM-0003
+  - id: NAV-import
+    route: "/import"
+    label: "Imports"
+    serves: JOB-05
+    parent: NAV-home
+    label_source: ASM-0003
+  - id: NAV-holding
+    route: "/import/holding"
+    label: "Holding area"
+    serves: JOB-05
+    parent: NAV-import
+    label_source: ASM-0003
+  - id: NAV-merge
+    route: "/merge"
+    label: "Import into this workspace"
+    serves: JOB-05
+    parent: NAV-import
+    label_source: ASM-0003

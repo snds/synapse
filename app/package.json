@@ -14,7 +14,8 @@
     "test": "node --import ./scripts/test-resolve.mjs --test \"src/lib/*.test.ts\" \"src/shared/**/*.test.ts\" \"src/places/**/*.test.ts\" \"src/shell/**/*.test.ts\"",
     "a11y": "node scripts/a11y.mjs",
     "contrast": "unicron-contrast src/app-extension.css --exceptions src/contrast-exceptions.json",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "measure": "node scripts/measure.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",
