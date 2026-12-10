@@ -1,0 +1,15 @@
+# J1 First workspace (docs/plan/18b-journeys.md#j1-first-workspace), the steps inside Synapse.
+id: FLOW-01
+job: JOB-01
+step_target: 6
+steps:
+  - id: STEP-01.01
+    screen: SCR-welcome
+    action: Choose to start a new workspace
+  - id: STEP-01.02
+    screen: SCR-start
+    action: Answer the interview
+  - id: STEP-01.03
+    screen: SCR-start
+    action: See the files it will write, then write them
+    failure: the folder can't be written

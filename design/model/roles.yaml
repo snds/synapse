@@ -1,0 +1,24 @@
+# Role matrix (IA-11). From docs/personas.md (Sean, 2026-10-28).
+roles:
+  - id: ROLE-newcomer
+    label: P1, a moderately technical early AI user, new to agentic workflows
+    can:
+      OBJ-workspace: [view, create, import]
+      OBJ-check: [view, fix]
+      OBJ-source: [view, connect]
+  - id: ROLE-practitioner
+    label: P2, a practitioner who knows some agentic workflows (Sean today)
+    can:
+      OBJ-workspace: [view, create, import, organise]
+      OBJ-check: [view, fix, accept proposal]
+      OBJ-source: [view, connect, adopt, mute]
+      OBJ-skill: [view, create, edit]
+      OBJ-harness: [view, create, tune]
+  - id: ROLE-expert
+    label: P3, an AI researcher or engineer
+    can:
+      OBJ-workspace: [view, create, import, organise]
+      OBJ-check: [view, fix, accept proposal, see raw verdicts]
+      OBJ-source: [view, connect, adopt, mute, resolve overlap]
+      OBJ-skill: [view, create, edit]
+      OBJ-harness: [view, create, tune]

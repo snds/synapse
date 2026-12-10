@@ -1,0 +1,39 @@
+bundle: 4326dabc3008
+reviewer: "fresh-context subagent, saw only the bundle, 2026-12-10"
+verdicts:
+  - screen: SCR-checks
+    verdict: serves
+    against: [INT-01, INT-07, INT-08, INT-05, INT-06]
+    note: >-
+      Findings are grouped as "Synapse can fix", "An agent can fix" and "Needs your decision". The fix is shown as a one-line diff and only goes in after you press "Draft fix" and review it. The check id (frontmatter.portable) and the 24-run trend stay in the detail panel, so the expert's detail is one step away.
+      Risk for INT-06: the headline "Frontmatter values YAML readers read differently" and the diff review ask a newcomer to judge a file. The crawl can't show whether hover meanings exist.
+  - screen: SCR-harnesses
+    verdict: drifts
+    against: [INT-05, INT-06, INT-07]
+    note: >-
+      Decisions waiting on you and the agent proposal come first (INT-07). But the main surface is a dense five-column table of raw ids such as "review.context · built in", "values.on-token" and "+3 more". It uses unexplained terms ("gates", "checkers", "by a judge", "Can't read", "Muted"), so expert detail sits up front, not one step away.
+      The job says "see how it flows", but nothing shows a flow; only "New harness" hints at making one from a sentence. The sidebar has a "Devices" item, which points at a non-goal (INT-10, INT-24).
+  - screen: SCR-overview
+    verdict: serves
+    against: [INT-07, INT-01, INT-10, INT-24]
+    note: >-
+      "Needs you · 3" comes first, with in-place Review and Decide buttons and the line "Nothing changes until you approve exactly what will change". Health tiles and project next steps follow. This matches the job of keeping the workspace from rotting with no agent.
+      Watch two things. The "Devices" nav item and "Runs to decide" edge toward device pairing and the session board, which are non-goals. The sidebar shows "Checks 1" while the page shows "6 failing" (it may be the sample).
+  - screen: SCR-skills
+    verdict: drifts
+    against: [INT-04, INT-06, INT-05, INT-02]
+    note: >-
+      As built, this is a catalogue of your own skills. Its tier words (foundation, hub, spoke, cross-cutting, "Load chain", "Triggers") have no visible explanation. The detail panel also shows broken wrapping ("Non e", "Passi ng").
+      The stated job (INT-04: take only what you need from a repo, safely, with no duplicates or hidden hooks) is not served here, since there is no source, risk or duplicate signal. The "Make a new skill" task has no visible control. The load chain does support INT-02.
+  - screen: SCR-sources
+    verdict: serves
+    against: [INT-04, INT-07, INT-05]
+    note: >-
+      The overlap comes first: "3 copies of figma-use do the same job … Choose the one agents load", with Resolve and Later buttons. Each source shows its licence, how many of its items are in use, updates and muted state. This directly serves taking other people's skills without risk or duplicates.
+      Minor: "Listener", "Drift" and "Order" are unexplained terms (INT-06). The screen's title is "Sources", while the bundle names it Library.
+  - screen: SCR-welcome
+    verdict: serves
+    against: [INT-03, INT-05, INT-08, INT-06]
+    note: >-
+      It is short and plain ("Connect your agents", "Connect 1 app", "Not now"), with no jargon to learn, so it suits a newcomer.
+      Two cautions. "Keep them connected" lets Synapse write into new apps by itself every 5 minutes. The screen offers a way to turn it off, but it doesn't promise a notice or undo for each write (INT-08). "A block in 1 rules file" and an unexplained "Sign in" lean on file knowledge. The brief's "Start a new workspace" task isn't visible as built, though the sample may already have had a workspace open.

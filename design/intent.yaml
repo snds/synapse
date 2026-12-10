@@ -1,0 +1,95 @@
+# What Synapse is for (gate PI, checks INT-01 and INT-02). The design harness measures the project
+# against this. Drafted by an agent on 2026-12-10 from the sources named on each line (origin: inferred).
+# Only Sean confirms it (`design-harness.py confirm`), and only a person changes it after that.
+# Every measure and date here is a draft too: Sean decides them.
+origin: inferred
+owner: Sean
+concept:
+  is: A desktop app and tray service that keeps an AI workspace (memory, rules, skills, tools, harnesses) visible, healthy and in the right shape for agents, with no agent needed to run its checks
+  kind: a manager for an AI workspace
+  is_not:
+    - id: INT-21
+      statement: A runner or coordinator of agents
+      instead: Warpcore runs and coordinates agents; Synapse keeps the workspace they read
+      source: docs/plan/decisions.md#d277; PROJECT.md (Out of scope)
+    - id: INT-22
+      statement: An agent or a chat app
+      instead: it works with no agent; a connected agent adds judgment
+      source: README.md ("No agent needed"); PROJECT.md (Problem & audience)
+    - id: INT-23
+      statement: A store of its own that hides the files
+      instead: plain files that agents, editors and Obsidian read and write
+      source: README.md ("Plain files")
+    - id: INT-24
+      statement: A phone app or hosted relay for other people
+      instead: later, after the split (phase L8); devices and pairing move to Warpcore
+      source: PROJECT.md (Out of scope & later)
+  source: PROJECT.md; README.md; docs/plan/decisions.md#d277
+outcomes:
+  - id: INT-01
+    statement: A workspace kept in shape by checks alone stays usable for agents
+    for: [ROLE-newcomer, ROLE-practitioner]
+    measure: The two-week trial (X19) ends with at least one accepted proposal and findings trending down
+    by: 2027-01-31
+    source: PROJECT.md (Knowns & unknowns, row 2); docs/plan/18b-journeys.md#j7-keeping-it-healthy
+  - id: INT-02
+    statement: An agent reaches the right file in fewer tokens from Synapse's directions
+    for: [ROLE-practitioner, ROLE-expert]
+    measure: Health's routing suite stays at or above the X10 result
+    by: 2027-01-31
+    source: PROJECT.md (Knowns & unknowns, row 1)
+  - id: INT-03
+    statement: Someone new to agents starts a workspace without learning the jargon
+    for: [ROLE-newcomer]
+    measure: J1 done in 15 minutes or less, with at least one app wired
+    by: 2027-02-28
+    source: docs/plan/18b-journeys.md#j1-first-workspace; docs/personas.md
+  - id: INT-04
+    statement: Other people's skills and tools are used without risk or duplicates
+    for: [ROLE-practitioner, ROLE-expert]
+    measure: Every adopted item's licence visible and its adoption revertible exactly
+    by: 2027-02-28
+    source: docs/plan/18b-journeys.md#j3-connect-a-skills-repo
+principles:
+  - id: INT-05
+    statement: Design for the newcomer first, make sure the practitioner never waits, and keep the expert's detail one step away
+    source: docs/personas.md (TL;DR)
+  - id: INT-06
+    statement: Every term of the trade carries its meaning on hover; nothing asks a newcomer to judge a file, a hash or a manifest
+    source: docs/personas.md (What each needs from a screen, P1)
+  - id: INT-07
+    statement: What is waiting on you comes first, with the context to decide in place
+    source: docs/personas.md (P2)
+  - id: INT-08
+    statement: Every change Synapse makes has a notice and a rule it served, and can be undone
+    source: docs/plan/18b-journeys.md#j7-keeping-it-healthy (step 2); #j3 (step 4)
+  - id: INT-09
+    statement: The chat stays silent unless opened
+    source: docs/plan/18b-journeys.md#j2-blank-workspace
+non_goals:
+  - id: INT-10
+    statement: Running or hosting agents, the session board, locks between sessions, device pairing, phone approvals
+    source: PROJECT.md (Out of scope, D277, Warpcore D14)
+  - id: INT-11
+    statement: Choosing the public name before a trademark check
+    source: PROJECT.md (Later, D37, D43)
+constraints:
+  - id: INT-12
+    statement: Desktop app and tray for Mac and Windows; plain files as the store
+    source: PROJECT.md; README.md
+  - id: INT-13
+    statement: Unicron components and tokens; APCA Bronze contrast gate
+    source: app/scripts/a11y.mjs (gate notes); app/README.md
+  - id: INT-14
+    statement: Sean's workspace snapshot never stored in this repo
+    source: README.md (corpus/)
+audience:
+  - role: ROLE-newcomer
+    order: 1
+    owner_is_one: false
+  - role: ROLE-practitioner
+    order: 2
+    owner_is_one: true
+  - role: ROLE-expert
+    order: 3
+    owner_is_one: false
