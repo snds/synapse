@@ -16,7 +16,11 @@ const steps = (...all) => `(async () => { let n = 0; for (const step of [${all.m
 
 /** Focus put down, as after a pointer press: the script's press leaves a focus ring and its tooltip on the control. */
 const AT_REST = `(document.activeElement?.blur(), true)`;
-const SWITCHER = "[data-slot=app-frame-switcher] button";
+/**
+ * The workspace switcher: the sidebar's own dropdown since the redesign (Sidebar.tsx,
+ * WorkspaceSwitcher), found by its screen-reader words. Script that presses it.
+ */
+const OPEN_SWITCHER = `(() => { const b = [...document.querySelectorAll("[data-slot=app-frame-sidebar] button")].find((x) => x.textContent.includes("switch or add a workspace")); if (!b) return false; b.click(); return true; })()`;
 const menuItem = (label) => `[...document.querySelectorAll("[role=menuitem]")].find((x) => x.textContent.trim().startsWith(${JSON.stringify(label)}))`;
 const desktop = (screen, drawn) => ({ area: "shell", screen, only: ["desktop"], ...(drawn ? { drawn: ["desktop"] } : {}) });
 
@@ -67,15 +71,15 @@ export default [
     open: until(`!document.querySelector("main [data-slot=needs-you]") && [...document.querySelectorAll("[data-slot=app-frame-sidebar] a")].some((a) => /to review|waiting on you/.test(a.getAttribute("aria-label") ?? a.textContent))`),
     sean: desktop("needs-you-counts"),
   },
-  { name: "Shell: workspace menu", route: "/", minWidth: 1024, open: steps(press(SWITCHER), until(`!!${menuItem("Imports")}`)), sean: desktop("workspace-menu") },
+  { name: "Shell: workspace menu", route: "/", minWidth: 1024, open: steps(OPEN_SWITCHER, until(`!!${menuItem("Imports")}`)), sean: desktop("workspace-menu") },
   {
     name: "Shell: add a workspace",
     route: "/",
     minWidth: 1024,
-    open: steps(press(SWITCHER), until(`!!${menuItem("Add a workspace")}`), `(${menuItem("Add a workspace")}.click(), true)`, until(`!!${menuItem("New workspace")}`)),
+    open: steps(OPEN_SWITCHER, until(`!!${menuItem("Add a workspace")}`), `(${menuItem("Add a workspace")}.click(), true)`, until(`!!${menuItem("New workspace")}`)),
     sean: desktop("add-workspace"),
   },
-  { name: "Shell: sidebar collapsed", route: "/", minWidth: 1024, open: steps(press("button[aria-label='Collapse sidebar']"), until(`!!document.querySelector("[data-slot=app-frame-sidebar][data-state=rail]")`), AT_REST), sean: desktop("rail") },
+  { name: "Shell: sidebar collapsed", route: "/", minWidth: 1024, open: steps(press("button[aria-label='Hide sidebar']"), until(`!!document.querySelector("[data-slot=app-frame-sidebar][data-state=rail]")`), AT_REST), sean: desktop("rail") },
   { name: "Shell: keys list", route: "/", open: steps(`(document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true })), true)`, until(`[...document.querySelectorAll("[role=dialog] h2")].some((h) => h.textContent.trim() === "Keys")`)), sean: desktop("keys") },
   // Medium width: the sidebar is its rail, and expanding it lays the full sidebar over the content as a drawer.
   {
