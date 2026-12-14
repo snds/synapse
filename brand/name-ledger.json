@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-12-02",
+ "updated": "2026-12-10",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -12,6 +12,14 @@
    "path": ".codex/config.toml",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": ".design-harness/context.md",
+   "kinds": {
+    "mention": 8,
+    "path": 5
    }
   },
   {
@@ -1989,6 +1997,13 @@
   },
   {
    "root": "repo",
+   "path": "design/assumptions.yaml",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "design/figma-kit/README.md",
    "kinds": {
     "mention": 3,
@@ -2001,6 +2016,70 @@
    "kinds": {
     "mention": 2,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/flows/FLOW-01.yaml",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/intent.yaml",
+   "kinds": {
+    "mention": 1,
+    "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/reviews/INTENT-2026-12-10.yaml",
+   "kinds": {
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/screens/SCR-checks/brief.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/screens/SCR-harnesses/brief.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/screens/SCR-overview/brief.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/screens/SCR-skills/brief.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/screens/SCR-sources/brief.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "design/screens/SCR-welcome/brief.md",
+   "kinds": {
+    "mention": 1
    }
   },
   {
