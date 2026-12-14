@@ -48,8 +48,8 @@ sy-write = { path = "../sy-write" }
 tempfile = "3.27.0"
 # rmcp runs on tokio; the MCP server uses one current-thread runtime.
 tokio = { version = "1.53.3", features = ["rt", "io-std", "io-util", "macros", "time"] }
-tao = "0.37"
-tray-icon = "0.25"
+tao = "0.38"
+tray-icon = "0.27"
 ts-rs = "12.0.1"
 # The agent bridge talks to Ollama on this machine (L1.2).
 ureq = { version = "3", default-features = false, features = ["json"] }
