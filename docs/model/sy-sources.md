@@ -14,23 +14,23 @@
 
 | Command | Method | Effect |
 |---|---|---|
-| `list <ws>` | `sources_list` | reads |
-| `items <ws> <source>` | `sources_items` | reads |
+| `list <ws>` | `sources_lock` | reads |
+| `items <ws> <source>` | `sources_offered` | reads |
 | `connect <ws> <location> [--kind K] [--ref R]` | `sources_connect` | proposes |
 | `adopt <ws> <source> <item> [--link] [--place P]` | `adopt_preview` | reads (the gate) |
 | `adopt … --hash H [--consent A,B]` | `adopt_propose` | proposes |
 | `park`, `unpark`, `archive`, `restore`, `purge`, `refetch <ws> <source> <item>` | `sources_park` … `sources_delete`, `sources_refetch` | proposes |
 | `forget <ws> <source> <item> <name>` | `sources_forget` | proposes |
 | `disconnect <ws> <source> [--linked snapshot\|archive]` | `sources_disconnect` | proposes |
-| `listen <ws> [--all]` | `sources_listen` | proposes updates |
+| `listen <ws> [--all]` | `sources_check` | proposes updates |
 | `drift <ws>` | `sources_drift` | reads |
 | `export <ws> [--formats …]` | `sources_export` | proposes |
 | `scan <ws> [--no-claude]` | `sources_scan` | proposes |
 | `proposals <ws>` | `proposals` | reads |
-| `apply <ws> <id>`, `undo <ws> <id>` | `proposal_apply`, `proposal_undo` | writes |
+| `apply <ws> <id>`, `undo <ws> <id>` | `apply`, `undo` | writes |
 
 Add `--json` to any command for its full answer.
 
 ## MCP
 
-`sy-sources mcp <workspace>` serves each method as a tool on stdio. Reading tools are marked `readOnlyHint`. Tools that save a proposal are neither read-only nor destructive, since they write nothing in the workspace. `proposal_apply` and `proposal_undo` are `destructiveHint`, so an agent host asks the person first.
+`sy-sources mcp <workspace>` serves each method as a tool on stdio. Reading tools are marked `readOnlyHint`. Tools that save a proposal are neither read-only nor destructive, since they write nothing in the workspace. `apply` and `undo` are `destructiveHint`, so an agent host asks the person first.
