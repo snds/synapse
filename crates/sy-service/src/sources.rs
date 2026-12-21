@@ -629,6 +629,58 @@ pub fn disconnect(
     }))
 }
 
+/// Claude Code's plugin settings on this device, or none when it has neither file.
+fn claude_plugins() -> Option<sy_model::sources::migrate::ClaudePlugins> {
+    let home = directories::UserDirs::new()?.home_dir().join(".claude");
+    let read = |p: std::path::PathBuf| {
+        sy_model::text::read_to_string_capped(p)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    };
+    let settings = read(home.join("settings.json"));
+    let known = read(home.join("plugins").join("known_marketplaces.json"));
+    (settings.is_some() || known.is_some()).then(|| {
+        sy_model::sources::migrate::ClaudePlugins::from_files(settings.as_ref(), known.as_ref())
+    })
+}
+
+/// `sources_scan {claude?}`: one proposal that records where the workspace's items came from:
+/// items that name their origin become pinned copies, their repositories connected (muted), and
+/// Claude Code's plugin settings on this device are carried in (`claude: false` leaves them out).
+/// `unknown` lists items with no origin, treated as the person's own; `hints` names other tools'
+/// records that could be connected as sources. `proposal` is null when there is nothing new.
+pub fn scan(
+    root: &Path,
+    cx: &sy_source::Context,
+    store: Option<&Store>,
+    params: &Value,
+) -> Result<Value, String> {
+    let lock = sy_write::sources::read(root)?.unwrap_or_default();
+    let claude = match params.get("claude").and_then(Value::as_bool) {
+        Some(false) => None,
+        _ => claude_plugins(),
+    };
+    let plan = sy_source::readback::scan(root, &lock, claude.as_ref(), &today(), cx)?;
+    let saved = match &plan.proposal {
+        Some(p) => Some(save(
+            root,
+            store,
+            p,
+            "Reading origin back (skill sources).",
+        )?),
+        None => None,
+    };
+    Ok(json!({
+        "proposal": saved,
+        "found": plan.found,
+        "connected": plan.connected,
+        "unknown": plan.unknown,
+        "no_commit": plan.no_commit,
+        "hints": plan.hints,
+        "notes": plan.notes,
+    }))
+}
+
 /// `sources_export {formats?}`: one proposal that lists adopted items in `skills-lock.json`, the
 /// Claude marketplace and `apm.yml` (or the formats named: `skills-lock`, `marketplace`, `apm`),
 /// adding to files that exist and never changing what they already list. `proposal` is null when
@@ -1120,6 +1172,7 @@ pub fn call(
         "sources_disconnect" => disconnect(&root, &cx, store, params),
         "sources_refetch" => refetch(&root, &cx, store, params),
         "sources_export" => export(&root, store, params),
+        "sources_scan" => scan(&root, &cx, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)
         }
