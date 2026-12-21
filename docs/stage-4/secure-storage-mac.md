@@ -27,7 +27,7 @@ bare `sy-access` gets `-34018`, and `sy-access status` says so.
    design.snds.sy.access" and saves it in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`.
 5. Keep the project. Free-team profiles last about a week. When one runs out, macOS won't start the
    bundle, and every door hands out nothing and says why (S12). Open this project, build it again,
-   then repeat step 2 below.
+   then repeat step 2 below. Or let the daily renewal do it (below, "Renewing by itself").
 
 ## 2. Build and sign the bundle
 
@@ -78,6 +78,27 @@ Secure Enclave key"`.
 **Not tried yet:** the employer class. Its Secure Enclave key asks for Touch ID or your password
 before it opens, then stays open for 8 hours. D110 refuses employer identities before any token is
 read, so this path waits for the signature check (SP2) and your word.
+
+## Renewing by itself
+
+`scripts/renew-access.py` does step 1.5 and steps 2–3 for you when the installed profile has 3 days
+or less left. It builds the Xcode project with `xcodebuild -allowProvisioningUpdates` (no prompt
+while Xcode is signed in to your Apple account), then signs the **installed** `sy-access` again with
+the new profile. It never builds from the repo: it checks that the new program, signature removed,
+is byte for byte the installed one. Then it carries the admin entry forward
+(`register admin <installed> --next <new>`, [D202](../plan/decisions.md#d202)), swaps the bundle in,
+restarts the access process, and checks `status`. If the new bundle won't start, the old one goes
+back. A failure posts a macOS notification.
+
+```bash
+python3 scripts/renew-access.py --xcode-project "$HOME/Desktop/access/access.xcodeproj" --dry-run
+python3 scripts/renew-access.py timer on --xcode-project "$HOME/Desktop/access/access.xcodeproj"
+```
+
+`--dry-run` does everything up to the carry-forward and changes nothing installed. `timer on` runs
+it daily at 11:17 and at login (log: `~/Library/Logs/design.snds.sy.access-renew.log`); `timer off`
+removes it. The carry-forward edits `helpers.json` without you, so turning the timer on is your
+call. It has D202's residual: whoever can edit this script can change what it carries forward.
 
 ## Undo
 

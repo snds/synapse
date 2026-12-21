@@ -146,13 +146,34 @@ def main(argv: list[str]) -> int:
         print(f"bundle-access: {binary} isn't there; build it first (cargo build --release -p sy-access)",
               file=sys.stderr)
         return 2
+    try:
+        app, path, prof, ident = make_bundle(binary, out, app_name(), version())
+    except BundleError as e:
+        print(f"bundle-access: {e}", file=sys.stderr)
+        return e.code
+    exp = prof["ExpirationDate"]
+    print(f"made {app}, signed with {ident.split(':')[0]}; its profile ({path.name}) lasts until "
+          f"{exp:%Y-%m-%d}")
+    return 0
+
+
+class BundleError(Exception):
+    """Why no bundle was made, with the exit code main gives it."""
+
+    def __init__(self, message: str, code: int = 2):
+        super().__init__(message)
+        self.code = code
+
+
+def make_bundle(binary: Path, out: Path, name: str, ver: str) -> tuple[Path, Path, dict, str]:
+    """Lay out, sign and verify the bundle. Returns the app, its profile's path and contents, and the
+    signing identity's name. scripts/renew-access.py makes its bundle through this too."""
     found = find_profile(datetime.datetime.now(datetime.timezone.utc))
     if not found:
-        print(f"bundle-access: no unexpired provisioning profile for {BUNDLE_ID}. Make one in Xcode "
-              "(docs/stage-4/secure-storage-mac.md, step 1), then run this again.", file=sys.stderr)
-        return 2
+        raise BundleError(f"no unexpired provisioning profile for {BUNDLE_ID}. Make one in Xcode "
+                          "(docs/stage-4/secure-storage-mac.md, step 1), then run this again.")
     path, prof = found
-    app = lay_out(out, binary, path, app_name(), version())
+    app = lay_out(out, binary, path, name, ver)
     sm = sign_mac()
     sha, ident = sm.pick()
     with tempfile.NamedTemporaryFile("wb", suffix=".plist", delete=False) as f:
@@ -164,12 +185,8 @@ def main(argv: list[str]) -> int:
         ent_path.unlink(missing_ok=True)
     r = subprocess.run(["codesign", "--verify", "--strict", str(app)], capture_output=True, text=True)
     if r.returncode:
-        print(f"bundle-access: the bundle doesn't verify: {r.stderr.strip()}", file=sys.stderr)
-        return 1
-    exp = prof["ExpirationDate"]
-    print(f"made {app}, signed with {ident.split(':')[0]}; its profile ({path.name}) lasts until "
-          f"{exp:%Y-%m-%d}")
-    return 0
+        raise BundleError(f"the bundle doesn't verify: {r.stderr.strip()}", 1)
+    return app, path, prof, ident
 
 
 def self_test() -> int:
