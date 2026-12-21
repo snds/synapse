@@ -69,3 +69,16 @@ None of them is live (LS3).
 - **Evidence.** Overlap's evidence map (loads, verdicts) is still empty, so members rank by the order of preference alone.
 - **The workspace is pinned first** in SY-23; unpinning it is not built.
 - **Unicron parts:** Tree Row (G3) and Candidate Card (G12) are not in the app's Unicron build. The tree is a Table with switches, and each candidate is a Tile.
+
+## Origin inside each copy
+
+A copied item names where it came from inside itself, so the link survives leaving Synapse or Warpcore (`sy_model::sources::origin`). The field names match the Workspace project's skill field contract 3.0.
+
+| Kind | Where | Fields |
+|---|---|---|
+| Skill | `SKILL.md`'s `metadata` map | `source-repository`, `source-path`, `source-commit`; the licence in the top-level `license` |
+| Plugin | `.claude-plugin/plugin.json` | `repository`, `homepage`, `license` |
+| Another kind, one Markdown file with front matter | its front matter | the same three, and `license` |
+| Another kind, a folder | a `.source.json` sidecar | the same three, and `license` |
+
+It's written when an item is adopted, updated, snapshotted on disconnect, fetched again, or seeded into a new workspace. A field the upstream author already wrote is never overwritten, and a local folder source writes nothing. The pin still matches: a copy is checked with and without these whole lines, so only a real edit shows as drift.

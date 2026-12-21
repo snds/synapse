@@ -22,6 +22,7 @@
 //!   items that do the same job. The switch and order rules are applied by `sy_index::sources`.
 
 pub mod migrate;
+pub mod origin;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
@@ -593,12 +594,42 @@ impl LockEntry {
         }
         let found = content_hash(&at)?;
         Ok(
-            if found == self.hash || hashes_without_ids(&at)?.contains(&self.hash) {
+            if found == self.hash
+                || hashes_without_ids(&at)?.contains(&self.hash)
+                || self.matches_without_origin(&at)?
+            {
                 HashCheck::Matches
             } else {
                 HashCheck::Differs { found }
             },
         )
+    }
+
+    /// True when the copy at `at` is its pinned bytes plus the origin fields adopting wrote into
+    /// it ([`origin::stamp`]), and maybe the permanent ID Create adds to markdown.
+    fn matches_without_origin(&self, at: &Path) -> std::io::Result<bool> {
+        let files = origin::files_at(at)?;
+        for v in origin::unstamped(&files, &self.licence).into_iter().skip(1) {
+            if origin::hash_of(&v) == self.hash {
+                return Ok(true);
+            }
+            // The ID line too, on each markdown file that has one.
+            let mut undone = v.clone();
+            let mut any = false;
+            for (k, b) in &v {
+                if (k.is_empty() || k.ends_with(".md"))
+                    && let Ok(t) = std::str::from_utf8(b)
+                    && let Some((before, _)) = crate::id::without_id(t)
+                {
+                    undone.insert(k.clone(), before.into_bytes());
+                    any = true;
+                }
+            }
+            if any && origin::hash_of(&undone) == self.hash {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// True when the entry is pinned by its hash alone: a local folder that isn't a git

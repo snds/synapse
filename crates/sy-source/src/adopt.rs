@@ -443,7 +443,7 @@ fn build(
             item.path
         ));
     }
-    let files = files_of(&got.path)?;
+    let mut files = files_of(&got.path)?;
     let commit = got.commit.clone().or_else(|| listing.commit.clone());
     let mut version = got
         .version
@@ -487,6 +487,18 @@ fn build(
 
     // The licence, and the notice files it asks to travel with a copy.
     let (lic, notice_files) = licence_of(source, item, cx);
+    // A copy names where it came from inside itself, so the link survives leaving the app.
+    if place.is_some() {
+        crate::stamp_origin(
+            &source.location,
+            item.bytes_at(),
+            item.remote.as_ref(),
+            item.kind,
+            commit.as_deref(),
+            &lic.spdx,
+            &mut files,
+        );
+    }
     let leaf_name = item
         .bytes_at()
         .rsplit('/')

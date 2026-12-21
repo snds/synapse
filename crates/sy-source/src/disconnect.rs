@@ -101,7 +101,18 @@ fn place_files(
     if sy_write::lifecycle::occupied(root, place)? {
         return Err(format!("{place} is already there"));
     }
-    let files = crate::drift::rebuild(lock, e, cx)?;
+    let mut files = crate::drift::rebuild(lock, e, cx)?;
+    if let Some(s) = lock.source(&e.item.source) {
+        crate::stamp_origin(
+            &s.location,
+            &e.item.path,
+            None,
+            e.kind,
+            e.commit.as_deref(),
+            &e.licence,
+            &mut files,
+        );
+    }
     Ok(files
         .iter()
         .map(|(f, bytes)| Change::new(&join(place, f), Vec::new(), bytes.clone()))
