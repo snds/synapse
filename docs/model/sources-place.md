@@ -37,6 +37,8 @@ A toast names it, and its one action opens it for review.
 | `sources_archive`, `sources_restore {source, item}` | A copy moves to the archive with an `ARCHIVE-LOG.md` row naming its origin, and back. A linked item changes only its entry. |
 | `sources_delete {source, item}` | Its files go; its entry stays as a tombstone with the pin, so it can be fetched again. |
 | `sources_forget {source, item, name}` | A tombstone leaves the lock, only when `name` is the item's name as typed. |
+| `sources_disconnect {source, linked?}` | The source leaves the lock and nothing is deleted. Copies are marked `detached`. Linked items are copied in at their pins (`linked: "snapshot"`, the default) or marked archived (`"archive"`); one that can't be copied stays linked, and the answer's `kept` says why. `sources_disconnect_ask {source}` lists the copies and links for the card. |
+| `sources_refetch {source, item}` | A deleted item fetched again at its pin, checked against its hash. Its source must be connected. |
 
 An item's lifecycle state turns it off whatever its switches say, and the listener and drift audit skip it (parked keeps its copy's drift check). The lock is written as version 2 once any entry has a state.
 

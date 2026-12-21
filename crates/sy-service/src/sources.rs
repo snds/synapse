@@ -22,7 +22,10 @@
 //! `sources_listen`, `sources_keep_first`, `sources_drift_keep` and `sources_drift_put_back`, and
 //! an adopted item's lifecycle steps (`sy_write::lifecycle`): `sources_park` (what Remove does),
 //! `sources_unpark`, `sources_archive`, `sources_restore`, `sources_delete` (files go, the entry
-//! stays as a tombstone) and `sources_forget` (the tombstone goes; needs the typed `name`).
+//! stays as a tombstone) and `sources_forget` (the tombstone goes; needs the typed `name`);
+//! `sources_disconnect` (nothing is deleted: copies are detached, links snapshotted or archived;
+//! `sources_disconnect_ask` gives the card's facts) and `sources_refetch` (a tombstone back at its
+//! pin).
 //!
 //! **Kept in the app's data folder**, never the workspace: `sources_inbox_read` marks inbox entries
 //! read; `sources_overlaps_run` finds overlaps again and stores them (L2.7's `carry` keeps a
@@ -575,6 +578,76 @@ pub fn lifecycle(
     Ok(json!({ "proposal": save(root, store, &p, "An item's lifecycle step (skill sources).")? }))
 }
 
+/// `sources_disconnect_ask {source}`: the consent card's facts (which items are copies, which
+/// are links). Writes nothing.
+pub fn disconnect_ask(root: &Path, params: &Value) -> Result<Value, String> {
+    let lock = lock_of(root)?;
+    v(sy_source::disconnect::ask(
+        &lock,
+        str_param(params, "source")?,
+    ))
+}
+
+/// `sources_disconnect {source, linked?}`: one proposal that disconnects the source. Copies are
+/// detached; linked items are snapshotted at their pins (`linked: "snapshot"`, the default) or
+/// archived (`"archive"`). The answer lists what happens to each.
+pub fn disconnect(
+    root: &Path,
+    cx: &sy_source::Context,
+    store: Option<&Store>,
+    params: &Value,
+) -> Result<Value, String> {
+    use sy_source::disconnect::{self as d, Linked};
+    let lock = lock_of(root)?;
+    let linked = match opt_param(params, "linked") {
+        None => Linked::Snapshot,
+        Some(s) => Linked::parse(s).ok_or("linked is snapshot or archive")?,
+    };
+    let layout = sy_plan::dialect::layout(&sy_plan::dialect::detect(root).dialect).ok();
+    let plan = d::disconnect(
+        root,
+        &lock,
+        str_param(params, "source")?,
+        linked,
+        layout.as_ref(),
+        &today(),
+        cx,
+    )?;
+    let saved = save(
+        root,
+        store,
+        &plan.proposal,
+        "Disconnecting a source (skill sources).",
+    )?;
+    Ok(json!({
+        "proposal": saved,
+        "detached": plan.detached,
+        "snapshotted": plan.snapshotted,
+        "archived": plan.archived,
+        "kept": plan.kept,
+    }))
+}
+
+/// `sources_refetch {source, item}`: a deleted item fetched again at its pin, as a proposal.
+pub fn refetch(
+    root: &Path,
+    cx: &sy_source::Context,
+    store: Option<&Store>,
+    params: &Value,
+) -> Result<Value, String> {
+    let lock = lock_of(root)?;
+    let p = sy_source::disconnect::refetch(
+        root,
+        &lock,
+        str_param(params, "source")?,
+        str_param(params, "item")?,
+        cx,
+    )?;
+    Ok(
+        json!({ "proposal": save(root, store, &p, "Fetching a deleted item again (skill sources).")? }),
+    )
+}
+
 /// `sources_order {ids, kind?, clear?}`: the order of sources, for one kind or every kind.
 pub fn order(root: &Path, store: Option<&Store>, params: &Value) -> Result<Value, String> {
     let lock = lock_of(root)?;
@@ -1012,6 +1085,9 @@ pub fn call(
         "sources_keep_first" => keep_first(&root, store, paths, params),
         "sources_park" | "sources_unpark" | "sources_archive" | "sources_restore"
         | "sources_delete" | "sources_forget" => lifecycle(&root, store, method, params),
+        "sources_disconnect_ask" => disconnect_ask(&root, params),
+        "sources_disconnect" => disconnect(&root, &cx, store, params),
+        "sources_refetch" => refetch(&root, &cx, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)
         }
