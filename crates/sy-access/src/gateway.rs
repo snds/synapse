@@ -15,7 +15,11 @@
 //! - **Audit:** every tool call the policy allows or refuses is recorded (item 9).
 //!
 //! Not yet: the server's own event stream (a GET), and local server processes. Tokens: `gh`'s for
-//! GitHub, otherwise one from the MCP sign-in or `sy-access token set`, held in memory only.
+//! GitHub, otherwise one from the MCP sign-in or `sy-access token set`. Since item 6 those are kept
+//! in the vault ([`crate::vault`]) when the access process has one (on the Mac, when it runs from
+//! its signed bundle), so a sign-in survives a restart of the access process, an app update and a
+//! reboot; a renewed token is kept in its place. Without a vault they are held in memory only, and
+//! `sy-access status` says so.
 
 use crate::approvals::{Approvals, Outcome, Request};
 use crate::policy::McpWrites;
