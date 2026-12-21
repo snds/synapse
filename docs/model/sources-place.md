@@ -33,6 +33,17 @@ A toast names it, and its one action opens it for review.
 | `sources_mute {source, muted}`, `sources_listen {source, every}` | Mute, or the listener's schedule. |
 | `sources_keep_first {id}` | An overlap's members as a preference list, and every member but the first switched off. The cluster is then `proposed`. |
 | `sources_drift_keep`, `sources_drift_put_back {source, item}` | L2.5's answers to a hand edit, with a `drift` record. |
+| `sources_park`, `sources_unpark {source, item}` | Remove: off, with no update checks; files stay. Unpark brings it back. |
+| `sources_archive`, `sources_restore {source, item}` | A copy moves to the archive with an `ARCHIVE-LOG.md` row naming its origin, and back. A linked item changes only its entry. |
+| `sources_delete {source, item}` | Its files go; its entry stays as a tombstone with the pin, so it can be fetched again. |
+| `sources_forget {source, item, name}` | A tombstone leaves the lock, only when `name` is the item's name as typed. |
+| `sources_disconnect {source, linked?}` | The source leaves the lock and nothing is deleted. Copies are marked `detached`. Linked items are copied in at their pins (`linked: "snapshot"`, the default) or marked archived (`"archive"`); one that can't be copied stays linked, and the answer's `kept` says why. `sources_disconnect_ask {source}` lists the copies and links for the card. |
+| `sources_refetch {source, item}` | A deleted item fetched again at its pin, checked against its hash. Its source must be connected. |
+| `sources_export {formats?}` | One proposal that lists active adopted items in `skills-lock.json` (skills CLI, version 2), `.claude-plugin/marketplace.json` (plugins, pinned by `sha`) and `apm.yml`, or only the `formats` named (`skills-lock`, `marketplace`, `apm`). It only adds: an item a file already lists is left as it is. `left_out` names each item left out and why (for example "origin unknown"). A disconnect writes the same exports in its own proposal. |
+| `sources_scan {claude?}` | One proposal that records where an existing or imported workspace's items came from. An item whose own fields name a repository and a commit becomes a pinned copy, with that repository connected as a muted git source. Claude Code's plugin settings on this device are carried in too (`claude: false` leaves them out). `unknown` lists items with no origin, treated as the person's own; `no_commit` those that name a repository but no commit; `hints` names `skills-lock.json`, `apm.yml` and git submodules that could be connected. Running it again proposes nothing new. |
+| `sources_lock`, `sources_offered {source}`, `sources_drift` | Read only, answered the same way by the standalone `sy-sources` ([sy-sources.md](sy-sources.md)): `sources.lock` as it is (`sources`, `entries`); what one source offers through its connector; and each adopted item against its pin. |
+
+An item's lifecycle state turns it off whatever its switches say, and the listener and drift audit skip it (parked keeps its copy's drift check). The lock is written as version 2 once any entry has a state.
 
 Taking back an adoption is L2.6's `adopt_revert`; the source's page asks first.
 
@@ -61,3 +72,30 @@ None of them is live (LS3).
 - **Evidence.** Overlap's evidence map (loads, verdicts) is still empty, so members rank by the order of preference alone.
 - **The workspace is pinned first** in SY-23; unpinning it is not built.
 - **Unicron parts:** Tree Row (G3) and Candidate Card (G12) are not in the app's Unicron build. The tree is a Table with switches, and each candidate is a Tile.
+
+## Origin inside each copy
+
+A copied item names where it came from inside itself, so the link survives leaving Synapse or Warpcore (`sy_model::sources::origin`). The field names match the Workspace project's skill field contract 3.0.
+
+| Kind | Where | Fields |
+|---|---|---|
+| Skill | `SKILL.md`'s `metadata` map | `source-repository`, `source-path`, `source-commit`; the licence in the top-level `license` |
+| Plugin | `.claude-plugin/plugin.json` | `repository`, `homepage`, `license` |
+| Another kind, one Markdown file with front matter | its front matter | the same three, and `license` |
+| Another kind, a folder | a `.source.json` sidecar | the same three, and `license` |
+
+It's written when an item is adopted, updated, snapshotted on disconnect, fetched again, or seeded into a new workspace. A field the upstream author already wrote is never overwritten, and a local folder source writes nothing. The pin still matches: a copy is checked with and without these whole lines, so only a real edit shows as drift.
+
+## Exports
+
+`sources.lock` is Synapse's own record. So that other tools keep working with the same items, with Synapse or without it, `sources_export` (and every disconnect) writes them into the files those tools read:
+
+| File | Tool | Lists |
+|---|---|---|
+| `skills-lock.json` | the skills CLI (`npx skills`) | each skill: `source`, `sourceType`, `ref`, `commit`, `skillPath`, and `computedHash` over its pinned upstream bytes with the CLI's own algorithm (empty for a linked skill or a changed copy, as the CLI writes when it can't vouch for the bytes) |
+| `.claude-plugin/marketplace.json` | Claude Code | each plugin, as a `github`, `url` or `git-subdir` source with `ref` and `sha` |
+| `apm.yml` | APM | each item except MCP servers, as `[host/]owner/repo[/path]#commit` |
+
+- Only active items: parked, archived and deleted ones are left out, since each tool would load them again. Detached items stay in.
+- Existing files only gain entries. The marketplace and `apm.yml` gain them as text, so their order, spacing and comments stay; `skills-lock.json` is written the way the skills CLI writes it (sorted keys).
+- Origin comes from the copy's own fields, or from a git repository source and the item's path. An item with neither is left out as "origin unknown".

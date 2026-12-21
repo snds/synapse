@@ -183,6 +183,10 @@ mod tests {
                 path: Some("03-skills/tdd".into()),
                 combined_from: None,
                 change: None,
+                state: None,
+                since: None,
+                archived_to: None,
+                detached: None,
             }],
             ..SourcesLock::default()
         };

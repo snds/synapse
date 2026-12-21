@@ -361,3 +361,58 @@ fn nothing_that_fails_to_line_up_is_dropped_silently() {
     }
     assert!(ix.get("stranger", "x").is_none());
 }
+
+#[test]
+fn a_lifecycle_state_turns_an_item_off_whatever_its_switch_says() {
+    let mut up = source("up", SourceKind::GitRepo, 1);
+    up.items = switches(&[("skills/parked", true)]);
+    let entry =
+        |path: &str, state: Option<sy_model::sources::State>| sy_model::sources::LockEntry {
+            item: r("up", path),
+            kind: ItemKind::Skill,
+            commit: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+            version: None,
+            hash: format!("sha256:{}", "0".repeat(64)),
+            licence: "MIT".to_owned(),
+            adopted: "2026-12-01".to_owned(),
+            mode: sy_model::sources::Mode::Link,
+            path: None,
+            combined_from: None,
+            change: None,
+            state,
+            since: state.map(|_| "2026-12-21".to_owned()),
+            archived_to: None,
+            detached: None,
+        };
+    use sy_model::sources::State;
+    let lock = SourcesLock {
+        sources: vec![up],
+        entries: vec![
+            entry("skills/parked", Some(State::Parked)),
+            entry("skills/archived", Some(State::Archived)),
+            entry("skills/gone", Some(State::Deleted)),
+            entry("skills/active", None),
+        ],
+        ..SourcesLock::default()
+    };
+    let listing = [
+        "skills/parked",
+        "skills/archived",
+        "skills/gone",
+        "skills/active",
+    ]
+    .map(|p| item(p, ItemKind::Skill))
+    .to_vec();
+    let ix = SourceIndex::build(&lock, [("up".to_owned(), listing)]);
+    // Its own switch says on, and parking still wins (rule 0).
+    assert_eq!(
+        state(&ix, "up", "skills/parked"),
+        (false, By::Parked, false)
+    );
+    assert_eq!(
+        state(&ix, "up", "skills/archived"),
+        (false, By::Archived, false)
+    );
+    assert_eq!(state(&ix, "up", "skills/gone"), (false, By::Deleted, false));
+    assert_eq!(state(&ix, "up", "skills/active"), (true, By::Source, true));
+}

@@ -559,6 +559,10 @@ pub fn propose(
         path: Some(target.key.clone()),
         combined_from: Some(members.iter().map(|m| m.item.clone()).collect()),
         change: None,
+        state: None,
+        since: None,
+        archived_to: None,
+        detached: None,
     };
     lock.entries.push(entry.clone());
 

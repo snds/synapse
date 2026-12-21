@@ -42,6 +42,9 @@ test("states are words, never colour alone", () => {
   assert.equal(summaryWords(null), "Not summarised");
   assert.equal(stateWords({ state: "muted", by: "source" }), "Muted");
   assert.equal(stateWords({ state: "off", by: "not-turned-on" }), "Not turned on");
+  assert.equal(stateWords({ state: "off", by: "parked" }), "Parked");
+  assert.equal(stateWords({ state: "off", by: "archived" }), "Archived");
+  assert.equal(stateWords({ state: "off", by: "deleted" }), "Deleted");
   assert.equal(cameFrom({ source: "obra/superpowers", version: "v2" }), "obra/superpowers · v2");
   assert.equal(cameFrom({ source: "workspace", version: null }), "workspace");
   assert.equal(shortHash(H("4be1a07")), "4be1a07");

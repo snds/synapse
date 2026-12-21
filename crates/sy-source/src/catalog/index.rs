@@ -344,6 +344,10 @@ pub fn pin(catalog: &Catalog, cx: &Context, opts: &Options, today: &str) -> Resu
                 path: None,
                 combined_from: None,
                 change: None,
+                state: None,
+                since: None,
+                archived_to: None,
+                detached: None,
             }),
             Verdict::SourceFailed { .. } => {
                 if let Some(old) = catalog.pin(&r.source, &r.path) {
