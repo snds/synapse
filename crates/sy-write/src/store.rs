@@ -331,7 +331,7 @@ fn slug(s: &str) -> String {
 pub struct Store {
     pub dir: PathBuf,
     /// When set, the text of every proposal written is sealed to this key (D97).
-    recipient: Option<age::x25519::Recipient>,
+    recipient: Option<crate::keys::Recipient>,
 }
 
 impl Store {
@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn a_sealed_store_keeps_the_text_unreadable_without_the_key() {
         let data = tempfile::tempdir().unwrap();
-        let key = age::x25519::Identity::generate();
+        let key = crate::keys::generate();
         let store = Store::sealed(data.path(), &key.to_public().to_string()).unwrap();
         let p = Proposal {
             title: "Seal me".into(),
@@ -623,7 +623,7 @@ mod tests {
         assert!(on_disk.contains("BEGIN AGE ENCRYPTED FILE") && on_disk.contains("a.md"));
         let loaded = store.load(&saved.id).unwrap();
         assert!(loaded.proposal().unwrap_err().contains("sealed"));
-        let other = age::x25519::Identity::generate();
+        let other = crate::keys::generate();
         assert!(loaded.open(&other).is_err(), "another key can't open it");
         let open = loaded.open(&key).unwrap();
         assert_eq!(open.proposal().unwrap().changes[0].after, b"secret two\n");
