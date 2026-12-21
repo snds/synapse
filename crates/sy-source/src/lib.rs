@@ -48,6 +48,7 @@ pub mod indexed;
 pub mod listen;
 pub mod marketplace;
 pub mod mcp_registry;
+pub mod readback;
 pub mod scan;
 pub mod skills_sh;
 pub mod switches;

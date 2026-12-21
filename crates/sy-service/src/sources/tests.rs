@@ -441,3 +441,14 @@ fn export_names_bad_formats_and_writes_nothing_until_applied() {
             .is_ok()
     );
 }
+
+#[test]
+fn scan_is_a_proposal_and_names_items_with_no_origin() {
+    let f = Fixture::new();
+    f.connected();
+    let before = std::fs::read(f.ws.join("sources.lock")).unwrap();
+    let s = f.call("sources_scan", json!({"claude": false})).unwrap();
+    assert!(s["unknown"].is_array());
+    assert!(s["found"].as_array().unwrap().is_empty());
+    assert_eq!(std::fs::read(f.ws.join("sources.lock")).unwrap(), before);
+}

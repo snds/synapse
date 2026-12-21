@@ -409,6 +409,7 @@ const ALLOWED: &[&str] = &[
     "sources_disconnect",
     "sources_refetch",
     "sources_export",
+    "sources_scan",
     // The Workspace place (Stage L item L3.10, SY-30 to SY-33): the one index by kind and one
     // item's facts (read-only); summaries (L3.3) and directions (L3.4), whose changes are proposals.
     "workspace_structure",
