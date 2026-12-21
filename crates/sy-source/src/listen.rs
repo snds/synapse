@@ -521,7 +521,8 @@ pub fn check(
     let adopted: BTreeMap<&str, &LockEntry> = lock
         .entries
         .iter()
-        .filter(|e| e.item.source == source.id)
+        // A parked, archived, deleted or detached item gets no update offers.
+        .filter(|e| e.item.source == source.id && e.tracked())
         .map(|e| (e.item.path.as_str(), e))
         .collect();
     let after = Snapshot::of(listing);

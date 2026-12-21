@@ -81,7 +81,7 @@ pub fn files_of(root: &Path, rel: &str) -> Result<Vec<String>, String> {
 }
 
 /// A table cell: one line, with no `|` to break the row.
-fn cell(s: &str) -> String {
+pub fn cell(s: &str) -> String {
     s.replace(['\r', '\n'], " ")
         .replace('|', "/")
         .trim()
@@ -165,6 +165,13 @@ pub fn retire_all(root: &Path, items: &[Retire]) -> Result<Vec<Change>, String> 
             ));
         }
     }
+    changes.push(log_rows(root, archive, &rows)?);
+    Ok(changes)
+}
+
+/// The change that adds `rows` (whole table rows, each ending in a newline) to the archive's
+/// log, starting the log when the archive has none.
+pub fn log_rows(root: &Path, archive: &str, rows: &str) -> Result<Change, String> {
     let log = format!("{archive}/{LOG}");
     let path = inside(root, &log).map_err(|e| e.to_string())?;
     let before = match std::fs::read(&path) {
@@ -178,9 +185,8 @@ pub fn retire_all(root: &Path, items: &[Retire]) -> Result<Vec<Change>, String> 
     } else if !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(&rows);
-    changes.push(Change::new(&log, before, text.into_bytes()));
-    Ok(changes)
+    text.push_str(rows);
+    Ok(Change::new(&log, before, text.into_bytes()))
 }
 
 #[cfg(test)]

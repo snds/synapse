@@ -112,6 +112,10 @@ fn adopt(
         path: Some(place.clone()),
         combined_from,
         change: None,
+        state: None,
+        since: None,
+        archived_to: None,
+        detached: None,
     });
     let mut changes: Vec<Change> = files
         .iter()
