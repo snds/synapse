@@ -121,7 +121,7 @@ fn read(root: &Path, rel: &str) -> Result<Vec<u8>, String> {
 
 /// True when a file is at `rel`, or any file under it. The writer leaves a folder behind empty
 /// when it removes the files in it, and an empty folder holds nothing to lose.
-fn occupied(root: &Path, rel: &str) -> Result<bool, String> {
+pub fn occupied(root: &Path, rel: &str) -> Result<bool, String> {
     let at = inside(root, rel).map_err(|e| e.to_string())?;
     if std::fs::symlink_metadata(at).is_err() {
         return Ok(false);

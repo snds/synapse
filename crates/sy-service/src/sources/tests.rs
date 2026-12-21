@@ -398,3 +398,27 @@ fn lifecycle_steps_are_proposals_and_forget_needs_the_typed_name() {
         "the name is required"
     );
 }
+
+#[test]
+fn disconnect_is_one_proposal_and_writes_nothing_until_applied() {
+    let f = Fixture::new();
+    f.connected();
+    let ask = f
+        .call("sources_disconnect_ask", json!({"source": "team"}))
+        .unwrap();
+    assert_eq!(ask["copied"], json!([]));
+    let before = std::fs::read(f.ws.join("sources.lock")).unwrap();
+    let d = f
+        .call("sources_disconnect", json!({"source": "team"}))
+        .unwrap();
+    assert_eq!(d["proposal"]["title"], "Disconnect team");
+    assert_eq!(f.saved(), 1);
+    assert_eq!(std::fs::read(f.ws.join("sources.lock")).unwrap(), before);
+    assert!(
+        f.call(
+            "sources_disconnect",
+            json!({"source": "team", "linked": "drop"})
+        )
+        .is_err()
+    );
+}
