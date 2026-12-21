@@ -1,0 +1,210 @@
+//! The engine end to end, offline: a local folder source, connected, adopted from, parked and
+//! undone, with every write a proposal until applied.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use sy_write::store::Store;
+
+use super::*;
+
+fn write(at: &Path, rel: &str, text: &str) {
+    let p = at.join(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+struct Ws {
+    _d: tempfile::TempDir,
+    root: PathBuf,
+    up: PathBuf,
+    engine: Engine,
+}
+
+fn ws() -> Ws {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("ws");
+    let up = d.path().join("up");
+    write(
+        &up,
+        "skills/tdd/SKILL.md",
+        "---\nname: tdd\ndescription: Test first.\nlicense: MIT\n---\nTest first.\n",
+    );
+    write(
+        &root,
+        "skills/mine/SKILL.md",
+        "---\nname: mine\ndescription: Mine.\n---\nMine.\n",
+    );
+    let mut engine = Engine::with(
+        &root,
+        d.path().join("cache"),
+        Store::at(&d.path().join("proposals")),
+        d.path().join("state.json"),
+    );
+    // Tests write and apply in the same moment.
+    engine.quiet = std::time::Duration::ZERO;
+    Ws {
+        _d: d,
+        root,
+        up,
+        engine,
+    }
+}
+
+impl Ws {
+    fn call(&self, m: &str, p: Value) -> Value {
+        self.engine
+            .call(m, &p)
+            .unwrap_or_else(|e| panic!("{m}: {e}"))
+    }
+
+    /// Applies the proposal an answer saved.
+    fn apply(&self, answer: &Value) -> Value {
+        let id = answer["proposal"]["id"]
+            .as_str()
+            .expect("a proposal")
+            .to_owned();
+        self.call("proposal_apply", json!({ "id": id }))
+    }
+
+    fn connected(&self) -> String {
+        let c = self.call(
+            "sources_connect",
+            json!({"location": self.up.to_string_lossy(), "kind": "git-repo"}),
+        );
+        assert_eq!(c["proposal"]["state"], "proposed");
+        assert!(
+            !self.root.join("sources.lock").exists(),
+            "nothing written yet"
+        );
+        self.apply(&c);
+        c["source"].as_str().unwrap().to_owned()
+    }
+}
+
+#[test]
+fn connect_adopt_park_and_undo_are_each_a_proposal_until_applied() {
+    let w = ws();
+    let source = w.connected();
+    let list = w.call("sources_list", json!({}));
+    assert_eq!(list["sources"][0]["id"], source.as_str());
+    assert_eq!(list["sources"][0]["muted"], true);
+
+    let items = w.call("sources_items", json!({"source": source}));
+    assert!(
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["path"] == "skills/tdd")
+    );
+
+    let gate = w.call(
+        "adopt_preview",
+        json!({"source": source, "item": "skills/tdd"}),
+    );
+    let hash = gate["gate"]["hash"].as_str().unwrap().to_owned();
+    let adopted = w.call(
+        "adopt_propose",
+        json!({"source": source, "item": "skills/tdd", "hash": hash}),
+    );
+    let place = adopted["entry"]["path"].as_str().unwrap().to_owned();
+    assert!(!w.root.join(&place).exists());
+    w.apply(&adopted);
+    let copy = std::fs::read_to_string(w.root.join(&place).join("SKILL.md")).unwrap();
+    assert!(copy.contains("Test first."));
+
+    let parked = w.call(
+        "sources_park",
+        json!({"source": source, "item": "skills/tdd"}),
+    );
+    let id = parked["proposal"]["id"].as_str().unwrap().to_owned();
+    w.apply(&parked);
+    let list = w.call("sources_list", json!({}));
+    assert_eq!(list["entries"][0]["state"], "parked");
+
+    w.call("proposal_undo", json!({ "id": id }));
+    let list = w.call("sources_list", json!({}));
+    assert!(list["entries"][0].get("state").is_none());
+
+    let all = w.call("proposals", json!({}));
+    assert_eq!(all["proposals"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn a_method_that_changes_nothing_saves_nothing_and_bad_input_is_refused() {
+    let w = ws();
+    w.connected();
+    let e = w.call("sources_export", json!({}));
+    assert!(e["proposal"].is_null());
+    assert!(
+        w.engine
+            .call("sources_export", &json!({"formats": ["zip"]}))
+            .is_err()
+    );
+    assert!(
+        w.engine
+            .call("sources_park", &json!({"source": "x"}))
+            .is_err()
+    );
+    assert!(w.engine.call("no_such", &json!({})).is_err());
+    assert!(
+        w.engine
+            .call("proposal_apply", &json!({"id": "missing"}))
+            .is_err()
+    );
+}
+
+#[test]
+fn every_method_is_a_tool_and_only_apply_and_undo_are_destructive() {
+    let tools = mcp::tools();
+    assert_eq!(tools.len(), METHODS.len());
+    for t in &tools {
+        let name = t["name"].as_str().unwrap();
+        let destructive = t["annotations"]["destructiveHint"].as_bool().unwrap();
+        assert_eq!(
+            destructive,
+            matches!(name, "proposal_apply" | "proposal_undo"),
+            "{name}"
+        );
+        assert_eq!(t["inputSchema"]["type"], "object");
+    }
+    let park = tools.iter().find(|t| t["name"] == "sources_park").unwrap();
+    assert_eq!(park["annotations"]["readOnlyHint"], false);
+    assert_eq!(park["inputSchema"]["required"], json!(["source", "item"]));
+}
+
+#[test]
+fn an_agent_lists_and_calls_tools_over_mcp() {
+    let w = ws();
+    w.connected();
+    let input = [
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "sources_list", "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}}),
+    ]
+    .iter()
+    .map(Value::to_string)
+    .collect::<Vec<_>>()
+    .join("\n");
+    let mut out = Vec::new();
+    mcp::serve(&w.engine, input.as_bytes(), &mut out).unwrap();
+    let replies: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(replies.len(), 4, "a notification gets no answer");
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "sy-sources");
+    assert_eq!(
+        replies[1]["result"]["tools"].as_array().unwrap().len(),
+        METHODS.len()
+    );
+    assert_eq!(replies[2]["result"]["isError"], false);
+    let listed: Value =
+        serde_json::from_str(replies[2]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(listed["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(replies[3]["result"]["isError"], true);
+}

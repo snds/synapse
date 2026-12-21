@@ -1,0 +1,36 @@
+# sy-sources: the sources engine on its own
+
+`sy-sources` runs every operation on `sources.lock` without the Synapse app or its service. Warpcore uses it when Synapse isn't installed, and any agent can use it as an MCP server. It is built from `crates/sy-sources` for macOS, Windows, and Linux.
+
+## How it behaves
+
+- **Every change is a proposal.** A command that would change the workspace saves a proposal and writes nothing. `sy-sources apply <workspace> <id>` writes it, and `sy-sources undo <workspace> <id>` takes it back exactly.
+- **Proposals live where Synapse keeps them**: the folder beside the workspace's index in Synapse's data folder. With Synapse installed, they show in its review. Without it, that folder is the engine's own.
+- **The same methods as Synapse's service.** `sy-sources call <workspace> <method> '<json>'` runs any of them by the service's name (`sources_*`, `adopt_*`), so a caller talks to either the same way. `sy-sources methods` lists them.
+- **No new tokens.** Git uses the device's own git and credential helper. Marketplace and MCP registry reads are public HTTPS.
+- **The adopt gate is the same.** An adoption is fenced exactly as the service fences it (`sy_sources::adopt_fence`, which the service now calls).
+
+## Commands
+
+| Command | Method | Effect |
+|---|---|---|
+| `list <ws>` | `sources_list` | reads |
+| `items <ws> <source>` | `sources_items` | reads |
+| `connect <ws> <location> [--kind K] [--ref R]` | `sources_connect` | proposes |
+| `adopt <ws> <source> <item> [--link] [--place P]` | `adopt_preview` | reads (the gate) |
+| `adopt … --hash H [--consent A,B]` | `adopt_propose` | proposes |
+| `park`, `unpark`, `archive`, `restore`, `purge`, `refetch <ws> <source> <item>` | `sources_park` … `sources_delete`, `sources_refetch` | proposes |
+| `forget <ws> <source> <item> <name>` | `sources_forget` | proposes |
+| `disconnect <ws> <source> [--linked snapshot\|archive]` | `sources_disconnect` | proposes |
+| `listen <ws> [--all]` | `sources_listen` | proposes updates |
+| `drift <ws>` | `sources_drift` | reads |
+| `export <ws> [--formats …]` | `sources_export` | proposes |
+| `scan <ws> [--no-claude]` | `sources_scan` | proposes |
+| `proposals <ws>` | `proposals` | reads |
+| `apply <ws> <id>`, `undo <ws> <id>` | `proposal_apply`, `proposal_undo` | writes |
+
+Add `--json` to any command for its full answer.
+
+## MCP
+
+`sy-sources mcp <workspace>` serves each method as a tool on stdio. Reading tools are marked `readOnlyHint`. Tools that save a proposal are neither read-only nor destructive, since they write nothing in the workspace. `proposal_apply` and `proposal_undo` are `destructiveHint`, so an agent host asks the person first.

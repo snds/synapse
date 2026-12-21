@@ -6234,6 +6234,7 @@ dependencies = [
  "sy-route",
  "sy-session",
  "sy-source",
+ "sy-sources",
  "sy-surface",
  "sy-write",
  "tao",
@@ -6268,6 +6269,22 @@ dependencies = [
  "tempfile",
  "ts-rs",
  "ureq",
+]
+
+[[package]]
+name = "sy-sources"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "directories",
+ "serde_json",
+ "sy-harness",
+ "sy-index",
+ "sy-model",
+ "sy-plan",
+ "sy-source",
+ "sy-write",
+ "tempfile",
 ]
 
 [[package]]

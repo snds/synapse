@@ -1,0 +1,653 @@
+//! The sources engine, on its own (skill sources design, 2026-12-21): every operation on
+//! `sources.lock` as one method that takes JSON and answers JSON, for the `sy-sources` command
+//! line, its MCP server, and Warpcore when Synapse isn't installed. Nothing here needs the Synapse
+//! app or its service.
+//!
+//! - **The same methods as Synapse's service.** Each one has the name and parameters the service
+//!   gives it (`sources_*`, `adopt_*`), so a caller talks to either the same way.
+//! - **Every write is a proposal.** A method that would change the workspace saves a proposal
+//!   and writes nothing; `proposal_apply` writes it and `proposal_undo` takes it back exactly.
+//!   Agents propose; a person applies ([`METHODS`] marks which methods write, and which can't be
+//!   taken back).
+//! - **Proposals live where Synapse keeps them.** The store is the folder beside the workspace's
+//!   index in Synapse's data folder, the same one the `sy` command and the service read. So a
+//!   proposal made here shows in Synapse's review when Synapse is installed, and is kept in that
+//!   folder, the engine's own, when it isn't.
+//! - **No new tokens.** Git runs as the device's own git with its own credential helper; the
+//!   marketplace and MCP registry reads are public HTTPS.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use sy_model::layout::Layout;
+use sy_model::node::NodeType;
+use sy_model::sources::{SourceKind, SourcesLock};
+use sy_source::adopt::{self, Adopted, Answer, Ask};
+use sy_write::Proposal;
+use sy_write::store::{Fence, Saved, State, Store};
+
+pub mod mcp;
+
+/// What a method does to the workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    /// Reads only.
+    Reads,
+    /// Saves a proposal; writes nothing in the workspace.
+    Proposes,
+    /// Writes the workspace (applying or undoing a proposal).
+    Writes,
+}
+
+/// One method: its name, what it does, its effect, and its parameters (name, JSON type, required,
+/// what it is).
+pub struct Method {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub effect: Effect,
+    pub params: &'static [(&'static str, &'static str, bool, &'static str)],
+}
+
+const SOURCE: (&str, &str, bool, &str) = ("source", "string", true, "The source's id.");
+const ITEM: (&str, &str, bool, &str) = ("item", "string", true, "The item's key in its source.");
+
+/// Every method, in the order a person meets them.
+pub const METHODS: &[Method] = &[
+    Method {
+        name: "sources_list",
+        about: "The connected sources and every adopted item, with its mode, lifecycle state and pin.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "sources_items",
+        about: "What one source offers, listed through its connector.",
+        effect: Effect::Reads,
+        params: &[SOURCE],
+    },
+    Method {
+        name: "sources_connect",
+        about: "Connect a source (a git repository, a marketplace, a skills or APM lock, an MCP registry, or a folder). It starts muted.",
+        effect: Effect::Proposes,
+        params: &[
+            (
+                "location",
+                "string",
+                true,
+                "A URL, owner/repo, or a folder.",
+            ),
+            (
+                "kind",
+                "string",
+                false,
+                "The kind of source; found from the location when left out.",
+            ),
+            ("ref", "string", false, "A branch or tag, for a git source."),
+        ],
+    },
+    Method {
+        name: "adopt_preview",
+        about: "The adopt gate for one item: its licence, what it brings, where it lands, and its hash.",
+        effect: Effect::Reads,
+        params: &[
+            SOURCE,
+            ITEM,
+            ("link", "boolean", false, "Link instead of copy."),
+            (
+                "place",
+                "string",
+                false,
+                "Where to put the copy; the workspace's own place when left out.",
+            ),
+        ],
+    },
+    Method {
+        name: "adopt_propose",
+        about: "Adopt one item through the gate, as a proposal. Needs the gate's hash, and consent for each thing the gate asks about.",
+        effect: Effect::Proposes,
+        params: &[
+            SOURCE,
+            ITEM,
+            (
+                "hash",
+                "string",
+                true,
+                "The hash the gate showed, so what was seen is what is written.",
+            ),
+            (
+                "consent",
+                "array",
+                false,
+                "What the gate asked consent for, each by name.",
+            ),
+            ("link", "boolean", false, "Link instead of copy."),
+            ("place", "string", false, "Where to put the copy."),
+        ],
+    },
+    Method {
+        name: "sources_park",
+        about: "Park an item: off, with no update checks; its files stay. What Remove does.",
+        effect: Effect::Proposes,
+        params: &[SOURCE, ITEM],
+    },
+    Method {
+        name: "sources_unpark",
+        about: "Make a parked item active again.",
+        effect: Effect::Proposes,
+        params: &[SOURCE, ITEM],
+    },
+    Method {
+        name: "sources_archive",
+        about: "Archive an item: its files move to the workspace's archive folder, logged with their origin.",
+        effect: Effect::Proposes,
+        params: &[SOURCE, ITEM],
+    },
+    Method {
+        name: "sources_restore",
+        about: "Bring an archived item back where it was.",
+        effect: Effect::Proposes,
+        params: &[SOURCE, ITEM],
+    },
+    Method {
+        name: "sources_delete",
+        about: "Delete an item's files; its entry stays as a tombstone, so it can be fetched again.",
+        effect: Effect::Proposes,
+        params: &[SOURCE, ITEM],
+    },
+    Method {
+        name: "sources_refetch",
+        about: "Fetch a deleted item again at its pin. Its source must be connected.",
+        effect: Effect::Proposes,
+        params: &[SOURCE, ITEM],
+    },
+    Method {
+        name: "sources_forget",
+        about: "Erase a deleted item's tombstone. Needs its name typed, as the person typed it.",
+        effect: Effect::Proposes,
+        params: &[
+            SOURCE,
+            ITEM,
+            ("name", "string", true, "The item's name, typed."),
+        ],
+    },
+    Method {
+        name: "sources_disconnect_ask",
+        about: "What disconnecting a source would do: which of its items are copies and which are links.",
+        effect: Effect::Reads,
+        params: &[SOURCE],
+    },
+    Method {
+        name: "sources_disconnect",
+        about: "Disconnect a source. Nothing is deleted: copies are detached, links are copied in at their pins (or archived), and the exports are written.",
+        effect: Effect::Proposes,
+        params: &[
+            SOURCE,
+            (
+                "linked",
+                "string",
+                false,
+                "snapshot (the default) or archive.",
+            ),
+        ],
+    },
+    Method {
+        name: "sources_listen",
+        about: "Check sources for updates now. New changes go to the inbox; each adopted item whose upstream moved gets one update proposal.",
+        effect: Effect::Proposes,
+        params: &[(
+            "all",
+            "boolean",
+            false,
+            "Every listened source, not only those due.",
+        )],
+    },
+    Method {
+        name: "sources_drift",
+        about: "Each adopted item checked against its pin and its copy. Reads only, offline.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "sources_export",
+        about: "List adopted items in skills-lock.json, the Claude marketplace and apm.yml, so other tools keep working with them.",
+        effect: Effect::Proposes,
+        params: &[(
+            "formats",
+            "array",
+            false,
+            "Any of skills-lock, marketplace, apm; all when left out.",
+        )],
+    },
+    Method {
+        name: "sources_scan",
+        about: "Record where an existing workspace's items came from, read from their own origin fields and Claude Code's plugin settings.",
+        effect: Effect::Proposes,
+        params: &[(
+            "claude",
+            "boolean",
+            false,
+            "Read Claude Code's plugin settings on this device (the default).",
+        )],
+    },
+    Method {
+        name: "proposals",
+        about: "The saved proposals for this workspace, newest last.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "proposal_apply",
+        about: "Apply a saved proposal: write its files. For a person to run, after reading it.",
+        effect: Effect::Writes,
+        params: &[("id", "string", true, "The proposal's id.")],
+    },
+    Method {
+        name: "proposal_undo",
+        about: "Take an applied proposal back exactly.",
+        effect: Effect::Writes,
+        params: &[("id", "string", true, "The proposal's id.")],
+    },
+];
+
+/// The method called `name`.
+pub fn method(name: &str) -> Option<&'static Method> {
+    METHODS.iter().find(|m| m.name == name)
+}
+
+/// The engine over one workspace.
+pub struct Engine {
+    pub root: PathBuf,
+    pub cx: sy_source::Context,
+    pub store: Store,
+    /// Where the listener keeps its inbox and what it saw last.
+    pub state: PathBuf,
+    /// How long a file must have been still before applying writes over it.
+    pub quiet: std::time::Duration,
+}
+
+impl Engine {
+    /// The engine for the workspace at `root`, with Synapse's folders on this device.
+    pub fn open(root: &Path) -> Result<Engine, String> {
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        let db = sy_index::Index::default_path(&root).ok_or("no data folder on this device")?;
+        let cache = sy_source::Context::default_cache().ok_or("no cache folder on this device")?;
+        let state = sy_source::listen::state_path(&root).ok_or("no data folder on this device")?;
+        Ok(Engine::with(
+            &root,
+            cache,
+            Store::at(&db.with_extension("proposals")),
+            state,
+        ))
+    }
+
+    /// The engine with its folders named, for tests and for a caller that keeps its own.
+    pub fn with(root: &Path, cache: PathBuf, store: Store, state: PathBuf) -> Engine {
+        Engine {
+            root: root.to_path_buf(),
+            cx: sy_source::Context::new(root, cache),
+            store,
+            state,
+            quiet: sy_write::proposal::QUIET,
+        }
+    }
+
+    fn lock(&self) -> Result<SourcesLock, String> {
+        sy_write::sources::read(&self.root)?
+            .ok_or_else(|| "There's no sources.lock yet. Connect a source first.".to_owned())
+    }
+
+    fn lock_or_new(&self) -> Result<SourcesLock, String> {
+        Ok(sy_write::sources::read(&self.root)?.unwrap_or_default())
+    }
+
+    fn layout(&self) -> Result<Layout, String> {
+        sy_plan::dialect::layout(&sy_plan::dialect::detect(&self.root).dialect)
+    }
+
+    fn save(&self, p: &Proposal) -> Result<Value, String> {
+        Ok(saved_json(&self.store.save(p, &now())?))
+    }
+
+    fn save_or_null(&self, p: Option<&Proposal>) -> Result<Value, String> {
+        p.map_or(Ok(Value::Null), |p| self.save(p))
+    }
+
+    /// Runs one method.
+    pub fn call(&self, name: &str, params: &Value) -> Result<Value, String> {
+        let s = |k: &str| {
+            params
+                .get(k)
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("missing parameter {k}"))
+        };
+        let opt = |k: &str| {
+            params
+                .get(k)
+                .and_then(Value::as_str)
+                .filter(|v| !v.trim().is_empty())
+        };
+        let root = self.root.as_path();
+        let day = today();
+        match name {
+            "sources_list" => {
+                let lock = self.lock_or_new()?;
+                Ok(json!({ "sources": lock.sources, "entries": lock.entries }))
+            }
+            "sources_items" => {
+                let lock = self.lock()?;
+                let id = s("source")?;
+                let source = lock
+                    .source(id)
+                    .ok_or_else(|| format!("{id} isn't connected"))?;
+                let l = sy_source::list(source, &self.cx).map_err(|e| e.to_string())?;
+                Ok(json!({ "items": l.items, "notes": l.notes, "commit": l.commit }))
+            }
+            "sources_connect" => {
+                let location = s("location")?.trim();
+                let kind: SourceKind = match opt("kind") {
+                    Some(k) => serde_json::from_value(Value::String(k.to_owned()))
+                        .map_err(|_| format!("{k} isn't a kind of source"))?,
+                    None => sy_source::detect(location, &self.cx).map_err(|e| e.to_string())?,
+                };
+                let lock = self.lock_or_new()?;
+                let (new, source) = sy_source::connect(&lock, kind, location, opt("ref"), &day)?;
+                let title = format!("Connect {}, muted", source.id);
+                let why = "A new source starts muted: nothing from it reaches an agent until you adopt it.";
+                let p = sy_write::sources::propose(root, &new, &title, why)?;
+                Ok(json!({ "proposal": self.save_or_null(p.as_ref())?, "source": source.id }))
+            }
+            "adopt_preview" => {
+                let g = adopt::preview(
+                    root,
+                    &self.cx,
+                    &self.lock()?,
+                    Some(&self.layout()?),
+                    &ask_of(params)?,
+                )?;
+                Ok(json!({ "gate": g }))
+            }
+            "adopt_propose" => {
+                let layout = self.layout()?;
+                let now = now();
+                let a = adopt::propose(
+                    root,
+                    &self.cx,
+                    &self.lock()?,
+                    Some(&layout),
+                    &ask_of(params)?,
+                    &answer_of(params)?,
+                    &day,
+                )?;
+                let fence = adopt_fence(root, &layout, &a, &now)?;
+                fence.check(a.proposal.effective().map(|c| c.path.as_str()))?;
+                let saved = self.store.save_fenced(&a.proposal, &now, &fence)?;
+                Ok(json!({ "proposal": saved_json(&saved), "entry": a.entry }))
+            }
+            "sources_park" | "sources_unpark" | "sources_archive" | "sources_restore"
+            | "sources_delete" | "sources_forget" => {
+                use sy_write::lifecycle as life;
+                let lock = self.lock()?;
+                let item = life::Item {
+                    source: s("source")?,
+                    path: s("item")?,
+                };
+                let p = match name {
+                    "sources_park" => life::park(root, &lock, item, &day)?,
+                    "sources_unpark" => life::unpark(root, &lock, item)?,
+                    "sources_archive" => {
+                        let archive = sy_harness::steward::archive_dir(&self.layout()?, root);
+                        life::archive(root, &lock, item, &archive, &day)?
+                    }
+                    "sources_restore" => life::restore(root, &lock, item)?,
+                    "sources_delete" => life::purge(root, &lock, item, &day)?,
+                    _ => life::forget(root, &lock, item, s("name")?)?,
+                };
+                Ok(json!({ "proposal": self.save(&p)? }))
+            }
+            "sources_refetch" => {
+                let p = sy_source::disconnect::refetch(
+                    root,
+                    &self.lock()?,
+                    s("source")?,
+                    s("item")?,
+                    &self.cx,
+                )?;
+                Ok(json!({ "proposal": self.save(&p)? }))
+            }
+            "sources_disconnect_ask" => {
+                let a = sy_source::disconnect::ask(&self.lock()?, s("source")?)?;
+                serde_json::to_value(a).map_err(|e| e.to_string())
+            }
+            "sources_disconnect" => {
+                use sy_source::disconnect::{self as d, Linked};
+                let linked = match opt("linked") {
+                    None => Linked::Snapshot,
+                    Some(l) => Linked::parse(l).ok_or("linked is snapshot or archive")?,
+                };
+                let layout = self.layout().ok();
+                let plan = d::disconnect(
+                    root,
+                    &self.lock()?,
+                    s("source")?,
+                    linked,
+                    layout.as_ref(),
+                    &day,
+                    &self.cx,
+                )?;
+                Ok(json!({
+                    "proposal": self.save(&plan.proposal)?,
+                    "detached": plan.detached,
+                    "snapshotted": plan.snapshotted,
+                    "archived": plan.archived,
+                    "kept": plan.kept,
+                    "exported": plan.export,
+                }))
+            }
+            "sources_listen" => {
+                let all = params.get("all").and_then(Value::as_bool).unwrap_or(false);
+                let pass = sy_source::listen::run(
+                    root,
+                    &self.cx,
+                    &self.state,
+                    &self.store,
+                    chrono::Utc::now(),
+                    all,
+                )?;
+                serde_json::to_value(pass).map_err(|e| e.to_string())
+            }
+            "sources_drift" => {
+                let (drift, note) = sy_source::drift::audit_saved(root, &self.lock_or_new()?);
+                Ok(json!({ "drift": drift, "note": note }))
+            }
+            "sources_export" => {
+                use sy_source::export::{self as x, Format};
+                let formats = match params.get("formats").and_then(Value::as_array) {
+                    None => Format::ALL.to_vec(),
+                    Some(a) => a
+                        .iter()
+                        .map(|f| {
+                            f.as_str()
+                                .and_then(Format::parse)
+                                .ok_or_else(|| format!("{f} isn't skills-lock, marketplace or apm"))
+                        })
+                        .collect::<Result<_, _>>()?,
+                };
+                let plan = x::export(root, &self.lock_or_new()?, &formats)?;
+                Ok(json!({
+                    "proposal": self.save_or_null(plan.proposal.as_ref())?,
+                    "added": plan.report.added,
+                    "left_out": plan.report.left_out,
+                }))
+            }
+            "sources_scan" => {
+                let claude = match params.get("claude").and_then(Value::as_bool) {
+                    Some(false) => None,
+                    _ => claude_plugins(),
+                };
+                let plan = sy_source::readback::scan(
+                    root,
+                    &self.lock_or_new()?,
+                    claude.as_ref(),
+                    &day,
+                    &self.cx,
+                )?;
+                Ok(json!({
+                    "proposal": self.save_or_null(plan.proposal.as_ref())?,
+                    "found": plan.found,
+                    "connected": plan.connected,
+                    "unknown": plan.unknown,
+                    "no_commit": plan.no_commit,
+                    "hints": plan.hints,
+                    "notes": plan.notes,
+                }))
+            }
+            "proposals" => {
+                let list = self.store.list()?;
+                Ok(json!({ "proposals": list.iter().map(saved_json).collect::<Vec<_>>() }))
+            }
+            "proposal_apply" => {
+                let id = s("id")?;
+                let mut saved = self.store.load(id)?;
+                if saved.state != State::Proposed {
+                    return Err(format!("{id} isn't waiting to be applied"));
+                }
+                let done = sy_write::ledger::apply(root, &mut saved, self.quiet, &ledger_now())
+                    .map_err(|e| format!("nothing written: {e}"))?;
+                saved.state = State::Applied;
+                saved.written = done.written.iter().map(|c| c.path.clone()).collect();
+                saved.created_dirs = done.created_dirs.clone();
+                self.store
+                    .update(&saved)
+                    .map_err(|e| format!("applied, but the record wasn't saved: {e}"))?;
+                Ok(json!({ "proposal": saved_json(&saved) }))
+            }
+            "proposal_undo" => {
+                let id = s("id")?;
+                let mut saved = self.store.load(id)?;
+                if saved.state != State::Applied {
+                    return Err(format!("{id} isn't applied"));
+                }
+                sy_write::ledger::undo(root, &saved, &ledger_now())
+                    .map_err(|e| format!("nothing written: {e}"))?;
+                saved.state = State::Undone;
+                self.store
+                    .update(&saved)
+                    .map_err(|e| format!("undone, but the record wasn't saved: {e}"))?;
+                Ok(json!({ "proposal": saved_json(&saved) }))
+            }
+            other => Err(format!("no method {other}")),
+        }
+    }
+}
+
+/// The fence an adoption is saved with: Synapse's own, less what the gate grants. Synapse's
+/// service saves its adoptions with the same one.
+pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Fence, String> {
+    let mut f = sy_harness::steward::Steward::open(root, layout.clone(), None, &[], now)?.fence();
+    // Code files typed by the routing map are project work, unless they sit inside the item the
+    // person adopts: those are its scripts, each listed at the gate.
+    let code: Vec<&str> = layout
+        .rules
+        .iter()
+        .filter(|r| r.node_type == NodeType::Code)
+        .map(|r| r.pattern.as_str())
+        .collect();
+    let place = a.gate.place.as_deref();
+    let inside = |p: &str| place.is_some_and(|pl| p == pl || p.starts_with(&format!("{pl}/")));
+    let changed: Vec<&str> = a.proposal.effective().map(|c| c.path.as_str()).collect();
+    f.refuse.retain(|fenced| {
+        let only_inside_item = code.contains(&fenced.glob.as_str())
+            && changed
+                .iter()
+                .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
+                .all(|p| inside(p));
+        // An agent config changes through this gate's consent (L1.4's floor says so).
+        let consented = a
+            .consented
+            .iter()
+            .any(|p| sy_model::layout::full_match(p, &fenced.glob))
+            && changed
+                .iter()
+                .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
+                .all(|p| a.consented.iter().any(|c| c == p));
+        !(only_inside_item || consented)
+    });
+    f.by = "The adopt gate".to_owned();
+    Ok(f)
+}
+
+/// A saved proposal as the methods answer it: what it is, and the files it changes.
+pub fn saved_json(s: &Saved) -> Value {
+    json!({
+        "id": s.id,
+        "title": s.title,
+        "why": s.why,
+        "created": s.created,
+        "state": format!("{:?}", s.state).to_lowercase(),
+        "files": s.changes.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
+    })
+}
+
+fn ask_of(params: &Value) -> Result<Ask, String> {
+    let s = |k: &str| params.get(k).and_then(Value::as_str);
+    Ok(Ask {
+        source: s("source").ok_or("missing parameter source")?.to_owned(),
+        item: s("item").ok_or("missing parameter item")?.to_owned(),
+        link: params.get("link").and_then(Value::as_bool).unwrap_or(false),
+        place: s("place")
+            .filter(|p| !p.trim().is_empty())
+            .map(str::to_owned),
+    })
+}
+
+fn answer_of(params: &Value) -> Result<Answer, String> {
+    Ok(Answer {
+        hash: params
+            .get("hash")
+            .and_then(Value::as_str)
+            .ok_or("missing parameter hash: the gate's hash, so what you saw is what is written")?
+            .to_owned(),
+        consent: params
+            .get("consent")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
+/// Claude Code's plugin settings on this device, or none when it has neither file.
+pub fn claude_plugins() -> Option<sy_model::sources::migrate::ClaudePlugins> {
+    let home = directories::UserDirs::new()?.home_dir().join(".claude");
+    let read = |p: PathBuf| {
+        sy_model::text::read_to_string_capped(p)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    };
+    let settings = read(home.join("settings.json"));
+    let known = read(home.join("plugins").join("known_marketplaces.json"));
+    (settings.is_some() || known.is_some()).then(|| {
+        sy_model::sources::migrate::ClaudePlugins::from_files(settings.as_ref(), known.as_ref())
+    })
+}
+
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+fn now() -> String {
+    chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+fn ledger_now() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+#[cfg(test)]
+mod tests;
