@@ -120,9 +120,13 @@ pub fn start(app: &AppHandle, name: &str) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "tray-open", format!("Open {name}"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", format!("Quit {name}"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
-    TrayIconBuilder::with_id(ICON)
-        .icon(image(Level::Good))
-        .icon_as_template(sy_service::icon::template(Level::Good))
+    let builder = TrayIconBuilder::with_id(ICON);
+    let builder = if sy_service::icon::template(Level::Good) {
+        builder.icon_templated(image(Level::Good))
+    } else {
+        builder.icon(image(Level::Good))
+    };
+    builder
         .tooltip(name)
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -211,9 +215,12 @@ pub fn tray_quit(app: AppHandle) {
 pub fn tray_icon(app: AppHandle, level: String, dot: Option<String>, words: Option<String>) {
     if let Some(t) = app.tray_by_id(ICON) {
         let level = level_for(&level, dot.as_deref());
-        let _ = t.set_icon(Some(image(level)));
-        // After the icon: setting an icon resets the template flag on the Mac.
-        let _ = t.set_icon_as_template(sy_service::icon::template(level));
+        // One call sets the icon and its template flag, so the Mac never draws it twice.
+        let _ = if sy_service::icon::template(level) {
+            t.set_icon_templated(Some(image(level)))
+        } else {
+            t.set_icon(Some(image(level)))
+        };
         if let Some(words) = words {
             let _ = t.set_tooltip(Some(words));
         }

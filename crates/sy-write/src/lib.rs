@@ -32,6 +32,7 @@ pub mod encoding;
 pub mod frontmatter;
 pub mod json;
 pub mod ledger;
+pub mod lifecycle;
 pub mod linter;
 pub mod merge;
 pub mod proposal;

@@ -28,9 +28,9 @@
     "@lezer/highlight": "^1.2.5",
     "@tanstack/react-query": "^5.104.3",
     "@tanstack/react-router": "^1.170.44",
-    "@tauri-apps/api": "^2.12.4",
-    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-2.4.0.tgz",
-    "@unicron/ui": "file:vendor/unicron/unicron-ui-2.25.0.tgz",
+    "@tauri-apps/api": "^2.13.0",
+    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-2.5.0.tgz",
+    "@unicron/ui": "file:vendor/unicron/unicron-ui-2.26.1.tgz",
     "graphology-types": "^0.24.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -39,7 +39,7 @@
   "devDependencies": {
     "@snds/dsa": "git+https://github.com/snds/dsa.git#cc4cb051cf6097f7810eacc770ebaaba3feb97ea",
     "@tailwindcss/vite": "^4.3.3",
-    "@tauri-apps/cli": "^2.12.3",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
@@ -52,6 +52,6 @@
     "vite": "^6.3.0"
   },
   "overrides": {
-    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-2.4.0.tgz"
+    "@unicron/tokens": "file:vendor/unicron/unicron-tokens-2.5.0.tgz"
   }
 }

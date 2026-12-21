@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use sy_model::sources::{HashCheck, LockEntry, Mode, SourceKind, SourcesLock};
+use sy_model::sources::{HashCheck, LockEntry, Mode, SourceKind, SourcesLock, State as LifeState};
 use sy_write::{Change, Proposal};
 
 use crate::catalog::licence;
@@ -150,6 +150,11 @@ fn short(h: &str) -> String {
 pub fn audit(root: &Path, lock: &SourcesLock, state: Option<&State>) -> Vec<Drift> {
     let mut out = Vec::new();
     for e in &lock.entries {
+        // An archived item's files moved and a tombstone's are gone, both on purpose: neither has
+        // a copy to compare.
+        if matches!(e.state, Some(LifeState::Archived | LifeState::Deleted)) {
+            continue;
+        }
         let base = |kind: Kind, summary: String| Drift {
             kind,
             source: e.item.source.clone(),
@@ -216,7 +221,8 @@ pub fn audit(root: &Path, lock: &SourcesLock, state: Option<&State>) -> Vec<Drif
             ));
             continue;
         };
-        if matches!(source.kind, SourceKind::Workspace | SourceKind::HoldingArea) {
+        // A parked item keeps its copy, but nobody is following its upstream.
+        if matches!(source.kind, SourceKind::Workspace | SourceKind::HoldingArea) || !e.tracked() {
             continue;
         }
 

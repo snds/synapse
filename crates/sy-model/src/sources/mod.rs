@@ -22,6 +22,7 @@
 //!   items that do the same job. The switch and order rules are applied by `sy_index::sources`.
 
 pub mod migrate;
+pub mod origin;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
@@ -33,8 +34,10 @@ use sha2::{Digest, Sha256};
 /// The lock's file name, at the workspace root.
 pub const FILE: &str = "sources.lock";
 
-/// The format version this crate reads and writes.
-pub const VERSION: u32 = 1;
+/// The newest format version this crate reads and writes. Version 2 adds the lifecycle
+/// ([`State`], `since`, `archived_to`, `detached`); a lock that uses none of it is still written as
+/// version 1, so its bytes don't change and older readers keep reading it ([`SourcesLock::sorted`]).
+pub const VERSION: u32 = 2;
 
 /// The whole `sources.lock`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +54,7 @@ pub struct SourcesLock {
 impl Default for SourcesLock {
     fn default() -> Self {
         SourcesLock {
-            version: VERSION,
+            version: 1,
             sources: Vec::new(),
             prefer: Vec::new(),
             entries: Vec::new(),
@@ -223,6 +226,32 @@ pub enum Mode {
     Link,
 }
 
+/// Where an adopted item is in its lifecycle (skill sources design, 2026-12-21). An entry with no
+/// state is active: agents can load it when its switch is on, and the listener offers its updates.
+/// Each step back is one proposal, and nothing is deleted without a tombstone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum State {
+    /// Off, with no update checks. Its files stay where they are. Remove parks.
+    Parked,
+    /// Its copy moved to the archive (`archived_to`) with an `ARCHIVE-LOG.md` line. Restorable.
+    Archived,
+    /// Its files are gone; the entry is a tombstone that keeps the pin, so it can be fetched
+    /// again. Only forget removes it.
+    Deleted,
+}
+
+impl State {
+    /// The state as the lock writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Parked => "parked",
+            State::Archived => "archived",
+            State::Deleted => "deleted",
+        }
+    }
+}
+
 /// One adopted item, pinned (`lock-entry.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -243,6 +272,19 @@ pub struct LockEntry {
     pub combined_from: Option<Vec<ItemRef>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,
+    /// Its lifecycle state; none is active (version 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<State>,
+    /// The day it entered its state, `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    /// For an archived copy: where its files are now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_to: Option<String>,
+    /// The day its source was disconnected (or the person left the app). It keeps its state and
+    /// origin; only update checks stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detached: Option<String>,
 }
 
 /// Why a lock was refused: one line per problem, each naming its record.
@@ -373,6 +415,7 @@ impl SourcesLock {
     /// The same lock in its written order: sources by id, entries by source then path.
     pub fn sorted(&self) -> SourcesLock {
         let mut out = self.clone();
+        out.version = self.needed_version();
         out.sources.sort_by(|a, b| a.id.cmp(&b.id));
         out.entries
             .sort_by(|a, b| (&a.item.source, &a.item.path).cmp(&(&b.item.source, &b.item.path)));
@@ -382,6 +425,16 @@ impl SourcesLock {
             key(a).cmp(&key(b))
         });
         out
+    }
+
+    /// The format version this lock needs: 2 when any entry has a lifecycle state or is
+    /// detached, else the version it already has.
+    pub fn needed_version(&self) -> u32 {
+        if self.entries.iter().any(LockEntry::uses_lifecycle) {
+            VERSION
+        } else {
+            self.version
+        }
     }
 
     /// The file's text: sorted, two-space JSON with a final newline.
@@ -504,6 +557,24 @@ pub enum HashCheck {
 }
 
 impl LockEntry {
+    /// True when the item is active: no lifecycle state. A detached item can still be active.
+    pub fn active(&self) -> bool {
+        self.state.is_none()
+    }
+
+    /// True when the listener should check it for updates: active and not detached.
+    pub fn tracked(&self) -> bool {
+        self.active() && self.detached.is_none()
+    }
+
+    /// True when the entry uses a field that needs version 2.
+    pub fn uses_lifecycle(&self) -> bool {
+        self.state.is_some()
+            || self.since.is_some()
+            || self.archived_to.is_some()
+            || self.detached.is_some()
+    }
+
     /// Compares the copy at this entry's path, under the workspace `root`, with the pinned hash.
     pub fn check(&self, root: &Path) -> std::io::Result<HashCheck> {
         let Some(rel) = self.path.as_deref().filter(|_| self.mode == Mode::Copy) else {
@@ -523,12 +594,73 @@ impl LockEntry {
         }
         let found = content_hash(&at)?;
         Ok(
-            if found == self.hash || hashes_without_ids(&at)?.contains(&self.hash) {
+            if found == self.hash
+                || hashes_without_ids(&at)?.contains(&self.hash)
+                || self.matches_without_origin(&at)?
+            {
                 HashCheck::Matches
             } else {
                 HashCheck::Differs { found }
             },
         )
+    }
+
+    /// True when the copy at `at` is its pinned bytes plus the origin fields adopting wrote into
+    /// it ([`origin::stamp`]), and maybe the permanent ID Create adds to markdown.
+    fn matches_without_origin(&self, at: &Path) -> std::io::Result<bool> {
+        Ok(self.pinned_files_at(at)?.is_some())
+    }
+
+    /// A copy's files as its pin has them: the copy itself, or the copy with the origin fields
+    /// and the permanent ID line taken back off, whichever hashes to the pin. None when the copy
+    /// isn't there, isn't a copy, or was changed since. The exporters hash these upstream bytes
+    /// the way other tools do.
+    pub fn pinned_files(
+        &self,
+        root: &Path,
+    ) -> std::io::Result<Option<std::collections::BTreeMap<String, Vec<u8>>>> {
+        let Some(rel) = self.path.as_deref().filter(|_| self.mode == Mode::Copy) else {
+            return Ok(None);
+        };
+        if !Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Ok(None);
+        }
+        let at = root.join(rel);
+        if std::fs::symlink_metadata(&at).is_err() {
+            return Ok(None);
+        }
+        self.pinned_files_at(&at)
+    }
+
+    fn pinned_files_at(
+        &self,
+        at: &Path,
+    ) -> std::io::Result<Option<std::collections::BTreeMap<String, Vec<u8>>>> {
+        let files = origin::files_at(at)?;
+        for v in origin::unstamped(&files, &self.licence) {
+            if origin::hash_of(&v) == self.hash {
+                return Ok(Some(v));
+            }
+            // The ID line too, on each markdown file that has one.
+            let mut undone = v.clone();
+            let mut any = false;
+            for (k, b) in &v {
+                if (k.is_empty() || k.ends_with(".md"))
+                    && let Ok(t) = std::str::from_utf8(b)
+                    && let Some((before, _)) = crate::id::without_id(t)
+                {
+                    undone.insert(k.clone(), before.into_bytes());
+                    any = true;
+                }
+            }
+            if any && origin::hash_of(&undone) == self.hash {
+                return Ok(Some(undone));
+            }
+        }
+        Ok(None)
     }
 
     /// True when the entry is pinned by its hash alone: a local folder that isn't a git

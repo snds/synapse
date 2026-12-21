@@ -830,6 +830,10 @@ fn a_broken_link_in_an_adopted_copy_is_info_naming_its_source() {
         path: place.map(str::to_owned),
         combined_from: None,
         change: None,
+        state: None,
+        since: None,
+        archived_to: None,
+        detached: None,
     };
     let lock = SourcesLock {
         entries: vec![

@@ -159,8 +159,10 @@ pub struct IndexItem {
     pub dir: Option<String>,
     pub state: ItemState,
     /// Which switch decided it: the whole source, its plugin, its own switch, its category, or a
-    /// marketplace plugin nobody turned on.
-    #[ts(type = "\"source\" | \"plugin\" | \"item\" | \"category\" | \"not-turned-on\"")]
+    /// marketplace plugin nobody turned on, or its lifecycle state (parked, archived, deleted).
+    #[ts(
+        type = "\"source\" | \"plugin\" | \"item\" | \"category\" | \"not-turned-on\" | \"parked\" | \"archived\" | \"deleted\""
+    )]
     pub by: By,
     /// True only when `state` is `on`.
     pub live: bool,

@@ -19,9 +19,9 @@ path: string, kind: string, name: string, description: string | null, hash: stri
 dir: string | null, state: ItemState, 
 /**
  * Which switch decided it: the whole source, its plugin, its own switch, its category, or a
- * marketplace plugin nobody turned on.
+ * marketplace plugin nobody turned on, or its lifecycle state (parked, archived, deleted).
  */
-by: "source" | "plugin" | "item" | "category" | "not-turned-on", 
+by: "source" | "plugin" | "item" | "category" | "not-turned-on" | "parked" | "archived" | "deleted", 
 /**
  * True only when `state` is `on`.
  */

@@ -6,6 +6,8 @@
 //! **Switches are tags, not copies.** They live in `sources.lock` and move no files. An item is
 //! on or off by these rules, first match wins:
 //!
+//! 0. Its lock entry has a lifecycle state (parked, archived or deleted): off. A step back from
+//!    active beats every switch, so Remove can't be undone by turning a category on.
 //! 1. Its source is switched off: off. A source holds its items, so its switch gates them all.
 //! 2. It ships in a plugin that is off: off. A plugin holds its parts the same way.
 //! 3. It has its own switch: that.
@@ -31,7 +33,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
-use sy_model::sources::{ItemKind, ItemRef, Source, SourceKind, SourcesLock};
+use sy_model::sources::{ItemKind, ItemRef, Source, SourceKind, SourcesLock, State};
 
 /// One item as a connector listed it: what the switch and order rules need.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +62,23 @@ pub enum By {
     Category,
     /// A marketplace plugin nobody turned on (rule 6).
     NotTurnedOn,
+    /// Its lock entry is parked (rule 0).
+    Parked,
+    /// Its lock entry is archived (rule 0).
+    Archived,
+    /// Its lock entry is a tombstone (rule 0).
+    Deleted,
+}
+
+impl By {
+    /// What a lifecycle state turns an item into.
+    fn of_state(state: State) -> By {
+        match state {
+            State::Parked => By::Parked,
+            State::Archived => By::Archived,
+            State::Deleted => By::Deleted,
+        }
+    }
 }
 
 /// One item in the index.
@@ -189,12 +208,20 @@ impl SourceIndex {
                     .as_deref()
                     .filter(|p| item.kind != ItemKind::Plugin || *p != item.name)
                     .and_then(plugin_state);
-                let (on, by) = decide(
-                    source,
-                    item,
-                    ship.as_ref().map(|(k, _)| k.as_str()),
-                    ship.as_ref().map(|(_, on)| *on),
-                );
+                let stepped_back = lock
+                    .entries
+                    .iter()
+                    .find(|e| e.item.source == id && e.item.path == item.path)
+                    .and_then(|e| e.state);
+                let (on, by) = match stepped_back {
+                    Some(state) => (false, By::of_state(state)),
+                    None => decide(
+                        source,
+                        item,
+                        ship.as_ref().map(|(k, _)| k.as_str()),
+                        ship.as_ref().map(|(_, on)| *on),
+                    ),
+                };
                 entries.push(Entry {
                     source: source.id.clone(),
                     source_kind: source.kind,

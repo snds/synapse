@@ -333,9 +333,9 @@ fn tray_loop(
 ) -> Result<(), String> {
     let proxy = event_loop.create_proxy();
     let menu_proxy = proxy.clone();
-    MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
         let _ = menu_proxy.send_event(Note::Menu(e.id));
-    }));
+    })));
 
     // The index, the local API, the watcher and the checker. A workspace that can't be read
     // leaves the tray showing so, rather than quitting.
@@ -943,11 +943,21 @@ fn tray_loop(
     }
     let tray_menu = menu.clone();
     let make_tray = move |level: Level, tip: String| {
-        TrayIconBuilder::new()
+        let builder = TrayIconBuilder::new()
             .with_menu(Box::new(tray_menu.clone()))
-            .with_tooltip(tip)
-            .with_icon(icon_for(level).expect("a valid icon"))
-            .with_icon_as_template(icon::template(level))
+            .with_tooltip(tip);
+        let mark = icon_for(level).expect("a valid icon");
+        // A plain mark is drawn as a template on the Mac (it follows the menu bar's colour); a
+        // mark with a coloured dot keeps its colours.
+        #[cfg(target_os = "macos")]
+        let builder = if icon::template(level) {
+            builder.with_icon_templated(mark)
+        } else {
+            builder.with_icon(mark)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let builder = builder.with_icon(mark);
+        builder
             .build()
             .map_err(|e| eprintln!("sy-service: no tray icon: {e}"))
             .ok()
@@ -1022,10 +1032,14 @@ fn tray_loop(
                 words.clone_from(&status.words);
                 level = status.level;
                 if let Some(t) = &tray {
-                    let _ = t.set_icon_with_as_template(
-                        icon_for(status.level),
-                        icon::template(status.level),
-                    );
+                    // Only the Mac swaps the mark here, as before (tray-icon's old combined call
+                    // did nothing elsewhere).
+                    #[cfg(target_os = "macos")]
+                    let _ = if icon::template(status.level) {
+                        t.set_icon_templated(icon_for(status.level))
+                    } else {
+                        t.set_icon(icon_for(status.level))
+                    };
                     let _ = t.set_tooltip(Some(tooltip(&name, &words, waiting)));
                 }
                 eprintln!("sy-service: {:?}, {}", status.level, status.words);
