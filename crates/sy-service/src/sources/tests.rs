@@ -422,3 +422,22 @@ fn disconnect_is_one_proposal_and_writes_nothing_until_applied() {
         .is_err()
     );
 }
+
+#[test]
+fn export_names_bad_formats_and_writes_nothing_until_applied() {
+    let f = Fixture::new();
+    f.connected();
+    let e = f.call("sources_export", json!({})).unwrap();
+    // A fresh connection has adopted nothing, so there is nothing to list.
+    assert!(e["proposal"].is_null());
+    assert!(!f.ws.join("skills-lock.json").exists());
+    assert!(
+        f.call("sources_export", json!({"formats": ["zip"]}))
+            .unwrap_err()
+            .contains("isn't skills-lock")
+    );
+    assert!(
+        f.call("sources_export", json!({"formats": ["apm"]}))
+            .is_ok()
+    );
+}

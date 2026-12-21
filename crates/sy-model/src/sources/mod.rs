@@ -608,10 +608,41 @@ impl LockEntry {
     /// True when the copy at `at` is its pinned bytes plus the origin fields adopting wrote into
     /// it ([`origin::stamp`]), and maybe the permanent ID Create adds to markdown.
     fn matches_without_origin(&self, at: &Path) -> std::io::Result<bool> {
+        Ok(self.pinned_files_at(at)?.is_some())
+    }
+
+    /// A copy's files as its pin has them: the copy itself, or the copy with the origin fields
+    /// and the permanent ID line taken back off, whichever hashes to the pin. None when the copy
+    /// isn't there, isn't a copy, or was changed since. The exporters hash these upstream bytes
+    /// the way other tools do.
+    pub fn pinned_files(
+        &self,
+        root: &Path,
+    ) -> std::io::Result<Option<std::collections::BTreeMap<String, Vec<u8>>>> {
+        let Some(rel) = self.path.as_deref().filter(|_| self.mode == Mode::Copy) else {
+            return Ok(None);
+        };
+        if !Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Ok(None);
+        }
+        let at = root.join(rel);
+        if std::fs::symlink_metadata(&at).is_err() {
+            return Ok(None);
+        }
+        self.pinned_files_at(&at)
+    }
+
+    fn pinned_files_at(
+        &self,
+        at: &Path,
+    ) -> std::io::Result<Option<std::collections::BTreeMap<String, Vec<u8>>>> {
         let files = origin::files_at(at)?;
-        for v in origin::unstamped(&files, &self.licence).into_iter().skip(1) {
+        for v in origin::unstamped(&files, &self.licence) {
             if origin::hash_of(&v) == self.hash {
-                return Ok(true);
+                return Ok(Some(v));
             }
             // The ID line too, on each markdown file that has one.
             let mut undone = v.clone();
@@ -626,10 +657,10 @@ impl LockEntry {
                 }
             }
             if any && origin::hash_of(&undone) == self.hash {
-                return Ok(true);
+                return Ok(Some(undone));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// True when the entry is pinned by its hash alone: a local folder that isn't a git

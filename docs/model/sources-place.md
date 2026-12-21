@@ -39,6 +39,7 @@ A toast names it, and its one action opens it for review.
 | `sources_forget {source, item, name}` | A tombstone leaves the lock, only when `name` is the item's name as typed. |
 | `sources_disconnect {source, linked?}` | The source leaves the lock and nothing is deleted. Copies are marked `detached`. Linked items are copied in at their pins (`linked: "snapshot"`, the default) or marked archived (`"archive"`); one that can't be copied stays linked, and the answer's `kept` says why. `sources_disconnect_ask {source}` lists the copies and links for the card. |
 | `sources_refetch {source, item}` | A deleted item fetched again at its pin, checked against its hash. Its source must be connected. |
+| `sources_export {formats?}` | One proposal that lists active adopted items in `skills-lock.json` (skills CLI, version 2), `.claude-plugin/marketplace.json` (plugins, pinned by `sha`) and `apm.yml`, or only the `formats` named (`skills-lock`, `marketplace`, `apm`). It only adds: an item a file already lists is left as it is. `left_out` names each item left out and why (for example "origin unknown"). A disconnect writes the same exports in its own proposal. |
 
 An item's lifecycle state turns it off whatever its switches say, and the listener and drift audit skip it (parked keeps its copy's drift check). The lock is written as version 2 once any entry has a state.
 
@@ -82,3 +83,17 @@ A copied item names where it came from inside itself, so the link survives leavi
 | Another kind, a folder | a `.source.json` sidecar | the same three, and `license` |
 
 It's written when an item is adopted, updated, snapshotted on disconnect, fetched again, or seeded into a new workspace. A field the upstream author already wrote is never overwritten, and a local folder source writes nothing. The pin still matches: a copy is checked with and without these whole lines, so only a real edit shows as drift.
+
+## Exports
+
+`sources.lock` is Synapse's own record. So that other tools keep working with the same items, with Synapse or without it, `sources_export` (and every disconnect) writes them into the files those tools read:
+
+| File | Tool | Lists |
+|---|---|---|
+| `skills-lock.json` | the skills CLI (`npx skills`) | each skill: `source`, `sourceType`, `ref`, `commit`, `skillPath`, and `computedHash` over its pinned upstream bytes with the CLI's own algorithm (empty for a linked skill or a changed copy, as the CLI writes when it can't vouch for the bytes) |
+| `.claude-plugin/marketplace.json` | Claude Code | each plugin, as a `github`, `url` or `git-subdir` source with `ref` and `sha` |
+| `apm.yml` | APM | each item except MCP servers, as `[host/]owner/repo[/path]#commit` |
+
+- Only active items: parked, archived and deleted ones are left out, since each tool would load them again. Detached items stay in.
+- Existing files only gain entries. The marketplace and `apm.yml` gain them as text, so their order, spacing and comments stay; `skills-lock.json` is written the way the skills CLI writes it (sorted keys).
+- Origin comes from the copy's own fields, or from a git repository source and the item's path. An item with neither is left out as "origin unknown".

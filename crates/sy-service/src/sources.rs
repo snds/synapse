@@ -625,6 +625,37 @@ pub fn disconnect(
         "snapshotted": plan.snapshotted,
         "archived": plan.archived,
         "kept": plan.kept,
+        "exported": plan.export,
+    }))
+}
+
+/// `sources_export {formats?}`: one proposal that lists adopted items in `skills-lock.json`, the
+/// Claude marketplace and `apm.yml` (or the formats named: `skills-lock`, `marketplace`, `apm`),
+/// adding to files that exist and never changing what they already list. `proposal` is null when
+/// every file already lists everything; `left_out` names each item left out and why.
+pub fn export(root: &Path, store: Option<&Store>, params: &Value) -> Result<Value, String> {
+    use sy_source::export::{self as x, Format};
+    let lock = lock_of(root)?;
+    let formats = match params.get("formats").and_then(Value::as_array) {
+        None => Format::ALL.to_vec(),
+        Some(a) => a
+            .iter()
+            .map(|f| {
+                f.as_str()
+                    .and_then(Format::parse)
+                    .ok_or_else(|| format!("{f} isn't skills-lock, marketplace or apm"))
+            })
+            .collect::<Result<_, _>>()?,
+    };
+    let plan = x::export(root, &lock, &formats)?;
+    let saved = match &plan.proposal {
+        Some(p) => Some(save(root, store, p, "Exporting sources (skill sources).")?),
+        None => None,
+    };
+    Ok(json!({
+        "proposal": saved,
+        "added": plan.report.added,
+        "left_out": plan.report.left_out,
     }))
 }
 
@@ -1088,6 +1119,7 @@ pub fn call(
         "sources_disconnect_ask" => disconnect_ask(&root, params),
         "sources_disconnect" => disconnect(&root, &cx, store, params),
         "sources_refetch" => refetch(&root, &cx, store, params),
+        "sources_export" => export(&root, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)
         }

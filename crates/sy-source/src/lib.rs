@@ -39,6 +39,7 @@ pub mod apm;
 pub mod catalog;
 pub mod disconnect;
 pub mod drift;
+pub mod export;
 pub mod folder;
 pub mod git;
 pub mod holding;
