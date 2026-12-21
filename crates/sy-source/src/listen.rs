@@ -827,7 +827,18 @@ pub fn propose_update(
     let scratch = Scratch::new(cx)?;
     let got = crate::fetch(source, &up.item, cx, &scratch.0).map_err(|e| e.to_string())?;
     let path = &up.entry.item.path;
-    let new_files = files_of(&got.path)?;
+    let mut new_files = files_of(&got.path)?;
+    if up.entry.mode == Mode::Copy {
+        crate::stamp_origin(
+            &source.location,
+            up.item.bytes_at(),
+            up.item.remote.as_ref(),
+            up.entry.kind,
+            got.commit.as_deref().or(up.commit.as_deref()),
+            &up.entry.licence,
+            &mut new_files,
+        );
+    }
     let old_files = match (up.entry.mode, up.entry.path.as_deref()) {
         (Mode::Copy, Some(rel)) => {
             files_of(&sy_write::proposal::inside(root, rel).map_err(|e| e.to_string())?)?

@@ -253,16 +253,31 @@ pub fn adopted(
                 (ItemKind::Skill | ItemKind::Plugin, Some(name)) => format!("03-skills/{name}"),
                 _ => place,
             };
+            // Each seeded copy names its origin inside itself, as an adopted one does.
+            let mut stamped: std::collections::BTreeMap<String, Vec<u8>> = files
+                .into_iter()
+                .map(|f| (f.path, f.text.into_bytes()))
+                .collect();
+            let p = &item.provenance;
+            sy_source::stamp_origin(
+                &p.location,
+                &p.path,
+                None,
+                item.kind,
+                Some(&p.commit),
+                &p.licence,
+                &mut stamped,
+            );
             Copy {
                 entry: item
                     .provenance
                     .lock_entry(item.kind, &item.name, adopted, Some(&place)),
                 place: Some(place),
-                files: files
+                files: stamped
                     .into_iter()
-                    .map(|f| CopyFile {
-                        path: f.path,
-                        text: f.text,
+                    .map(|(path, bytes)| CopyFile {
+                        path,
+                        text: String::from_utf8(bytes).expect("stamping keeps text as text"),
                     })
                     .collect(),
             }
