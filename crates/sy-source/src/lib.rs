@@ -37,7 +37,9 @@
 pub mod adopt;
 pub mod apm;
 pub mod catalog;
+pub mod disconnect;
 pub mod drift;
+pub mod export;
 pub mod folder;
 pub mod git;
 pub mod holding;
@@ -46,6 +48,7 @@ pub mod indexed;
 pub mod listen;
 pub mod marketplace;
 pub mod mcp_registry;
+pub mod readback;
 pub mod scan;
 pub mod skills_sh;
 pub mod switches;
@@ -60,6 +63,30 @@ use serde::Serialize;
 use sy_model::sources::{ItemKind, Source, SourceKind, SourcesLock};
 
 pub use http::Http;
+
+/// Writes a copy's origin into its files, keyed by their path in the item, the way adopting
+/// copies them ([`sy_model::sources::origin::stamp`]): where its bytes came from (the other
+/// repository, for an item whose bytes live there), their path there, the commit, and the licence.
+/// Nothing is written for a local folder, whose path means nothing on another device.
+pub fn stamp_origin(
+    location: &str,
+    path: &str,
+    remote: Option<&Remote>,
+    kind: ItemKind,
+    commit: Option<&str>,
+    licence: &str,
+    files: &mut std::collections::BTreeMap<String, Vec<u8>>,
+) {
+    use sy_model::sources::origin::{Origin, stamp};
+    let (location, path) = match remote {
+        Some(r) => (r.url.as_str(), r.path.as_deref().unwrap_or("")),
+        None => (location, path),
+    };
+    let commit = commit.or(remote.and_then(|r| r.commit.as_deref()));
+    if let Some(o) = Origin::new(location, path, commit, licence) {
+        stamp(kind, files, &o);
+    }
+}
 
 /// One item in a source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]

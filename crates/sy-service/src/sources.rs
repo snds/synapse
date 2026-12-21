@@ -19,7 +19,13 @@
 //!
 //! **Changes to `sources.lock`** are each saved as one proposal for review, never written:
 //! `sources_connect`, `sources_switch`, `sources_order`, `sources_prefer`, `sources_mute`,
-//! `sources_listen`, `sources_keep_first`, `sources_drift_keep` and `sources_drift_put_back`.
+//! `sources_listen`, `sources_keep_first`, `sources_drift_keep` and `sources_drift_put_back`, and
+//! an adopted item's lifecycle steps (`sy_write::lifecycle`): `sources_park` (what Remove does),
+//! `sources_unpark`, `sources_archive`, `sources_restore`, `sources_delete` (files go, the entry
+//! stays as a tombstone) and `sources_forget` (the tombstone goes; needs the typed `name`);
+//! `sources_disconnect` (nothing is deleted: copies are detached, links snapshotted or archived;
+//! `sources_disconnect_ask` gives the card's facts) and `sources_refetch` (a tombstone back at its
+//! pin).
 //!
 //! **Kept in the app's data folder**, never the workspace: `sources_inbox_read` marks inbox entries
 //! read; `sources_overlaps_run` finds overlaps again and stores them (L2.7's `carry` keeps a
@@ -540,6 +546,191 @@ pub fn switch(root: &Path, store: Option<&Store>, params: &Value) -> Result<Valu
     propose_edit(root, store, &e, "A sources switch (L2.2, SY-22).")
 }
 
+/// `sources_park | sources_unpark | sources_archive | sources_restore | sources_delete |
+/// sources_forget {source, item, name?}`: one lifecycle step for an adopted item, as a proposal.
+/// Remove in the app is park; forget needs `name`, the item's name as the person typed it.
+pub fn lifecycle(
+    root: &Path,
+    store: Option<&Store>,
+    method: &str,
+    params: &Value,
+) -> Result<Value, String> {
+    use sy_write::lifecycle as life;
+    let lock = lock_of(root)?;
+    let item = life::Item {
+        source: str_param(params, "source")?,
+        path: str_param(params, "item")?,
+    };
+    let day = today();
+    let p = match method {
+        "sources_park" => life::park(root, &lock, item, &day)?,
+        "sources_unpark" => life::unpark(root, &lock, item)?,
+        "sources_archive" => {
+            let layout = sy_plan::dialect::layout(&sy_plan::dialect::detect(root).dialect)?;
+            let archive = sy_harness::steward::archive_dir(&layout, root);
+            life::archive(root, &lock, item, &archive, &day)?
+        }
+        "sources_restore" => life::restore(root, &lock, item)?,
+        "sources_delete" => life::purge(root, &lock, item, &day)?,
+        "sources_forget" => life::forget(root, &lock, item, str_param(params, "name")?)?,
+        other => return Err(format!("no method {other}")),
+    };
+    Ok(json!({ "proposal": save(root, store, &p, "An item's lifecycle step (skill sources).")? }))
+}
+
+/// `sources_disconnect_ask {source}`: the consent card's facts (which items are copies, which
+/// are links). Writes nothing.
+pub fn disconnect_ask(root: &Path, params: &Value) -> Result<Value, String> {
+    let lock = lock_of(root)?;
+    v(sy_source::disconnect::ask(
+        &lock,
+        str_param(params, "source")?,
+    ))
+}
+
+/// `sources_disconnect {source, linked?}`: one proposal that disconnects the source. Copies are
+/// detached; linked items are snapshotted at their pins (`linked: "snapshot"`, the default) or
+/// archived (`"archive"`). The answer lists what happens to each.
+pub fn disconnect(
+    root: &Path,
+    cx: &sy_source::Context,
+    store: Option<&Store>,
+    params: &Value,
+) -> Result<Value, String> {
+    use sy_source::disconnect::{self as d, Linked};
+    let lock = lock_of(root)?;
+    let linked = match opt_param(params, "linked") {
+        None => Linked::Snapshot,
+        Some(s) => Linked::parse(s).ok_or("linked is snapshot or archive")?,
+    };
+    let layout = sy_plan::dialect::layout(&sy_plan::dialect::detect(root).dialect).ok();
+    let plan = d::disconnect(
+        root,
+        &lock,
+        str_param(params, "source")?,
+        linked,
+        layout.as_ref(),
+        &today(),
+        cx,
+    )?;
+    let saved = save(
+        root,
+        store,
+        &plan.proposal,
+        "Disconnecting a source (skill sources).",
+    )?;
+    Ok(json!({
+        "proposal": saved,
+        "detached": plan.detached,
+        "snapshotted": plan.snapshotted,
+        "archived": plan.archived,
+        "kept": plan.kept,
+        "exported": plan.export,
+    }))
+}
+
+/// Claude Code's plugin settings on this device, or none when it has neither file.
+fn claude_plugins() -> Option<sy_model::sources::migrate::ClaudePlugins> {
+    let home = directories::UserDirs::new()?.home_dir().join(".claude");
+    let read = |p: std::path::PathBuf| {
+        sy_model::text::read_to_string_capped(p)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    };
+    let settings = read(home.join("settings.json"));
+    let known = read(home.join("plugins").join("known_marketplaces.json"));
+    (settings.is_some() || known.is_some()).then(|| {
+        sy_model::sources::migrate::ClaudePlugins::from_files(settings.as_ref(), known.as_ref())
+    })
+}
+
+/// `sources_scan {claude?}`: one proposal that records where the workspace's items came from:
+/// items that name their origin become pinned copies, their repositories connected (muted), and
+/// Claude Code's plugin settings on this device are carried in (`claude: false` leaves them out).
+/// `unknown` lists items with no origin, treated as the person's own; `hints` names other tools'
+/// records that could be connected as sources. `proposal` is null when there is nothing new.
+pub fn scan(
+    root: &Path,
+    cx: &sy_source::Context,
+    store: Option<&Store>,
+    params: &Value,
+) -> Result<Value, String> {
+    let lock = sy_write::sources::read(root)?.unwrap_or_default();
+    let claude = match params.get("claude").and_then(Value::as_bool) {
+        Some(false) => None,
+        _ => claude_plugins(),
+    };
+    let plan = sy_source::readback::scan(root, &lock, claude.as_ref(), &today(), cx)?;
+    let saved = match &plan.proposal {
+        Some(p) => Some(save(
+            root,
+            store,
+            p,
+            "Reading origin back (skill sources).",
+        )?),
+        None => None,
+    };
+    Ok(json!({
+        "proposal": saved,
+        "found": plan.found,
+        "connected": plan.connected,
+        "unknown": plan.unknown,
+        "no_commit": plan.no_commit,
+        "hints": plan.hints,
+        "notes": plan.notes,
+    }))
+}
+
+/// `sources_export {formats?}`: one proposal that lists adopted items in `skills-lock.json`, the
+/// Claude marketplace and `apm.yml` (or the formats named: `skills-lock`, `marketplace`, `apm`),
+/// adding to files that exist and never changing what they already list. `proposal` is null when
+/// every file already lists everything; `left_out` names each item left out and why.
+pub fn export(root: &Path, store: Option<&Store>, params: &Value) -> Result<Value, String> {
+    use sy_source::export::{self as x, Format};
+    let lock = lock_of(root)?;
+    let formats = match params.get("formats").and_then(Value::as_array) {
+        None => Format::ALL.to_vec(),
+        Some(a) => a
+            .iter()
+            .map(|f| {
+                f.as_str()
+                    .and_then(Format::parse)
+                    .ok_or_else(|| format!("{f} isn't skills-lock, marketplace or apm"))
+            })
+            .collect::<Result<_, _>>()?,
+    };
+    let plan = x::export(root, &lock, &formats)?;
+    let saved = match &plan.proposal {
+        Some(p) => Some(save(root, store, p, "Exporting sources (skill sources).")?),
+        None => None,
+    };
+    Ok(json!({
+        "proposal": saved,
+        "added": plan.report.added,
+        "left_out": plan.report.left_out,
+    }))
+}
+
+/// `sources_refetch {source, item}`: a deleted item fetched again at its pin, as a proposal.
+pub fn refetch(
+    root: &Path,
+    cx: &sy_source::Context,
+    store: Option<&Store>,
+    params: &Value,
+) -> Result<Value, String> {
+    let lock = lock_of(root)?;
+    let p = sy_source::disconnect::refetch(
+        root,
+        &lock,
+        str_param(params, "source")?,
+        str_param(params, "item")?,
+        cx,
+    )?;
+    Ok(
+        json!({ "proposal": save(root, store, &p, "Fetching a deleted item again (skill sources).")? }),
+    )
+}
+
 /// `sources_order {ids, kind?, clear?}`: the order of sources, for one kind or every kind.
 pub fn order(root: &Path, store: Option<&Store>, params: &Value) -> Result<Value, String> {
     let lock = lock_of(root)?;
@@ -975,6 +1166,28 @@ pub fn call(
         "sources_prefer" => prefer(&root, store, params),
         "sources_mute" | "sources_listen" => listener(&root, store, method, params),
         "sources_keep_first" => keep_first(&root, store, paths, params),
+        "sources_park" | "sources_unpark" | "sources_archive" | "sources_restore"
+        | "sources_delete" | "sources_forget" => lifecycle(&root, store, method, params),
+        "sources_disconnect_ask" => disconnect_ask(&root, params),
+        "sources_disconnect" => disconnect(&root, &cx, store, params),
+        "sources_refetch" => refetch(&root, &cx, store, params),
+        "sources_export" => export(&root, store, params),
+        // The read-only methods the standalone engine answers too, by the same names and in the
+        // same shape, so Warpcore asks either one the same way.
+        "sources_lock" | "sources_offered" | "sources_drift" => {
+            let unused = store.map_or_else(
+                || paths.state.with_extension("proposals"),
+                |s| s.dir().to_path_buf(),
+            );
+            sy_sources::Engine::with(
+                &root,
+                paths.cache.clone(),
+                Store::at(&unused),
+                paths.state.clone(),
+            )
+            .call(method, params)
+        }
+        "sources_scan" => scan(&root, &cx, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)
         }

@@ -61,6 +61,10 @@ impl Provenance {
             path: placed.map(str::to_owned),
             combined_from: None,
             change: None,
+            state: None,
+            since: None,
+            archived_to: None,
+            detached: None,
         }
     }
 }
