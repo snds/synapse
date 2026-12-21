@@ -337,3 +337,64 @@ fn unknown_methods_are_refused() {
     let f = Fixture::new();
     assert!(f.call("sources_nope", json!({})).is_err());
 }
+
+#[test]
+fn lifecycle_steps_are_proposals_and_forget_needs_the_typed_name() {
+    let f = Fixture::new();
+    let mut lock = f.connected();
+    lock.entries.push(sy_model::sources::LockEntry {
+        item: ItemRef {
+            source: "team".to_owned(),
+            path: "skills/review".to_owned(),
+            kind: Some(ItemKind::Skill),
+            name: Some("review".to_owned()),
+        },
+        kind: ItemKind::Skill,
+        commit: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+        version: None,
+        hash: sy_model::sources::content_hash(&f.ws.join("skills/review")).unwrap(),
+        licence: "MIT".to_owned(),
+        adopted: "2026-12-01".to_owned(),
+        mode: Mode::Copy,
+        path: Some("skills/review".to_owned()),
+        combined_from: None,
+        change: None,
+        state: None,
+        since: None,
+        archived_to: None,
+        detached: None,
+    });
+    f.set_lock(&lock);
+    let before = std::fs::read(f.ws.join("sources.lock")).unwrap();
+    let item = json!({"source": "team", "item": "skills/review"});
+
+    let p = f.call("sources_park", item.clone()).unwrap();
+    assert_eq!(p["proposal"]["title"], "Park review");
+    let a = f.call("sources_archive", item.clone()).unwrap();
+    assert!(
+        a["proposal"]["diff"]
+            .as_str()
+            .unwrap()
+            .contains("_archive/skills/review/SKILL.md")
+    );
+    let d = f.call("sources_delete", item.clone()).unwrap();
+    assert_eq!(d["proposal"]["title"], "Delete review");
+    assert_eq!(f.saved(), 3);
+    // Nothing was written: each is only saved for review.
+    assert_eq!(std::fs::read(f.ws.join("sources.lock")).unwrap(), before);
+    assert!(f.ws.join("skills/review/SKILL.md").exists());
+
+    // Forget refuses an item that isn't a tombstone, and a wrong name.
+    assert!(
+        f.call(
+            "sources_forget",
+            json!({"source": "team", "item": "skills/review", "name": "review"})
+        )
+        .unwrap_err()
+        .contains("is active")
+    );
+    assert!(
+        f.call("sources_forget", item).is_err(),
+        "the name is required"
+    );
+}

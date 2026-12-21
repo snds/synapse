@@ -12,8 +12,11 @@
   ],
   "properties": {
     "version": {
-      "const": 1,
-      "description": "The format version of this file."
+      "enum": [
+        1,
+        2
+      ],
+      "description": "The format version of this file. 2 when any entry has a lifecycle state or is detached; a lock using neither stays 1, so its bytes don't change. Older readers refuse 2, which is what they should do."
     },
     "sources": {
       "type": "array",

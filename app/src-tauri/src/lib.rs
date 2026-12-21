@@ -398,6 +398,13 @@ const ALLOWED: &[&str] = &[
     "sources_keep_first",
     "sources_drift_keep",
     "sources_drift_put_back",
+    // An adopted item's lifecycle (skill sources): each step a proposal.
+    "sources_park",
+    "sources_unpark",
+    "sources_archive",
+    "sources_restore",
+    "sources_delete",
+    "sources_forget",
     // The Workspace place (Stage L item L3.10, SY-30 to SY-33): the one index by kind and one
     // item's facts (read-only); summaries (L3.3) and directions (L3.4), whose changes are proposals.
     "workspace_structure",

@@ -85,10 +85,13 @@ export function shortHash(hash: string | null | undefined): string {
   return hash.replace(/^sha256:/, "").slice(0, 7);
 }
 
-/** An item's switch state in words: on, muted (seen, never live), off. */
+/** An item's switch state in words: on, muted (seen, never live), off, or its lifecycle step. */
 export function stateWords(item: Pick<IndexItem, "state" | "by">): string {
   if (item.state === "on") return "On";
   if (item.state === "muted") return "Muted";
+  if (item.by === "parked") return "Parked";
+  if (item.by === "archived") return "Archived";
+  if (item.by === "deleted") return "Deleted";
   return item.by === "not-turned-on" ? "Not turned on" : "Off";
 }
 

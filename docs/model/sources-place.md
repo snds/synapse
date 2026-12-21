@@ -33,6 +33,12 @@ A toast names it, and its one action opens it for review.
 | `sources_mute {source, muted}`, `sources_listen {source, every}` | Mute, or the listener's schedule. |
 | `sources_keep_first {id}` | An overlap's members as a preference list, and every member but the first switched off. The cluster is then `proposed`. |
 | `sources_drift_keep`, `sources_drift_put_back {source, item}` | L2.5's answers to a hand edit, with a `drift` record. |
+| `sources_park`, `sources_unpark {source, item}` | Remove: off, with no update checks; files stay. Unpark brings it back. |
+| `sources_archive`, `sources_restore {source, item}` | A copy moves to the archive with an `ARCHIVE-LOG.md` row naming its origin, and back. A linked item changes only its entry. |
+| `sources_delete {source, item}` | Its files go; its entry stays as a tombstone with the pin, so it can be fetched again. |
+| `sources_forget {source, item, name}` | A tombstone leaves the lock, only when `name` is the item's name as typed. |
+
+An item's lifecycle state turns it off whatever its switches say, and the listener and drift audit skip it (parked keeps its copy's drift check). The lock is written as version 2 once any entry has a state.
 
 Taking back an adoption is L2.6's `adopt_revert`; the source's page asks first.
 

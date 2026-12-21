@@ -288,6 +288,10 @@ pub fn propose(
         path: g.place.clone(),
         combined_from: b.existing.as_ref().and_then(|e| e.combined_from.clone()),
         change: None,
+        state: None,
+        since: None,
+        archived_to: None,
+        detached: None,
     };
     let mut new_lock = lock.clone();
     new_lock

@@ -19,7 +19,10 @@
 //!
 //! **Changes to `sources.lock`** are each saved as one proposal for review, never written:
 //! `sources_connect`, `sources_switch`, `sources_order`, `sources_prefer`, `sources_mute`,
-//! `sources_listen`, `sources_keep_first`, `sources_drift_keep` and `sources_drift_put_back`.
+//! `sources_listen`, `sources_keep_first`, `sources_drift_keep` and `sources_drift_put_back`, and
+//! an adopted item's lifecycle steps (`sy_write::lifecycle`): `sources_park` (what Remove does),
+//! `sources_unpark`, `sources_archive`, `sources_restore`, `sources_delete` (files go, the entry
+//! stays as a tombstone) and `sources_forget` (the tombstone goes; needs the typed `name`).
 //!
 //! **Kept in the app's data folder**, never the workspace: `sources_inbox_read` marks inbox entries
 //! read; `sources_overlaps_run` finds overlaps again and stores them (L2.7's `carry` keeps a
@@ -540,6 +543,38 @@ pub fn switch(root: &Path, store: Option<&Store>, params: &Value) -> Result<Valu
     propose_edit(root, store, &e, "A sources switch (L2.2, SY-22).")
 }
 
+/// `sources_park | sources_unpark | sources_archive | sources_restore | sources_delete |
+/// sources_forget {source, item, name?}`: one lifecycle step for an adopted item, as a proposal.
+/// Remove in the app is park; forget needs `name`, the item's name as the person typed it.
+pub fn lifecycle(
+    root: &Path,
+    store: Option<&Store>,
+    method: &str,
+    params: &Value,
+) -> Result<Value, String> {
+    use sy_write::lifecycle as life;
+    let lock = lock_of(root)?;
+    let item = life::Item {
+        source: str_param(params, "source")?,
+        path: str_param(params, "item")?,
+    };
+    let day = today();
+    let p = match method {
+        "sources_park" => life::park(root, &lock, item, &day)?,
+        "sources_unpark" => life::unpark(root, &lock, item)?,
+        "sources_archive" => {
+            let layout = sy_plan::dialect::layout(&sy_plan::dialect::detect(root).dialect)?;
+            let archive = sy_harness::steward::archive_dir(&layout, root);
+            life::archive(root, &lock, item, &archive, &day)?
+        }
+        "sources_restore" => life::restore(root, &lock, item)?,
+        "sources_delete" => life::purge(root, &lock, item, &day)?,
+        "sources_forget" => life::forget(root, &lock, item, str_param(params, "name")?)?,
+        other => return Err(format!("no method {other}")),
+    };
+    Ok(json!({ "proposal": save(root, store, &p, "An item's lifecycle step (skill sources).")? }))
+}
+
 /// `sources_order {ids, kind?, clear?}`: the order of sources, for one kind or every kind.
 pub fn order(root: &Path, store: Option<&Store>, params: &Value) -> Result<Value, String> {
     let lock = lock_of(root)?;
@@ -975,6 +1010,8 @@ pub fn call(
         "sources_prefer" => prefer(&root, store, params),
         "sources_mute" | "sources_listen" => listener(&root, store, method, params),
         "sources_keep_first" => keep_first(&root, store, paths, params),
+        "sources_park" | "sources_unpark" | "sources_archive" | "sources_restore"
+        | "sources_delete" | "sources_forget" => lifecycle(&root, store, method, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)
         }

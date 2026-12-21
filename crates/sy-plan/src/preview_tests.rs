@@ -90,6 +90,10 @@ fn fixture() -> Fixture {
         path: None,
         combined_from: None,
         change: None,
+        state: None,
+        since: None,
+        archived_to: None,
+        detached: None,
     };
     let lock = SourcesLock {
         entries: vec![

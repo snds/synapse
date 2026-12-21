@@ -76,6 +76,38 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
       "description": "The change-effect row that recorded the adoption."
+    },
+    "state": {
+      "enum": [
+        "parked",
+        "archived",
+        "deleted"
+      ],
+      "description": "Where the item is in its lifecycle (skill sources design, 2026-12-21). Absent means active: agents can load it when its switch is on, and the listener offers its updates. parked: off, with no update checks; its files stay where they are (Remove parks). archived: its copy moved to the archive with an ARCHIVE-LOG.md line naming its origin; restorable. deleted: its files are gone, and this entry stays as a tombstone (source, path, commit, hash, licence, date) so it can be fetched again. Only forget removes a tombstone."
+    },
+    "since": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+        }
+      ],
+      "description": "The day the item entered its state."
+    },
+    "archived_to": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/relPath"
+        }
+      ],
+      "description": "For an archived copy: where its files are now, in the workspace's archive folder."
+    },
+    "detached": {
+      "allOf": [
+        {
+          "$ref": "urn:sy:schema:v1:common#/$defs/isoDate"
+        }
+      ],
+      "description": "The day its source was disconnected, or the person left the app. The item keeps its state and origin; only update checks stop."
     }
   },
   "allOf": [
@@ -104,6 +136,59 @@
       "then": {
         "required": [
           "path"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "archived"
+          },
+          "mode": {
+            "const": "copy"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "archived_to"
+        ]
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "const": "archived"
+            }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "archived_to"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "since"
         ]
       }
     }
