@@ -27,7 +27,6 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use sy_model::layout::Layout;
-use sy_model::node::NodeType;
 use sy_source::adopt::{self, Adopted, Answer, Ask};
 use sy_write::store::{Fence, Meta, Store};
 
@@ -85,39 +84,10 @@ pub fn preview(root: &Path, cx: &sy_source::Context, params: &Value) -> Result<V
     Ok(json!({ "gate": g }))
 }
 
-/// The fence an adopt proposal is saved with: Synapse's own, less what the gate grants.
+/// The fence an adopt proposal is saved with: Synapse's own, less what the gate grants. It lives
+/// in the sources engine, so the standalone `sy-sources` fences an adoption the same way.
 pub fn fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Fence, String> {
-    let mut f = sy_harness::steward::Steward::open(root, layout.clone(), None, &[], now)?.fence();
-    // Code files typed by the routing map are project work, unless they sit inside the item the
-    // person adopts: those are its scripts, each listed at the gate.
-    let code: Vec<&str> = layout
-        .rules
-        .iter()
-        .filter(|r| r.node_type == NodeType::Code)
-        .map(|r| r.pattern.as_str())
-        .collect();
-    let place = a.gate.place.as_deref();
-    let inside = |p: &str| place.is_some_and(|pl| p == pl || p.starts_with(&format!("{pl}/")));
-    let changed: Vec<&str> = a.proposal.effective().map(|c| c.path.as_str()).collect();
-    f.refuse.retain(|fenced| {
-        let only_inside_item = code.contains(&fenced.glob.as_str())
-            && changed
-                .iter()
-                .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
-                .all(|p| inside(p));
-        // An agent config changes through this gate's consent (L1.4's floor says so).
-        let consented = a
-            .consented
-            .iter()
-            .any(|p| sy_model::layout::full_match(p, &fenced.glob))
-            && changed
-                .iter()
-                .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
-                .all(|p| a.consented.iter().any(|c| c == p));
-        !(only_inside_item || consented)
-    });
-    f.by = "The adopt gate".to_owned();
-    Ok(f)
+    sy_sources::adopt_fence(root, layout, a, now)
 }
 
 /// What an adopt proposal is saved with (L1.5, X3).

@@ -1,0 +1,28 @@
+[package]
+name = "sy-sources"
+description = "The standalone sources engine: sy-sources, a command line and MCP server over sources.lock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "sy-sources"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+directories = "6.0.0"
+serde_json = "1.0.154"
+sy-harness = { path = "../sy-harness" }
+sy-index = { path = "../sy-index" }
+sy-model = { path = "../sy-model" }
+sy-plan = { path = "../sy-plan" }
+sy-source = { path = "../sy-source" }
+sy-write = { path = "../sy-write" }
+
+[dev-dependencies]
+tempfile = "3.27.0"

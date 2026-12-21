@@ -40,6 +40,8 @@ sy-session = { path = "../sy-session" }
 # The sources' listener (L2.3).
 # Sources read in place are re-listed into the one index when they change (L3.2).
 sy-source = { path = "../sy-source" }
+# The sources engine (skill sources design): the adopt fence and the methods sy-sources serves.
+sy-sources = { path = "../sy-sources" }
 sy-surface = { path = "../sy-surface" }
 # The relay's client, linking and the recovery kit on the relay (L5.19 wires them in).
 sy-relay = { path = "../../relay" }
