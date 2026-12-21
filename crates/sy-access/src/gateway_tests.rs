@@ -307,3 +307,71 @@ fn the_access_process_opens_a_gateway_with_a_token_it_holds_in_memory() {
     assert!(log.contains("\"kind\":\"gateway\""));
     assert!(!log.contains("lin_HELD"));
 }
+
+#[test]
+fn a_gateway_that_needs_a_sign_in_puts_reconnect_in_front_of_the_app() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(policy_path(d.path()), POLICY).unwrap();
+    std::fs::write(
+        d.path().join("services.toml"),
+        "linear = \"https://mcp.linear.example/mcp\"\n",
+    )
+    .unwrap();
+    let ctx = Ctx {
+        data: d.path().to_path_buf(),
+        device: Some("personal-mbp".into()),
+        hostname: String::new(),
+        gh: "gh".into(),
+        tokens: Default::default(),
+        approvals: Default::default(),
+        prompt: crate::daemon::no_prompt,
+    };
+    let call = |s: &mut crate::daemon::Session, m: &str, p: Value| -> Value {
+        serde_json::from_str(
+            &handle_line(
+                &ctx,
+                s,
+                &json!({"jsonrpc":"2.0","id":9,"method":m,"params":p}).to_string(),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let session = |role| {
+        let mut s = crate::daemon::Session::new(role);
+        s.greeted = true;
+        s
+    };
+    let (mut helper, mut app, mut admin) = (
+        session(Role::Helper),
+        session(Role::Ui),
+        session(Role::Admin),
+    );
+    let open = json!({"service": "linear", "remotes": ["https://github.com/snds/app.git"]});
+    let r = call(&mut helper, "gateway.open", open.clone());
+    let fix = r["result"]["outcome"]["fix"].as_str().unwrap();
+    assert!(fix.starts_with("press Reconnect in the app"), "{fix}");
+    // The app's watch hears of it, once, however often the relay asks again.
+    let list = call(&mut app, "approvals.list", json!({}));
+    let v1 = list["result"]["version"].as_u64().unwrap();
+    let needs = list["result"]["signins"].as_array().unwrap().clone();
+    assert_eq!(needs.len(), 1, "{list}");
+    assert_eq!(needs[0]["identity"], "linear-personal");
+    assert_eq!(needs[0]["service"], "linear");
+    call(&mut helper, "gateway.open", open);
+    let list = call(&mut app, "approvals.list", json!({}));
+    assert_eq!(
+        list["result"]["version"].as_u64().unwrap(),
+        v1,
+        "no second alert"
+    );
+    // A sign-in takes it off the list.
+    call(
+        &mut admin,
+        "token.set",
+        json!({"identity": "linear-personal", "token": "lin_NEW"}),
+    );
+    let list = call(&mut app, "approvals.list", json!({}));
+    assert_eq!(list["result"]["signins"], json!([]), "{list}");
+    assert!(list["result"]["version"].as_u64().unwrap() > v1);
+}

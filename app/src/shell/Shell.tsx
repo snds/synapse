@@ -31,6 +31,7 @@ import { PeekHost } from "@/shared/peek/PeekHost";
 import { flag } from "@/shared/search-params";
 import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellParts } from "./actions";
 import { AskFirst } from "./ask-first/AskFirst";
+import { Reconnect } from "./reconnect/Reconnect";
 import { ConfirmDestructive } from "./guard/ConfirmDestructive";
 import { AdoptGate } from "@/places/sources/AdoptGate";
 import { canCreateSkill } from "@/places/skills/create";
@@ -238,6 +239,8 @@ export function Shell() {
             {canCreateSkill && <NewSkill />}
             {/* "Ask first" (D199): the calls waiting for your answer, opened from the needs-you block, the phone's strip or a notification. */}
             <AskFirst />
+            {/* A service an agent needs is signed out: Reconnect opens its sign-in page in the browser. */}
+            <Reconnect />
             {/* SY-05 (L1.6): an agent's destructive tool waits here for your yes. */}
             <ConfirmDestructive />
             {/* SY-26 (L2.4): the adopt gate, opened over whatever started it. */}

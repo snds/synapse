@@ -9,7 +9,7 @@ import { noteCall } from "./cases.ts";
  * tell that nothing was answered before a press.
  */
 export function sampleApprovals(after = 4000, wait = 120): ApprovalsClient {
-  let view: ApprovalsView = { reach: "ready", reason: null, fix: null, version: 0, waiting: [] };
+  let view: ApprovalsView = { reach: "ready", reason: null, fix: null, version: 0, waiting: [], signins: [] };
   const handlers = new Set<(v: ApprovalsView) => void>();
   const set = (waiting: Waiting[]) => {
     view = { ...view, version: view.version + 1, waiting };

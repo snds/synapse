@@ -22,6 +22,20 @@ export type Waiting = {
   refused_in: number;
 };
 
+/**
+ * An identity a gateway couldn't use until you sign in again (no token, one that ran out and
+ * couldn't renew, or one the vault can't open). The app offers Reconnect for it.
+ */
+export type SigninNeed = {
+  identity: string;
+  /** The service the gateway was opening: `linear`, `github`, … */
+  service: string;
+  /** The access process's own sentence. */
+  reason: string;
+  /** Unix seconds when it was first seen. */
+  since: number;
+};
+
 /** Where the app stands with the access process. */
 export type Reach = "ready" | "off" | "not_registered" | "blocked";
 
@@ -34,6 +48,8 @@ export type ApprovalsView = {
   fix: string | null;
   version: number;
   waiting: Waiting[];
+  /** Identities needing a sign-in; absent from an older shell. */
+  signins?: SigninNeed[];
 };
 
 /** A waiting call with the moment it's refused, on this page's clock. */
@@ -44,6 +60,8 @@ export const APPROVAL_COMMANDS = { list: "approvals_list", answer: "approvals_an
 export const APPROVALS_EVENT = "sy:approvals";
 /** A click on the notification: open the list. */
 export const APPROVALS_OPEN_EVENT = "sy:approvals-open";
+/** A click on a sign-in notification: open the Reconnect dialog. */
+export const RECONNECT_OPEN_EVENT = "sy:reconnect-open";
 
 /** What the page can ask of the shell. */
 export interface ApprovalsClient {
