@@ -27,7 +27,7 @@ bare `sy-access` gets `-34018`, and `sy-access status` says so.
    design.snds.sy.access" and saves it in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`.
 5. Keep the project. Free-team profiles last about a week. When one runs out, macOS won't start the
    bundle, and every door hands out nothing and says why (S12). Open this project, build it again,
-   then repeat step 2 below. Or let the daily renewal do it (below, "Renewing by itself").
+   then repeat step 2 below. Or let the renewal check do it (below, "Renewing by itself").
 
 ## 2. Build and sign the bundle
 
@@ -95,8 +95,9 @@ python3 scripts/renew-access.py --xcode-project "$HOME/Desktop/access/access.xco
 python3 scripts/renew-access.py timer on --xcode-project "$HOME/Desktop/access/access.xcodeproj"
 ```
 
-`--dry-run` does everything up to the carry-forward and changes nothing installed. `timer on` runs
-it daily at 11:17 and at login (log: `~/Library/Logs/design.snds.sy.access-renew.log`); `timer off`
+`--dry-run` does everything up to the carry-forward and changes nothing installed. `timer on` checks
+every hour and at login. Xcode may keep a profile until it has run out; then the access process
+already running keeps working, and the next check (or the one at login, after a restart) renews it (log: `~/Library/Logs/design.snds.sy.access-renew.log`); `timer off`
 removes it. The carry-forward edits `helpers.json` without you, so turning the timer on is your
 call. It has D202's residual: whoever can edit this script can change what it carries forward.
 

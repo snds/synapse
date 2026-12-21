@@ -23,7 +23,8 @@ What one run does, and stops at the first step that fails, leaving the installed
    (bundle-access.py's make_bundle). It then checks that the new program, with its signature removed
    again, is byte for byte the installed one with its signature removed. So only the signature and
    the profile change, never the code.
-4. --dry-run stops here and says what it would do.
+4. --dry-run stops here and says what it would do. A dry run with no newer profile goes on with
+   the current one, so the re-signing and the byte check can be tried at any time.
 5. Carries the admin entry forward, as the review recipe does: the installed `sy-access` runs
    `register admin <installed> --next <new>` ([D202](../docs/plan/decisions.md#d202)). This is the
    one step that edits helpers.json. It never registers a program: with no admin entry for that
@@ -34,8 +35,10 @@ What one run does, and stops at the first step that fails, leaving the installed
 --notify posts a macOS notification when a run fails, so a failure is not silent. The timer passes
 it. A run with nothing to do is quiet.
 
-`timer on` writes ~/Library/LaunchAgents/design.snds.sy.access-renew.plist: a daily run at 11:17
-and one at login. launchd runs a missed time when the Mac wakes. Its log is
+`timer on` writes ~/Library/LaunchAgents/design.snds.sy.access-renew.plist: a check every hour
+and one at login. Xcode may keep a profile until it has run out, so a run that gets no newer one
+while the old one still lasts is quiet and tries again next hour. The running access process keeps
+working past the end; the run at login covers a restart after it. Its log is
 ~/Library/Logs/design.snds.sy.access-renew.log. `timer off` removes it.
 
 Run it outside any agent's sandbox: codesign needs the keychain.
@@ -144,9 +147,15 @@ def renew(project: Path | None, days: float, dry_run: bool) -> str:
             tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-5:])
             raise Stop(f"Xcode couldn't build {project.name} (is Xcode signed in to your Apple account?):\n{tail}")
         found = ba.find_profile(now)
-        if not found or (old is not None and expiry(found[1]) <= expiry(old)):
-            raise Stop("Xcode built, but no newer profile appeared. Open the project in Xcode, check "
-                       "Signing & Capabilities, and build once by hand.")
+        newer = found is not None and (old is None or expiry(found[1]) > expiry(old))
+        if not newer:
+            if old is not None and expiry(old) > now and not dry_run:
+                # Xcode may keep a profile until it has run out; the next run tries again.
+                return (f"Xcode kept the profile that lasts until {expiry(old):%Y-%m-%d %H:%M} UTC; "
+                        "trying again next run")
+            if not (dry_run and found):
+                raise Stop("Xcode built, but no newer profile appeared. Open the project in Xcode, "
+                           "check Signing & Capabilities, and build once by hand.")
 
         # 3. The installed program's bytes, signed again with the new profile.
         info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
@@ -208,7 +217,8 @@ def timer_plist(project: Path, log: Path) -> dict:
         "Label": LABEL,
         "ProgramArguments": ["/usr/bin/python3", str(REPO / "scripts" / "renew-access.py"),
                              "--xcode-project", str(project), "--notify"],
-        "StartCalendarInterval": {"Hour": 11, "Minute": 17},
+        # Hourly: the check is one file read, and Xcode is only called in the last days.
+        "StartInterval": 3600,
         "RunAtLoad": True,
         "StandardOutPath": str(log),
         "StandardErrorPath": str(log),
@@ -225,7 +235,7 @@ def timer(what: str, project: Path | None) -> int:
     run(["launchctl", "bootout", f"{domain}/{LABEL}"])
     if what == "off":
         plist.unlink(missing_ok=True)
-        print("off: the daily renewal is removed")
+        print("off: the renewal check is removed")
         return 0
     if what != "on":
         print("renew-access: timer on|off|status", file=sys.stderr)
@@ -241,7 +251,7 @@ def timer(what: str, project: Path | None) -> int:
     if r.returncode:
         print(f"renew-access: launchctl couldn't load {plist}: {r.stderr.strip()}", file=sys.stderr)
         return 1
-    print(f"on: renews daily at 11:17 and at login; log {log}")
+    print(f"on: checks hourly and at login; log {log}")
     return 0
 
 
@@ -292,8 +302,8 @@ def self_test() -> int:
        carried_forward("/p isn't registered as admin, so nothing was carried forward.") == "none")
     ok("anything else is a failure", carried_forward("refused: not an admin") == "failed")
     p = timer_plist(Path("/x/Access.xcodeproj"), Path("/l.log"))
-    ok("the timer runs daily and at login, and notifies on failure",
-       p["Label"] == LABEL and p["RunAtLoad"] is True and "Hour" in p["StartCalendarInterval"]
+    ok("the timer runs hourly and at login, and notifies on failure",
+       p["Label"] == LABEL and p["RunAtLoad"] is True and p["StartInterval"] == 3600
        and p["ProgramArguments"][-1] == "--notify" and "/x/Access.xcodeproj" in p["ProgramArguments"])
     print("all passed" if not fails else f"{fails} failed")
     return 1 if fails else 0
