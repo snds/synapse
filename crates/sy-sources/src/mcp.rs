@@ -4,7 +4,7 @@
 //! - Each method is a tool, with its parameters as the input schema.
 //! - **Annotations say what each does:** a method that reads is `readOnlyHint`; one that saves a
 //!   proposal is neither read-only nor destructive, since it writes nothing in the workspace;
-//!   `proposal_apply` and `proposal_undo` are `destructiveHint`, and an agent host asks the
+//!   `apply` and `undo` are `destructiveHint`, and an agent host asks the
 //!   person before running them.
 //! - **The answers are JSON text**, so an agent reads the same facts the command line prints
 //!   with `--json`.
@@ -38,7 +38,7 @@ fn tool(m: &Method) -> Value {
             "readOnlyHint": m.effect == Effect::Reads,
             "destructiveHint": m.effect == Effect::Writes,
             "idempotentHint": m.effect == Effect::Reads,
-            "openWorldHint": matches!(m.name, "sources_items" | "sources_connect" | "adopt_preview" | "adopt_propose" | "sources_listen" | "sources_refetch" | "sources_disconnect"),
+            "openWorldHint": matches!(m.name, "sources_offered" | "sources_connect" | "adopt_preview" | "adopt_propose" | "sources_check" | "sources_refetch" | "sources_disconnect"),
         },
     })
 }
@@ -57,7 +57,7 @@ pub fn handle(engine: &Engine, msg: &Value) -> Option<Value> {
             "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "sy-sources", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "The workspace's skill sources: what is connected and adopted, and every change to them. Each change is saved as a proposal that writes nothing; a person reads it and applies it (proposal_apply). Don't edit sources.lock or adopted files yourself.",
+            "instructions": "The workspace's skill sources: what is connected and adopted, and every change to them. Each change is saved as a proposal that writes nothing; a person reads it and applies it (apply). Don't edit sources.lock or adopted files yourself.",
         }),
         "ping" => json!({}),
         "tools/list" => json!({"tools": tools()}),
