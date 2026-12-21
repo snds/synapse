@@ -2907,6 +2907,13 @@
   },
   {
    "root": "repo",
+   "path": "osv-scanner.toml",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "pwa/index.html",
    "kinds": {
     "path": 1
