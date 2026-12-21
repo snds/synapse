@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-12-10",
+ "updated": "2026-12-21",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -1308,6 +1308,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-model/src/sources/origin.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-models/src/download.rs",
    "kinds": {
     "path": 1
@@ -1783,9 +1790,23 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-source/src/disconnect.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-source/src/drift.rs",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-source/src/export.rs",
+   "kinds": {
+    "mention": 4
    }
   },
   {
@@ -1794,6 +1815,13 @@
    "kinds": {
     "mention": 1,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-source/src/readback.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -1808,6 +1836,20 @@
    "path": "crates/sy-source/tests/drift.rs",
    "kinds": {
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-sources/src/lib.rs",
+   "kinds": {
+    "mention": 10
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-sources/src/main.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -2264,7 +2306,7 @@
    "root": "repo",
    "path": "docs/model/sources-place.md",
    "kinds": {
-    "mention": 1
+    "mention": 4
    }
   },
   {
@@ -2294,6 +2336,13 @@
    "path": "docs/model/summaries.md",
    "kinds": {
     "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/model/sy-sources.md",
+   "kinds": {
+    "mention": 6
    }
   },
   {
