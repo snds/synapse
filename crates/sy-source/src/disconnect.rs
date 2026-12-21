@@ -14,6 +14,9 @@
 //!   why, so the consent card can name it. Nothing is lost: connecting the source again brings
 //!   it back.
 //!
+//! - **The exports** ([`crate::export`]) are written in the same proposal, so the items keep a
+//!   record in `skills-lock.json`, the marketplace and `apm.yml`, outside Synapse.
+//!
 //! **Fetching again** ([`refetch`]) takes a tombstone back to active: a copy's bytes are rebuilt
 //! at the pin ([`crate::drift::rebuild`]) and placed where they were. The source must be
 //! connected.
@@ -66,6 +69,9 @@ pub struct Plan {
     pub archived: Vec<String>,
     /// Linked items left linked.
     pub kept: Vec<Kept>,
+    /// What the export into `skills-lock.json`, the marketplace and `apm.yml` adds, so the
+    /// items keep a record outside Synapse ([`crate::export`]).
+    pub export: crate::export::Report,
 }
 
 /// What a disconnect would do to a source's linked items, before the person chooses: how many
@@ -160,6 +166,7 @@ pub fn disconnect(
         snapshotted: Vec::new(),
         archived: Vec::new(),
         kept: Vec::new(),
+        export: crate::export::Report::default(),
     };
     for e in new.entries.iter_mut().filter(|e| e.item.source == source) {
         if e.detached.is_none() {
@@ -215,6 +222,25 @@ pub fn disconnect(
             k.item, k.why
         ));
     }
+    let (exported, report) = crate::export::changes(
+        root,
+        &new,
+        std::slice::from_ref(s),
+        &crate::export::Format::ALL,
+    )?;
+    if !report.added.is_empty() {
+        why.push_str(&format!(
+            "\n- Listed in {}, so other tools can keep updating them.",
+            report
+                .added
+                .iter()
+                .map(|(f, _)| *f)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    changes.extend(exported);
+    plan.export = report;
     let title = format!("Disconnect {source}");
     let lockp = sy_write::sources::propose(root, &new, &title, &why)?
         .ok_or_else(|| "nothing would change".to_owned())?;
