@@ -11277,7 +11277,8 @@ const BUILD_OUTPUT_NOTE: &str = "Note: this `sy` is build output. Every `cargo b
 /// local MCP server; it asks the access process to open the service for this folder's repo, then
 /// passes lines between the app (stdin, stdout) and the access process, which holds the token
 /// and talks to the real server. A refusal goes to stderr and, since an agent app hides that, to
-/// the app as the answer to its `initialize` request ([`mcp_refuse`]); then the relay exits.
+/// the app: the relay stays up, offers the tools it last saw, answers each call with the fix, and
+/// connects on its own once access is back ([`sy_access::relay::serve`]).
 /// `sy linear-mirror <call>` (L8.12): one of Warpcore's five Linear mirror calls, its params as
 /// JSON on stdin and its answer as JSON on stdout. The access process holds the Linear app token
 /// and makes the request; `sy` only carries the call, so the token never reaches the caller.
@@ -11336,7 +11337,7 @@ fn linear_mirror(args: &[String]) -> (u8, String) {
 fn mcp_relay(args: &[String]) -> (u8, String) {
     #[cfg(unix)]
     {
-        use std::io::{BufRead, Write};
+        use std::io::{BufRead, IsTerminal};
         let Some(service) = args.first().filter(|a| !a.starts_with("--")) else {
             return (2, "sy mcp <service>".to_owned());
         };
@@ -11345,40 +11346,41 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
         };
         let remotes = sy_access::policy::remotes_in(&cwd).unwrap_or_default();
         let surface = flag(args, "--surface").unwrap_or("mcp").to_owned();
-        let client = match sy_access::relay::open(&data, service, &remotes, &surface) {
-            Ok(c) => c,
-            Err(r) => {
-                eprintln!("{}", r.line(service));
-                mcp_refuse(service, &r);
-                return (1, String::new());
+        // A person at a terminal gets the refusal and the prompt back, as before. An agent app's
+        // relay stays up when refused, and connects once access is back.
+        let mut first = None;
+        if std::io::stdin().is_terminal() {
+            match sy_access::relay::open(&data, service, &remotes, &surface) {
+                Ok(c) => first = Some(c),
+                Err(r) => {
+                    eprintln!("{}", r.line(service));
+                    return (1, String::new());
+                }
             }
-        };
-        let (mut from_access, mut to_access) = client.into_relay();
-        // The app's lines go up on their own thread; answers come back here.
+        }
+        let (tx, app) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-                if writeln!(to_access, "{line}")
-                    .and_then(|()| to_access.flush())
-                    .is_err()
-                {
+                if tx.send(line).is_err() {
                     break;
                 }
             }
-            let _ = to_access.shutdown(std::net::Shutdown::Write);
         });
-        let mut out = std::io::stdout().lock();
-        let mut line = String::new();
-        while from_access.read_line(&mut line).unwrap_or(0) > 0 {
-            if out
-                .write_all(line.as_bytes())
-                .and_then(|()| out.flush())
-                .is_err()
-            {
-                break;
-            }
-            line.clear();
-        }
-        (0, String::new())
+        let (svc, d) = (service.clone(), data.clone());
+        let opened = sy_access::relay::serve(sy_access::relay::Serve {
+            service,
+            open: Box::new(move || match first.take() {
+                Some(c) => Ok(c.into()),
+                None => sy_access::relay::open(&d, &svc, &remotes, &surface).map(Into::into),
+            }),
+            app,
+            out: std::io::stdout().lock(),
+            cache: sy_access::relay::ToolCache::beside(&data, service),
+            backoff: sy_access::relay::backoff,
+            note: Box::new(|l: &str| eprintln!("{l}")),
+        });
+        // Never opened in the whole session is still a refusal.
+        (u8::from(!opened), String::new())
     }
     #[cfg(not(unix))]
     {
@@ -11388,32 +11390,6 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
             "sy mcp: the access process isn't built for Windows yet (item 17)".to_owned(),
         )
     }
-}
-
-/// Tells the agent app why `sy mcp <service>` was refused: its `initialize` request is answered
-/// with the reason and the fix, which the app shows where it would otherwise say only that the
-/// connection closed. A person's terminal already has the line on stderr, so nothing is waited
-/// for there; an app that sends nothing is given up on after the access process's own limit.
-#[cfg(unix)]
-fn mcp_refuse(service: &str, r: &sy_access::relay::Refusal) {
-    use std::io::{BufRead, IsTerminal};
-    if std::io::stdin().is_terminal() {
-        return;
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if tx.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    let until = std::time::Instant::now() + sy_access::client::WAIT;
-    let lines = std::iter::from_fn(|| {
-        rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
-            .ok()
-    });
-    sy_access::relay::answer(lines, std::io::stdout().lock(), service, r);
 }
 
 /// `sy gh [--shim-dir <dir>] -- <gh args>` (Stage 4 item 8): the `gh` stand-in. It asks the access
