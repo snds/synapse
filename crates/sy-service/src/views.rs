@@ -183,61 +183,16 @@ pub struct Backlink {
     pub origin: String,
 }
 
-/// `a/b/../c` → `a/c`; None when it climbs out of the workspace.
-fn normalize(path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            p => parts.push(p),
-        }
-    }
-    Some(parts.join("/"))
-}
-
-/// The names a link can use for a file: its path with or without `.md`, its base name, its
-/// skill folder for a `SKILL.md`, and its node ID.
-fn names_of(rel: &str, id: Option<&str>) -> Vec<String> {
-    let file = rel.rsplit('/').next().unwrap_or(rel);
-    let mut names = vec![rel.to_owned(), file.to_owned()];
-    if let Some(stem) = file.strip_suffix(".md") {
-        names.push(stem.to_owned());
-        names.push(rel.trim_end_matches(".md").to_owned());
-    }
-    if file == "SKILL.md"
-        && let Some(folder) = rel.rsplit('/').nth(1)
-    {
-        names.push(folder.to_owned());
-    }
-    names.extend(id.map(str::to_owned));
-    names
-}
-
-/// Every file that links to `rel` or names it in a field, by source.
+/// Every file that links to `rel` or names it in a field, by source. A link whose name fits two or
+/// more files counts for none of them; `links.ambiguous` reports it.
 pub fn backlinks(ix: &Index, rel: &str) -> Result<Vec<Backlink>, String> {
-    let files = ix.files().map_err(|e| e.to_string())?;
-    let id = files
-        .iter()
-        .find(|f| f.path == rel)
-        .and_then(|f| f.id.clone());
-    let names = names_of(rel, id.as_deref());
+    let names = ix.names().map_err(|e| e.to_string())?;
     let mut out: Vec<Backlink> = ix
         .edges()
         .map_err(|e| e.to_string())?
         .into_iter()
         .filter(|e| e.source != rel)
-        .filter(|e| {
-            let t = e.target.trim_start_matches("./");
-            if names.iter().any(|n| n == t) {
-                return true;
-            }
-            // A relative Markdown link, from the source's folder.
-            let dir = e.source.rsplit_once('/').map_or("", |(d, _)| d);
-            normalize(&format!("{dir}/{t}")).is_some_and(|p| p == rel || format!("{p}.md") == rel)
-        })
+        .filter(|e| e.resolve(&names).one().as_deref() == Some(rel))
         .map(|e| Backlink {
             source: e.source,
             kind: e.kind,
@@ -299,25 +254,8 @@ pub fn graph(ix: &Index, issues: &[sy_check::Issue]) -> Result<Graph, String> {
         .into_iter()
         .filter(|f| f.class == "typed")
         .collect();
-    // Every name a file answers to; the first file to claim a name keeps it.
-    let mut names: BTreeMap<String, String> = BTreeMap::new();
-    for f in &files {
-        for n in names_of(&f.path, f.id.as_deref()) {
-            names.entry(n).or_insert_with(|| f.path.clone());
-        }
-    }
-    let resolve = |source: &str, target: &str| -> Option<String> {
-        let t = target.trim_start_matches("./");
-        if let Some(p) = names.get(t) {
-            return Some(p.clone());
-        }
-        let dir = source.rsplit_once('/').map_or("", |(d, _)| d);
-        let p = normalize(&format!("{dir}/{t}"))?;
-        names
-            .get(&p)
-            .or_else(|| names.get(&format!("{p}.md")))
-            .cloned()
-    };
+    let names = ix.names().map_err(|e| e.to_string())?;
+    let typed: std::collections::HashSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for i in issues {
         for n in &i.nodes {
@@ -342,7 +280,7 @@ pub fn graph(ix: &Index, issues: &[sy_check::Issue]) -> Result<Graph, String> {
                 tier: text(field(&fm, "tier")),
                 domain: text(field(&fm, "domain")),
                 area: text(field(&fm, "area")),
-                hub: text(field(&fm, "hub")).and_then(|h| resolve(&f.path, &h)),
+                hub: text(field(&fm, "hub")).and_then(|h| names.resolve_field(&h, &f.path).one()),
                 modified,
                 issues: counts.get(f.path.as_str()).copied().unwrap_or(0),
             }
@@ -351,8 +289,12 @@ pub fn graph(ix: &Index, issues: &[sy_check::Issue]) -> Result<Graph, String> {
     let mut unresolved = 0;
     let mut edges: Vec<GraphEdge> = Vec::new();
     for e in ix.edges().map_err(|e| e.to_string())? {
-        match resolve(&e.source, &e.target) {
-            Some(target) if target != e.source && names.contains_key(&e.source) => {
+        match e
+            .resolve(&names)
+            .one()
+            .filter(|t| typed.contains(t.as_str()))
+        {
+            Some(target) if target != e.source && typed.contains(e.source.as_str()) => {
                 edges.push(GraphEdge {
                     source: e.source,
                     target,
@@ -472,6 +414,24 @@ mod tests {
         assert!(has("notes/m.md", "link"), "a relative link");
         assert!(back.iter().all(|b| b.source != "03-skills/good/SKILL.md"));
         assert!(backlinks(&ix, "notes/n.md").unwrap().is_empty());
+        // Aliases and headings resolve; a name two files share is nobody's backlink.
+        write(
+            "lib/palette.md",
+            "---\naliases: [colours]\n---\n# Palette\n",
+        );
+        write(
+            "notes/p.md",
+            "[[colours#Palette|the palette]] and [[twin]]\n",
+        );
+        write("a/twin.md", "");
+        write("b/twin.md", "");
+        ix.refresh().unwrap();
+        let from = |rel: &str| -> Vec<String> {
+            let back = backlinks(&ix, rel).unwrap();
+            back.into_iter().map(|b| b.source).collect()
+        };
+        assert_eq!(from("lib/palette.md"), ["notes/p.md"]);
+        assert!(from("a/twin.md").is_empty() && from("b/twin.md").is_empty());
         let g = graph(&ix, &[]).unwrap();
         let has = |a: &str, b: &str, k: &str| {
             g.edges

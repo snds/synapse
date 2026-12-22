@@ -6302,6 +6302,7 @@ dependencies = [
  "ignore",
  "pulldown-cmark",
  "rayon",
+ "regex",
  "rusqlite",
  "serde",
  "serde-saphyr",

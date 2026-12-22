@@ -14,10 +14,11 @@ use sy_model::layout::{Class, Layout};
 
 use crate::delta::{self, Delta, FileRef};
 use crate::dialect::Dialect;
+use crate::links::{Names, Resolved};
 use crate::parse::{self, Frontmatter};
 
 /// Bumped when the table layout changes; an older index is dropped and rebuilt (it's a cache).
-const SCHEMA_VERSION: &str = "2";
+const SCHEMA_VERSION: &str = "3";
 
 #[derive(Debug)]
 pub enum Error {
@@ -548,7 +549,8 @@ impl Index {
     /// Every edge and link, by source path, in the order the file declares them.
     pub fn edges(&self) -> Result<Vec<EdgeRow>> {
         let mut st = self.conn.prepare(
-            "SELECT f.path, e.kind, e.target, e.origin FROM edges e JOIN files f ON f.rowid = e.file
+            "SELECT f.path, e.kind, e.target, e.origin, e.wiki, e.heading, e.block, e.alias, e.line
+             FROM edges e JOIN files f ON f.rowid = e.file
              ORDER BY f.path, e.rowid",
         )?;
         let rows = st.query_map([], |r| {
@@ -557,9 +559,36 @@ impl Index {
                 kind: r.get(1)?,
                 target: r.get(2)?,
                 origin: r.get(3)?,
+                wiki: r.get(4)?,
+                heading: r.get(5)?,
+                block: r.get(6)?,
+                alias: r.get(7)?,
+                line: r.get::<_, Option<i64>>(8)?.map(|n| n as usize),
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Every file and the names links can use for it, ready to resolve with.
+    pub fn names(&self) -> Result<Names> {
+        let mut aliases: HashMap<String, Vec<String>> = HashMap::new();
+        let mut st = self
+            .conn
+            .prepare("SELECT f.path, a.name FROM aliases a JOIN files f ON f.rowid = a.file")?;
+        for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
+            let (path, name) = row?;
+            aliases.entry(path).or_default().push(name);
+        }
+        let mut names = Names::default();
+        let mut st = self.conn.prepare("SELECT path, id FROM files")?;
+        for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
+            let (path, id): (String, Option<String>) = row?;
+            names.add(&path, aliases.remove(&path).unwrap_or_default());
+            if let Some(id) = id {
+                names.add_id(&path, id);
+            }
+        }
+        Ok(names)
     }
 }
 
@@ -585,13 +614,16 @@ fn prepare(conn: &Connection, dialect: &dyn Dialect) -> Result<()> {
         .optional()?;
     if version.as_deref() != Some(SCHEMA_VERSION) || layout_was.as_deref() != Some(&layout_now) {
         conn.execute_batch(
-        "DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS boundaries;
+        "DROP TABLE IF EXISTS edges; DROP TABLE IF EXISTS aliases; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS boundaries;
          CREATE TABLE files(
            rowid INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, class TEXT NOT NULL,
            node_type TEXT, subtype TEXT, reason TEXT, size INTEGER, mtime INTEGER, hash BLOB,
            id TEXT, title TEXT, fm_status TEXT, fm_error TEXT, frontmatter TEXT, binary INTEGER);
          CREATE INDEX files_id ON files(id);
-         CREATE TABLE edges(file INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, origin TEXT NOT NULL);
+         CREATE TABLE edges(file INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, origin TEXT NOT NULL,
+           wiki INTEGER NOT NULL, heading TEXT, block TEXT, alias TEXT, line INTEGER);
+         CREATE TABLE aliases(file INTEGER NOT NULL, name TEXT NOT NULL);
+         CREATE INDEX aliases_file ON aliases(file);
          CREATE INDEX edges_file ON edges(file);
          CREATE INDEX edges_target ON edges(target);
          CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
@@ -647,8 +679,31 @@ pub struct EdgeRow {
     /// An edge kind (`hub`, `prerequisite`…), or `link` and `embed` for links in the text.
     pub kind: String,
     pub target: String,
-    /// The field or link that declared it.
+    /// The field that declared it, or `body` for a link in the text.
     pub origin: String,
+    /// A `[[wikilink]]` or a frontmatter name, which resolves by name; else a Markdown link's
+    /// address.
+    pub wiki: bool,
+    /// The `#heading` or `#^block` a link points at, and the `|alias` it shows.
+    pub heading: Option<String>,
+    pub block: Option<String>,
+    pub alias: Option<String>,
+    /// The link's line, 1-based; none for a frontmatter field.
+    pub line: Option<usize>,
+}
+
+impl EdgeRow {
+    /// Where it goes.
+    pub fn resolve(&self, names: &Names) -> Resolved {
+        if !self.wiki {
+            return names.resolve_address(&self.target, &self.source);
+        }
+        if self.origin == "body" {
+            names.resolve(&self.target, &self.source)
+        } else {
+            names.resolve_field(&self.target, &self.source)
+        }
+    }
 }
 
 impl Index {
@@ -816,6 +871,7 @@ impl Index {
                 .optional()?
             {
                 tx.execute("DELETE FROM edges WHERE file=?1", [rowid])?;
+                tx.execute("DELETE FROM aliases WHERE file=?1", [rowid])?;
                 tx.execute("DELETE FROM fts WHERE rowid=?1", [rowid])?;
                 tx.execute("DELETE FROM files WHERE rowid=?1", [rowid])?;
             }
@@ -851,16 +907,29 @@ impl Index {
                 |row| row.get(0),
             )?;
             tx.execute("DELETE FROM edges WHERE file=?1", [rowid])?;
+            tx.execute("DELETE FROM aliases WHERE file=?1", [rowid])?;
             tx.execute("DELETE FROM fts WHERE rowid=?1", [rowid])?;
             for l in &p.links {
                 tx.execute(
-                    "INSERT INTO edges VALUES (?1,?2,?3,'body')",
-                    params![rowid, l.kind, l.target],
+                    "INSERT INTO edges VALUES (?1,?2,?3,'body',?4,?5,?6,?7,?8)",
+                    params![
+                        rowid,
+                        l.kind,
+                        l.target,
+                        l.wiki,
+                        l.heading,
+                        l.block,
+                        l.alias,
+                        l.line as i64
+                    ],
                 )?;
+            }
+            for a in &p.aliases {
+                tx.execute("INSERT INTO aliases VALUES (?1,?2)", params![rowid, a])?;
             }
             for e in &p.edges {
                 tx.execute(
-                    "INSERT INTO edges VALUES (?1,?2,?3,?4)",
+                    "INSERT INTO edges VALUES (?1,?2,?3,?4,1,NULL,NULL,NULL,NULL)",
                     params![rowid, e.kind.as_str(), e.target, e.origin],
                 )?;
             }

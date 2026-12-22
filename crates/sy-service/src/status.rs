@@ -130,6 +130,7 @@ mod tests {
             category: "x".into(),
             nodes: vec!["a.md".into()],
             count: 1,
+            line: None,
             summary: "s".into(),
             fix: "f".into(),
             fix_kind: "edit".into(),

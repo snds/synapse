@@ -9,6 +9,7 @@ fn issue(check: &str, severity: Severity, node: &str) -> Issue {
         category: "structure".to_owned(),
         nodes: vec![node.to_owned()],
         count: 1,
+        line: None,
         summary: format!("{check} in {node}"),
         fix: "Fix it.".to_owned(),
         fix_kind: "edit".to_owned(),

@@ -36,6 +36,7 @@ pub fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             category: "stale".to_owned(),
             count: nodes.len(),
             nodes,
+            line: None,
             summary: format!(
                 "The directions for {} would send an agent to the wrong place: {what} since they were made ({}).",
                 d.item,

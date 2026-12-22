@@ -20,7 +20,11 @@ nodes: Array<string>,
 /**
  * How many files the issue covers (at least `nodes.len()`).
  */
-count: number, summary: string, fix: string, 
+count: number, 
+/**
+ * The first line it's about in `nodes[0]`, 1-based, when the check reads line by line.
+ */
+line?: number, summary: string, fix: string, 
 /**
  * A finding-schema fix kind, such as `mechanical` or `edit`.
  */

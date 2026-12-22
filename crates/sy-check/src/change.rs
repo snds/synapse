@@ -71,6 +71,14 @@ const CHANGES: &[(&str, &str)] = &[
         "Nothing changes here: you turn the Copilot setting off in Obsidian.",
     ),
     (
+        "links.ambiguous",
+        "Each link gets the path of the file you mean.",
+    ),
+    (
+        "links.anchor",
+        "Each link names a heading or block mark its note has, or the whole note.",
+    ),
+    (
         "links.reciprocal",
         "The other skill links back to this one.",
     ),

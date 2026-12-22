@@ -21,6 +21,7 @@ import { DetailColumn, Gone, useAddressFocus, useCopyItemLink } from "@/shared/l
 import { usePhoneActions } from "@/shared/phone-actions";
 import { count3 } from "@/places/checks/model";
 import { FileEditor, saveFact, type SaveState } from "./FileEditor";
+import { RenameNote } from "./RenameNote";
 import { Checks, factCount, Facts, NoteLinks, Outline, Properties } from "./NoteParts";
 
 type Flyout = "outline" | "properties" | "facts" | "checks";
@@ -48,6 +49,7 @@ export function NoteDetail({ path, entries, editor, onOpen, onOpenLink, onBack }
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<Flyout | null>(null);
   const [details, setDetails] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const proposals = useQuery(proposalsQuery);
 
   const writable = !!answer?.file && !answer.readonly;
@@ -99,6 +101,7 @@ export function NoteDetail({ path, entries, editor, onOpen, onOpenLink, onBack }
           top: (
             <OverflowMenu label={`More actions for ${title}`} trigger={<FloatButton label={`More actions for ${title}`} icon="overflow-menu--horizontal" size="l" />}>
               <AdaptiveMenuItem icon="link" onSelect={copyLink}>Copy link</AdaptiveMenuItem>
+              {writable && <AdaptiveMenuItem icon="edit" onSelect={() => setRenaming(true)}>Rename or move</AdaptiveMenuItem>}
               <AdaptiveMenuItem icon="copy" onSelect={copyPath}>Copy path</AdaptiveMenuItem>
               <AdaptiveMenuItem icon="chart--network" onSelect={() => void (window.location.hash = graphHref.replace(/^#/, ""))}>Show in graph</AdaptiveMenuItem>
             </OverflowMenu>
@@ -124,6 +127,7 @@ export function NoteDetail({ path, entries, editor, onOpen, onOpenLink, onBack }
       ownPhoneActions
       menu={
         <>
+          {writable && <AdaptiveMenuItem icon="edit" onSelect={() => setRenaming(true)}>Rename or move</AdaptiveMenuItem>}
           <AdaptiveMenuItem icon="copy" onSelect={copyPath}>Copy path</AdaptiveMenuItem>
           <AdaptiveMenuItem icon="chart--network" onSelect={() => void (window.location.hash = graphHref.replace(/^#/, ""))}>Show in graph</AdaptiveMenuItem>
         </>
@@ -180,6 +184,7 @@ export function NoteDetail({ path, entries, editor, onOpen, onOpenLink, onBack }
           </div>
         )}
       </div>
+      {renaming && <RenameNote path={path} onOpenChange={setRenaming} onMoved={onOpen} />}
       {frame.phone && (
         <AdaptiveDialog open={details} onOpenChange={setDetails} title="Outline and details" overline={name} height="full">
           <div className="flex flex-col gap-8">

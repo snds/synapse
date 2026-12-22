@@ -541,6 +541,7 @@ mod tests {
             category: "stale".into(),
             nodes: vec!["08-knowledge/design/type.md".into()],
             count: 1,
+            line: None,
             summary: "past its last day".into(),
             fix: "move valid_until later or retire it".into(),
             fix_kind: "edit".into(),

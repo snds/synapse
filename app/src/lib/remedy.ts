@@ -126,6 +126,8 @@ const CHECK_TITLE: Record<string, string> = {
   "batons.size": "Batons over their size limit",
   "batons.index": "Baton history without an index",
   "links.resolve": "Links that lead nowhere",
+  "links.ambiguous": "Links that could mean more than one file",
+  "links.anchor": "Links to a heading that isn't there",
   "tools.manifest-honesty": "A tool's manifest that says more than it does",
   "facts.drift": "Facts that drifted from their home",
   "facts.view-current": "Views that are out of date",

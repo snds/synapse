@@ -29,7 +29,7 @@ use crate::api::{Shared, saved_json};
 /// Checks an agent isn't asked to fix, and why. The agent sees one file and nothing else, so a fix
 /// that depends on the rest of the workspace (where a link should point, what a tool does) would
 /// be a guess, and a baton's history moves word for word rather than being rewritten.
-pub const NOT_FOR_AGENTS: [(&str, &str); 4] = [
+pub const NOT_FOR_AGENTS: [(&str, &str); 6] = [
     (
         "batons.size",
         "a baton's older history moves word for word, which the workspace app does; a rewrite could lose some",
@@ -37,6 +37,14 @@ pub const NOT_FOR_AGENTS: [(&str, &str); 4] = [
     (
         "coverage.accounted",
         "the fix is a rule in the layout, not an edit to the file",
+    ),
+    (
+        "links.ambiguous",
+        "only you know which of the files the link means",
+    ),
+    (
+        "links.anchor",
+        "the linked note's headings are in another file, which the agent doesn't see",
     ),
     (
         "links.resolve",

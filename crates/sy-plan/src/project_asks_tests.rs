@@ -93,6 +93,7 @@ fn issue(check: &str, nodes: &[&str]) -> Issue {
         category: "structure".into(),
         nodes: nodes.iter().map(|n| (*n).to_owned()).collect(),
         count: nodes.len(),
+        line: None,
         summary: format!("{check} on {}", nodes[0]),
         fix: "Fix it in the project.".into(),
         fix_kind: "edit".into(),

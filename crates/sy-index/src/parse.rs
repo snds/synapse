@@ -25,6 +25,15 @@ pub struct Link {
     pub target: String,
     /// `link` for a wikilink or relative Markdown link, `embed` for `![[...]]` or an image.
     pub kind: &'static str,
+    /// A `[[wikilink]]`, which resolves by name; else a Markdown link, which is an address.
+    pub wiki: bool,
+    /// The heading (`#heading`) or block mark (`#^block`) it points at, and a wikilink's
+    /// `|alias`.
+    pub heading: Option<String>,
+    pub block: Option<String>,
+    pub alias: Option<String>,
+    /// 1-based, in the file.
+    pub line: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +48,8 @@ pub struct FieldEdge {
 pub struct Parsed {
     pub id: Option<String>,
     pub title: Option<String>,
+    /// Other names a link can use for the file (frontmatter `aliases`).
+    pub aliases: Vec<String>,
     pub frontmatter: Frontmatter,
     pub links: Vec<Link>,
     pub edges: Vec<FieldEdge>,
@@ -54,6 +65,7 @@ impl Parsed {
         Parsed {
             id: None,
             title: None,
+            aliases: vec![],
             frontmatter: Frontmatter::None,
             links: vec![],
             edges: vec![],
@@ -111,6 +123,7 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
         return Parsed {
             id: None,
             title: None,
+            aliases: vec![],
             frontmatter: Frontmatter::None,
             links: vec![],
             edges: vec![],
@@ -131,6 +144,7 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
         return Parsed {
             id: field("id").filter(|i| sy_model::id::is_valid(i)),
             title: field("title").or_else(|| field("name")),
+            aliases: vec![],
             frontmatter: Frontmatter::None,
             links: vec![],
             edges: vec![],
@@ -142,6 +156,7 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
         return Parsed {
             id: None,
             title: None,
+            aliases: vec![],
             frontmatter: Frontmatter::None,
             links: vec![],
             edges: vec![],
@@ -162,7 +177,7 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
         .or_else(|| meta("id"))
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let (links, h1) = body_links(body);
+    let (links, h1) = body_links(text, text.len() - body.len());
     let title = get("title")
         .and_then(Value::as_str)
         .map(str::to_owned)
@@ -171,6 +186,7 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
     Parsed {
         id,
         title,
+        aliases: crate::links::aliases_in(text),
         frontmatter,
         links,
         edges,
@@ -179,27 +195,51 @@ pub fn parse(path: &str, bytes: &[u8], node_type: Option<NodeType>) -> Parsed {
     }
 }
 
-/// Wikilinks, relative Markdown links and embeds in a Markdown body, plus the first H1's text.
-fn body_links(body: &str) -> (Vec<Link>, Option<String>) {
+/// Wikilinks, relative Markdown links and embeds in a Markdown body (`text` from byte `start`), in
+/// order, plus the first H1's text. Wikilinks are read by [`crate::links`], so the index, the
+/// checks and the workspace's own tools agree on them.
+fn body_links(text: &str, start: usize) -> (Vec<Link>, Option<String>) {
+    let lines = crate::links::Lines::of(text);
+    let mut links: Vec<(usize, Link)> = crate::links::wikilinks(text)
+        .into_iter()
+        .filter(|l| l.span.start >= start && !l.target.is_empty())
+        .map(|l| {
+            let link = Link {
+                target: l.target,
+                kind: if l.embed { "embed" } else { "link" },
+                wiki: true,
+                heading: l.heading,
+                block: l.block,
+                alias: l.alias,
+                line: l.line,
+            };
+            (l.span.start, link)
+        })
+        .collect();
     let opts = Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_WIKILINKS
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_FOOTNOTES;
-    let mut links = Vec::new();
     let (mut h1, mut in_h1) = (String::new(), false);
-    for ev in Parser::new_ext(body, opts) {
+    for (ev, at) in Parser::new_ext(&text[start..], opts).into_offset_iter() {
+        let at = start + at.start;
+        let mut push = |link_type, dest: &str, kind| {
+            if let Some(l) = address(link_type, dest, kind, lines.at(at)) {
+                links.push((at, l));
+            }
+        };
         match ev {
             Event::Start(Tag::Link {
                 link_type,
                 dest_url,
                 ..
-            }) => push_link(&mut links, link_type, &dest_url, "link"),
+            }) => push(link_type, &dest_url, "link"),
             Event::Start(Tag::Image {
                 link_type,
                 dest_url,
                 ..
-            }) => push_link(&mut links, link_type, &dest_url, "embed"),
+            }) => push(link_type, &dest_url, "embed"),
             Event::Start(Tag::Heading {
                 level: HeadingLevel::H1,
                 ..
@@ -209,26 +249,100 @@ fn body_links(body: &str) -> (Vec<Link>, Option<String>) {
             _ => {}
         }
     }
+    links.sort_by_key(|(at, _)| *at);
+    let links = links.into_iter().map(|(_, l)| l).collect();
     (links, (!h1.trim().is_empty()).then(|| h1.trim().to_owned()))
 }
 
-fn push_link(links: &mut Vec<Link>, link_type: LinkType, dest: &str, kind: &'static str) {
-    let wiki = matches!(link_type, LinkType::WikiLink { .. });
-    if !wiki
-        && (dest.is_empty()
-            || dest.starts_with('#')
-            || dest.contains("://")
-            || dest.starts_with("mailto:"))
+/// A Markdown link or image to something in the workspace.
+fn address(link_type: LinkType, dest: &str, kind: &'static str, line: usize) -> Option<Link> {
+    if matches!(link_type, LinkType::WikiLink { .. })
+        || dest.is_empty()
+        || dest.starts_with('#')
+        || dest.contains("://")
+        || dest.starts_with("mailto:")
     {
-        return; // in-page anchors and outside URLs aren't workspace links
+        return None; // in-page anchors and outside URLs aren't workspace links
     }
-    let target = dest.split(['#', '|']).next().unwrap_or("").trim();
-    if !target.is_empty() {
-        links.push(Link {
-            target: target.to_owned(),
-            kind,
+    let (target, anchor) = dest.split_once('#').unwrap_or((dest, ""));
+    let target = target.split('|').next().unwrap_or("").trim();
+    (!target.is_empty()).then(|| Link {
+        target: target.to_owned(),
+        kind,
+        wiki: false,
+        heading: (!anchor.is_empty()).then(|| anchor.to_owned()),
+        block: None,
+        alias: None,
+        line,
+    })
+}
+
+/// A Markdown link's address in a text: the bytes of its path, without the `#heading`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Address {
+    pub target: String,
+    pub span: std::ops::Range<usize>,
+}
+
+/// Where each Markdown link or image to something in the workspace has its address, so a move can
+/// rewrite it and nothing else. A reference (`[a][b]`) has its address where `[b]:` is defined.
+pub fn addresses(text: &str) -> Vec<Address> {
+    let start = text.len() - split_frontmatter(text).1.len();
+    let body = &text[start..];
+    let opts = Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_WIKILINKS
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_FOOTNOTES;
+    let parser = Parser::new_ext(body, opts);
+    let mut found: Vec<Address> = Vec::new();
+    let mut push = |link_type, dest: &str, range: std::ops::Range<usize>, mark: &str| {
+        let Some(link) = address(link_type, dest, "link", 0) else {
+            return;
+        };
+        // The address follows the last `](` (or the definition's `]:`) that has it after it, so
+        // the same words in the link's own text aren't taken for it.
+        let raw = &body[range.clone()];
+        let at = raw.rmatch_indices(mark).find_map(|(i, _)| {
+            let after = i + mark.len();
+            let lead = raw[after..]
+                .find(|c: char| !c.is_whitespace() && c != '<')
+                .unwrap_or(0);
+            raw[after + lead..]
+                .starts_with(&link.target)
+                .then_some(after + lead)
         });
+        if let Some(at) = at {
+            let from = start + range.start + at;
+            found.push(Address {
+                span: from..from + link.target.len(),
+                target: link.target,
+            });
+        }
+    };
+    for (_, def) in parser.reference_definitions().iter() {
+        push(LinkType::Reference, &def.dest, def.span.clone(), "]:");
     }
+    for (ev, at) in parser.into_offset_iter() {
+        if let Event::Start(
+            Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            }
+            | Tag::Image {
+                link_type,
+                dest_url,
+                ..
+            },
+        ) = ev
+            && link_type == LinkType::Inline
+        {
+            push(link_type, &dest_url, at, "](");
+        }
+    }
+    found.sort_by_key(|a| a.span.start);
+    found
 }
 
 /// Typed edges declared in frontmatter (model v1 §5). Values may be lists, single strings,
@@ -336,6 +450,20 @@ mod tests {
             (None, "---\nnever closed\n")
         );
         assert_eq!(split_frontmatter("---\n---\nbody"), (Some(""), "body"));
+    }
+
+    #[test]
+    fn addresses_have_their_own_bytes() {
+        let t = "---\na: 1\n---\n[a.md](a.md#x) ![i](<my pic.png>) [r][d] [out](https://x.y/a.md) `[c](c.md)`\n[t]( b.md \"b.md\")\n\n[d]: ../d.md\n";
+        let found = addresses(t);
+        assert_eq!(
+            found.iter().map(|a| a.target.as_str()).collect::<Vec<_>>(),
+            ["a.md", "my pic.png", "b.md", "../d.md"]
+        );
+        for a in &found {
+            assert_eq!(&t[a.span.clone()], a.target);
+        }
+        assert_eq!(found[0].span.start, t.find("](a.md").unwrap() + 2);
     }
 
     #[test]
