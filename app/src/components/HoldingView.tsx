@@ -56,6 +56,8 @@ export function HoldingView() {
         overline={overline(s)}
         title={titles[s]}
         meta={lines[s]}
+        // A sentence, so a line under the title: beside a phone's title it squeezed to a word or two.
+        metaPosition="below"
         waiting={false}
         actions={<Button variant="secondary" onClick={exit}>Save and exit</Button>}
       />
