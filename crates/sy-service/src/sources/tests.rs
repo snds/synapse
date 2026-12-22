@@ -452,3 +452,13 @@ fn scan_is_a_proposal_and_names_items_with_no_origin() {
     assert!(s["found"].as_array().unwrap().is_empty());
     assert_eq!(std::fs::read(f.ws.join("sources.lock")).unwrap(), before);
 }
+
+#[test]
+fn the_engines_read_methods_answer_here_in_the_same_shape() {
+    let f = Fixture::new();
+    f.connected();
+    let lock = f.call("sources_lock", json!({})).unwrap();
+    assert_eq!(lock["sources"][0]["id"], "team");
+    assert!(lock["entries"].is_array());
+    assert!(f.call("sources_drift", json!({})).unwrap()["drift"].is_array());
+}

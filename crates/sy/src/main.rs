@@ -10963,7 +10963,7 @@ fn sealed(args: &[String]) -> (u8, String) {
     };
     let r: Result<String, String> = match (cmd, &pos[1..]) {
         ("init", [persona]) => {
-            let keys: Result<Vec<age::x25519::Recipient>, String> = args
+            let keys: Result<Vec<sy_write::keys::Recipient>, String> = args
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| *a == "--key")

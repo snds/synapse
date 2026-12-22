@@ -139,7 +139,7 @@ mod tests {
     fn locks_unlocks_and_times_out() {
         let t0 = Instant::now();
         let mut lock = Lock::new(
-            Some(Box::new(UncheckedKey(age::x25519::Identity::generate()))),
+            Some(Box::new(UncheckedKey(sy_write::keys::generate()))),
             Duration::from_secs(1),
             t0,
         );
