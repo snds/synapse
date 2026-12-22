@@ -30,6 +30,12 @@ pub const OPEN_EVENT: &str = "sy:approvals-open";
 /// The link a notification opens: not a place, so the shell opens the list instead of navigating.
 pub const LINK: &str = "sy-app://approvals";
 
+/// The event that opens the Reconnect dialog (a click on its notification).
+pub const RECONNECT_EVENT: &str = "sy:reconnect-open";
+
+/// The link a sign-in notification opens: the Reconnect dialog, over the page you're on.
+pub const RECONNECT_LINK: &str = "sy-app://reconnect";
+
 /// How long one watch waits for news.
 pub const WATCH_S: u64 = sy_access::daemon::WATCH_MAX_S;
 
@@ -107,6 +113,7 @@ pub fn view(reach: Reach, reason: Option<&str>, exe: &Path, version: u64, waitin
         "fix": reason.and_then(|r| fix_for(reach, r, exe)),
         "version": version,
         "waiting": if waiting.is_array() { waiting } else { json!([]) },
+        "signins": [],
     })
 }
 
@@ -117,12 +124,45 @@ pub fn refused(reason: &str, exe: &Path) -> Value {
 
 /// The view for an answer from `approvals.list`.
 pub fn listed(answer: &Value, exe: &Path) -> Value {
-    view(
+    let mut v = view(
         Reach::Ready,
         None,
         exe,
         answer["version"].as_u64().unwrap_or(0),
         answer["waiting"].clone(),
+    );
+    // Identities a gateway couldn't use until you sign in again: the window offers Reconnect.
+    if answer["signins"].is_array() {
+        v["signins"] = answer["signins"].clone();
+    }
+    v
+}
+
+/// The identities in `view` needing a sign-in that weren't in `seen`, then `seen` updated.
+pub fn new_signins(seen: &mut BTreeSet<String>, view: &Value) -> Vec<Value> {
+    let needs = view["signins"].as_array().cloned().unwrap_or_default();
+    let now: BTreeSet<String> = needs
+        .iter()
+        .filter_map(|n| n["identity"].as_str().map(str::to_owned))
+        .collect();
+    let fresh = needs
+        .into_iter()
+        .filter(|n| n["identity"].as_str().is_some_and(|i| !seen.contains(i)))
+        .collect();
+    *seen = now;
+    fresh
+}
+
+/// A sign-in notification's words: the service, and that Reconnect is one click.
+pub fn signin_notice(n: &Value) -> (String, String) {
+    let service = n["service"].as_str().unwrap_or("A service");
+    let mut name = service.to_owned();
+    if let Some(first) = name.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    (
+        format!("Reconnect {name}"),
+        "Agents can't use it until you sign in again. Click to reconnect.".to_owned(),
     )
 }
 
@@ -441,5 +481,30 @@ mod tests {
             "a refused caller is logged each try"
         );
         assert!(Reach::Off.retry() < Reach::NotRegistered.retry());
+    }
+}
+
+#[cfg(test)]
+mod signin_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_sign_in_need_reaches_the_window_and_notifies_once() {
+        let exe = Path::new("/x/sy-app");
+        let answer = json!({"version": 3, "waiting": [], "signins": [
+            {"identity": "linear-personal", "service": "linear", "reason": "no token", "since": 10}]});
+        let v = listed(&answer, exe);
+        assert_eq!(v["signins"][0]["identity"], "linear-personal");
+        let mut seen = BTreeSet::new();
+        assert_eq!(new_signins(&mut seen, &v).len(), 1);
+        assert!(new_signins(&mut seen, &v).is_empty(), "once");
+        // Signed in: gone from the list, so a later need notifies again.
+        let gone = listed(&json!({"version": 4, "waiting": []}), exe);
+        assert_eq!(gone["signins"], json!([]));
+        assert!(new_signins(&mut seen, &gone).is_empty());
+        assert_eq!(new_signins(&mut seen, &v).len(), 1);
+        let (title, body) = signin_notice(&v["signins"][0]);
+        assert_eq!(title, "Reconnect Linear");
+        assert!(body.contains("sign in again"), "{body}");
     }
 }

@@ -96,6 +96,20 @@ struct State {
     /// Until when an app counts as watching (it's waiting on [`Approvals::watch`], or did a moment
     /// ago and is about to again).
     watched_until: Option<Instant>,
+    /// Identities a gateway asked for that need you to sign in again, by identity.
+    signins: BTreeMap<String, SigninNeed>,
+}
+
+/// An identity the gateway couldn't use because it needs a sign-in: no token, an expired one
+/// that couldn't be renewed, or one the vault can't open. The app offers Reconnect for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SigninNeed {
+    pub identity: String,
+    pub service: String,
+    /// The access process's own sentence, for the dialog's detail.
+    pub reason: String,
+    /// Unix seconds when it was first seen.
+    pub since: i64,
 }
 
 /// How long after a watch ends the app still counts as watching: it asks again straight away.
@@ -222,6 +236,41 @@ impl Approvals {
         drop(g);
         self.changed.notify_all();
         true
+    }
+
+    /// Records that `need.identity` needs a sign-in, so a watching app hears of it. A need already
+    /// known keeps its first time and moves nothing, so a relay asking again doesn't re-alert.
+    pub fn need_signin(&self, need: SigninNeed) {
+        let Ok(mut g) = self.state.lock() else {
+            return;
+        };
+        if g.signins.contains_key(&need.identity) {
+            return;
+        }
+        g.signins.insert(need.identity.clone(), need);
+        g.version += 1;
+        drop(g);
+        self.changed.notify_all();
+    }
+
+    /// Takes `identity` off the sign-in list (it signed in, or was removed).
+    pub fn signed_in(&self, identity: &str) {
+        let Ok(mut g) = self.state.lock() else {
+            return;
+        };
+        if g.signins.remove(identity).is_some() {
+            g.version += 1;
+            drop(g);
+            self.changed.notify_all();
+        }
+    }
+
+    /// The identities that need a sign-in, by name.
+    pub fn signins(&self) -> Vec<SigninNeed> {
+        self.state
+            .lock()
+            .map(|g| g.signins.values().cloned().collect())
+            .unwrap_or_default()
     }
 
     /// What's waiting now, oldest first.
