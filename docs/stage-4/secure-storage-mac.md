@@ -27,7 +27,7 @@ bare `sy-access` gets `-34018`, and `sy-access status` says so.
    design.snds.sy.access" and saves it in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`.
 5. Keep the project. Free-team profiles last about a week. When one runs out, macOS won't start the
    bundle, and every door hands out nothing and says why (S12). Open this project, build it again,
-   then repeat step 2 below.
+   then repeat step 2 below. Or let the renewal check do it (below, "Renewing by itself").
 
 ## 2. Build and sign the bundle
 
@@ -95,6 +95,28 @@ in the vault.
 | The access process runs as a bare program (for example `target/release/sy-access serve`) | No | The keychain refuses it (`-34018`). Using an identity then fails with "kept token can't be opened". A new sign-in only lasts in memory. Run it from the bundle instead. |
 | The bundle's profile runs out (free team: about a week) | Kept, but maybe unusable | The vault isn't touched. If macOS won't start the bundle, the process isn't running at all until the bundle is made again (step 1, then 2 and 3). On 2026-12-21 the installed bundle's profile had run out on 2026-11-24, yet its program still started for `status`. Whether a fresh `serve` still opens the keychain hasn't been tested. |
 | The service revokes the refresh token, or it runs out | No | This is the one real reason to sign in again: `sy-access signin <identity> --mcp`. |
+
+## Renewing by itself
+
+`scripts/renew-access.py` does step 1.5 and steps 2–3 for you when the installed profile has 3 days
+or less left. It builds the Xcode project with `xcodebuild -allowProvisioningUpdates` (no prompt
+while Xcode is signed in to your Apple account), then signs the **installed** `sy-access` again with
+the new profile. It never builds from the repo: it checks that the new program, signature removed,
+is byte for byte the installed one. Then it carries the admin entry forward
+(`register admin <installed> --next <new>`, [D202](../plan/decisions.md#d202)), swaps the bundle in,
+restarts the access process, and checks `status`. If the new bundle won't start, the old one goes
+back. A failure posts a macOS notification.
+
+```bash
+python3 scripts/renew-access.py --xcode-project "$HOME/Desktop/access/access.xcodeproj" --dry-run
+python3 scripts/renew-access.py timer on --xcode-project "$HOME/Desktop/access/access.xcodeproj"
+```
+
+`--dry-run` does everything up to the carry-forward and changes nothing installed. `timer on` checks
+every hour and at login. Xcode may keep a profile until it has run out; then the access process
+already running keeps working, and the next check (or the one at login, after a restart) renews it.
+The log is `~/Library/Logs/design.snds.sy.access-renew.log`; `timer off` removes it. The carry-forward edits `helpers.json` without you, so turning the timer on is your
+call. It has D202's residual: whoever can edit this script can change what it carries forward.
 
 ## Undo
 
