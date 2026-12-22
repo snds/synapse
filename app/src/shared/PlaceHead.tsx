@@ -26,7 +26,7 @@ import { useNavCounts } from "@/shared/hooks";
 import type { Own } from "@/shared/needs-you";
 import { harnessesQuery } from "@/shared/queries";
 
-export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | "count" | "meta" | "status" | "actions" | "below" | "gap"> & {
+export type PlaceHeadProps = Pick<AppFramePageHeadProps, "title" | "overline" | "count" | "meta" | "metaPosition" | "status" | "actions" | "below" | "gap"> & {
   /**
    * Unicron's sizes: `md` (48/48, the default) heads a place; `sm` (32/36) heads a detail beside
    * a list. The briefs call these two "lg" and "md".
@@ -49,7 +49,7 @@ export function PlaceHead(props: PlaceHeadProps) {
   return frame.phone ? <PhoneHead {...props} /> : <DesktopHead {...props} />;
 }
 
-function DesktopHead({ title, overline, count, meta, status, actions, below, gap, size = "md", waiting = true, own, plain }: PlaceHeadProps) {
+function DesktopHead({ title, overline, count, meta, metaPosition, status, actions, below, gap, size = "md", waiting = true, own, plain }: PlaceHeadProps) {
   const { collapsed } = useShellParts();
   const rail = useRailShown(collapsed) && !plain;
   const [switching, setSwitching] = useState(false);
@@ -69,6 +69,7 @@ function DesktopHead({ title, overline, count, meta, status, actions, below, gap
           overline={size === "md" && (count !== undefined || overline === title) ? undefined : overline}
           count={count}
           meta={meta}
+          metaPosition={metaPosition}
           status={status}
           actions={actions}
           below={below}
@@ -99,7 +100,7 @@ function DesktopHead({ title, overline, count, meta, status, actions, below, gap
  * overline is the place's own, or for a tab's root the one its frame draws; on sample data it
  * ends with `// Sample` (Y-04: the phone has no status line for the badge).
  */
-function PhoneHead({ title, overline, count, meta, status, actions, below, gap, size = "md", plain }: PlaceHeadProps) {
+function PhoneHead({ title, overline, count, meta, metaPosition, status, actions, below, gap, size = "md", plain }: PlaceHeadProps) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const screen = phoneScreen(path);
   const root = screen.kind === "root" && !plain ? screen.tab : null;
@@ -127,6 +128,7 @@ function PhoneHead({ title, overline, count, meta, status, actions, below, gap, 
         overline={line}
         count={count}
         meta={meta}
+        metaPosition={metaPosition}
         status={status}
         actions={actions}
         below={below}
