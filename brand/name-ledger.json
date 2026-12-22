@@ -480,6 +480,13 @@
   },
   {
    "root": "repo",
+   "path": "app/src/mock/editors.ts",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "app/src/mock/findings.ts",
    "kinds": {
     "path": 2
@@ -1480,7 +1487,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/api.rs",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {
@@ -1609,6 +1616,13 @@
    "kinds": {
     "mention": 1,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/editors.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {

@@ -592,7 +592,8 @@ pub fn delivery(check: &str) -> FindingDelivery {
         | "projects.wrong-layer"
         | "batons.template"
         | "links.resolve"
-        | "links.ambiguous" => FindingDelivery::Live,
+        | "links.ambiguous"
+        | "editors.changed" => FindingDelivery::Live,
         c if c.starts_with("facts.") => FindingDelivery::Live,
         _ => FindingDelivery::Digest,
     }

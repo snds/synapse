@@ -113,6 +113,22 @@ fn check(ix: &Mutex<Index>) -> (Option<sy_check::CheckReport>, Status) {
     }
 }
 
+/// [`check`], then the editor guard, which judges by what the checks just found and joins their list.
+fn check_all(ix: &Mutex<Index>, shared: &Shared) -> (Option<sy_check::CheckReport>, Status) {
+    let (mut report, mut status) = check(ix);
+    let root = ix.lock().ok().map(|ix| ix.root().to_path_buf());
+    if let (Some(report), Some(root), Ok(mut guard)) = (&mut report, root, shared.editors.lock()) {
+        let now = chrono::Local::now().fixed_offset();
+        let found = guard.look(&root, &report.issues, now);
+        if !found.is_empty() {
+            report.issues.extend(found);
+            report.issues.sort_by_key(|i| i.severity);
+            status = Status::of(report);
+        }
+    }
+    (report, status)
+}
+
 /// The next action from the most recently changed baton (D57), for the menu.
 fn next_action(ix: &Mutex<Index>) -> Option<String> {
     let ix = ix.lock().ok()?;
@@ -157,7 +173,7 @@ fn checker(
             while let Ok(more) = requests.recv_timeout(Duration::from_millis(300)) {
                 changed.extend(more);
             }
-            let (report, status) = check(&ix);
+            let (report, status) = check_all(&ix, &shared);
             if let Some(report) = &report
                 && !changed.is_empty()
             {
@@ -511,7 +527,7 @@ fn tray_loop(
                             chrono::Local::now().fixed_offset(),
                             &sy_service::findings::Plan::current(),
                             latest,
-                            || check(&ix).0,
+                            || check_all(&ix, &shared).0,
                             |report| {
                                 let Ok(ix) = ix.lock() else {
                                     return Vec::new();
@@ -551,6 +567,24 @@ fn tray_loop(
                             if let Some(api) = &api {
                                 api.broadcast(kind, shared.event_data(kind, data));
                             }
+                        }
+                    }
+                });
+            }
+            // The editor guard hears no file change when an allowed time ends, or when what an
+            // editor changed is committed: then the checks run once more.
+            {
+                let (shared, ask) = (shared.clone(), ask.clone());
+                let root = settings.workspace.clone();
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(sy_service::findings::TICK);
+                        let due = shared
+                            .editors
+                            .lock()
+                            .is_ok_and(|e| e.due(&root, chrono::Local::now().fixed_offset()));
+                        if due && ask.send(Vec::new()).is_err() {
+                            break;
                         }
                     }
                 });
