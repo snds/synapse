@@ -175,7 +175,7 @@ fn a_peer_not_allowed_is_dropped_unread() {
 #[test]
 fn locked_sends_nothing() {
     let ws = workspace();
-    let key = UncheckedKey(age::x25519::Identity::generate());
+    let key = UncheckedKey(sy_write::keys::generate());
     let lock = Lock::new(
         Some(Box::new(key)),
         Duration::from_secs(900),
