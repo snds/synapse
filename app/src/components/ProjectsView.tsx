@@ -8,6 +8,7 @@ import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
 import { BATON_ORDER } from "@/components/Inspector";
 import { PlaceHead } from "@/shared/PlaceHead";
+import { NewProject } from "@/places/projects/NewProject";
 import brand from "@brand/brand.json";
 import {
   Badge, Button, buttonVariants, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -64,12 +65,15 @@ export function ProjectsView() {
   useEffect(() => {
     if (selected) remember({ kind: "project", id: selected.path, label: selected.title });
   }, [selected]);
+  const [making, setMaking] = useState(false);
   const pick = (p: string) => void navigate({ search: { project: p }, replace: frame.split });
-  const head = <PlaceHead overline={batons.data ? `Projects · ${count3(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} />;
+  const head = <PlaceHead overline={batons.data ? `Projects · ${count3(list.length)}` : "Projects"} title="Projects" count={batons.data ? list.length : undefined} waiting={useBlockInHead()} actions={<Button variant="secondary" onClick={() => setMaking(true)}>New project</Button>} />;
+  const form = making && <NewProject onOpenChange={setMaking} />;
   if (list.length === 0) {
     return (
       <AppFrameColumn>
         {head}
+        {form}
         <AppFrameInset>
           {batons.isPending ? (
             <Skeleton variant="row" />
@@ -89,6 +93,7 @@ export function ProjectsView() {
       list={
         <>
           {head}
+          {form}
           <ProjectList
             list={list}
             selected={onWorkspace ? WORKSPACE_ENTRY : selected?.path}

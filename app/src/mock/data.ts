@@ -220,9 +220,8 @@ function sampleTriggers(s: GenSkill): string[] {
 }
 
 /**
- * New skill in the browser (the app spec's gap 6): the service has no call that writes a new
- * SKILL.md yet, so only the sample answers it (`sampleOnly`). It refuses as the writer would: a
- * name that isn't kebab-case or is taken, a hub that isn't a skill, a trigger another skill has.
+ * New skill in the browser. It refuses as the service's scaffold does: a name that isn't
+ * kebab-case or is taken, a hub that isn't a skill, a trigger another skill has.
  */
 function sampleSkillCreate(p: Record<string, unknown>): GenSkill {
   const name = String(p.name ?? "").trim();
@@ -242,6 +241,9 @@ function sampleSkillCreate(p: Record<string, unknown>): GenSkill {
   sampleFiles[made.path] = ["---", `name: ${name}`, "description: ", "metadata:", `  tier: ${tier}`, ...(hub ? [`  hub: ${hub}`] : []), `  triggers: ${words}`, "---", "", `# ${name}`, ""].join("\n");
   return made;
 }
+
+/** What the scaffold answers for a file it planned. */
+const sampleMade = (path: string) => ({ path, proposal: { ...sampleProposals[0], id: "007-new", title: `New: ${path}`, files: [path], state: "proposed" }, asks: [] });
 
 /** Runs of agent fixes in the sample: none until one is asked for. */
 const sampleFixJobs: unknown[] = [];
@@ -301,8 +303,24 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleProjects;
     case "skills":
       return sampleSkills;
-    case "skill_create":
-      return sampleSkillCreate(p);
+    case "scaffold": {
+      if (p.kind === "skill") return sampleMade(sampleSkillCreate(p).path);
+      if (p.kind === "daily") {
+        const today = new Date().toISOString().slice(0, 10);
+        const path = `05-artifacts/active/daily/${today.slice(0, 4)}/${today}.md`;
+        if (sampleFiles[path] !== undefined) return { path, proposal: null, asks: [] };
+        sampleFiles[path] = `---\ntitle: ${today}\n---\n\n# ${today}\n\n## Tasks\n### Carried forward\n- [ ] Check the build\n`;
+        return sampleMade(path);
+      }
+      const title = String(p.title ?? "").trim();
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!slug) throw new Error("name: Give the project a name.");
+      const taken = sampleProjects.find((x) => x.path.includes(`-${slug}/`));
+      if (taken) throw new Error(`name: There's already a project at ${taken.path.split("/")[1]}.`);
+      const folder = `07-projects/${40 + sampleProjects.length}-${slug}`;
+      sampleProjects.unshift({ ...sampleProjects[0], path: `${folder}/SESSION-STATE.md`, title });
+      return sampleMade(`${folder}/README.md`);
+    }
     case "history":
       return Array.from({ length: 24 }, (_, i) => ({
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),

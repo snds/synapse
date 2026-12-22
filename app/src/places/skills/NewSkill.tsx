@@ -3,14 +3,10 @@
 // Triggers with the drawn helper line. The title follows the name. The writer refuses a taken name
 // or a trigger another skill has; its words go under the field they are about (Y-11, "States"),
 // since the app can't check triggers first (the skills list carries only how many each has).
-//
-// Only what answers `skill_create` shows the form (places/skills/create.ts): the browser's sample
-// today, not the app, whose service can't write a new SKILL.md yet (the app spec's gap 6).
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { AdaptiveDialog, Button, ConfirmDialog, FilterChip, FilterChipGroup, Icon, TextField, toast } from "@unicron/ui";
-import { filesQuery, sampleOnly, skillsQuery, type Skill } from "@/lib/engine";
+import { AdaptiveDialog, Button, ConfirmDialog, FilterChip, FilterChipGroup, Icon, TextField } from "@unicron/ui";
+import { type Refusal, refusal, useMake, words } from "@/lib/make";
 import { useWorkspaceList } from "@/shell/workspaces";
 import { setNewSkillOpen, useNewSkillOpen } from "./create";
 
@@ -22,28 +18,20 @@ const TIERS = [
 ] as const;
 type Tier = (typeof TIERS)[number]["id"];
 
-type Draft = { name: string; tier: Tier; hub: string; triggers: string };
-const EMPTY: Draft = { name: "", tier: "spoke", hub: "", triggers: "" };
-/** Which field a refusal is about: the writer starts its words with the field's key. */
-type Refusal = { field: "name" | "hub" | "triggers" | null; words: string };
-
-function refusal(e: unknown): Refusal {
-  const text = e instanceof Error ? e.message : String(e);
-  const m = text.match(/^(name|hub|triggers): (.*)$/s);
-  return m ? { field: m[1] as Refusal["field"], words: m[2] } : { field: null, words: text };
-}
+type Draft = { name: string; tier: Tier; hub: string; description: string; triggers: string };
+const EMPTY: Draft = { name: "", description: "", tier: "spoke", hub: "", triggers: "" };
 
 /** The New skill layer. The shell draws it once; `useNewSkill` opens it. */
 export function NewSkill() {
   const open = useNewSkillOpen();
-  const queries = useQueryClient();
+  const make = useMake();
   const navigate = useNavigate();
   const { name: workspace } = useWorkspaceList();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [discard, setDiscard] = useState(false);
-  const typed = draft.name !== "" || draft.hub !== "" || draft.triggers !== "";
+  const typed = draft.name !== "" || draft.hub !== "" || draft.description !== "" || draft.triggers !== "";
   const set = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setRefused(null);
@@ -63,15 +51,9 @@ export function NewSkill() {
   const create = async () => {
     setBusy(true);
     try {
-      const made = await sampleOnly<Skill>("skill_create", {
-        name,
-        tier: draft.tier,
-        hub: draft.hub.trim() || null,
-        triggers: draft.triggers.split(",").map((t) => t.trim()).filter(Boolean),
-      });
-      await Promise.all([queries.invalidateQueries({ queryKey: skillsQuery.queryKey }), queries.invalidateQueries({ queryKey: filesQuery.queryKey })]);
+      const made = await make({ kind: "skill", name, tier: draft.tier, hub: draft.hub.trim() || null, description: draft.description.trim(), triggers: words(draft.triggers) }, `Created ${name}`);
+      if ("asks" in made) return setRefused({ field: null, words: `The skill template asks: ${made.asks.join(", ")}` });
       close();
-      toast(`Created ${made.name}`);
       void navigate({ to: "/skills", search: { skill: made.path } });
     } catch (e) {
       setRefused(refusal(e));
@@ -115,6 +97,7 @@ export function NewSkill() {
           }}
         >
           <TextField label="Name" value={draft.name} onChange={(e) => set({ name: e.target.value })} error={errorFor("name")} autoComplete="off" spellCheck={false} />
+          <TextField label="What it's for" value={draft.description} onChange={(e) => set({ description: e.target.value })} helper="Agents read this to decide when to load it." autoComplete="off" />
           <div className="flex flex-col gap-2">
             {/* The chips' group is named "Tier"; the word shows above them, as the drawn label does. */}
             <p aria-hidden className="type-overline text-text-label">Tier</p>

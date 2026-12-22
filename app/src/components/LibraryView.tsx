@@ -6,6 +6,7 @@ import { ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail"
 import { KnowledgeViews } from "@/places/knowledge/KnowledgeViews";
 import type { Graph as GraphData } from "@/generated/Graph";
 import { PlaceHead } from "@/shared/PlaceHead";
+import { TodaysNote } from "@/places/knowledge/TodaysNote";
 import { forYou } from "@/lib/remedy";
 import { type EditorHandle } from "@/components/Editor";
 import { anchorOffset } from "@/lib/links";
@@ -69,7 +70,8 @@ export function LibraryView() {
     <>
       <PlaceHead
         title="Knowledge"
-        actions={notes ? <span className="type-caption text-text-label">{`${notes.toLocaleString("en-US")} notes`}</span> : undefined}
+        meta={notes && !frame.phone ? `${notes.toLocaleString("en-US")} notes` : undefined}
+        actions={<TodaysNote />}
         waiting={blockHere}
         below={<KnowledgeViews />}
       />

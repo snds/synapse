@@ -1443,6 +1443,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/scaffold_tests.rs",
+   "kinds": {
+    "path": 12
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/start.rs",
    "kinds": {
     "mention": 4

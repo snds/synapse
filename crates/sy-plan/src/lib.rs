@@ -33,6 +33,7 @@ pub mod preview;
 pub mod project_asks;
 pub mod registry;
 pub mod research;
+pub mod scaffold;
 pub mod scan;
 pub mod score;
 pub mod snapshot;

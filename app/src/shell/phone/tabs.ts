@@ -63,24 +63,24 @@ export function phoneScreen(path: string, search: ScreenParams = {}): PhoneScree
   return { kind: "pushed", tab: null, back: PARENT[path] ?? "/" };
 }
 
-/** The tab bar's own create, where a section has one: Skills, once creating a skill is real. */
-export function ownCreate(tab: Tab | null, canCreateSkill: boolean): "skill" | null {
-  return tab === "skills" && canCreateSkill ? "skill" : null;
+/** The tab bar's own create, where a section has one: Skills. */
+export function ownCreate(tab: Tab | null): "skill" | null {
+  return tab === "skills" ? "skill" : null;
 }
 
 /** One row of quick create. */
 export type CreateRow = { id: "skill" | "import" | "workspace"; label: string; icon: IconName; href?: string };
 
 /**
- * Quick create's rows (Y-02): only what works. "New skill" joins on the day it is real; "New
+ * Quick create's rows (Y-02): only what works. "New
  * check" and "New persona" are drawn and have no call behind them, so they are left out.
  */
-export function createRows(canCreateSkill: boolean): CreateRow[] {
-  const rows: CreateRow[] = [];
-  if (canCreateSkill) rows.push({ id: "skill", label: "New skill", icon: "skill-level" });
-  rows.push({ id: "import", label: "Import a folder", icon: "folder", href: "#/import?new=1" });
-  rows.push({ id: "workspace", label: "New workspace", icon: "add", href: "#/start" });
-  return rows;
+export function createRows(): CreateRow[] {
+  return [
+    { id: "skill", label: "New skill", icon: "skill-level" },
+    { id: "import", label: "Import a folder", icon: "folder", href: "#/import?new=1" },
+    { id: "workspace", label: "New workspace", icon: "add", href: "#/start" },
+  ];
 }
 
 /** The workspace a sideways swipe on the page head steps to, or null when there is no other. */
