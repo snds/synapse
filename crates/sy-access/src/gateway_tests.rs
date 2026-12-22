@@ -14,9 +14,9 @@ const POLICY: &str = include_str!("../../../docs/stage-4/policy.example.toml");
 /// stream (one read-only tool, one that writes, one to deny), tools/call with JSON, and a
 /// notification with 202. It records each request's Authorization header and session id.
 /// Each request's (Authorization header, Mcp-Session-Id) as the stand-in saw them.
-type Seen = Arc<Mutex<Vec<(String, String)>>>;
+pub(crate) type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-fn stand_in() -> (String, Seen) {
+pub(crate) fn stand_in() -> (String, Seen) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!(
         "http://127.0.0.1:{}/mcp",

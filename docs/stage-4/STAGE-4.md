@@ -547,7 +547,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **`sy mcp <service>`** is the relay an agent app starts as a local MCP server.
   - It asks the access process to open the service for its folder's repo, then only passes lines between the app and the access process.
   - It never holds a token.
-  - A refusal goes to stderr and the relay exits.
+  - A refusal goes to stderr and the relay exits. _(Since 2026-12-21: when an agent app runs it, the relay stays up instead. It answers `initialize` itself with the fix in its instructions, offers the tools it last saw for the service, answers each call with the fix, and asks the access process again on a backoff (1 s up to 5 min, and at once when a tool is called). Once access is back it replays the app's `initialize` upstream and sends `notifications/tools/list_changed`; the same happens when the access process restarts mid-session. Each try is a fresh `gateway.open`, decided and audited as before. See `crates/sy-access/src/relay.rs`.)_
 - **The access process** decides the identity by the service's rule, under the same walls and D110, finds the token, and talks to the real server.
   - It speaks MCP's streamable HTTP: each message is POSTed with the bearer token, and the answer is JSON or an event stream.
   - It keeps the server's `Mcp-Session-Id`.
