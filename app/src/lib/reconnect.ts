@@ -1,4 +1,4 @@
-// Reconnect (thread "Make Synapse sy gateway invisible", 2026-12-21): when an agent's gateway needs
+// Reconnect (2026-12-21): when an agent's gateway needs
 // a service signed in again, the app asks once, in a dialog, and Reconnect opens that service's
 // sign-in page in the default browser. That's the pattern Claude and other apps use when a
 // session or a connection drops. The access process runs the sign-in (D210), so no token reaches
