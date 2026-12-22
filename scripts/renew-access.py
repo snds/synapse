@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renew the installed Synapse Access bundle's provisioning profile before it runs out.
+"""Renew the installed access bundle (<name> Access.app)'s provisioning profile before it runs out.
 
 Usage: python3 scripts/renew-access.py --xcode-project <path/to/Access.xcodeproj> [--days 3]
                                         [--dry-run] [--notify]
@@ -132,7 +132,7 @@ def renew(project: Path | None, days: float, dry_run: bool) -> str:
     now = datetime.datetime.now(datetime.timezone.utc)
     app = installed_app(ba)
     if not program(app).is_file():
-        raise Stop(f"no Synapse Access at {app}; install it first (docs/stage-4/secure-storage-mac.md, step 3)")
+        raise Stop(f"no {app.stem} at {app}; install it first (docs/stage-4/secure-storage-mac.md, step 3)")
     old = ba.decode(app / "Contents" / "embedded.provisionprofile")
     if not needs_renewal(old, now, days):
         return f"the profile lasts until {expiry(old):%Y-%m-%d %H:%M} UTC; nothing to do"
@@ -208,8 +208,10 @@ def started(app: Path) -> bool:
 
 def notify(text: str) -> None:
     # The text goes in as an argument, never into the script itself.
+    # The title is the brand's name, from brand/brand.json, never written here.
     run(["osascript", "-e", "on run argv", "-e",
-         'display notification (item 1 of argv) with title "Synapse Access"', "-e", "end run", text])
+         "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run",
+         text, bundle_access().app_name()])
 
 
 def timer_plist(project: Path, log: Path) -> dict:
